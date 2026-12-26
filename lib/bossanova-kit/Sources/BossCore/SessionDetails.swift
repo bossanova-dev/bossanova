@@ -113,6 +113,7 @@ public struct SessionDetails: Sendable, Equatable {
     if s.isRepairPaused && s.attention.alertKey != "repair-paused" {
       why.append("Automatic repair is paused for this session.")
     }
+    if let hold = s.autoArchiveHold { why.append(hold.note) }
     return why
   }
 

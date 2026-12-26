@@ -56,7 +56,7 @@ draw it. Then run `make macos-screens` and name the screen in its feature's `mac
 
 The layout follows the web app: a breadcrumb row and view tabs at the top of each pane, the open
 session in place of the list, and no bottom bars. The colours are the web's: `make macos-tokens`
-generates `Sources/BossUI/WebTokens.generated.swift` from `../../lib/ui-tokens/app.css`, and
+generates `WebTokens.generated.swift` in BossanovaKit’s `BossApp` from `../../lib/ui-tokens/app.css`, and
 `make macos-test` fails when the two differ. Views name a colour through `Palette` or `Token` in
 `Sources/BossUI/Theme.swift`, forms through `tokenForm()` and lists through `tokenList()`; the
 `macos-colours` guard in `make lint-scripts` fails any other colour. The window follows Things: no title bar, and a
@@ -69,6 +69,6 @@ and the review page's replies pane drag to resize, and remember their widths.
 buf and the protoc plugins pinned in `../../tools/swift-protoc-plugins`.
 
 The app draws the web's own icons, not SF Symbols. `make macos-icons` regenerates
-`Sources/BossUI/WebIcons.generated.swift` from the web's
+`WebIcons.generated.swift`, also in `BossApp`, from the web's
 `../web/src/shared/ui/iconParts.ts`, and `make macos-test` fails when the two differ. Only App
 Shortcuts keep SF Symbols, which the system requires there.

@@ -2,11 +2,13 @@ package agentrunnertest
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"slices"
 	"testing"
 	"time"
 
+	"github.com/recurser/bossalib/contract/plugin/worktreefiles"
 	v1 "github.com/recurser/bossalib/gen/bossanova/v1"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -311,6 +313,58 @@ func TestCheckDeclaredUnsupported(t *testing.T) {
 }
 
 func TestRun(t *testing.T) { Run(t, Runner{Name: "reference", Client: Serve(t, &referenceRunner{})}) }
+
+// writingRunner drops file into the work directory when a run starts, and
+// declares ignored as its own.
+type writingRunner struct {
+	referenceRunner
+	file    string
+	ignored []string
+}
+
+func (s *writingRunner) StartAgentRun(_ context.Context, req *v1.StartAgentRunRequest) (*v1.StartAgentRunResponse, error) {
+	if s.file != "" && req.GetWorkDir() != "" {
+		path := filepath.Join(req.GetWorkDir(), s.file)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			return nil, err
+		}
+		if err := os.WriteFile(path, []byte("x"), 0o600); err != nil {
+			return nil, err
+		}
+	}
+	return &v1.StartAgentRunResponse{SessionId: "provider-session"}, nil
+}
+
+func (s *writingRunner) ListIgnoredDirtyFiles(context.Context, *v1.ListIgnoredDirtyFilesRequest) (*v1.ListIgnoredDirtyFilesResponse, error) {
+	return &v1.ListIgnoredDirtyFilesResponse{Paths: s.ignored}, nil
+}
+
+// A plugin cannot start writing a file the unsaved-work check does not know:
+// it must declare the file, and the declaration must be a known one.
+func TestCheckFailsOnAWriterTheUnsavedWorkCheckDoesNotKnow(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		runner *writingRunner
+		method string
+	}{
+		{"known and declared", &writingRunner{file: worktreefiles.OpencodeQuestionHook, ignored: []string{worktreefiles.OpencodeQuestionHook}}, ""},
+		{"written but not declared", &writingRunner{file: ".agent/new-hook"}, "StartAgentRun"},
+		{"declared but unknown", &writingRunner{ignored: []string{".agent/new-hook"}}, "ListIgnoredDirtyFiles"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			violations := Check(t.Context(), Runner{Name: tc.name, Client: Serve(t, tc.runner)}, testEnv(t))
+			if tc.method == "" {
+				if len(violations) != 0 {
+					t.Fatalf("violations = %+v", violations)
+				}
+				return
+			}
+			if !slices.ContainsFunc(violations, func(v Violation) bool { return v.Method == tc.method }) {
+				t.Fatalf("seeded %s violation absent: %+v", tc.method, violations)
+			}
+		})
+	}
+}
 
 type cancellationRunner struct {
 	referenceRunner

@@ -38,6 +38,7 @@ type DisplayPoller struct {
 	health             DisplayWebhookHealth   // optional; nil polls every repo at interval
 	archiver           Archiver               // optional; nil disables archive-after-merge
 	archiveTracker     ArchiveWorkerTracker   // optional; nil leaves archives outside shutdown coordination
+	baseAdvance        BaseAdvanceNotifier    // optional; nil starts no keep-current sweep
 	receiptPoster      vcs.CommitStatusPoster // optional; nil (or nil receiptProbe) disables receipt carrying
 	receiptProbe       ReceiptPushProbe       // optional; see SetReceiptCarrier
 	evidence           EvidenceObserver       // optional; nil disables evidence reads
@@ -377,7 +378,7 @@ func (p *DisplayPoller) refreshPR(ctx context.Context, repoOriginURL string, prN
 		if sess.PRNumber == nil || *sess.PRNumber != prNumber {
 			continue
 		}
-		// A head-less end (the PR-merged/closed webhook's) is read now, so
+		// A head-less end (the Dispatcher's) is read now, so
 		// the end reaches the snapshot history and the evidence reader without
 		// waiting for the session's scheduled poll.
 		if isSettledEnd(p.tracker.Get(sess.ID)) {
@@ -443,7 +444,7 @@ func (p *DisplayPoller) poll(ctx context.Context) {
 			// Skip a terminal PR whose end carries its head — no further
 			// polling needed — but settle the end into the snapshot history and
 			// the evidence reader, which RefreshSessionPR skipped. The
-			// PR-merged/closed webhook's entry carries no head: that session
+			// Dispatcher's PR-merged/closed entry carries no head: that session
 			// takes the throttled poll below, which records the end on the head
 			// the PR ended on, or, if the PR was reopened, polls it open again.
 			if entry := p.tracker.Get(sess.ID); isSettledEnd(entry) {
@@ -505,7 +506,7 @@ func (p *DisplayPoller) pollSession(ctx context.Context, repo *models.Repo, sess
 		info.AddedLineCount = prStatus.AddedLineCount
 		info.DeletedLineCount = prStatus.DeletedLineCount
 		info.ChangedFileCount = prStatus.ChangedFileCount
-		// The end is dated when the daemon learned of it: by the webhook's
+		// The end is dated when the daemon learned of it: by the Dispatcher's
 		// entry when one already marked the PR so, otherwise by this poll.
 		end := &status.DisplayEntry{Status: info.Status, HeadSHA: info.HeadSHA, UpdatedAt: time.Now()}
 		if prev := p.tracker.Get(sessionID); prev != nil && prev.Status == info.Status {
@@ -766,7 +767,7 @@ func (p *DisplayPoller) maybeClearStaleFixLoopBlock(ctx context.Context, session
 // return means the row is already clean or was reconciled here):
 //
 //   - Active non-terminal rows: fire the terminal transition and persist it.
-//     This is the fallback for missed realtime webhooks.
+//     After a webhook this is usually the first read to see the PR resolved.
 //   - Wedged in Blocked: same terminal transition, plus the machine's
 //     OnExit(actionClearBlocked) resets the block reason + attempt count.
 //   - Already terminal (Merged/Closed) but still carrying a stale block reason —
@@ -782,11 +783,9 @@ func (p *DisplayPoller) maybeClearStaleFixLoopBlock(ctx context.Context, session
 // notifyCompletion, which is what lets MergeSession's synchronous post-merge
 // refresh settle the task mapping before its RPC returns.
 //
-// It archives too, on the merged branch only: reconcileNonTerminalToResolved
-// calls the shared archiveSessionAfterMergeIfEnabled, the same hook the
-// dispatcher's PRMerged handler runs. A daemon that never receives the
-// PR-merged webhook therefore still auto-archives, instead of depending on the
-// state poller reaching the row first (once this reconcile lands Merged,
+// It archives and notifies the base advance too, on the merged branch only:
+// the same hooks the dispatcher's PRMerged handler runs, so neither depends on
+// the state poller reaching the row first (once this reconcile lands Merged,
 // pollableState excludes it). A closed PR never archives, matching the
 // dispatcher's deliberate merge-only rule.
 func (p *DisplayPoller) reconcileTerminalPRForSession(ctx context.Context, sessionID string, prStatus *vcs.PRStatus) error {
@@ -867,6 +866,9 @@ func (p *DisplayPoller) reconcileNonTerminalToResolved(ctx context.Context, sess
 	// silently turn an open PR into an archive.
 	if prStatus.State == vcs.PRStateMerged {
 		archiveSessionAfterMergeIfEnabled(ctx, p.repos, p.archiver, p.archiveTracker, p.logger, sess)
+		if p.baseAdvance != nil {
+			p.baseAdvance.NotifyBaseAdvanced(ctx, sessionID)
+		}
 	}
 
 	p.logger.Info().
@@ -913,8 +915,8 @@ func isTerminalDisplayStatus(status vcs.DisplayStatus) bool {
 
 // isSettledEnd reports whether a display entry is a merged or closed PR's end
 // carrying the head it ended on, so poll() and RefreshPR need not read the
-// provider for it. The PR-merged/closed webhook's entry carries no head and is
-// not settled: the next read records the end on the head the provider reports,
+// provider for it. The Dispatcher's PR-merged/closed entry carries no head and
+// is not settled: the next read records the end on the head the provider reports,
 // or finds the PR reopened.
 func isSettledEnd(entry *status.DisplayEntry) bool {
 	return entry != nil && isTerminalDisplayStatus(entry.Status) && entry.HeadSHA != ""

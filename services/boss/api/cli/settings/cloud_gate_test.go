@@ -180,6 +180,37 @@ func TestLoginCloudGate(t *testing.T) {
 
 }
 
+func TestCloudGateOpensOnTheFreePlan(t *testing.T) {
+	g := newTestGroup()
+	for _, tc := range []struct {
+		name     string
+		isFree   bool
+		wantOpen bool
+	}{
+		{name: "free plan", isFree: true, wantOpen: true},
+		{name: "server without the free plan", isFree: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fake := &fakeCloudAccessClient{status: &pb.CloudAccessStatus{
+				State:      pb.CloudAccessState_CLOUD_ACCESS_STATE_NEEDS_SUBSCRIPTION,
+				IsFreeTier: tc.isFree,
+			}}
+			origOpen := g.options.OpenCloudCheckoutURL
+			g.options.OpenCloudCheckoutURL = func(string) error { return nil }
+			defer func() { g.options.OpenCloudCheckoutURL = origOpen }()
+
+			var out bytes.Buffer
+			g.runLoginCloudGate(context.Background(), fake, &out)
+			if gated := strings.Contains(out.String(), "requires an active subscription"); gated == tc.wantOpen {
+				t.Errorf("login gate shown = %v, output %q", gated, out.String())
+			}
+			if err := RequireActiveCloudAccess(context.Background(), fake); (err == nil) != tc.wantOpen {
+				t.Errorf("RequireActiveCloudAccess = %v, want open %v", err, tc.wantOpen)
+			}
+		})
+	}
+}
+
 func TestLoginCloudGateCapturesBillingTelemetry(t *testing.T) {
 	g := newTestGroup()
 	t.Setenv("BOSS_CLOUD_SUBSCRIBE_URL", "https://billing.example.test/subscribe")

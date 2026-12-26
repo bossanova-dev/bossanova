@@ -219,7 +219,7 @@ func (s Spec) Execute(ctx context.Context, opts ExecuteOpts) (time.Duration, err
 		output = os.Stderr
 	}
 
-	argv, err := s.BuildArgv(opts, "setup.sh")
+	argv, err := s.BuildArgv(opts, SetupScriptName)
 	if err != nil {
 		return 0, err
 	}
@@ -381,7 +381,22 @@ func resolveInsideWorktree(worktree, rel string) (string, error) {
 // <worktree>/.boss/setup.sh with a shebang and mode 0600, then returns the
 // absolute path. The script is run via `sh <path>`, so it needs no exec bit.
 func writeLegacyScript(worktreePath, content string) (string, error) {
-	return writeLegacyScriptNamed(worktreePath, content, "setup.sh")
+	return writeLegacyScriptNamed(worktreePath, content, SetupScriptName)
+}
+
+// SetupScriptName and ServeScriptName are the files under .boss/ that a legacy
+// shell-string setup or serve script is written to.
+const (
+	SetupScriptName = "setup.sh"
+	ServeScriptName = "serve.sh"
+)
+
+// LegacyScriptBody is what is written to disk for a stored legacy shell string.
+func LegacyScriptBody(content string) string {
+	if strings.HasPrefix(content, "#!") {
+		return content
+	}
+	return "#!/bin/sh\nset -e\n" + content
 }
 
 func writeLegacyScriptNamed(worktreePath, content, name string) (string, error) {
@@ -391,11 +406,7 @@ func writeLegacyScriptNamed(worktreePath, content, name string) (string, error) 
 	}
 	defer func() { _ = dir.Close() }()
 	path := filepath.Join(worktreePath, ".boss", name)
-	body := content
-	if !strings.HasPrefix(body, "#!") {
-		body = "#!/bin/sh\nset -e\n" + body
-	}
-	if err := WriteManagedFile(dir, name, []byte(body)); err != nil {
+	if err := WriteManagedFile(dir, name, []byte(LegacyScriptBody(content))); err != nil {
 		return "", fmt.Errorf("%w: write legacy script: %w", ErrInvalidSpec, err)
 	}
 	return path, nil

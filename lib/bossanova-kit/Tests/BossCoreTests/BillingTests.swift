@@ -26,4 +26,11 @@ import Testing
     #expect(OrgBilling(seatCount: 2, status: "past_due").summary(now: now, calendar: utc)!.detail == "2 seats · payment overdue")
     #expect(OrgBilling(status: "canceled").summary(now: now, calendar: utc)!.detail == "Canceled")
   }
+
+  @Test func aFreeAccountIsNotToldToSubscribeForItsMachines() {
+    let free = OrgBilling(freeMachineCount: 2)
+    #expect(free.planlessNote == "Free plan. Start Cloud for more than 2 machines, teams, triggers and webhooks.")
+    #expect(free.cloudFeatures == "More than 2 machines, teams, triggers and webhooks")
+    #expect(OrgBilling().planlessNote.hasPrefix("No subscription."))
+  }
 }

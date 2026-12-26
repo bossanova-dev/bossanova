@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"time"
 
 	"github.com/recurser/bossalib/kit/vcs"
 )
@@ -32,6 +33,8 @@ type restPullRequest struct {
 	ChangedFiles int       `json:"changed_files"`
 	Head         restPRRef `json:"head"`
 	Base         restPRRef `json:"base"`
+
+	ClosedAt *time.Time `json:"closed_at"`
 }
 
 func (p *Provider) readRESTPullRequest(ctx context.Context, repoPath string, prID int) (restPullRequest, error) {
@@ -54,7 +57,7 @@ func (p *Provider) fetchPRStatusREST(ctx context.Context, repoPath string, prID 
 	raw := prStatusFields{
 		State: strings.ToUpper(rest.State), IsDraft: rest.Draft, Title: rest.Title, Body: rest.Body,
 		Additions: rest.Additions, Deletions: rest.Deletions, ChangedFiles: rest.ChangedFiles,
-		HeadRefName: rest.Head.Ref, HeadRefOid: rest.Head.SHA, BaseRefName: rest.Base.Ref,
+		HeadRefName: rest.Head.Ref, HeadRefOid: rest.Head.SHA, ClosedAt: rest.ClosedAt, BaseRefName: rest.Base.Ref,
 		IsCrossRepository: rest.Head.Repo == nil || rest.Base.Repo == nil || rest.Head.Repo.FullName != rest.Base.Repo.FullName,
 	}
 	if rest.Merged {

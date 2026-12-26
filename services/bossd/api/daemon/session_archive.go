@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"github.com/recurser/bossalib/archiverefusal"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/models"
 	"github.com/recurser/bossd/internal/domain"
@@ -22,8 +23,18 @@ import (
 // session emits an update (keeping it archived/in trash). Both return nil.
 // Shared by the ArchiveSession RPC and the dependabot auto-archive path (BOS-101).
 func (s *Server) ArchiveSessionAndNotify(ctx context.Context, id string) error {
-	if err := s.lifecycle.ArchiveSession(ctx, id); err != nil && !errors.Is(err, domain.ErrNotFound) {
+	return s.archiveAndNotify(ctx, id, nil)
+}
+
+// archiveAndNotify is ArchiveSessionAndNotify with record run between an
+// archive this call landed and the update that announces it.
+func (s *Server) archiveAndNotify(ctx context.Context, id string, record func(context.Context)) error {
+	err := s.lifecycle.ArchiveSession(ctx, id)
+	if err != nil && !errors.Is(err, domain.ErrNotFound) {
 		return fmt.Errorf("archive session: %w", err)
+	}
+	if err == nil && record != nil {
+		record(ctx)
 	}
 	// A domain.ErrNotFound from ArchiveSession is ambiguous: the session row may be
 	// gone, or it may exist but already be archived (the archived_at IS NULL
@@ -67,9 +78,15 @@ func (s *Server) ArchiveSession(ctx context.Context, req *connect.Request[pb.Arc
 	// chat is archived once every chat is idle rather than now.
 	outcome, err := s.RequestArchive(ctx, req.Msg.Id, ArchiveRequest{
 		Force:                   req.Msg.GetShouldForce(),
+		DiscardFiles:            req.Msg.GetShouldDiscardFiles(),
 		RequesterAgentSessionID: req.Msg.GetRequesterAgentSessionId(),
 	})
 	if err != nil {
+		// A refusal keeps its own code and detail, which clients act on.
+		var refused *connect.Error
+		if _, _, ok := archiverefusal.From(err); ok && errors.As(err, &refused) {
+			return nil, refused
+		}
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 	resp := &pb.ArchiveSessionResponse{
@@ -242,6 +259,7 @@ func (s *Server) sessionProtoWithRepo(ctx context.Context, sess *models.Session)
 		if repo, err := s.repos.Get(ctx, sess.RepoID); err == nil && repo != nil {
 			p.RepoDisplayName = repo.DisplayName
 			p.RepoOriginUrl = CanonicalRepoOriginURL(repo.OriginURL)
+			HydrateRepoFields(p, repo)
 		}
 	}
 	return p

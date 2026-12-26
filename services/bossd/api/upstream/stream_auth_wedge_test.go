@@ -76,6 +76,10 @@ type wedgeOpener struct {
 	// rejectOnReceive switches the rejecting fixture from the Send-rejects
 	// shape to the production Receive-rejects one.
 	rejectOnReceive bool
+	// limitRefusals is how many opens bosso refuses for the free plan's machine
+	// limit before it admits the stream.
+	limitRefusals int
+	limitError    error
 }
 
 func newWedgeOpener() *wedgeOpener {
@@ -109,9 +113,10 @@ func withHandshakeOn(n int) wedgeOpt {
 	return func(o *wedgeOpener) { o.handshakeOn[n] = true }
 }
 
-func (o *wedgeOpener) DaemonStream(context.Context) bidirectionalStream {
+func (o *wedgeOpener) DaemonStream(ctx context.Context) bidirectionalStream {
 	o.mu.Lock()
 	o.opens++
+	open, refusals := o.opens, o.limitRefusals
 	handshake := o.handshakeOn[o.opens]
 	o.mu.Unlock()
 	select {
@@ -120,6 +125,12 @@ func (o *wedgeOpener) DaemonStream(context.Context) bidirectionalStream {
 	}
 	if handshake {
 		return handshakeThenDropStream{}
+	}
+	switch {
+	case refusals > 0 && open <= refusals:
+		return machineLimitStream{err: o.limitError}
+	case refusals > 0:
+		return admittedStream{done: ctx.Done()}
 	}
 	o.mu.Lock()
 	onReceive := o.rejectOnReceive

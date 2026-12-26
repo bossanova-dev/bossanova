@@ -85,7 +85,7 @@ func (l *Lifecycle) ResumeDroppedRuns(ctx context.Context) int {
 	}
 	resumed := 0
 	for _, s := range rows {
-		if !isUnattendedSession(s) || !CanResumeSessionRun(s) || isZeroOutputSession(s) {
+		if !isUnattendedSession(s) || !CanResumeSessionRun(s) || IsZeroOutputSession(s) {
 			continue
 		}
 		if l.resumeDroppedRun(ctx, s) {

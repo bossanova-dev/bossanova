@@ -134,8 +134,8 @@ func NewDispatcher(
 
 // SetRepairActivity wires the daemon's repair lease manager. The dispatcher
 // re-evaluates the FixingChecks release itself rather than trusting the
-// emitter, so an unguarded webhook ConflictDetected releases a lapsed session
-// too (BOS-2162). nil-safe: nil keeps the historical never-release behaviour.
+// emitter, so an unguarded ConflictDetected releases a lapsed session too
+// (BOS-2162). nil-safe: nil keeps the historical never-release behaviour.
 func (d *Dispatcher) SetRepairActivity(a RepairActivity) {
 	d.activity = a
 }
@@ -186,7 +186,7 @@ func (d *Dispatcher) HasArchiveTracker() bool { return d.archiveTracker != nil }
 // base branch it merged into has therefore advanced. Uses a setter (not a
 // constructor param) because the dispatcher is created before the daemon
 // server that implements it. nil-safe: leaving it unset disables the
-// keep-current sweep on the webhook path.
+// keep-current sweep for merges this dispatcher handles.
 func (d *Dispatcher) SetBaseAdvanceNotifier(n BaseAdvanceNotifier) {
 	d.baseAdvance = n
 }
@@ -606,10 +606,9 @@ func (d *Dispatcher) handleReviewSubmitted(ctx context.Context, sm *machine.Mach
 }
 
 func (d *Dispatcher) handlePRMerged(ctx context.Context, sm *machine.Machine, sess *models.Session) error {
-	// The row may already be Merged when this webhook lands. MergeSession's
-	// post-merge display refresh reconciles the session to Merged synchronously
-	// before its RPC returns (and, more rarely, a scheduled display poll gets
-	// there first), which is seconds ahead of GitHub's PR-merged delivery.
+	// The row may already be Merged when this event arrives. The display
+	// poller's terminal reconcile (a delivery's refresh, a scheduled poll, or
+	// MergeSession's post-merge refresh) often gets there first.
 	// machine.Merged permits no outbound PRMerged, so firing again fails and
 	// returns early — skipping the archive hook below. Since BOS-697 that hook
 	// is one of three archive-after-merge triggers (see
@@ -638,7 +637,7 @@ func (d *Dispatcher) handlePRMerged(ctx context.Context, sm *machine.Machine, se
 	// here no longer costs the archive: the hook now lives in the shared
 	// archiveSessionAfterMergeIfEnabled, which the display poller's terminal
 	// reconcile and the reconcile sweep call too (BOS-697), so a daemon that
-	// never receives this webhook still archives.
+	// never gets this event still archives.
 	if sess.State != machine.Merged {
 		if err := sm.FireCtx(ctx, machine.PRMerged); err != nil {
 			return fmt.Errorf("fire pr_merged: %w", err)
@@ -679,15 +678,15 @@ func (d *Dispatcher) archiveAfterMergeIfEnabled(ctx context.Context, sess *model
 // wired the archive runs without being joined to daemon shutdown.
 //
 // Package-level rather than a Dispatcher method because three paths can land a
-// session on Merged and every one of them must archive: the PR-merged webhook
-// (Dispatcher.handlePRMerged), the display poller's terminal reconcile
+// session on Merged and every one of them must archive: the state poller's
+// PR-merged event (Dispatcher.handlePRMerged), the display poller's terminal reconcile
 // (DisplayPoller.reconcileNonTerminalToResolved, which also backs MergeSession's
 // synchronous post-merge refresh), and the reconcile sweep that heals rows
 // already stuck merged-but-unarchived.
 //
 // Idempotent covers re-archiving SEQUENTIALLY, not two archives in flight at
 // once, and having three callers makes overlap reachable: a TUI merge archives
-// from the post-merge refresh and again from the pr_merged webhook seconds
+// from the post-merge refresh and again from the PR-merged event seconds
 // later if the first has not yet reached sessions.MarkArchived (ListByRepoAndPR's
 // archived filter only excludes the row once it has), and the sweep re-spawns
 // every tick while an archive is slow or failing. The residue is warn-log noise

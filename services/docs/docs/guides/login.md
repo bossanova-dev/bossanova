@@ -124,11 +124,11 @@ second or two, take the `Visit:` URL off the screen and open it yourself.
 Once you approve, the TUI does not stop on a "signed in" screen. It goes
 straight into checking your Bossanova Cloud account, so what you see next is a
 spinner and `Loading your account...` rather than a `Logged in as ...` line. On
-an account with cloud access that check passes through to
-`Bossanova Cloud is ready. Returning home...` and the TUI returns to the home
-screen on its own; on an account without it, the same screen becomes the
-checkout flow described in
-[If Bossanova Cloud needs a subscription](#if-bossanova-cloud-needs-a-subscription).
+a paid account that check passes through to
+`Bossanova Cloud is ready. Returning home...`. On a free account the TUI returns
+to the home screen without asking for anything. See
+[If Bossanova Cloud needs a subscription](#if-bossanova-cloud-needs-a-subscription)
+for when a plan matters.
 
 The account check is skipped only on a client with no cloud endpoint at all —
 the local-only posture described in [Web App](./web.md#local-only-mode), reached
@@ -169,44 +169,39 @@ In the TUI, the home action bar is the quick version of the same check:
 
 ## If Bossanova Cloud needs a subscription
 
-Being signed in and having Bossanova Cloud access are two different things.
-Bossanova Cloud is a paid add-on to the free client, so a successful sign-in on
-an account with no active subscription gets a follow-up. Local sessions keep
-working either way.
+Use up to two machines per organization from your browser and phone for free.
+Cloud is for more machines, or a team; see
+[pricing](https://bossanova.dev/pricing). Signing in on the free plan asks you to
+buy nothing, and local sessions keep working either way.
+
+A third machine signs in successfully but is not connected to Bossanova Cloud.
+Both front ends say so.
 
 ### From the CLI
 
-`boss login` prints a two-line message in place of the `Logged in as ...` line,
-and opens the subscription page in a **second browser tab**:
+On a third machine, `boss login` prints its `Logged in as ...` line and then the
+reason this machine was not connected:
 
 ```text
-Bossanova Cloud requires an active subscription.
-Local sessions are still available.
+Free covers 2 machines. Start Cloud ($9 a month per seat) to add this one, or remove one of your machines with `boss daemon remove <machine>` or in the web app.
 ```
 
-If that second tab cannot be opened, the URL is printed just above that message
-instead:
+To start Cloud, press `u` in the TUI. An organization owner also has
+**Subscribe** on the **Billing** page in the web app.
 
-```text
-Open subscription page: https://app.bossanova.dev/subscribe?source=cli
-```
-
-That URL is the production default; a client pointed at a staging or local
-environment prints that environment's subscribe page instead. And when the
-account is only waiting for an entitlement refresh to land, the two-line message
-is all you get: no second tab and no URL, because there is nothing to buy.
-
-Then the command exits and hands you back your shell. Your credentials were
-still stored (`boss auth-status` will say `Logged in.`), so the only thing
-missing is the subscription. Finish checkout in the browser, then re-run
-whatever needed cloud access.
+If `boss login` prints `Cloud access status unavailable:` followed by
+`Bossanova Cloud requires an active subscription.`, it could not read your
+account's plan. The first line gives the reason. Your credentials are still
+stored: `boss auth-status` says `Logged in.`
 
 ### From the TUI
 
-The post-approval account check described above is this same screen. On an
-account with no active subscription it does not pass through; it becomes an
-**interactive checkout screen** and stays there rather than printing a note and
-returning home:
+On a third machine the home screen shows the same message, ending with
+`Type u to start Cloud.`
+
+Press `u` on the home screen to open the **interactive checkout screen**. Signing
+in does not open it for you. It stays there until the subscription is active or
+you leave:
 
 - It opens the checkout page in your browser. Unlike the login screen's browser
   open, this one is not silent: if it fails, the screen adds
@@ -228,16 +223,45 @@ returning home:
   to the home screen.
 - If billing itself is unreachable it says so and offers
   `[enter] continue  [esc] cancel`; continuing drops you back into a working,
-  local-only Bossanova.
+  local-only Bossanova. The account check at sign-in shows this too.
 
-`[esc]` leaves the checkout screen at any point, and leaving it undoes nothing
-about the sign-in you just completed.
+`[esc]` leaves the checkout screen at any point, and leaving it does not sign you
+out.
+
+## Signing out {#signing-out}
+
+<CommandTabs
+cli="boss logout"
+/>
+
+`boss logout`, or `l` in the TUI, does three things:
+
+- It removes the stored credentials from this machine.
+- A running daemon stops sending to Bossanova, without a restart. Local sessions
+  keep running.
+- That daemon asks Bossanova Cloud to revoke its session token, its last request
+  until you sign in again. The token is refused from then on, and any connection
+  still open with it closes within about a minute.
+
+The machine stays on your account and keeps its place in your plan. `boss login`
+brings it back, with a new token and no other setup.
+
+Logout does not wait for the network. If the daemon cannot revoke the token,
+because you are offline for example, you are still signed out and you see:
+
+```text
+Logged out.
+This machine's session token could not be revoked on Bossanova Cloud. It expires on its own within 30 days.
+```
+
+The daemon keeps that token only in memory and drops it at logout. With `bossd`
+stopped there is no token to revoke: the one it held went when it stopped, and
+expires the same way.
 
 ## Where to go next
 
 - Set up browser access in [Web App](./web.md).
-- `boss logout` removes the stored credentials from this machine; the full
-  command table is in
+- The full command table is in
   [Web App](./web.md#authentication-management).
 - To point the flow at a non-production environment, set `BOSS_WORKOS_CLIENT_ID`
   and `BOSS_CLOUD_URL`; see [Settings](../reference/settings.md).

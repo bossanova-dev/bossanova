@@ -184,8 +184,8 @@ func identifyCommandUserWithIdentity(ctx context.Context, client telemetry.Clien
 // into the funnel person at login. It is the same alias that already shipped,
 // pointed at the funnel id instead of the retired user-<hash> one — a
 // forward-only bridge, not a migration: no alias is written from a pre-change
-// user-<hash> person, matching the precedent recorded in
-// services/web/src/features/onboarding/analytics/AuthAnalytics.tsx.
+// user-<hash> person, matching the precedent the web app set while it still ran
+// PostHog.
 //
 // It bridges the CLI login path only. This is the whole boss binary's only
 // Client.Alias call site, so a login performed from inside the running TUI

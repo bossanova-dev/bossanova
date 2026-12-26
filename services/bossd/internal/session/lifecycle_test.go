@@ -1469,6 +1469,10 @@ func (m *mockWorktreeManager) BranchSafeToDelete(_ context.Context, _, _, _ stri
 	return m.branchSafeToDelete, m.branchSafeToDeleteErr
 }
 
+func (m *mockWorktreeManager) BranchHoldsUnsharedCommits(context.Context, string, string, []string) (bool, error) {
+	return false, nil
+}
+
 func (m *mockWorktreeManager) DetectOriginURL(_ context.Context, _ string) (string, error) {
 	return m.originURL, nil
 }
@@ -6786,7 +6790,7 @@ func TestStartSession_ZeroOutputDetachRequiresTmux(t *testing.T) {
 				t.Fatalf("StartSession: %v", err)
 			}
 			row := sessions.sessions["sess-1"]
-			if !row.Detach || !row.IsQuickChat || !isZeroOutputSession(row) || row.State != machine.ImplementingPlan {
+			if !row.Detach || !row.IsQuickChat || !IsZeroOutputSession(row) || row.State != machine.ImplementingPlan {
 				t.Fatalf("started session is not zero-output unattended: %+v", row)
 			}
 			result, err := lc.FinalizeSession(ctx, "sess-1")

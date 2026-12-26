@@ -276,6 +276,8 @@ func TestListAvailableIssues_MapsIssuesAndMatchesPRs(t *testing.T) {
 			BranchName:  "eng-2-dark-mode",
 			URL:         "https://linear.app/issue/ENG-2",
 			State:       "Todo",
+
+			ParentIdentifier: "ENG-1",
 		},
 	}}
 	s := newTestServer(host, fetcher)
@@ -330,6 +332,10 @@ func TestListAvailableIssues_MapsIssuesAndMatchesPRs(t *testing.T) {
 	}
 	if got.GetExistingBranch() != "eng-1-fix-login" {
 		t.Errorf("ExistingBranch = %q, want matched PR branch", got.GetExistingBranch())
+	}
+
+	if issues[1].GetParentExternalId() != "ENG-1" || issues[0].GetParentExternalId() != "" {
+		t.Errorf("ParentExternalId = %q and %q, want only ENG-2 under ENG-1", issues[0].GetParentExternalId(), issues[1].GetParentExternalId())
 	}
 
 	// Second issue has no matching PR — PR fields stay zero-valued.

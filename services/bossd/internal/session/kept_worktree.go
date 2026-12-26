@@ -90,7 +90,8 @@ func preparedMarkerMatches(ctx context.Context, sess *models.Session, kept *Prep
 	return valid
 }
 
-// ReapExpiredKeptWorktrees reclaims unadopted prepared worktrees after their TTL.
+// ReapExpiredKeptWorktrees reclaims unadopted prepared worktrees after their
+// TTL, leaving any that holds work which exists nowhere else.
 func (l *Lifecycle) ReapExpiredKeptWorktrees(ctx context.Context) (int, error) {
 	return l.reapExpiredKeptWorktrees(ctx, time.Now())
 }
@@ -138,7 +139,8 @@ func (l *Lifecycle) reapExpiredKeptWorktrees(ctx context.Context, now time.Time)
 				// A failed create may have refreshed retention before this target lock
 				// became available. Never purge using the pre-lock snapshot.
 				fresh, err := gitpkg.ReadPreparedWorktreeMarker(ctx, path)
-				if err != nil || fresh.RepoID != repo.ID || fresh.Branch != marker.Branch || now.Before(fresh.KeptUntil) {
+				if err != nil || fresh.RepoID != repo.ID || fresh.Branch != marker.Branch || now.Before(fresh.KeptUntil) ||
+					l.keepExpiredKeptWorktree(ctx, repo, path, fresh) {
 					return false
 				}
 				marker = fresh

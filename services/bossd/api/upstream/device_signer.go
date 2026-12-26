@@ -113,3 +113,6 @@ func (t *DeviceSigningTransport) Redial() {
 
 // CloseIdleConnections releases the underlying pool's idle connections.
 func (t *DeviceSigningTransport) CloseIdleConnections() { closeTransportIdleConnections(t.base) }
+
+// CloseConnections closes the wrapped transport's connections, busy ones too.
+func (t *DeviceSigningTransport) CloseConnections() { closeTransportConnections(t.base) }

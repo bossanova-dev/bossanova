@@ -25,6 +25,8 @@ type tsSealedRequestFixture struct {
 		Title                   string `json:"title"`
 		Plan                    string `json:"plan"`
 		TrackerIssueDescription string `json:"trackerIssueDescription"`
+		TrackerIssueTitle       string `json:"trackerIssueTitle"`
+		TrackerIssueURL         string `json:"trackerIssueUrl"`
 	} `json:"createSession"`
 }
 
@@ -97,7 +99,8 @@ func TestOpensTypeScriptSealedRequest(t *testing.T) {
 		if err := proto.Unmarshal(fixture.CreateSession.Request, req); err != nil {
 			t.Fatalf("unmarshal ProxyCreateSessionRequest: %v", err)
 		}
-		if req.GetTitle() != "" || req.GetPlan() != "" || req.GetTrackerIssue().GetDescription() != "" || envelope.HasBody(req) {
+		if req.GetTitle() != "" || req.GetPlan() != "" || req.GetTrackerIssue().GetDescription() != "" ||
+			req.GetTrackerIssue().GetTitle() != "" || req.GetTrackerIssue().GetUrl() != "" || envelope.HasBody(req) {
 			t.Fatalf("wire request still carries plaintext body: title=%q plan=%q desc=%q", req.GetTitle(), req.GetPlan(), req.GetTrackerIssue().GetDescription())
 		}
 		if req.GetSealedBody() == nil {
@@ -128,6 +131,9 @@ func TestOpensTypeScriptSealedRequest(t *testing.T) {
 		}
 		if cmd.GetTrackerIssue().GetDescription() != fixture.CreateSession.TrackerIssueDescription {
 			t.Fatalf("tracker_issue.description = %q, want %q", cmd.GetTrackerIssue().GetDescription(), fixture.CreateSession.TrackerIssueDescription)
+		}
+		if got := cmd.GetTrackerIssue(); got.GetTitle() != fixture.CreateSession.TrackerIssueTitle || got.GetUrl() != fixture.CreateSession.TrackerIssueURL {
+			t.Fatalf("tracker_issue title and url = %q %q, want %q %q", got.GetTitle(), got.GetUrl(), fixture.CreateSession.TrackerIssueTitle, fixture.CreateSession.TrackerIssueURL)
 		}
 		if cmd.GetSealedBody() != nil {
 			t.Fatalf("sealed_body not cleared after OpenAs: %v", cmd.GetSealedBody())

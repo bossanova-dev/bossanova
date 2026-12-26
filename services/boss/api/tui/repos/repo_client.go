@@ -15,7 +15,7 @@ type AddClient interface {
 }
 type ListClient interface {
 	ListRepos(context.Context) ([]*pb.Repo, error)
-	RemoveRepo(context.Context, string) error
+	RemoveRepo(ctx context.Context, id string, shouldDiscardFiles bool) error
 }
 type SettingsClient interface {
 	ListRepos(context.Context) ([]*pb.Repo, error)

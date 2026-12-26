@@ -61,70 +61,6 @@ struct ProofPane: View {
   }
 }
 
-/// What the replies pane and the frame share: the draft, whether the page's highlight helper
-/// answered, and the latest notice.
-@MainActor
-@Observable
-final class ProofReplies {
-  enum Helper { case waiting, ready, missing }
-
-  var draft = ReplyDraft()
-  var helper = Helper.waiting
-  var notice: String?
-  /// The chat a first Send recorded, until the chat list names it.
-  var recordedChatID: String?
-  @ObservationIgnored var lastQuote = Date.distantPast
-  @ObservationIgnored var post: (([String: Any]) -> Void)?
-
-  static let unfocused =
-    "Ignored a quote the review page sent while you were not using it. Highlight the text yourself to reply to it."
-  static let burst = "Ignored quotes that arrived faster than anyone can highlight."
-  static let full = "This draft holds \(ReplyDraft.maxQuotes) quotes. Send or remove some first."
-
-  /// A message from the frame. A quote or a click on a mark counts only while the reader is in the
-  /// page, so a page can never pull the keyboard out of a reply by posting on its own.
-  func receive(_ message: ProofFrameMessage, focused: Bool, now: Date = Date()) {
-    switch message {
-    case .ready:
-      helper = .ready
-      sendMarks()
-    case .open(let id):
-      guard focused else { return notice = Self.unfocused }
-      draft.activate(id)
-    case .quote(let q):
-      guard focused else { return notice = Self.unfocused }
-      guard now.timeIntervalSince(lastQuote) >= 0.3 else { return notice = Self.burst }
-      guard !draft.isFull else { return notice = Self.full }
-      lastQuote = now
-      draft.highlight(q)
-      sendMarks()
-    }
-  }
-
-  func loaded() {
-    helper = .waiting
-    Task {
-      try? await Task.sleep(for: .seconds(3))
-      if helper == .waiting { helper = .missing }
-    }
-  }
-
-  func sendMarks() {
-    post?([
-      "type": "proof:quote:marks", "v": 1,
-      "marks": draft.marks.map { m -> [String: Any] in
-        var d: [String: Any] = ["id": m.id, "state": m.state]
-        if let n = m.n { d["n"] = n }
-        return d
-      },
-    ])
-  }
-
-  func focus(_ id: String, at: Double = 0.3) {
-    post?(["type": "proof:quote:focus", "v": 1, "id": id, "at": at])
-  }
-}
-
 struct ReviewWithReplies: View {
   let session: Session
   let model: AppModel
@@ -206,7 +142,7 @@ struct ReviewWithReplies: View {
                   if isRefused {
                     Button("Sign in again") {
                       Task {
-                        await ProofFrame.forgetSignIn(for: url)
+                        await ProofWeb.forgetSignIn(for: url)
                         pageState = .loading
                         attempt += 1
                       }
@@ -242,27 +178,6 @@ struct ReviewWithReplies: View {
       }
     }
     .onChange(of: replies.draft) { replies.sendMarks() }
-  }
-}
-
-/// The review page's chat as the replies pane shows it: its row once the chat list names it, else
-/// a chat to start on the chosen agent. Recorded here bridges the first Send recording the chat and
-/// the list naming it; once listed, the list decides, so a chat deleted later is recorded again.
-struct ProofChat: Equatable {
-  let chat: Chat
-  let isListed: Bool
-  let isRecorded: Bool
-
-  init(id: String, sessionID: String, listed: [Chat], isRecordedHere: Bool, agentName: String) {
-    if let row = listed.first(where: { $0.id == id }) {
-      chat = row
-      isListed = true
-      isRecorded = true
-    } else {
-      chat = Chat(id: id, sessionID: sessionID, title: "", agentName: agentName, status: .stopped)
-      isListed = false
-      isRecorded = isRecordedHere
-    }
   }
 }
 
@@ -528,205 +443,21 @@ struct ProofFrame: NSViewRepresentable {
   /// says so, instead of the web view's white.
   @Binding var state: PageState
 
-  enum PageState: Equatable {
-    case loading, shown
-    case failed(String)
-    /// The host refused this viewer's sign-in; signing in afresh may pick an account it allows.
-    case refused(String)
-  }
-
-  /// What an error answer to the page means, in place of the host's bare error text. Nil for an
-  /// answer the pane shows.
-  static func failure(status: Int, url: URL?) -> PageState? {
-    switch status {
-    case ..<400: return nil
-    case 401, 403:
-      return .refused("The review host refused this sign-in. Sign in again with an account it allows, or open the page in your browser.")
-    case 404: return .failed("The review page isn’t there. It may still be publishing, or its link has lapsed.")
-    default: return .failed("The review host answered \(status) for \(url?.host() ?? "the page").")
-    }
-  }
-
-  /// Forgets the sign-in cookies of the page's host and of Cloudflare Access, so the next load
-  /// asks again and the reader can choose the account.
-  @MainActor
-  static func forgetSignIn(for url: URL) async {
-    let store = WKWebsiteDataStore.default()
-    let host = url.host() ?? ""
-    let records = await store.dataRecords(ofTypes: [WKWebsiteDataTypeCookies])
-    let mine = records.filter { r in
-      host.hasSuffix(r.displayName) || r.displayName.hasSuffix("cloudflareaccess.com")
-    }
-    await store.removeData(ofTypes: [WKWebsiteDataTypeCookies], for: mine)
-  }
+  typealias PageState = ProofPageState
+  typealias Coordinator = ProofPageCoordinator
 
   func makeCoordinator() -> Coordinator { Coordinator(replies: replies, page: url) }
 
   func updateNSView(_ view: WKWebView, context: Context) { context.coordinator.openInApp = openInApp }
 
-  /// Where the helper runs: page scripts cannot reach its bridge to the app.
-  static let world = WKContentWorld.world(name: "review-replies")
-
-  /// Each pane has its own web view, so two windows can show review pages at once. Every web view
-  /// keeps its cookies in the default store, so one sign-in covers them all.
   func makeNSView(context: Context) -> WKWebView {
-    let configuration = WKWebViewConfiguration()
-    let controller = configuration.userContentController
-    controller.addUserScript(
-      WKUserScript(source: Self.helper, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: Self.world))
-    controller.add(context.coordinator, contentWorld: Self.world, name: "proofQuote")
-    let view = WKWebView(frame: .zero, configuration: configuration)
-    view.uiDelegate = context.coordinator
-    view.navigationDelegate = context.coordinator
-    context.coordinator.view = view
+    let view = ProofWeb.makeView(context.coordinator)
     context.coordinator.onState = { [$state] state in $state.wrappedValue = state }
-    replies.post = { [weak coordinator = context.coordinator] message in coordinator?.post(message) }
     view.load(URLRequest(url: url))
     return view
   }
 
-  /// The controller holds its handler strongly, so the handler goes with the view.
-  static func dismantleNSView(_ view: WKWebView, coordinator: Coordinator) {
-    view.configuration.userContentController.removeScriptMessageHandler(forName: "proofQuote", contentWorld: world)
-    view.stopLoading()
-  }
-
-  /// The helper with its bridge: it posts to the app's handler, and the app delivers its own
-  /// messages through `bossDeliver`, both in the helper's world only.
-  static let helper = """
-    (() => {
-      let receive = null
-      window.bossDeliver = (m) => { if (receive) receive(m) }
-      const bridge = {
-        postMessage: (m) => window.webkit.messageHandlers.proofQuote.postMessage(JSON.parse(JSON.stringify(m))),
-        listen: (fn) => { receive = fn },
-      }
-      ;(\(ProofQuoteSource.function))(document, bridge)
-    })()
-    """
-
-  @MainActor
-  final class Coordinator: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNavigationDelegate {
-    let replies: ProofReplies
-    let page: URL
-    weak var view: WKWebView?
-    var onState: (PageState) -> Void = { _ in }
-    var openInApp: (PullRequestRef) -> Bool = { _ in false }
-
-    /// A link a review page follows out of itself: a PR with a session opens there, in the app;
-    /// any other PR opens on its git host, and anything else as it is, in the default browser.
-    func follow(_ url: URL) {
-      if let pr = PullRequestRef(url) {
-        if openInApp(pr) { return }
-        if let forge = pr.forgeURL {
-          NSWorkspace.shared.open(forge)
-          return
-        }
-      }
-      NSWorkspace.shared.open(url)
-    }
-
-    init(replies: ProofReplies, page: URL) {
-      self.replies = replies
-      self.page = page
-    }
-
-    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-      guard message.webView === view, message.world == ProofFrame.world, message.frameInfo.isMainFrame,
-        let parsed = ProofFrameMessage.parse(message.body)
-      else { return }
-      replies.receive(parsed, focused: isReaderInPage)
-    }
-
-    /// In the page as the reader sees it: the page has the keyboard and its window is the key one.
-    var isReaderInPage: Bool {
-      guard let view, let window = view.window, window.isKeyWindow, let responder = window.firstResponder as? NSView
-      else { return false }
-      return responder === view || responder.isDescendant(of: view)
-    }
-
-    func post(_ message: [String: Any]) {
-      guard let data = try? JSONSerialization.data(withJSONObject: message), let json = String(data: data, encoding: .utf8)
-      else { return }
-      view?.evaluateJavaScript("window.bossDeliver && window.bossDeliver(\(json))", in: nil, in: ProofFrame.world)
-    }
-
-    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
-      if webView === view { onState(.loading) }
-    }
-
-    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-      if webView === view { onState(.failed(error.localizedDescription)) }
-    }
-
-    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-      // A navigation the app cancelled, a link sent to the browser or an error page held back, is
-      // not a failure of its own.
-      let e = error as NSError
-      guard webView === view, e.code != NSURLErrorCancelled, !(e.domain == "WebKitErrorDomain" && e.code == 102)
-      else { return }
-      onState(.failed(error.localizedDescription))
-    }
-
-    /// An error answer for the page itself shows as the pane's failure, never as the host's bare
-    /// text on the web view's own background.
-    func webView(
-      _ webView: WKWebView, decidePolicyFor response: WKNavigationResponse,
-      decisionHandler: @escaping @MainActor (WKNavigationResponsePolicy) -> Void
-    ) {
-      if webView === view, response.isForMainFrame, let http = response.response as? HTTPURLResponse,
-        let failure = ProofFrame.failure(status: http.statusCode, url: http.url)
-      {
-        onState(failure)
-        return decisionHandler(.cancel)
-      }
-      decisionHandler(.allow)
-    }
-
-    /// A page has drawn; when it is a review page, not a step of signing in, the helper is told the
-    /// app is here.
-    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-      guard webView === view else { return }
-      onState(.shown)
-      guard let url = webView.url, url.host == page.host, !url.path.hasPrefix("/_signin") else { return }
-      replies.loaded()
-      post(["type": "proof:quote:hello", "v": 1])
-    }
-
-    /// Whether the pane shows a review page itself, not a step of signing in to its host.
-    func isOnReviewPage(_ webView: WKWebView) -> Bool {
-      guard let url = webView.url else { return false }
-      return url.host == page.host && !url.path.hasPrefix("/_signin")
-    }
-
-    /// Signing in moves through the host's redirects, its sign-in page and the identity provider's
-    /// own pages, links and forms, all of which stay here so the sign-in lands back in the pane. A
-    /// link the reader follows from a review page to another site opens in the default browser.
-    func webView(
-      _ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
-      decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void
-    ) {
-      guard let url = action.request.url else { return decisionHandler(.cancel) }
-      let isFrame = action.targetFrame?.isMainFrame == false
-      if url.scheme != "https", url.absoluteString != "about:blank", !isFrame { return decisionHandler(.cancel) }
-      if action.navigationType == .linkActivated, !isFrame, url.host != page.host, isOnReviewPage(webView) {
-        follow(url)
-        return decisionHandler(.cancel)
-      }
-      decisionHandler(.allow)
-    }
-
-    /// A review page asking for a new window gets the default browser, https only; a sign-in page
-    /// asking for one gets this pane, so the sign-in comes back here.
-    func webView(
-      _ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for action: WKNavigationAction,
-      windowFeatures: WKWindowFeatures
-    ) -> WKWebView? {
-      guard let url = httpsURL(action.request.url?.absoluteString) else { return nil }
-      if isOnReviewPage(webView) { follow(url) } else { webView.load(URLRequest(url: url)) }
-      return nil
-    }
-  }
+  static func dismantleNSView(_ view: WKWebView, coordinator: Coordinator) { ProofWeb.dismantle(view) }
 }
 
 /// What the review page's box shows until the page draws (the web's ProofCover and

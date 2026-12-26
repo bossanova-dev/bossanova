@@ -34,13 +34,18 @@ public struct Attention: Sendable, Equatable, Codable {
   public var statusPhrase: String
   public var alertKey: String = ""
   public var statusDetail: String
+  /// The actions the server offers that a row's plan reads.
+  public var actions: [AskFactAction] = []
+  /// The verify sign-off codes the attention itself waits on.
+  public var parkCodes: [String] = []
 
   public init(
     kind: AttentionKind = .unspecified, sentence: String = "", since: Date? = nil,
     progressLabel: String = "", targetChatID: String = "", proofURL: String = "",
     isUnverified: Bool = false, shouldShowDisplayLabel: Bool = false,
     confidence: Confidence = .unspecified, loweredBy: [String] = [], asks: [String] = [],
-    statusPhrase: String = "", statusDetail: String = "", alertKey: String = ""
+    statusPhrase: String = "", statusDetail: String = "", alertKey: String = "",
+    actions: [AskFactAction] = [], parkCodes: [String] = []
   ) {
     self.kind = kind
     self.sentence = sentence
@@ -56,6 +61,8 @@ public struct Attention: Sendable, Equatable, Codable {
     self.statusPhrase = statusPhrase
     self.statusDetail = statusDetail
     self.alertKey = alertKey
+    self.actions = actions
+    self.parkCodes = parkCodes
   }
 
   public init(from decoder: any Decoder) throws {
@@ -74,6 +81,8 @@ public struct Attention: Sendable, Equatable, Codable {
     self.statusPhrase = try values.decode(String.self, forKey: .statusPhrase)
     self.alertKey = try values.decodeIfPresent(String.self, forKey: .alertKey) ?? ""
     self.statusDetail = try values.decode(String.self, forKey: .statusDetail)
+    self.actions = try values.decodeIfPresent([AskFactAction].self, forKey: .actions) ?? []
+    self.parkCodes = try values.decodeIfPresent([String].self, forKey: .parkCodes) ?? []
   }
 }
 
@@ -107,6 +116,8 @@ public struct Session: Sendable, Equatable, Identifiable, Codable {
   public var repoID: String
   public var repoDisplayName: String
   public var repoOriginURL: String
+  /// The repository mark the session's daemon has chosen; nil or empty follows the default.
+  public var repoMarkChoice: RepoMarkChoice?
   public var organizationID: String
   public var daemonID: String
   public var branchName: String
@@ -149,8 +160,10 @@ public struct Session: Sendable, Equatable, Identifiable, Codable {
   public var isServeRunning: Bool
   public var archivePending: Bool
   public var isMerging: Bool
-  /// Set when the caller snoozed the session until it changes; snoozed sessions stay off lists.
+  /// Set while the caller has the session snoozed; snoozed sessions stay off lists. `snooze` says
+  /// how long for at most.
   public var snoozedUntilChange: Bool
+  public var snooze: SnoozeTerm?
   public var createdAt: Date?
   public var updatedAt: Date?
   /// When the session went to the Trash; nil while it is live.
@@ -160,6 +173,21 @@ public struct Session: Sendable, Equatable, Identifiable, Codable {
   /// Designated the operator's orchestrator: it leads every list in its own Orchestrator group.
   public var isOrchestrator: Bool = false
   public var isRepairPaused: Bool = false
+  /// The PR's state where it is `conflict`, `failing` or `rejected`, else empty.
+  public var prState: String = ""
+  /// Why an automatic archiving rule archived the session; nil when a person or agent did.
+  public var autoArchiveReason: AutoArchiveReason?
+  /// Why an automatic archive left the live session alone; nil when none did.
+  public var autoArchiveHold: AutoArchiveHold?
+  /// The session this one is a sub-session of, among its machine's own; empty when it has none.
+  public var parentSessionID: String = ""
+  /// The ticket this one is a sub-session of; empty when it has none.
+  public var parentTrackerID: String = ""
+  /// Sub-sessions of this session's parent, or of this one when it is a parent itself, that its
+  /// machine merged and archived, so no list holds them.
+  public var parentArchivedMergedCount: Int = 0
+  /// Its lifecycle reached merged, whatever its status says now.
+  public var isStateMerged: Bool = false
 
   public init(
     id: String, title: String, repoID: String = "", repoDisplayName: String = "",
@@ -262,12 +290,21 @@ public struct Session: Sendable, Equatable, Identifiable, Codable {
     self.archivePending = try values.decode(Bool.self, forKey: .archivePending)
     self.isMerging = try values.decode(Bool.self, forKey: .isMerging)
     self.snoozedUntilChange = try values.decode(Bool.self, forKey: .snoozedUntilChange)
+    self.snooze = try values.decodeIfPresent(SnoozeTerm.self, forKey: .snooze)
     self.createdAt = try values.decodeIfPresent(Date.self, forKey: .createdAt)
     self.updatedAt = try values.decodeIfPresent(Date.self, forKey: .updatedAt)
     self.archivedAt = try values.decodeIfPresent(Date.self, forKey: .archivedAt)
     self.accountID = try values.decode(String.self, forKey: .accountID)
     self.isOrchestrator = try values.decode(Bool.self, forKey: .isOrchestrator)
     self.isRepairPaused = try values.decodeIfPresent(Bool.self, forKey: .isRepairPaused) ?? false
+    self.prState = try values.decodeIfPresent(String.self, forKey: .prState) ?? ""
+    self.repoMarkChoice = try values.decodeIfPresent(RepoMarkChoice.self, forKey: .repoMarkChoice)
+    self.autoArchiveReason = try values.decodeIfPresent(AutoArchiveReason.self, forKey: .autoArchiveReason)
+    self.autoArchiveHold = try values.decodeIfPresent(AutoArchiveHold.self, forKey: .autoArchiveHold)
+    self.parentSessionID = try values.decodeIfPresent(String.self, forKey: .parentSessionID) ?? ""
+    self.parentTrackerID = try values.decodeIfPresent(String.self, forKey: .parentTrackerID) ?? ""
+    self.parentArchivedMergedCount = try values.decodeIfPresent(Int.self, forKey: .parentArchivedMergedCount) ?? 0
+    self.isStateMerged = try values.decodeIfPresent(Bool.self, forKey: .isStateMerged) ?? false
   }
 }
 

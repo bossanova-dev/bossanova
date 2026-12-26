@@ -1,4 +1,4 @@
-.PHONY: build build-all build-docs build-drift-check build-mcp plugins plugins-all macos-project macos-build macos-dev macos-tokens macos-design-world macos-parity macos-test macos-snapshots macos-ui-test macos-screens macos-icons bossanova-kit-ios
+.PHONY: build build-all build-docs build-drift-check build-mcp plugins plugins-all macos-project macos-build macos-dev macos-tokens macos-design-world macos-parity macos-test macos-snapshots macos-ui-test macos-screens macos-icons bossanova-kit-ios ios-project ios-build ios-test
 
 ## build-drift-check: Fail if committed BUILD.bazel files drift from gazelle, or if
 ## scripts/bazel/binary-inventory.json / ledger.json no longer match the live graph.
@@ -195,6 +195,22 @@ macos-ui-test: macos-project
 ## macos-screens: Regenerate services/macos/native-screens.json, the native screens the parity guard resolves
 macos-screens:
 	swift run --package-path services/macos bossanova-snapshots --list > services/macos/native-screens.json
+
+## ios-project: Generate services/ios's Xcode project from project.yml with the pinned XcodeGen
+ios-project:
+	swift build -c release --package-path tools/xcodegen-tool --product xcodegen
+	tools/xcodegen-tool/.build/release/xcodegen generate --spec services/ios/project.yml --project services/ios
+
+IOS_SIMULATOR ?= iPhone 17 Pro
+IOS_XCODEBUILD = xcodebuild -project services/ios/BossanovaPhone.xcodeproj -scheme BossanovaPhone -derivedDataPath services/ios/build -skipMacroValidation -skipPackagePluginValidation -quiet
+
+## ios-build: Build the iPhone app (Debug, for the simulator) into services/ios/build
+ios-build: ios-project
+	$(IOS_XCODEBUILD) -destination 'generic/platform=iOS Simulator' ARCHS=arm64 build
+
+## ios-test: Run the iPhone app's tests on the simulator named by IOS_SIMULATOR
+ios-test: ios-project
+	$(IOS_XCODEBUILD) -destination 'platform=iOS Simulator,name=$(IOS_SIMULATOR)' ARCHS=arm64 test
 
 ## bossanova-kit-ios: Build the shared Swift package for iOS, which it must always support
 IOS_SDK = $(shell xcrun --sdk iphoneos --show-sdk-path 2>/dev/null)

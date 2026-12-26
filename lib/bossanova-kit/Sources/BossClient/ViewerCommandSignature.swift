@@ -131,6 +131,7 @@ public enum ViewerCommand {
   public static func archiveSession(_ request: Bossanova_V1_ProxyArchiveSessionRequest) -> Bossanova_V1_OrchestratorCommand {
     var arm = Bossanova_V1_ArchiveSessionCommand()
     arm.sessionID = request.id
+    arm.shouldDiscardFiles = request.shouldDiscardFiles
     var command = Bossanova_V1_OrchestratorCommand()
     command.archive = arm
     return command

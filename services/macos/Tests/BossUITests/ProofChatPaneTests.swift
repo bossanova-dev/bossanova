@@ -6,6 +6,7 @@ import Sharing
 import SwiftUI
 import Testing
 
+@testable import BossApp
 @testable import BossUI
 
 /// The review page's chat as the pane shows it: the chat to start until the chat list names it, then

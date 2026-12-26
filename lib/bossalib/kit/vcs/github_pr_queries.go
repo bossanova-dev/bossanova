@@ -10,7 +10,7 @@ const gitHubPRStatusQuery = `query($owner: String!, $name: String!, $number: Int
   repository(owner: $owner, name: $name) {
     pullRequest(number: $number) {
       state mergeable mergeStateStatus isDraft title body headRefName baseRefName headRefOid
-      isCrossRepository reviewDecision additions deletions changedFiles
+      isCrossRepository reviewDecision additions deletions changedFiles closedAt
       reviews(first: 100, after: $cursor) {
         pageInfo { hasNextPage endCursor }
         nodes { id state authorAssociation author { login } }

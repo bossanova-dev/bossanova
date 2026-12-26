@@ -59,6 +59,11 @@ public struct ChatList: Sendable, Equatable, Codable {
   public var chats: [Chat]
   /// True while the machine running the session is offline.
   public var isDaemonOffline: Bool
+  /// Whether the stream behind this list has sent a change since it opened. Its opening snapshot and
+  /// offline marker are not changes: an offline machine's stream sends exactly those and closes.
+  public var hasStreamedChange = false
+
+  private enum CodingKeys: String, CodingKey { case chats, isDaemonOffline }
 
   public init(chats: [Chat] = [], isDaemonOffline: Bool = false) {
     self.chats = chats
@@ -236,10 +241,12 @@ public struct Machine: Sendable, Equatable, Identifiable, Codable {
   public var activeSessions: Int
   /// Whether unverified cloud clients are refused; nil when the backend does not report it.
   public var isEncryptionRequired: Bool?
+  /// When a registered machine that is not connected last connected; nil when not recorded.
+  public var lastConnectedAt: Date?
 
   public init(
     id: String, hostname: String, isOnline: Bool, organizationID: String = "", activeSessions: Int = 0,
-    isEncryptionRequired: Bool? = nil
+    isEncryptionRequired: Bool? = nil, lastConnectedAt: Date? = nil
   ) {
     self.id = id
     self.hostname = hostname
@@ -247,6 +254,7 @@ public struct Machine: Sendable, Equatable, Identifiable, Codable {
     self.organizationID = organizationID
     self.activeSessions = activeSessions
     self.isEncryptionRequired = isEncryptionRequired
+    self.lastConnectedAt = lastConnectedAt
   }
 }
 
@@ -259,10 +267,13 @@ public struct Repository: Sendable, Equatable, Identifiable, Codable {
   public var organizationID: String
   /// Per-machine repository ids, keyed by machine id. A local daemon has one entry.
   public var machineRepoIDs: [String: String]
+  /// The mark chosen for it, where the source says: a local daemon's repository list does, the
+  /// cloud's does not.
+  public var markChoice: RepoMarkChoice?
 
   public init(
     id: String, displayName: String, originURL: String, defaultBranch: String = "main",
-    organizationID: String = "", machineRepoIDs: [String: String] = [:]
+    organizationID: String = "", machineRepoIDs: [String: String] = [:], markChoice: RepoMarkChoice? = nil
   ) {
     self.id = id
     self.displayName = displayName
@@ -270,6 +281,7 @@ public struct Repository: Sendable, Equatable, Identifiable, Codable {
     self.defaultBranch = defaultBranch
     self.organizationID = organizationID
     self.machineRepoIDs = machineRepoIDs
+    self.markChoice = markChoice
   }
 
   /// A URL git can clone: the origin as recorded, or an https URL when it carries no scheme.
@@ -425,6 +437,17 @@ public struct ScheduledJob: Sendable, Equatable, Codable, Identifiable {
   public var nextRunAt: Date?
   /// Empty, or `boss-project:<slug>` for a schedule a repository's .boss-project.json defines.
   public var managedBy = ""
+  /// The chat each run posts into; empty when each run starts a session.
+  public var targetChatID = ""
+  /// The chat the daemon holds, so a save names a target only when it changes.
+  public var storedTargetChatID = ""
+  /// Why the daemon paused the job itself; empty when a person did.
+  public var disabledReason = ""
+  /// The stored job cancels a run still going, which one that wakes a chat cannot.
+  public var cancelsInProgress = false
+
+  /// The target a save names, or nil to leave the daemon's as it is.
+  public var changedTargetChatID: String? { targetChatID == storedTargetChatID ? nil : targetChatID }
 
   /// A schedule from a repository's .boss-project.json, which only that file changes.
   public var isProjectFile: Bool { managedBy.hasPrefix("boss-project:") }
@@ -453,7 +476,7 @@ public struct ScheduledJob: Sendable, Equatable, Codable, Identifiable {
   public init(
     id: String, machineID: String = "", machineName: String = "", repoID: String = "", name: String,
     prompt: String = "", schedule: String, timezone: String = "", isEnabled: Bool = true,
-    lastRun: LastRun = .none, lastRunAt: Date? = nil, nextRunAt: Date? = nil
+    lastRun: LastRun = .none, lastRunAt: Date? = nil, nextRunAt: Date? = nil, targetChatID: String = ""
   ) {
     self.id = id
     self.machineID = machineID
@@ -467,6 +490,7 @@ public struct ScheduledJob: Sendable, Equatable, Codable, Identifiable {
     self.lastRun = lastRun
     self.lastRunAt = lastRunAt
     self.nextRunAt = nextRunAt
+    self.targetChatID = targetChatID
   }
 }
 
@@ -554,6 +578,10 @@ public struct RepoSettings: Sendable, Equatable, Codable {
   public var canAutoRepair: Bool
   public var shouldKeepBranchesCurrent: Bool
   public var shouldArchiveSessionsAfterMerge: Bool
+  /// Archive a session a day after its pull request closes unmerged.
+  public var shouldArchiveSessionsAfterPrClose: Bool = false
+  /// Archive a session with no pull request after 7 idle days.
+  public var shouldArchiveIdleSessions: Bool = false
   public var canAutoDeleteBranches: Bool
   public var canAutoRotate: Bool
   public var isTrusted: Bool
@@ -562,6 +590,10 @@ public struct RepoSettings: Sendable, Equatable, Codable {
   /// The daemon sent the scripts sealed and this client cannot open them, so the empty
   /// `setupScript` and `serveScript` are not their values and a save must leave them alone.
   public var hasSealedScripts: Bool
+  /// The chosen mark colour and icon, "" for the default. Nil leaves it as it is on a save, and
+  /// is what a sealed reply this client cannot open reads as.
+  public var markColor: String?
+  public var markIcon: String?
   /// The version the server holds; a save names it so a concurrent edit is refused, not lost.
   public var updatedAt: Date?
 
@@ -570,7 +602,7 @@ public struct RepoSettings: Sendable, Equatable, Codable {
     canAutoMergeDependabot: Bool = false, canAutoRepair: Bool = false, shouldKeepBranchesCurrent: Bool = false,
     shouldArchiveSessionsAfterMerge: Bool = false, canAutoDeleteBranches: Bool = false, canAutoRotate: Bool = false,
     isTrusted: Bool = false, setupScript: String = "", serveScript: String = "", hasSealedScripts: Bool = false,
-    updatedAt: Date? = nil
+    markColor: String? = "", markIcon: String? = "", updatedAt: Date? = nil
   ) {
     self.displayName = displayName
     self.mergeStrategy = mergeStrategy
@@ -585,6 +617,8 @@ public struct RepoSettings: Sendable, Equatable, Codable {
     self.setupScript = setupScript
     self.serveScript = serveScript
     self.hasSealedScripts = hasSealedScripts
+    self.markColor = markColor
+    self.markIcon = markIcon
     self.updatedAt = updatedAt
   }
 }
@@ -676,13 +710,25 @@ public struct IssueOption: Sendable, Equatable, Hashable, Identifiable, Codable 
   public var url: String
   public var branch: String
   public var detail: String
+  /// The issue is sealed and this device cannot open it. A session started from it would take the
+  /// placeholder for its title, so a picker shows the row and does not let it be chosen.
+  public var isUnreadable: Bool
 
-  public init(id: String, title: String, url: String = "", branch: String = "", detail: String = "") {
+  public init(
+    id: String, title: String, url: String = "", branch: String = "", detail: String = "", isUnreadable: Bool = false
+  ) {
     self.id = id
     self.title = title
     self.url = url
     self.branch = branch
     self.detail = detail
+    self.isUnreadable = isUnreadable
+  }
+
+  /// What a picker shows beside the key.
+  public var summary: String {
+    if isUnreadable { return "\(title). This device cannot open it." }
+    return title.isEmpty ? "Title not sent by your computer" : title
   }
 }
 

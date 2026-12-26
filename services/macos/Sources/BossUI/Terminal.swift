@@ -252,7 +252,7 @@ struct TerminalPane: View {
     _list = SharedReader(.chats(session.id))
   }
 
-  var chat: Chat? { list.chats.first { $0.id == model.selectedChatID } ?? list.defaultChat }
+  var chat: Chat? { model.shownChat(in: list, of: session.id) }
 
   /// The tmux session a stopped chat was woken into, by chat id, until the chat list names it.
   @State var woken: [String: String] = [:]

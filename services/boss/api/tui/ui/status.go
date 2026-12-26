@@ -157,7 +157,7 @@ func RenderDisplayStatus(sess *pb.Session, sp spinner.Model) string {
 	if sess.GetDisplaySpinner() {
 		label = sp.View() + label
 	}
-	return StyleForIntent(sess.GetDisplayIntent()).Render(label)
+	return displayStyle(sess).Render(label)
 }
 
 // tuiStatusLabel is the text the TUI shows for a served status label. A
@@ -859,7 +859,7 @@ func RenderClaudeStatus(status string, sp spinner.Model) string {
 	case StatusWorking:
 		return StyleStatusSuccess.Render(sp.View() + "working")
 	case StatusIdle:
-		return StyleStatusWarning.Render("idle")
+		return StyleStatusMuted.Render("idle")
 	default:
 		return StyleStatusMuted.Render("stopped")
 	}

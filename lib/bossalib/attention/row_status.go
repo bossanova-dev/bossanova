@@ -201,12 +201,12 @@ func fixShort(key, sentence string) string {
 	switch {
 	case key == RepairPausedAlertKey:
 		switch {
-		case strings.Contains(sentence, "fix the checks"):
-			return "failing"
-		case strings.Contains(sentence, "answer the review"):
+		case isConflictSentence(sentence):
+			return "conflict"
+		case strings.HasPrefix(sentence, ChangesRequestedSentence):
 			return "findings"
 		default:
-			return "conflict"
+			return "failing"
 		}
 	case key == "blocked:orphaned":
 		return "agent lost"

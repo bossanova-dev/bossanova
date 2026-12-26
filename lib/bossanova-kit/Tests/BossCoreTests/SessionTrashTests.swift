@@ -28,6 +28,14 @@ import Testing
     #expect(SessionTrash.description(s, now: now) == "PR #12 · archived —")
   }
 
+  @Test func aRowSaysWhenARuleArchivedIt() {
+    var s = archived("idle", hoursAgo: 2)
+    s.autoArchiveReason = .idle
+    #expect(SessionTrash.description(s, now: now) == "widgets · archived 2h ago · Archived automatically: it was idle for 7 days")
+    s.autoArchiveReason = .prClosed
+    #expect(SessionTrash.description(s, now: now).hasSuffix("Archived automatically: its pull request closed"))
+  }
+
   @Test func aSessionWithNoTitleIsNamedByItsID() {
     #expect(SessionTrash.name(Session(id: "s1", title: "")) == "s1")
     #expect(SessionTrash.name(Session(id: "s1", title: "Old work")) == "Old work")

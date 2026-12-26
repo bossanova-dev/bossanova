@@ -111,6 +111,11 @@ type AgentRunChild struct {
 	CacheCreationTokenCount *int64
 }
 
+type AutoArchiveHeartbeat struct {
+	ID     int64
+	BeatAt string
+}
+
 type Broadcast struct {
 	ID                string
 	OriginChatID      *string
@@ -181,6 +186,9 @@ type CronJob struct {
 	LastFireError              string
 	LastFireFailedAt           *string
 	Effort                     string
+	TargetChatID               string
+	LastRunChatID              string
+	DisabledReason             string
 }
 
 type DeviceRosterEntry struct {
@@ -317,30 +325,34 @@ type ProxyToken struct {
 }
 
 type Repo struct {
-	ID                              string
-	DisplayName                     string
-	LocalPath                       string
-	OriginUrl                       string
-	DefaultBaseBranch               string
-	WorktreeBaseDir                 string
-	SetupScript                     *string
-	CreatedAt                       string
-	UpdatedAt                       string
-	CanAutoMerge                    bool
-	CanAutoMergeDependabot          bool
-	MergeStrategy                   string
-	LinearApiKey                    string
-	SentryApiKey                    string
-	SentryOrg                       string
-	CanAutoRepair                   bool
-	CanAutoRotate                   bool
-	ShouldArchiveSessionsAfterMerge bool
-	CanAutoDeleteBranches           bool
-	ShouldKeepBranchesCurrent       bool
-	IsTrusted                       bool
-	HasKeyringSecrets               bool
-	ServeScript                     *string
-	DefaultSubagentPool             string
+	ID                                string
+	DisplayName                       string
+	LocalPath                         string
+	OriginUrl                         string
+	DefaultBaseBranch                 string
+	WorktreeBaseDir                   string
+	SetupScript                       *string
+	CreatedAt                         string
+	UpdatedAt                         string
+	CanAutoMerge                      bool
+	CanAutoMergeDependabot            bool
+	MergeStrategy                     string
+	LinearApiKey                      string
+	SentryApiKey                      string
+	SentryOrg                         string
+	CanAutoRepair                     bool
+	CanAutoRotate                     bool
+	ShouldArchiveSessionsAfterMerge   bool
+	CanAutoDeleteBranches             bool
+	ShouldKeepBranchesCurrent         bool
+	IsTrusted                         bool
+	HasKeyringSecrets                 bool
+	ServeScript                       *string
+	DefaultSubagentPool               string
+	MarkColor                         string
+	MarkIcon                          string
+	ShouldArchiveSessionsAfterPrClose bool
+	ShouldArchiveIdleSessions         bool
 }
 
 type RotationEvent struct {
@@ -436,6 +448,16 @@ type Session struct {
 	SubagentPoolName                string
 	SubagentAccountID               *string
 	SubagentModel                   string
+	ParentSessionID                 *string
+	EpicTrackerID                   *string
+	ParentTrackerID                 *string
+	AutoArchiveReason               *string
+	AutoArchiveHold                 *string
+	LastActiveAt                    *string
+	PersonRepliedAt                 *string
+	ReplyTrackingStartedAt          *string
+	IsAwaitingAnswer                bool
+	IsRemovalHeld                   bool
 }
 
 type SessionCheckSnapshot struct {

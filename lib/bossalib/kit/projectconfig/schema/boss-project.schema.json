@@ -2,6 +2,20 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "boss-project.schema.json",
   "$defs": {
+    "archive": {
+      "properties": {
+        "deletablePaths": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Git-ignored paths that archiving may delete, such as generated files. Tracked files and untracked files git does not ignore are never deleted, and only the file on the repository's default branch is read. Each path is relative to the repository root, * matches within one name, ** matches any number of directories, and a directory covers everything in it. A pattern that could match everything is refused."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "Archive holds what archiving a session of this repository may do."
+    },
     "cloud": {
       "properties": {
         "organization": {
@@ -225,6 +239,12 @@
         },
         "shouldKeepBranchesCurrent": {
           "type": "boolean"
+        },
+        "shouldArchiveSessionsAfterPrClose": {
+          "type": "boolean"
+        },
+        "shouldArchiveIdleSessions": {
+          "type": "boolean"
         }
       },
       "additionalProperties": false,
@@ -430,6 +450,10 @@
     "setup": {
       "$ref": "#/$defs/setup",
       "description": "Repository-level setup-check decisions shared with the team."
+    },
+    "archive": {
+      "$ref": "#/$defs/archive",
+      "description": "What archiving a session may delete."
     }
   },
   "additionalProperties": false,

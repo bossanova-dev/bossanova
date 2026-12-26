@@ -85,7 +85,7 @@ func (m Model) handleErrModeKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	}
-	if m.confirm == confirmArchive {
+	if m.confirm == confirmArchive || m.confirm == confirmDiscardFiles {
 		return m.updateConfirm(msg)
 	}
 	switch msg.String() {
@@ -397,6 +397,11 @@ func (m Model) keyOpenChat() (tea.Model, tea.Cmd) {
 // updateConfirm handles the y/n keys for whichever confirmKind is active.
 // It clears the prompt, flips any in-flight spinner, and returns the RPC cmd.
 func (m Model) updateConfirm(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	// Deleting files defaults to the safe answer: enter keeps the session.
+	if m.confirm == confirmDiscardFiles && msg.String() == "enter" {
+		m.confirm = confirmNone
+		return m, nil
+	}
 	switch msg.String() {
 	case "y", "enter":
 		k := m.confirm
@@ -405,9 +410,9 @@ func (m Model) updateConfirm(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		case confirmMerge:
 			m.merging = true
 			return m, m.mergeCmd()
-		case confirmArchive:
+		case confirmArchive, confirmDiscardFiles:
 			m.archiving = true
-			return m, m.archiveCmd()
+			return m, m.archiveCmd(k == confirmDiscardFiles)
 		case confirmDelete:
 			return m.startDelete()
 		case confirmSwitch:

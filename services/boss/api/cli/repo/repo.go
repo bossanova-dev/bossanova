@@ -64,6 +64,11 @@ other flags.`,
 	update.Flags().Bool("no-delete-branches", false, "Disable deleting local branches after archiving")
 	update.Flags().Bool("keep-branches-current", false, "Enable proactively rebasing in-flight session branches when the base advances")
 	update.Flags().Bool("no-keep-branches-current", false, "Disable proactively rebasing in-flight session branches when the base advances")
+	addRepoMarkFlags(update)
+	update.Flags().Bool("archive-closed-pr", false, "Archive sessions 24 hours after their PR closes unmerged; orchestrators and sessions replied to in the last 30 days are kept")
+	update.Flags().Bool("no-archive-closed-pr", false, "Keep sessions whose PR closed unmerged")
+	update.Flags().Bool("archive-idle", false, "Archive sessions with no PR after 7 idle days; to keep a chat, mark it as an orchestrator or reply to it at least every 30 days")
+	update.Flags().Bool("no-archive-idle", false, "Keep idle sessions that have no PR")
 	update.Flags().String(movePathFlag, "", "Move the repository to the checkout of the same origin at this path and repair its worktrees' links (~ and relative paths are expanded)")
 	update.Flags().Bool("refresh-origin", false, "Re-read the checkout's origin remote and store it as the repository's origin (after a rename or transfer)")
 	update.Flags().Bool("trusted", false, "Trust this repository's own configuration: Codex project trust, Claude project configuration, and proof secrets for its sessions (--trusted=false revokes)")
@@ -92,20 +97,29 @@ other flags.`,
 				return g.runRepoLS(cmd)
 			},
 		},
-		&cobra.Command{
-			Use:   "remove <repo-id>",
-			Short: "Remove a registered repository",
-			Args:  cobra.ExactArgs(1),
-			RunE: func(cmd *cobra.Command, args []string) error {
-				return g.runRepoRemove(cmd, args[0])
-			},
-		},
+		g.removeCommand(),
 		show,
 		factory,
 		update,
 	)
 
 	return repo
+}
+
+func (g *Group) removeCommand() *cobra.Command {
+	c := &cobra.Command{
+		Use:   "remove <repo-id>",
+		Short: "Remove a registered repository",
+		Long: "Remove a registered repository and its sessions, and delete their worktrees.\n\n" +
+			"If any session holds files or commits that exist nowhere else, nothing is removed. " +
+			"--discard-files removes the repository anyway.",
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return g.runRepoRemove(cmd, args[0])
+		},
+	}
+	c.Flags().Bool("discard-files", false, "Remove even though it permanently deletes files that exist nowhere else")
+	return c
 }
 
 func resolveRepoAddPath(cmd *cobra.Command, raw string) (string, error) {

@@ -14,6 +14,7 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/99designs/keyring"
+	"github.com/rs/zerolog"
 
 	"github.com/recurser/bossalib/contract/cloud/daemonproof"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
@@ -156,6 +157,31 @@ func TestRegister_SignsWithIdentityKey(t *testing.T) {
 	}
 	if err := daemonproof.Verify(msg.GetDaemonPublicKey(), msg.GetDaemonId(), bearer, msg.GetSignedAtUnix(), msg.GetPossessionSignature(), time.Now()); err != nil {
 		t.Fatalf("signature does not verify with daemonproof.Verify: %v", err)
+	}
+}
+
+func TestRegister_SignedOutSendsNothing(t *testing.T) {
+	handler, client := newCapturingRegisterClient(t)
+	key, err := LoadOrCreateDaemonKey(keyring.NewArrayKeyring(nil), "daemon-signed-out")
+	if err != nil {
+		t.Fatalf("load key: %v", err)
+	}
+	jwt := ""
+	registrar := NewRegistrar(func(ctx context.Context) (string, error) {
+		return Register(ctx, client, "daemon-signed-out", "host", jwt, []string{"repo-1"}, key)
+	}, NewAuthState(), zerolog.Nop())
+
+	_, err = registrar.Reregister(context.Background())
+	if !errors.Is(err, ErrNotSignedIn) || connect.CodeOf(err) != connect.CodeUnauthenticated {
+		t.Fatalf("signed out: err = %v, want ErrNotSignedIn with CodeUnauthenticated", err)
+	}
+	if handler.msg != nil {
+		t.Fatalf("signed out: RegisterDaemon was called with %+v", handler.msg)
+	}
+
+	jwt = "jwt-abc"
+	if token, err := registrar.RegisterAfterLogin(context.Background()); err != nil || token != "tok" {
+		t.Fatalf("after login: token = %q, err = %v, want an immediate registration", token, err)
 	}
 }
 

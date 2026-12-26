@@ -139,9 +139,6 @@ var routedInvocations = map[string]func(context.Context, *Provider){
 	"GetReviewInlineComments": func(ctx context.Context, p *Provider) {
 		_, _ = p.GetReviewInlineComments(ctx, testOrigin, 7, 99)
 	},
-	"BlockingThreadAuthors": func(ctx context.Context, p *Provider) {
-		_, _ = p.BlockingThreadAuthors(ctx, testOrigin, 7, map[string]bool{"bot": true})
-	},
 	"FindPRCommentsWithMarker": func(ctx context.Context, p *Provider) {
 		_, _ = p.FindPRCommentsWithMarker(ctx, testOrigin, 7, "<!-- m -->")
 	},
@@ -156,6 +153,9 @@ var routedInvocations = map[string]func(context.Context, *Provider){
 		_, _ = p.GetAllowedMergeStrategies(ctx, testOrigin)
 	},
 	"OpenIssueURL": func(ctx context.Context, p *Provider) { _, _, _ = p.OpenIssueURL(ctx, "github.com", "o", "r", 3) },
+	"ParentIssueNumber": func(ctx context.Context, p *Provider) {
+		_, _, _ = p.ParentIssueNumber(ctx, "github.com", "o", "r", 3)
+	},
 	"PostCommitStatus": func(ctx context.Context, p *Provider) {
 		_ = p.PostCommitStatus(ctx, testOrigin, testSHA, vcs.CommitStatus{State: "success", Context: "boss/verify"})
 	},
@@ -287,7 +287,7 @@ func TestReadRoutesByPermission(t *testing.T) {
 
 	t.Run("narrowed daemon token routes contents and issues reads to user login up front", func(t *testing.T) {
 		t.Parallel()
-		userUpFront := []string{"GetBranchHeadSHA", "ListDispatchedChecks", "OpenIssueURL"}
+		userUpFront := []string{"GetBranchHeadSHA", "ListDispatchedChecks", "OpenIssueURL", "ParentIssueNumber"}
 		for _, name := range userUpFront {
 			t.Run(name, func(t *testing.T) {
 				t.Parallel()
@@ -322,7 +322,6 @@ func TestReadRoutesByPermission(t *testing.T) {
 			"GetReviewComments",
 			"GetReviewObservation",
 			"GetReviewInlineComments",
-			"BlockingThreadAuthors",
 			"ListOpenPRs",
 			"ListClosedPRs",
 			"SearchPRsByTitleTag",

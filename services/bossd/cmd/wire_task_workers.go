@@ -3,10 +3,11 @@ package main
 import (
 	"context"
 
+	"github.com/rs/zerolog/log"
+
 	bossanovav1 "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/kit/config"
 	"github.com/recurser/bossalib/models"
-	"github.com/rs/zerolog/log"
 
 	"github.com/recurser/bossd/api/upstream"
 	"github.com/recurser/bossd/internal/adapter/proofenvkeyring"
@@ -99,8 +100,11 @@ func (w *daemonWiring) wireTaskWorkers() {
 		// a start the provider refused fails the account it ran on.
 		Notes:            w.notes,
 		AgentAccountAuth: cronAgentAccountAuthFailures{accounts: w.accounts},
-		Logger:           log.Logger,
-		Telemetry:        w.telemetryClient,
+		// A job that targets a chat posts into it instead of starting a session.
+		Chats:        w.agentChats,
+		ChatActivity: cronChatActivity(w.chatStatusTracker),
+		Logger:       log.Logger,
+		Telemetry:    w.telemetryClient,
 	})
 	// NOTE: cronScheduler.Start is intentionally deferred until after the hook
 	// server is bound and lifecycle.SetHookPort has run (below). A tick that

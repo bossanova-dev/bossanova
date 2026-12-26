@@ -36,6 +36,8 @@ type notifyAuthNotifierFake struct {
 	loginCalls  int
 	logoutCalls int
 	gotRepoIDs  []string
+
+	hasUnrevokedSessionToken bool
 }
 
 func (f *notifyAuthNotifierFake) NotifyLogin(_ context.Context, repoIDs []string) (LoginVerdict, error) {
@@ -44,7 +46,10 @@ func (f *notifyAuthNotifierFake) NotifyLogin(_ context.Context, repoIDs []string
 	return f.verdict, f.err
 }
 
-func (f *notifyAuthNotifierFake) NotifyLogout() { f.logoutCalls++ }
+func (f *notifyAuthNotifierFake) NotifyLogout(context.Context) bool {
+	f.logoutCalls++
+	return f.hasUnrevokedSessionToken
+}
 
 func notifyAuthServer(notifier AuthNotifier) *Server {
 	return &Server{
@@ -151,7 +156,7 @@ func TestNotifyAuthChange_NoNotifierReportsUnspecified(t *testing.T) {
 func TestNotifyAuthChange_LogoutReportsUnspecified(t *testing.T) {
 	t.Parallel()
 
-	notifier := &notifyAuthNotifierFake{verdict: LoginVerdict{Outcome: LoginOutcomeOK}}
+	notifier := &notifyAuthNotifierFake{verdict: LoginVerdict{Outcome: LoginOutcomeOK}, hasUnrevokedSessionToken: true}
 	s := notifyAuthServer(notifier)
 
 	resp, err := s.NotifyAuthChange(context.Background(), connect.NewRequest(&pb.NotifyAuthChangeRequest{Action: "logout"}))
@@ -160,6 +165,9 @@ func TestNotifyAuthChange_LogoutReportsUnspecified(t *testing.T) {
 	}
 	if got := resp.Msg.GetOutcome(); got != pb.NotifyAuthChangeResponse_OUTCOME_UNSPECIFIED {
 		t.Errorf("outcome = %v, want OUTCOME_UNSPECIFIED", got)
+	}
+	if !resp.Msg.GetHasUnrevokedSessionToken() {
+		t.Error("the notifier's unrevoked token did not reach the response")
 	}
 	if notifier.logoutCalls != 1 {
 		t.Errorf("NotifyLogout calls = %d, want 1", notifier.logoutCalls)

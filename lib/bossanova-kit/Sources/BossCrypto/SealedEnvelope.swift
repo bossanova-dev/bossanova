@@ -15,6 +15,7 @@ public enum SealedEnvelopeError: Error, Equatable, Sendable {
 /// byte authority in the shape of the web's `sealedEnvelope.ts`.
 public enum SealedEnvelope {
   public static let encryptedSessionTitle = "Encrypted session"
+  public static let encryptedIssueTitle = "Encrypted issue"
 
   private static let aadDomainTag = "bossanova.envelope.aad.v1"
   private static let triggerTypeName = "bossanova.v1.Trigger"
@@ -47,9 +48,17 @@ public enum SealedEnvelope {
     "bossanova.v1.UpdateOrganizationNoteRequest",
   ]
 
-  static let encryptedTitleRoots: Set<String> = [
-    "bossanova.v1.Session",
-    "bossanova.v1.AgentChatMetadata",
+  /// The title a message shows when its body cannot be opened.
+  private static let titlePlaceholders: [String: String] = [
+    "bossanova.v1.Session": encryptedSessionTitle,
+    "bossanova.v1.AgentChatMetadata": encryptedSessionTitle,
+    "bossanova.v1.TrackerIssue": encryptedIssueTitle,
+  ]
+
+  /// Body fields that were header fields before, so an older sender still puts them on the header.
+  /// Mirrors `lib/bossalib/kit/envelope/legacy.go`.
+  private static let legacyHeaderFields: [String: [String]] = [
+    "bossanova.v1.TrackerIssue": ["title", "branch_name", "url", "state", "existing_branch"]
   ]
 
   /// Identity header fields bound into the envelope AAD for each sealed message type.
@@ -67,6 +76,17 @@ public enum SealedEnvelope {
     "bossanova.v1.AgentAccount": ["id", "provider"],
     "bossanova.v1.OrganizationNote": ["organization_id"],
     "bossanova.v1.Trigger": ["organization_id"],
+    "bossanova.v1.TrackerIssue": ["external_id"],
+    "bossanova.v1.CronJob": ["id", "repo_id"],
+    "bossanova.v1.Note": ["id", "repo_id"],
+    "bossanova.v1.Repo": ["id"],
+    "bossanova.v1.RepoSetupField": ["key"],
+    "bossanova.v1.PRSummary": ["number"],
+    "bossanova.v1.CheckSnapshot": ["head_sha"],
+    "bossanova.v1.TimelineStep": [],
+    "bossanova.v1.SessionServe": [],
+    "bossanova.v1.RepairDoctorCheck": [],
+    "bossanova.v1.RepairLogSnapshot": [],
     "bossanova.v1.GetChatTranscriptResponse": [],
     "bossanova.v1.ProxyCreateSessionRequest": ["repo_id"],
     "bossanova.v1.ProxySendChatMessageRequest": ["agent_session_id"],
@@ -815,7 +835,16 @@ public enum SealedEnvelope {
       return
     }
 
+    let legacyNumbers = (legacyHeaderFields[desc.fullName] ?? []).compactMap {
+      desc.field(named: $0)?.number
+    }
+    let legacyValues = msg.fields.filter { legacyNumbers.contains($0.key) }
     clearBodyForOpen(&msg, desc: desc, schema: schema)
+    // A message that then carries none of them came from an older sender.
+    func restoreLegacyHeaders() {
+      guard legacyNumbers.allSatisfy({ msg.fields[$0] == nil }) else { return }
+      msg.fields.merge(legacyValues) { current, _ in current }
+    }
 
     do {
       guard case .message(let sealedBodyMsg) = sealedBodyFieldValue else {
@@ -852,9 +881,12 @@ public enum SealedEnvelope {
       }
       opened.fields.removeValue(forKey: sealedBodyField.number)
       msg = opened
+      restoreLegacyHeaders()
     } catch {
-      if encryptedTitleRoots.contains(desc.fullName),
+      restoreLegacyHeaders()
+      if let placeholder = titlePlaceholders[desc.fullName],
         let titleField = desc.field(named: "title"),
+        msg.fields[titleField.number] == nil,
         titleField.type == .string,
         !titleField.isRepeated,
         !titleField.isMap
@@ -862,7 +894,7 @@ public enum SealedEnvelope {
         if let oneofIdx = titleField.realOneofIndex {
           clearRealOneof(oneofIdx, except: titleField.number, in: &msg, desc: desc)
         }
-        msg.fields[titleField.number] = .scalar(.lengthDelimited(Data(encryptedSessionTitle.utf8)))
+        msg.fields[titleField.number] = .scalar(.lengthDelimited(Data(placeholder.utf8)))
       }
     }
   }

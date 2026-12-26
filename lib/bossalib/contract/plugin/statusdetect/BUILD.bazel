@@ -3,6 +3,7 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 go_library(
     name = "statusdetect",
     srcs = [
+        "ask_menu.go",
         "background_footer.go",
         "limit.go",
         "login.go",
@@ -19,11 +20,13 @@ go_library(
 go_test(
     name = "statusdetect_test",
     srcs = [
+        "ask_menu_test.go",
         "background_footer_test.go",
         "background_hold_test.go",
         "limit_test.go",
         "login_test.go",
         "prompt_test.go",
+        "question_author_test.go",
         "question_test.go",
         "spinner_test.go",
         "stall_test.go",

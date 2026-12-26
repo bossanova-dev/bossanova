@@ -9,6 +9,7 @@ public struct MenuBarContent: View {
   let model: AppModel
   @SharedReader(.sessions) var list
   @SharedReader(.machines) var machines
+  @SharedReader(.offlineMachines) var offlineMachines
   @Environment(\.openWindow) var openWindow
   /// The groups folded to their bands, as the list's fold caret folds them.
   @State var folded: Set<String> = []
@@ -72,7 +73,8 @@ public struct MenuBarContent: View {
       LoadErrorState(error: error, model: model, isCompact: true)
         .frame(height: Metrics.menuBarEmptyHeight)
     } else if list.sessions.isEmpty {
-      EmptyState(title: "No sessions are registered", message: "Start one with New session, or run `boss` in a repository.")
+      // The foot below already offers New session.
+      NoSessionsListed(offline: offlineMachines.beside(list.sessions)) { EmptyView() }
         .frame(height: Metrics.menuBarEmptyHeight)
     } else if groups.isEmpty {
       EmptyState(title: "No sessions").frame(height: Metrics.menuBarEmptyHeight)
@@ -108,7 +110,9 @@ public struct MenuBarContent: View {
   func section(_ g: ListGroup) -> some View {
     Section {
       ForEach(folded.contains(g.id) ? [] : g.sessions) { s in
-        SessionRow(session: s, model: model, isHighlighted: panel.shownID == s.id, isCompact: true)
+        SessionRow(
+          session: s, model: model, isHighlighted: panel.shownID == s.id, isCompact: true,
+          present: { panel.open(s) })
           .onTapGesture { panel.open(s) }
           .accessibilityAction { panel.open(s) }
           .id(s.id)

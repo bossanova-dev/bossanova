@@ -150,6 +150,13 @@ struct PreferencesPage: View {
             label: "Open a session on", selection: $model.opensOnReviewPage,
             options: [(true, "Review page, if it has one"), (false, "Chats")])
         }
+        SettingsRow("Grouping", description: "How the Sessions page groups sessions; a saved view keeps its own") {
+          SettingsSelect(label: "Grouping", selection: $model.grouping, options: ListGrouping.allCases.map { ($0, $0.label) })
+        }
+        SettingsRow("Sub-sessions", description: "Under their parent, as rows of their own, or only counted") {
+          SettingsSelect(
+            label: "Sub-sessions", selection: $model.subSessions, options: SubSessions.allCases.map { ($0, $0.label) })
+        }
         SettingsRow("Ordering", description: "Which sessions come first in the list") {
           SettingsSelect(label: "Ordering", selection: $model.ordering, options: SessionOrdering.allCases.map { ($0, $0.label) })
         }

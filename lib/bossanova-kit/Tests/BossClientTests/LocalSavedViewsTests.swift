@@ -14,7 +14,8 @@ import Testing
     _ = local.add(name: "Needs me", description: "", filter: needs)
     _ = local.add(name: "Already there", description: "", filter: FacetFilter())
     let account = FakeBackend(FakeBackend.World())
-    _ = try await account.createSavedView(name: "Already there", description: "", filter: FacetFilter())
+    _ = try await account.createSavedView(
+      name: "Already there", description: "", filter: FacetFilter(), display: ViewDisplayOptions())
 
     await local.moveAll(to: account)
 

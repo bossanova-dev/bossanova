@@ -57,6 +57,16 @@ func (m *RepoFake) ListRepos(_ context.Context, _ *connect.Request[pb.ListReposR
 	return connect.NewResponse(&pb.ListReposResponse{Repos: repos}), nil
 }
 
+// applyArchiveRules applies the automatic archive switches the request set.
+func applyArchiveRules(r *pb.Repo, req *pb.UpdateRepoRequest) {
+	if req.ShouldArchiveSessionsAfterPrClose != nil {
+		r.ShouldArchiveSessionsAfterPrClose = *req.ShouldArchiveSessionsAfterPrClose
+	}
+	if req.ShouldArchiveIdleSessions != nil {
+		r.ShouldArchiveIdleSessions = *req.ShouldArchiveIdleSessions
+	}
+}
+
 // UpdateRepo supports the CLI consumer fixture.
 func (m *RepoFake) UpdateRepo(_ context.Context, req *connect.Request[pb.UpdateRepoRequest]) (*connect.Response[pb.UpdateRepoResponse], error) {
 	m.mu.Lock()
@@ -75,6 +85,7 @@ func (m *RepoFake) UpdateRepo(_ context.Context, req *connect.Request[pb.UpdateR
 		if req.Msg.CanAutoMergeDependabot != nil {
 			r.CanAutoMergeDependabot = *req.Msg.CanAutoMergeDependabot
 		}
+		applyArchiveRules(r, req.Msg)
 		if req.Msg.ShouldKeepBranchesCurrent != nil {
 			r.ShouldKeepBranchesCurrent = *req.Msg.ShouldKeepBranchesCurrent
 		}

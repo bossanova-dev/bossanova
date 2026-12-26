@@ -57,6 +57,7 @@ func (g *Group) SessionCmd() *cobra.Command {
 		},
 	})
 	cmd.AddCommand(g.sessionSetTrackerCmd())
+	cmd.AddCommand(g.sessionSetParentCmd())
 	cmd.AddCommand(g.sessionSetRankCmd())
 	cmd.AddCommand(g.sessionLabelCmd())
 	refreshPR := &cobra.Command{
@@ -97,6 +98,7 @@ func (g *Group) LSCmd() *cobra.Command {
 	cmd.Flags().Bool("all-daemons", false, "List live sessions from every daemon reachable through the orchestrator")
 	cmd.Flags().StringSlice("state", nil, "Filter by state(s)")
 	cmd.Flags().StringSlice("label", nil, "Filter by label name or ID")
+	cmd.Flags().Bool("tree", false, "Nest sub-sessions under their parent, with a rollup for each parent")
 	cmd.Flags().Bool(cliutil.JSONFlagName, false, "Emit a stable JSON schema instead of a table")
 	return cmd
 }
@@ -196,6 +198,9 @@ func (g *Group) NewCmd() *cobra.Command {
 	cmd.Flags().String("tracker-id", "", "External issue id to bind this session to (e.g. PROJ-42)")
 	cmd.Flags().String("tracker-source", "", "External issue tracker: linear or sentry")
 	cmd.Flags().String("tracker-url", "", "URL of the external issue this session is bound to")
+	cmd.Flags().String("parent-ticket", "",
+		"Epic ticket this session is being launched under (e.g. PROJ-40): `boss ls` and the apps nest it there. "+
+			"An epic run passes it; nobody else needs to. Non-interactive --repo + --prompt path only")
 	cmd.Flags().Bool(cliutil.JSONFlagName, false,
 		"Emit the created session as a stable JSON schema instead of the two-line output")
 	return cmd
@@ -219,6 +224,8 @@ func (g *Group) ArchiveCmd() *cobra.Command {
 		Long: "Archive a session: stop its chats, remove the worktree, keep the branch.\n\n" +
 			"If a chat in the session is still working, the archive is deferred and runs once every chat is idle; " +
 			"the command reports it as pending and exits 0. --force archives now regardless.\n" +
+			"If removing the worktree would delete files that exist nowhere else, nothing is archived, the command says " +
+			"what would be lost and exits non-zero. --discard-files archives anyway; --force does not.\n" +
 			"Run from inside a session, the calling chat ($BOSS_AGENT_SESSION_ID) counts as working until it settles, " +
 			"so a session can safely archive itself.",
 		Args: cobra.ExactArgs(1),
@@ -227,6 +234,7 @@ func (g *Group) ArchiveCmd() *cobra.Command {
 		},
 	}
 	c.Flags().Bool("force", false, "Archive now even if a chat in the session is still working")
+	c.Flags().Bool("discard-files", false, "Archive even though it permanently deletes files that exist nowhere else")
 	c.Flags().Bool("json", false, "Emit a stable JSON envelope instead of human-readable text")
 	return c
 }

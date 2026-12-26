@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"os"
 	"strings"
 	"time"
 
@@ -168,10 +169,13 @@ func chatSend(ctx context.Context, c chatSendClient, cmd *cobra.Command, chatID,
 	// behaviour.
 	wake, _ := cmd.Flags().GetBool("wake-if-asleep")
 	resp, err := c.SendChatMessage(ctx, &pb.SendChatMessageRequest{
-		AgentSessionId: target.AgentSessionID,
-		Message:        message,
-		WakeIfAsleep:   wake,
-		Submit:         submit,
+		// Names the agent chat this runs in, so its message is not taken for a
+		// person's reply.
+		RequesterAgentSessionId: os.Getenv("BOSS_AGENT_SESSION_ID"),
+		AgentSessionId:          target.AgentSessionID,
+		Message:                 message,
+		WakeIfAsleep:            wake,
+		Submit:                  submit,
 	})
 	if err != nil {
 		return cliutil.EmitJSONFailure(cmd, asJSON, fmt.Errorf("send message: %w", err))

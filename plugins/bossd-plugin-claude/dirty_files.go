@@ -1,5 +1,7 @@
 package main
 
+import "github.com/recurser/bossalib/contract/plugin/worktreefiles"
+
 // ignoredDirtyFiles enumerates files in a Claude-managed worktree that
 // bossd writes itself. They show up as untracked in `git status` but
 // must NOT be treated as agent-authored changes.
@@ -12,6 +14,6 @@ package main
 //	misclassifying it as agent output would create noisy dirty worktrees
 //	and unnecessary finalize chats.
 var ignoredDirtyFiles = []string{
-	".claude/settings.local.json",
-	".claude/scheduled_tasks.lock",
+	worktreefiles.ClaudeHookConfig,
+	worktreefiles.ClaudeScheduledTasksLock,
 }

@@ -8,6 +8,7 @@ import (
 	"github.com/recurser/bossalib/models"
 	"github.com/recurser/bossd/internal/domain"
 	"github.com/recurser/bossd/internal/status"
+	"github.com/recurser/bossd/internal/subsession"
 )
 
 // attentionBatch carries the per-session reads a list answers with one query
@@ -17,12 +18,20 @@ import (
 type attentionBatch struct {
 	snapshots map[string]domain.CheckSnapshot
 	pageLinks map[domain.ProofPageLinkKey]domain.ProofPageLink
+	nesting   *subsession.Pass
 }
 
 // prefetchAttention loads, for every listed session with a display entry, the
 // latest check snapshot and the proof page link of its head.
 func (s *Server) prefetchAttention(ctx context.Context, sessions []*pb.Session, rows map[string]*models.Session, entries map[string]*status.DisplayEntry) *attentionBatch {
 	b := &attentionBatch{}
+	if s.nesting != nil {
+		listed := make([]*models.Session, 0, len(rows))
+		for _, row := range rows {
+			listed = append(listed, row)
+		}
+		b.nesting = s.nesting.NewPass(listed...)
+	}
 	var snapshotIDs []string
 	var linkKeys []domain.ProofPageLinkKey
 	for _, p := range sessions {

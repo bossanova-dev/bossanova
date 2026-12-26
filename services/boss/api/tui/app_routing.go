@@ -322,10 +322,10 @@ func (a App) newRepoAddModel() repos.RepoAddModel {
 }
 
 func (a *App) switchToHome() tea.Cmd {
-	highlightID := a.home.SelectedSessionID()
+	highlightID, highlightParent := a.home.SelectedSessionID(), a.home.SelectedParent()
 	a.activeView = ui.ViewHome
 	a.home = a.newHomeModel()
-	a.home.HighlightSessionID = highlightID
+	a.home.HighlightSessionID, a.home.HighlightParent = highlightID, highlightParent
 	return a.home.Init()
 }
 
@@ -359,6 +359,10 @@ func (a *App) newHomeModel() HomeModel {
 	home.SetCloudSubscription(a.cloudAccess, a.checkoutReturnURL, a.checkoutCancelURL)
 	home.Width = a.width
 	home.Height = a.height
+	// Folded parents stay folded for the run, and machine names are reread only
+	// for a machine that has none.
+	home.FoldedParents = a.home.FoldedParents
+	home.MachineNames = a.home.MachineNames
 	// Preserve the prior poll snapshot so an existing question remains
 	// acknowledged after Home is rebuilt. Copy the slice because the replacement
 	// model owns future poll updates.

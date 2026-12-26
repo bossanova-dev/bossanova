@@ -22,7 +22,7 @@ allowBuilds:
 # frozen install against a lockfile that still recorded them.
 overrides:
   '@docusaurus/theme-common': '3.10.1'
-  'websocket-driver': '0.8.2'
+  'websocket-driver': '0.8.3'
   'shell-quote': '1.11.0'
   'fast-uri': '3.1.9'
   'fast-xml-parser': '5.12.1'
@@ -31,12 +31,10 @@ overrides:
   'js-yaml': '4.3.2'
   'brace-expansion': '1.1.21'
   'undici': '7.30.1'
-  'protobufjs': '7.6.5'
   'ws': '7.5.14'
   'serialize-javascript': '7.1.3'
   'webpack-dev-server': '5.2.6'
   '@opentelemetry/core': '2.8.0'
-  'dompurify': '3.4.17'
   'http-proxy-middleware': '2.0.12'
   'joi': '17.13.9'
   'qs': '6.16.1'
@@ -51,3 +49,12 @@ overrides:
   '@docusaurus/core>tinypool': '2.1.2'
   # katex 0.16 (mermaid 11's range) has no patched release; mermaid only calls it for math labels.
   'mermaid>katex': '^0.18.2'
+  # css-what 7 and earlier have no patched release. css-select 4 and 5, cheerio-select
+  # and svgo 3 ask for ^6; they only call parse() and the exported enums, which 8 keeps.
+  # 8 is ESM-only, so their require() needs Node 20.19 or later.
+  'css-what': '8.1.0'
+  # parse5 7 has no patched release. cheerio and its two parse5 adapters ask for ^7;
+  # their tree-adapter interface is unchanged in 8. jsdom and hast-util-raw ask for ^8.
+  'cheerio>parse5': '8.1.1'
+  'parse5-htmlparser2-tree-adapter>parse5': '8.1.1'
+  'parse5-parser-stream>parse5': '8.1.1'

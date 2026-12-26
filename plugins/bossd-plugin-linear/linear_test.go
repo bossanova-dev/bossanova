@@ -25,6 +25,9 @@ func TestFetchIssues_Success(t *testing.T) {
 					State       struct {
 						Name string `json:"name"`
 					} `json:"state"`
+					Parent *struct {
+						Identifier string `json:"identifier"`
+					} `json:"parent"`
 				} `json:"nodes"`
 			}{
 				Nodes: []struct {
@@ -36,6 +39,9 @@ func TestFetchIssues_Success(t *testing.T) {
 					State       struct {
 						Name string `json:"name"`
 					} `json:"state"`
+					Parent *struct {
+						Identifier string `json:"identifier"`
+					} `json:"parent"`
 				}{
 					{
 						Identifier:  "ENG-123",
@@ -56,6 +62,9 @@ func TestFetchIssues_Success(t *testing.T) {
 						State: struct {
 							Name string `json:"name"`
 						}{Name: "Todo"},
+						Parent: &struct {
+							Identifier string `json:"identifier"`
+						}{Identifier: "ENG-123"},
 					},
 				},
 			},
@@ -97,6 +106,9 @@ func TestFetchIssues_Success(t *testing.T) {
 	if issues[0].State != "In Progress" {
 		t.Errorf("Expected state 'In Progress', got '%s'", issues[0].State)
 	}
+	if issues[0].ParentIdentifier != "" || issues[1].ParentIdentifier != "ENG-123" {
+		t.Errorf("parents = %q and %q, want only ENG-124 under ENG-123", issues[0].ParentIdentifier, issues[1].ParentIdentifier)
+	}
 }
 
 func TestFetchIssues_EmptyNodes(t *testing.T) {
@@ -112,6 +124,9 @@ func TestFetchIssues_EmptyNodes(t *testing.T) {
 					State       struct {
 						Name string `json:"name"`
 					} `json:"state"`
+					Parent *struct {
+						Identifier string `json:"identifier"`
+					} `json:"parent"`
 				} `json:"nodes"`
 			}{
 				Nodes: []struct {
@@ -123,6 +138,9 @@ func TestFetchIssues_EmptyNodes(t *testing.T) {
 					State       struct {
 						Name string `json:"name"`
 					} `json:"state"`
+					Parent *struct {
+						Identifier string `json:"identifier"`
+					} `json:"parent"`
 				}{},
 			},
 		},
@@ -555,6 +573,9 @@ func makeEmptyResponse() graphqlResponse {
 					State       struct {
 						Name string `json:"name"`
 					} `json:"state"`
+					Parent *struct {
+						Identifier string `json:"identifier"`
+					} `json:"parent"`
 				} `json:"nodes"`
 			}{
 				Nodes: []struct {
@@ -566,6 +587,9 @@ func makeEmptyResponse() graphqlResponse {
 					State       struct {
 						Name string `json:"name"`
 					} `json:"state"`
+					Parent *struct {
+						Identifier string `json:"identifier"`
+					} `json:"parent"`
 				}{},
 			},
 		},

@@ -44,16 +44,16 @@ func (s *Server) stuckWaitFix(ctx context.Context, p *pb.Session, d attentionDep
 	if title == "" {
 		title = "verify"
 	}
-	clause := map[displaystatus.WaitBlocker]string{
-		"conflict": "the PR conflicts and no repair is running · start a repair or resolve the conflict",
-		"failing":  "checks failed and no repair is running · start a repair or fix the checks",
-		"draft":    "the PR is a draft and nothing will mark it ready · mark it ready or resume the build",
+	problem := map[displaystatus.WaitBlocker]string{
+		"conflict": attention.ConflictSentence(prBase(d.row)) + " and no repair is running",
+		"failing":  attention.FailingSentence(d.failingChecks) + " and no repair is running",
+		"draft":    "Draft PR that nothing will mark ready",
 	}[blocker]
 	head := ""
 	if d.display != nil {
 		head = d.display.HeadSHA
 	}
-	return &attention.FixFact{AlertKey: displaystatus.StuckWaitAlertKey(blocker, head), ChatID: chosen.TargetChatID, Since: since, Sentence: title + " waits on a wake that cannot fire: " + clause}
+	return &attention.FixFact{AlertKey: displaystatus.StuckWaitAlertKey(blocker, head), ChatID: chosen.TargetChatID, Since: since, Sentence: problem + " · " + title + " is waiting"}
 }
 
 func stuckWaitCallback(callbacks []*domain.GitHubCallback, chats map[string]*domain.AgentChat, pr displaystatus.WaitPR, now time.Time) (*domain.GitHubCallback, displaystatus.WaitBlocker, time.Time) {

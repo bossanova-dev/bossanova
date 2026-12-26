@@ -57,6 +57,16 @@ public enum ConnectionState: Equatable, Sendable {
     }
   }
 
+  /// The web's age of the rows behind a reconnect (ConnectionNotice.tsx `staleness`), which
+  /// follows "Reconnecting…"; empty when no read was ever answered.
+  public static func staleness(since lastAnswer: Date?, at now: Date) -> String {
+    guard let lastAnswer else { return "" }
+    let seconds = max(0, now.timeIntervalSince(lastAnswer))
+    if seconds < 60 { return " Showing data from just now." }
+    if seconds < 3600 { return " Showing data from \(Int(seconds / 60))m ago." }
+    return " Showing data from \(Int(seconds / 3600))h ago."
+  }
+
   /// The words beside the dot; `host` names what a healthy connection reaches.
   public func text(host: String) -> String {
     switch self {

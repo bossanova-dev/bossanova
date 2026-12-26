@@ -70,6 +70,7 @@ type mergeWorktrees interface {
 	MergeLocalBranch(context.Context, string, string, string, string) error
 	PurgeWorktree(context.Context, string, string, string, string) error
 	ReapLocalBranches(context.Context, string, []string) error
+	BranchHoldsUnsharedCommits(context.Context, string, string, []string) (bool, error)
 	RebaseOntoBaseAndPush(context.Context, string, string, string) (*domain.RebaseResult, error)
 	SyncBaseBranch(context.Context, string, string) error
 }

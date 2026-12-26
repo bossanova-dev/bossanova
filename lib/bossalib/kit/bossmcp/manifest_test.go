@@ -405,9 +405,31 @@ func TestToolSurfaceSizeRatchet(t *testing.T) {
 	// method. create_session's subagent_pool says an omitted value follows the
 	// repo's default pool; the detach argument doc that restated its purpose
 	// pays for it.
+	// RE-PINNED DOWN 2026-12-25: 98 tools / 75,445 bytes (-2 bytes), same
+	// method. The cron tools gain target_chat_id (boss cron --chat); cron and
+	// model argument docs that restated the argument names pay for it.
+	// RE-PINNED DOWN 2026-12-25: 98 tools / 75,392 bytes (-31 bytes), same
+	// method. update_repo gains mark_color and mark_icon (boss repo update
+	// --mark-color/--mark-icon); its own argument docs that restated the
+	// argument names pay for it.
+	// RE-PINNED DOWN 2026-12-25: 98 tools / 75,362 bytes (-30 bytes), same
+	// method. update_repo gains the two automatic archiving rules (boss repo
+	// update --[no-]archive-closed-pr/--[no-]archive-idle); a shorter
+	// cross_daemon broadcast argument doc pays for them.
+	// RE-PINNED DOWN 2026-12-25: 98 tools / 75,350 bytes (-12 bytes), same
+	// method. list_sessions gains tree (boss ls --tree); its own argument docs
+	// that restated the argument names pay for it.
+	// RE-PINNED DOWN 2026-12-25 (BOS-3090): 98 tools / 75,338 bytes (-12 bytes),
+	// same method. archive_session gains discard_files (boss archive
+	// --discard-files); the confirm docs that spelled out "to actually" do the
+	// action, and two other argument docs, pay for it.
+	// RE-PINNED DOWN 2026-12-25 (BOS-3091): 98 tools / 75,281 bytes (-57 bytes),
+	// same method. remove_session and remove_repo gain discard_files (boss repo
+	// remove --discard-files); "Permanently" in their descriptions and argument
+	// docs that restated the argument names pay for it.
 	const (
 		maxToolCount   = 98
-		maxSchemaBytes = 75447
+		maxSchemaBytes = 75281
 	)
 
 	const perTurnCost = "Every tool's name, description and input schema is resident in the cached prompt prefix and is re-paid on EVERY turn of EVERY session, on both providers — Codex cannot even shed it to a subagent."
@@ -553,12 +575,19 @@ func TestToolSurfaceSizeRatchet(t *testing.T) {
 // nullable booleans cost ~90 bytes before any doc; their docs are cut to the
 // default, the launch/placement/gate docs were shortened to pay part of it,
 // and the remaining 192 bytes are the new surface (10,484).
+//
+// RAISED 2026-12-25 (BOS-3065), deliberately: the free plan refuses a third
+// machine and tells the user to remove one, so the hosted server needs
+// remove_daemon. One tool with a one-line description (14 tools / 10,882).
+//
+// RE-PINNED DOWN 2026-12-25 (BOS-3091): 14 tools / 10,757 bytes. The trigger
+// tools' id docs restated the argument names.
 func TestHostedToolSurfaceSizeRatchet(t *testing.T) {
 	t.Parallel()
 
 	const (
-		maxHostedToolCount   = 13
-		maxHostedSchemaBytes = 10424
+		maxHostedToolCount   = 14
+		maxHostedSchemaBytes = 10757
 	)
 
 	hosted := map[string]bool{}

@@ -47,6 +47,11 @@ type cronJobJSON struct {
 	ConsecutiveFailedFireCount int32  `json:"consecutive_failed_fire_count"`
 	LastFireError              string `json:"last_fire_error"`
 	LastFireFailedAt           string `json:"last_fire_failed_at"`
+	// The chat each run posts into; "" = each run starts a session.
+	TargetChatID  string `json:"target_chat_id"`
+	LastRunChatID string `json:"last_run_chat_id"`
+	// Why bossd disabled the job itself; "" = it did not.
+	DisabledReason string `json:"disabled_reason"`
 }
 
 // cronJobToJSON maps a proto CronJob to the stable JSON schema.
@@ -75,6 +80,9 @@ func cronJobToJSON(j *pb.CronJob) cronJobJSON {
 		ConsecutiveFailedFireCount: j.GetConsecutiveFailedFireCount(),
 		LastFireError:              j.GetLastFireError(),
 		LastFireFailedAt:           cliutil.Rfc3339OrEmpty(j.GetLastFireFailedAt()),
+		TargetChatID:               j.GetTargetChatId(),
+		LastRunChatID:              j.GetLastRunChatId(),
+		DisabledReason:             j.GetDisabledReason(),
 	}
 }
 
@@ -194,6 +202,10 @@ func (g *group) runCronShow(cmd *cobra.Command, id string) error {
 	fmt.Fprintf(&b, "Schedule:            %s\n", job.GetSchedule())
 	fmt.Fprintf(&b, "Timezone:            %s\n", cliutil.OrDash(job.GetTimezone()))
 	fmt.Fprintf(&b, "Enabled:             %s\n", cliutil.BoolLabel(job.GetIsEnabled()))
+	if reason := job.GetDisabledReason(); reason != "" {
+		fmt.Fprintf(&b, "Disabled because:    %s\n", display.CronDisabledReasonLabel(reason))
+	}
+	fmt.Fprintf(&b, "Target chat:         %s\n", cliutil.OrDash(job.GetTargetChatId()))
 	fmt.Fprintf(&b, "Agent:               %s\n", cliutil.OrDash(job.GetAgentName()))
 	fmt.Fprintf(&b, "Model:               %s\n", cliutil.OrDash(job.GetModel()))
 	fmt.Fprintf(&b, "Effort:              %s\n", cliutil.OrDash(job.GetEffort()))
@@ -206,6 +218,9 @@ func (g *group) runCronShow(cmd *cobra.Command, id string) error {
 	}
 	fmt.Fprintf(&b, "Last run session ID: %s\n", cliutil.OrDash(job.GetLastRunSessionId()))
 	fmt.Fprintf(&b, "Last run agent:      %s\n", lastRunAgentLabel(job))
+	if chatID := job.GetLastRunChatId(); chatID != "" {
+		fmt.Fprintf(&b, "Last run chat ID:    %s\n", chatID)
+	}
 	fmt.Fprintf(&b, "Last run at:         %s\n", cliutil.OrDash(cliutil.Rfc3339OrEmpty(job.GetLastRunAt())))
 	fmt.Fprintf(&b, "Last run outcome:    %s\n", cliutil.OrDash(job.GetLastRunOutcome()))
 	fmt.Fprintf(&b, "Next run at:         %s\n", cliutil.OrDash(cliutil.Rfc3339OrEmpty(job.GetNextRunAt())))
@@ -222,7 +237,8 @@ func (g *group) runCronAdd(cmd *cobra.Command) error {
 	repo, _ := cmd.Flags().GetString("repo")
 	name, _ := cmd.Flags().GetString("name")
 	schedule, _ := cmd.Flags().GetString("schedule")
-	if repo == "" {
+	chat, _ := cmd.Flags().GetString("chat")
+	if repo == "" && chat == "" {
 		return fmt.Errorf("--repo is required")
 	}
 	if name == "" {
@@ -245,16 +261,17 @@ func (g *group) runCronAdd(cmd *cobra.Command) error {
 	enabled, _ := cmd.Flags().GetBool("enabled")
 
 	req := &pb.CreateCronJobRequest{
-		RepoId:      repo,
-		Name:        name,
-		Prompt:      prompt,
-		Schedule:    schedule,
-		Timezone:    tz,
-		IsEnabled:   enabled,
-		AgentName:   agent,
-		Model:       model,
-		Effort:      effort,
-		GateCommand: gate,
+		RepoId:       repo,
+		Name:         name,
+		Prompt:       prompt,
+		Schedule:     schedule,
+		Timezone:     tz,
+		IsEnabled:    enabled,
+		AgentName:    agent,
+		Model:        model,
+		Effort:       effort,
+		GateCommand:  gate,
+		TargetChatId: chat,
 	}
 	if cmd.Flags().Changed("run-setup") {
 		v, _ := cmd.Flags().GetBool("run-setup")
@@ -317,6 +334,7 @@ func (g *group) runCronUpdate(cmd *cobra.Command, id string) error {
 		{"model", func(v string) { req.Model = proto.String(v) }},
 		{"effort", func(v string) { req.Effort = proto.String(v) }},
 		{"tz", func(v string) { req.Timezone = proto.String(v) }},
+		{"chat", func(v string) { req.TargetChatId = proto.String(v) }},
 	}
 	for _, sf := range stringFlags {
 		if cmd.Flags().Changed(sf.flag) {
@@ -361,7 +379,7 @@ func (g *group) runCronUpdate(cmd *cobra.Command, id string) error {
 	}
 
 	if !anyChanged {
-		return fmt.Errorf("no flags provided — use --name, --schedule, --prompt, --agent, --gate, --model, --effort, --tz, --enabled, --run-setup, --zero-output, or --concurrency")
+		return fmt.Errorf("no flags provided — use --name, --schedule, --prompt, --agent, --gate, --model, --effort, --tz, --enabled, --run-setup, --zero-output, --chat, or --concurrency")
 	}
 
 	c, err := g.newClient(cmd)
@@ -399,6 +417,10 @@ func (g *group) runCronRunNow(cmd *cobra.Command, id string) error {
 	out := cmd.OutOrStdout()
 	if resp.GetSession() != nil {
 		_, _ = fmt.Fprintf(out, "Started session %s for cron job %s\n", resp.GetSession().GetId(), id)
+		return nil
+	}
+	if chatID := resp.GetDeliveredChatId(); chatID != "" {
+		_, _ = fmt.Fprintf(out, "Posted cron job %s into chat %s\n", id, chatID)
 		return nil
 	}
 	_, _ = fmt.Fprintf(out, "Skipped cron job %s: %s\n", id, display.RunNowSkipLabel(resp.GetSkippedReason()))

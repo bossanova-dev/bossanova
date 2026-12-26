@@ -20,6 +20,7 @@ import (
 	"github.com/recurser/boss/internal/auth"
 	"github.com/recurser/boss/internal/recoveryflow"
 	"github.com/recurser/bossalib/contract/cloud/cloudorigin"
+	"github.com/recurser/bossalib/contract/cloud/freetier"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/kit/telemetry"
 )
@@ -268,6 +269,9 @@ func renderDaemonLoginVerdict(resp *pb.NotifyAuthChangeResponse) string {
 
 	case pb.NotifyAuthChangeResponse_OUTCOME_CREDENTIALS_MISSING:
 		return "Warning: the daemon found no usable credentials after this login, so background sync stays paused. This usually means the daemon reads a different keyring backend than this CLI wrote to."
+
+	case pb.NotifyAuthChangeResponse_OUTCOME_DAEMON_LIMIT_REACHED:
+		return freetier.RefusedMessage(resp.GetMaxDaemonCount())
 
 	case pb.NotifyAuthChangeResponse_OUTCOME_REGISTER_FAILED:
 		// Deliberately says nothing about the credentials. This outcome also
@@ -530,10 +534,7 @@ func (g *Group) checkLoginCloudGateWithTelemetry(
 		_, _ = fmt.Fprintln(out, cloudGateMessage)
 		return false
 	}
-	if cloudAccessActive(status) {
-		return true
-	}
-	if status.GetState() == pb.CloudAccessState_CLOUD_ACCESS_STATE_BILLING_UNAVAILABLE {
+	if cloudAccessOpen(status) {
 		return true
 	}
 
@@ -681,14 +682,23 @@ func RequireActiveCloudAccess(ctx context.Context, c cloudAccessClient) error {
 		}
 		return &cloudGateError{err: err}
 	}
-	if cloudAccessActive(status) || status.GetState() == pb.CloudAccessState_CLOUD_ACCESS_STATE_BILLING_UNAVAILABLE {
+	if cloudAccessOpen(status) {
 		return nil
 	}
 	return &cloudGateError{status: status}
 }
 
-func cloudAccessActive(status *pb.CloudAccessStatus) bool {
-	return status.GetState() == pb.CloudAccessState_CLOUD_ACCESS_STATE_ACTIVE
+// cloudAccessOpen reports whether the account may use Cloud: paid, unknowable
+// because billing is down, or covered by the free plan. bosso enforces what each
+// call actually allows.
+func cloudAccessOpen(status *pb.CloudAccessStatus) bool {
+	switch status.GetState() {
+	case pb.CloudAccessState_CLOUD_ACCESS_STATE_ACTIVE,
+		pb.CloudAccessState_CLOUD_ACCESS_STATE_BILLING_UNAVAILABLE:
+		return true
+	default:
+		return status.GetIsFreeTier()
+	}
 }
 
 func CloudReturnURL() string {
@@ -815,13 +825,21 @@ func (g *Group) runLogout(cmd *cobra.Command) error {
 	}
 	g.options.CaptureAuthChangedWithEmail(cmd.Context(), g.options.TelemetryClient(cmd), "logout", status.Email)
 
-	// Notify daemon so it can disconnect upstream. Logout evaluates no
-	// credentials, so the daemon has no verdict to report and there is nothing
-	// to render.
-	_ = g.notifyDaemonAuthChange("logout")
+	// Notify daemon so it can disconnect upstream and revoke its session token.
+	resp := g.notifyDaemonAuthChange("logout")
 
-	fmt.Println("Logged out.")
+	fmt.Println(renderLogout(resp))
 	return nil
+}
+
+// renderLogout is what `boss logout` prints. The logout itself has happened by
+// now; the second line says when the daemon could not revoke its session token.
+// A nil response, from no daemon or a failed call, says nothing more.
+func renderLogout(resp *pb.NotifyAuthChangeResponse) string {
+	if !resp.GetHasUnrevokedSessionToken() {
+		return "Logged out."
+	}
+	return "Logged out.\n" + auth.UnrevokedSessionTokenMessage
 }
 
 // g.notifyDaemonAuthChange is a best-effort notification to the daemon. Failures

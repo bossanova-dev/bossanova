@@ -1,0 +1,29 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "freetier",
+    srcs = [
+        "freetier.go",
+        "machine.go",
+    ],
+    importpath = "github.com/recurser/bossalib/contract/cloud/freetier",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//lib/bossalib/gen/bossanova/v1:bossanova",
+        "@com_connectrpc_connect//:connect",
+    ],
+)
+
+go_test(
+    name = "freetier_test",
+    srcs = [
+        "freetier_test.go",
+        "machine_test.go",
+    ],
+    data = glob(["testdata/**"]),
+    embed = [":freetier"],
+    deps = [
+        "//lib/bossalib/gen/bossanova/v1:bossanova",
+        "@com_connectrpc_connect//:connect",
+    ],
+)

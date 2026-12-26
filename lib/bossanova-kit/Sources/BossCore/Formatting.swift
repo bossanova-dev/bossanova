@@ -69,7 +69,9 @@ extension Session {
       || (attention.kind == .fix && attention.shouldShowDisplayLabel && attention.statusPhrase.isEmpty)
       || displayLabel == "merging" || displayLabel == "archiving"
     if attention.kind != .unspecified, !showsDisplay { return attentionStatus }
-    return SessionStatus(text: displayLabel, intent: displayIntent == .unspecified ? .muted : displayIntent, spinner: displaySpinner)
+    // Idle asks for nothing, so it never takes an ask's colour.
+    let muted = displayLabel == "idle" || displayIntent == .unspecified
+    return SessionStatus(text: displayLabel, intent: muted ? .muted : displayIntent, spinner: displaySpinner)
   }
 
   var attentionLabel: String {
@@ -141,8 +143,8 @@ public struct SessionStatus: Sendable, Equatable {
   /// An in-progress label's look, as the web's progressStatus (and the TUI's renderProgressStatus).
   init(progress label: String) {
     switch label {
-    case "stopped", "verify unknown": self.init(text: label, intent: .muted)
-    case _ where label == "idle" || Self.isVerifyHold(label): self.init(text: label, intent: .warning)
+    case "idle", "stopped", "verify unknown": self.init(text: label, intent: .muted)
+    case _ where Self.isVerifyHold(label): self.init(text: label, intent: .warning)
     case _ where label.hasPrefix("checking ") || label.hasPrefix("checks "):
       self.init(text: label, intent: .warning, spinner: true)
     case _ where label == "initializing" || label.hasPrefix("waiting") || Self.waitLabels.contains(label):

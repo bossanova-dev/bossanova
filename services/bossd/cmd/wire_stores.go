@@ -210,6 +210,7 @@ func (w *daemonWiring) wireStores() error {
 	w.proxyTokens = db.NewProxyTokenStore(database)
 	w.triggerLaunches = db.NewTriggerLaunchStore(database)
 
+	w.autoArchives = db.NewAutoArchiveStore(database)
 	w.repos = db.NewRepoStore(database, db.WithRepoSecrets(repoSecrets))
 	w.rawSessions = db.NewSessionStore(database)
 	// Wrap the raw chat store with a notifier so chat lifecycle events

@@ -1,11 +1,5 @@
 load("@rules_go//go:def.bzl", "go_binary", "go_library", "go_test")
 
-# keep: //services/bosso/api/auth:auth_test scans the snapshot publisher and the GitHub credential adapter for daemon-token orchestrator calls
-exports_files([
-    "github_credentials_adapter.go",
-    "upstream_adapters.go",
-])
-
 go_library(
     name = "cmd_lib",
     srcs = [
@@ -54,6 +48,7 @@ go_library(
         "viewer_approvals.go",
         "waiting_sweep.go",
         "wire_accounts.go",
+        "wire_auto_archive.go",
         "wire_background_workers.go",
         "wire_bootstrap.go",
         "wire_chat_uploads.go",
@@ -85,6 +80,7 @@ go_library(
         "//lib/bossalib/contract/cloud/cloudorigin",
         "//lib/bossalib/contract/cloud/contentkey",
         "//lib/bossalib/contract/cloud/deviceroster",
+        "//lib/bossalib/contract/cloud/freetier",
         "//lib/bossalib/contract/daemon/chatdelivery",
         "//lib/bossalib/contract/daemon/daemonbin",
         "//lib/bossalib/contract/daemon/socketauth",
@@ -135,6 +131,7 @@ go_library(
         "//services/bossd/internal/adapter/upstreamping",
         "//services/bossd/internal/adapter/verifybridge",
         "//services/bossd/internal/agent",
+        "//services/bossd/internal/autoarchive",
         "//services/bossd/internal/broadcast",
         "//services/bossd/internal/callback",
         "//services/bossd/internal/callerauth",
@@ -209,6 +206,7 @@ go_test(
         "credential_devices_test.go",
         "credential_refresh_test.go",
         "cron_account_auth_test.go",
+        "cron_chat_activity_test.go",
         "daemon_identity_test.go",
         "device_roster_browser_test.go",
         "device_roster_test.go",
@@ -223,7 +221,6 @@ go_test(
         "login_reregister_test.go",
         "login_shell_path_test.go",
         "main_keyring_test.go",
-        "main_task12_test.go",
         "main_test.go",
         "note_sync_wiring_test.go",
         "plugin_gate_test.go",
@@ -239,6 +236,7 @@ go_test(
         "rotation_wiring_test.go",
         "shared_usage_cooldown_test.go",
         "shutdown_wait_test.go",
+        "sign_out_test.go",
         "snapshot_cloud_control_test.go",
         "snapshot_fallback_test.go",
         "snapshot_publisher_test.go",
@@ -264,6 +262,7 @@ go_test(
         "//lib/bossalib/contract/cloud/contentkey",
         "//lib/bossalib/contract/cloud/deviceroster",
         "//lib/bossalib/contract/cloud/orgroster",
+        "//lib/bossalib/contract/daemon/socketauth",
         "//lib/bossalib/daemonstate",
         "//lib/bossalib/gen/bossanova/v1:bossanova",
         "//lib/bossalib/gen/bossanova/v1/bossanovav1connect",
@@ -273,6 +272,7 @@ go_test(
         "//lib/bossalib/kit/vcs",
         "//lib/bossalib/machine",
         "//lib/bossalib/models",
+        "//lib/bossalib/wstunnel",
         "//services/bossd/api/daemon",
         "//services/bossd/api/plugin",
         "//services/bossd/api/proxy",
@@ -292,6 +292,7 @@ go_test(
         "//services/bossd/internal/chatupload",
         "//services/bossd/internal/contentkeys",
         "//services/bossd/internal/credsync",
+        "//services/bossd/internal/cron",
         "//services/bossd/internal/db",
         "//services/bossd/internal/dbtest",
         "//services/bossd/internal/devicekey",
@@ -309,6 +310,7 @@ go_test(
         "//services/bossd/migrations",
         "@com_connectrpc_connect//:connect",
         "@com_github_99designs_keyring//:keyring",
+        "@com_github_coder_websocket//:websocket",
         "@com_github_rs_zerolog//:zerolog",
         "@com_github_rs_zerolog//log",
         "@org_golang_google_genproto_googleapis_rpc//errdetails",
@@ -317,6 +319,7 @@ go_test(
         "@org_golang_google_protobuf//proto",
         "@org_golang_google_protobuf//types/known/durationpb",
         "@org_golang_google_protobuf//types/known/timestamppb",
+        "@org_golang_x_net//http2",
         "@org_uber_go_goleak//:goleak",
     ],
 )

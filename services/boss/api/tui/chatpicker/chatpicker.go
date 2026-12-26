@@ -121,6 +121,9 @@ type Model struct {
 	statusNote  string
 	repoWebLink repoWebLink
 
+	// discardWarning is what confirmDiscardFiles says would be lost.
+	discardWarning string
+
 	// Active y/n confirmation (confirmNone when no prompt is showing).
 	attentionAction        ui.AttentionActionState
 	acceptBlocker          ui.AcceptBlockerFlow

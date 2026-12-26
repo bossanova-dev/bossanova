@@ -133,11 +133,13 @@ var (
 // rule and the whole hosted tier: each family registers on its own interface,
 // independently of the other; neither registers without IncludeHostedTools;
 // ReadOnly keeps only the hosted read tools; Only filters both families; and
-// HostedToolNames() is exactly the two families, in ToolDefinitions order.
+// HostedToolNames() is exactly the two families and remove_daemon, in
+// ToolDefinitions order.
 func TestHostedSessionWebhookTools(t *testing.T) {
 	hosted := HostedToolNames()
-	if got, want := sortedUnion(hosted), sortedUnion(triggerToolNames, sessionWebhookToolNames); !slices.Equal(got, want) {
-		t.Fatalf("HostedToolNames() = %v, want the trigger and session webhook families %v", got, want)
+	families := sortedUnion(triggerToolNames, sessionWebhookToolNames)
+	if got, want := sortedUnion(hosted), sortedUnion(families, []string{"remove_daemon"}); !slices.Equal(got, want) {
+		t.Fatalf("HostedToolNames() = %v, want the trigger and session webhook families and remove_daemon %v", got, want)
 	}
 	if got, want := sortedUnion(hostedReadOnlyToolNames), sortedUnion(triggerReadOnlyToolNames, sessionWebhookReadOnlyToolNames); !slices.Equal(got, want) {
 		t.Fatalf("hostedReadOnlyToolNames = %v, want %v", got, want)
@@ -159,7 +161,7 @@ func TestHostedSessionWebhookTools(t *testing.T) {
 		{"both families without the option", &fakeHostedBackend{}, Options{}, defaultSurface},
 		{"webhook family alone", &fakeSessionWebhookBackend{}, Options{IncludeHostedTools: true}, sortedUnion(ToolNames(), sessionWebhookToolNames)},
 		{"trigger family alone", &fakeTriggerBackend{}, Options{IncludeHostedTools: true}, sortedUnion(ToolNames(), triggerToolNames)},
-		{"both families", &fakeHostedBackend{}, Options{IncludeHostedTools: true}, sortedUnion(ToolNames(), hosted)},
+		{"both families", &fakeHostedBackend{}, Options{IncludeHostedTools: true}, sortedUnion(ToolNames(), families)},
 		{"read-only keeps the hosted read tools", &fakeHostedBackend{}, Options{IncludeHostedTools: true, ReadOnly: true}, sortedUnion(ReadOnlyToolNames(), hostedReadOnlyToolNames)},
 		{"read-only webhook family alone", &fakeSessionWebhookBackend{}, Options{IncludeHostedTools: true, ReadOnly: true}, sortedUnion(ReadOnlyToolNames(), sessionWebhookReadOnlyToolNames)},
 		{

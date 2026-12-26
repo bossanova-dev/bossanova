@@ -269,7 +269,7 @@ func computeKind(in Input) *pb.SessionAttention {
 	if len(codes) == 0 && !working && isMergeReady(in) {
 		att := &pb.SessionAttention{
 			Kind:         pb.AttentionKind_ATTENTION_KIND_MERGE,
-			Sentence:     mergeSentence,
+			Sentence:     mergeSentenceFor(in),
 			Actions:      []pb.AttentionAction{pb.AttentionAction_ATTENTION_ACTION_MERGE, pb.AttentionAction_ATTENTION_ACTION_GITHUB},
 			Since:        timestamp(in.StateSince),
 			IsUnverified: !in.Verified,

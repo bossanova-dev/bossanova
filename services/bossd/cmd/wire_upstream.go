@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"os"
 	"time"
 
@@ -70,8 +71,6 @@ func (w *daemonWiring) wireUpstream() {
 	// egress predicate and the ingress loop guard were written for: an unknown
 	// daemon id publishes nothing and originates nothing.
 
-	w.webhookEventCh = make(chan session.Event, 64)
-	emitter := session.NewSessionEventEmitter(&displayPollerSessionLookup{sessions: w.sessions, repos: w.repos}, w.webhookEventCh, log.Logger)
 	_, upstreamURLExplicit := os.LookupEnv("BOSSD_ORCHESTRATOR_URL")
 	if cfg := resolveUpstreamConfig(); cfg != nil {
 		// Pin daemon_id to a UUID persisted under the data dir (not the
@@ -105,6 +104,10 @@ func (w *daemonWiring) wireUpstream() {
 			log.Error().Err(err).Msg("cannot configure local cloud request signing")
 			return
 		}
+		// Every opener that sends X-Daemon-Token reads this holder. `boss logout`
+		// signs it out, and the transport then sends nothing to the orchestrator.
+		sessionTokenHolder := upstream.NewSessionTokenHolder("")
+		httpClient.Transport = upstream.NewSignInTransport(sessionTokenHolder, httpClient.Transport)
 		rosterOwner := &rosterRegistrationOwner{onRegistration: w.onRosterRegistration}
 		client := bossanovav1connect.NewOrchestratorServiceClient(
 			httpClient,
@@ -135,7 +138,9 @@ func (w *daemonWiring) wireUpstream() {
 		regCtx, regCancel := context.WithTimeout(context.Background(), 10*time.Second)
 		sessionToken, err := upstream.Register(regCtx, client, cfg.DaemonID, cfg.Hostname, authToken, repoIDs, identityKey)
 		regCancel()
-		if err != nil {
+		if errors.Is(err, upstream.ErrNotSignedIn) {
+			log.Info().Str("daemon_id", cfg.DaemonID).Msg("not signed in; registering after boss login")
+		} else if err != nil {
 			// Non-fatal: the stream's outer Run loop sees CodeUnauthenticated
 			// on its first attempt and calls reRegister, which retries with
 			// whatever tokenProvider holds. After `boss login`, NotifyLogin
@@ -335,7 +340,6 @@ func (w *daemonWiring) wireUpstream() {
 			Logger:   log.Logger,
 		}
 
-		var sessionTokenHolder *upstream.SessionTokenHolder
 		// Shared auth state: when the stored refresh token can no longer
 		// be exchanged — WorkOS rejected it, or the exchange outcome could
 		// never be confirmed (BOS-659) — the opener flips this to
@@ -367,12 +371,13 @@ func (w *daemonWiring) wireUpstream() {
 			jwt := upstream.RegisterJWT(tokens.provider, cfg)
 			regCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 			defer cancel()
+			signedInAs := sessionTokenHolder.Session()
 			tok, err := upstream.Register(regCtx, client, cfg.DaemonID, cfg.Hostname, jwt, ids, identityKey)
 			if err != nil {
 				return "", err
 			}
-			if tok != "" && sessionTokenHolder != nil {
-				sessionTokenHolder.Set(tok)
+			if tok != "" && !sessionTokenHolder.SetForSession(signedInAs, tok) {
+				return "", upstream.ErrSignedOut
 			}
 			return tok, nil
 		}
@@ -384,7 +389,7 @@ func (w *daemonWiring) wireUpstream() {
 		// rotation fans out to all of them. When initial Register
 		// failed, sessionToken is "" — the first stream open will be
 		// rejected, reRegister fires, and the holder is populated.
-		sessionTokenHolder = upstream.NewSessionTokenHolder(sessionToken)
+		sessionTokenHolder.Set(sessionToken)
 		w.wireCredentialDistribution(cfg, client, sessionTokenHolder, identityKey, authToken)
 		// The orchestrator mints proof view links only for a user scope.
 		w.hostedProofViews = hostedProofViewClient{rpc: client, userToken: tokens.userToken}
@@ -485,7 +490,7 @@ func (w *daemonWiring) wireUpstream() {
 				store: w.accounts, logger: log.Logger, now: time.Now,
 				staleness: w.settings.ManagedAccounts.UsageStalenessWindow(),
 			},
-			Webhooks: upstream.NewWebhookDispatcherWithEmitterAndReviewComments(w.displayPoller, emitter, w.ghProvider, log.Logger).
+			Webhooks: upstream.NewWebhookDispatcher(w.displayPoller, log.Logger).
 				WithCloudControl(cloudControl).
 				WithWebhookTargets(targets).
 				WithEvaluator(w.callbackEvaluator).
@@ -586,6 +591,8 @@ func (w *daemonWiring) wireUpstream() {
 			// process last successfully register".
 			streamAuth:    w.streamClient,
 			sessionTokens: sessionTokenHolder,
+			// Signs the revocation a logout sends, like every other request.
+			identityKey: identityKey,
 			// Proactive login-triggered register. Same registrar the reactive
 			// Run-loop path uses, so both serialize on it and write the one
 			// shared sessionTokenHolder — login and auth-failure recovery can
@@ -624,7 +631,9 @@ func (w *daemonWiring) wireUpstream() {
 			SessionToken:  sessionTokenHolder,
 			TokenProvider: tokens.provider,
 			AuthState:     authState,
-			TmuxClient:    w.tmuxClient,
+			// A refused machine dials at the stream's slow pace.
+			IsOverMachineLimit: w.streamClient.IsOverMachineLimit,
+			TmuxClient:         w.tmuxClient,
 			AttachFactory: func(ctx context.Context, cfg upstream.AttachConfig) (upstream.TerminalAttach, error) {
 				return tmux.NewTerminalAttach(ctx, tmux.AttachConfig{ReadOnly: cfg.ReadOnly, IgnoreSize: cfg.IgnoreSize, AttachID: cfg.AttachID, SessionName: cfg.SessionName, Cols: cfg.Cols, Rows: cfg.Rows, Logger: cfg.Logger, TmuxClient: w.tmuxClient})
 			},
@@ -640,18 +649,29 @@ func (w *daemonWiring) wireUpstream() {
 			// httpClient.CloseIdleConnections drops pooled HTTP/2
 			// connections so the next dial of BOTH reverse streams lands on
 			// one fresh connection and co-locates on a single bosso pod.
-			Health: terminalHealth,
-			ReRegister: func(ctx context.Context) {
-				if _, err := reRegister(ctx); err != nil {
-					log.Warn().Err(err).Msg("terminal watchdog: forced DaemonStream re-register failed")
-				}
-				w.streamClient.Reconnect()
-			},
-			CloseIdle: httpClient.CloseIdleConnections,
-			Logger:    log.Logger,
+			Health:     terminalHealth,
+			ReRegister: w.repairTerminalStream(reRegister),
+			CloseIdle:  httpClient.CloseIdleConnections,
+			Logger:     log.Logger,
 		})
 	}
 
+}
+
+// repairTerminalStream is the terminal watchdog's forced re-dial: rotate the
+// DaemonStream session token and wake the stream loop.
+func (w *daemonWiring) repairTerminalStream(reRegister upstream.ReRegisterFunc) func(context.Context) {
+	return func(ctx context.Context) {
+		// A refused machine has no terminal stream to repair, and waking the
+		// stream loop would cut its slow retry short.
+		if w.streamClient.IsOverMachineLimit() {
+			return
+		}
+		if _, err := reRegister(ctx); err != nil {
+			log.Warn().Err(err).Msg("terminal watchdog: forced DaemonStream re-register failed")
+		}
+		w.streamClient.Reconnect()
+	}
 }
 
 func resolveUpstreamConfig() *upstream.Config {

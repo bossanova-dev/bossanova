@@ -307,6 +307,10 @@ func (s *Server) SendChatMessage(ctx context.Context, req *connect.Request[pb.Se
 		return nil, err
 	}
 
+	if req.Msg.GetSubmit() {
+		s.recordPersonReply(ctx, sess.ID, req.Msg.GetRequesterAgentSessionId())
+	}
+
 	// Intercept a SUBMITTED single-line "/boss switch" (or "/switch") control
 	// command before any tmux delivery: parse it mechanically, run the existing
 	// account-switch primitive, and return the outcome in notice_text WITHOUT ever

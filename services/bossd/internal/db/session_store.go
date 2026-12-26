@@ -344,6 +344,7 @@ func (s *SQLiteSessionStore) Create(ctx context.Context, params CreateSessionPar
 		TrackerID: params.TrackerID, TrackerUrl: params.TrackerURL, CreatedAt: now, UpdatedAt: now,
 		IsVerifyOnly: params.IsVerifyOnly, PolicyRef: params.PolicyRef,
 		SubagentPoolName: params.Subagent.Pool, SubagentAccountID: nullableAccountID(params.Subagent.AccountID), SubagentModel: params.Subagent.Model,
+		ParentSessionID: params.ParentSessionID, EpicTrackerID: params.EpicTrackerID,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("insert session: %w", err)
@@ -509,6 +510,7 @@ func (s *SQLiteSessionStore) Update(ctx context.Context, id string, params Updat
 	if params.TrackerID != nil {
 		arg.TrackerID = *params.TrackerID
 	}
+	arg.EpicTrackerID = params.EpicTrackerID
 	arg.SetTrackerUrl = params.TrackerURL != nil
 	if params.TrackerURL != nil {
 		arg.TrackerUrl = *params.TrackerURL
@@ -576,18 +578,6 @@ func (s *SQLiteSessionStore) Update(ctx context.Context, id string, params Updat
 		return nil, fmt.Errorf("update session: %w", notFound(err))
 	}
 	return sessionFromRow(row), nil
-}
-
-func (s *SQLiteSessionStore) MarkArchived(ctx context.Context, id string) error {
-	now := sqlutil.TimeNow()
-	n, err := sqlcgen.New(s.db).MarkSessionArchived(ctx, sqlcgen.MarkSessionArchivedParams{ID: id, ArchivedAt: &now, UpdatedAt: now})
-	if err != nil {
-		return fmt.Errorf("archive session: %w", err)
-	}
-	if n == 0 {
-		return notFound(sql.ErrNoRows)
-	}
-	return nil
 }
 
 func (s *SQLiteSessionStore) MarkResurrected(ctx context.Context, id string) (bool, error) {
@@ -752,6 +742,10 @@ func (s *SQLiteSessionStore) Delete(ctx context.Context, id string) error {
 	if err := queries.DeleteSessionWorkflows(ctx, id); err != nil {
 		return fmt.Errorf("delete workflows: %w", err)
 	}
+	// Before the chats go: the jobs are found through them.
+	if err := disableCronJobsTargetingSession(ctx, queries, id, domain.CronDisabledSessionDeleted); err != nil {
+		return err
+	}
 	if err := queries.DeleteSessionAgentChats(ctx, id); err != nil {
 		return fmt.Errorf("delete claude chats: %w", err)
 	}
@@ -849,6 +843,9 @@ func sessionFromRow(row sqlcgen.Session) *domain.Session {
 		IsTmuxUnattended:            row.IsTmuxUnattended,
 		IsQuickChat:                 row.IsQuickChat,
 		IsOrchestrator:              row.IsOrchestrator,
+		ParentSessionID:             row.ParentSessionID,
+		EpicTrackerID:               row.EpicTrackerID,
+		ParentTrackerID:             row.ParentTrackerID,
 		Detach:                      row.IsDetached,
 		DisplayIntent:               clampInt32(int(row.DisplayIntent)),
 		DisplaySpinner:              row.HasDisplaySpinner,
@@ -862,6 +859,17 @@ func sessionFromRow(row sqlcgen.Session) *domain.Session {
 		LastRepairBlockedAt:         optionalTextTime(row.LastRepairBlockedAt),
 		DismissedAlertAt:            optionalTextTime(row.DismissedAlertAt),
 		ResurrectedAt:               optionalTextTime(row.ResurrectedAt),
+		LastActiveAt:                optionalTextTime(row.LastActiveAt),
+		PersonRepliedAt:             optionalTextTime(row.PersonRepliedAt),
+		ReplyTrackingStartedAt:      optionalTextTime(row.ReplyTrackingStartedAt),
+		IsAwaitingAnswer:            row.IsAwaitingAnswer,
+		IsRemovalHeld:               row.IsRemovalHeld,
+	}
+	if row.AutoArchiveReason != nil {
+		sess.AutoArchiveReason = models.AutoArchiveReason(*row.AutoArchiveReason)
+	}
+	if row.AutoArchiveHold != nil {
+		sess.AutoArchiveHold = models.AutoArchiveHold(*row.AutoArchiveHold)
 	}
 	// ArchivedAt historically preserves a non-NULL invalid timestamp as a zero time.
 	if row.ArchivedAt != nil {

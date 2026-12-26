@@ -1,0 +1,10 @@
+{
+  "BranchName": "eng-42-older-branch",
+  "Description": "Older daemon description",
+  "ExistingBranch": "eng-42-older-existing",
+  "Key": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=",
+  "State": "In Progress",
+  "Title": "Older daemon issue title",
+  "URL": "https://tracker.example/ENG-42/older",
+  "Wire": "CoECCgZFTkctNDISGE9sZGVyIGRhZW1vbiBpc3N1ZSB0aXRsZSITZW5nLTQyLW9sZGVyLWJyYW5jaCokaHR0cHM6Ly90cmFja2VyLmV4YW1wbGUvRU5HLTQyL29sZGVyMgtJbiBQcm9ncmVzczgHQhVlbmctNDItb2xkZXItZXhpc3RpbmdKfAoRCAISC29yZy1maXh0dXJlGAESIAkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJGipvqe8pZaer6eN9C2X2jWRrLNuYHGk0jRcdVZPxmnuG7xU0RnpIqSdNOTQiGWJvc3Nhbm92YS52MS5UcmFja2VySXNzdWU="
+}

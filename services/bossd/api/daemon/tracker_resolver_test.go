@@ -9,14 +9,21 @@ import (
 	"strings"
 	"testing"
 
+	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/models"
+	"github.com/recurser/bossd/internal/plugin"
 	"github.com/recurser/bossd/internal/session"
 )
 
 type recordingGitHubIssueReader struct {
-	calls []string
-	found bool
-	err   error
+	calls  []string
+	found  bool
+	err    error
+	parent int
+}
+
+func (f *recordingGitHubIssueReader) ParentIssueNumber(context.Context, string, string, string, int) (int, bool, error) {
+	return f.parent, f.parent != 0, f.err
 }
 
 func (f *recordingGitHubIssueReader) OpenIssueURL(_ context.Context, host, owner, repo string, number int) (string, bool, error) {
@@ -102,5 +109,33 @@ func TestTrackerResolver_GitHubLookupOutcomes(t *testing.T) {
 				t.Fatalf("err=%v want %v", err, tt.want)
 			}
 		})
+	}
+}
+
+func TestTrackerResolver_ParentTicket(t *testing.T) {
+	ctx := context.Background()
+	github := trackerConfiguredRepo(t, "github", "o/r")
+	for _, tc := range []struct {
+		parent int
+		want   string
+	}{{7, "GH-7"}, {0, ""}} {
+		got, err := NewTrackerResolver(nil, &recordingGitHubIssueReader{parent: tc.parent}).ParentTicket(ctx, github, "GH-9")
+		if err != nil || got != tc.want {
+			t.Errorf("GitHub ParentTicket = %q, %v; want %q", got, err, tc.want)
+		}
+	}
+
+	linear := trackerConfiguredRepo(t, "linear", "")
+	linear.LinearAPIKey = "lin_key"
+	source := &stubTaskSource{issuesToReturn: []*pb.TrackerIssue{
+		{ExternalId: "ABC-20", ParentExternalId: "ABC-99"},
+		{ExternalId: "ABC-2", ParentExternalId: "ABC-1"},
+	}}
+	resolver := &TrackerResolver{sources: func() []plugin.TaskSource { return []plugin.TaskSource{source} }}
+	if got, err := resolver.ParentTicket(ctx, linear, "abc-2"); err != nil || got != "ABC-1" {
+		t.Errorf("Linear ParentTicket = %q, %v; want ABC-1", got, err)
+	}
+	if _, err := resolver.ParentTicket(ctx, linear, "ABC-3"); !errors.Is(err, session.ErrTrackerIssueNotFound) {
+		t.Errorf("unlisted ticket error = %v, want ErrTrackerIssueNotFound", err)
 	}
 }

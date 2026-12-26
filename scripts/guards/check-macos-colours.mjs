@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
-// The Mac app draws only the web's colour tokens. Its views name a colour through `Palette` or
-// `Token`, which services/macos/Sources/BossUI/Theme.swift and the generated
+// The Mac and iPhone apps draw only the web's colour tokens. Their views name a colour through `Palette` or
+// `Token`, which lib/bossanova-kit/Sources/BossApp/WebPalette.swift and the generated
 // WebTokens.generated.swift define from lib/ui-tokens/app.css; a system style (.secondary,
 // .primary), a SwiftUI or AppKit colour (Color.yellow, NSColor.labelColor, Color(red:)), a
 // material, a named colour or a grouped form on the system's ground (use tokenForm()) anywhere
@@ -16,11 +16,18 @@ import { fileURLToPath } from 'node:url'
 import { isMainModule } from '../../skills-toolbox/main-module.mjs'
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
-export const SCAN = ['services/macos/Sources/BossUI', 'services/macos/App']
+export const SCAN = [
+  'services/macos/Sources/BossUI',
+  'services/macos/App',
+  'services/ios/Sources/BossMobile',
+  'services/ios/App',
+  'lib/bossanova-kit/Sources/BossApp',
+]
 /** Where colours are made from tokens; nothing else may make one. */
 export const TOKEN_FILES = new Set([
   'services/macos/Sources/BossUI/Theme.swift',
-  'services/macos/Sources/BossUI/WebTokens.generated.swift',
+  'lib/bossanova-kit/Sources/BossApp/WebPalette.swift',
+  'lib/bossanova-kit/Sources/BossApp/WebTokens.generated.swift',
 ])
 const REMEDY =
   'name a colour through Palette or Token (Sources/BossUI/Theme.swift); add a Palette role for a web token when none fits'
@@ -31,7 +38,7 @@ const RULES = [
     pattern: /(?<![\w.]|Palette|Token)\.(?:primary|secondary|tertiary|quaternary|quinary)\b/g,
   },
   { name: 'a SwiftUI colour', pattern: /\bColor\.(?!clear\b|boss[A-Z])\w+/g },
-  { name: 'a colour made in place', pattern: /\bColor\s*\((?!\s*hex:)/g },
+  { name: 'a colour made in place', pattern: /\bColor\s*\((?!\s*(?:hex|webHex):)/g },
   { name: 'an AppKit colour', pattern: /\bNSColor\b/g },
   // Palette.body, .secondary and .tertiary step up under Increase Contrast; the raw tokens do not.
   { name: 'a text token without its contrast step', pattern: /\bToken\.text[234]\b/g },
@@ -72,10 +79,10 @@ export function strayColours(swift) {
       for (const m of line.matchAll(pattern)) found.push({ line: i + 1, rule: name, text: m[0] })
     }
     for (const _ of line.matchAll(/(?<![\w.])List\s*[({]/g)) lists.push(i + 1)
-    grounded += (line.match(/\.tokenList\(/g) ?? []).length
+    grounded += (line.match(/\.token(?:List|Ground)\(/g) ?? []).length
   }
-  // A list paints the system's ground unless tokenList() gives it the web's; a file needs one
-  // tokenList() for each list it draws.
+  // A list paints the system's ground unless tokenList(), or tokenGround() on the iPhone, gives it
+  // the web's; a file needs one for each list it draws.
   for (const line of lists.slice(grounded)) {
     found.push({ line, rule: 'a list on the system ground', text: 'List' })
   }

@@ -134,6 +134,8 @@ func (s *server) ListAvailableIssues(ctx context.Context, req *bossanovav1.ListA
 			State:          issue.State,
 			PrNumber:       prNumber,
 			ExistingBranch: branch,
+
+			ParentExternalId: issue.ParentIdentifier,
 		})
 	}
 

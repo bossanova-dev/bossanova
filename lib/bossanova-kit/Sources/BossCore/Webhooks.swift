@@ -13,10 +13,12 @@ public struct OrgWebhook: Identifiable, Sendable, Hashable {
   /// Its creator is no longer an owner, so its URL is withheld and it can only be turned off or
   /// deleted.
   public var isRetireOnly: Bool
+  /// Whether it also sends session titles and branch names, in plaintext.
+  public var isFullContent: Bool
 
   public init(
     id: String, url: String, description: String = "", eventTypes: [String] = [], isEnabled: Bool = true,
-    format: String = "", managedBy: String = "", isRetireOnly: Bool = false
+    format: String = "", managedBy: String = "", isRetireOnly: Bool = false, isFullContent: Bool = false
   ) {
     self.id = id
     self.url = url
@@ -26,6 +28,7 @@ public struct OrgWebhook: Identifiable, Sendable, Hashable {
     self.format = format
     self.managedBy = managedBy
     self.isRetireOnly = isRetireOnly
+    self.isFullContent = isFullContent
   }
 
   /// The endpoint without its `https://`, or, when it is withheld, the description and id so two
@@ -46,6 +49,54 @@ public struct OrgWebhook: Identifiable, Sendable, Hashable {
 
   public static let retireOnlyExplanation =
     "Its creator is no longer an organization owner, so its URL is hidden and it can only be disabled or deleted."
+}
+
+/// A format or event a webhook can use, as the server lists it.
+public struct WebhookChoice: Identifiable, Sendable, Hashable {
+  public var id: String
+  public var label: String
+  public var detail: String
+
+  public init(id: String, label: String, detail: String = "") {
+    self.id = id
+    self.label = label
+    self.detail = detail
+  }
+}
+
+/// What the webhook form holds: a new webhook, or changes to one.
+public struct WebhookDraft: Sendable, Hashable {
+  /// The format of a webhook stored with none, and the server's default.
+  static let rawFormat = "raw"
+
+  public var name = ""
+  public var url = ""
+  public var format = rawFormat
+  public var isFullContent = false
+  public var eventTypes: Set<String> = []
+  public var isEnabled = true
+
+  public init() {}
+
+  public init(_ w: OrgWebhook) {
+    name = w.description
+    url = w.url
+    format = w.format.isEmpty ? Self.rawFormat : w.format
+    isFullContent = w.isFullContent
+    eventTypes = Set(w.eventTypes)
+    isEnabled = w.isEnabled
+  }
+
+  /// What stops it saving, checked in the order the form reads. The server has the last word on
+  /// the address.
+  public func problem(isNew: Bool) -> String? {
+    if isNew, name.trimmingCharacters(in: .whitespaces).isEmpty { return "Give the webhook a name" }
+    if url.trimmingCharacters(in: .whitespaces).wholeMatch(of: /https:\/\/[^\s\/]+\.[^\s]+/) == nil { return "The endpoint must be an https URL" }
+    return eventTypes.isEmpty ? "Choose at least one event" : nil
+  }
+
+  public static let fullContentWarning =
+    "Full content mode sends session titles and branch names in plaintext outside the encrypted setup to the webhook endpoint, and holds them briefly in cloud storage until delivery ends."
 }
 
 /// One event bosso sent, or is sending, to a webhook.

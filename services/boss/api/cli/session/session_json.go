@@ -6,6 +6,7 @@ import (
 	"github.com/recurser/boss/api/cli/cliutil"
 
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
+	"github.com/recurser/bossalib/sessiontree"
 )
 
 // The session read surfaces (`boss ls --json`, `boss show --json`) exist so a
@@ -20,6 +21,8 @@ import (
 type sessionListJSON struct {
 	Sessions            []sessionJSON                 `json:"sessions"`
 	FailedOrganizations []organizationReadFailureJSON `json:"failed_organizations,omitempty"`
+	// Parents is present, possibly empty, under --tree.
+	Parents []sessiontree.Summary `json:"parents,omitzero"`
 }
 
 type organizationReadFailureJSON struct {
@@ -72,6 +75,18 @@ type sessionJSON struct {
 	// empty for every other session. Always present, so verify can tell an
 	// older CLI (no key) from a session with no trial.
 	PolicyRef string `json:"policy_ref"`
+	// ParentSessionID and ParentTrackerID are where the session nests: a
+	// parent session, a parent ticket no session works on, or both. Omitted for a
+	// top-level session.
+	ParentSessionID *string `json:"parent_session_id,omitempty"`
+	ParentTrackerID *string `json:"parent_tracker_id,omitempty"`
+	// AutoArchiveReason is the enum name with its AUTO_ARCHIVE_REASON_ prefix
+	// trimmed (PR_CLOSED, IDLE), or empty when the session was not archived by
+	// an automatic rule.
+	AutoArchiveReason string `json:"auto_archive_reason,omitempty"`
+	// AutoArchiveHold is the enum name with its AUTO_ARCHIVE_HOLD_ prefix
+	// trimmed, or empty when no automatic archive was skipped.
+	AutoArchiveHold string `json:"auto_archive_hold,omitempty"`
 }
 
 // sessionDetailJSON is `boss show --json`: an ls row plus the detail runShow
@@ -176,8 +191,12 @@ func newSessionRowJSON(s *pb.Session) sessionJSON {
 		UpdatedAt:           cliutil.Rfc3339OrEmpty(s.GetUpdatedAt()),
 		LastAgentActivityAt: cliutil.Rfc3339OrEmpty(s.GetLastAgentActivityAt()),
 		PolicyRef:           s.GetPolicyRef(),
+		AutoArchiveReason:   autoArchiveReasonName(s.GetAutoArchiveReason()),
+		AutoArchiveHold:     autoArchiveHoldName(s.GetAutoArchiveHold()),
 		TrackerRank:         trackerRankForJSON(s.GetTrackerRank()),
 		Labels:              sessionLabelsToJSON(s.GetLabels()),
+		ParentSessionID:     s.ParentSessionId,
+		ParentTrackerID:     s.ParentTrackerId,
 	}
 	if s.PrNumber != nil {
 		pr := s.GetPrNumber()
@@ -188,6 +207,20 @@ func newSessionRowJSON(s *pb.Session) sessionJSON {
 		row.TrackerID = &trackerID
 	}
 	return row
+}
+
+func autoArchiveReasonName(reason pb.AutoArchiveReason) string {
+	if reason == pb.AutoArchiveReason_AUTO_ARCHIVE_REASON_UNSPECIFIED {
+		return ""
+	}
+	return strings.TrimPrefix(reason.String(), "AUTO_ARCHIVE_REASON_")
+}
+
+func autoArchiveHoldName(hold pb.AutoArchiveHold) string {
+	if hold == pb.AutoArchiveHold_AUTO_ARCHIVE_HOLD_UNSPECIFIED {
+		return ""
+	}
+	return strings.TrimPrefix(hold.String(), "AUTO_ARCHIVE_HOLD_")
 }
 
 func newSessionDetailJSON(s *pb.Session) sessionDetailJSON {

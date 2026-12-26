@@ -1155,6 +1155,7 @@ export async function reconcileEpic({ state, wake = 'initial', io, now = '', sav
       chatId: match.agent_session_id ?? match.chatId ?? '',
       at: now,
     })
+    await io.recordAdopted?.({ ticketId: ticket.id, sessionId: match.id })
     adoptedThisCycle.push(ticket.id)
     actions.push(`adopt:${ticket.id}`)
   }

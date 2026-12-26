@@ -311,6 +311,14 @@ func TestRenderDaemonLoginVerdict_Warnings(t *testing.T) {
 			},
 		},
 		{
+			name: "a refused machine names both ways out",
+			resp: &pb.NotifyAuthChangeResponse{
+				Outcome:        pb.NotifyAuthChangeResponse_OUTCOME_DAEMON_LIMIT_REACHED,
+				MaxDaemonCount: 2,
+			},
+			wantSubstrs: []string{"Free covers 2 machines", "Start Cloud", "remove one of your machines"},
+		},
+		{
 			name:        "register failure is informational, not a warning",
 			resp:        &pb.NotifyAuthChangeResponse{Outcome: pb.NotifyAuthChangeResponse_OUTCOME_REGISTER_FAILED},
 			wantSubstrs: []string{"retry in the background"},
@@ -602,5 +610,23 @@ func TestRenderDaemonLoginVerdict_RegisterFailedClaimsNothingAboutCredentials(t 
 	}
 	if !strings.Contains(got, "re-register") {
 		t.Errorf("register-failure note does not say what failed:\n%s", got)
+	}
+}
+
+// The daemon's answer to a logout is the only source for an unrevoked session
+// token, so the notice follows it and silence covers a daemon that was not
+// asked.
+func TestRenderLogoutSaysWhenTheSessionTokenWasNotRevoked(t *testing.T) {
+	for name, tc := range map[string]struct {
+		resp       *pb.NotifyAuthChangeResponse
+		isReported bool
+	}{
+		"no daemon":   {resp: nil},
+		"revoked":     {resp: &pb.NotifyAuthChangeResponse{}},
+		"not revoked": {resp: &pb.NotifyAuthChangeResponse{HasUnrevokedSessionToken: true}, isReported: true},
+	} {
+		if got := strings.Contains(renderLogout(tc.resp), auth.UnrevokedSessionTokenMessage); got != tc.isReported {
+			t.Errorf("%s: renderLogout = %q, unrevoked notice %t want %t", name, renderLogout(tc.resp), got, tc.isReported)
+		}
 	}
 }

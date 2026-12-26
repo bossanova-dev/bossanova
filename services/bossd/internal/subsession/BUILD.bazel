@@ -1,0 +1,30 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "subsession",
+    srcs = [
+        "organization.go",
+        "place.go",
+    ],
+    importpath = "github.com/recurser/bossd/internal/subsession",
+    visibility = ["//services/bossd:__subpackages__"],
+    deps = [
+        "//lib/bossalib/kit/safego",
+        "//lib/bossalib/models",
+        "//services/bossd/internal/domain",
+        "@com_github_rs_zerolog//:zerolog",
+    ],
+)
+
+go_test(
+    name = "subsession_test",
+    srcs = [
+        "organization_test.go",
+        "place_test.go",
+    ],
+    embed = [":subsession"],
+    deps = [
+        "//lib/bossalib/models",
+        "//services/bossd/internal/domain",
+    ],
+)

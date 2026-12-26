@@ -12,7 +12,7 @@ import (
 var errSetupDecisionsUnsupported = fmt.Errorf("setup check decisions are not supported by this backend")
 
 type DeclineSetupCheckArgs struct {
-	CheckID       string `json:"check_id" jsonschema:"setup check id"`
+	CheckID       string `json:"check_id"`
 	Reason        string `json:"reason,omitempty" jsonschema:"why declined (required unless undo)"`
 	Undo          bool   `json:"undo,omitempty" jsonschema:"clear an existing decline"`
 	RepoID        string `json:"repo_id,omitempty" jsonschema:"registered repo id"`

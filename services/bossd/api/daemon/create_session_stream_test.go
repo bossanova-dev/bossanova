@@ -1614,6 +1614,9 @@ func (w *setupStreamWorktree) DeleteLocalBranch(context.Context, string, string)
 func (w *setupStreamWorktree) BranchSafeToDelete(context.Context, string, string, string) (bool, error) {
 	return false, nil
 }
+func (w *setupStreamWorktree) BranchHoldsUnsharedCommits(context.Context, string, string, []string) (bool, error) {
+	return false, nil
+}
 func (w *setupStreamWorktree) FetchBase(context.Context, string, string) error { return nil }
 func (w *setupStreamWorktree) MergeLocalBranch(context.Context, string, string, string, string) error {
 	return nil

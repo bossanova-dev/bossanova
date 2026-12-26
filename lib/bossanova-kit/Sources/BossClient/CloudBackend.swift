@@ -15,11 +15,15 @@ public struct CloudBackend: BossBackend {
   public static let apiVersion = "2026-11-12"
 
   let client: Bossanova_V1_OrchestratorServiceClient
+  let transport: RenewableHTTPClient?
   let orchestrator: URL
   public let contentGate: CloudContentGate
   let sealedAttachCustody: (any SealedAttachCustody)?
   let sealer: SealedBodySealer?
   let attachmentOwner: AttachmentOwner
+  var presence = MachinePresence()
+  /// When a read was answered; a test sets it.
+  var now: @Sendable () -> Date = { Date() }
 
   public init(
     environment: CloudEnvironment,
@@ -32,7 +36,7 @@ public struct CloudBackend: BossBackend {
       auth: auth,
       contentGate: contentGate,
       sealedAttachCustody: sealedAttachCustody,
-      httpClient: URLSessionHTTPClient()
+      httpClient: RenewableHTTPClient { URLSessionHTTPClient() }
     )
   }
 
@@ -71,6 +75,7 @@ public struct CloudBackend: BossBackend {
     httpClient: any HTTPClientInterface
   ) {
     orchestrator = environment.orchestratorURL
+    transport = httpClient as? RenewableHTTPClient
     self.contentGate = contentGate
     self.sealedAttachCustody = sealedAttachCustody
     self.sealer = sealer
@@ -149,6 +154,15 @@ public struct CloudBackend: BossBackend {
     return caps
   }
 
+  /// The API's requests move to new connections, and so do the token refresh and the terminal,
+  /// which use the shared session. What is already in flight is left to finish.
+  public func renewConnections() {
+    // After a wake or a lost connection the registered machines may be old news.
+    presence.forgetRegistered()
+    transport?.renew()
+    URLSession.shared.flush {}
+  }
+
   func call<T>(_ r: ResponseMessage<T>) throws -> T { try Self.result(r) }
 
   static func result<T>(_ r: ResponseMessage<T>) throws -> T {
@@ -201,6 +215,7 @@ public struct CloudBackend: BossBackend {
 
   public func sessions() async throws -> SessionList {
     let r = try call(await client.proxyListSessions(request: .init(), headers: [:]))
+    presence.heard(sessions: r.sessions.map(\.daemonID), at: now())
     return SessionList(
       sessions: r.sessions.map { Session($0) },
       failedOrganizations: r.failedOrganizations.map(\.organizationID))
@@ -230,6 +245,9 @@ public struct CloudBackend: BossBackend {
           case .headers: break
           case .message(let m):
             list = Self.apply(m, to: list)
+            // An offline machine's snapshot names no machine and holds nothing; the offline marker
+            // right behind it is what says so. Shown alone it would read as no chats yet.
+            if case .snapshot(let s)? = m.event, s.daemonID.isEmpty, s.chats.isEmpty { break }
             continuation.yield(list)
           case .complete(let code, let error, _):
             if code == .ok {
@@ -263,6 +281,7 @@ public struct CloudBackend: BossBackend {
       }
       list.isDaemonOffline = false
     case .chatDelta(let d):
+      list.hasStreamedChange = true
       let c = Chat(d.chat)
       switch d.kind {
       case .deleted: list.chats.removeAll { $0.id == c.id }
@@ -276,6 +295,7 @@ public struct CloudBackend: BossBackend {
         }
       }
     case .statusDelta(let d):
+      list.hasStreamedChange = true
       if let i = list.chats.firstIndex(where: { $0.id == d.agentSessionID }) {
         list.chats[i].status = ChatStatus(d.status)
         list.chats[i].waitingReason = d.waitingReason
@@ -304,7 +324,7 @@ public struct CloudBackend: BossBackend {
     if r.hasSealedBody {
       return Transcript(
         messages: [], exists: false,
-        reason: "This transcript is end-to-end encrypted. This Mac can read it once it is a verified device.")
+        reason: "This transcript is end-to-end encrypted. \(ThisDevice.subject) can read it once it is a verified device.")
     }
     return Transcript(
       messages: r.messages.enumerated().map { ChatMessage(index: $0.offset, $0.element) }, exists: r.exists,
@@ -313,7 +333,34 @@ public struct CloudBackend: BossBackend {
 
   public func machines() async throws -> [Machine] {
     let r = try call(await client.listDaemons(request: .init(), headers: [:]))
+    let listed = Set(r.daemons.map(\.daemonID))
+    let connecting = Set(r.daemons.filter { !$0.online }.map(\.daemonID))
+    presence.heard(
+      machines: r.failedOrganizations.isEmpty
+        ? .answered(.init(ids: listed, connecting: connecting, at: now())) : .unreadable)
     return r.daemons.map(Machine.init)
+  }
+
+  public func machinePresence(isListFailing: Bool) async -> OfflineMachines {
+    await presence.tell(isListFailing: isListFailing) {
+      let status = try call(await client.getCloudAccessStatus(request: .init(), headers: [:])).status
+      return status.daemons.filter { !$0.isParked }.map(Machine.init(offline:))
+    }
+  }
+
+  public func offlineMachines() async throws -> [Machine] {
+    async let access = client.getCloudAccessStatus(request: .init(), headers: [:])
+    async let daemons = client.listDaemons(request: .init(), headers: [:])
+    let (status, connected) = try await (call(access).status, call(daemons).daemons)
+    let ids = Set(connected.map(\.daemonID))
+    return status.daemons.filter { !ids.contains($0.daemonID) }.map(Machine.init(offline:))
+  }
+
+  public func removeMachine(id: String) async throws {
+    var req = Bossanova_V1_RemoveDaemonRequest()
+    req.daemonID = id
+    _ = try call(await client.removeDaemon(request: req, headers: [:]))
+    presence.forgetRegistered()
   }
 
   public func repositories() async throws -> [Repository] {
@@ -441,11 +488,26 @@ public struct CloudBackend: BossBackend {
     _ = try call(await client.proxyUpdateSession(request: req, headers: headers))
   }
 
-  public func archiveSession(id: String) async throws {
+  public func archiveSession(id: String, discardFiles: Bool) async throws {
     var req = Bossanova_V1_ProxyArchiveSessionRequest()
     req.id = id
+    req.shouldDiscardFiles = discardFiles
     let headers = try await signed(ViewerCommand.archiveSession(req), for: .session(id), allowMissingSession: true)
-    _ = try call(await client.proxyArchiveSession(request: req, headers: headers))
+    let response = await client.proxyArchiveSession(request: req, headers: headers)
+    if case .failure(let e) = response.result, let refused = await archiveRefusal(e) { throw refused }
+    _ = try call(response)
+  }
+
+  /// The refusal with its sealed sentence opened where this Mac holds the key: the relay's own
+  /// message carries no file name.
+  private func archiveRefusal(_ e: ConnectError) async -> BackendError? {
+    guard var refusal = BackendError.archiveRefusal(e) else { return nil }
+    let sealed: [Bossanova_V1_SealedCommandError] = e.unpackedDetails()
+    if let sealer, let first = sealed.first {
+      let opened = await sealer.open(first)
+      if !opened.error.isEmpty { refusal.message = opened.error }
+    }
+    return refusal
   }
 
   /// The web's Trash read (useSessionTrash): every session with the archived ones, kept to the
@@ -520,10 +582,12 @@ public struct CloudBackend: BossBackend {
     _ = try call(await client.proxyResumeSessionRun(request: req, headers: headers))
   }
 
-  public func snoozeSession(id: String) async throws {
+  public func snoozeSession(id: String, term: SnoozeTerm) async throws -> SnoozeTerm {
     var req = Bossanova_V1_SnoozeSessionRequest()
     req.sessionID = id
-    _ = try call(await client.snoozeSession(request: req, headers: [:]))
+    if let at = term.expiresAt { req.expiresAt = .init(date: at) }
+    req.isUntilPush = term.isUntilPush
+    return SnoozeTerm(try call(await client.snoozeSession(request: req, headers: [:])).snooze)
   }
 
   public func unsnoozeSession(id: String) async throws {
@@ -896,7 +960,8 @@ public struct CloudBackend: BossBackend {
       f.selection[facet] = Set(c.values)
       if c.isNegated { f.negated.insert(facet) }
     }
-    return SavedView(id: v.id, name: v.name, description: v.description_p, filter: f)
+    return SavedView(
+      id: v.id, name: v.name, description: v.description_p, filter: f, display: ViewDisplayOptions(v.display))
   }
 
   static func wire(_ f: FacetFilter) -> Bossanova_V1_ViewFilter {
@@ -912,11 +977,14 @@ public struct CloudBackend: BossBackend {
     return w
   }
 
-  public func createSavedView(name: String, description: String, filter: FacetFilter) async throws -> SavedView {
+  public func createSavedView(
+    name: String, description: String, filter: FacetFilter, display: ViewDisplayOptions
+  ) async throws -> SavedView {
     var req = Bossanova_V1_CreateSavedViewRequest()
     req.name = name
     req.description_p = description
     req.filter = Self.wire(filter)
+    req.display = Bossanova_V1_ViewDisplay().applying(display, fallback: ViewDisplayOptions())
     return Self.savedView(try call(await client.createSavedView(request: req, headers: [:])).view)
   }
 
@@ -924,6 +992,17 @@ public struct CloudBackend: BossBackend {
     var req = Bossanova_V1_UpdateSavedViewRequest()
     req.id = id
     req.filter = Self.wire(filter)
+    return Self.savedView(try call(await client.updateSavedView(request: req, headers: [:])).view)
+  }
+
+  public func updateSavedViewDisplay(
+    id: String, change: ViewDisplayOptions, fallback: ViewDisplayOptions
+  ) async throws -> SavedView {
+    let views = try call(await client.listSavedViews(request: .init(), headers: [:])).views
+    guard let view = views.first(where: { $0.id == id }) else { throw BackendError(.notFound, "View not found") }
+    var req = Bossanova_V1_UpdateSavedViewRequest()
+    req.id = id
+    req.display = view.display.applying(change, fallback: fallback)
     return Self.savedView(try call(await client.updateSavedView(request: req, headers: [:])).view)
   }
 

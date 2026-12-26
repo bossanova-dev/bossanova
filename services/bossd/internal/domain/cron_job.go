@@ -58,6 +58,16 @@ const (
 	// distinct from pr_failed, which means the agent ran and only PR creation
 	// failed against a live worktree.
 	CronJobOutcomeWorktreeGone CronJobOutcome = "worktree_gone"
+	// CronJobOutcomeKeptUnsavedWork records a run with no commit and no tracked
+	// change whose worktree still holds work that exists nowhere else, or could
+	// not be checked (BOS-3091). The worktree and session stay, and the session
+	// says why. Not a failure: nothing went wrong.
+	//
+	// No dated API version bump: bosso relays last_run_outcome from
+	// version-skewed daemons as an opaque string no client branches on, and the
+	// derived last_run_status stays idle, as for deleted_no_changes. See
+	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+	CronJobOutcomeKeptUnsavedWork CronJobOutcome = "kept_unsaved_work"
 	// CronJobOutcomeZeroOutput records a successful no-worktree cron run.
 	CronJobOutcomeZeroOutput CronJobOutcome = "zero_output"
 	// CronJobOutcomeRunBlocked records a run that reported it ended BLOCKED on
@@ -65,6 +75,23 @@ const (
 	// Blocked the session with the run's reason. It is an attention outcome, not
 	// a cron failure: the agent ran.
 	CronJobOutcomeRunBlocked CronJobOutcome = "run_blocked"
+	// CronJobOutcomeChatDelivered records a run posted into the job's target
+	// chat. It has no session.
+	CronJobOutcomeChatDelivered CronJobOutcome = "chat_delivered"
+	// CronJobOutcomeChatBusy records a run a skip job dropped because its
+	// target chat was still working, waiting on an answer or rate limited.
+	CronJobOutcomeChatBusy CronJobOutcome = "chat_busy"
+	// CronJobOutcomeChatDraft records a run dropped because unsent text sat in
+	// the target chat's input box; typing over it would have lost it.
+	CronJobOutcomeChatDraft CronJobOutcome = "chat_draft_pending"
+)
+
+// Reasons bossd disables a job itself (CronJob.DisabledReason). Clients map
+// them to words.
+const (
+	CronDisabledSessionArchived = "target_session_archived"
+	CronDisabledSessionDeleted  = "target_session_deleted"
+	CronDisabledChatMissing     = "target_chat_missing"
 )
 
 // CronJob represents a scheduled prompt that fires on a cron expression.
@@ -91,7 +118,14 @@ type CronJob struct {
 	ConcurrencyPolicy models.CronJobConcurrencyPolicy
 	// ManagedBy is the config-ownership marker: "boss-project:<project>" for a
 	// row a project config created or adopted, "" for a hand-made row (BOS-1489).
-	ManagedBy        string
+	ManagedBy string
+	// TargetChatID is the agent_session_id of the chat each fire posts the
+	// prompt into; "" starts a new session on each fire.
+	TargetChatID string
+	// LastRunChatID is the chat the last run was posted into; "" = none.
+	LastRunChatID string
+	// DisabledReason says why bossd switched the job off itself; "" = it did not.
+	DisabledReason   string
 	LastRunSessionID *string
 	LastRunAgentName string
 	LastRunAt        *time.Time

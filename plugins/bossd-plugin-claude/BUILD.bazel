@@ -54,6 +54,7 @@ go_library(
         "//lib/bossalib/contract/plugin/statusdetect",
         "//lib/bossalib/contract/plugin/userturn",
         "//lib/bossalib/contract/plugin/workdirs",
+        "//lib/bossalib/contract/plugin/worktreefiles",
         "//lib/bossalib/gen/bossanova/v1:bossanova",
         "//lib/bossalib/kit/buildinfo",
         "//lib/bossalib/kit/safego",

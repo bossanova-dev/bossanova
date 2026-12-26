@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -2253,25 +2254,18 @@ func TestE2E_EmptyTrash_WithAgeFilter(t *testing.T) {
 			recent.id, listResp.Msg.Sessions[0].Id)
 	}
 
-	// Git cleanup: server groups branches per repo, so we expect one
-	// ReapLocalBranches call containing old + mid (order matches ListArchived's
-	// created_at DESC, but we don't want to couple to that — check as a set).
-	if len(h.Git.ReapLocalBranchesCalls) != 1 {
-		t.Fatalf("expected 1 git ReapLocalBranches call, got %d: %+v",
-			len(h.Git.ReapLocalBranchesCalls), h.Git.ReapLocalBranchesCalls)
+	// Git cleanup: old and mid lose their branches, recent keeps its own. Each
+	// branch is checked and deleted on its own, so the calls are read as a set
+	// (ListArchived's order is not what this pins).
+	var reaped []string
+	for _, call := range h.Git.ReapLocalBranchesCalls {
+		reaped = append(reaped, call.Branches...)
 	}
-	call := h.Git.ReapLocalBranchesCalls[0]
-	if len(call.Branches) != 2 {
-		t.Fatalf("expected 2 branches in ReapLocalBranches call, got %d: %+v",
-			len(call.Branches), call.Branches)
-	}
-	branches := map[string]bool{call.Branches[0]: true, call.Branches[1]: true}
-	if !branches[old.branch] || !branches[mid.branch] {
-		t.Fatalf("expected branches to include %q and %q, got %+v",
-			old.branch, mid.branch, call.Branches)
-	}
-	if branches[recent.branch] {
-		t.Fatalf("recent session's branch %q must NOT appear in ReapLocalBranches call", recent.branch)
+	slices.Sort(reaped)
+	want := []string{old.branch, mid.branch}
+	slices.Sort(want)
+	if !slices.Equal(reaped, want) {
+		t.Fatalf("reaped branches = %v, want %v", reaped, want)
 	}
 }
 

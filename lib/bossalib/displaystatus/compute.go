@@ -97,6 +97,9 @@ const ReadyLabel = "✓ ready"
 // IsReadyLabel reports whether label is the computed hand-off label.
 func IsReadyLabel(label string) bool { return label == ReadyLabel }
 
+// MergedLabel is the display label of a session whose PR has merged.
+const MergedLabel = labelMerged
+
 // MergingLabel is the display label emitted while a PR merge is in flight.
 const MergingLabel = "merging"
 

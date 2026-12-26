@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"github.com/recurser/bossalib/archiverefusal"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/kit/config"
 	"github.com/recurser/bossalib/kit/daemoncaps"
@@ -710,11 +711,23 @@ func (c *StreamClient) dispatchArchive(ctx context.Context, cmdID string, req *p
 	if c.commandHandler == nil {
 		return commandErr(cmdID, "command handler not wired")
 	}
-	sess, err := c.commandHandler.ArchiveSession(ctx, req.GetSessionId())
+	sess, err := c.commandHandler.ArchiveSession(ctx, req.GetSessionId(), req.GetShouldDiscardFiles())
 	if err != nil {
-		return commandErrCode(cmdID, err.Error(), classifyCommandError(err))
+		return commandFailure(cmdID, err)
 	}
 	return commandOK(cmdID, sess)
+}
+
+// commandFailure reports err. A refusal to delete files keeps its detail: the
+// sentence names a file or a session, so the redactor seals it, and the detail
+// travels as headers for a reader that cannot open the sentence.
+func commandFailure(cmdID string, err error) *pb.DaemonEvent {
+	if refusal, sentence, ok := archiverefusal.Detail(err); ok {
+		event := commandErrCode(cmdID, sentence, pb.CommandResult_ERROR_CODE_FAILED_PRECONDITION)
+		event.GetResult().ArchiveRefusal = refusal
+		return event
+	}
+	return commandErrCode(cmdID, err.Error(), classifyCommandError(err))
 }
 
 // dispatchCloseSession routes a CloseSessionCommand to the handler and replies
@@ -761,8 +774,8 @@ func (c *StreamClient) dispatchRemoveSession(ctx context.Context, cmdID string, 
 		return commandErr(cmdID, "command handler not wired")
 	}
 	return c.runAsyncCommand(ctx, outbound, func() *pb.DaemonEvent {
-		if err := c.commandHandler.RemoveSession(ctx, req.GetSessionId()); err != nil {
-			return commandErrCode(cmdID, err.Error(), classifyCommandError(err))
+		if err := c.commandHandler.RemoveSession(ctx, req.GetSessionId(), req.GetShouldDiscardFiles()); err != nil {
+			return commandFailure(cmdID, err)
 		}
 		return commandOK(cmdID, nil)
 	})
@@ -1076,8 +1089,8 @@ func (c *StreamClient) dispatchRemoveRepo(ctx context.Context, cmdID string, req
 		return commandErr(cmdID, "command handler not wired")
 	}
 	return c.runAsyncCommand(ctx, outbound, func() *pb.DaemonEvent {
-		if err := c.commandHandler.RemoveRepo(ctx, req.GetRepoId()); err != nil {
-			return commandErrCode(cmdID, err.Error(), classifyCommandError(err))
+		if err := c.commandHandler.RemoveRepo(ctx, req.GetRepoId(), req.GetShouldDiscardFiles()); err != nil {
+			return commandFailure(cmdID, err)
 		}
 		return commandOK(cmdID, nil)
 	})

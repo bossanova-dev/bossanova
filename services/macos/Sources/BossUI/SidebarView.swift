@@ -5,7 +5,7 @@ import Sharing
 import SwiftUI
 
 /// The web's sidebar (services/web/src/app/frame/Sidebar.tsx): the Bossanova menu, Sessions with
-/// its needs-you count and Trash, then Favorites, Organizations, Daemons and Repositories as
+/// its needs-you count and Trash, then Orchestrators, Favorites, Organizations, Daemons and Repositories as
 /// sections that fold. The last three are quick filters on Sessions that combine; a second click
 /// clears one. Sessions and Trash carry the web's icons; the sections' rows are names and counts.
 public struct SidebarView: View {
@@ -16,6 +16,7 @@ public struct SidebarView: View {
   @SharedReader(.organizations) var organizations
   @SharedReader(.favorites) var favorites
   @SharedReader(.savedViews) var savedViews
+  @AppStorage("sidebar.orchestrators") var orchestratorsOpen = true
   @AppStorage("sidebar.favorites") var favoritesOpen = true
   @AppStorage("sidebar.organizations") var organizationsOpen = true
   @AppStorage("sidebar.daemons") var daemonsOpen = true
@@ -29,8 +30,20 @@ public struct SidebarView: View {
     model.facetNames(repositories: repositories, machines: machines, organizations: organizations)
   }
 
-  /// Sessions is on while the list shows every session: no view, saved view or pick narrows it.
-  var allOn: Bool { model.view == .all && model.quick.isEmpty && model.savedViewID == nil && !model.isTrashShown }
+  /// Each listed repository's mark, keyed by its id.
+  var marks: [String: RepoMark] {
+    let book = model.repoMarks(sessions: list.sessions, repositories: repositories)
+    return Dictionary(repositories.map { ($0.id, book.mark($0)) }, uniquingKeysWith: { a, _ in a })
+  }
+
+  var orchestrators: [OrchestratorRow] { OrchestratorRow.list(list.sessions) }
+
+  /// Sessions is on while the list shows every session: no view, saved view or pick narrows it, and
+  /// the open session is not one with a row of its own.
+  var allOn: Bool {
+    model.view == .all && model.quick.isEmpty && model.savedViewID == nil && !model.isTrashShown
+      && !orchestrators.contains { $0.id == model.selectedSessionID }
+  }
 
   public var body: some View {
     ScrollView {
@@ -44,6 +57,21 @@ public struct SidebarView: View {
         .help("Every session; the count is how many need you")
         SidebarRow(title: "Trash", icon: .trash, count: nil, isSelected: model.isTrashShown) { select(.trash) }
           .help("Archived sessions, to restore or delete for good")
+        if !orchestrators.isEmpty {
+          SidebarSection(title: "Orchestrators", isOpen: $orchestratorsOpen) {
+            ForEach(orchestrators) { row in
+              SidebarRow(
+                title: row.session.displayTitle, count: row.askCount > 0 ? row.askCount : nil,
+                isBusy: row.askCount == 0 && row.isWorking,
+                isSelected: model.selectedSessionID == row.id && !model.isTrashShown
+              ) {
+                model.openCoordinator(of: row.session)
+              }
+              .help(row.session.displayTitle)
+              .accessibilityValue(row.askCount > 0 ? "Needs you" : row.isWorking ? "Working" : "")
+            }
+          }
+        }
         if !favorites.isEmpty {
           SidebarSection(title: "Favorites", isOpen: $favoritesOpen) {
             ForEach(favorites.sortedByName(favoriteName), id: \.self) { target in
@@ -115,7 +143,7 @@ public struct SidebarView: View {
         ForEach(rows, id: \.0.0) { item, count in
           let (id, name) = item
           let picked = current(key) == id
-          SidebarRow(title: name, count: count, isSelected: picked) {
+          SidebarRow(title: name, mark: key == .repository ? marks[id] : nil, count: count, isSelected: picked) {
             model.toggleQuick(key, id, sessions: list.sessions)
           }
           .help(picked ? "Remove this filter" : "Show only these sessions")
@@ -226,7 +254,11 @@ struct SidebarSection<Rows: View>: View {
 struct SidebarRow: View {
   let title: String
   var icon: WebIconName?
+  /// A repository row's mark, drawn where an icon would be.
+  var mark: RepoMark?
   let count: Int?
+  /// Spins at the trailing edge while the row's session works.
+  var isBusy = false
   let isSelected: Bool
   let action: () -> Void
   @State var isHovered = false
@@ -237,11 +269,15 @@ struct SidebarRow: View {
         if let icon {
           Image(web: icon, size: Scale.iconMd).foregroundStyle(isSelected ? Palette.title : Palette.secondary)
         }
+        if let mark { RepoMarkView(mark: mark) }
         Text(title)
           .font(.system(size: Scale.fsSmall, weight: .medium))
           .foregroundStyle(isSelected || isHovered ? Palette.title : Palette.secondary)
           .lineLimit(1)
         Spacer(minLength: Scale.sp4)
+        if isBusy {
+          SpinningIcon(name: .spin, size: Scale.iconXs, color: Palette.secondary)
+        }
         if let count, count > 0 {
           Text("\(count)")
             .font(.system(size: Scale.fsMicro))

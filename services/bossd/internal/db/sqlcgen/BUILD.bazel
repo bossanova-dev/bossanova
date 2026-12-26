@@ -6,6 +6,7 @@ go_library(
         "agent_accounts.sql.go",
         "agent_chats.sql.go",
         "agent_runs.sql.go",
+        "auto_archive.sql.go",
         "broadcast_subscriptions.sql.go",
         "broadcasts.sql.go",
         "check_snapshots.sql.go",

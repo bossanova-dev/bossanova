@@ -73,5 +73,6 @@ func (s *Server) SetSessionTracker(ctx context.Context, req *connect.Request[pb.
 	if s.onSessionUpdated != nil {
 		s.onSessionUpdated(ctx, p)
 	}
+	s.RefreshTicketParent(updated.ID)
 	return connect.NewResponse(&pb.SetSessionTrackerResponse{Session: p}), nil
 }

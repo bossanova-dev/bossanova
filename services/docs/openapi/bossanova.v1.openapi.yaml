@@ -6623,10 +6623,9 @@ paths:
     post:
       tags:
         - bossanova.v1.OrchestratorService
-      summary: RegisterDaemon
+      summary: Daemon registry
       description: |-
-        Daemon registry
-         No API version bump: moving RegisterDaemon to AUTHZ_LEVEL_DEVICE_ENROLLMENT
+        No API version bump: moving RegisterDaemon to AUTHZ_LEVEL_DEVICE_ENROLLMENT
          only turns require-mode refusals into successes for unapproved callers;
          approved callers and all verify/off callers see no change, and no response
          transform can carry an admission change; see
@@ -7246,6 +7245,48 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/bossanova.v1.RevokeAgentCredentialDeviceResponse'
+  /bossanova.v1.OrchestratorService/RevokeDaemonToken:
+    post:
+      tags:
+        - bossanova.v1.OrchestratorService
+      summary: RevokeDaemonToken
+      description: |-
+        RevokeDaemonToken makes bosso refuse the daemon session token the request
+         carries as its bearer, from then on. bossd calls it at `boss logout`. It
+         names no daemon, so a daemon can revoke only the token it holds. The machine
+         stays on its account and keeps its place in the organization's allowance,
+         and its next login registers it again. A stream opened with the token ends
+         at the stream's next token re-check.
+      operationId: bossanova.v1.OrchestratorService.RevokeDaemonToken
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/bossanova.v1.RevokeDaemonTokenRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/bossanova.v1.RevokeDaemonTokenResponse'
   /bossanova.v1.OrchestratorService/RollAgentCredentialKey:
     post:
       tags:
@@ -7641,7 +7682,7 @@ paths:
       summary: SnoozeSession
       description: |-
         SnoozeSession hides a session from the caller ("Not now") until the
-         session's state changes or expires_at passes. Only the caller's own lists
+         session changes (see SessionSnooze) or expires_at passes. Only the caller's own lists
          change; the session itself is untouched. The session must be visible to
          the caller.
       operationId: bossanova.v1.OrchestratorService.SnoozeSession
@@ -9933,12 +9974,40 @@ components:
         ApproximateLocation is a coarse, privacy-preserving geographic summary
          derived from a client IP address via an offline city database (DB-IP IP to
          City Lite, CC BY 4.0). Full addresses are never stored or transmitted.
+    bossanova.v1.ArchiveRefusal:
+      type: object
+      properties:
+        hold:
+          title: hold
+          description: |-
+            What would be deleted. UNPUSHED_COMMITS means commits that no branch keeps.
+             For a repository removal it is what the first named session holds.
+          $ref: '#/components/schemas/bossanova.v1.AutoArchiveHold'
+        removal:
+          title: removal
+          $ref: '#/components/schemas/bossanova.v1.RefusedRemoval'
+        heldSessionCount:
+          type: integer
+          title: held_session_count
+          format: int32
+          description: For a repository removal, how many of its sessions hold work.
+      title: ArchiveRefusal
+      additionalProperties: false
+      description: |-
+        ArchiveRefusal is the error detail of an archive, or of a session or
+         repository removal, refused because removing a worktree would permanently
+         delete files that exist nowhere else. It names no file and no session: the
+         error message does, and crosses the relay only sealed.
     bossanova.v1.ArchiveSessionCommand:
       type: object
       properties:
         sessionId:
           type: string
           title: session_id
+        shouldDiscardFiles:
+          type: boolean
+          title: should_discard_files
+          description: As ArchiveSessionRequest.should_discard_files.
       title: ArchiveSessionCommand
       additionalProperties: false
       description: |-
@@ -9964,6 +10033,14 @@ components:
              from inside a session (the CLI sends $BOSS_AGENT_SESSION_ID). That chat is
              mid-turn by definition, so it counts as busy until the tracker observes it
              settle.
+        shouldDiscardFiles:
+          type: boolean
+          title: should_discard_files
+          description: |-
+            Archive even though removing the worktree permanently deletes files that
+             exist nowhere else. Without it the daemon refuses such an archive with
+             FailedPrecondition and an ArchiveRefusal detail, and stops nothing.
+             should_force does not imply it.
       title: ArchiveSessionRequest
       additionalProperties: false
     bossanova.v1.ArchiveSessionResponse:
@@ -10216,6 +10293,25 @@ components:
 
          A daemon-token identity satisfies only DAEMON, DAEMON_DEVICE_ENROLLMENT and
          USER_OR_DAEMON.
+    bossanova.v1.AutoArchiveHold:
+      type: string
+      title: AutoArchiveHold
+      enum:
+        - AUTO_ARCHIVE_HOLD_UNSPECIFIED
+        - AUTO_ARCHIVE_HOLD_UNCOMMITTED_CHANGES
+        - AUTO_ARCHIVE_HOLD_UNPUSHED_COMMITS
+        - AUTO_ARCHIVE_HOLD_LOCAL_FILES
+        - AUTO_ARCHIVE_HOLD_WORKTREE_STATE
+        - AUTO_ARCHIVE_HOLD_CHECK_FAILED
+      description: AutoArchiveHold names what an automatic archive would have lost.
+    bossanova.v1.AutoArchiveReason:
+      type: string
+      title: AutoArchiveReason
+      enum:
+        - AUTO_ARCHIVE_REASON_UNSPECIFIED
+        - AUTO_ARCHIVE_REASON_PR_CLOSED
+        - AUTO_ARCHIVE_REASON_IDLE
+      description: AutoArchiveReason names the rule that archived a session.
     bossanova.v1.BeginDeviceJoinApprovalRequest:
       type: object
       properties:
@@ -11513,6 +11609,35 @@ components:
           title: trial_eligibility
           description: Whether a checkout created now would still include a free trial.
           $ref: '#/components/schemas/bossanova.v1.CloudTrialEligibility'
+        isFreeTier:
+          type: boolean
+          title: is_free_tier
+          description: |-
+            True when the caller has no paid cloud access and the free tier applies:
+             phone and browser access to up to max_daemon_count machines. Clients
+             should not paywall the relay when this is true, whatever `state` says.
+        maxDaemonCount:
+          type: integer
+          title: max_daemon_count
+          format: int32
+          description: |-
+            How many machines the caller's organization may connect. Zero means no
+             limit, and is also what a server without the free tier sends.
+        daemonCount:
+          type: integer
+          title: daemon_count
+          format: int32
+          description: |-
+            How many machines are registered to the caller's organization, including
+             parked ones and other members' machines.
+        daemons:
+          type: array
+          items:
+            $ref: '#/components/schemas/bossanova.v1.OrganizationDaemon'
+          title: daemons
+          description: |-
+            The caller's own machines among them. Empty for a device still waiting for
+             roster approval.
       title: CloudAccessStatus
       additionalProperties: false
     bossanova.v1.CloudControl:
@@ -11596,6 +11721,14 @@ components:
                  API bump. See
                  docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
               $ref: '#/components/schemas/bossanova.v1.SealedCommandError'
+            archiveRefusal:
+              title: archive_refusal
+              description: |-
+                Set with ERROR_CODE_FAILED_PRECONDITION when an archive, or a session or
+                 repository removal, was refused because it would delete files that exist
+                 nowhere else. The sentence naming a file and a session is the error (sealed,
+                 or sent without the names); this carries only the kind and a count.
+              $ref: '#/components/schemas/bossanova.v1.ArchiveRefusal'
         - oneOf:
             - type: object
               properties:
@@ -12519,6 +12652,12 @@ components:
         effort:
           type: string
           title: effort
+        targetChatId:
+          type: string
+          title: target_chat_id
+          description: |-
+            Mirrors CreateCronJobRequest.target_chat_id. bosso sends it only to a
+             daemon advertising cron_job.target_chat.
       title: CreateCronJobCommand
       additionalProperties: false
       description: |-
@@ -12599,6 +12738,13 @@ components:
           description: |-
             Opaque agent reasoning-effort level; "" = the agent's default. A value the
              job's agent does not list is InvalidArgument.
+        targetChatId:
+          type: string
+          title: target_chat_id
+          description: |-
+            The chat (agent_session_id) each fire posts the prompt into; "" = start a
+             new session. Must be a coordinator or operator chat of a session that is not
+             archived. repo_id may then be empty: the chat's repository is used.
       title: CreateCronJobRequest
       additionalProperties: false
     bossanova.v1.CreateCronJobResponse:
@@ -13432,6 +13578,27 @@ components:
              third-party pool). Unset or empty = the main agent's pool. Claude sessions
              only; refused when it equals the main pool, when the pool's default model
              id is one the main agent's requests can carry, or when the pool is unknown.
+        creatorSessionId:
+          type:
+            - string
+            - "null"
+          title: creator_session_id
+          description: |-
+            The session the caller runs in (BOSS_SESSION_ID). The daemon nests the new
+             session under it only when it is one of its own sessions, is an
+             orchestrator and shares the new session's organization; otherwise it is
+             ignored. Local daemon only: the cloud door does not carry it. No dated API
+             bump: additive input older clients never send. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+        epicTrackerId:
+          type:
+            - string
+            - "null"
+          title: epic_tracker_id
+          description: |-
+            The epic ticket an epic run is launching this session under. No dated API
+             bump: additive input older clients never send. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
       title: CreateSessionRequest
       additionalProperties: false
     bossanova.v1.CreateSessionResponse:
@@ -13860,6 +14027,26 @@ components:
           description: |-
             Opaque agent reasoning-effort level each fire's session runs under; "" =
              the agent's default. Additive field: older clients ignore it.
+        targetChatId:
+          type: string
+          title: target_chat_id
+          description: |-
+            The chat each fire posts the prompt into, by agent_session_id; "" = each
+             fire starts a new session. A job with a target chat has no worktree, branch
+             or PR, and ignores its agent, model, effort, setup-command and zero-output
+             settings (BOS-3067). Additive fields 28-30: older clients ignore them; no
+             dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+        disabledReason:
+          type: string
+          title: disabled_reason
+          description: |-
+            Why bossd disabled the job itself; "" = it did not. One of:
+             target_session_archived, target_session_deleted, target_chat_missing.
+        lastRunChatId:
+          type: string
+          title: last_run_chat_id
+          description: The chat (agent_session_id) the last run was posted into; "" = none.
       title: CronJob
       additionalProperties: false
       description: |-
@@ -14219,6 +14406,34 @@ components:
              docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
       title: DaemonInfo
       additionalProperties: false
+    bossanova.v1.DaemonLimitExceeded:
+      type: object
+      properties:
+        maxDaemonCount:
+          type: integer
+          title: max_daemon_count
+          format: int32
+        daemonCount:
+          type: integer
+          title: daemon_count
+          format: int32
+        daemons:
+          type: array
+          items:
+            $ref: '#/components/schemas/bossanova.v1.OrganizationDaemon'
+          title: daemons
+          description: The caller's own machines among them.
+        upgradePath:
+          type: string
+          title: upgrade_path
+          description: App-relative path where the caller can upgrade.
+      title: DaemonLimitExceeded
+      additionalProperties: false
+      description: |-
+        DaemonLimitExceeded accompanies ResourceExhausted from RegisterDaemon,
+         DaemonStream and PublishDaemonSnapshot when an organization without paid
+         cloud access already has its allowed machines. Upgrading, or removing a
+         machine with RemoveDaemon, fixes it.
     bossanova.v1.DaemonOffline:
       type: object
       properties:
@@ -15620,6 +15835,7 @@ components:
         - ENTITLEMENT_CLOUD_ANY_MEMBER_ORGANIZATION
         - ENTITLEMENT_CLOUD_REQUESTED_ORGANIZATION
         - ENTITLEMENT_PROOF_HOSTING
+        - ENTITLEMENT_FREE_RELAY
       description: |-
         Entitlement declares the paid-cloud policy required by an RPC.
          The orchestrator enforces it after identity authorization; request-scoped
@@ -16027,6 +16243,17 @@ components:
              (e.g. a network stall) and it is retrying with capped backoff rather than
              waiting for `boss login`. Additive daemon-local diagnostic only; older
              clients ignore it and no dated orchestrator apiversion bump is needed.
+        isOverDaemonLimit:
+          type: boolean
+          title: is_over_daemon_limit
+          description: |-
+            True while the cloud is refusing to connect this machine because the free
+             plan's places are taken. It clears once a place is free or Cloud starts.
+        maxDaemonCount:
+          type: integer
+          title: max_daemon_count
+          format: int32
+          description: 'Set with is_over_daemon_limit: how many machines the plan covers.'
       title: GetAuthStateResponse
       additionalProperties: false
       description: |-
@@ -20929,6 +21156,18 @@ components:
              reload — one of "refresh_outcome_unknown" or "refresh_token_rejected" —
              and is empty for every outcome other than OUTCOME_CREDENTIALS_FLAGGED.
              Never token material.
+        maxDaemonCount:
+          type: integer
+          title: max_daemon_count
+          format: int32
+          description: 'Set with OUTCOME_DAEMON_LIMIT_REACHED: how many machines the plan covers.'
+        hasUnrevokedSessionToken:
+          type: boolean
+          title: has_unrevoked_session_token
+          description: |-
+            has_unrevoked_session_token is set on a `logout` when bossd held a session
+             token and could not have the orchestrator refuse it, so the token stays
+             usable until it expires. The caller should say so.
       title: NotifyAuthChangeResponse
       additionalProperties: false
     bossanova.v1.NotifyAuthChangeResponse.Outcome:
@@ -20941,6 +21180,7 @@ components:
         - OUTCOME_CREDENTIALS_MISSING
         - OUTCOME_REGISTER_FAILED
         - OUTCOME_REMOVED_BY_ANOTHER_USER
+        - OUTCOME_DAEMON_LIMIT_REACHED
       description: |-
         Outcome is the daemon's verdict on the credentials it reloaded after a
          `boss login`. It is enumerated and non-secret; it never carries token
@@ -22182,6 +22422,27 @@ components:
         One organization whose fleet could not be read during a cross-organization
          cron-job fan-out. This read has its own failure vocabulary rather than
          reusing another response family's message.
+    bossanova.v1.OrganizationDaemon:
+      type: object
+      properties:
+        daemonId:
+          type: string
+          title: daemon_id
+        hostname:
+          type: string
+          title: hostname
+        lastActiveAt:
+          title: last_active_at
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+        isParked:
+          type: boolean
+          title: is_parked
+          description: |-
+            True when the machine was last refused a connection because the
+             organization is over its limit. It keeps running locally.
+      title: OrganizationDaemon
+      additionalProperties: false
+      description: OrganizationDaemon is one machine holding a place in an organization.
     bossanova.v1.OrganizationDaemonReadFailure:
       type: object
       properties:
@@ -23772,6 +24033,10 @@ components:
         id:
           type: string
           title: id
+        shouldDiscardFiles:
+          type: boolean
+          title: should_discard_files
+          description: As ArchiveSessionRequest.should_discard_files.
       title: ProxyArchiveSessionRequest
       additionalProperties: false
     bossanova.v1.ProxyArchiveSessionResponse:
@@ -23997,6 +24262,13 @@ components:
         effort:
           type: string
           title: effort
+        targetChatId:
+          type: string
+          title: target_chat_id
+          description: |-
+            Mirrors CreateCronJobRequest.target_chat_id. Additive: older clients omit
+             it; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
       title: ProxyCreateCronJobRequest
       additionalProperties: false
       description: |-
@@ -25862,6 +26134,10 @@ components:
         repoId:
           type: string
           title: repo_id
+        shouldDiscardFiles:
+          type: boolean
+          title: should_discard_files
+          description: As RemoveRepoRequest.should_discard_files.
       title: ProxyRemoveRepoRequest
       additionalProperties: false
     bossanova.v1.ProxyRemoveRepoResponse:
@@ -25874,6 +26150,10 @@ components:
         id:
           type: string
           title: id
+        shouldDiscardFiles:
+          type: boolean
+          title: should_discard_files
+          description: As RemoveSessionRequest.should_discard_files.
       title: ProxyRemoveSessionRequest
       additionalProperties: false
     bossanova.v1.ProxyRemoveSessionResponse:
@@ -26036,6 +26316,10 @@ components:
         skippedReason:
           type: string
           title: skipped_reason
+        deliveredChatId:
+          type: string
+          title: delivered_chat_id
+          description: The chat the prompt was posted into, for a job with a target chat.
       title: ProxyRunCronJobNowResponse
       additionalProperties: false
     bossanova.v1.ProxySendBackToRepairRequest:
@@ -26495,6 +26779,12 @@ components:
             - string
             - "null"
           title: effort
+        targetChatId:
+          type:
+            - string
+            - "null"
+          title: target_chat_id
+          description: Mirrors UpdateCronJobRequest.target_chat_id.
       title: ProxyUpdateCronJobRequest
       additionalProperties: false
       description: |-
@@ -26674,6 +26964,35 @@ components:
             Absent leaves it unchanged; empty or "anthropic" clears it. Additive:
              older clients omit it and observe no change, so no version transform is
              needed. See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+        markColor:
+          type:
+            - string
+            - "null"
+          title: mark_color
+          description: |-
+            The repository mark (see Repo.mark_color). Absent leaves it unchanged;
+             empty returns to the default. Additive: older clients omit it, so no
+             version transform is needed. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+        markIcon:
+          type:
+            - string
+            - "null"
+          title: mark_icon
+        shouldArchiveSessionsAfterPrClose:
+          type:
+            - boolean
+            - "null"
+          title: should_archive_sessions_after_pr_close
+          description: |-
+            Absent leaves each rule unchanged. Additive: older clients omit them and
+             observe no change, so no version transform is needed. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff
+        shouldArchiveIdleSessions:
+          type:
+            - boolean
+            - "null"
+          title: should_archive_idle_sessions
       title: ProxyUpdateRepoRequest
       additionalProperties: false
       description: |-
@@ -27476,6 +27795,14 @@ components:
           $ref: '#/components/schemas/bossanova.v1.Session'
       title: RefreshSessionPRResponse
       additionalProperties: false
+    bossanova.v1.RefusedRemoval:
+      type: string
+      title: RefusedRemoval
+      enum:
+        - REFUSED_REMOVAL_UNSPECIFIED
+        - REFUSED_REMOVAL_SESSION
+        - REFUSED_REMOVAL_REPOSITORY
+      description: RefusedRemoval is what an ArchiveRefusal refused.
     bossanova.v1.RegisterDaemonRequest:
       type: object
       properties:
@@ -27801,6 +28128,10 @@ components:
         repoId:
           type: string
           title: repo_id
+        shouldDiscardFiles:
+          type: boolean
+          title: should_discard_files
+          description: As RemoveRepoRequest.should_discard_files.
       title: RemoveRepoCommand
       additionalProperties: false
       description: |-
@@ -27812,6 +28143,14 @@ components:
         id:
           type: string
           title: id
+        shouldDiscardFiles:
+          type: boolean
+          title: should_discard_files
+          description: |-
+            Remove the repository even though removing a session's worktree permanently
+             deletes files that exist nowhere else. Without it the daemon checks every
+             session first and refuses with FailedPrecondition and an ArchiveRefusal
+             detail, changing nothing.
       title: RemoveRepoRequest
       additionalProperties: false
     bossanova.v1.RemoveRepoResponse:
@@ -27824,6 +28163,10 @@ components:
         sessionId:
           type: string
           title: session_id
+        shouldDiscardFiles:
+          type: boolean
+          title: should_discard_files
+          description: As RemoveSessionRequest.should_discard_files.
       title: RemoveSessionCommand
       additionalProperties: false
       description: |-
@@ -27835,6 +28178,13 @@ components:
         id:
           type: string
           title: id
+        shouldDiscardFiles:
+          type: boolean
+          title: should_discard_files
+          description: |-
+            Remove the session even though removing its worktree permanently deletes
+             files that exist nowhere else. Without it the daemon refuses such a removal
+             with FailedPrecondition and an ArchiveRefusal detail, and stops nothing.
       title: RemoveSessionRequest
       additionalProperties: false
     bossanova.v1.RemoveSessionResponse:
@@ -28167,6 +28517,32 @@ components:
              default. A pool name is not secret. Additive field: older clients ignore
              it; no dated API bump. See
              docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+        markColor:
+          type: string
+          title: mark_color
+          description: |-
+            The chosen repository mark: a color token name and an icon name, never a
+             hex value. Empty means the default for the repository's owner/name (see
+             lib/bossalib/repomark), as does a name the reader does not know. Sealed
+             with the other settings bosso never reads. Additive fields; no dated API
+             bump. See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+        markIcon:
+          type: string
+          title: mark_icon
+        shouldArchiveSessionsAfterPrClose:
+          type: boolean
+          title: should_archive_sessions_after_pr_close
+          description: |-
+            Whether the daemon archives a session 24 hours after its pull request was
+             closed without merging. On for repositories added with this field, off for
+             older ones. Additive: older clients ignore it; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff
+        shouldArchiveIdleSessions:
+          type: boolean
+          title: should_archive_idle_sessions
+          description: |-
+            Whether the daemon archives a session that has no pull request once it has
+             been idle for 7 days. Same defaults and compatibility as the field above.
       title: Repo
       additionalProperties: false
       description: Repo represents a registered Git repository.
@@ -28375,6 +28751,16 @@ components:
             Whether the daemon auto-archives a session once its PR is merged (BOS-46).
              Projected here so web/cloud repo settings can see and toggle it, matching the
              local daemon UpdateRepo surface. Defaults on.
+        shouldArchiveSessionsAfterPrClose:
+          type: boolean
+          title: should_archive_sessions_after_pr_close
+          description: |-
+            Projections of the matching Repo flags. Additive output fields older
+             clients ignore; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff
+        shouldArchiveIdleSessions:
+          type: boolean
+          title: should_archive_idle_sessions
         sentryOrg:
           type: string
           title: sentry_org
@@ -28429,6 +28815,16 @@ components:
              dated API bump. See
              docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
           $ref: '#/components/schemas/bossanova.v1.SealedBody'
+        markColor:
+          type: string
+          title: mark_color
+          description: |-
+            Projections of Repo.mark_color and Repo.mark_icon; a sealed repository's
+             ride in sealed_body with its scripts. Additive; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+        markIcon:
+          type: string
+          title: mark_icon
       title: RepoSettings
       additionalProperties: false
       description: |-
@@ -29158,6 +29554,14 @@ components:
       type: object
       title: RevokeAgentCredentialDeviceResponse
       additionalProperties: false
+    bossanova.v1.RevokeDaemonTokenRequest:
+      type: object
+      title: RevokeDaemonTokenRequest
+      additionalProperties: false
+    bossanova.v1.RevokeDaemonTokenResponse:
+      type: object
+      title: RevokeDaemonTokenResponse
+      additionalProperties: false
     bossanova.v1.RevokeRosterDeviceRequest:
       type: object
       properties:
@@ -29644,6 +30048,12 @@ components:
           type: string
           title: skipped_reason
           description: Reason the fire was skipped, when session is unset.
+        deliveredChatId:
+          type: string
+          title: delivered_chat_id
+          description: |-
+            The chat (agent_session_id) the prompt was posted into, for a job with a
+             target chat. session is then unset.
       title: RunCronJobNowResponse
       additionalProperties: false
     bossanova.v1.RunTriggerGateCommand:
@@ -30150,6 +30560,14 @@ components:
              for the user who uploaded it, so one sender can never name another's file.
              bosso stamps it for cloud sends; a local caller without one can name no
              attachments.
+        requesterAgentSessionId:
+          type: string
+          title: requester_agent_session_id
+          description: |-
+            The agent chat that is sending, when the send comes from inside a session
+             ($BOSS_AGENT_SESSION_ID). Empty means a person sent it, which counts as a
+             reply for the automatic archive rules. Additive: an older caller omits it
+             and is treated as a person, the side that keeps the session.
       title: SendChatMessageRequest
       additionalProperties: false
     bossanova.v1.SendChatMessageResponse:
@@ -31103,6 +31521,68 @@ components:
         subagentModel:
           type: string
           title: subagent_model
+        parentSessionId:
+          type:
+            - string
+            - "null"
+          title: parent_session_id
+          description: |-
+            The session this one nests under: one level only, and always a session of
+             the same daemon and organization. Worked out by the daemon on every read
+             from, in this order, the epic it was launched in, the orchestrator it was
+             created from, its ticket's parent and the PR it is stacked on; nobody sets
+             it. Unset for a top-level session. A session id, so a plaintext header. No
+             dated API bump: additive output field older clients ignore. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+        parentTrackerId:
+          type:
+            - string
+            - "null"
+          title: parent_tracker_id
+          description: |-
+            The parent ticket the session nests under, when its parent comes from an
+             epic or a sub-issue. It groups sessions when no session works on that
+             ticket, so parent_session_id is unset. A ticket key, never a title. Sealed
+             as tracker_id is: the orchestrator never reads it. No dated API bump:
+             additive output field older clients ignore. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+        repoMarkColor:
+          type: string
+          title: repo_mark_color
+          description: |-
+            Projections of the repository's chosen mark, filled by the daemon like
+             repo_display_name; empty means the default mark (see Repo.mark_color).
+             Additive output fields; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+        repoMarkIcon:
+          type: string
+          title: repo_mark_icon
+        parentArchivedMergedCount:
+          type: integer
+          title: parent_archived_merged_count
+          description: |-
+            Sub-sessions of this session's parent, or of this session when it is a
+             parent itself, that are merged and archived on the same daemon. Archived
+             sessions are not listed, so a parent's rollup adds this to the merged ones
+             it can see: once per daemon, the largest value among that daemon's rows.
+             Sealed as parent_tracker_id is: the orchestrator never reads it. No dated
+             API bump: additive output field older clients ignore. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+        autoArchiveReason:
+          title: auto_archive_reason
+          description: |-
+            Why the daemon archived this session by itself; UNSPECIFIED when a person
+             or an agent archived it, or it is not archived. Header because it is a
+             closed set of rule names with no user content. Additive: older clients
+             ignore it; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff
+          $ref: '#/components/schemas/bossanova.v1.AutoArchiveReason'
+        autoArchiveHold:
+          title: auto_archive_hold
+          description: |-
+            Why an automatic archive last left this session alone. Header, like the
+             reason above: a closed set of names. The paths stay in the daemon's log.
+          $ref: '#/components/schemas/bossanova.v1.AutoArchiveHold'
       title: Session
       additionalProperties: false
       description: Session represents a coding-agent session.
@@ -31560,14 +32040,20 @@ components:
           $ref: '#/components/schemas/google.protobuf.Timestamp'
         expiresAt:
           title: expires_at
-          description: 'Absent: until the session changes.'
+          description: 'Absent: no time limit.'
           $ref: '#/components/schemas/google.protobuf.Timestamp'
+        isUntilPush:
+          type: boolean
+          title: is_until_push
       title: SessionSnooze
       additionalProperties: false
       description: |-
         SessionSnooze is the caller's active "Not now" on a session. Session
-         listings carry it in Session.caller_snooze while it holds; it lapses when
-         the session's state changes or expires_at passes.
+         listings carry it in Session.caller_snooze while it holds. It lapses when
+         the session changes in a way the person has not seen (its state, PR status,
+         PR head or ask, a new question included) or expires_at passes. With
+         is_until_push only a new push, a new question, a CI failure or other fault,
+         or the PR merging or closing lapses it.
     bossanova.v1.SessionState:
       type: string
       title: SessionState
@@ -31920,6 +32406,12 @@ components:
           items:
             type: string
           title: properties
+        subSessions:
+          title: sub_sessions
+          description: |-
+            Unspecified reads as nested, so a client that does not send it keeps the
+             default. Additive: no dated API bump.
+          $ref: '#/components/schemas/bossanova.v1.ViewSubSessions'
       title: SessionsDisplay
       additionalProperties: false
       description: |-
@@ -32483,6 +32975,14 @@ components:
           title: expires_at
           description: Optional time limit; must be in the future.
           $ref: '#/components/schemas/google.protobuf.Timestamp'
+        isUntilPush:
+          type: boolean
+          title: is_until_push
+          description: |-
+            Hold through changes that are not a push, a new question, a fault or the
+             PR finishing (see SessionSnooze). A server that does not know the field
+             holds until any change, which ends sooner, and its response leaves
+             SessionSnooze.is_until_push false.
       title: SnoozeSessionRequest
       additionalProperties: false
     bossanova.v1.SnoozeSessionResponse:
@@ -34279,9 +34779,25 @@ components:
              it; no dated API bump. See
              docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
           $ref: '#/components/schemas/bossanova.v1.SealedBody'
+        parentExternalId:
+          type: string
+          title: parent_external_id
+          description: |-
+            The identifier of the issue's parent in the tracker, or empty. Additive;
+             no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
       title: TrackerIssue
       additionalProperties: false
-      description: TrackerIssue represents an issue from an external tracker (Linear, Jira, etc.).
+      description: |-
+        TrackerIssue represents an issue from an external tracker (Linear, Jira, etc.).
+
+         The orchestrator reads none of its content: it relays the message. So every
+         field a person writes in the tracker is a body field. external_id is bound
+         into the seal's associated data, so it stays on the header with the other
+         keys and numbers. title, branch_name, url, state and existing_branch were
+         header fields before BOS-3084; openers keep them from an older daemon (see
+         lib/bossalib/kit/envelope). No dated API bump. See
+         docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
     bossanova.v1.TrackerIssueLeasePurpose:
       type: string
       title: TrackerIssueLeasePurpose
@@ -35229,6 +35745,12 @@ components:
             - string
             - "null"
           title: effort
+        targetChatId:
+          type:
+            - string
+            - "null"
+          title: target_chat_id
+          description: Mirrors UpdateCronJobRequest.target_chat_id.
       title: UpdateCronJobCommand
       additionalProperties: false
       description: |-
@@ -35322,6 +35844,14 @@ components:
           description: |-
             Omitted = leave unchanged; "" = the agent's default; otherwise a level the
              job's agent lists, as on CreateCronJobRequest.
+        targetChatId:
+          type:
+            - string
+            - "null"
+          title: target_chat_id
+          description: |-
+            Omitted = leave unchanged; "" = start a new session on each fire again;
+             otherwise a chat, as on CreateCronJobRequest.
       title: UpdateCronJobRequest
       additionalProperties: false
     bossanova.v1.UpdateCronJobResponse:
@@ -35537,6 +36067,28 @@ components:
           description: |-
             Absent leaves it unchanged; empty or "anthropic" clears it. Additive: an
              older daemon drops it, so bosso sends it only when set.
+        markColor:
+          type:
+            - string
+            - "null"
+          title: mark_color
+          description: The repository mark. An older daemon drops these and answers with no mark.
+        markIcon:
+          type:
+            - string
+            - "null"
+          title: mark_icon
+        shouldArchiveSessionsAfterPrClose:
+          type:
+            - boolean
+            - "null"
+          title: should_archive_sessions_after_pr_close
+          description: An older daemon drops these, so bosso sends each only when set.
+        shouldArchiveIdleSessions:
+          type:
+            - boolean
+            - "null"
+          title: should_archive_idle_sessions
       title: UpdateRepoCommand
       additionalProperties: false
       description: |-
@@ -35664,6 +36216,29 @@ components:
             Default subagent pool for the repo's new sessions (see
              Repo.default_subagent_pool). Absent leaves it unchanged; empty or
              "anthropic" clears it; any other value must name an upstream pool.
+        markColor:
+          type:
+            - string
+            - "null"
+          title: mark_color
+          description: |-
+            The repository mark (see Repo.mark_color). Absent leaves it unchanged;
+             empty returns to the default.
+        markIcon:
+          type:
+            - string
+            - "null"
+          title: mark_icon
+        shouldArchiveSessionsAfterPrClose:
+          type:
+            - boolean
+            - "null"
+          title: should_archive_sessions_after_pr_close
+        shouldArchiveIdleSessions:
+          type:
+            - boolean
+            - "null"
+          title: should_archive_idle_sessions
       title: UpdateRepoRequest
       additionalProperties: false
     bossanova.v1.UpdateRepoResponse:
@@ -35832,6 +36407,16 @@ components:
           description: |-
             Designates the session an orchestrator (true) or removes the
              designation (false); unset leaves it unchanged.
+        epicTrackerId:
+          type:
+            - string
+            - "null"
+          title: epic_tracker_id
+          description: |-
+            Records the epic ticket an epic run adopted the session into; unset leaves
+             it unchanged. Local daemon only. No dated API bump: additive input older
+             clients never send. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
       title: UpdateSessionRequest
       additionalProperties: false
     bossanova.v1.UpdateSessionResponse:
@@ -36869,6 +37454,9 @@ components:
           description: |-
             Card properties shown, in order: repository, size, ticket, confidence,
              chats, updated.
+        subSessions:
+          title: sub_sessions
+          $ref: '#/components/schemas/bossanova.v1.ViewSubSessions'
       title: ViewDisplay
       additionalProperties: false
       description: ViewDisplay is a view's display options.
@@ -36913,6 +37501,9 @@ components:
         - VIEW_GROUPING_STATUS
         - VIEW_GROUPING_NEEDS
         - VIEW_GROUPING_REPOSITORY
+        - VIEW_GROUPING_PARENT
+        - VIEW_GROUPING_MACHINE
+        - VIEW_GROUPING_NONE
     bossanova.v1.ViewOrdering:
       type: string
       title: ViewOrdering
@@ -36925,6 +37516,17 @@ components:
         - VIEW_ORDERING_CREATED_NEWEST_FIRST
         - VIEW_ORDERING_CREATED_OLDEST_FIRST
         - VIEW_ORDERING_UPDATED_OLDEST_FIRST
+    bossanova.v1.ViewSubSessions:
+      type: string
+      title: ViewSubSessions
+      enum:
+        - VIEW_SUB_SESSIONS_UNSPECIFIED
+        - VIEW_SUB_SESSIONS_NESTED
+        - VIEW_SUB_SESSIONS_FLAT
+        - VIEW_SUB_SESSIONS_HIDDEN
+      description: |-
+        How the Sessions page draws sub-sessions. A sub-session that needs the person
+         is drawn whichever is chosen.
     bossanova.v1.ViewerCommandSignature:
       type: object
       properties:
@@ -37565,4 +38167,11 @@ tags:
   - name: bossanova.v1.OrchestratorService
     description: |-
       OrchestratorService is the cloud-hosted service that coordinates multiple
-       daemons, provides remote CLI access, and handles webhook routing.
+       daemons, provides remote CLI access, and handles webhook routing. RPCs marked ENTITLEMENT_FREE_RELAY work without paid cloud access. An
+       organization without it may connect two machines; RegisterDaemon and
+       DaemonStream enforce that, so the proxy calls can only reach those two.
+       No API version bump: the change only turns refusals into successes, except
+       for a third machine, which was already refused. A dated gate would keep the
+       paywall in front of already-released clients, which is the opposite of the
+       change; see
+       docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.

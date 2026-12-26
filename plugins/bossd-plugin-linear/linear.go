@@ -90,6 +90,8 @@ type linearIssue struct {
 	BranchName  string `json:"branchName"`
 	URL         string `json:"url"`
 	State       string `json:"state"`
+	// ParentIdentifier is empty for an issue with no parent.
+	ParentIdentifier string `json:"parentIdentifier"`
 }
 
 // graphqlRequest is the structure for a GraphQL query request.
@@ -119,6 +121,9 @@ type graphqlData struct {
 			State       struct {
 				Name string `json:"name"`
 			} `json:"state"`
+			Parent *struct {
+				Identifier string `json:"identifier"`
+			} `json:"parent"`
 		} `json:"nodes"`
 	} `json:"issues"`
 }
@@ -154,6 +159,9 @@ func (c *linearClient) FetchIssues(ctx context.Context, titleQuery string) ([]li
 					url
 					state {
 						name
+					}
+					parent {
+						identifier
 					}
 				}
 			}
@@ -241,13 +249,18 @@ func (c *linearClient) FetchIssues(ctx context.Context, titleQuery string) ([]li
 	nodes := graphqlResp.Data.Issues.Nodes
 	issues := make([]linearIssue, 0, len(nodes))
 	for _, node := range nodes {
+		var parent string
+		if node.Parent != nil {
+			parent = node.Parent.Identifier
+		}
 		issues = append(issues, linearIssue{
-			Identifier:  node.Identifier,
-			Title:       node.Title,
-			Description: node.Description,
-			BranchName:  node.BranchName,
-			URL:         node.URL,
-			State:       node.State.Name,
+			ParentIdentifier: parent,
+			Identifier:       node.Identifier,
+			Title:            node.Title,
+			Description:      node.Description,
+			BranchName:       node.BranchName,
+			URL:              node.URL,
+			State:            node.State.Name,
 		})
 	}
 

@@ -1063,6 +1063,8 @@ type Settings struct {
 	PollIntervalSeconds            int               `json:"poll_interval_seconds,omitempty"`
 	NotificationsEnabled           *bool             `json:"notifications_enabled,omitempty"`
 	DisplayOpenPorts               bool              `json:"display_open_ports,omitempty"`
+	HomeSubSessions                string            `json:"home_sub_sessions,omitempty"`
+	HomeGroupBy                    string            `json:"home_group_by,omitempty"`
 	EventTracingEnabled            bool              `json:"event_tracing_enabled,omitempty"`
 	ErrorTrackingEnabled           bool              `json:"error_tracking_enabled,omitempty"`
 	PostHogProjectToken            string            `json:"posthog_project_token,omitempty"`

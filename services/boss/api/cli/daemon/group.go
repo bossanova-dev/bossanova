@@ -21,7 +21,9 @@ import (
 )
 
 type Group struct {
-	newClient cliutil.ClientFactory[Client]
+	newClient       cliutil.ClientFactory[Client]
+	newCloudClient  cliutil.ClientFactory[CloudClient]
+	stdinIsTerminal func() bool
 
 	bossExecutablePath                func() (string, error)
 	bossRevisionDriftCheckoutRoot     func() string
@@ -208,9 +210,11 @@ type Client interface {
 	ListRosterDevices(context.Context) (*pb.ListRosterDevicesResponse, error)
 }
 
-func New(factory cliutil.ClientFactory[Client]) *Group {
+func New(factory cliutil.ClientFactory[Client], cloud cliutil.ClientFactory[CloudClient], stdinIsTerminal func() bool) *Group {
 	deps := defaultGroup()
 	deps.newClient = factory
+	deps.newCloudClient = cloud
+	deps.stdinIsTerminal = stdinIsTerminal
 	return deps
 }
 func (deps *Group) Command() *cobra.Command                    { return deps.daemonCmd() }

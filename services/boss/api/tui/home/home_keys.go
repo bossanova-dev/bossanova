@@ -137,6 +137,10 @@ func (h Model) handleActionKey(msg tea.KeyMsg) (Model, tea.Cmd, bool) {
 		return model, cmd, true
 	case "L":
 		return h.startLabelPicker()
+	case "left":
+		return h.setFolded(true), nil, true
+	case "right":
+		return h.setFolded(false), nil, true
 	case "enter":
 		model, cmd := h.handleSelectKey()
 		return model, cmd, true
@@ -301,6 +305,9 @@ func (h Model) handleSelectKey() (Model, tea.Cmd) {
 		// repository. firstRepo=true makes the add wizard return to the
 		// home empty state on cancel rather than the repo list.
 		return h, func() tea.Msg { return ui.SwitchViewMsg{View: ui.ViewRepoAdd, FirstRepo: true} }
+	}
+	if e, ok := h.selectedEntry(); ok && e.sess == nil {
+		return h.setFolded(!e.folded), nil
 	}
 	if sess := h.SelectedSession(); sess != nil {
 		if sess.GetDisplaySettingUp() {

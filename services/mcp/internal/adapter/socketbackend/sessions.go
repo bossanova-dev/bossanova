@@ -144,8 +144,8 @@ func (b *Backend) MergeSession(ctx context.Context, id, matchHead string) (*pb.S
 	return resp.Msg.GetSession(), resp.Msg.GetDetail(), nil
 }
 
-func (b *Backend) RemoveSession(ctx context.Context, id string) error {
-	_, err := b.rpc.RemoveSession(ctx, connect.NewRequest(&pb.RemoveSessionRequest{Id: id}))
+func (b *Backend) RemoveSession(ctx context.Context, id string, shouldDiscardFiles bool) error {
+	_, err := b.rpc.RemoveSession(ctx, connect.NewRequest(&pb.RemoveSessionRequest{Id: id, ShouldDiscardFiles: shouldDiscardFiles}))
 	return err
 }
 
@@ -213,8 +213,8 @@ func (b *Backend) RefreshSessionPR(ctx context.Context, req *pb.RefreshSessionPR
 	return resp.Msg.GetSession(), nil
 }
 
-func (b *Backend) ArchiveSession(ctx context.Context, id string) (*pb.Session, error) {
-	resp, err := b.rpc.ArchiveSession(ctx, connect.NewRequest(&pb.ArchiveSessionRequest{Id: id}))
+func (b *Backend) ArchiveSession(ctx context.Context, id string, shouldDiscardFiles bool) (*pb.Session, error) {
+	resp, err := b.rpc.ArchiveSession(ctx, connect.NewRequest(&pb.ArchiveSessionRequest{Id: id, ShouldDiscardFiles: shouldDiscardFiles}))
 	if err != nil {
 		return nil, err
 	}

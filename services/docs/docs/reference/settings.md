@@ -79,6 +79,8 @@ are configured via environment variables. See
 | `proof_upload`            | object | absent                      | Destination of the built-in verify evidence uploader. See [`proof_upload` fields](#proof_upload-fields).                                                                 |
 | `daemon_path_extra`       | array  | `[]`                        | Directories **prepended** to the PATH written into the generated `bossd` service file. See [Daemon PATH](#daemon-path).                                                  |
 | `subagent_dispatch_grant` | string | `always`                    | Which chats receive the bounded subagent-dispatch grant in their system prompt. See [`subagent_dispatch_grant`](#subagent_dispatch_grant) below.                         |
+| `home_sub_sessions`       | string | `nested`                    | How the TUI home screen draws sub-sessions: `nested`, `flat` or `hidden`. Set on the TUI Settings screen.                                                                |
+| `home_group_by`           | string | `status`                    | How the TUI home screen groups sessions: `status`, `machine`, `none`, `parent` or `repository`. Set on the TUI Settings screen.                                          |
 
 ## Daemon PATH
 
@@ -755,10 +757,11 @@ bosso's housekeeping and that exception until a device is enrolled. A refusal re
 
 Choose `private` through either local control, or set `"cloud_control": "private"` in the local
 `settings.json`, to keep content-bearing observe
-commands and terminal attach on this machine. Metadata lists and statuses remain available, while
-transcripts, notes, cron and callback prompts, tracker issue descriptions and terminal output are
-refused. Outbound session/chat metadata is still sent; this setting does not yet trim titles or output
-previews in events.
+commands on this machine. Metadata lists and statuses remain available, while
+transcripts, notes, cron and callback prompts and tracker issue lists are
+refused. Your own approved devices still open a terminal, end-to-end encrypted, to watch
+but not type; other terminal attaches are refused. Outbound session/chat metadata is still sent;
+this setting does not yet trim titles or output previews in events.
 
 When `private` policy disallows an open cloud terminal, it closes with
 "cloud control is private on this machine" before sending more output. Idle terminals check local

@@ -320,7 +320,7 @@ func TestChatPicker_DeferredArchive(t *testing.T) {
 			BlockingAgentSessionId: "chat-1",
 		}}
 		m := newTestModel(stub, context.Background(), "session-1", "")
-		msg, ok := m.archiveCmd()().(ArchiveResultMsg)
+		msg, ok := m.archiveCmd(false)().(ArchiveResultMsg)
 		if !ok {
 			t.Fatalf("archiveCmd produced %T, want ArchiveResultMsg", msg)
 		}

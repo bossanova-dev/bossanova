@@ -83,7 +83,7 @@ func (l *Lifecycle) MarkWorkingBlockedRuns(ctx context.Context) {
 // read in progress: not archived, not parked on a usage limit, not zero-output,
 // with a known block time.
 func blockedRunMarkable(s *models.Session) bool {
-	return s != nil && s.State == machine.Blocked && isUnattendedSession(s) && !isZeroOutputSession(s) &&
+	return s != nil && s.State == machine.Blocked && isUnattendedSession(s) && !IsZeroOutputSession(s) &&
 		CanResumeSessionRun(s) && s.RotationResumeAt == nil && s.StateEnteredAt != nil
 }
 
@@ -226,7 +226,7 @@ func (l *Lifecycle) AcceptBlockedRunFinish(sess *models.Session, requester strin
 	if sess.AgentSessionID == nil || *sess.AgentSessionID != requester {
 		return ErrNotRunChat
 	}
-	if sess.State != machine.Blocked || isZeroOutputSession(sess) || sess.StateEnteredAt == nil {
+	if sess.State != machine.Blocked || IsZeroOutputSession(sess) || sess.StateEnteredAt == nil {
 		return fmt.Errorf("%w (state %s)", ErrRunAlreadyFinalized, sess.State)
 	}
 	claim := blockedFinishClaim{blockedAt: *sess.StateEnteredAt}

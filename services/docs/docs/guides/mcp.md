@@ -212,7 +212,7 @@ This prevents an agent from accidentally deleting a repo, session, or chat.
 
 | Tool                           | Description                                                                                                                                                                                                                   |
 | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `list_sessions`                | Filter by repo, state, label, PR author/target, archived; order by created/updated; limit                                                                                                                                     |
+| `list_sessions`                | Filter by repo, state, label, PR author/target, archived; order by created/updated; limit; `tree` adds parent rollups                                                                                                         |
 | `get_session`                  | Get a single session by id — `state`/`last_check_state` carry no push info, see below                                                                                                                                         |
 | `get_proof_view_link`          | Mint a short-lived signed link to a session's hosted review page. See [below](#reading-verify-results).                                                                                                                       |
 | `list_repos`                   | List every registered repository                                                                                                                                                                                              |
@@ -326,8 +326,8 @@ which lists the viewers, and an agent should not widen access.
 
 `open_proof_page` takes `repo_id` and `pr_number` and returns `page_url`, the
 newest hosted proof page this daemon published for the pull request, with its
-`#k=` key fragment, plus its `head_sha` and `published_at`. The key never leaves
-the machine that published the page, so only the local server answers it. A page
+`#k=` key fragment, plus its `head_sha` and `published_at`. This tool reads the
+key from the daemon that published the page, so only the local server answers it. A page
 another machine published is `not_found`; `boss proof open` then falls back to
 the PR's proof note.
 
@@ -501,6 +501,15 @@ Hosted export requires `repo_origin_url` and `organization_id` and omits `daemon
 ### Destructive — require `confirm: true` (16)
 
 `remove_repo`, `remove_session`, `close_session`, `merge_session`, `archive_session`, `resurrect_session`, `delete_chat`, `empty_trash`, `delete_cron_job`, `remove_account`, `delete_github_callback`, `delete_broadcast`, `delete_broadcast_subscription`, `delete_note`, `delete_organization_note`, `delete_session_label`
+
+### Tools that ask before deleting files
+
+When removing a worktree would delete files that exist nowhere else,
+`archive_session`, `remove_session` and `remove_repo` change nothing and return
+a tool error that says what would be lost. Commit or copy what matters and call
+the tool again. To delete the rest, ask the user, and only after they agree
+call it with `discard_files: true`. `confirm: true` alone is not that consent.
+See [what counts](../concepts/worktrees.md#archiving-asks-before-it-deletes-files).
 
 ### `merge_session` results carry a `detail` note
 
@@ -681,7 +690,7 @@ backing RPC: repo bootstrap (`resolve_context`, `validate_repo_path`,
 `remove_account`, `test_account`), whose credentials never leave your daemon;
 the six broadcast tools; the daemon settings tools (`get_settings`,
 `update_settings`); `open_setup_pr`, `list_setup_checks`, `decline_setup_check`, `mark_setup_checks_reviewed`, `apply_setup_check`;
-`get_repo_factory`; `start_repair_workflow`; `refresh_session_pr`; `open_proof_page`, whose page key never leaves the publishing daemon; and `get_run_cost`, whose telemetry stays in the daemon that recorded it.
+`get_repo_factory`; `start_repair_workflow`; `refresh_session_pr`; `open_proof_page`, whose page key comes from the publishing daemon; and `get_run_cost`, whose telemetry stays in the daemon that recorded it.
 
 ### Personal API tokens
 
@@ -711,11 +720,11 @@ shows the tools its grants allow, without inviting calls to mutating tools.
 
 ### Hosted-only tools (Bossanova cloud)
 
-Two tool families appear **only** on the hosted gateway, on top of the proxiable
-subset above: the inbound-trigger tools and the session webhook tools. Both manage
-state that lives in Bossanova Cloud, which the local `bin/mcp` server cannot reach,
-so it never lists them and they are not part of the local tool counts on this
-page. In the gateway's read-only mode only each family's read tools appear.
+Some tools appear **only** on the hosted gateway, on top of the proxiable subset
+above: the inbound-trigger tools, the session webhook tools and `remove_daemon`.
+All of them manage state that lives in Bossanova Cloud, which the local `bin/mcp`
+server cannot reach, so it never lists them and they are not part of the local tool
+counts on this page. In the gateway's read-only mode only the read tools appear.
 
 #### Inbound triggers
 
@@ -774,3 +783,13 @@ longer an owner, marked `is_retire_only` with an empty `url`: those accept only 
 (`is_enabled: false` alone) or a delete, and any other tool answers
 `FAILED_PRECONDITION`. Another owner's webhook is not listed, and its id
 answers `NOT_FOUND`.
+
+#### Machines
+
+| Tool            | Description                                                                                |
+| --------------- | ------------------------------------------------------------------------------------------ |
+| `remove_daemon` | Remove a machine from your account by name or id, offline or not; requires `confirm: true` |
+
+A removed machine is signed out of the cloud and gives up its place on the Free
+plan. Work on it keeps running. Run `boss login` on it to add it again. The CLI
+does the same with `boss daemon remove <machine>`.

@@ -84,18 +84,18 @@ type ListTriggersArgs struct {
 
 // TriggerIDArgs is the typed argument struct for get_trigger.
 type TriggerIDArgs struct {
-	ID string `json:"id" jsonschema:"the trigger id"`
+	ID string `json:"id"`
 }
 
 // DeleteTriggerArgs is the typed argument struct for delete_trigger.
 type DeleteTriggerArgs struct {
-	ID      string `json:"id" jsonschema:"the trigger id"`
+	ID      string `json:"id"`
 	Confirm bool   `json:"confirm,omitempty" jsonschema:"must be true"`
 }
 
 // TestTriggerArgs is the typed argument struct for test_trigger.
 type TestTriggerArgs struct {
-	TriggerID         string `json:"trigger_id" jsonschema:"the trigger id"`
+	TriggerID         string `json:"trigger_id"`
 	SamplePayloadJSON string `json:"sample_payload_json" jsonschema:"JSON object: the HTTP body or GitHub event payload"`
 	SampleEventType   string `json:"sample_event_type,omitempty" jsonschema:"required for github triggers"`
 	ShouldLaunch      bool   `json:"should_launch,omitempty" jsonschema:"launch a real session if the sample passes"`

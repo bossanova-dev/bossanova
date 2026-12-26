@@ -55,7 +55,7 @@ deps:
 # absent too: each worktree provisions its own test server unless explicitly exported.
 WORKTREE_ENV_KEYS := LINEAR_API_KEY,BOSS_PROOF_HW_ENCODE,CC
 
-## setup-worktree: Write the WORKTREE_ENV_KEYS subset of .env and copy gitignored local files (.node-version, .bazelrc.user, .config excluding .config/accounts, .compound-engineering/config.local.yaml) from the main repo into a new worktree (for bossanova setup-script)
+## setup-worktree: Write the WORKTREE_ENV_KEYS subset of .env and copy gitignored local files (.node-version, .bazelrc.user, .compound-engineering/config.local.yaml) from the main repo into a new worktree (for bossanova setup-script)
 setup-worktree:
 	@if [ -z "$$REPO_DIR" ] || [ -z "$$WORKTREE_DIR" ]; then \
 		echo "setup-worktree must be invoked by bossanova (REPO_DIR and WORKTREE_DIR required)"; \

@@ -83,6 +83,7 @@ struct PickPanel: View {
                 if let icon = row.icon.flatMap(WebIconName.init(rawValue:)) {
                   Image(web: icon, size: Scale.iconLg).foregroundStyle(Palette.secondary)
                 }
+                if let mark = row.mark { RepoMarkView(mark: mark) }
                 Text(row.label).foregroundStyle(row.isEnabled ? Token.text : Palette.secondary)
                 Spacer(minLength: Scale.sp16)
                 if !row.detail.isEmpty {

@@ -305,6 +305,10 @@ final class MenuPanelWindow: NSPanel {
   var onCancel: () -> Void = {}
   var onKey: (NSEvent) -> Bool = { _ in false }
   var onFieldKey: (NSEvent) -> Bool = { _ in false }
+  /// The panel a key press is being delivered to. Its content's presses also reach the bare-key
+  /// handlers of the view that opened it, which judge them by what holds this panel's keyboard;
+  /// that panel need not be the key window.
+  private(set) static var delivering: MenuPanelWindow?
 
   init() {
     super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -324,6 +328,9 @@ final class MenuPanelWindow: NSPanel {
   /// it leaves closes the panel wherever the keyboard is in it, as the web's menus close; a field
   /// still composing input keeps every key, to finish or cancel that.
   override func sendEvent(_ event: NSEvent) {
+    let outer = Self.delivering
+    if event.type == .keyDown { Self.delivering = self }
+    defer { Self.delivering = outer }
     if event.type == .keyDown, !((firstResponder as? NSTextView)?.hasMarkedText() ?? false) {
       if onFieldKey(event) { return }
       if event.keyCode == UInt16(kVK_Escape) {

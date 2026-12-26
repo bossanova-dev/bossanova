@@ -131,6 +131,12 @@ const (
 	// not gate it. The handler resolves the organization and its owner's off
 	// switch, so the interceptor passes it through.
 	Entitlement_ENTITLEMENT_PROOF_HOSTING Entitlement = 5
+	// Works on the free tier: any signed-in caller passes the interceptor. Paid
+	// cloud access decides how many machines an organization may connect, which
+	// is enforced where a machine is admitted, so these calls only ever reach
+	// admitted machines. Identity, permission, organization scope and device
+	// roster checks still apply.
+	Entitlement_ENTITLEMENT_FREE_RELAY Entitlement = 6
 )
 
 // Enum value maps for Entitlement.
@@ -142,6 +148,7 @@ var (
 		3: "ENTITLEMENT_CLOUD_ANY_MEMBER_ORGANIZATION",
 		4: "ENTITLEMENT_CLOUD_REQUESTED_ORGANIZATION",
 		5: "ENTITLEMENT_PROOF_HOSTING",
+		6: "ENTITLEMENT_FREE_RELAY",
 	}
 	Entitlement_value = map[string]int32{
 		"ENTITLEMENT_UNSPECIFIED":                   0,
@@ -150,6 +157,7 @@ var (
 		"ENTITLEMENT_CLOUD_ANY_MEMBER_ORGANIZATION": 3,
 		"ENTITLEMENT_CLOUD_REQUESTED_ORGANIZATION":  4,
 		"ENTITLEMENT_PROOF_HOSTING":                 5,
+		"ENTITLEMENT_FREE_RELAY":                    6,
 	}
 )
 
@@ -245,14 +253,15 @@ const file_bossanova_v1_authz_proto_rawDesc = "" +
 	"\x16AUTHZ_LEVEL_ORG_MEMBER\x10\x05\x12\x19\n" +
 	"\x15AUTHZ_LEVEL_ORG_OWNER\x10\x06\x12!\n" +
 	"\x1dAUTHZ_LEVEL_DEVICE_ENROLLMENT\x10\a\x12(\n" +
-	"$AUTHZ_LEVEL_DAEMON_DEVICE_ENROLLMENT\x10\b*\xd3\x01\n" +
+	"$AUTHZ_LEVEL_DAEMON_DEVICE_ENROLLMENT\x10\b*\xef\x01\n" +
 	"\vEntitlement\x12\x1b\n" +
 	"\x17ENTITLEMENT_UNSPECIFIED\x10\x00\x12\x14\n" +
 	"\x10ENTITLEMENT_NONE\x10\x01\x12\x15\n" +
 	"\x11ENTITLEMENT_CLOUD\x10\x02\x12-\n" +
 	")ENTITLEMENT_CLOUD_ANY_MEMBER_ORGANIZATION\x10\x03\x12,\n" +
 	"(ENTITLEMENT_CLOUD_REQUESTED_ORGANIZATION\x10\x04\x12\x1d\n" +
-	"\x19ENTITLEMENT_PROOF_HOSTING\x10\x05:[\n" +
+	"\x19ENTITLEMENT_PROOF_HOSTING\x10\x05\x12\x1a\n" +
+	"\x16ENTITLEMENT_FREE_RELAY\x10\x06:[\n" +
 	"\vauthz_level\x12\x1e.google.protobuf.MethodOptions\x18\xb9\x8e\x03 \x01(\x0e2\x18.bossanova.v1.AuthzLevelR\n" +
 	"authzLevel:]\n" +
 	"\ventitlement\x12\x1e.google.protobuf.MethodOptions\x18\xba\x8e\x03 \x01(\x0e2\x19.bossanova.v1.EntitlementR\ventitlement:@\n" +

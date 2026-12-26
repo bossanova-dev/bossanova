@@ -32,7 +32,7 @@ test('an empty list, an unmapped path or a mixed change runs the whole suite', (
   assert.deepEqual(narrowedAreas([]), [])
   assert.deepEqual(narrowedAreas(['tools/sqlc/go.mod']), [])
   assert.deepEqual(narrowedAreas(['services/web-next/a.ts']), [])
-  assert.deepEqual(narrowedAreas(['infra/main.tf', 'scripts/release/vultr/deploy-vultr.sh']), [])
+  assert.deepEqual(narrowedAreas(['infra/main.tf', 'scripts/release/deploy-cluster.sh']), [])
 })
 
 // The public mirror ships this file without the private areas.

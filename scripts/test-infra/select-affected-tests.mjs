@@ -523,12 +523,13 @@ export function selectTargets(files, { generatedConsumers = resolveGeneratedCons
       selectedPrimaryTarget = true
     }
 
-    // Web unit tests assert their vendored JSON fixtures are byte-identical to these Go
-    // vector sources. No `continue`: the Go module rules below still run the Go suites.
+    // Web unit tests assert against these Go vector sources. No `continue`: the Go
+    // module rules below still run the Go suites.
     if (
       file.startsWith('lib/bossalib/contract/cloud/contentkey/testdata/') ||
       file.startsWith('lib/bossalib/contract/cloud/devicesig/testdata/') ||
-      file.startsWith('services/bossd/internal/streamseal/testdata/')
+      file.startsWith('services/bossd/internal/streamseal/testdata/') ||
+      file.startsWith('lib/bossalib/repomark/testdata/')
     ) {
       selectWholeTarget(selections, 'test-web')
       selectedPrimaryTarget = true
@@ -620,9 +621,9 @@ export function selectTargets(files, { generatedConsumers = resolveGeneratedCons
     // `go` directive, so both sides of that comparison are script-gate inputs. Neither is
     // reached by anything else here: go.work is a bazel graph-wide trigger (it forces a
     // FULL Go run) but selects no script target, and services/*/Dockerfile.k8s is built
-    // only by scripts/release/vultr/deploy-vultr.sh at deploy time, so no module rule claims it.
+    // only by the release workflows, so no module rule claims it.
     // Without this rule a workspace Go bump runs green locally and on every PR, and fails
-    // at deploy time -- the 1.25 -> 1.26 drift this gate was written for. No `continue`:
+    // in the release build -- the 1.25 -> 1.26 drift this gate was written for. No `continue`:
     // go.work must still reach its graph-wide Go selection.
     // Root Makefile edits must run the script gates that read its targets. Keep
     // smoke explicitly: adding scripts must not suppress the previous fallback.

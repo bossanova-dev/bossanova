@@ -74,12 +74,16 @@ func HydrateDisplayEntry(p *pb.Session, e *status.DisplayEntry) {
 	p.MergeBlock = displayEntryToMergeBlock(e)
 }
 
-// HydrateRepoServe stamps whether the session's repository has a serve command configured.
-func HydrateRepoServe(p *pb.Session, repo *models.Repo) {
+// HydrateRepoFields stamps what a session carries from its repository besides
+// its name and origin: whether a serve command is configured, and the chosen
+// mark.
+func HydrateRepoFields(p *pb.Session, repo *models.Repo) {
 	if p == nil || repo == nil {
 		return
 	}
 	p.HasServeCommand = repo.ServeScript != nil && *repo.ServeScript != ""
+	p.RepoMarkColor = repo.MarkColor
+	p.RepoMarkIcon = repo.MarkIcon
 }
 
 // displayEntryToMergeBlock derives the structured MergeBlock proto from a
@@ -132,29 +136,33 @@ func CanonicalRepoOriginURL(originURL string) string {
 // repoToProto converts a domain Repo to its protobuf representation.
 func repoToProto(r *models.Repo) *pb.Repo {
 	p := &pb.Repo{
-		Id:                              protoString(r.ID),
-		DisplayName:                     protoString(r.DisplayName),
-		LocalPath:                       protoString(r.LocalPath),
-		OriginUrl:                       protoString(domain.CloneURLWithoutCredentials(r.OriginURL)),
-		DefaultBaseBranch:               protoString(r.DefaultBaseBranch),
-		WorktreeBaseDir:                 protoString(r.WorktreeBaseDir),
-		CanAutoMerge:                    r.CanAutoMerge,
-		CanAutoMergeDependabot:          r.CanAutoMergeDependabot,
-		CanAutoRepair:                   r.CanAutoRepair,
-		ShouldArchiveSessionsAfterMerge: r.ShouldArchiveSessionsAfterMerge,
-		CanAutoDeleteBranches:           r.CanAutoDeleteBranches,
-		ShouldKeepBranchesCurrent:       r.ShouldKeepBranchesCurrent,
-		CanAutoRotate:                   r.CanAutoRotate,
-		MergeStrategy:                   protoString(string(r.MergeStrategy)),
-		LinearApiKey:                    protoString(r.LinearAPIKey),
-		SentryApiKey:                    protoString(r.SentryAPIKey),
-		HasLinearApiKey:                 r.LinearAPIKey != "",
-		HasSentryApiKey:                 r.SentryAPIKey != "",
-		SentryOrg:                       protoString(r.SentryOrg),
-		IsTrusted:                       r.IsTrusted,
-		DefaultSubagentPool:             r.DefaultSubagentPool,
-		CreatedAt:                       timestamppb.New(r.CreatedAt),
-		UpdatedAt:                       timestamppb.New(r.UpdatedAt),
+		Id:                                protoString(r.ID),
+		DisplayName:                       protoString(r.DisplayName),
+		LocalPath:                         protoString(r.LocalPath),
+		OriginUrl:                         protoString(domain.CloneURLWithoutCredentials(r.OriginURL)),
+		DefaultBaseBranch:                 protoString(r.DefaultBaseBranch),
+		WorktreeBaseDir:                   protoString(r.WorktreeBaseDir),
+		CanAutoMerge:                      r.CanAutoMerge,
+		CanAutoMergeDependabot:            r.CanAutoMergeDependabot,
+		CanAutoRepair:                     r.CanAutoRepair,
+		ShouldArchiveSessionsAfterMerge:   r.ShouldArchiveSessionsAfterMerge,
+		CanAutoDeleteBranches:             r.CanAutoDeleteBranches,
+		ShouldKeepBranchesCurrent:         r.ShouldKeepBranchesCurrent,
+		CanAutoRotate:                     r.CanAutoRotate,
+		MergeStrategy:                     protoString(string(r.MergeStrategy)),
+		LinearApiKey:                      protoString(r.LinearAPIKey),
+		SentryApiKey:                      protoString(r.SentryAPIKey),
+		HasLinearApiKey:                   r.LinearAPIKey != "",
+		HasSentryApiKey:                   r.SentryAPIKey != "",
+		SentryOrg:                         protoString(r.SentryOrg),
+		IsTrusted:                         r.IsTrusted,
+		DefaultSubagentPool:               r.DefaultSubagentPool,
+		MarkColor:                         r.MarkColor,
+		MarkIcon:                          r.MarkIcon,
+		CreatedAt:                         timestamppb.New(r.CreatedAt),
+		UpdatedAt:                         timestamppb.New(r.UpdatedAt),
+		ShouldArchiveSessionsAfterPrClose: r.ShouldArchiveSessionsAfterPRClose,
+		ShouldArchiveIdleSessions:         r.ShouldArchiveIdleSessions,
 	}
 	if r.SetupScript != nil {
 		p.SetupScript = protoStringPtr(r.SetupScript)
@@ -210,10 +218,15 @@ func repoToRepoSettings(r *models.Repo) *pb.RepoSettings {
 		CanAutoRotate:                   r.CanAutoRotate,
 		IsTrusted:                       r.IsTrusted,
 		DefaultSubagentPool:             r.DefaultSubagentPool,
+		MarkColor:                       r.MarkColor,
+		MarkIcon:                        r.MarkIcon,
 		SentryOrg:                       protoString(r.SentryOrg),
-		HasLinearKey:                    r.LinearAPIKey != "",
-		HasSentryKey:                    r.SentryAPIKey != "",
-		UpdatedAt:                       timestamppb.New(r.UpdatedAt),
+
+		ShouldArchiveSessionsAfterPrClose: r.ShouldArchiveSessionsAfterPRClose,
+		ShouldArchiveIdleSessions:         r.ShouldArchiveIdleSessions,
+		HasLinearKey:                      r.LinearAPIKey != "",
+		HasSentryKey:                      r.SentryAPIKey != "",
+		UpdatedAt:                         timestamppb.New(r.UpdatedAt),
 	}
 	if r.SetupScript != nil {
 		settings.SetupScript = protoStringPtr(r.SetupScript)
@@ -222,6 +235,52 @@ func repoToRepoSettings(r *models.Repo) *pb.RepoSettings {
 		settings.ServeScript = protoStringPtr(r.ServeScript)
 	}
 	return settings
+}
+
+// autoArchiveReasonToProto maps the stored reason to the wire enum. Any value
+// this build does not know reads as unspecified.
+func autoArchiveReasonToProto(reason models.AutoArchiveReason) pb.AutoArchiveReason {
+	switch reason {
+	case models.AutoArchiveReasonPRClosed:
+		return pb.AutoArchiveReason_AUTO_ARCHIVE_REASON_PR_CLOSED
+	case models.AutoArchiveReasonIdle:
+		return pb.AutoArchiveReason_AUTO_ARCHIVE_REASON_IDLE
+	default:
+		return pb.AutoArchiveReason_AUTO_ARCHIVE_REASON_UNSPECIFIED
+	}
+}
+
+func autoArchiveHoldToProto(hold models.AutoArchiveHold) pb.AutoArchiveHold {
+	switch hold {
+	case models.AutoArchiveHoldUncommittedChanges:
+		return pb.AutoArchiveHold_AUTO_ARCHIVE_HOLD_UNCOMMITTED_CHANGES
+	case models.AutoArchiveHoldUnpushedCommits:
+		return pb.AutoArchiveHold_AUTO_ARCHIVE_HOLD_UNPUSHED_COMMITS
+	case models.AutoArchiveHoldLocalFiles:
+		return pb.AutoArchiveHold_AUTO_ARCHIVE_HOLD_LOCAL_FILES
+	case models.AutoArchiveHoldWorktreeState:
+		return pb.AutoArchiveHold_AUTO_ARCHIVE_HOLD_WORKTREE_STATE
+	case models.AutoArchiveHoldCheckFailed:
+		return pb.AutoArchiveHold_AUTO_ARCHIVE_HOLD_CHECK_FAILED
+	default:
+		return pb.AutoArchiveHold_AUTO_ARCHIVE_HOLD_UNSPECIFIED
+	}
+}
+
+// autoArchiveHoldFromProto is the inverse of autoArchiveHoldToProto. A value it
+// does not know reads as a failed check, never as nothing to lose.
+func autoArchiveHoldFromProto(hold pb.AutoArchiveHold) models.AutoArchiveHold {
+	for _, known := range []models.AutoArchiveHold{
+		models.AutoArchiveHoldUncommittedChanges,
+		models.AutoArchiveHoldUnpushedCommits,
+		models.AutoArchiveHoldLocalFiles,
+		models.AutoArchiveHoldWorktreeState,
+	} {
+		if autoArchiveHoldToProto(known) == hold {
+			return known
+		}
+	}
+	return models.AutoArchiveHoldCheckFailed
 }
 
 // SessionToProto converts a domain Session to its protobuf representation.
@@ -284,8 +343,10 @@ func SessionToProto(s *models.Session) *pb.Session {
 	}
 	p.SubagentPool = s.SubagentPool
 	p.SubagentModel = s.SubagentModel
+	p.AutoArchiveHold = autoArchiveHoldToProto(s.AutoArchiveHold)
 	if s.ArchivedAt != nil {
 		p.ArchivedAt = timestamppb.New(*s.ArchivedAt)
+		p.AutoArchiveReason = autoArchiveReasonToProto(s.AutoArchiveReason)
 	}
 	if s.LastCheckStateAt != nil {
 		p.LastCheckStateAt = timestamppb.New(*s.LastCheckStateAt)
@@ -500,6 +561,9 @@ func cronJobToProto(ctx context.Context, c *domain.CronJob, sessions sessionGett
 		// Additive fields (older clients ignore them), so no API version bump.
 		ConsecutiveFailedFireCount: clampInt32(c.ConsecutiveFailedFireCount),
 		LastFireError:              c.LastFireError,
+		TargetChatId:               c.TargetChatID,
+		DisabledReason:             c.DisabledReason,
+		LastRunChatId:              c.LastRunChatID,
 	}
 	if c.LastFireFailedAt != nil {
 		p.LastFireFailedAt = timestamppb.New(*c.LastFireFailedAt)
@@ -694,7 +758,8 @@ func accountToProto(a *domain.AgentAccount, readiness credsync.Readiness) *pb.Ag
 // FAILED. MarkFireStarted updates last_run_session_id but leaves
 // last_run_outcome untouched, so the stale outcome would otherwise win.
 func cronJobStatus(ctx context.Context, job *domain.CronJob, sessions sessionGetter, activity cron.ActivityChecker) pb.CronJobStatus {
-	if job.LastRunSessionID != nil && *job.LastRunSessionID != "" {
+	// A chat job runs no session, so no old session run can make it RUNNING.
+	if job.TargetChatID == "" && job.LastRunSessionID != nil && *job.LastRunSessionID != "" {
 		sess, err := sessions.Get(ctx, *job.LastRunSessionID)
 		if err == nil && sess != nil && sess.ArchivedAt == nil {
 			if activity != nil {

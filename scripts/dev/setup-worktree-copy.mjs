@@ -7,11 +7,12 @@ import { parseArgs } from 'node:util'
 import { isMainModule } from '../../skills-toolbox/main-module.mjs'
 import { writeWorktreeEnv } from './write-worktree-env.mjs'
 
+// `.config` is left out on purpose: in the main checkout it is the local daemon's
+// own data (database, tokens, agent MCP configs), and nothing in a worktree reads it.
 const LOCAL_FILES = [
   '.node-version',
   '.bazelrc.user',
   '.env',
-  '.config',
   '.compound-engineering/config.local.yaml',
 ]
 
@@ -42,45 +43,6 @@ function inspectPath(root, relative) {
     }
   }
   return stat
-}
-
-/**
- * @param {string} root
- * @param {string} relative
- * @param {{ prune?: (relative: string) => boolean, skipUnsafe?: boolean, warn?: (message: string) => void }} options
- */
-function inspectTree(
-  root,
-  relative,
-  { prune = () => false, skipUnsafe = false, warn = () => {} } = {},
-) {
-  if (prune(relative)) return []
-  // The root and ancestors have already been checked. Only nested source config
-  // entries may be skipped; destination paths always use the strict inspection.
-  let stat
-  if (skipUnsafe) {
-    try {
-      stat = fs.lstatSync(path.join(root, relative))
-    } catch (err) {
-      if (err.code === 'ENOENT') return []
-      throw err
-    }
-    if (stat.isSymbolicLink() || (!stat.isFile() && !stat.isDirectory())) {
-      const kind = stat.isSymbolicLink() ? 'symlink' : 'non-regular entry'
-      warn(`warning: skipping ${kind} in source .config: ${relative}`)
-      return []
-    }
-  } else stat = inspectPath(root, relative)
-  if (!stat) return []
-  if (stat.isFile()) return [{ relative, directory: false }]
-  if (!stat.isDirectory())
-    throw new Error(`not a regular file or directory: ${path.join(root, relative)}`)
-  return [
-    { relative, directory: true },
-    ...fs
-      .readdirSync(path.join(root, relative))
-      .flatMap((name) => inspectTree(root, path.join(relative, name), { prune, skipUnsafe, warn })),
-  ]
 }
 
 function copyRegular(from, to) {
@@ -123,44 +85,24 @@ export function copyWorktreeLocalFiles({ repoDir, worktreeDir, envKeys }, io = {
       log(`No ${relative} in ${repo} — skipping`)
       continue
     }
-    if (relative !== '.config' && !source.isFile()) {
-      throw new Error(`not a regular file: ${path.join(repo, relative)}`)
+    if (!source.isFile()) throw new Error(`not a regular file: ${path.join(repo, relative)}`)
+    const destination = inspectPath(worktree, relative)
+    if (destination && !destination.isFile()) {
+      throw new Error(`incompatible destination: ${path.join(worktree, relative)}`)
     }
-    if (relative === '.config' && !source.isDirectory()) {
-      throw new Error(`not a directory: ${path.join(repo, relative)}`)
-    }
-    const prune = (entry) => entry === path.join('.config', 'accounts')
-    if (relative === '.config')
-      log('Skipping .config/accounts (managed agent credential homes) — not copied')
-    const entries = inspectTree(repo, relative, {
-      prune,
-      skipUnsafe: relative === '.config',
-      warn: log,
-    })
-    // Existing config entries are checked too, even if the source does not replace them.
-    inspectTree(worktree, relative, { prune })
-    for (const entry of entries) {
-      const destination = inspectPath(worktree, entry.relative)
-      if (destination && (entry.directory ? !destination.isDirectory() : !destination.isFile())) {
-        throw new Error(`incompatible destination: ${path.join(worktree, entry.relative)}`)
-      }
-    }
-    pending.push({ relative, entries })
+    pending.push(relative)
   }
-  for (const { relative, entries } of pending) {
-    for (const entry of entries) {
-      const from = path.join(repo, entry.relative)
-      const to = path.join(worktree, entry.relative)
-      inspectPath(repo, entry.relative)
-      inspectPath(worktree, entry.relative)
-      if (entry.directory) fs.mkdirSync(to, { recursive: true })
-      else {
-        fs.mkdirSync(path.dirname(to), { recursive: true })
-        if (relative === '.env') writeWorktreeEnv({ from, to, keys: envKeys }, io)
-        else copyRegular(from, to)
-      }
+  for (const relative of pending) {
+    const from = path.join(repo, relative)
+    const to = path.join(worktree, relative)
+    inspectPath(repo, relative)
+    inspectPath(worktree, relative)
+    fs.mkdirSync(path.dirname(to), { recursive: true })
+    if (relative === '.env') writeWorktreeEnv({ from, to, keys: envKeys }, io)
+    else {
+      copyRegular(from, to)
+      log(`Copied ${relative} into ${worktree}`)
     }
-    if (relative !== '.env') log(`Copied ${relative} into ${worktree}`)
   }
 }
 

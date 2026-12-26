@@ -150,10 +150,13 @@ final cleanup step when a branch, PR, or chat history is no longer useful.
 
 Sign in from the TUI when you want browser access to the same local sessions.
 
-Bossanova Cloud is a paid add-on to the free Bossanova client. It lets you
-manage coding sessions remotely from the web and manage boss sessions on
-multiple machines in one place. Sessions are securely streamed to the browser so
-you can work from anywhere.
+Bossanova Cloud lets you manage coding sessions remotely from the web and manage
+boss sessions on multiple machines in one place. Sessions are securely streamed
+to the browser so you can work from anywhere.
+
+Use up to two machines per organization from your browser and phone for free.
+Cloud is for more machines, or a team.
+[Compare the plans](https://bossanova.dev/pricing).
 
 <img src="https://bossanova.dev/screenshots/tour/gifs/boss-cloud-sign-in.gif" alt="signing in to Bossanova Cloud from the TUI" width="900">
 

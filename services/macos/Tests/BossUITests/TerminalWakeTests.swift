@@ -2,6 +2,7 @@ import BossClient
 import BossCore
 import Testing
 
+@testable import BossApp
 @testable import BossUI
 
 /// A chat on this Mac whose terminal ended (stopped, or reaped while idle) is woken before its

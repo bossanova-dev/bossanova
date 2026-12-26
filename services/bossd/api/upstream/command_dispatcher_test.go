@@ -226,7 +226,7 @@ func (f *fakeCommandHandler) MergeSession(_ context.Context, _ string, expectedH
 	f.mergeHead = expectedHead
 	return f.mergeSession, f.returnErr
 }
-func (f *fakeCommandHandler) ArchiveSession(_ context.Context, _ string) (*pb.Session, error) {
+func (f *fakeCommandHandler) ArchiveSession(_ context.Context, _ string, _ bool) (*pb.Session, error) {
 	f.archiveCalls.Add(1)
 	return f.archiveSession, f.returnErr
 }
@@ -291,7 +291,7 @@ func (f *fakeCommandHandler) UpdateRepo(_ context.Context, req *pb.UpdateRepoCom
 	f.updatedRepoRequest = req
 	return f.updatedRepo, f.returnErr
 }
-func (f *fakeCommandHandler) RemoveRepo(_ context.Context, repoID string) error {
+func (f *fakeCommandHandler) RemoveRepo(_ context.Context, repoID string, _ bool) error {
 	f.removedRepoID = repoID
 	return f.returnErr
 }
@@ -441,7 +441,7 @@ func (f *fakeCommandHandler) ResurrectSession(_ context.Context, sessionID strin
 	f.resurrectSessionID = sessionID
 	return f.resurrectSession, f.returnErr
 }
-func (f *fakeCommandHandler) RemoveSession(_ context.Context, sessionID string) error {
+func (f *fakeCommandHandler) RemoveSession(_ context.Context, sessionID string, _ bool) error {
 	f.removeSessionID = sessionID
 	return f.returnErr
 }

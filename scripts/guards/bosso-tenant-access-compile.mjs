@@ -12,6 +12,10 @@ import { isMainModule } from '../../skills-toolbox/main-module.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 
+// Only stops a hung compiler. The first build compiles all of bosso beside another lint check:
+// up to 2 min on a healthy 2 vCPU CI runner, over 3 min on a slow one.
+const COMPILE_TIMEOUT_MS = 10 * 60_000
+
 // Each entry owns one diagnostic line, so a permissive method cannot hide behind
 // another method's expected compiler failure. Keep every tenant-scoped store method covered.
 export const METHODS = [
@@ -171,7 +175,7 @@ export function runGuard({ repoRoot = ROOT, negativeSource } = {}) {
       return spawnSync('go', ['build', '-gcflags=-e', '-overlay', overlay, virtual], {
         cwd: moduleRoot,
         encoding: 'utf8',
-        timeout: 180_000,
+        timeout: COMPILE_TIMEOUT_MS,
         maxBuffer: 8 * 1024 * 1024,
       })
     }

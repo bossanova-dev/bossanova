@@ -22,6 +22,21 @@ can also see and drive from the web.
   view you saved. Each card shows the repository and PR, the title, the
   PR's size, its ticket, its chats and when it last changed, with the
   session's status pill at the top right.
+
+  A card or row under **Needs you** says why instead. It is labelled
+  **Question**, **Fix**, **Review** or **Merge**, shows one line naming what is
+  wrong or asked, and offers one action: **Answer** a question, **Open
+  conflict** (or Send to repair) for a fix, **Open proof** for a review, or
+  **Merge**. The other actions are under **⋯**. **Answer** opens the choices
+  over the list, so you reply without opening the chat.
+
+  Sessions run on your machines, so the sessions of an offline machine are not
+  listed. When no session is listed and a machine of yours is offline, the page
+  names it and says when it last connected. Above listed sessions, one line does
+  the same for a machine that last connected within the past 24 hours. The
+  iPhone app, and the Mac app when it connects through Bossanova Cloud, do the
+  same.
+
 - **Session page.** Open a session to see it on one page: its **Review page** (the
   PR's review page, framed in place), its **Chats** (each chat's
   conversation, with a reply box) and its **Terminal**, plus a **Details**
@@ -43,8 +58,24 @@ can also see and drive from the web.
   under **⋯**, puts it back. Deleted chats go for good when the session does.
 - **Trash.** The sidebar's **Trash** lists archived sessions. **Restore**
   brings one back on its branch with a fresh worktree; **Delete** and
-  **Empty trash** remove sessions, their chats and their local branches for
-  good.
+  **Empty trash** remove sessions and their chats for good, and delete each
+  local branch unless it holds commits that are not anywhere else. A session
+  archived by a rule says which one. Each repository has two
+  rules, on for repositories added from now on: archive a session a day after
+  its pull request closes without merging, and archive a session with no pull
+  request after 7 idle days. Orchestrators, sessions you replied to in the
+  last 30 days and sessions with work that is not in git are kept. To keep a
+  chat, mark it as an orchestrator or reply to it. A file only on your machine
+  counts as work unless git ignores it and it is build output, such as
+  `node_modules`, `dist` or a compiled program in `bin`, or your project lists
+  it in [`archive.deletablePaths`](./project-config.md#archive), or it is an
+  unchanged file `bossd` wrote, or it is a copy of the same file in your main
+  checkout. When you archive a session yourself and that would delete a file
+  that counts as work, the web asks once: **Keep session** or
+  **Archive anyway**. See
+  [what counts](../concepts/worktrees.md#archiving-asks-before-it-deletes-files).
+  Removing a repository in its settings asks the same way: **Keep repository**
+  or **Remove anyway**.
 - **Settings.** Your own settings (Preferences, Profile, Notifications,
   Security & access, Agent accounts, Session actions, Views & favorites),
   then each organization's (General, Members, Repositories, Daemons,
@@ -89,6 +120,14 @@ to remove it. **Save** keeps the filters as a view of your own. **Display
 options** choose the board or the list, how to group and order sessions, and
 which properties the cards show.
 
+A session made for part of another one's work, such as one issue of an epic, is
+indented under its parent, whose row counts what is merged, what needs you and
+what is working. Click the parent's arrow to fold it. A sub-session that needs
+you stays under **Needs you**, naming its parent. Under **Display options**,
+**Sub-sessions** is **Nested**, **Flat** or **Hidden**, and **Parent** groups
+the page by parent. The Mac app does the same, and a choice saved on one shows on the
+other. In its list, ← and → fold and unfold the highlighted parent.
+
 On a phone the sidebar opens from the menu button, and the page shows one thing
 at a time: Sessions, then a session with round buttons for its review page, chats and
 details, then a chat on its own. The back arrow always goes up one level.
@@ -100,7 +139,8 @@ PR's review page in the **Review page** view, then **Merge** it, or **Send back*
 under **⋯** to return it to the agent. A PR with no review page shows one built
 from what verify recorded: its confidence, the areas it asks you to review, the
 PR's size and head. A notice above the title says why the page wasn't
-published. When review page hosting isn't set up it links to the setup docs;
+published, or that its host could not be reached, with **Retry**. When review
+page hosting isn't set up it links to the setup docs;
 otherwise it offers **Verify again**.
 
 A link to `/review` opens the **Needs you** view. A link to
@@ -163,11 +203,11 @@ works without it.
 
 ## Authentication management
 
-| Command            | What it does                                   |
-| ------------------ | ---------------------------------------------- |
-| `boss login`       | Pair this daemon with your Boss Cloud account. |
-| `boss logout`      | Remove stored credentials from this machine.   |
-| `boss auth-status` | Show whether this daemon is signed in.         |
+| Command            | What it does                                     |
+| ------------------ | ------------------------------------------------ |
+| `boss login`       | Pair this daemon with your Boss Cloud account.   |
+| `boss logout`      | [Sign this machine out](./login.md#signing-out). |
+| `boss auth-status` | Show whether this daemon is signed in.           |
 
 To point at a non-production endpoint (e.g. a staging environment),
 set the `BOSSD_ORCHESTRATOR_URL` and `BOSS_WORKOS_CLIENT_ID`

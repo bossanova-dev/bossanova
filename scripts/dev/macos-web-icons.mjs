@@ -14,7 +14,7 @@ import { isMainModule } from '../../skills-toolbox/main-module.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 export const SOURCE = 'services/web/src/shared/ui/iconParts.ts'
-export const TARGET = 'services/macos/Sources/BossUI/WebIcons.generated.swift'
+export const TARGET = 'lib/bossanova-kit/Sources/BossApp/WebIcons.generated.swift'
 
 /**
  * The icon parts and small-box names the web declares, read from its TypeScript source.

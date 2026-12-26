@@ -357,12 +357,14 @@ type TerminalStreamClient struct {
 	opener        terminalStreamOpener
 	tokenProvider TokenProvider
 	wakeCh        chan struct{}
-	authState     *AuthState
-	tmuxClient    TerminalRefresher
-	chats         chatLookup
-	attachFactory terminalAttachFactory
-	logger        zerolog.Logger
-	clock         Clock
+	// isOverMachineLimit is nil when nothing can refuse the machine.
+	isOverMachineLimit func() bool
+	authState          *AuthState
+	tmuxClient         TerminalRefresher
+	chats              chatLookup
+	attachFactory      terminalAttachFactory
+	logger             zerolog.Logger
+	clock              Clock
 
 	// waker revives a chat whose tmux pane pointer was cleared (BOS-885). It
 	// is late-bound via SetWaker because the daemon server that satisfies it
@@ -474,6 +476,11 @@ type TerminalStreamClientConfig struct {
 	// so that reconnects after a bosso outage use a freshly-refreshed
 	// JWT. Mirrors StreamClient's behaviour.
 	TokenProvider TokenProvider
+
+	// IsOverMachineLimit, when set, reports that bosso is refusing this machine
+	// under the free plan, so reconnects slow down to the DaemonStream's pace.
+	// Production wiring passes StreamClient.IsOverMachineLimit.
+	IsOverMachineLimit func() bool
 
 	// AuthState, when set, is the shared "needs re-login" flag used by
 	// both stream clients. Production wiring should pass the same
@@ -595,6 +602,7 @@ func NewTerminalStreamClient(cfg TerminalStreamClientConfig) *TerminalStreamClie
 		tokenProvider:      cfg.TokenProvider,
 		wakeCh:             make(chan struct{}, 1),
 		authState:          cfg.AuthState,
+		isOverMachineLimit: cfg.IsOverMachineLimit,
 		tmuxClient:         cfg.TmuxClient,
 		chats:              cfg.Chats,
 		waker:              cfg.Waker,
@@ -704,24 +712,10 @@ func (c *TerminalStreamClient) Run(ctx context.Context) error {
 		if err == nil || wasHealthy {
 			backoff = terminalStreamInitialBackoff
 		}
-		if err != nil {
-			c.logger.Warn().Err(err).Dur("backoff", backoff).Msg("terminal stream closed, reconnecting")
-		}
-
-		select {
-		case <-ctx.Done():
+		var done bool
+		if backoff, done = c.awaitReconnect(ctx, err, wasHealthy, backoff); done {
 			c.closeAllAttaches()
 			return nil
-		case <-c.clock.After(backoff):
-		}
-
-		// Only ramp the backoff when this attempt failed quickly enough
-		// that we have no evidence the stream was ever healthy.
-		if err != nil && !wasHealthy {
-			backoff *= 2
-			if backoff > terminalStreamMaxBackoff {
-				backoff = terminalStreamMaxBackoff
-			}
 		}
 	}
 }

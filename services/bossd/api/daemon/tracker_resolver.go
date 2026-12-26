@@ -95,6 +95,7 @@ const (
 // GitHubIssueReader confirms an open GitHub issue, excluding pull requests.
 type GitHubIssueReader interface {
 	OpenIssueURL(ctx context.Context, host, owner, repo string, number int) (url string, found bool, err error)
+	ParentIssueNumber(ctx context.Context, host, owner, repo string, number int) (parent int, found bool, err error)
 }
 
 // TrackerResolver confirms candidates against the repository's configured tracker.
@@ -209,4 +210,38 @@ func (r *TrackerResolver) resolveGitHubIssue(ctx context.Context, repository, id
 		return "", "", fmt.Errorf("%w: %s", session.ErrTrackerIssueNotFound, id)
 	}
 	return fmt.Sprintf("GH-%d", ref.Number), url, nil
+}
+
+// ParentTicket returns the id of the ticket that holds id as a sub-issue in the
+// repo's tracker, or "" when it has no parent.
+func (r *TrackerResolver) ParentTicket(ctx context.Context, repo *models.Repo, id string) (string, error) {
+	config, err := r.candidateConfig(repo, id)
+	if err != nil {
+		return "", err
+	}
+	if config.Adapter == "github" {
+		host, owner, name, _ := githubRepository(config.GitHubRepository)
+		ref, _ := trackerref.ParseGitHubIssue(id)
+		parent, found, err := r.github.ParentIssueNumber(ctx, host, owner, name, ref.Number)
+		if err != nil || !found {
+			return "", err
+		}
+		return fmt.Sprintf("GH-%d", parent), nil
+	}
+	source, configMap, err := trackerSource(ctx, r.sources, repo, "linear")
+	if err != nil {
+		return "", trackerConfigError("linear", err.Error())
+	}
+	configMap[linearConfigPRMatching] = linearPRMatchingSkip
+	want := strings.ToUpper(strings.TrimSpace(id))
+	issues, err := source.ListAvailableIssues(ctx, repo.OriginURL, want, configMap)
+	if err != nil {
+		return "", fmt.Errorf("look up tracker issue %s: %w", want, err)
+	}
+	for _, issue := range issues {
+		if issue.GetExternalId() == want {
+			return issue.GetParentExternalId(), nil
+		}
+	}
+	return "", fmt.Errorf("%w: %s", session.ErrTrackerIssueNotFound, want)
 }

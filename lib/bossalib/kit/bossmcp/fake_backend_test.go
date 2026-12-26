@@ -40,6 +40,9 @@ type fakeBackend struct {
 	updateSession        func(ctx context.Context, req *pb.UpdateSessionRequest) (*pb.Session, error)
 	linkSessionPR        func(ctx context.Context, id, pr string) (*pb.Session, error)
 	refreshSessionPR     func(ctx context.Context, req *pb.RefreshSessionPRRequest) (*pb.Session, error)
+	removeDiscardsFiles  bool
+	// archiveDiscardsFiles is the consent the last archive carried.
+	archiveDiscardsFiles bool
 	archiveSession       func(ctx context.Context, id string) (*pb.Session, error)
 	resurrectSession     func(ctx context.Context, id string) (*pb.Session, error)
 	emptyTrash           func(ctx context.Context, req *pb.EmptyTrashRequest) (int32, error)
@@ -147,8 +150,9 @@ func (f *fakeBackend) ListRepos(ctx context.Context) ([]*pb.Repo, error) {
 	return nil, errNotImpl
 }
 
-func (f *fakeBackend) RemoveRepo(ctx context.Context, id string) error {
+func (f *fakeBackend) RemoveRepo(ctx context.Context, id string, shouldDiscardFiles bool) error {
 	if f.removeRepo != nil {
+		f.removeDiscardsFiles = shouldDiscardFiles
 		return f.removeRepo(ctx, id)
 	}
 	return errNotImpl
@@ -266,8 +270,9 @@ func (f *fakeBackend) MergeSession(ctx context.Context, id, matchHead string) (*
 	return nil, "", errNotImpl
 }
 
-func (f *fakeBackend) RemoveSession(ctx context.Context, id string) error {
+func (f *fakeBackend) RemoveSession(ctx context.Context, id string, shouldDiscardFiles bool) error {
 	if f.removeSession != nil {
+		f.removeDiscardsFiles = shouldDiscardFiles
 		return f.removeSession(ctx, id)
 	}
 	return errNotImpl
@@ -314,8 +319,9 @@ func (f *fakeBackend) RefreshSessionPR(ctx context.Context, req *pb.RefreshSessi
 	return nil, errNotImpl
 }
 
-func (f *fakeBackend) ArchiveSession(ctx context.Context, id string) (*pb.Session, error) {
+func (f *fakeBackend) ArchiveSession(ctx context.Context, id string, shouldDiscardFiles bool) (*pb.Session, error) {
 	if f.archiveSession != nil {
+		f.archiveDiscardsFiles = shouldDiscardFiles
 		return f.archiveSession(ctx, id)
 	}
 	return nil, errNotImpl

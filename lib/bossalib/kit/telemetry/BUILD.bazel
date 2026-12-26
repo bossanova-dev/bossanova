@@ -28,7 +28,6 @@ go_test(
     data = [
         "events.go",
         "//docs/analytics:events.md",
-        "//services/web/src/shared/lib/analytics:events.ts",
     ],
     embed = [":telemetry"],
     rundir = ".",

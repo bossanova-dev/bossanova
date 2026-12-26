@@ -15,20 +15,22 @@ const spinnerProbe = "\ue000"
 // homeTableLayout is an immutable snapshot, replaced only by BuildTableRows.
 // project closes over ui's private fitted-column projection.
 type homeTableLayout struct {
-	statusVisible                         bool
-	statusWidth                           int
-	trackerIDWidth                        int
-	source                                []*pb.Session
-	query                                 string
-	sessions                              []*pb.Session
-	project                               func(table.Row) table.Row
-	rowSession, primaryRows, animatedRows []int
-	previousRows, nextRows                []int
-	sessionRows                           map[string]int
-	warningRows                           map[int]homeWarningRow
+	statusVisible, asking               bool
+	statusWidth                         int
+	trackerIDWidth                      int
+	source                              []*pb.Session
+	query                               string
+	sessions                            []*pb.Session
+	project                             func(table.Row) table.Row
+	entries                             []boardEntry
+	overlays                            []overlayLine
+	rowEntry, primaryRows, animatedRows []int
+	previousRows, nextRows              []int
+	sessionRows                         map[string]int
+	warningRows                         map[int]homeWarningRow
 }
 
-type homeWarningRow struct{ sessionIndex, hintIndex int }
+type homeWarningRow struct{ entryIndex, hintIndex int }
 
 // hasTableLayout also supports callers that seed exported Sessions directly
 // before asking for heights, as the router's reserved-height fixture does.
@@ -40,25 +42,25 @@ func (h Model) hasTableLayout() bool {
 }
 
 func (l *homeTableLayout) recordRows(count int) {
-	l.rowSession = make([]int, count)
+	l.rowEntry = make([]int, count)
 	l.previousRows = make([]int, count)
 	l.nextRows = make([]int, count)
-	for row := range l.rowSession {
-		l.rowSession[row] = -1
+	for row := range l.rowEntry {
+		l.rowEntry[row] = -1
 	}
 	for i, row := range l.primaryRows {
-		l.rowSession[row] = i
+		l.rowEntry[row] = i
 	}
 	previous := -1
 	for row := range count {
-		if l.rowSession[row] >= 0 {
+		if l.rowEntry[row] >= 0 {
 			previous = row
 		}
 		l.previousRows[row] = previous
 	}
 	next := -1
 	for row := count - 1; row >= 0; row-- {
-		if l.rowSession[row] >= 0 {
+		if l.rowEntry[row] >= 0 {
 			next = row
 		}
 		l.nextRows[row] = next
@@ -69,8 +71,8 @@ func (l *homeTableLayout) normalizedCursor(row, previous int) int {
 	if len(l.primaryRows) == 0 {
 		return 0
 	}
-	row = min(max(row, 0), len(l.rowSession)-1)
-	if l.rowSession[row] >= 0 {
+	row = min(max(row, 0), len(l.rowEntry)-1)
+	if l.rowEntry[row] >= 0 {
 		return row
 	}
 	if row > previous && l.nextRows[row] >= 0 {
@@ -82,19 +84,50 @@ func (l *homeTableLayout) normalizedCursor(row, previous int) int {
 	return l.primaryRows[0]
 }
 
-func (h Model) primaryRow(sess *pb.Session, _ int, selected bool) table.Row {
-	repo := sess.GetRepoDisplayName()
+// entryRow builds the selectable row of one entry.
+func (h Model) entryRow(e boardEntry, selected bool) table.Row {
+	if e.sess == nil {
+		return h.parentRow(e, selected)
+	}
+	return h.sessionRow(e, selected)
+}
+
+// parentRow is the row of a parent that has no session of its own here.
+func (h Model) parentRow(e boardEntry, selected bool) table.Row {
+	indicator, name := "", rowPrefix(e)+e.family.Name
+	if selected {
+		indicator, name = ui.CursorChevron, ui.RenderSelectedText(name)
+	}
+	return h.layout.project(table.Row{indicator, "", name, "", ""})
+}
+
+// primaryRow is sess's own row, decorated as the entry at row draws it.
+func (h Model) primaryRow(sess *pb.Session, row int, selected bool) table.Row {
+	e := boardEntry{sess: sess}
+	if row >= 0 && row < len(h.layout.rowEntry) {
+		if i := h.layout.rowEntry[row]; i >= 0 && h.layout.entries[i].sess == sess {
+			e = h.layout.entries[i]
+		}
+	}
+	return h.sessionRow(e, selected)
+}
+
+func (h Model) sessionRow(e boardEntry, selected bool) table.Row {
+	sess := e.sess
+	repo := ui.SessionRepo(sess, sess.GetRepoDisplayName())
 	title := ui.SessionListTitle(sess, h.layout.trackerIDWidth)
 	name, pr := ui.RenderTrackerLink(sess, title), "-"
 	if sess.PrNumber != nil {
 		pr = ui.RenderPRLink(sess)
 	}
+	prefix := rowPrefix(e)
 	switch {
 	case sess.GetDisplayStatus() == pb.DisplayStatus_DISPLAY_STATUS_MERGED || sess.GetDisplayStatus() == pb.DisplayStatus_DISPLAY_STATUS_CLOSED:
-		repo = lipgloss.NewStyle().Foreground(ui.ColorMuted).Strikethrough(true).Render(repo)
+		repo = ui.MutedSessionRepo(sess, lipgloss.NewStyle().Foreground(ui.ColorMuted).Strikethrough(true).Render(sess.GetRepoDisplayName()))
 		name, pr = ui.RenderMutedTrackerLink(sess, title), ui.RenderMutedPRLink(sess)
 	case selected:
-		repo = ui.RenderSelectedText(repo)
+		repo = ui.SessionRepo(sess, ui.RenderSelectedText(sess.GetRepoDisplayName()))
+		prefix = ui.RenderSelectedText(prefix)
 		name = ui.RenderSelectedTrackerLink(sess, title)
 		if sess.PrNumber != nil {
 			pr = ui.RenderSelectedPRLink(sess)
@@ -102,6 +135,7 @@ func (h Model) primaryRow(sess *pb.Session, _ int, selected bool) table.Row {
 			pr = ui.RenderSelectedText(pr)
 		}
 	}
+	name = prefix + name
 	if lbls := renderSessionLabelsInline(sess.GetLabels()); lbls != "" {
 		name = name + "  " + lbls
 	}
@@ -109,7 +143,15 @@ func (h Model) primaryRow(sess *pb.Session, _ int, selected bool) table.Row {
 	if selected {
 		indicator = ui.CursorChevron
 	}
-	return h.layout.project(table.Row{indicator, repo, name, pr, h.RenderSessionStatus(sess)})
+	row := table.Row{indicator, repo, name, pr, h.RenderSessionStatus(sess)}
+	if h.layout.asking {
+		reason := h.rowReason(sess)
+		if selected && reason != "" {
+			reason = ui.RenderSelectedText(reason)
+		}
+		row = append(row, reason)
+	}
+	return h.layout.project(row)
 }
 
 // moveCursor keeps the embedded link colours with the selection, including
@@ -123,9 +165,9 @@ func (h *Model) moveCursor(row int) {
 		return
 	}
 	for _, r := range []int{previous, current} {
-		if r >= 0 && r < len(h.layout.rowSession) {
-			if i := h.layout.rowSession[r]; i >= 0 {
-				h.Table.SetRow(r, h.primaryRow(h.layout.sessions[i], r, r == current))
+		if r >= 0 && r < len(h.layout.rowEntry) {
+			if i := h.layout.rowEntry[r]; i >= 0 {
+				h.Table.SetRow(r, h.entryRow(h.layout.entries[i], r == current))
 			}
 		}
 	}
@@ -139,8 +181,8 @@ func (h *Model) refreshSpinnerRows() {
 	start, end := h.Table.VisibleRange()
 	for _, row := range h.layout.animatedRows {
 		if row >= start && row < end {
-			i := h.layout.rowSession[row]
-			h.Table.SetRow(row, h.primaryRow(h.layout.sessions[i], row, row == h.Table.Cursor()))
+			i := h.layout.rowEntry[row]
+			h.Table.SetRow(row, h.entryRow(h.layout.entries[i], row == h.Table.Cursor()))
 		}
 	}
 	h.refreshRuntimeSpinnerRows(start, end)
@@ -153,7 +195,7 @@ func (h *Model) refreshSpinnerRows() {
 		if !ok {
 			continue
 		}
-		sess := h.layout.sessions[warning.sessionIndex]
+		sess := h.layout.entries[warning.entryIndex].sess
 		hints := ui.SessionWarningHints(sess)
 		cell := ""
 		if warning.hintIndex < len(hints) {
@@ -204,7 +246,7 @@ func (h *Model) refreshStatusRow(id string) {
 		return
 	}
 	if row, ok := h.layout.sessionRows[id]; ok {
-		i := h.layout.rowSession[row]
-		h.Table.SetRow(row, h.primaryRow(h.layout.sessions[i], row, row == h.Table.Cursor()))
+		i := h.layout.rowEntry[row]
+		h.Table.SetRow(row, h.entryRow(h.layout.entries[i], row == h.Table.Cursor()))
 	}
 }

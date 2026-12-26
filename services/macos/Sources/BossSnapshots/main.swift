@@ -1,4 +1,5 @@
 import AppKit
+import BossApp
 import BossClient
 import BossCore
 import BossUI
@@ -24,6 +25,8 @@ struct Shot {
   var capabilities: BackendCapabilities = .all
   /// Prepares the world and the window model, then returns the view to draw.
   var make: @MainActor (FakeBackend, AppModel) -> AnyView
+  /// What happens once the view has drawn its first answers, before it is captured.
+  var then: (@MainActor (FakeBackend) async throws -> Void)?
 
   var name: String { screen.rawValue }
   var title: String { screen.title }
@@ -112,6 +115,24 @@ func shot(_ screen: NativeScreen) -> Shot {
     return Shot(screen: screen, size: CGSize(width: 560, height: 520)) { _, m in AnyView(FilterMenuPreview(model: m)) }
   case .empty: return window { fake, _ in fake.update { $0.sessions = [] } }
   case .offline: return window { fake, _ in fake.fail(with: BackendError(.offline, "bossd is not responding. Is the daemon running?")) }
+  case .machineOffline:
+    return window { fake, _ in
+      fake.update {
+        $0.sessions = []
+        $0.offlineMachines = [offlineStudio]
+      }
+    }
+  case .machineOfflineLine: return window { fake, _ in fake.update { $0.offlineMachines = [offlineStudio] } }
+  case .reconnecting:
+    var s = window()
+    s.then = { fake in
+      @Dependency(\.backend) var router
+      fake.fail(with: BackendError(.offline, "bossd is not responding. Is the daemon running?"))
+      router.readAgain()
+      // Past the notice's wait for Try again.
+      try await Task.sleep(for: ReadNotice.offersRetryAfter + .seconds(1))
+    }
+    return s
   case .keylessSession:
     var s = window { fake, m in open("fc-plans", fake, m) }
     s.capabilities = BackendCapabilities.all.subtracting([.machineContent, .sessionActions])
@@ -393,6 +414,7 @@ final class Snapshotter: NSObject, NSApplicationDelegate {
     window.orderFrontRegardless()
     // Let the shared keys load and SwiftUI settle.
     try await Task.sleep(for: .milliseconds(1500))
+    if let then = shot.then { try await then(fake) }
     guard let frame = window.contentView?.superview else { throw CocoaError(.featureUnsupported) }
     frame.layoutSubtreeIfNeeded()
     let png: Data
@@ -509,8 +531,11 @@ while let a = arguments.popFirst() {
   }
 }
 
+// Nothing from this Mac's network or sleep reaches the drawings.
+let resume = ResumeSignal()
 prepareDependencies {
-  $0.backend = BackendRouter(FakeBackend.designed())
+  $0.resume = resume
+  $0.backend = BackendRouter(FakeBackend.designed(), resume: resume)
   $0.date = .constant(FakeBackend.designNow)
 }
 
@@ -520,6 +545,12 @@ app.setActivationPolicy(.prohibited)
 let delegate = MainActor.assumeIsolated { Snapshotter(out: URL(fileURLWithPath: outPath), only: only, contrast: contrast, checksWidths: checksWidths) }
 app.delegate = delegate
 app.run()
+
+/// A registered machine of the design world's that went offline four minutes ago. Computed: a
+/// stored global here would not be set before the app runs.
+var offlineStudio: Machine {
+  Machine(id: "studio", hostname: "studio", isOnline: false, lastConnectedAt: FakeBackend.designNow.addingTimeInterval(-240))
+}
 
 /// The design world's work account synced to the macbook too, and its codex account seen again on
 /// the cloud machine, which the registry suggests linking. The web's fixture syncs nothing, so this

@@ -24,13 +24,18 @@ public struct AccountPreferences: Sendable, Equatable {
   public var pinnedActions: [String]
   /// Notify about sessions in every organization, not only the one being viewed.
   public var isNotifyAllOrgs: Bool
+  /// How the Sessions page groups and draws sub-sessions; nil where nothing is stored this app can
+  /// read.
+  public var grouping: ListGrouping?
+  public var subSessions: SubSessions?
   /// False until the person first saved a preference on any device; the server then answers its
   /// defaults, which a Mac with its own choices does not adopt.
   public var isSaved: Bool
 
   public init(
     theme: AppTheme = .system, opensOnReviewPage: Bool = true, layout: SessionsLayout = .board, showIdle: Bool = true,
-    pinnedActions: [String] = [], isNotifyAllOrgs: Bool = true, isSaved: Bool = false
+    pinnedActions: [String] = [], isNotifyAllOrgs: Bool = true, isSaved: Bool = false, grouping: ListGrouping? = nil,
+    subSessions: SubSessions? = nil
   ) {
     self.theme = theme
     self.opensOnReviewPage = opensOnReviewPage
@@ -39,6 +44,8 @@ public struct AccountPreferences: Sendable, Equatable {
     self.pinnedActions = pinnedActions
     self.isNotifyAllOrgs = isNotifyAllOrgs
     self.isSaved = isSaved
+    self.grouping = grouping
+    self.subSessions = subSessions
   }
 }
 
@@ -50,10 +57,13 @@ public struct PreferencesPatch: Sendable, Equatable {
   public var showIdle: Bool?
   public var pinnedActions: [String]?
   public var isNotifyAllOrgs: Bool?
+  public var grouping: ListGrouping?
+  public var subSessions: SubSessions?
 
   public init(
     theme: AppTheme? = nil, opensOnReviewPage: Bool? = nil, layout: SessionsLayout? = nil, showIdle: Bool? = nil,
-    pinnedActions: [String]? = nil, isNotifyAllOrgs: Bool? = nil
+    pinnedActions: [String]? = nil, isNotifyAllOrgs: Bool? = nil, grouping: ListGrouping? = nil,
+    subSessions: SubSessions? = nil
   ) {
     self.theme = theme
     self.opensOnReviewPage = opensOnReviewPage
@@ -61,6 +71,8 @@ public struct PreferencesPatch: Sendable, Equatable {
     self.showIdle = showIdle
     self.pinnedActions = pinnedActions
     self.isNotifyAllOrgs = isNotifyAllOrgs
+    self.grouping = grouping
+    self.subSessions = subSessions
   }
 
   public func applied(to p: AccountPreferences) -> AccountPreferences {
@@ -71,6 +83,8 @@ public struct PreferencesPatch: Sendable, Equatable {
     if let showIdle { p.showIdle = showIdle }
     if let pinnedActions { p.pinnedActions = pinnedActions }
     if let isNotifyAllOrgs { p.isNotifyAllOrgs = isNotifyAllOrgs }
+    if let grouping { p.grouping = grouping }
+    if let subSessions { p.subSessions = subSessions }
     p.isSaved = true
     return p
   }

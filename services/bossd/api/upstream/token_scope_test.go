@@ -118,16 +118,12 @@ func TestUnknownOrchestratorReceivesNoStoredToken_OnboardingAuth_AC268802(t *tes
 	if jwt != "" {
 		t.Fatalf("RegisterJWT() for unknown orchestrator without UserJWT = %q, want empty", jwt)
 	}
-	if _, err := Register(context.Background(), client, "daemon-1", "host-1", jwt, nil, nil); err != nil {
-		t.Fatalf("Register() unexpected error: %v", err)
+	if _, err := Register(context.Background(), client, "daemon-1", "host-1", jwt, nil, nil); !errors.Is(err, ErrNotSignedIn) {
+		t.Fatalf("Register() error = %v, want ErrNotSignedIn", err)
 	}
 
-	headers := recordedAuth()
-	if len(headers) != 1 {
-		t.Fatalf("server saw %d requests, want 1", len(headers))
-	}
-	if len(headers[0]) != 0 {
-		t.Fatalf("unknown orchestrator received Authorization headers %v, want none", headers[0])
+	if headers := recordedAuth(); len(headers) != 0 {
+		t.Fatalf("unknown orchestrator received requests with Authorization headers %v, want none", headers)
 	}
 
 	_ = p.Token()

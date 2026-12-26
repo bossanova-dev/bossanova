@@ -149,7 +149,8 @@ const (
 	confirmDelete
 	confirmMerge
 	confirmArchive
-	confirmSwitch // switch-account against a mid-turn (WORKING) chat
+	confirmSwitch       // switch-account against a mid-turn (WORKING) chat
+	confirmDiscardFiles // archive a session whose files exist nowhere else
 )
 
 // wakeResultMsg carries the result of an async WakeChat RPC call.

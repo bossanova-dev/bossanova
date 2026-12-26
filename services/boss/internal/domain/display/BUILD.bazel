@@ -7,6 +7,7 @@ go_library(
         "account_labels.go",
         "account_sync.go",
         "account_sync_hold.go",
+        "archive.go",
         "chat.go",
         "chat_status.go",
         "chat_title.go",

@@ -6,6 +6,7 @@ import Sharing
 import SwiftUI
 import Testing
 
+@testable import BossApp
 @testable import BossUI
 
 extension KeyboardFocusTests {
@@ -28,7 +29,8 @@ extension KeyboardFocusTests {
     @Test("v rings the current view, the arrows walk the views, Enter opens one, Esc and ↓ give the keyboard back @sessions.AC517702")
     func vRingsTheCurrentViewAndTheArrowsWalkTheViews() async throws {
       let fake = FakeBackend.preview()
-      let mine = try await fake.createSavedView(name: "Mine", description: "", filter: FacetFilter())
+      let mine = try await fake.createSavedView(
+        name: "Mine", description: "", filter: FacetFilter(), display: ViewDisplayOptions())
       try await withDependencies {
         $0.backend = BackendRouter(fake)
         $0.date = .constant(FakeBackend.previewNow)

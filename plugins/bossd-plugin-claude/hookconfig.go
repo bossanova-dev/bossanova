@@ -12,6 +12,8 @@ import (
 	"regexp"
 	"strings"
 	"syscall"
+
+	"github.com/recurser/bossalib/contract/plugin/worktreefiles"
 )
 
 // hookMatcherKey is the matcher string we stamp on the session-keyed
@@ -496,7 +498,7 @@ func WritePromptSubmitHookConfig(worktreePath, agentSessionID string, port int, 
 	)
 }
 
-const hookConfigPath = ".claude/settings.local.json"
+const hookConfigPath = worktreefiles.ClaudeHookConfig
 
 // openClaudeDir confines operations to an existing worktree. Symlinked .claude
 // directories are refused, including links within the worktree. Only .claude
@@ -758,7 +760,7 @@ func atomicWrite(root *os.Root, data []byte) error {
 	if err := checkHookConfigFile(root); err != nil {
 		return err
 	}
-	tmpPath := ".claude/.settings.local.json.tmp-" + rand.Text()
+	tmpPath := worktreefiles.ClaudeHookConfigTempPrefix + rand.Text()
 	tmp, err := root.OpenFile(tmpPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
 		return fmt.Errorf("create temp file: %w", err)

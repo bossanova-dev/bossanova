@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"connectrpc.com/connect"
@@ -19,13 +20,13 @@ import (
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
 
+	"github.com/recurser/bossalib/contract/cloud/freetier"
 	server "github.com/recurser/bossd/api/daemon"
 	"github.com/recurser/bossd/api/upstream"
 	"github.com/recurser/bossd/internal/agent"
 	"github.com/recurser/bossd/internal/db"
 	"github.com/recurser/bossd/internal/ghtoken"
 	"github.com/recurser/bossd/internal/notesync"
-	"github.com/recurser/bossd/internal/session"
 )
 
 // sessionGetterAdapter wires db.SessionStore.Get into the
@@ -331,6 +332,9 @@ type streamAuthAdapter struct {
 	// omits one.
 	streamAuth    streamAuthSnapshotter
 	sessionTokens *upstream.SessionTokenHolder
+	// identityKey signs the token revocation a logout sends. Nil sends it
+	// unsigned.
+	identityKey ed25519.PrivateKey
 	// reRegister proactively (re-)registers the daemon with the
 	// orchestrator on login. It shares the registrar + sessionTokenHolder
 	// with the reactive tryReRegister path, so login and auth-failure
@@ -340,6 +344,10 @@ type streamAuthAdapter struct {
 	// installation token minted for the previous sign-in outlives it. Nil
 	// in the login unit tests.
 	githubCredentials credentialResetter
+	// signInMu keeps a login that is still running from undoing a logout that
+	// arrived after it: logouts counts them.
+	signInMu sync.Mutex
+	logouts  int
 }
 
 // credentialResetter drops cached credentials after a sign-in change.
@@ -390,6 +398,7 @@ type credentialResetter interface {
 // below), a NeedsLogin-parked loop simply stays parked — there is nothing to
 // dial without a token yet.
 func (a *streamAuthAdapter) NotifyLogin(ctx context.Context, _ []string) (server.LoginVerdict, error) {
+	logoutsBefore := a.logoutCount()
 	// A login may be a different account: tokens minted for the previous one
 	// must not be served.
 	a.resetGitHubCredentials()
@@ -479,6 +488,9 @@ func (a *streamAuthAdapter) NotifyLogin(ctx context.Context, _ []string) (server
 			return verdict, fmt.Errorf("credentials still unusable after login (relogin_reason=%q)", reloginReason)
 		}
 	}
+	if !a.signInUnlessLoggedOut(logoutsBefore) {
+		return server.LoginVerdict{Outcome: server.LoginOutcomeUnspecified}, nil
+	}
 	var registerErr error
 	if a.reRegister != nil {
 		regCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
@@ -499,7 +511,7 @@ func (a *streamAuthAdapter) NotifyLogin(ctx context.Context, _ []string) (server
 	// AuthState.Wait() with usable credentials on disk and nothing left to wake
 	// them. Only the reporting changes: the failure now rides back in the
 	// verdict instead of dying in the log.
-	if a.authState != nil && a.authState.MarkOK() {
+	if a.markOKUnlessLoggedOut(logoutsBefore) {
 		// Gated on the transition so this line means "the daemon was actually
 		// parked and is now released", not "a login happened" — the latter is
 		// the steady state and would drown the signal.
@@ -509,6 +521,13 @@ func (a *streamAuthAdapter) NotifyLogin(ctx context.Context, _ []string) (server
 	}
 	if errors.Is(registerErr, upstream.ErrDaemonRemovedByAnotherUser) {
 		return server.LoginVerdict{Outcome: server.LoginOutcomeRemovedByAnotherUser}, registerErr
+	}
+	if refusal, ok := freetier.Refusal(registerErr); ok {
+		// The login worked; only the free plan's places are taken.
+		return server.LoginVerdict{
+			Outcome:        server.LoginOutcomeDaemonLimitReached,
+			MaxDaemonCount: refusal.GetMaxDaemonCount(),
+		}, nil
 	}
 	if registerErr != nil {
 		return server.LoginVerdict{Outcome: server.LoginOutcomeRegisterFailed}, registerErr
@@ -563,19 +582,70 @@ func (a *streamAuthAdapter) AuthState(_ context.Context) server.DaemonAuthState 
 		snap := a.streamAuth.AuthSnapshot()
 		state.Connected = snap.Connected
 		state.AuthFailingSince = snap.AuthFailingSince
+		state.MaxDaemonCount = snap.MaxDaemonCount
 	}
 	return state
 }
 
-// NotifyLogout marks the auth state as "needs login" and drops every cached
-// GitHub installation token. Active streams watch this transition and cancel
-// their contexts immediately, then the Run loops pause before reconnecting.
-// Idempotent.
-func (a *streamAuthAdapter) NotifyLogout() {
+// NotifyLogout stops everything the daemon does with the sign-in: it marks the
+// auth state "needs login", which cancels the streams and parks their Run
+// loops, signs the session token out, which ends every other request to the
+// orchestrator and refuses new ones, and drops the cached credentials. It then
+// sends one last request, on a connection of its own, asking the orchestrator
+// to revoke the dropped token, and reports whether that token is still usable
+// because the request did not get through. Idempotent.
+func (a *streamAuthAdapter) NotifyLogout(ctx context.Context) bool {
+	var token string
+	a.signInMu.Lock()
+	a.logouts++
 	if a.authState != nil {
 		a.authState.MarkNeedsLogin()
 	}
+	if a.sessionTokens != nil {
+		token = a.sessionTokens.SignOut()
+	}
+	a.signInMu.Unlock()
+	// `boss logout` has deleted the stored login, so this empties the cache.
+	if a.tokenProvider != nil {
+		a.tokenProvider.ReloadResult()
+	}
 	a.resetGitHubCredentials()
+	if token == "" {
+		return false
+	}
+	// The CLI giving up on this call must not abandon the revocation.
+	err := upstream.RevokeSessionToken(context.WithoutCancel(ctx), a.orchestratorURL, a.identityKey, token)
+	if err != nil {
+		a.logger.Warn().Err(err).Msg("logout: session token not revoked; it expires on its own")
+		return true
+	}
+	return false
+}
+
+func (a *streamAuthAdapter) logoutCount() int {
+	a.signInMu.Lock()
+	defer a.signInMu.Unlock()
+	return a.logouts
+}
+
+func (a *streamAuthAdapter) signInUnlessLoggedOut(logoutsBefore int) bool {
+	a.signInMu.Lock()
+	defer a.signInMu.Unlock()
+	if a.logouts != logoutsBefore {
+		return false
+	}
+	if a.sessionTokens != nil {
+		a.sessionTokens.SignIn()
+	}
+	return true
+}
+
+// markOKUnlessLoggedOut releases the parked Run loops and reports whether they
+// were parked.
+func (a *streamAuthAdapter) markOKUnlessLoggedOut(logoutsBefore int) bool {
+	a.signInMu.Lock()
+	defer a.signInMu.Unlock()
+	return a.logouts == logoutsBefore && a.authState != nil && a.authState.MarkOK()
 }
 
 func (a *streamAuthAdapter) resetGitHubCredentials() {
@@ -616,40 +686,6 @@ func decodeJWTClaimsForLog(token string) (iss, sub, aud, exp string, err error) 
 		expStr = fmt.Sprintf("%s (in %s)", t.Format(time.RFC3339), time.Until(t).Round(time.Second))
 	}
 	return claims.Iss, claims.Sub, string(claims.Aud), expStr, nil
-}
-
-func mergeSessionEvents(ctx context.Context, a, b <-chan session.Event) <-chan session.Event {
-	out := make(chan session.Event, 64)
-	go func() {
-		defer close(out)
-		for a != nil || b != nil {
-			select {
-			case <-ctx.Done():
-				return
-			case ev, ok := <-a:
-				if !ok {
-					a = nil
-					continue
-				}
-				select {
-				case out <- ev:
-				case <-ctx.Done():
-					return
-				}
-			case ev, ok := <-b:
-				if !ok {
-					b = nil
-					continue
-				}
-				select {
-				case out <- ev:
-				case <-ctx.Done():
-					return
-				}
-			}
-		}
-	}()
-	return out
 }
 
 func newSignedUpstreamHTTPClient(cfg *upstream.Config) (*http.Client, ed25519.PrivateKey, error) {

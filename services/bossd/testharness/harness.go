@@ -265,6 +265,7 @@ func newHarness(t *testing.T, opts Options) *Harness {
 	// Lifecycle. Wired with tmuxClient so cron-spawned sessions route
 	// through startTmuxChat instead of the headless claude.Start path.
 	lifecycle := session.NewLifecycle(sessions, repos, agentChats, cronJobs, gitMock, agentMock, tmuxClient, vcsMock, logger)
+	lifecycle.SetUnsavedWorkFinder(noUnsavedWork)
 
 	// PR display tracker. Wired through to the server so MergeSession's
 	// "PR is not passing" guard is reachable from tests — entries default
@@ -298,12 +299,9 @@ func newHarness(t *testing.T, opts Options) *Harness {
 	poller.SetRepairActivity(repairLease)
 	realtimeDispatcher.SetRepairActivity(repairLease)
 	pollerEvents := poller.Run(realtimeCtx)
-	webhookEventCh := make(chan session.Event, 64)
-	merged := mergeSessionEvents(realtimeCtx, pollerEvents, webhookEventCh)
-	emitter := session.NewSessionEventEmitter(&harnessLookup{sessions: sessions, repos: repos}, webhookEventCh, logger)
 	displayPoller := session.NewDisplayPoller(sessions, repos, realtimeProvider, display, time.Hour, logger)
-	webhookDispatcher := upstream.NewWebhookDispatcherWithEmitterAndReviewComments(displayPoller, emitter, realtimeProvider, logger).WithCloudControl(realtimeCloudControl{}).WithWebhookTargets(harnessWebhookTargets{repos: repos, sessions: sessions, chats: agentChats})
-	_ = safego.Go(logger, func() { realtimeDispatcher.Run(realtimeCtx, merged) })
+	webhookDispatcher := upstream.NewWebhookDispatcher(displayPoller, logger).WithCloudControl(realtimeCloudControl{}).WithWebhookTargets(harnessWebhookTargets{repos: repos, sessions: sessions, chats: agentChats}).WithPRPoller(poller)
+	_ = safego.Go(logger, func() { realtimeDispatcher.Run(realtimeCtx, pollerEvents) })
 
 	// Run's immediate start-up poll must observe the empty pre-seed world,
 	// otherwise it races tests that seed a pollable session right after New
@@ -352,9 +350,10 @@ func newHarness(t *testing.T, opts Options) *Harness {
 			"claude": mockAgentClient,
 			"codex":  mockCodexClient,
 		},
-		Worktrees: gitMock,
-		Provider:  vcsMock,
-		Tmux:      tmuxClient,
+		Worktrees:       gitMock,
+		FindUnsavedWork: noUnsavedWork,
+		Provider:        vcsMock,
+		Tmux:            tmuxClient,
 		OnSessionDeleted: func(_ context.Context, sessionID string) {
 			h.deletedMu.Lock()
 			defer h.deletedMu.Unlock()
@@ -921,65 +920,8 @@ func unavailableTmuxFactory(ctx context.Context, _ string, _ ...string) *exec.Cm
 	return exec.CommandContext(ctx, "false")
 }
 
-type harnessLookup struct {
-	sessions db.SessionStore
-	repos    db.RepoStore
-}
-
-type repoPRSessionLister interface {
-	ListByRepoAndPR(ctx context.Context, repoID string, prNumber int) ([]*db.SessionWithRepo, error)
-}
-
-func (l *harnessLookup) SessionsForPR(ctx context.Context, repoOriginURL string, prNumber int) ([]session.ForPR, error) {
-	repo, err := l.repos.GetByOriginURL(ctx, repoOriginURL)
-	if err != nil {
-		return nil, err
-	}
-	lister, ok := l.sessions.(repoPRSessionLister)
-	if !ok {
-		return nil, fmt.Errorf("session store does not support ListByRepoAndPR")
-	}
-	rows, err := lister.ListByRepoAndPR(ctx, repo.ID, prNumber)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]session.ForPR, 0, len(rows))
-	for _, row := range rows {
-		out = append(out, session.ForPR{ID: row.ID})
-	}
-	return out, nil
-}
-
-func mergeSessionEvents(ctx context.Context, a, b <-chan session.Event) <-chan session.Event {
-	out := make(chan session.Event, 64)
-	safego.Go(zerolog.Nop(), func() {
-		defer close(out)
-		for a != nil || b != nil {
-			select {
-			case <-ctx.Done():
-				return
-			case ev, ok := <-a:
-				if !ok {
-					a = nil
-					continue
-				}
-				select {
-				case out <- ev:
-				case <-ctx.Done():
-					return
-				}
-			case ev, ok := <-b:
-				if !ok {
-					b = nil
-					continue
-				}
-				select {
-				case out <- ev:
-				case <-ctx.Done():
-					return
-				}
-			}
-		}
-	})
-	return out
+// noUnsavedWork answers for the mock worktrees: they are not git repositories,
+// so removing one loses nothing.
+func noUnsavedWork(context.Context, domain.UnsavedWorkQuery) (domain.UnsavedWork, error) {
+	return domain.UnsavedWork{}, nil
 }

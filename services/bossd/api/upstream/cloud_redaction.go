@@ -151,17 +151,24 @@ func (r *cloudRedactor) redactContent(ctx context.Context, obj proto.Message) bo
 		return true
 	case *pb.TrackerIssue:
 		if r.scopePrivate(ctx) {
+			value.Title = ""
 			value.Description = ""
+			value.BranchName = ""
+			value.Url = ""
+			value.State = ""
+			value.ExistingBranch = ""
 			value.SealedBody = nil
 			return true
 		}
-		// No dated apiversion bump: ProxyListTrackerIssues serves the web and
-		// hosted MCP gateway (which deploy with bosso and open sealed issues)
-		// and the Mac app's cloud backend (which does not). bossd installs
-		// separately, so an older bossd keeps sending plaintext that new
-		// clients pass through untouched. bosso holds no content key, so no
-		// transform can re-open a sealed body for an older client. sealed_body
-		// is additive, so older clients see an empty description.
+		// No dated apiversion bump: ProxyListTrackerIssues relays the items
+		// unchanged and bosso holds no content key, so no transform can restore
+		// a sealed title for an older client. The web and hosted MCP gateway
+		// deploy with bosso and open them; the Mac and iOS cloud backends open
+		// them too but are still refused this procedure. A web tab loaded before
+		// the deploy shows each issue's key and no title until it reloads. bossd
+		// installs separately, so an older bossd keeps these fields on the
+		// header, where the openers keep them. A gateway not yet
+		// redeployed shows keys only.
 		// See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
 		sealResultContent(ctx, r, value, trackerIssueIdentityFields)
 		return true
@@ -303,7 +310,9 @@ func (r *cloudRedactor) redactSession(ctx context.Context, value *pb.Session) {
 	if value.GetRepoId() != "" {
 		value.CloudControl = mode
 	}
-	// A sealed proof page's key rides in the URL fragment and never reaches bosso.
+	// A sealed proof page's key rides in the URL fragment, and synced sessions never
+	// carry it. The pull request comment and check run do: see
+	// docs/security/terminal-encryption.md section 12.
 	value.PrProofUrl = withoutFragment(value.GetPrProofUrl())
 	for _, att := range []*pb.SessionAttention{value.GetAttention(), value.GetVerifyPark()} {
 		if att != nil {
@@ -412,10 +421,14 @@ func (r *cloudRedactor) sealRepoSettings(ctx context.Context, settings *pb.RepoS
 	if !redact {
 		return
 	}
-	projection := &pb.Repo{Id: settings.GetId(), SetupScript: settings.SetupScript, ServeScript: settings.ServeScript, SealedBody: settings.GetSealedBody()}
+	projection := &pb.Repo{
+		Id: settings.GetId(), SetupScript: settings.SetupScript, ServeScript: settings.ServeScript,
+		MarkColor: settings.GetMarkColor(), MarkIcon: settings.GetMarkIcon(), SealedBody: settings.GetSealedBody(),
+	}
 	sealed := sealEgress(projection, repoIdentityFields, key, ref, ready)
 	settings.SetupScript = nil
 	settings.ServeScript = nil
+	settings.MarkColor, settings.MarkIcon = "", ""
 	settings.SealedBody = sealed.GetSealedBody()
 }
 

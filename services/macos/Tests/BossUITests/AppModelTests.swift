@@ -7,10 +7,45 @@ import Observation
 import Synchronization
 import Testing
 
+@testable import BossApp
 @testable import BossUI
 
 @MainActor
 @Suite struct AppModelTests {
+  @Test func aFailedScheduleWriteIsWordedByItsKind() async {
+    let fake = FakeBackend.preview()
+    await withDependencies { $0.backend = BackendRouter(fake) } operation: {
+      let model = AppModel(preferences: UserDefaults(suiteName: "schedule-failed-\(UUID().uuidString)")!)
+      let job = ScheduledJob(id: "j", name: "Morning round", schedule: "0 9 * * *")
+      let refused = BackendError(.refused, "cloud control is read-only on kamikai")
+      let cases: [(BackendError, run: String, pause: String, resume: String)] = [
+        (refused, refused.message, refused.message, refused.message),
+        (
+          BackendError(.offline, "daemon not available"), ScheduleWords.runOffline, ScheduleWords.pauseOffline,
+          ScheduleWords.resumeOffline
+        ),
+        (
+          BackendError(.failed, "run cron job now: internal: pane is gone"), ScheduleWords.runFailed,
+          ScheduleWords.pauseFailed, ScheduleWords.resumeFailed
+        ),
+        (
+          .deviceNotVerified, BackendError.deviceNotVerified.message, BackendError.deviceNotVerified.message,
+          BackendError.deviceNotVerified.message
+        ),
+      ]
+      for (error, run, pause, resume) in cases {
+        fake.fail(with: error)
+        await model.runScheduleNow(job)
+        #expect(model.banner?.text == run)
+        await model.setScheduleEnabled(job, false)
+        #expect(model.banner?.text == pause)
+        await model.setScheduleEnabled(job, true)
+        #expect(model.banner?.text == resume)
+      }
+    }
+  }
+
+
   let sessions = FakeBackend.World.preview.sessions
 
   @Test func repairPauseTogglesAndSurfacesBackendErrors() async throws {
@@ -419,6 +454,19 @@ import Testing
     }
   }
 
+  // @sessions.AC306307
+  @Test func aSnoozePresetSendsItsLimit() async throws {
+    let fake = FakeBackend.preview()
+    try await withDependencies { $0.backend = BackendRouter(fake) } operation: {
+      let m = AppModel()
+      let s = try #require(fake.world.sessions.first { $0.id == "s-review" })
+      m.snooze(s, for: .nextPush)
+      #expect(await eventually { m.banner?.text == "Snoozed until the next push" })
+      m.snooze(s, for: .hours)
+      #expect(await eventually { fake.calls == ["snooze s-review until push", "snooze s-review timed"] })
+    }
+  }
+
   @Test func undoStopsASendBack() async throws {
     let fake = FakeBackend.preview()
     try await withDependencies { $0.backend = BackendRouter(fake) } operation: {
@@ -805,6 +853,36 @@ import Testing
     m.open(sessionID: asking.id, tab: .chats, chatID: "c-verify")
     settle(m)
     #expect(m.selectedChatID == "c-verify" && m.detailTab == .chats)
+  }
+
+  @Test func anOrchestratorOpensOnItsCoordinatorChatUntilAnotherSessionOpens() throws {
+    let m = AppModel(preferences: UserDefaults(suiteName: "opening-\(UUID().uuidString)")!)
+    let asking = try #require(world.sessions.first { $0.need == .answer && !$0.attention.targetChatID.isEmpty })
+    let chats = ChatList(chats: [
+      Chat(id: "c-ask", sessionID: asking.id, title: "Question", status: .question),
+      Chat(id: "c-lead", sessionID: asking.id, title: "Lead", role: .coordinator),
+    ])
+    m.openCoordinator(of: asking)
+    settle(m)
+    #expect(m.detailTab == .chats)
+    #expect(m.shownChat(in: chats, of: asking.id)?.id == "c-lead")
+    m.selectedChatID = "c-ask"
+    #expect(m.shownChat(in: chats, of: asking.id)?.id == "c-ask", "a chat picked by hand wins")
+
+    m.selectedSessionID = "s-working"
+    settle(m)
+    #expect(m.coordinatorSessionID == nil)
+    #expect(m.shownChat(in: chats, of: asking.id)?.id == "c-ask", "back to the list's own default")
+  }
+
+  @Test func findAndCommandKShareOneMatcher() {
+    let m = AppModel(preferences: UserDefaults(suiteName: "opening-\(UUID().uuidString)")!)
+    for s in world.sessions where !s.snoozedUntilChange && !s.branchName.isEmpty {
+      m.search = s.branchName
+      let listed = m.visible(world.sessions, repositories: []).map(\.id)
+      #expect(listed.contains(s.id))
+      #expect(Set(listed).isSubset(of: Set(SessionSearch.results(s.branchName, in: world.sessions).hits.map(\.id))))
+    }
   }
 
   @Test func aNamedOpeningAppliesOnlyToTheSessionItNamed() {

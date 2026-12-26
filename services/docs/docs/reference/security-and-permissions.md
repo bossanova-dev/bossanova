@@ -176,7 +176,7 @@ the `claude` plugin reads
 
 ## The WorkOS auth boundary
 
-`boss login` runs the WorkOS device-code flow and stores three tokens
+`boss login` runs the WorkOS device-code flow and stores two tokens
 locally via `keyringutil`:
 
 - The **WorkOS access token** (a JWT). Sent up the bidi stream as
@@ -184,9 +184,11 @@ locally via `keyringutil`:
   JWKS on every connect.
 - The **WorkOS refresh token**. Stays on disk; never crosses the
   stream.
-- The **daemon session token** issued at registration. Sent as
-  `X-Daemon-Token` so Boss Cloud can cross-check that the JWT's user
-  owns the daemon identified by the session token.
+
+A signed-in daemon also holds a **session token**, issued when it
+registers with Boss Cloud and kept only in memory. It is sent as
+`X-Daemon-Token` so Boss Cloud can cross-check that the JWT's user
+owns the daemon identified by the session token.
 
 Storage backend selection: macOS Keychain on macOS, libsecret on
 Linux, Wincred on Windows. `BOSS_KEYRING_BACKEND=file` forces the
@@ -203,7 +205,8 @@ an Anthropic API key. Those credentials live wherever you put them
 (typically `gh`'s own keychain entry, environment variables, or the
 per-repo Linear API key stored in bossd's DB).
 
-`boss logout` clears all three locally.
+`boss logout` deletes the two stored tokens and asks Boss Cloud to
+[revoke the session token](../guides/login.md#signing-out).
 `BOSSD_ORCHESTRATOR_URL=""` is the kill switch for using them at
 all (see below).
 

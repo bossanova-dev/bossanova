@@ -61,6 +61,9 @@ private struct InspectorContent: View {
             }
           }
         }
+        if session.isOrchestrator && model.capabilities.contains(.machineContent) {
+          InspectorSchedule(session: session, model: model)
+        }
         if model.applies(.serve, to: session) || !session.safeServiceLinks.isEmpty { services }
         if !session.labels.isEmpty || model.applies(.labels, to: session) {
           DetailsGroup(title: "Labels") { labels }

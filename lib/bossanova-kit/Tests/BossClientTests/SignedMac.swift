@@ -13,7 +13,8 @@ import Testing
 
 /// A Mac enrolled with fresh device keys, whose requests a recorder keeps, for checking which
 /// commands leave signed and for which machine. bosso answers `ProxyGetSession` with `session`,
-/// `ListDaemons` with `daemons`, and any procedure in `responses` with that body. `admitsEverything`
+/// `ListDaemons` with `daemons`, any procedure in `failures` with that error, and any in
+/// `responses` with that body. `admitsEverything`
 /// lifts the enrolled gate's refusals (`CloudBackend.fullMachineContentProcedures`) while keeping
 /// its keys, for the procedures an enrolled Mac does not send yet.
 struct SignedMac {
@@ -25,6 +26,7 @@ struct SignedMac {
     session: Bossanova_V1_Session = SignedMac.session(),
     daemons: [Bossanova_V1_DaemonInfo] = [],
     responses: [String: Data] = [:],
+    failures: [String: ConnectError] = [:],
     contentKeys: FakeContentKeys? = nil,
     admitsEverything: Bool = false
   ) throws {
@@ -39,7 +41,10 @@ struct SignedMac {
     bodies.merge(responses) { _, new in new }
     let scripted = bodies
     let recorder = RecordingHTTPClient { request in
-      RecordingHTTPClient.ok(scripted[request.url.lastPathComponent] ?? Data())
+      if let error = failures[request.url.lastPathComponent] {
+        return HTTPResponse(code: error.code, headers: [:], message: nil, trailers: [:], error: error, tracingInfo: nil)
+      }
+      return RecordingHTTPClient.ok(scripted[request.url.lastPathComponent] ?? Data())
     }
     let env = CloudEnvironment.production
     let payload = Data(#"{"exp":4102444800}"#.utf8).base64EncodedString()

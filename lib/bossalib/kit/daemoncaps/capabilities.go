@@ -60,6 +60,11 @@ const AgentAccountUpstreamPool = "agent_account.upstream_pool"
 // pool must be refused instead.
 const SessionPools = "session.pools"
 
+// CronTargetChat identifies support for a cron job that posts into an existing
+// chat (target_chat_id). A daemon without it drops the field and would start a
+// new session on every fire, so a caller that named a chat must be refused.
+const CronTargetChat = "cron_job.target_chat"
+
 // requiredFeatures names each capability's feature and the call a refusal skips.
 var requiredFeatures = map[string][2]string{
 	MergeExpectedHeadSHA:        {"the merge head pin", "merge"},
@@ -70,6 +75,7 @@ var requiredFeatures = map[string][2]string{
 	AgentAccountUpstreamProfile: {"third-party upstream accounts", "account credential write"},
 	AgentAccountUpstreamPool:    {"adding a key to a third-party pool by name", "account credential write"},
 	SessionPools:                {"choosing a session's main-agent and subagent pools", "session create"},
+	CronTargetChat:              {"scheduled jobs that wake an existing chat", "cron job write"},
 }
 
 // Prober is the capability RPC implemented by a daemon client.

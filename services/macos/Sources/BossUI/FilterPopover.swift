@@ -1,6 +1,7 @@
 import AppKit
 import BossCore
 import Carbon.HIToolbox
+import Sharing
 import SwiftUI
 
 /// The Filter button and its panel (shared/ui/views/FilterMenu.tsx): the facets under an
@@ -230,7 +231,9 @@ struct FilterPanel: View {
     return FilterRow(isKeyed: isKeyed, action: { model.filter.toggle(facet, value) }) {
       FilterCheckbox(isOn: isOn)
       if showsFacet { Text(facet.label).foregroundStyle(Palette.secondary) }
-      ValueGlyph(facet: facet, value: value, sessions: sessions)
+      ValueGlyph(
+        facet: facet, value: value, sessions: sessions, name: facet.valueLabel(value, names: names),
+        saved: model.savedRepoMarks)
       Text(facet.valueLabel(value, names: names))
       Spacer(minLength: Scale.sp16)
       if n > 0 {
@@ -357,6 +360,10 @@ struct ValueGlyph: View {
   let sessions: [Session]
   /// A status glyph's size: the menu's 14pt, or a chip's 12pt.
   var statusSize = Scale.iconMd
+  /// A repository's name, which its default mark hashes where its origin names no host.
+  var name = ""
+  var saved: [String: RepoMarkChoice] = [:]
+  @SharedReader(.repositories) var repositories
 
   var body: some View {
     switch facet {
@@ -382,7 +389,11 @@ struct ValueGlyph: View {
         .foregroundStyle(isClaude ? Token.link : Palette.body)
         .frame(width: Scale.iconLg, height: Scale.iconLg)
         .background(Circle().fill(isClaude ? Palette.accentSoft : Token.bg3))
-    case .repository, .organization, .machine:
+    case .repository:
+      RepoMarkView(
+        mark: RepoMarks(sessions: sessions, repositories: repositories, saved: saved)
+          .mark(originURL: value, displayName: name))
+    case .organization, .machine:
       EmptyView()
     }
   }

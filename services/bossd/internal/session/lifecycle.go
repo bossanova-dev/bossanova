@@ -487,6 +487,14 @@ type Lifecycle struct {
 	// and log-and-continue behaviour can be driven without a git remote or a
 	// GitHub provider. EnsurePR itself is untouched by this indirection.
 	draftPREnsurer func(ctx context.Context, sessionID, body string) error
+	// removalHolds records why an unattended removal kept a session; nil logs
+	// the reason only.
+	removalHolds removalHoldRecorder
+	// findUnsavedWork reads what removing a worktree would lose; nil uses git.
+	findUnsavedWork domain.UnsavedWorkFinder
+	// loggedKeptHolds are the expired prepared worktrees already reported as
+	// holding work.
+	loggedKeptHolds sync.Map
 }
 
 // proofEnvResolver resolves the allowlisted proof environment overlay. The
@@ -2180,6 +2188,11 @@ func CleanUpBootstrapArtifacts(
 		logger.Info().Str("session", sessionID).Str("worktree", sess.WorktreePath).Msg("kept prepared worktree")
 		return
 	}
+	if hold, detail := adoptedWorktreeHold(ctx, gitpkg.FindUnsavedWork, repo, sess.WorktreePath, sess.IsBranchCreated); hold != models.AutoArchiveHoldNone {
+		logger.Warn().Str("session", sessionID).Str("worktree", sess.WorktreePath).
+			Str("hold", string(hold)).Str("detail", detail).Msg("failed-bootstrap cleanup: worktree holds work; not purged")
+		return
+	}
 	if err := runCleanupStep(ctx, func(cleanupCtx context.Context) error {
 		return worktrees.PurgeWorktree(cleanupCtx, repo.LocalPath, repo.DisplayName, repo.WorktreeBaseDir, sess.WorktreePath)
 	}); err != nil {
@@ -2371,8 +2384,9 @@ func (l *Lifecycle) StartSession(ctx context.Context, sessionID string, opts Sta
 			SetupScript:       setupScript,
 			SetupScriptOutput: setupOutput,
 			OnWorktreeAdded:   l.recordAddedWorktree(ctx, sessionID),
+			MayClear:          l.mayClearForCreate(repo, existingBranch, false),
 		})
-		if err != nil {
+		if retriesAsFreshCreate(err) {
 			// Preserve the existing fallback for any checkout failure. The
 			// worktree manager does not expose a typed missing-remote error, so
 			// report the failure neutrally instead of guessing its cause.
@@ -2396,6 +2410,7 @@ func (l *Lifecycle) StartSession(ctx context.Context, sessionID string, opts Sta
 				SetupScript:       setupScript,
 				SetupScriptOutput: setupOutput,
 				OnWorktreeAdded:   l.recordAddedWorktree(ctx, sessionID),
+				MayClear:          l.mayClearForCreate(repo, existingBranch, true),
 				Force:             forceBranch,
 				OnWorktreeReady:   l.recordCreatedWorktree(sessionID),
 			})
@@ -2412,6 +2427,7 @@ func (l *Lifecycle) StartSession(ctx context.Context, sessionID string, opts Sta
 			SetupScript:       setupScript,
 			SetupScriptOutput: setupOutput,
 			OnWorktreeAdded:   l.recordAddedWorktree(ctx, sessionID),
+			MayClear:          l.mayClearForCreate(repo, opts.BranchName, true),
 			Force:             forceBranch,
 			OnWorktreeReady:   l.recordCreatedWorktree(sessionID),
 		})
@@ -2475,8 +2491,8 @@ func (l *Lifecycle) StartSession(ctx context.Context, sessionID string, opts Sta
 				return outcome
 			}
 		}
-		if opts.ZeroOutput {
-			return preflightErr
+		if left := l.errLaunchLeftInPlace(ctx, sessionID, repo, result, opts.ZeroOutput, createdFreshBranch, preflightErr); left != nil {
+			return left
 		}
 		if archiveErr := runCleanupStep(ctx, func(cleanupCtx context.Context) error {
 			return l.worktrees.Archive(cleanupCtx, repo.DisplayName, repo.WorktreeBaseDir, result.WorktreePath)
@@ -4171,20 +4187,11 @@ func (l *Lifecycle) ArchiveSession(ctx context.Context, sessionID string) error 
 	// the row. Routing archive there is how a finished run ends its own session
 	// (`boss archive` from inside it, which the RPC defers until its chat is
 	// idle) instead of sitting idle until the stranded sweep notices.
-	if isZeroOutputSession(session) && l.finalizeZeroOutputOnArchive(ctx, sessionID) {
+	if IsZeroOutputSession(session) && l.finalizeZeroOutputOnArchive(ctx, sessionID) {
 		return nil
 	}
 
-	// Stop Claude process if running. Route by the primary chat's provider
-	// (BOS-381) so a chat switched to another agent is still stopped.
-	stopSess := l.effectiveSpawnSession(ctx, session)
-	if session.AgentSessionID != nil && l.agentRunner.IsRunningByAgent(stopSess.AgentName, *session.AgentSessionID) {
-		if err := l.agentRunner.StopByAgent(ctx, stopSess.AgentName, *session.AgentSessionID); err != nil {
-			l.logger.Warn().Err(err).
-				Str("session", sessionID).
-				Msg("failed to stop claude process")
-		}
-	}
+	l.stopHeadlessRun(ctx, session)
 
 	// Kill all per-chat tmux sessions.
 	if err := l.stopServicesForArchive(ctx, sessionID); err != nil {

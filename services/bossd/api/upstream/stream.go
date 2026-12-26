@@ -21,6 +21,7 @@ import (
 	"github.com/recurser/bossd/internal/notesync"
 
 	"connectrpc.com/connect"
+	"github.com/recurser/bossalib/contract/cloud/freetier"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/gen/bossanova/v1/bossanovav1connect"
 	"github.com/recurser/bossalib/kit/safego"
@@ -147,6 +148,8 @@ type SessionTokenHolder struct {
 	// bookkeeping to drift out of step. Zero means this process has never
 	// completed one. Read by the GetAuthState RPC (BOS-944).
 	lastSetAt time.Time
+	// signIn is whether `boss logout` has ended this sign-in. See sign_out.go.
+	signIn signInState
 }
 
 // NewSessionTokenHolder constructs a holder seeded with the given token.
@@ -226,14 +229,18 @@ func (h *SessionTokenHolder) Get() string {
 	return h.tok
 }
 
-// Set replaces the cached token. Safe for concurrent callers.
+// Set replaces the cached token, unless the daemon is signed out. Safe for
+// concurrent callers.
 func (h *SessionTokenHolder) Set(tok string) {
 	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.signIn.signedOut {
+		return
+	}
 	h.tok = tok
 	if tok != "" {
 		h.lastSetAt = h.now()
 	}
-	h.mu.Unlock()
 }
 
 // CompareAndSwap replaces the token only if it still matches old. It returns
@@ -241,7 +248,7 @@ func (h *SessionTokenHolder) Set(tok string) {
 func (h *SessionTokenHolder) CompareAndSwap(old, tok string) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if h.tok != old {
+	if h.signIn.signedOut || h.tok != old {
 		return false
 	}
 	h.tok = tok
@@ -448,7 +455,7 @@ type SessionCommandHandler interface {
 	// code without parsing the human-readable error string).
 	SwitchAgentAccount(ctx context.Context, sessionID, agentSessionID, accountID string, force bool) (resumed bool, targetLabel, noticeText string, errorCode pb.CommandResult_ErrorCode, err error)
 	MergeSession(ctx context.Context, sessionID, expectedHead string) (*pb.Session, error)
-	ArchiveSession(ctx context.Context, sessionID string) (*pb.Session, error)
+	ArchiveSession(ctx context.Context, sessionID string, shouldDiscardFiles bool) (*pb.Session, error)
 	// RetrySession retries a failed session and returns the updated row.
 	RetrySession(ctx context.Context, sessionID string) (*pb.Session, error)
 	// UpdateSession updates a session's title/tracker fields (carried on the
@@ -505,7 +512,7 @@ type SessionCommandHandler interface {
 	// handler. SecretUpdate values retain their tri-state semantics unchanged.
 	UpdateRepo(ctx context.Context, req *pb.UpdateRepoCommand) (*pb.UpdateRepoResponse, error)
 	// RemoveRepo removes a repo by ID.
-	RemoveRepo(ctx context.Context, repoID string) error
+	RemoveRepo(ctx context.Context, repoID string, shouldDiscardFiles bool) error
 	// ListRepoPRs returns a repo's open PRs for the web "existing PR" picker
 	// and hosted MCP, applying the optional query.
 	ListRepoPRs(ctx context.Context, repoID string, query *pb.PRListQuery) (*pb.ListRepoPRsResponse, error)
@@ -629,7 +636,7 @@ type SessionCommandHandler interface {
 	ResurrectSession(ctx context.Context, sessionID string) (*pb.Session, error)
 	// RemoveSession permanently removes a session and its worktree. Filesystem-bound
 	// — dispatched async.
-	RemoveSession(ctx context.Context, sessionID string) error
+	RemoveSession(ctx context.Context, sessionID string, shouldDiscardFiles bool) error
 	// EmptyTrash permanently deletes archived sessions, optionally only those
 	// archived before olderThan (nil = all). Returns the deleted count.
 	// Filesystem-bound — dispatched async. Not session-scoped.
@@ -788,6 +795,10 @@ type StreamClient struct {
 	// snapshot-accepted; zero when no stream is open. Read only through
 	// streamSustainedLocked. It is the clock behind streamAuthSustainedFor.
 	streamOpenedAt time.Time
+	// machineLimit is the free-plan refusal bosso last gave this machine, or
+	// nil. registerRefusal is the one the latest re-registration answered.
+	machineLimit    *pb.DaemonLimitExceeded
+	registerRefusal *pb.DaemonLimitExceeded
 	// authFailingSince is the instant the current unbroken run of
 	// unrecoverable auth failures began; zero when auth is not failing. It is
 	// the discriminating fact for the BOS-942 wedge — a daemon whose
@@ -827,6 +838,9 @@ type AuthSnapshot struct {
 	// AuthFailingSince is the start of the current unbroken run of
 	// unrecoverable auth failures; zero when auth is not currently failing.
 	AuthFailingSince time.Time
+	// MaxDaemonCount is set while bosso refuses this machine because the free
+	// plan's places are taken; zero otherwise.
+	MaxDaemonCount int32
 }
 
 // AuthSnapshot returns the current auth-relevant stream state. Safe for
@@ -845,7 +859,11 @@ func (c *StreamClient) AuthSnapshot() AuthSnapshot {
 		// real clear when this same stream ends.
 		failingSince = time.Time{}
 	}
-	return AuthSnapshot{Connected: c.streamOpen, AuthFailingSince: failingSince}
+	return AuthSnapshot{
+		Connected:        c.streamOpen,
+		AuthFailingSince: failingSince,
+		MaxDaemonCount:   c.maxDaemonCountLocked(),
+	}
 }
 
 // streamSustainedLocked reports whether a stream is open RIGHT NOW and has
@@ -926,6 +944,7 @@ func (c *StreamClient) noteUpstreamAccepted() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.upstreamProven = true
+	c.machineLimit = nil
 	c.resetAuthFailureLocked()
 }
 
@@ -1227,8 +1246,16 @@ func (c *StreamClient) Run(ctx context.Context) {
 		case err == nil:
 			backoff = resetStreamBackoff(backoff, false, proven)
 			c.clearAuthFailure()
+			c.clearMachineLimit()
 		default:
 			c.metrics.IncStreamError(err)
+			if refusal, ok := freetier.Refusal(err); ok {
+				if !c.waitOutMachineLimit(ctx, refusal) {
+					return
+				}
+				backoff = streamInitialBackoff
+				continue
+			}
 			// CodeUnauthenticated from the stream means bosso rejected
 			// our credentials. The JWT is checked on open too, but the
 			// typical cause is a stale session_token (another bossd
@@ -1270,64 +1297,18 @@ func (c *StreamClient) Run(ctx context.Context) {
 				// warning one iteration out of step with the loop's own.
 				note = c.noteAuthFailure()
 				rotated = c.tryReRegister(ctx, !note.Escalate)
+				// A machine the cloud never issued a token is rejected as
+				// unauthenticated; re-registering says why.
+				if refusal := c.takeRegisterRefusal(); refusal != nil {
+					if !c.waitOutMachineLimit(ctx, refusal) {
+						return
+					}
+					backoff = streamInitialBackoff
+					continue
+				}
 				hotRetry = rotated && note.First
 			}
-			// Reduce log spam on a sustained auth loop while refusing to go
-			// permanently silent. The first failure of a run warns; the
-			// repeats drop to debug; every authWedgeWarnBudget suppressed
-			// repeats the wedge is re-stated at warn with how long it has been
-			// going on. Before BOS-944 the suppression was unbounded, so a
-			// daemon that had been unable to re-register for six hours looked
-			// in the log exactly like one that recovered after the first
-			// warning.
-			//
-			// The escalated line carries auth_failing_since / auth_failing_for
-			// from the same c.mu-guarded state the GetAuthState RPC reads, so
-			// `boss daemon doctor` and the log cannot disagree about the
-			// duration.
-			//
-			// Note: terminal_stream.go has a structurally similar per-terminal
-			// retry loop, and it is deliberately left alone. Its failures are
-			// per-terminal and already bounded by terminalReadyTimeoutBudget;
-			// this gate is about a process-wide upstream credential wedge,
-			// which is a different fault with a different audience. Please
-			// don't "unify" them.
-			switch {
-			case authFailed && !note.Escalate:
-				c.logger.Debug().Err(err).Dur("backoff", backoff).Msg("stream closed, reconnecting (auth still failing)")
-			case authFailed:
-				// EVERY escalated auth line carries the same fields — the
-				// first failure of a run as well as each budget re-statement.
-				// The first one used to fall through to the generic arm
-				// below, which meant the opening line of a wedge, the one an
-				// operator reads first when they go looking, was the only one
-				// that could not tell them which wedge it was or when it
-				// started.
-				event := c.logger.Warn().Err(err).
-					Dur("backoff", backoff).
-					Time("auth_failing_since", note.Since).
-					Dur("auth_failing_for", c.clock.Now().Sub(note.Since))
-				// The enumerated reason is the one field that says WHICH
-				// wedge this is; it is empty for providers that cannot carry
-				// one, so only attach it when there is something to say.
-				if reason := providerReloginReason(c.tokenProvider); reason != "" {
-					event = event.Str("relogin_reason", reason)
-				}
-				// The wording still separates the two, because they are
-				// different claims: one rejected open is ordinary and often
-				// self-heals on the next dial, while a re-statement after a
-				// full budget of suppressed repeats is evidence of a wedge
-				// that needs a human. Only the latter tells anyone to log in.
-				if note.First {
-					event.Msg(streamAuthRejectedMsg)
-				} else {
-					event.Msg(streamAuthWedgedMsg)
-				}
-			case deviceroster.IsDeviceNotApproved(err):
-				c.noteDeviceNotApproved(err, backoff)
-			default:
-				c.logger.Warn().Err(err).Dur("backoff", backoff).Msg("stream closed, reconnecting")
-			}
+			c.logStreamClosed(err, backoff, authFailed, note)
 			backoff = resetStreamBackoff(backoff, hotRetry, proven)
 			// Keep the existing auth-wedge recovery inference independent of retry policy.
 			if !authFailed && c.wasConnected() {
@@ -1588,6 +1569,67 @@ func (c *StreamClient) Reconnect() {
 	}
 }
 
+// logStreamClosed reports a failed stream before the reconnect.
+//
+// Reduce log spam on a sustained auth loop while refusing to go
+// permanently silent. The first failure of a run warns; the
+// repeats drop to debug; every authWedgeWarnBudget suppressed
+// repeats the wedge is re-stated at warn with how long it has been
+// going on. Before BOS-944 the suppression was unbounded, so a
+// daemon that had been unable to re-register for six hours looked
+// in the log exactly like one that recovered after the first
+// warning.
+//
+// The escalated line carries auth_failing_since / auth_failing_for
+// from the same c.mu-guarded state the GetAuthState RPC reads, so
+// `boss daemon doctor` and the log cannot disagree about the
+// duration.
+//
+// Note: terminal_stream.go has a structurally similar per-terminal
+// retry loop, and it is deliberately left alone. Its failures are
+// per-terminal and already bounded by terminalReadyTimeoutBudget;
+// this gate is about a process-wide upstream credential wedge,
+// which is a different fault with a different audience. Please
+// don't "unify" them.
+func (c *StreamClient) logStreamClosed(err error, backoff time.Duration, authFailed bool, note authFailureNote) {
+	switch {
+	case authFailed && !note.Escalate:
+		c.logger.Debug().Err(err).Dur("backoff", backoff).Msg("stream closed, reconnecting (auth still failing)")
+	case authFailed:
+		// EVERY escalated auth line carries the same fields — the
+		// first failure of a run as well as each budget re-statement.
+		// The first one used to fall through to the generic arm
+		// below, which meant the opening line of a wedge, the one an
+		// operator reads first when they go looking, was the only one
+		// that could not tell them which wedge it was or when it
+		// started.
+		event := c.logger.Warn().Err(err).
+			Dur("backoff", backoff).
+			Time("auth_failing_since", note.Since).
+			Dur("auth_failing_for", c.clock.Now().Sub(note.Since))
+		// The enumerated reason is the one field that says WHICH
+		// wedge this is; it is empty for providers that cannot carry
+		// one, so only attach it when there is something to say.
+		if reason := providerReloginReason(c.tokenProvider); reason != "" {
+			event = event.Str("relogin_reason", reason)
+		}
+		// The wording still separates the two, because they are
+		// different claims: one rejected open is ordinary and often
+		// self-heals on the next dial, while a re-statement after a
+		// full budget of suppressed repeats is evidence of a wedge
+		// that needs a human. Only the latter tells anyone to log in.
+		if note.First {
+			event.Msg(streamAuthRejectedMsg)
+		} else {
+			event.Msg(streamAuthWedgedMsg)
+		}
+	case deviceroster.IsDeviceNotApproved(err):
+		c.noteDeviceNotApproved(err, backoff)
+	default:
+		c.logger.Warn().Err(err).Dur("backoff", backoff).Msg("stream closed, reconnecting")
+	}
+}
+
 // tryReRegister invokes the configured ReRegister callback (if any) to
 // obtain a fresh daemon session_token and, on success, rotates the
 // opener's token so the next DaemonStream open authenticates with it.
@@ -1606,6 +1648,12 @@ func (c *StreamClient) tryReRegister(ctx context.Context, suppressFailureWarn bo
 	failedToken := holder.SessionToken()
 	tok, err := c.reRegister(ctx)
 	if err != nil {
+		if refusal, ok := freetier.Refusal(err); ok {
+			c.mu.Lock()
+			c.registerRefusal = refusal
+			c.mu.Unlock()
+			return false
+		}
 		if suppressFailureWarn {
 			c.logger.Debug().Err(err).Msg("stream: re-register still failing after auth rejection")
 		} else {
@@ -1623,6 +1671,16 @@ func (c *StreamClient) tryReRegister(ctx context.Context, suppressFailureWarn bo
 		c.logger.Info().Msg("stream: rotated session_token after auth rejection")
 	}
 	return true
+}
+
+// takeRegisterRefusal returns and forgets the free-plan refusal the latest
+// re-registration answered.
+func (c *StreamClient) takeRegisterRefusal() *pb.DaemonLimitExceeded {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	refusal := c.registerRefusal
+	c.registerRefusal = nil
+	return refusal
 }
 
 // markConnected / markDisconnected / wasConnected are the tiny state
@@ -1669,6 +1727,7 @@ func (c *StreamClient) markStreamClosed() {
 	defer c.mu.Unlock()
 	if c.streamSustainedLocked() {
 		c.upstreamProven = true
+		c.machineLimit = nil
 		c.resetAuthFailureLocked()
 	}
 	c.streamOpen = false

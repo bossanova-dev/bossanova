@@ -2,6 +2,7 @@ import BossCore
 import CoreGraphics
 import Testing
 
+@testable import BossApp
 @testable import BossUI
 
 @Suite struct WebIconTests {

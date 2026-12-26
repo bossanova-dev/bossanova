@@ -502,7 +502,7 @@ func seededRedactContentEntries() []egressCoverageEntry {
 		{
 			name: "TrackerIssue", marker: "egress-marker-issue",
 			build: func() proto.Message {
-				return &pb.TrackerIssue{ExternalId: "ENG-1", Title: "Issue", Description: "egress-marker-issue-desc"}
+				return &pb.TrackerIssue{ExternalId: "ENG-1", Title: "egress-marker-issue-title", Description: "egress-marker-issue-desc", BranchName: "egress-marker-issue-branch", Url: "egress-marker-issue-url", State: "egress-marker-issue-state", ExistingBranch: "egress-marker-issue-existing"}
 			},
 		},
 		{
@@ -712,7 +712,7 @@ func TestRedactUnderSwitch_TerminalEncryption_AC295901(t *testing.T) {
 
 			issue := &pb.TrackerIssue{ExternalId: "ENG-1", Title: "Title", Description: "secret desc"}
 			redact(issue)
-			if issue.GetTitle() != "Title" || issue.GetDescription() != "" || issue.GetSealedBody() != nil {
+			if issue.GetTitle() != "" || issue.GetDescription() != "" || issue.GetSealedBody() != nil {
 				t.Fatalf("tracker issue leaked under switch: %v", issue)
 			}
 

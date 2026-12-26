@@ -14,6 +14,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/recurser/bossalib/archiverefusal"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/kit/telemetry"
 )
@@ -227,6 +228,11 @@ func (m Model) handleArchiveResult(msg ArchiveResultMsg) (tea.Model, tea.Cmd) {
 	// No tui_action here: session_archived is captured once in
 	// App.handleArchiveResult (app_handlers.go), which sees every
 	// ArchiveResultMsg whether or not this picker is still on screen.
+	if _, warning, ok := archiverefusal.From(msg.Err); ok {
+		m.confirm, m.discardWarning = confirmDiscardFiles, warning
+		m.optimisticArchiveLatch = false
+		return m, nil
+	}
 	if msg.Err != nil {
 		m.statusMsg = ui.RPCStatusMessage("Couldn't archive session", msg.Err)
 		return m, nil
@@ -362,7 +368,9 @@ func (m Model) handleRefresh(msg RefreshMsg) (tea.Model, tea.Cmd) {
 		// exists for, so a daemon-side archive that sets then clears
 		// archive_pending without archiving (a failed ArchiveSession) can no
 		// longer leave a permanently-stuck "Archiving…" spinner (BOS-425).
-		if m.session.GetArchivePending() {
+		// A skipped archive never becomes pending, so drop the latch on the
+		// daemon's reason too.
+		if m.session.GetArchivePending() || m.session.GetAutoArchiveHold() != pb.AutoArchiveHold_AUTO_ARCHIVE_HOLD_UNSPECIFIED {
 			m.optimisticArchiveLatch = false
 		}
 		if m.session.GetPrNumber() != prevPR {

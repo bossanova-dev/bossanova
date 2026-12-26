@@ -245,26 +245,30 @@ func TestSealedTrackerIssueFixture(t *testing.T) {
 	key := bytes.Repeat([]byte{7}, 32)
 	fields := []string{"external_id"}
 	issue := &pb.TrackerIssue{
-		ExternalId:  "ENG-42",
-		Title:       "Seal tracker issue descriptions",
-		Description: "The private tracker issue description",
-		Url:         "https://tracker.example/ENG-42",
+		ExternalId:     "ENG-42",
+		Title:          "Seal tracker issue descriptions",
+		Description:    "The private tracker issue description",
+		BranchName:     "eng-42-seal-tracker-issues",
+		Url:            "https://tracker.example/ENG-42",
+		State:          "In Progress",
+		ExistingBranch: "eng-42-existing-branch",
 	}
 	sealed, err := envelope.Seal(issue, &pb.ContentKeyRef{ScopeKind: pb.ContentKeyScope_CONTENT_KEY_SCOPE_ORGANIZATION, ScopeId: "org-fixture", KeyVersion: 1}, fields, sessionFixtureSealer{key: key, salt: bytes.Repeat([]byte{9}, 32)})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if sealed.GetDescription() != "" || sealed.GetTitle() != issue.Title || sealed.GetExternalId() != issue.ExternalId || sealed.GetSealedBody() == nil {
-		t.Fatalf("sealed tracker issue = %v, want body field cleared and headers kept", sealed)
+	want := &pb.TrackerIssue{ExternalId: issue.ExternalId, SealedBody: sealed.GetSealedBody()}
+	if sealed.GetSealedBody() == nil || !proto.Equal(sealed, want) {
+		t.Fatalf("sealed tracker issue = %v, want only external_id on the header", sealed)
 	}
 	wire, err := proto.Marshal(&pb.ProxyListTrackerIssuesResponse{Issues: []*pb.TrackerIssue{sealed}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	fixture := struct {
-		Key, Response      []byte
-		Title, Description string
-	}{key, wire, issue.Title, issue.Description}
+		Key, Response                                              []byte
+		Title, Description, BranchName, URL, State, ExistingBranch string
+	}{key, wire, issue.Title, issue.Description, issue.BranchName, issue.Url, issue.State, issue.ExistingBranch}
 	encoded, err := json.MarshalIndent(fixture, "", "  ")
 	if err != nil {
 		t.Fatal(err)
@@ -305,8 +309,8 @@ func TestSealedTrackerIssueFixture(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if opened.GetDescription() != issue.Description || opened.GetTitle() != issue.Title || opened.GetSealedBody() != nil {
-		t.Fatalf("opened tracker issue = %v", opened)
+	if !proto.Equal(opened, issue) {
+		t.Fatalf("opened tracker issue = %v, want %v", opened, issue)
 	}
 }
 

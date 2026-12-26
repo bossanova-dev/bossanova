@@ -273,6 +273,7 @@ func Open[T any, M Message[T]](msg M, identityFields []string, opener Opener) (*
 		return nil, err
 	}
 	openedReflect.Clear(fd)
+	RestoreLegacyHeaders(opened, msg)
 	return (*T)(opened), nil
 }
 
@@ -324,11 +325,13 @@ func OpenAs(dst proto.Message, sealedAs protoreflect.MessageType, identityFields
 	if err := proto.Unmarshal(plain, body.Interface()); err != nil {
 		return fmt.Errorf("envelope: unmarshal body: %w", err)
 	}
+	wire := proto.Clone(dst)
 	clearBodyFields(m, true)
 	if err := MergeByName(dst, body.Interface()); err != nil {
 		return err
 	}
 	m.Clear(fd)
+	RestoreLegacyHeaders(dst, wire)
 	return nil
 }
 

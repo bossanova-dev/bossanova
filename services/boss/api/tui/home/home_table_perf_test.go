@@ -12,6 +12,7 @@ import (
 	"charm.land/bubbles/v2/spinner"
 	tea "charm.land/bubbletea/v2"
 	"github.com/recurser/boss/api/tui/ui"
+	"github.com/recurser/bossalib/attention"
 	"github.com/recurser/bossalib/displaystatus"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -239,8 +240,11 @@ func TestHomeLayoutMatchesWalkingRows(t *testing.T) {
 			sectioned := h.showsSections()
 			var expected []int
 			row := 0
+			needs := func(s *pb.Session) bool { return attention.NeedsYou(s.GetAttention().GetKind()) }
 			for i, s := range sessions {
-				row += h.sectionRows(sessions, i, sectioned)
+				if sectioned && (i == 0 || needs(sessions[i-1]) != needs(s)) {
+					row += sectionHeaderRows
+				}
 				expected = append(expected, row)
 				if got := h.TableCursorForSessionIndex(i); got != row {
 					t.Fatalf("session %d row %d, want %d", i, got, row)

@@ -49,3 +49,39 @@ func TestOpenIssueURL(t *testing.T) {
 		})
 	}
 }
+
+func TestParentIssueNumber(t *testing.T) {
+	ghErr := errors.New("gh: HTTP 403: forbidden")
+	for _, tc := range []struct {
+		name    string
+		body    string
+		err     error
+		want    int
+		wantErr bool
+	}{
+		{name: "parent", body: `{"number":7,"repository_url":"https://api.github.com/repos/O/R"}`, want: 7},
+		{name: "parent in another repo", body: `{"number":7,"repository_url":"https://api.github.com/repos/o/other"}`},
+		{name: "no parent", err: errors.New("gh: Not Found (HTTP 404)")},
+		{name: "gh error", err: ghErr, wantErr: true},
+		{name: "invalid JSON", body: "not json", wantErr: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var gotArgs []string
+			p := New(zerolog.Nop(), WithRunGH(func(_ context.Context, args ...string) (string, error) {
+				gotArgs = args
+				return tc.body, tc.err
+			}))
+			got, found, err := p.ParentIssueNumber(context.Background(), "github.com", "o", "r", 2)
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("ParentIssueNumber error = %v, wantErr %v", err, tc.wantErr)
+			}
+			if got != tc.want || found != (tc.want != 0) {
+				t.Errorf("ParentIssueNumber = (%d, %v), want (%d, %v)", got, found, tc.want, tc.want != 0)
+			}
+			wantArgs := []string{"api", "repos/o/r/issues/2/parent", "-i", "--hostname", "github.com"}
+			if !reflect.DeepEqual(gotArgs, wantArgs) {
+				t.Errorf("gh args = %v, want %v", gotArgs, wantArgs)
+			}
+		})
+	}
+}

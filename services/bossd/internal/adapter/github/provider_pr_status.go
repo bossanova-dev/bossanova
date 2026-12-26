@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/recurser/bossalib/kit/vcs"
 )
@@ -36,6 +37,7 @@ type prStatusFields struct {
 	Body              string     `json:"body"`
 	HeadRefName       string     `json:"headRefName"`
 	BaseRefName       string     `json:"baseRefName"`
+	ClosedAt          *time.Time `json:"closedAt"`
 	HeadRefOid        string     `json:"headRefOid"`
 	IsCrossRepository bool       `json:"isCrossRepository"`
 	ReviewDecision    string     `json:"reviewDecision"`
@@ -117,6 +119,7 @@ func buildPRStatus(raw prStatusFields, mergeability *pullRequestMergeability, tr
 		Body:              raw.Body,
 		HeadBranch:        raw.HeadRefName,
 		BaseBranch:        raw.BaseRefName,
+		ClosedAt:          raw.ClosedAt,
 		HeadSHA:           raw.HeadRefOid,
 		IsCrossRepository: raw.IsCrossRepository,
 		MergeStateStatus:  parseMergeStateStatus(raw.MergeStateStatus),

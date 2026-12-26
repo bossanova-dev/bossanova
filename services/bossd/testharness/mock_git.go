@@ -312,6 +312,11 @@ func (m *MockWorktreeManager) DeleteLocalBranch(_ context.Context, _, branch str
 	return err
 }
 
+// BranchHoldsUnsharedCommits reports that no branch holds a commit of its own.
+func (m *MockWorktreeManager) BranchHoldsUnsharedCommits(context.Context, string, string, []string) (bool, error) {
+	return false, nil
+}
+
 // BranchSafeToDelete returns BranchSafeToDeleteResult (default false) unless
 // BranchSafeToDeleteFn is set.
 func (m *MockWorktreeManager) BranchSafeToDelete(ctx context.Context, repoPath, branchTip, baseBranch string) (bool, error) {

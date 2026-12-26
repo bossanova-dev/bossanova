@@ -16,6 +16,7 @@ go_library(
         "env.go",
         "github_pacing.go",
         "heal.go",
+        "home_display.go",
         "managed_accounts_threshold.go",
         "plugins.go",
         "pluginsum.go",

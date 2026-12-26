@@ -22,7 +22,7 @@ export const DEFAULT_TARGETS = Object.freeze([
 ])
 
 /** The Mac app's copy: it loads review pages itself and runs the helper beside them. */
-export const SWIFT_TARGET = 'services/macos/Sources/BossUI/ProofQuote.generated.swift'
+export const SWIFT_TARGET = 'lib/bossanova-kit/Sources/BossApp/ProofQuote.generated.swift'
 
 /**
  * Render the Mac app's copy of the helper: its source as a Swift raw string, a function of the
@@ -38,9 +38,9 @@ export function renderSwift(source = proofQuote.toString()) {
     '// skills-toolbox/verify/verify-proof-quote.mjs. Do not edit.',
     '',
     "/// The review page's highlight helper, for the review pane to run beside a page it loads itself.",
-    'enum ProofQuoteSource {',
+    'public enum ProofQuoteSource {',
     '  /// `function proofQuote(doc, bridge)`.',
-    '  static let function = #"""',
+    '  public static let function = #"""',
     source,
     '"""#',
     '}',

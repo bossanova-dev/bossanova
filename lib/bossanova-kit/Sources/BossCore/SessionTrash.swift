@@ -66,7 +66,7 @@ public enum SessionTrash {
 
   /// A row's line under its name: the repository, the PR and when it was archived.
   public static func description(_ s: Session, now: Date) -> String {
-    let parts = [s.repoDisplayName, s.prNumber.map { "PR #\($0)" } ?? "", "archived \(RelativeTime.ago(s.archivedAt, now: now))"]
+    let parts = [s.repoDisplayName, s.prNumber.map { "PR #\($0)" } ?? "", "archived \(RelativeTime.ago(s.archivedAt, now: now))", s.autoArchiveReason?.note ?? ""]
     return parts.filter { !$0.isEmpty }.joined(separator: " · ")
   }
 

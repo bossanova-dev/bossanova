@@ -211,6 +211,8 @@ func TestLaunchTriggerSessionClassifiesEveryCreateSessionRequestField(t *testing
 		"pool":                     "unused",
 		"subagent_pool":            "unused",
 		"label_ids":                "unused",
+		"creator_session_id":       "unused", // A trigger has no calling session.
+		"epic_tracker_id":          "unused", // Only an epic run names its epic.
 	}
 	requestFields := (&pb.CreateSessionRequest{}).ProtoReflect().Descriptor().Fields()
 	for i := 0; i < requestFields.Len(); i++ {

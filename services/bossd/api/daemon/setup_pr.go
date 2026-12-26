@@ -52,7 +52,7 @@ func (s *Server) OpenSetupPR(ctx context.Context, req *connect.Request[pb.OpenSe
 		}
 		jobs = listed.Msg.GetCronJobs()
 	}
-	slug, setup, warning := projectconfig.ReadCarryOver(filepath.Join(repo.LocalPath, projectconfig.FileName))
+	slug, setup, archive, warning := projectconfig.ReadCarryOver(filepath.Join(repo.LocalPath, projectconfig.FileName))
 	var warnings []string
 	if warning != "" {
 		warnings = append(warnings, warning)
@@ -65,7 +65,7 @@ func (s *Server) OpenSetupPR(ctx context.Context, req *connect.Request[pb.OpenSe
 	}
 	home, _ := os.UserHomeDir()
 	cfg, notes, err := projectconfig.Export(projectconfig.ExportInput{
-		ExistingProject: slug, Setup: setup, Repo: repoToProto(repo), CronJobs: jobs,
+		ExistingProject: slug, Setup: setup, Archive: archive, Repo: repoToProto(repo), CronJobs: jobs,
 		Daemon: identity, CheckoutPath: checkout, HomeDir: home, Classifier: projectconfig.DefaultFactoryStages(),
 	})
 	if err != nil {

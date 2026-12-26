@@ -135,7 +135,7 @@ func TestFunnelDistinctID(t *testing.T) {
 // TestLocalFunnelDistinctIDPrefersTheFunnelNamespace pins the one resolver the
 // TUI and CLI share. The email case must be byte-identical to FunnelDistinctID,
 // not merely "contains an @": that equality is what makes a local event and a
-// web/bosso event for the same human one PostHog person.
+// bosso event for the same human one PostHog person.
 func TestLocalFunnelDistinctIDPrefersTheFunnelNamespace(t *testing.T) {
 	cases := []struct {
 		name  string
@@ -492,43 +492,13 @@ func TestTelemetryDocumentationMatchesRegistry(t *testing.T) {
 	}
 	for event := range documentedEvents {
 		documented := documentedEvents[event]
-		// Client-only events have no Go registry entry: the web app's are
-		// checked against ANALYTICS_EVENT_PROPERTIES below, and the marketing
-		// site's are captured by its own PostHog snippet.
-		if documentedOnlyHasSurface(documented, "web") || documentedOnlyHasSurface(documented, "marketing") {
+		// Client-only events have no Go registry entry: the marketing site's are
+		// captured by its own PostHog snippet.
+		if documentedOnlyHasSurface(documented, "marketing") {
 			continue
 		}
 		if _, ok := Registry[event]; !ok {
 			t.Errorf("documentation includes unregistered server event %q", event)
-		}
-	}
-}
-
-func TestTelemetryDocumentationMatchesWebAnalyticsEvents(t *testing.T) {
-	documentation, err := os.ReadFile(filepath.Join(telemetryRepoRoot(t), "docs", "analytics", "events.md"))
-	if err != nil {
-		t.Fatalf("read telemetry documentation: %v", err)
-	}
-
-	documented := documentedEvents(t, string(documentation))
-	documentedWebEvents := make(map[Event]struct{})
-	for event, spec := range documented {
-		if documentedHasSurface(spec, "web") {
-			documentedWebEvents[event] = struct{}{}
-		}
-	}
-
-	webEvents := webAnalyticsEvents(t)
-	for event, properties := range webEvents {
-		if _, ok := documentedWebEvents[event]; !ok {
-			t.Errorf("web analytics event %q is missing from documentation", event)
-			continue
-		}
-		assertPropertySetsEqual(t, event, documented[event].properties, properties)
-	}
-	for event := range documentedWebEvents {
-		if _, ok := webEvents[event]; !ok {
-			t.Errorf("documentation includes web event %q missing from ANALYTICS_EVENT_PROPERTIES", event)
 		}
 	}
 }
@@ -546,9 +516,9 @@ func TestDocumentedSurfaceMatchesRegistry(t *testing.T) {
 		want     bool
 	}{
 		{name: "registry surface", document: "daemon", registry: "daemon", want: true},
-		{name: "shared web surface", document: "daemon, web", registry: "daemon", want: true},
-		{name: "wrong non-web surface", document: "tui", registry: "daemon", want: false},
-		{name: "wrong surface with web", document: "tui, web", registry: "daemon", want: false},
+		{name: "shared surfaces in any order", document: "tui, cli", registry: "cli, tui", want: true},
+		{name: "extra web surface", document: "daemon, web", registry: "daemon", want: false},
+		{name: "wrong surface", document: "tui", registry: "daemon", want: false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -572,16 +542,13 @@ func documentedOnlyHasSurface(event documentedEvent, want string) bool {
 func assertDocumentedSurfacesMatchRegistry(t *testing.T, event Event, documented documentedEvent, spec EventSpec) {
 	t.Helper()
 	if !documentedSurfacesMatchRegistry(documented, spec) {
-		t.Errorf("documentation lists %q with surfaces %q, want %q with optional web", event, documented.surface, spec.Surface)
+		t.Errorf("documentation lists %q with surfaces %q, want %q", event, documented.surface, spec.Surface)
 	}
 }
 
 func documentedSurfacesMatchRegistry(documented documentedEvent, spec EventSpec) bool {
 	got := surfaceSet(documented.surface)
 	want := surfaceSet(spec.Surface)
-	if _, registryIncludesWeb := want["web"]; !registryIncludesWeb {
-		delete(got, "web")
-	}
 	return len(propertySetDifference(got, want)) == 0 && len(propertySetDifference(want, got)) == 0
 }
 
@@ -656,148 +623,6 @@ func propertySetDifference(left, right map[string]struct{}) []string {
 	}
 	sort.Strings(difference)
 	return difference
-}
-
-func webAnalyticsEvents(t *testing.T) map[Event]map[string]struct{} {
-	t.Helper()
-
-	contents, err := os.ReadFile(filepath.Join(telemetryRepoRoot(t), "services", "web", "src", "shared", "lib", "analytics", "events.ts"))
-	if err != nil {
-		t.Fatalf("read web analytics events: %v", err)
-	}
-	const declaration = "export const ANALYTICS_EVENT = {"
-	start := strings.Index(string(contents), declaration)
-	if start < 0 {
-		t.Fatalf("ANALYTICS_EVENTS declaration not found")
-	}
-	list := string(contents)[start+len(declaration):]
-	end := strings.Index(list, "} as const")
-	if end < 0 {
-		t.Fatalf("ANALYTICS_EVENT closing declaration not found")
-	}
-
-	events := make(map[Event]struct{})
-	eventByKey := make(map[string]Event)
-	for _, line := range strings.Split(list[:end], "\n") {
-		parts := strings.SplitN(strings.TrimSpace(line), ":", 2)
-		if len(parts) != 2 {
-			continue
-		}
-		key := strings.TrimSpace(parts[0])
-		event := strings.Trim(strings.TrimSpace(parts[1]), "',")
-		if event == "" {
-			continue
-		}
-		events[Event(event)] = struct{}{}
-		eventByKey[key] = Event(event)
-	}
-	properties := webAnalyticsEventProperties(t, string(contents), eventByKey)
-	for event := range events {
-		if _, ok := properties[event]; !ok {
-			t.Errorf("ANALYTICS_EVENT_PROPERTIES does not declare properties for %q", event)
-		}
-	}
-	for event := range properties {
-		if _, ok := events[event]; !ok {
-			t.Errorf("ANALYTICS_EVENT_PROPERTIES declares unknown web event %q", event)
-		}
-	}
-	return properties
-}
-
-func webAnalyticsEventProperties(t *testing.T, contents string, eventByKey map[string]Event) map[Event]map[string]struct{} {
-	t.Helper()
-
-	const declaration = "export const ANALYTICS_EVENT_PROPERTIES = ["
-	start := strings.Index(contents, declaration)
-	if start < 0 {
-		t.Fatalf("ANALYTICS_EVENT_PROPERTIES declaration not found")
-	}
-	list := contents[start+len(declaration):]
-	end := strings.Index(list, "] as const")
-	if end < 0 {
-		t.Fatalf("ANALYTICS_EVENT_PROPERTIES closing declaration not found")
-	}
-
-	properties := make(map[Event]map[string]struct{})
-	currentEvent := Event("")
-	for _, line := range strings.Split(list[:end], "\n") {
-		trimmed := strings.TrimSpace(line)
-		if trimmed == "" {
-			continue
-		}
-		if strings.HasPrefix(trimmed, "event: ANALYTICS_EVENT.") {
-			key := strings.TrimPrefix(trimmed, "event: ANALYTICS_EVENT.")
-			key = strings.TrimSuffix(key, ",")
-			event, ok := eventByKey[key]
-			if !ok {
-				t.Errorf("ANALYTICS_EVENT_PROPERTIES references unknown ANALYTICS_EVENT key %q", key)
-				currentEvent = ""
-				continue
-			}
-			currentEvent = event
-			properties[currentEvent] = make(map[string]struct{})
-			continue
-		}
-		if strings.HasPrefix(trimmed, "properties: [") {
-			if currentEvent == "" {
-				t.Errorf("ANALYTICS_EVENT_PROPERTIES has properties before event")
-				continue
-			}
-			if strings.Contains(trimmed, "]") {
-				properties[currentEvent] = propertySetFromWebDeclaration(strings.TrimPrefix(trimmed, "properties: "))
-				currentEvent = ""
-			}
-			continue
-		}
-		if strings.HasPrefix(trimmed, "properties:") && strings.HasSuffix(trimmed, "[") {
-			if currentEvent == "" {
-				t.Errorf("ANALYTICS_EVENT_PROPERTIES has properties before event")
-			}
-			continue
-		}
-		if strings.HasPrefix(trimmed, "]") {
-			if currentEvent != "" {
-				currentEvent = ""
-			}
-			continue
-		}
-		if currentEvent == "" {
-			continue
-		}
-		if strings.HasPrefix(trimmed, "'") || strings.HasPrefix(trimmed, `"`) {
-			property := strings.Trim(strings.TrimSpace(trimmed), `"',`)
-			if property != "" {
-				properties[currentEvent][property] = struct{}{}
-			}
-			continue
-		}
-		if strings.Contains(trimmed, ": [") && strings.Contains(trimmed, "]") {
-			parts := strings.SplitN(trimmed, ":", 2)
-			event := strings.Trim(strings.TrimSpace(parts[0]), `"'`)
-			if event != "" {
-				currentEvent = Event(event)
-				properties[currentEvent] = propertySetFromWebDeclaration(parts[1])
-			}
-			continue
-		}
-	}
-	return properties
-}
-
-func propertySetFromWebDeclaration(propertiesList string) map[string]struct{} {
-	set := make(map[string]struct{})
-	propertiesList = strings.TrimSpace(propertiesList)
-	propertiesList = strings.TrimPrefix(propertiesList, "[")
-	propertiesList = strings.TrimSuffix(propertiesList, ",")
-	propertiesList = strings.TrimSuffix(propertiesList, "]")
-	for _, property := range strings.Split(propertiesList, ",") {
-		property = strings.Trim(strings.TrimSpace(property), `"'`)
-		if property != "" {
-			set[property] = struct{}{}
-		}
-	}
-	return set
 }
 
 func TestRegistryCoversEveryEventConstant(t *testing.T) {
@@ -960,8 +785,6 @@ func TestFilterPropertiesPreservesEveryEmittedEventProperty(t *testing.T) {
 		{EventBroadcastDelivered, map[string]any{"status": "delivered", "attempt_count": 1, "source": "daemon"}},
 		{EventSessionFinalized, map[string]any{"outcome": "pr_opened", "agent": "claude", "unattended": true, "source": "daemon"}},
 		{EventAgentSessionCompleted, map[string]any{"session_state": "green_draft", "agent": "claude", "organization_id": "org_1", "source": "server"}},
-		{EventFeatureViewed, map[string]any{"feature": "sessions", "source": "web"}},
-		{EventFeatureInteraction, map[string]any{"feature": "sessions", "action": "filter_changed", "source": "web"}},
 		{EventTUIAction, map[string]any{"feature": "accounts", "action": "account_removed", "status": "success", "source": "tui"}},
 	}
 	coveredEvents := make(map[Event]map[string]any, len(cases))

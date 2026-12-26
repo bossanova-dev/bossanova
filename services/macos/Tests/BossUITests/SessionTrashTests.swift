@@ -4,6 +4,7 @@ import Dependencies
 import Foundation
 import Testing
 
+@testable import BossApp
 @testable import BossUI
 
 @MainActor
@@ -49,11 +50,37 @@ import Testing
       await trash.load()
       trash.askEmpty()
       #expect(fake.calls.isEmpty)
-      #expect(m.confirm?.message.contains("all 1 archived session,") == true)
+      #expect(m.confirm?.message.contains("all 1 archived session and") == true)
       await m.confirm?.action()
       #expect(fake.calls == ["empty trash"])
       #expect(trash.sessions?.isEmpty == true)
       #expect(m.banner?.text == "Deleted 1 archived session")
+    }
+  }
+
+  @Test func anArchiveThatWouldDeleteFilesAsksOnceSessionsAC309006() async throws {
+    var w = world()
+    let live = Session(id: "live", title: "Live work", daemonID: "own-mac")
+    w.sessions = [live]
+    w.archiveRefusals = ["live": "Archiving would permanently delete files that are not in git, including notes.txt."]
+    let fake = FakeBackend(w)
+    try await withDependencies { $0.backend = BackendRouter(fake) } operation: {
+      let m = AppModel()
+      m.selectedSessionID = "live"
+      m.askArchive(live)
+      await m.confirm?.action()
+
+      let second = try #require(m.confirm)
+      #expect(second.message == w.archiveRefusals["live"])
+      #expect(second.actionTitle == "Archive anyway")
+      #expect(second.cancelTitle == "Keep session" && second.isCancelDefault)
+      #expect(m.selectedSessionID == "live")
+      #expect(fake.world.sessions.map(\.id) == ["live"])
+
+      await second.action()
+      #expect(fake.calls == ["archive live", "archive live discarding files"])
+      #expect(fake.world.sessions.isEmpty)
+      #expect(m.banner?.text == "Archived")
     }
   }
 }

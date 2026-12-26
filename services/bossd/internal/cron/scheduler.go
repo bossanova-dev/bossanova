@@ -139,8 +139,13 @@ type Config struct {
 	// AgentAccountAuth fails an agent account whose credential a failed start
 	// names as refused. Nil leaves account health alone.
 	AgentAccountAuth AgentAccountAuthFailures
-	MaxConcurrent    int
-	Logger           zerolog.Logger
+	// Chats and ChatActivity serve jobs that post into an existing chat. A nil
+	// ChatActivity reads every chat as free. Delivery is wired later, with
+	// SetChatDeliverer.
+	Chats         ChatLookup
+	ChatActivity  func(agentSessionID string) ChatActivity
+	MaxConcurrent int
+	Logger        zerolog.Logger
 
 	// NowFunc, if non-nil, overrides time.Now for fire timestamps and
 	// next-run computations. Tests inject a fixed clock here.
@@ -168,6 +173,9 @@ type Scheduler struct {
 	ghUsage       *ghusage.Shim
 	notes         NoteCreator
 	refusals      AgentAccountAuthFailures
+	chats         ChatLookup
+	chatActivity  func(agentSessionID string) ChatActivity
+	deliver       ChatDeliverer
 	logger        zerolog.Logger
 
 	cron *cron.Cron
@@ -230,6 +238,8 @@ func New(cfg Config) *Scheduler {
 		ghUsage:      cfg.GHUsage,
 		notes:        cfg.Notes,
 		refusals:     cfg.AgentAccountAuth,
+		chats:        cfg.Chats,
+		chatActivity: cfg.ChatActivity,
 		logger:       logger,
 		cron: cron.New(
 			cron.WithLocation(time.UTC),
@@ -546,6 +556,11 @@ func (s *Scheduler) fireWith(ctx context.Context, jobID string, scheduled bool) 
 		logger.Info().Msg("fire: job disabled between tick and fire; skipping")
 		return nil, SkipReasonDisabled, nil
 	}
+	if job.TargetChatID != "" {
+		// No session, worktree, branch or PR: the run is a turn in that chat.
+		reason, err := s.fireIntoChat(ctx, job, scheduled, logger)
+		return nil, reason, err
+	}
 	zeroOutput = job.IsZeroOutput
 	previous, blocked := s.overlapDecision(ctx, job)
 	if blocked {
@@ -579,62 +594,8 @@ func (s *Scheduler) fireWith(ctx context.Context, jobID string, scheduled bool) 
 		return nil, SkipReasonQuotaReserved, nil
 	}
 
-	// Gate command: run the configured command before firing. Anything other
-	// than exit 0 blocks the fire — the gate contract fails closed — but the
-	// two ways of blocking are recorded DIFFERENTLY (BOS-881). A gate that ran
-	// and exited non-zero is a healthy decision (outcome=gated). A gate that
-	// could not be evaluated at all — timeout, launch failure, shell 126/127 —
-	// leaves the condition unknown and records outcome=gate_failed, which
-	// derives cron STATUS FAILED so a broken gate is red rather than a quiet,
-	// healthy-looking skip. This runs on both scheduled and manual (RunNow)
-	// fires.
-	if strings.TrimSpace(job.GateCommand) != "" {
-		var buf bytes.Buffer
-		// Run inside a closure so the gating marker is cleared via defer —
-		// always before CreateSession on a pass, and even if gatecmd.Run
-		// panics (the cron.Recover chain would otherwise leave the job stuck
-		// in the gating set forever).
-		gate := func() gatecmd.Result {
-			s.markGating(job.ID)
-			defer s.unmarkGating(job.ID)
-			opts := GateOptions(repo, job, s.gateProofEnv, true, s.webhookHealth, s.ghUsage)
-			// Zero in production uses gatecmd.DefaultTimeout; tests shorten it.
-			opts.Timeout = s.gateTimeout
-			opts.Output = &buf
-			// A scheduled sweep must never inherit a webhook's PR scope.
-			opts.UnsetEnv = append(opts.UnsetEnv, "BOSS_VERIFY_EVENT_PR_URL")
-			return gatecmd.Run(ctx, opts)
-		}()
-		if !gate.Passed {
-			// Block the fire. Advance next_run_at; no session either way. Only
-			// the recorded outcome and the log level differ.
-			outcome := domain.CronJobOutcomeGated
-			skipReason := SkipReasonGated
-			if gate.CouldNotRun() {
-				outcome = domain.CronJobOutcomeGateFailed
-				skipReason = SkipReasonGateFailed
-			}
-			s.recordBlockedFire(ctx, job, outcome, logger)
-			if gate.CouldNotRun() {
-				// WARN, not debug: this is the one line that names the real
-				// problem (e.g. "node: command not found"). Logging it at debug
-				// is why the BOS-880 incident needed a human reading the
-				// daemon's PATH by hand.
-				logger.Warn().
-					Err(gate.Err).
-					Str("gate_output", buf.String()).
-					Str("gate_failure", gate.Failure.String()).
-					Int("gate_exit_code", gate.ExitCode).
-					Msg("fire: gate command could not be evaluated; blocking the fire and recording gate_failed")
-			} else {
-				logger.Info().
-					Str("gate_output", buf.String()).
-					Int("gate_exit_code", gate.ExitCode).
-					Msg("fire: gate command blocked run")
-			}
-			return nil, skipReason, nil
-		}
-		logger.Debug().Str("gate_output", buf.String()).Msg("fire: gate command passed")
+	if reason := s.gateBlocks(ctx, job, repo, logger); reason != "" {
+		return nil, reason, nil
 	}
 
 	if err := s.checkAgentLogin(ctx, job, scheduled, logger); err != nil {
@@ -705,6 +666,72 @@ func (s *Scheduler) fireWith(ctx context.Context, jobID string, scheduled bool) 
 		Str("name", job.Name).
 		Msg("fire: cron session spawned")
 	return sess, "", nil
+}
+
+// gateBlocks runs the job's gate command and returns the skip reason when it
+// blocks the fire, "" when the fire may go ahead. A blocked fire is recorded
+// here.
+//
+// Gate command: run the configured command before firing. Anything other
+// than exit 0 blocks the fire — the gate contract fails closed — but the
+// two ways of blocking are recorded DIFFERENTLY (BOS-881). A gate that ran
+// and exited non-zero is a healthy decision (outcome=gated). A gate that
+// could not be evaluated at all — timeout, launch failure, shell 126/127 —
+// leaves the condition unknown and records outcome=gate_failed, which
+// derives cron STATUS FAILED so a broken gate is red rather than a quiet,
+// healthy-looking skip. This runs on both scheduled and manual (RunNow)
+// fires.
+func (s *Scheduler) gateBlocks(ctx context.Context, job *domain.CronJob, repo *models.Repo, logger zerolog.Logger) string {
+	if strings.TrimSpace(job.GateCommand) == "" {
+		return ""
+	}
+	var buf bytes.Buffer
+	// Run inside a closure so the gating marker is cleared via defer —
+	// always before CreateSession on a pass, and even if gatecmd.Run
+	// panics (the cron.Recover chain would otherwise leave the job stuck
+	// in the gating set forever).
+	gate := func() gatecmd.Result {
+		s.markGating(job.ID)
+		defer s.unmarkGating(job.ID)
+		opts := GateOptions(repo, job, s.gateProofEnv, true, s.webhookHealth, s.ghUsage)
+		// Zero in production uses gatecmd.DefaultTimeout; tests shorten it.
+		opts.Timeout = s.gateTimeout
+		opts.Output = &buf
+		// A scheduled sweep must never inherit a webhook's PR scope.
+		opts.UnsetEnv = append(opts.UnsetEnv, "BOSS_VERIFY_EVENT_PR_URL")
+		return gatecmd.Run(ctx, opts)
+	}()
+	if !gate.Passed {
+		// Block the fire. Advance next_run_at; no session either way. Only
+		// the recorded outcome and the log level differ.
+		outcome := domain.CronJobOutcomeGated
+		skipReason := SkipReasonGated
+		if gate.CouldNotRun() {
+			outcome = domain.CronJobOutcomeGateFailed
+			skipReason = SkipReasonGateFailed
+		}
+		s.recordBlockedFire(ctx, job, outcome, logger)
+		if gate.CouldNotRun() {
+			// WARN, not debug: this is the one line that names the real
+			// problem (e.g. "node: command not found"). Logging it at debug
+			// is why the BOS-880 incident needed a human reading the
+			// daemon's PATH by hand.
+			logger.Warn().
+				Err(gate.Err).
+				Str("gate_output", buf.String()).
+				Str("gate_failure", gate.Failure.String()).
+				Int("gate_exit_code", gate.ExitCode).
+				Msg("fire: gate command could not be evaluated; blocking the fire and recording gate_failed")
+		} else {
+			logger.Info().
+				Str("gate_output", buf.String()).
+				Int("gate_exit_code", gate.ExitCode).
+				Msg("fire: gate command blocked run")
+		}
+		return skipReason
+	}
+	logger.Debug().Str("gate_output", buf.String()).Msg("fire: gate command passed")
+	return ""
 }
 
 // cancelPreviousRun stops previous when cancel_in_progress selected one.

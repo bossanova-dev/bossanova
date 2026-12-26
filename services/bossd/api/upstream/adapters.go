@@ -15,16 +15,17 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"github.com/rs/zerolog"
+	"github.com/rs/zerolog/log"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
+
 	bcast "github.com/recurser/bossalib/broadcast"
 	"github.com/recurser/bossalib/contract/cloud/daemonproof"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/gen/bossanova/v1/bossanovav1connect"
 	"github.com/recurser/bossalib/kit/safego"
 	bcastsvc "github.com/recurser/bossd/internal/broadcast"
-	"github.com/rs/zerolog"
-	"github.com/rs/zerolog/log"
-	"google.golang.org/protobuf/proto"
-	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 // ProtoSessionLister lists sessions as proto. Matches the existing
@@ -455,14 +456,14 @@ func (a *CommandHandlerAdapter) MergeSession(ctx context.Context, sessionID, exp
 }
 
 // ArchiveSession implements SessionCommandHandler.ArchiveSession.
-func (a *CommandHandlerAdapter) ArchiveSession(ctx context.Context, sessionID string) (*pb.Session, error) {
+func (a *CommandHandlerAdapter) ArchiveSession(ctx context.Context, sessionID string, shouldDiscardFiles bool) (*pb.Session, error) {
 	if sessionID == "" {
 		return nil, errors.New("archive: session_id required")
 	}
 	if a.Commands == nil {
 		return nil, errors.New("archive: command server not wired")
 	}
-	resp, err := a.Commands.ArchiveSession(ctx, connect.NewRequest(&pb.ArchiveSessionRequest{Id: sessionID}))
+	resp, err := a.Commands.ArchiveSession(ctx, connect.NewRequest(&pb.ArchiveSessionRequest{Id: sessionID, ShouldDiscardFiles: shouldDiscardFiles}))
 	if err != nil {
 		return nil, fmt.Errorf("archive session: %w", err)
 	}
@@ -512,14 +513,14 @@ func (a *CommandHandlerAdapter) ResurrectSession(ctx context.Context, sessionID 
 }
 
 // RemoveSession implements SessionCommandHandler.RemoveSession.
-func (a *CommandHandlerAdapter) RemoveSession(ctx context.Context, sessionID string) error {
+func (a *CommandHandlerAdapter) RemoveSession(ctx context.Context, sessionID string, shouldDiscardFiles bool) error {
 	if sessionID == "" {
 		return errors.New("remove: session_id required")
 	}
 	if a.Commands == nil {
 		return errors.New("remove: command server not wired")
 	}
-	if _, err := a.Commands.RemoveSession(ctx, connect.NewRequest(&pb.RemoveSessionRequest{Id: sessionID})); err != nil {
+	if _, err := a.Commands.RemoveSession(ctx, connect.NewRequest(&pb.RemoveSessionRequest{Id: sessionID, ShouldDiscardFiles: shouldDiscardFiles})); err != nil {
 		return fmt.Errorf("remove session: %w", err)
 	}
 	return nil
@@ -783,7 +784,12 @@ func (a *CommandHandlerAdapter) UpdateRepo(ctx context.Context, msg *pb.UpdateRe
 		SentryOrg:                       msg.SentryOrg,
 		LinearKey:                       msg.LinearKey,
 		SentryKey:                       msg.SentryKey,
+		MarkColor:                       msg.MarkColor,
+		MarkIcon:                        msg.MarkIcon,
 		ExpectedUpdatedAt:               msg.ExpectedUpdatedAt,
+
+		ShouldArchiveSessionsAfterPrClose: msg.ShouldArchiveSessionsAfterPrClose,
+		ShouldArchiveIdleSessions:         msg.ShouldArchiveIdleSessions,
 	}
 	if msg.MergeStrategy != nil {
 		strategy := "merge"
@@ -806,11 +812,11 @@ func (a *CommandHandlerAdapter) UpdateRepo(ctx context.Context, msg *pb.UpdateRe
 
 // RemoveRepo implements SessionCommandHandler.RemoveRepo through the daemon's
 // existing direct handler.
-func (a *CommandHandlerAdapter) RemoveRepo(ctx context.Context, repoID string) error {
+func (a *CommandHandlerAdapter) RemoveRepo(ctx context.Context, repoID string, shouldDiscardFiles bool) error {
 	if a.Commands == nil {
 		return errors.New("remove_repo: command server not wired")
 	}
-	if _, err := a.Commands.RemoveRepo(ctx, connect.NewRequest(&pb.RemoveRepoRequest{Id: repoID})); err != nil {
+	if _, err := a.Commands.RemoveRepo(ctx, connect.NewRequest(&pb.RemoveRepoRequest{Id: repoID, ShouldDiscardFiles: shouldDiscardFiles})); err != nil {
 		return fmt.Errorf("remove repo: %w", err)
 	}
 	return nil
@@ -876,90 +882,6 @@ func (a *CommandHandlerAdapter) SendChatMessage(ctx context.Context, agentSessio
 		return nil, fmt.Errorf("send chat message: %w", err)
 	}
 	return resp.Msg, nil
-}
-
-// ListCronJobs implements SessionCommandHandler.ListCronJobs by delegating to the
-// daemon's ListCronJobs connect handler and unwrapping the response message.
-func (a *CommandHandlerAdapter) ListCronJobs(ctx context.Context) (*pb.ListCronJobsResponse, error) {
-	if a.Commands == nil {
-		return nil, errors.New("list_cron_jobs: command server not wired")
-	}
-	resp, err := a.Commands.ListCronJobs(ctx, connect.NewRequest(&pb.ListCronJobsRequest{}))
-	if err != nil {
-		return nil, fmt.Errorf("list cron jobs: %w", err)
-	}
-	return resp.Msg, nil
-}
-
-// CreateCronJob implements SessionCommandHandler.CreateCronJob, translating the
-// stream command into the daemon's CreateCronJobRequest field-for-field. The
-// optional bools and concurrency_policy enum are copied as pointers so their
-// unset/set state reaches the daemon unchanged.
-func (a *CommandHandlerAdapter) CreateCronJob(ctx context.Context, cmd *pb.CreateCronJobCommand) (*pb.CreateCronJobResponse, error) {
-	if a.Commands == nil {
-		return nil, errors.New("create_cron_job: command server not wired")
-	}
-	resp, err := a.Commands.CreateCronJob(ctx, connect.NewRequest(&pb.CreateCronJobRequest{
-		RepoId:                cmd.GetRepoId(),
-		Name:                  cmd.GetName(),
-		Prompt:                cmd.GetPrompt(),
-		Schedule:              cmd.GetSchedule(),
-		Timezone:              cmd.GetTimezone(),
-		IsEnabled:             cmd.GetIsEnabled(),
-		AgentName:             cmd.GetAgentName(),
-		Model:                 cmd.GetModel(),
-		Effort:                cmd.GetEffort(),
-		GateCommand:           cmd.GetGateCommand(),
-		ShouldRunSetupCommand: cmd.ShouldRunSetupCommand,
-		IsZeroOutput:          cmd.IsZeroOutput,
-		ConcurrencyPolicy:     cmd.ConcurrencyPolicy,
-		ManagedBy:             cmd.GetManagedBy(),
-	}))
-	if err != nil {
-		return nil, fmt.Errorf("create cron job: %w", err)
-	}
-	return resp.Msg, nil
-}
-
-// UpdateCronJob implements SessionCommandHandler.UpdateCronJob. Every mutable
-// field is an optional pointer copied through, so the daemon applies only the
-// fields the caller set.
-func (a *CommandHandlerAdapter) UpdateCronJob(ctx context.Context, cmd *pb.UpdateCronJobCommand) (*pb.UpdateCronJobResponse, error) {
-	if a.Commands == nil {
-		return nil, errors.New("update_cron_job: command server not wired")
-	}
-	resp, err := a.Commands.UpdateCronJob(ctx, connect.NewRequest(&pb.UpdateCronJobRequest{
-		Id:                    cmd.GetId(),
-		Name:                  cmd.Name,
-		Prompt:                cmd.Prompt,
-		Schedule:              cmd.Schedule,
-		Timezone:              cmd.Timezone,
-		IsEnabled:             cmd.IsEnabled,
-		AgentName:             cmd.AgentName,
-		Model:                 cmd.Model,
-		Effort:                cmd.Effort,
-		GateCommand:           cmd.GateCommand,
-		ShouldRunSetupCommand: cmd.ShouldRunSetupCommand,
-		IsZeroOutput:          cmd.IsZeroOutput,
-		ConcurrencyPolicy:     cmd.ConcurrencyPolicy,
-		ManagedBy:             cmd.ManagedBy,
-	}))
-	if err != nil {
-		return nil, fmt.Errorf("update cron job: %w", err)
-	}
-	return resp.Msg, nil
-}
-
-// DeleteCronJob implements SessionCommandHandler.DeleteCronJob. The daemon's
-// DeleteCronJobResponse carries no payload, so the response is discarded.
-func (a *CommandHandlerAdapter) DeleteCronJob(ctx context.Context, id string) error {
-	if a.Commands == nil {
-		return errors.New("delete_cron_job: command server not wired")
-	}
-	if _, err := a.Commands.DeleteCronJob(ctx, connect.NewRequest(&pb.DeleteCronJobRequest{Id: id})); err != nil {
-		return fmt.Errorf("delete cron job: %w", err)
-	}
-	return nil
 }
 
 // CreateGitHubCallback implements SessionCommandHandler.CreateGitHubCallback,
@@ -1491,6 +1413,9 @@ func (a *SessionAttacherAdapter) Attach(ctx context.Context, sessionID, commandI
 
 // --- Daemon registration helper ---
 
+// ErrNotSignedIn means there is no user token to register with.
+var ErrNotSignedIn = errors.New("not signed in; run boss login to register this daemon")
+
 // Register calls RegisterDaemon on the given client and returns the
 // session token for the daemon. Intended to be invoked once at bossd
 // startup before the StreamClient.Run loop kicks in. Callers pass the
@@ -1513,6 +1438,10 @@ func (a *SessionAttacherAdapter) Attach(ctx context.Context, sessionID, commandI
 // extra call. When the retry is refused too, the returned error carries the
 // retry's code and also names the keyed refusal (such as the clock window),
 // which is often the actual cause.
+//
+// With no userJWT nothing is sent: bosso refuses such a registration, and the
+// request would still carry this machine's name, repository ids and public key.
+// The error is Unauthenticated, as that refusal was.
 func Register(
 	ctx context.Context,
 	client bossanovav1connect.OrchestratorServiceClient,
@@ -1520,6 +1449,9 @@ func Register(
 	repoIDs []string,
 	identityKey ed25519.PrivateKey,
 ) (sessionToken string, err error) {
+	if userJWT == "" {
+		return "", connect.NewError(connect.CodeUnauthenticated, ErrNotSignedIn)
+	}
 	sessionToken, err = registerOnce(ctx, client, daemonID, hostname, userJWT, repoIDs, identityKey)
 	if identityKey != nil && retryKeyless(err) {
 		log.Warn().Err(err).

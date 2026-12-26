@@ -9,7 +9,7 @@ import (
 
 // ApplySetupCheckArgs selects one check and an optional local repository.
 type ApplySetupCheckArgs struct {
-	CheckID       string `json:"check_id" jsonschema:"setup check id"`
+	CheckID       string `json:"check_id"`
 	RepoID        string `json:"repo_id,omitempty" jsonschema:"registered repo id"`
 	WorkspacePath string `json:"workspace_path,omitempty" jsonschema:"local checkout path"`
 }

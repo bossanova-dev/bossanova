@@ -531,14 +531,18 @@ func (l *Lifecycle) SwitchAgentAccount(ctx context.Context, p SwitchAgentAccount
 	// launchFacts.IsUnattended (UnattendedPermissionPolicy and BOSS_UNATTENDED /
 	// BOSS_CRON) when rotating a repair chat on an otherwise interactive session,
 	// while the explicit HeadlessCapabilityProfile above still takes precedence.
-	if _, err := l.StartTmuxChat(ctx, p.SessionID, respawn, chat.Title, HookOpts{
+	respawnedID, err := l.StartTmuxChat(ctx, p.SessionID, respawn, chat.Title, HookOpts{
 		AllowSiblingChat:          true,
 		HeadlessCapabilityProfile: capabilityProfile,
 		AutonomousRun:             isRepairChat,
-	}); err != nil {
+	})
+	if err != nil {
 		l.stampSwitchStartError(ctx, p.AgentSessionID, "respawn after switch failed: "+err.Error())
 		return SwitchAgentAccountResult{}, fmt.Errorf("respawn chat after switch: %w", err)
 	}
+	// A switch that could not resume mints a new chat id; a scheduled job that
+	// wakes this chat follows it.
+	l.retargetCronJobs(ctx, p.AgentSessionID, respawnedID)
 
 	return SwitchAgentAccountResult{
 		Resumed:     resumable,

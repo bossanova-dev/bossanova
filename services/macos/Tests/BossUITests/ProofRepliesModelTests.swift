@@ -2,6 +2,7 @@ import BossCore
 import Foundation
 import Testing
 
+@testable import BossApp
 @testable import BossUI
 
 @MainActor

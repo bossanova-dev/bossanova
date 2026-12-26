@@ -49,6 +49,9 @@ const (
 	// OrchestratorServiceRemoveDaemonProcedure is the fully-qualified name of the OrchestratorService's
 	// RemoveDaemon RPC.
 	OrchestratorServiceRemoveDaemonProcedure = "/bossanova.v1.OrchestratorService/RemoveDaemon"
+	// OrchestratorServiceRevokeDaemonTokenProcedure is the fully-qualified name of the
+	// OrchestratorService's RevokeDaemonToken RPC.
+	OrchestratorServiceRevokeDaemonTokenProcedure = "/bossanova.v1.OrchestratorService/RevokeDaemonToken"
 	// OrchestratorServiceTransferSessionProcedure is the fully-qualified name of the
 	// OrchestratorService's TransferSession RPC.
 	OrchestratorServiceTransferSessionProcedure = "/bossanova.v1.OrchestratorService/TransferSession"
@@ -711,6 +714,7 @@ const (
 // OrchestratorServiceClient is a client for the bossanova.v1.OrchestratorService service.
 type OrchestratorServiceClient interface {
 	// Daemon registry
+	//
 	// No API version bump: moving RegisterDaemon to AUTHZ_LEVEL_DEVICE_ENROLLMENT
 	// only turns require-mode refusals into successes for unapproved callers;
 	// approved callers and all verify/off callers see no change, and no response
@@ -736,6 +740,13 @@ type OrchestratorServiceClient interface {
 	// runs a fresh login on the machine. Allowed for the machine's owner and for
 	// an owner of the organization the daemon claimed.
 	RemoveDaemon(context.Context, *connect.Request[v1.RemoveDaemonRequest]) (*connect.Response[v1.RemoveDaemonResponse], error)
+	// RevokeDaemonToken makes bosso refuse the daemon session token the request
+	// carries as its bearer, from then on. bossd calls it at `boss logout`. It
+	// names no daemon, so a daemon can revoke only the token it holds. The machine
+	// stays on its account and keeps its place in the organization's allowance,
+	// and its next login registers it again. A stream opened with the token ends
+	// at the stream's next token re-check.
+	RevokeDaemonToken(context.Context, *connect.Request[v1.RevokeDaemonTokenRequest]) (*connect.Response[v1.RevokeDaemonTokenResponse], error)
 	// Session transfer between daemons
 	TransferSession(context.Context, *connect.Request[v1.TransferSessionRequest]) (*connect.Response[v1.TransferSessionResponse], error)
 	// Proxied daemon RPCs (remote CLI → orchestrator → daemon)
@@ -1480,7 +1491,7 @@ type OrchestratorServiceClient interface {
 	SetFavorite(context.Context, *connect.Request[v1.SetFavoriteRequest]) (*connect.Response[v1.SetFavoriteResponse], error)
 	RemoveFavorite(context.Context, *connect.Request[v1.RemoveFavoriteRequest]) (*connect.Response[v1.RemoveFavoriteResponse], error)
 	// SnoozeSession hides a session from the caller ("Not now") until the
-	// session's state changes or expires_at passes. Only the caller's own lists
+	// session changes (see SessionSnooze) or expires_at passes. Only the caller's own lists
 	// change; the session itself is untouched. The session must be visible to
 	// the caller.
 	SnoozeSession(context.Context, *connect.Request[v1.SnoozeSessionRequest]) (*connect.Response[v1.SnoozeSessionResponse], error)
@@ -1544,6 +1555,12 @@ func NewOrchestratorServiceClient(httpClient connect.HTTPClient, baseURL string,
 			httpClient,
 			baseURL+OrchestratorServiceRemoveDaemonProcedure,
 			connect.WithSchema(orchestratorServiceMethods.ByName("RemoveDaemon")),
+			connect.WithClientOptions(opts...),
+		),
+		revokeDaemonToken: connect.NewClient[v1.RevokeDaemonTokenRequest, v1.RevokeDaemonTokenResponse](
+			httpClient,
+			baseURL+OrchestratorServiceRevokeDaemonTokenProcedure,
+			connect.WithSchema(orchestratorServiceMethods.ByName("RevokeDaemonToken")),
 			connect.WithClientOptions(opts...),
 		),
 		transferSession: connect.NewClient[v1.TransferSessionRequest, v1.TransferSessionResponse](
@@ -2870,6 +2887,7 @@ type orchestratorServiceClient struct {
 	daemonStream                           *connect.Client[v1.DaemonEvent, v1.OrchestratorCommand]
 	listDaemons                            *connect.Client[v1.ListDaemonsRequest, v1.ListDaemonsResponse]
 	removeDaemon                           *connect.Client[v1.RemoveDaemonRequest, v1.RemoveDaemonResponse]
+	revokeDaemonToken                      *connect.Client[v1.RevokeDaemonTokenRequest, v1.RevokeDaemonTokenResponse]
 	transferSession                        *connect.Client[v1.TransferSessionRequest, v1.TransferSessionResponse]
 	proxyListSessions                      *connect.Client[v1.ProxyListSessionsRequest, v1.ProxyListSessionsResponse]
 	proxyListSessionsAcrossOrganizations   *connect.Client[v1.ProxyListSessionsAcrossOrganizationsRequest, v1.ProxyListSessionsAcrossOrganizationsResponse]
@@ -3114,6 +3132,11 @@ func (c *orchestratorServiceClient) ListDaemons(ctx context.Context, req *connec
 // RemoveDaemon calls bossanova.v1.OrchestratorService.RemoveDaemon.
 func (c *orchestratorServiceClient) RemoveDaemon(ctx context.Context, req *connect.Request[v1.RemoveDaemonRequest]) (*connect.Response[v1.RemoveDaemonResponse], error) {
 	return c.removeDaemon.CallUnary(ctx, req)
+}
+
+// RevokeDaemonToken calls bossanova.v1.OrchestratorService.RevokeDaemonToken.
+func (c *orchestratorServiceClient) RevokeDaemonToken(ctx context.Context, req *connect.Request[v1.RevokeDaemonTokenRequest]) (*connect.Response[v1.RevokeDaemonTokenResponse], error) {
+	return c.revokeDaemonToken.CallUnary(ctx, req)
 }
 
 // TransferSession calls bossanova.v1.OrchestratorService.TransferSession.
@@ -4231,6 +4254,7 @@ func (c *orchestratorServiceClient) GetContentKeyRotationState(ctx context.Conte
 // OrchestratorServiceHandler is an implementation of the bossanova.v1.OrchestratorService service.
 type OrchestratorServiceHandler interface {
 	// Daemon registry
+	//
 	// No API version bump: moving RegisterDaemon to AUTHZ_LEVEL_DEVICE_ENROLLMENT
 	// only turns require-mode refusals into successes for unapproved callers;
 	// approved callers and all verify/off callers see no change, and no response
@@ -4256,6 +4280,13 @@ type OrchestratorServiceHandler interface {
 	// runs a fresh login on the machine. Allowed for the machine's owner and for
 	// an owner of the organization the daemon claimed.
 	RemoveDaemon(context.Context, *connect.Request[v1.RemoveDaemonRequest]) (*connect.Response[v1.RemoveDaemonResponse], error)
+	// RevokeDaemonToken makes bosso refuse the daemon session token the request
+	// carries as its bearer, from then on. bossd calls it at `boss logout`. It
+	// names no daemon, so a daemon can revoke only the token it holds. The machine
+	// stays on its account and keeps its place in the organization's allowance,
+	// and its next login registers it again. A stream opened with the token ends
+	// at the stream's next token re-check.
+	RevokeDaemonToken(context.Context, *connect.Request[v1.RevokeDaemonTokenRequest]) (*connect.Response[v1.RevokeDaemonTokenResponse], error)
 	// Session transfer between daemons
 	TransferSession(context.Context, *connect.Request[v1.TransferSessionRequest]) (*connect.Response[v1.TransferSessionResponse], error)
 	// Proxied daemon RPCs (remote CLI → orchestrator → daemon)
@@ -5000,7 +5031,7 @@ type OrchestratorServiceHandler interface {
 	SetFavorite(context.Context, *connect.Request[v1.SetFavoriteRequest]) (*connect.Response[v1.SetFavoriteResponse], error)
 	RemoveFavorite(context.Context, *connect.Request[v1.RemoveFavoriteRequest]) (*connect.Response[v1.RemoveFavoriteResponse], error)
 	// SnoozeSession hides a session from the caller ("Not now") until the
-	// session's state changes or expires_at passes. Only the caller's own lists
+	// session changes (see SessionSnooze) or expires_at passes. Only the caller's own lists
 	// change; the session itself is untouched. The session must be visible to
 	// the caller.
 	SnoozeSession(context.Context, *connect.Request[v1.SnoozeSessionRequest]) (*connect.Response[v1.SnoozeSessionResponse], error)
@@ -5060,6 +5091,12 @@ func NewOrchestratorServiceHandler(svc OrchestratorServiceHandler, opts ...conne
 		OrchestratorServiceRemoveDaemonProcedure,
 		svc.RemoveDaemon,
 		connect.WithSchema(orchestratorServiceMethods.ByName("RemoveDaemon")),
+		connect.WithHandlerOptions(opts...),
+	)
+	orchestratorServiceRevokeDaemonTokenHandler := connect.NewUnaryHandler(
+		OrchestratorServiceRevokeDaemonTokenProcedure,
+		svc.RevokeDaemonToken,
+		connect.WithSchema(orchestratorServiceMethods.ByName("RevokeDaemonToken")),
 		connect.WithHandlerOptions(opts...),
 	)
 	orchestratorServiceTransferSessionHandler := connect.NewUnaryHandler(
@@ -6388,6 +6425,8 @@ func NewOrchestratorServiceHandler(svc OrchestratorServiceHandler, opts ...conne
 			orchestratorServiceListDaemonsHandler.ServeHTTP(w, r)
 		case OrchestratorServiceRemoveDaemonProcedure:
 			orchestratorServiceRemoveDaemonHandler.ServeHTTP(w, r)
+		case OrchestratorServiceRevokeDaemonTokenProcedure:
+			orchestratorServiceRevokeDaemonTokenHandler.ServeHTTP(w, r)
 		case OrchestratorServiceTransferSessionProcedure:
 			orchestratorServiceTransferSessionHandler.ServeHTTP(w, r)
 		case OrchestratorServiceProxyListSessionsProcedure:
@@ -6853,6 +6892,10 @@ func (UnimplementedOrchestratorServiceHandler) ListDaemons(context.Context, *con
 
 func (UnimplementedOrchestratorServiceHandler) RemoveDaemon(context.Context, *connect.Request[v1.RemoveDaemonRequest]) (*connect.Response[v1.RemoveDaemonResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.RemoveDaemon is not implemented"))
+}
+
+func (UnimplementedOrchestratorServiceHandler) RevokeDaemonToken(context.Context, *connect.Request[v1.RevokeDaemonTokenRequest]) (*connect.Response[v1.RevokeDaemonTokenResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.RevokeDaemonToken is not implemented"))
 }
 
 func (UnimplementedOrchestratorServiceHandler) TransferSession(context.Context, *connect.Request[v1.TransferSessionRequest]) (*connect.Response[v1.TransferSessionResponse], error) {

@@ -16,12 +16,12 @@ func browserRegistration(client bossanovav1connect.OrchestratorServiceClient, us
 		if client == nil || userToken == nil {
 			return deviceroster.BrowserRegistration{}, errors.New("browser registration requires a signed-in trusted approver")
 		}
-		token := userToken()
-		if token == "" {
+		userJWT := userToken()
+		if userJWT == "" {
 			return deviceroster.BrowserRegistration{}, errors.New("browser registration requires a signed-in trusted approver")
 		}
 		request := connect.NewRequest(&pb.RegisterViewerDeviceRequest{PublicKey: payload.SealingPub, SigningPublicKey: payload.SigningPub, Label: string([]rune(payload.Label)[:min(len([]rune(payload.Label)), 64)])})
-		request.Header().Set("Authorization", "Bearer "+token)
+		request.Header().Set("Authorization", "Bearer "+userJWT)
 		response, err := client.RegisterViewerDevice(ctx, request)
 		if err != nil {
 			return deviceroster.BrowserRegistration{}, err

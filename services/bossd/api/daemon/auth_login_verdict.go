@@ -36,6 +36,9 @@ const (
 	// bosso refused the registration: the machine's previous owner removed it,
 	// and this login is another account's, which can never add it back.
 	LoginOutcomeRemovedByAnotherUser
+	// LoginOutcomeDaemonLimitReached means credentials were clean, but the free
+	// plan's places are taken, so this machine was not connected.
+	LoginOutcomeDaemonLimitReached
 )
 
 // LoginVerdict is the daemon's answer to "did that login actually leave me
@@ -45,6 +48,8 @@ const (
 type LoginVerdict struct {
 	Outcome       LoginOutcome
 	ReloginReason string
+	// MaxDaemonCount is set only for LoginOutcomeDaemonLimitReached.
+	MaxDaemonCount int32
 }
 
 // loginVerdictToProto maps a LoginVerdict onto the wire response. An outcome
@@ -67,6 +72,9 @@ func loginVerdictToProto(v LoginVerdict) *pb.NotifyAuthChangeResponse {
 		resp.Outcome = pb.NotifyAuthChangeResponse_OUTCOME_REGISTER_FAILED
 	case LoginOutcomeRemovedByAnotherUser:
 		resp.Outcome = pb.NotifyAuthChangeResponse_OUTCOME_REMOVED_BY_ANOTHER_USER
+	case LoginOutcomeDaemonLimitReached:
+		resp.Outcome = pb.NotifyAuthChangeResponse_OUTCOME_DAEMON_LIMIT_REACHED
+		resp.MaxDaemonCount = v.MaxDaemonCount
 	default:
 		resp.Outcome = pb.NotifyAuthChangeResponse_OUTCOME_UNSPECIFIED
 	}

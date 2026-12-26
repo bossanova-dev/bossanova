@@ -1,6 +1,7 @@
 import AppKit
 import Testing
 
+@testable import BossApp
 @testable import BossUI
 
 /// Each app icon draws the mark in its colours: its ground at the tile's edge, its mark in the

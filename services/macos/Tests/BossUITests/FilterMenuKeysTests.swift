@@ -6,6 +6,7 @@ import Sharing
 import SwiftUI
 import Testing
 
+@testable import BossApp
 @testable import BossUI
 
 extension KeyboardFocusTests {
@@ -124,6 +125,18 @@ extension KeyboardFocusTests {
         try await page.down()
         try await page.until { page.model.highlightedSessionID != before }
         #expect(page.model.highlightedSessionID != before, "the board or list has the keyboard again")
+      }
+    }
+
+    @Test func theListsBareKeysAreLettersInTheMenusField() async throws {
+      try await open(.board) { page in
+        let keys = "jkncfv?"
+        try await page.type(keys)
+        let field = page.panel.flatMap { SessionPageHost.editor(in: $0) }?.string
+        #expect(field == keys, "every key the list knows is typed")
+        #expect(page.model.focusedViewTab == nil)
+        #expect(!page.model.isNewSessionShown)
+        #expect(!page.model.isShortcutsShown)
       }
     }
 

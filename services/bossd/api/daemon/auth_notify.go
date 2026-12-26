@@ -39,10 +39,10 @@ func (s *Server) NotifyAuthChange(ctx context.Context, req *connect.Request[pb.N
 			// terminal can say so.
 		}
 		return connect.NewResponse(loginVerdictToProto(verdict)), nil
-	case "logout":
-		s.authNotifier.NotifyLogout()
 	}
 
 	// Logout evaluated no credentials, so it has no verdict to report.
-	return connect.NewResponse(&pb.NotifyAuthChangeResponse{}), nil
+	return connect.NewResponse(&pb.NotifyAuthChangeResponse{
+		HasUnrevokedSessionToken: s.authNotifier.NotifyLogout(ctx),
+	}), nil
 }

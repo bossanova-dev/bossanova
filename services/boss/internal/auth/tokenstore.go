@@ -117,6 +117,10 @@ func ReloginReasonDescription(reason string) string {
 	return "the stored refresh token was rejected"
 }
 
+// UnrevokedSessionTokenMessage is what a logout says when bossd could not have
+// the orchestrator revoke this machine's session token.
+const UnrevokedSessionTokenMessage = "This machine's session token could not be revoked on Bossanova Cloud. It expires on its own within 30 days."
+
 // TokenStore abstracts token persistence for testing.
 type TokenStore interface {
 	Save(tokens *Tokens) error

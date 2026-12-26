@@ -87,7 +87,7 @@ func TestAttentionStuckWaitEvidence3795And3797_Sessions_AC216601(t *testing.T) {
 				s.githubCallbacks.(*stuckWaitCallbacks).rows[0].ShouldRequireTransition = false
 			}
 			got := listStuckAttention(t, s)
-			want := "verify 2 waits on a wake that cannot fire: the PR conflicts and no repair is running · start a repair or resolve the conflict"
+			want := "Merge conflict and no repair is running · verify 2 is waiting"
 			if got.GetKind() != pb.AttentionKind_ATTENTION_KIND_FIX || got.GetSentence() != want || got.GetAlertKey() != "stuck-wait:conflict:"+tt.display.HeadSHA || got.GetTargetChatId() != "verify-chat" {
 				t.Fatalf("attention = %v", got)
 			}
@@ -198,7 +198,7 @@ func TestAttentionStuckWaitOrdinal_Sessions_AC219901(t *testing.T) {
 			s.githubCallbacks.(*stuckWaitCallbacks).rows[0].TargetChatID = tt.target
 			s.chatStatus.SetWaiting(tt.target, "awaiting checks_passed_ready on acme/app#3795")
 			got := listStuckAttention(t, s)
-			if !strings.HasPrefix(got.GetSentence(), tt.label+" waits on a wake that cannot fire:") {
+			if !strings.HasSuffix(got.GetSentence(), " · "+tt.label+" is waiting") {
 				t.Fatalf("attention = %v", got)
 			}
 		})

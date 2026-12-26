@@ -22,9 +22,6 @@ export function initSentry(opts: { env?: string; release?: string } = {}): void 
       dsn,
       environment: opts.env,
       release: opts.release,
-      // The docs site does no first-party JSON.parse, so `SyntaxError:
-      // Unexpected token` is client-environment noise here (BOS-383).
-      dropParseNoise: true,
     }),
   )
   Sentry.setTag('app', 'docs')

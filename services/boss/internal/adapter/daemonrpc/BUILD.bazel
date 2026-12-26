@@ -7,6 +7,7 @@ go_library(
         "agent_login.go",
         "create_policy_ref.go",
         "credential_devices.go",
+        "cron_target.go",
         "devices.go",
         "forwarded.go",
         "github_read_credential.go",

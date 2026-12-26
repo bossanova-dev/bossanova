@@ -6,8 +6,5 @@
   "e2e/real/global-setup.ts",
   "e2e/real/global-teardown.ts",
   "e2e/real/stack-boot.ts",
-  "e2e/real/stack-client.ts",
-  "src/features/billing/analytics/BillingAnalytics.ts",
-  "src/shared/lib/analytics/ProductAnalytics.ts",
-  "src/shared/lib/sentry-init.ts"
+  "e2e/real/stack-client.ts"
 ]

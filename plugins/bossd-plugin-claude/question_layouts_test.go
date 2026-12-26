@@ -1,10 +1,13 @@
 package main
 
 import (
+	"context"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	bossanovav1 "github.com/recurser/bossalib/gen/bossanova/v1"
+	"github.com/rs/zerolog"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -201,4 +204,25 @@ func TestPlanQuestionAnswer_StepsThroughTheAskLayout(t *testing.T) {
 		stepThrough(t, reviewID, option(0), []string{capturedMenu(t, "ask_two_review")},
 			[]*bossanovav1.PlanQuestionAnswerResponse{wantStep(true, key("1"))})
 	})
+}
+
+// A menu the daemon does not see is one it types a message into.
+func TestEveryCapturedQuestionMenuBlocksInput(t *testing.T) {
+	panes, err := filepath.Glob(filepath.Join("testdata", "panes", "askuserquestion", "*.txt"))
+	if err != nil || len(panes) == 0 {
+		t.Fatalf("no captured menus: %v", err)
+	}
+	for _, pane := range panes {
+		name := strings.TrimSuffix(filepath.Base(pane), ".txt")
+		t.Run(name, func(t *testing.T) {
+			resp, err := newServer(nil, zerolog.Nop()).HasQuestionPrompt(context.Background(),
+				&bossanovav1.HasQuestionPromptRequest{PaneContent: []byte(capturedMenu(t, name))})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !resp.GetHasPrompt() || !resp.GetBlocksInput() {
+				t.Errorf("has_prompt = %v, blocks_input = %v, want both true", resp.GetHasPrompt(), resp.GetBlocksInput())
+			}
+		})
+	}
 }

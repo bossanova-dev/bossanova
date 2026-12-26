@@ -221,8 +221,8 @@ func (c *LocalClient) ListRepos(ctx context.Context) ([]*pb.Repo, error) {
 	return resp.Msg.Repos, nil
 }
 
-func (c *LocalClient) RemoveRepo(ctx context.Context, id string) error {
-	_, err := c.rpc.RemoveRepo(ctx, connect.NewRequest(&pb.RemoveRepoRequest{Id: id}))
+func (c *LocalClient) RemoveRepo(ctx context.Context, id string, shouldDiscardFiles bool) error {
+	_, err := c.rpc.RemoveRepo(ctx, connect.NewRequest(&pb.RemoveRepoRequest{Id: id, ShouldDiscardFiles: shouldDiscardFiles}))
 	return rpcerror.WrapError(err)
 }
 
@@ -743,6 +743,9 @@ func (c *LocalClient) ClearRepoOrganization(_ context.Context, _, _ string) erro
 // --- Cron Jobs ---
 
 func (c *LocalClient) CreateCronJob(ctx context.Context, req *pb.CreateCronJobRequest) (*pb.CronJob, error) {
+	if err := c.requireCronTargetChat(ctx, req.GetTargetChatId()); err != nil {
+		return nil, err
+	}
 	resp, err := c.rpc.CreateCronJob(ctx, connect.NewRequest(req))
 	if err != nil {
 		return nil, rpcerror.WrapError(err)
@@ -771,6 +774,9 @@ func (c *LocalClient) ListCronJobs(ctx context.Context, repoID string) ([]*pb.Cr
 }
 
 func (c *LocalClient) UpdateCronJob(ctx context.Context, req *pb.UpdateCronJobRequest) (*pb.CronJob, error) {
+	if err := c.requireCronTargetChat(ctx, req.GetTargetChatId()); err != nil {
+		return nil, err
+	}
 	resp, err := c.rpc.UpdateCronJob(ctx, connect.NewRequest(req))
 	if err != nil {
 		return nil, rpcerror.WrapError(err)

@@ -17,8 +17,8 @@ SELECT * FROM repos WHERE origin_url = ?;
 SELECT * FROM repos ORDER BY created_at DESC;
 
 -- name: CreateRepo :one
-INSERT INTO repos (id, display_name, local_path, origin_url, default_base_branch, worktree_base_dir, setup_script, serve_script, can_auto_merge, can_auto_merge_dependabot, can_auto_repair, can_auto_rotate, should_archive_sessions_after_merge, can_auto_delete_branches, should_keep_branches_current, merge_strategy, linear_api_key, sentry_api_key, sentry_org, is_trusted, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 1, 1, 1, 1, 0, 0, 'merge', '', '', '', ?, ?, ?) RETURNING *;
+INSERT INTO repos (id, display_name, local_path, origin_url, default_base_branch, worktree_base_dir, setup_script, serve_script, can_auto_merge, can_auto_merge_dependabot, can_auto_repair, can_auto_rotate, should_archive_sessions_after_merge, can_auto_delete_branches, should_keep_branches_current, should_archive_sessions_after_pr_close, should_archive_idle_sessions, merge_strategy, linear_api_key, sentry_api_key, sentry_org, is_trusted, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 1, 1, 1, 1, 0, 0, 1, 1, 'merge', '', '', '', ?, ?, ?) RETURNING *;
 
 -- name: GetRepoKeyState :one
 SELECT updated_at, has_keyring_secrets FROM repos WHERE id = ?;
@@ -52,9 +52,13 @@ can_auto_rotate = COALESCE(CAST(sqlc.narg(can_auto_rotate) AS BOOLEAN), can_auto
 should_archive_sessions_after_merge = COALESCE(CAST(sqlc.narg(should_archive_sessions_after_merge) AS BOOLEAN), should_archive_sessions_after_merge),
 can_auto_delete_branches = COALESCE(CAST(sqlc.narg(can_auto_delete_branches) AS BOOLEAN), can_auto_delete_branches),
 should_keep_branches_current = COALESCE(CAST(sqlc.narg(should_keep_branches_current) AS BOOLEAN), should_keep_branches_current),
+should_archive_sessions_after_pr_close = COALESCE(CAST(sqlc.narg(should_archive_sessions_after_pr_close) AS BOOLEAN), should_archive_sessions_after_pr_close),
+should_archive_idle_sessions = COALESCE(CAST(sqlc.narg(should_archive_idle_sessions) AS BOOLEAN), should_archive_idle_sessions),
 merge_strategy = COALESCE(sqlc.narg(merge_strategy), merge_strategy),
 sentry_org = COALESCE(sqlc.narg(sentry_org), sentry_org),
 default_subagent_pool = COALESCE(sqlc.narg(default_subagent_pool), default_subagent_pool),
+mark_color = COALESCE(sqlc.narg(mark_color), mark_color),
+mark_icon = COALESCE(sqlc.narg(mark_icon), mark_icon),
 is_trusted = COALESCE(CAST(sqlc.narg(is_trusted) AS BOOLEAN), is_trusted),
 linear_api_key = CASE WHEN CAST(sqlc.arg(set_keys) AS BOOLEAN) THEN sqlc.arg(linear_api_key) ELSE linear_api_key END,
 sentry_api_key = CASE WHEN CAST(sqlc.arg(set_keys) AS BOOLEAN) THEN sqlc.arg(sentry_api_key) ELSE sentry_api_key END,

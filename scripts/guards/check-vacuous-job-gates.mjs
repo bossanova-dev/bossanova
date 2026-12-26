@@ -30,11 +30,9 @@ import {
 // `result` is status vocabulary on a status channel; an `outputs.<name>` read is data vocabulary,
 // and comparing it against status words is either always true or always false.
 //
-// PARSER-FREE, on purpose. `yaml` is declared only under `overrides` in package.json and is not
-// installed, so there is no parser to reach for — the same constraint scripts/check-vacuous-
-// regions.mjs works under, and this gate is modelled directly on it: a named scan root printed
-// with the verdict, a required-reason opt-out, and one companion test file carrying the forbidden
-// shapes verbatim as fixture text.
+// PARSER-FREE, on purpose, like scripts/guards/check-vacuous-regions.mjs, which this gate is
+// modelled directly on: a named scan root printed with the verdict, a required-reason opt-out,
+// and one companion test file carrying the forbidden shapes verbatim as fixture text.
 //
 // Both rules anchor on EXPRESSION TEXT rather than on YAML block structure, so indentation style
 // cannot blind them. RESIDUAL, stated rather than papered over: a folded or block scalar that

@@ -84,9 +84,9 @@ var writeToolNames = []string{
 
 // hostedToolNames is the hosted-only tool tier, in registration order: read
 // tools first, then mutating, then destructive, each grouped by family
-// (triggers, then session webhooks). A family registers only under
+// (triggers, then session webhooks, then machines). A family registers only under
 // Options{IncludeHostedTools} with a backend that implements its interface
-// (TriggerBackend, SessionWebhookBackend), so these are NOT part of
+// (TriggerBackend, SessionWebhookBackend, MachineBackend), so these are NOT part of
 // ToolNames(), the default surface, or its size ratchet.
 var hostedToolNames = []string{
 	// read
@@ -99,6 +99,7 @@ var hostedToolNames = []string{
 	// destructive
 	"delete_trigger",
 	"delete_session_webhook",
+	"remove_daemon",
 }
 
 // hostedReadOnlyToolNames is the subset of hostedToolNames that registers
@@ -216,4 +217,5 @@ type definitionsBackend struct {
 	Backend
 	TriggerBackend
 	SessionWebhookBackend
+	MachineBackend
 }

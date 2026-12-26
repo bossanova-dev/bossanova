@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -35,6 +37,10 @@ const (
 	// EEXIST on the ref's own lockfile. Reads like a wedged repository, is
 	// usually a live concurrent fetch — see refLockTerminalReasons.
 	liveRefLockStderr = "error: cannot lock ref 'refs/remotes/origin/main': Unable to create '/repo/.git/refs/remotes/origin/main.lock': File exists."
+
+	// Git 2.53's fetch, which no longer mentions the lock.
+	movedRef253Stderr  = "error: fetching ref refs/remotes/origin/main failed: incorrect old value provided"
+	lockedRef253Stderr = "error: fetching ref refs/remotes/origin/main failed: reference already exists"
 )
 
 func TestIsRefLockContentionGitOutput(t *testing.T) {
@@ -51,6 +57,8 @@ func TestIsRefLockContentionGitOutput(t *testing.T) {
 		// ref's lockfile. Retryable, and git says so in its own advice text.
 		{"live lock holder on the ref", errors.New(liveRefLockStderr), true},
 		{"live lock holder with the update summary", errors.New(liveRefLockStderr + "\n" + refUpdateStderr), true},
+		{"git 2.53, the ref moved", errors.New(movedRef253Stderr), true},
+		{"git 2.53, live lock holder on the ref", errors.New(lockedRef253Stderr), true},
 		// Negative cases. Each is a real git failure that must surface on the
 		// first attempt: retrying it wastes the caller's budget and then labels
 		// it retryable at the RPC boundary, telling the caller to re-run
@@ -82,6 +90,40 @@ func TestIsRefLockContentionGitOutput(t *testing.T) {
 				t.Errorf("isRefLockContentionGitOutput(%v) = %v, want %v", tc.err, got, tc.want)
 			}
 		})
+	}
+}
+
+// Git reworded its fetch errors in 2.53, so the classifier is also asked about
+// whatever the installed git says while another process holds the ref's lock.
+func TestInstalledGitLockedRefIsContention(t *testing.T) {
+	dir := t.TempDir()
+	origin, clone := filepath.Join(dir, "origin"), filepath.Join(dir, "clone")
+	run := func(args ...string) (string, error) {
+		return runGit(context.Background(), dir, append([]string{
+			"-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false",
+		}, args...)...)
+	}
+	for _, args := range [][]string{
+		{"init", "-q", "-b", "main", origin},
+		{"-C", origin, "commit", "-q", "--allow-empty", "-m", "one"},
+		{"clone", "-q", origin, clone},
+		{"-C", origin, "commit", "-q", "--allow-empty", "-m", "two"},
+	} {
+		if _, err := run(args...); err != nil {
+			t.Fatalf("git %v: %v", args, err)
+		}
+	}
+	lock := filepath.Join(clone, ".git", "refs", "remotes", "origin", "main.lock")
+	if err := os.WriteFile(lock, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err := run("-C", clone, "fetch", "origin", "main")
+	if err == nil {
+		t.Fatal("fetch succeeded against a held lock")
+	}
+	if !isRefLockContentionGitOutput(err) {
+		t.Errorf("not recognized as contention: %v", err)
 	}
 }
 

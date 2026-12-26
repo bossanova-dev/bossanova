@@ -5,15 +5,16 @@ import (
 	"os"
 )
 
-// ReadCarryOver preserves the slug and setup decisions on re-export.
-func ReadCarryOver(path string) (string, *Setup, string) {
+// ReadCarryOver preserves, on re-export, what only the file holds: the slug,
+// the setup decisions and the archive section.
+func ReadCarryOver(path string) (string, *Setup, *Archive, string) {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return "", nil, ""
+		return "", nil, nil, ""
 	}
 	cfg, _, err := Decode(data)
 	if err != nil {
-		return "", nil, fmt.Sprintf("%s could not be read (%v); its project slug and setup decisions are not reused", path, err)
+		return "", nil, nil, fmt.Sprintf("%s could not be read (%v); its project slug, setup decisions and archive section are not reused", path, err)
 	}
-	return cfg.Project, cfg.Setup.Clone(), ""
+	return cfg.Project, cfg.Setup.Clone(), cfg.Archive.Clone(), ""
 }

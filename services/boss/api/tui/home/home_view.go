@@ -229,11 +229,15 @@ func (h Model) GuestCloudOfferOnScreen() bool {
 	return h.GuestCloudOfferVisible()
 }
 
-// logoutErrorLine renders a failed logout, or "" when the last one succeeded.
-// The populated-session footer reserves this block whenever it is visible, so
-// its second line cannot be clipped below a full table.
+// logoutErrorLine renders what the last logout has to say: that it failed, or
+// that it left the session token unrevoked. It is "" otherwise. The
+// populated-session footer reserves this block whenever it is visible, so its
+// later lines cannot be clipped below a full table.
 func (h Model) logoutErrorLine() string {
 	if h.LogoutError == "" {
+		if h.HasUnrevokedSessionToken && !h.LoggedIn {
+			return h.statusLine(ui.ColorWarning, "Logout: "+auth.UnrevokedSessionTokenMessage)
+		}
 		return ""
 	}
 	message := "Logout: " + h.LogoutError
@@ -567,6 +571,9 @@ func (h Model) SessionTableFooterActions() (left, nav, quit []string) {
 		left = append(left, "[enter] select")
 	}
 	left = append(left, actions...)
+	if e, ok := h.selectedEntry(); ok && e.foldable {
+		left = append(left, "[←/→] fold")
+	}
 	if h.Filter.Applied() {
 		left = append(left, "[/] edit search", "[esc] clear")
 	} else if len(h.BoardSessions()) > 0 {

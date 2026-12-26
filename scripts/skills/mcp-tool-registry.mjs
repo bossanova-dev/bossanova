@@ -29,6 +29,7 @@ export const TOOL_SOURCE_FILES = [
 export const HOSTED_TOOL_SOURCE_FILES = [
   path.join('lib', 'bossalib', 'kit', 'bossmcp', 'tools_triggers.go'),
   path.join('lib', 'bossalib', 'kit', 'bossmcp', 'tools_session_webhooks.go'),
+  path.join('lib', 'bossalib', 'kit', 'bossmcp', 'tools_machines.go'),
 ]
 
 // MCP tool names are snake_case. Used to tell a tool name apart from the other

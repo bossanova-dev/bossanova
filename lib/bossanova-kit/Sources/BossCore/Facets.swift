@@ -176,12 +176,15 @@ public struct SavedView: Sendable, Equatable, Codable, Identifiable {
   public var name: String
   public var description: String
   public var filter: FacetFilter
+  /// The view's own grouping and sub-sessions; a part it lacks is the person's.
+  public var display: ViewDisplayOptions?
 
-  public init(id: String, name: String, description: String = "", filter: FacetFilter) {
+  public init(id: String, name: String, description: String = "", filter: FacetFilter, display: ViewDisplayOptions? = nil) {
     self.id = id
     self.name = name
     self.description = description
     self.filter = filter
+    self.display = display
   }
 
   /// The favorite target that opens this view.
@@ -189,6 +192,29 @@ public struct SavedView: Sendable, Equatable, Codable, Identifiable {
 
   public static func id(fromTarget target: String) -> String? {
     target.hasPrefix("view:") ? String(target.dropFirst("view:".count)) : nil
+  }
+}
+
+/// What a saved view holds of the display. It is kept as names, so one a newer app wrote, which this
+/// app has no value for, reads as not set and survives a save.
+public struct ViewDisplayOptions: Sendable, Equatable, Codable {
+  public var groupingName: String?
+  public var subSessionsName: String?
+
+  public init(grouping: ListGrouping? = nil, subSessions: SubSessions? = nil) {
+    groupingName = grouping?.rawValue
+    subSessionsName = subSessions?.rawValue
+  }
+
+  public var grouping: ListGrouping? { groupingName.flatMap(ListGrouping.init(rawValue:)) }
+  public var subSessions: SubSessions? { subSessionsName.flatMap(SubSessions.init(rawValue:)) }
+
+  /// This with `change` over it; a part neither holds takes `fallback`'s.
+  public func applying(_ change: ViewDisplayOptions, fallback: ViewDisplayOptions) -> ViewDisplayOptions {
+    var out = self
+    out.groupingName = change.groupingName ?? groupingName ?? fallback.groupingName
+    out.subSessionsName = change.subSessionsName ?? subSessionsName ?? fallback.subSessionsName
+    return out
   }
 }
 

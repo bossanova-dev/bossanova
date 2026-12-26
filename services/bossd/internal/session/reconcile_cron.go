@@ -158,7 +158,7 @@ func periodicReapStates() []machine.State {
 }
 
 // zeroOutputReapStates are the states a zero-output unattended session
-// (isZeroOutputSession) is reaped from beyond the shared set. Such a session runs
+// (IsZeroOutputSession) is reaped from beyond the shared set. Such a session runs
 // in the repository checkout and never has a PR, so a PR-lifecycle state is never
 // legitimate for it — yet one can land there (a stray PlanComplete), and outside
 // the shared set it would sit idle forever. Blocked is deliberately absent: a
@@ -171,9 +171,9 @@ var zeroOutputReapStates = []machine.State{
 	machine.ReadyForReview,
 }
 
-// isZeroOutputSession reports an unattended session that runs in the
+// IsZeroOutputSession reports an unattended session that runs in the
 // repository checkout with no worktree, branch or PR: finalize hard-deletes it.
-func isZeroOutputSession(sess *models.Session) bool {
+func IsZeroOutputSession(sess *models.Session) bool {
 	return sess != nil && sess.IsQuickChat && isUnattendedSession(sess)
 }
 
@@ -398,7 +398,7 @@ func (l *Lifecycle) recoverStrandedCronSessions(ctx context.Context, phase reapP
 		// The widened states are a zero-output session's only: any other
 		// session in AwaitingChecks and friends is on its PR's lifecycle.
 		expected := reapInts
-		if isZeroOutputSession(sess) {
+		if IsZeroOutputSession(sess) {
 			expected = zeroOutputInts
 		} else if !sharedStates[sess.State] {
 			continue

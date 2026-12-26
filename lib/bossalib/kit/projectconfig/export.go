@@ -37,6 +37,8 @@ type ExportInput struct {
 	Cloud *CloudInput
 	// Setup carries over existing repository setup-check decisions, if any.
 	Setup *Setup
+	// Archive carries over the existing archive section, which no live state holds.
+	Archive *Archive
 }
 
 // CloudInput is the organization-scoped state export reads with a login.
@@ -89,6 +91,12 @@ func Export(in ExportInput) (*Config, []string, error) {
 
 	cfg.Crons = []Cron{}
 	for _, job := range in.CronJobs {
+		// A chat exists only on this daemon, and a row without it would start
+		// a new session on every fire wherever the file was applied.
+		if job.GetTargetChatId() != "" {
+			warnings = append(warnings, fmt.Sprintf("crons[%s]: not exported; it posts into a chat on this daemon", job.GetName()))
+			continue
+		}
 		c, w := ExportCron(job, in.Classifier)
 		cfg.Crons = append(cfg.Crons, c)
 		warnings = append(warnings, w...)
@@ -111,6 +119,7 @@ func Export(in ExportInput) (*Config, []string, error) {
 	if !in.Setup.IsEmpty() {
 		cfg.Setup = in.Setup.Clone()
 	}
+	cfg.Archive = in.Archive.Clone()
 
 	if err := Validate(cfg); err != nil {
 		return nil, warnings, fmt.Errorf("export: live state does not form a valid project config:\n%w", err)
@@ -173,6 +182,9 @@ func exportRepo(r *pb.Repo, origin string) Repo {
 		ShouldArchiveSessionsAfterMerge: ptr(r.GetShouldArchiveSessionsAfterMerge()),
 		CanAutoDeleteBranches:           ptr(r.GetCanAutoDeleteBranches()),
 		ShouldKeepBranchesCurrent:       ptr(r.GetShouldKeepBranchesCurrent()),
+
+		ShouldArchiveSessionsAfterPRClose: ptr(r.GetShouldArchiveSessionsAfterPrClose()),
+		ShouldArchiveIdleSessions:         ptr(r.GetShouldArchiveIdleSessions()),
 	}
 	if v := r.GetMergeStrategy(); v != "" {
 		settings.MergeStrategy = ptr(v)

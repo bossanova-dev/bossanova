@@ -21,6 +21,7 @@ public struct SessionListView: View {
   @SharedReader(.organizations) var organizations
   @SharedReader(.favorites) var favorites
   @SharedReader(.savedViews) var savedViews
+  @SharedReader(.offlineMachines) var offlineMachines
 
   public init(model: AppModel) {
     self.model = model
@@ -30,21 +31,45 @@ public struct SessionListView: View {
   /// The sessions on the page: the visible ones, idle ones included.
   var onPage: [Session] { SessionGrouping.unfiltered(visible, showIdle: true) }
   var isBoard: Bool { model.shownLayout == .board }
+  var grouping: ListGrouping { model.shownGrouping(savedViews) }
+  var subSessions: SubSessions { model.shownSubSessions(savedViews) }
   var groups: [ListGroup] {
+    // Families are of every session, snoozed and filtered ones too, so a rollup does not change
+    // with the filter.
     SessionGrouping.boardGroups(
       visible: onPage, unfiltered: SessionGrouping.unfiltered(list.sessions, showIdle: true),
-      grouping: model.grouping, ordering: model.ordering, layout: model.shownLayout, repositories: repositories)
+      grouping: grouping, ordering: model.ordering, layout: model.shownLayout, repositories: repositories,
+      machines: machines, families: SessionFamilies(list.sessions), subSessions: subSessions)
   }
-  var columns: BoardColumns {
+  func columns(of groups: [ListGroup]) -> BoardColumns {
     SessionGrouping.boardColumns(groups, filtered: isBoard && model.isFiltered, shownAgain: shownAgain)
   }
   /// What is drawn: the board's shown columns, or the list's groups.
-  var drawn: [ListGroup] { isBoard ? columns.shown : groups }
+  var drawn: [ListGroup] {
+    let groups = self.groups
+    return isBoard ? columns(of: groups).shown : groups
+  }
 
-  /// Rows in display order.
-  var ordered: [Session] { drawn.flatMap(\.sessions) }
+  /// What a group draws, given what is folded; the board folds no column.
+  func items(of g: ListGroup) -> [ListItem] {
+    SessionGrouping.drawnItems(g, isFolded: !isBoard && !g.isBare && folded.contains(g.id), subSessions: subSessions)
+  }
+  var rows: [ListItem] { drawn.flatMap(items(of:)) }
+
+  /// The sessions with a row on screen, in display order.
+  var ordered: [Session] { sessions(in: rows) }
+  func sessions(in rows: [ListItem]) -> [Session] {
+    SessionGrouping.lines(rows, isOpen: model.isFamilyOpen).compactMap(\.session)
+  }
   /// What the keys move through: the board's drawn columns, or the list as one column.
-  var grid: [[String]] { isBoard ? drawn.map { $0.sessions.map(\.id) } : [ordered.map(\.id)] }
+  var grid: [[String]] {
+    isBoard
+      ? drawn.map { SessionGrouping.rowIDs(items(of: $0), isOpen: model.isFamilyOpen) }
+      : [SessionGrouping.rowIDs(rows, isOpen: model.isFamilyOpen, includesParentNames: true)]
+  }
+  var standIns: [String: String] {
+    SessionGrouping.standIns(rows, isOpen: model.isFamilyOpen, includesParentNames: !isBoard)
+  }
 
   /// Sessions the filters and Find leave off the page, which Clear filters brings back.
   var hiddenCount: Int {
@@ -55,6 +80,11 @@ public struct SessionListView: View {
   public var body: some View {
     VStack(spacing: 0) {
       SessionsHeader(model: model, sessions: SessionGrouping.listed(list.sessions), names: names, crumb: crumb)
+      // Only over rows: with none, the list says why it could not load.
+      if !list.sessions.isEmpty {
+        ReadNoticeBar(model: model)
+        OfflineLine(model: model, offline: offlineMachines.beside(list.sessions))
+      }
       // Fills the pane, so an empty state centres below the header instead of pulling it down.
       content.frame(maxWidth: .infinity, maxHeight: .infinity)
       // Under the board or the list; filters that leave nothing box it in the empty state instead.
@@ -65,6 +95,7 @@ public struct SessionListView: View {
       }
     }
       .background(Palette.content)
+      .onAppear { model.startFollowingSessionsRead() }
       .navigationTitle(model.title(repositories: repositories, machines: machines, organizations: organizations))
       .toolbar(removing: .title)
       // Narrow minimums let the window shrink past the web's breakpoints: rows drop their chips
@@ -73,7 +104,8 @@ public struct SessionListView: View {
         min: model.shownLayout == .board ? Metrics.boardColumnWidth + Metrics.listInset * 2 : Metrics.listMinWidth,
         ideal: model.shownLayout == .board ? 860 : Metrics.listWidth, max: model.shownLayout == .board ? 1600 : 720)
       // The web's list keys: the arrows and j and k move the highlight, Enter opens it. On the
-      // board ← and → change column; in the list → opens, as Enter does.
+      // board ← and → change column; in the list ← folds a parent, and → unfolds a folded one, else
+      // opens, as Enter does.
       .onKeyPress(keys: [.upArrow, .downArrow, .leftArrow, .rightArrow, .return, .escape]) { press in
         // After v the keys walk the view tabs until Esc, ↓ or Enter hands them back.
         if model.focusedViewTab != nil {
@@ -81,18 +113,23 @@ public struct SessionListView: View {
         }
         switch (press.key, isBoard) {
         case (.escape, _): return .ignored
-        case (.upArrow, _): model.moveSelection(.up, in: grid)
-        case (.downArrow, _): model.moveSelection(.down, in: grid)
-        case (.leftArrow, true): model.moveSelection(.left, in: grid)
-        case (.rightArrow, true): model.moveSelection(.right, in: grid)
-        case (.leftArrow, false): return .ignored
-        default: return model.openHighlighted(in: ordered) ? .handled : .ignored
+        case (.upArrow, _): model.moveSelection(.up, in: grid, standIns: standIns)
+        case (.downArrow, _): model.moveSelection(.down, in: grid, standIns: standIns)
+        case (.leftArrow, true): model.moveSelection(.left, in: grid, standIns: standIns)
+        case (.rightArrow, true): model.moveSelection(.right, in: grid, standIns: standIns)
+        case (.leftArrow, false): return model.foldHighlighted(open: false, in: rows) ? .handled : .ignored
+        case (.rightArrow, false):
+          if model.foldHighlighted(open: true, in: rows) { return .handled }
+          return model.openHighlighted(in: ordered) ? .handled : .ignored
+        default:
+          if !isBoard, model.toggleHighlightedParentName(in: rows) { return .handled }
+          return model.openHighlighted(in: ordered) ? .handled : .ignored
         }
         return .handled
       }
       .onKeyPress(characters: .alphanumerics.union(CharacterSet(charactersIn: "?")), phases: .down) { press in
         guard press.modifiers.isEmpty || press.modifiers == .shift else { return .ignored }
-        return model.handleListKey(press.characters, columns: grid) ? .handled : .ignored
+        return model.handleListKey(press.characters, columns: grid, standIns: standIns) ? .handled : .ignored
       }
       // Enter in Find in view: the first session Find left, with the keyboard, so the arrows walk
       // the results. With nothing found the keyboard stays in the box.
@@ -112,23 +149,49 @@ public struct SessionListView: View {
       }
   }
 
-  /// A group's band and, unless folded, its rows.
+  /// A group's band and its rows: folded, none, or a parent group's that need the person.
   func section(_ g: ListGroup) -> some View {
     Section {
-      ForEach(folded.contains(g.id) ? [] : g.sessions) { s in row(s) }
+      ForEach(SessionGrouping.lines(items(of: g), isOpen: model.isFamilyOpen)) { line in self.line(line) }
     } header: {
-      GroupHeader(
-        label: g.label, glyph: g.glyph(model.grouping), count: SessionGrouping.groupCount(g, filtered: model.isFiltered),
-        isFolded: folded.contains(g.id)) {
-        if folded.contains(g.id) { folded.remove(g.id) } else { folded.insert(g.id) }
+      if !g.isBare {
+        GroupHeader(
+          label: g.label, glyph: g.glyph(grouping),
+          mark: model.repoMark(of: g, grouping: grouping, repositories: repositories),
+          count: SessionGrouping.groupCount(g, filtered: model.isFiltered),
+          rollup: g.family?.rollup.text, isFolded: folded.contains(g.id)) {
+          if folded.contains(g.id) { folded.remove(g.id) } else { folded.insert(g.id) }
+        }
+        // The band is held over the rows scrolling under it, so it carries the pane's ground.
+        .background(Palette.content)
       }
-      // The band is held over the rows scrolling under it, so it carries the pane's ground.
-      .background(Palette.content)
     }
   }
 
-  func row(_ s: Session) -> some View {
-    SessionRow(session: s, model: model, isHighlighted: model.highlightedSessionID == s.id)
+  @ViewBuilder func line(_ line: ListLine) -> some View {
+    switch line {
+    case .row(let r, let isIndented):
+      row(r.session, crumb: r.crumb).padding(.leading, isIndented ? Scale.sp20 : 0)
+    case .parent(let item):
+      let isOpen = model.isFamilyOpen(item.family.key)
+      ParentListRow(
+        item: item, isOpen: isOpen, isHighlighted: model.highlightedSessionID == item.rowID,
+        showsTicketChip: model.properties.contains(.ticket), toggle: { model.setFamily(item, open: !isOpen) }
+      ) {
+        if let s = item.header { row(s, disclosure: item.canFold ? isOpen : nil) }
+      }
+      .id(item.rowID)
+    case .note(let text, _):
+      FamilyText(text: text)
+        .padding(.leading, Scale.sp20 * 2)
+        .padding(.bottom, Scale.sp6)
+    }
+  }
+
+  func row(_ s: Session, crumb: SessionFamily? = nil, disclosure: Bool? = nil) -> some View {
+    SessionRow(
+      session: s, model: model, isHighlighted: model.highlightedSessionID == s.id, crumb: crumb,
+      disclosure: disclosure)
       // A click opens the session, as on the web; the keys only move the highlight.
       .onTapGesture { model.selectedSessionID = s.id }
       .accessibilityAction { model.selectedSessionID = s.id }
@@ -137,12 +200,21 @@ public struct SessionListView: View {
   }
 
   @ViewBuilder var content: some View {
+    // Grouping a long list takes a few milliseconds, so one pass over the page does it once. The
+    // key handlers group again when a key is pressed.
+    let groups = self.groups
+    let columns = columns(of: groups)
+    let drawn = isBoard ? columns.shown : groups
     if list.sessions.isEmpty, $list.isLoading || (list.isAwaitingAnswer && $list.loadError == nil) {
       ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
     } else if list.sessions.isEmpty, let error = $list.loadError {
       LoadErrorState(error: error, model: model)
     } else if list.sessions.isEmpty {
-      EmptyState(title: "No sessions are registered", message: "Start one with New session, or run `boss` in a repository.")
+      NoSessionsListed(offline: offlineMachines.beside(list.sessions), isFiltered: model.isFiltered) {
+        Button("New session") { model.isNewSessionShown = true }
+          .primaryButton()
+          .disabled(!model.capabilities.contains(.machineContent))
+      }
     } else if drawn.isEmpty, columns.hidden.isEmpty || model.isFiltered {
       // Filters that leave nothing say so, with the way back boxed under the title, as the web's
       // NoSessions; with nothing filtered, every session is snoozed or idle and hidden.
@@ -155,8 +227,8 @@ public struct SessionListView: View {
       }
     } else if isBoard {
       SessionBoard(
-        columns: columns, isFiltered: model.isFiltered, shownAgain: $shownAgain, isHiddenFolded: $isHiddenFolded,
-        model: model
+        columns: columns, grouping: grouping, subSessions: subSessions, isFiltered: model.isFiltered,
+        shownAgain: $shownAgain, isHiddenFolded: $isHiddenFolded, model: model
       )
       .focused($isListFocused)
     } else {
@@ -181,7 +253,7 @@ public struct SessionListView: View {
           }
         }
         .accessibilityRotor("All sessions") {
-          ForEach(ordered) { s in AccessibilityRotorEntry(s.displayTitle, id: s.id) }
+          ForEach(sessions(in: drawn.flatMap(items(of:)))) { s in AccessibilityRotorEntry(s.displayTitle, id: s.id) }
         }
         .onChange(of: model.highlightedSessionID) {
           if let id = model.highlightedSessionID { withAnimation(.snappy(duration: 0.12)) { proxy.scrollTo(id) } }
@@ -203,12 +275,17 @@ public struct SessionListView: View {
 }
 
 /// A group's band in the list (SessionsGroupList.css `.sessions-group-band`): 36pt, inset 8 and
-/// rounded on the band fill, a fold caret, the group's status glyph, its name and its count.
+/// rounded on the band fill, a fold caret, the group's status glyph or repository mark, its name
+/// and its count.
 struct GroupHeader: View {
   let label: String
   let glyph: StatusGlyph.Kind?
+  /// The repository's mark, on a group by repository.
+  var mark: RepoMark?
   /// "3", or "3 / 5" while filtered.
   let count: String
+  /// Grouped by parent: the parent's rollup.
+  var rollup: String?
   let isFolded: Bool
   let toggle: () -> Void
   @State var isCaretHovered = false
@@ -226,10 +303,12 @@ struct GroupHeader: View {
       .padding(.trailing, -Scale.sp2)
       .accessibilityLabel(isFolded ? "Expand group" : "Collapse group")
       .accessibilityValue(isFolded ? "Collapsed" : "Expanded")
-      Group { if let glyph { StatusGlyph(kind: glyph) } }.frame(width: Scale.iconLg)
+      Group { if let glyph { StatusGlyph(kind: glyph) } else if let mark { RepoMarkView(mark: mark) } }
+        .frame(width: Scale.iconLg)
       Text(label).fontWeight(.medium).foregroundStyle(Palette.body)
       Text(count).monospacedDigit().foregroundStyle(Palette.secondary)
       Spacer(minLength: 0)
+      if let rollup, !rollup.isEmpty { FamilyText(text: rollup).lineLimit(1) }
     }
     .font(.system(size: Scale.fsSmall))
     .padding(.horizontal, Scale.sp8)
@@ -242,9 +321,28 @@ struct GroupHeader: View {
   }
 }
 
+/// A session's repository and pull request, the repository's mark before its name.
+struct SessionReference: View {
+  let session: Session
+  let model: AppModel
+  /// What follows the reference on the same line, after a dot.
+  var suffix = ""
+
+  var body: some View {
+    let showing = model.properties.contains(.repository)
+    HStack(spacing: Scale.sp6) {
+      if showing, let mark = model.repoMark(of: session) { RepoMarkView(mark: mark) }
+      Text([session.reference(showingRepository: showing), suffix].filter { !$0.isEmpty }.joined(separator: " · "))
+        .lineLimit(1)
+        .truncationMode(.tail)
+    }
+  }
+}
+
 /// A session in the list layout (SessionRow.tsx `.session-row`): the card's facts on one 44pt line,
 /// led by the confidence icon, then the reference, the title, the chips, the status and the age.
-/// As the window narrows the chips go first, then the reference.
+/// As the window narrows the chips go first, then the reference. One that needs the operator says
+/// its kind and why, keeps its repository and PR at every width, and offers its one action.
 struct SessionRow: View {
   let session: Session
   let model: AppModel
@@ -253,37 +351,33 @@ struct SessionRow: View {
   /// The menu bar panel's row: the web's row with its chips gone, as below 860pt, but keeping the
   /// full reference column, so the repository and PR number show on every row.
   var isCompact = false
+  /// The parent to name on a sub-session drawn away from its parent's row.
+  var crumb: SessionFamily?
+  /// On a parent's own row that folds: whether it is open.
+  var disclosure: Bool?
+  /// Brings forward the window a row's action shows in; the menu bar panel passes the way to it.
+  var present: @MainActor () -> Void = {}
   @Dependency(\.date.now) var now
   @State var isHovered = false
 
   var body: some View {
+    let ask = session.ask
     HStack(spacing: Scale.sp10) {
       if model.properties.contains(.confidence) {
         // As the web's row: every row leads with the glyph, dashes before confidence is known.
         let mark = session.confidence.mark ?? (.none, "No confidence yet")
         ConfidenceIcon(glyph: mark.glyph).help(mark.label).accessibilityLabel(mark.label)
       }
-      ViewThatFits(in: .horizontal) {
-        if isCompact {
-          line(reference: 136, chips: false)
-        } else {
-          line(reference: 136, chips: true)
-          line(reference: 136, chips: false)
-        }
-        line(reference: nil, chips: false)
-      }
-      StatusPill(status: session.status).fixedSize()
-      if model.properties.contains(.updated) {
-        Text(RelativeTime.rowAge(session.updatedAt, now: now))
-          .font(.system(size: Scale.fsMini))
-          .monospacedDigit()
-          .foregroundStyle(Palette.secondary)
-          .frame(width: 52, alignment: .trailing)
+      if let ask {
+        asking(ask)
+      } else {
+        quiet
       }
     }
     .padding(.leading, Scale.sp12)
     .padding(.trailing, Scale.sp18)
-    .frame(height: Scale.hRow)
+    .padding(.vertical, ask == nil ? 0 : Scale.sp6)
+    .frame(minHeight: Scale.hRow)
     // The hover and selection layer, inset 8 from the pane with the control's corners.
     .background(
       RoundedRectangle(cornerRadius: Scale.rControl)
@@ -292,9 +386,77 @@ struct SessionRow: View {
     .contentShape(Rectangle())
     .onHover { isHovered = $0 }
     .padding(.horizontal, Scale.sp8)
-    .accessibilityElement(children: .combine)
+    // A row with buttons keeps them reachable on their own.
+    .accessibilityElement(children: ask == nil ? .combine : .contain)
+    .accessibilityValue(disclosure.map { $0 ? "Expanded" : "Collapsed" } ?? "")
     .accessibilityAddTraits(isHighlighted ? .isSelected : [])
     .accessibilityIdentifier("session-row-\(session.id)")
+  }
+
+  /// The rest of a row that asks nothing.
+  @ViewBuilder var quiet: some View {
+    if isCompact {
+      // The panel has one width, so every row keeps its reference and a wide status takes its
+      // room from the title.
+      line(reference: Metrics.rowReferenceWidth, chips: false)
+    } else {
+      ViewThatFits(in: .horizontal) {
+        line(reference: Metrics.rowReferenceWidth, chips: true)
+        line(reference: Metrics.rowReferenceWidth, chips: false)
+        line(reference: nil, chips: false)
+      }
+    }
+    StatusPill(status: session.status).fixedSize()
+    if model.properties.contains(.updated) {
+      Text(RelativeTime.rowAge(session.updatedAt, now: now))
+        .font(.system(size: Scale.fsMini))
+        .monospacedDigit()
+        .foregroundStyle(Palette.secondary)
+        .frame(width: 52, alignment: .trailing)
+    }
+  }
+
+  /// The rest of a row that needs the operator: its kind, the title over why and where, and the
+  /// one action. Too narrow for one line of these, the kind and the action take their own.
+  func asking(_ ask: RowAsk) -> some View {
+    let tag = AskTag(kind: ask.kind, isBusy: session.hasActiveChat)
+    let actions = AskActions(session: session, ask: ask, model: model, present: present)
+    return ViewThatFits(in: .horizontal) {
+      HStack(spacing: Scale.sp10) {
+        tag.frame(width: Metrics.askKindWidth, alignment: .leading)
+        askText(ask).frame(minWidth: 180, idealWidth: 180, maxWidth: .infinity, alignment: .leading)
+        if !isCompact { SessionChips(session: session, properties: model.properties).fixedSize() }
+        actions
+      }
+      VStack(alignment: .leading, spacing: Scale.sp4) {
+        HStack(spacing: Scale.sp8) {
+          tag
+          Spacer(minLength: 0)
+          actions
+        }
+        askText(ask).frame(maxWidth: .infinity, alignment: .leading)
+      }
+    }
+  }
+
+  func askText(_ ask: RowAsk) -> some View {
+    let age = model.properties.contains(.updated) ? RelativeTime.rowAge(session.updatedAt, now: now) : ""
+    return VStack(alignment: .leading, spacing: 0) {
+      title
+      HStack(spacing: Scale.sp6) {
+        if let crumb {
+          ParentCrumb(family: crumb, model: model)
+          Text("·").foregroundStyle(Palette.secondary)
+        }
+        if !ask.reason.isEmpty {
+          Text(ask.reason).foregroundStyle(Palette.body).lineLimit(1).truncationMode(.tail).help(ask.reason)
+        }
+        if !ask.reason.isEmpty { Text("·").foregroundStyle(Palette.secondary) }
+        SessionReference(session: session, model: model, suffix: age)
+          .foregroundStyle(Palette.secondary).layoutPriority(1)
+      }
+      .font(.system(size: Scale.fsMini))
+    }
   }
 
   /// The row's middle: the reference in a column `reference` wide, when there is one, then the
@@ -302,15 +464,12 @@ struct SessionRow: View {
   func line(reference: CGFloat?, chips showsChips: Bool) -> some View {
     HStack(spacing: Scale.sp10) {
       if let reference {
-        Text(session.reference(showingRepository: model.properties.contains(.repository)))
+        SessionReference(session: session, model: model)
           .foregroundStyle(Palette.secondary)
-          .lineLimit(1)
-          .truncationMode(.tail)
           .frame(width: reference, alignment: .leading)
       }
-      // Compact, the title asks for only its minimum, so every row keeps its reference at one width
-      // as the web's do, rather than a long title dropping its row's.
-      title.frame(minWidth: 120, idealWidth: isCompact ? 120 : nil, maxWidth: .infinity, alignment: .leading)
+      if let crumb { ParentCrumb(family: crumb, model: model) }
+      title.frame(minWidth: isCompact ? 0 : 120, maxWidth: .infinity, alignment: .leading)
       if showsChips { SessionChips(session: session, properties: model.properties).fixedSize() }
     }
   }
@@ -352,6 +511,32 @@ struct EmptyState<Actions: View>: View {
     .padding(Scale.sp24)
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .accessibilityElement(children: .contain)
+  }
+}
+
+/// In place of a list with no session: the offline machines its sessions are on, or first run when
+/// the account's machines are known not to be offline. `actions` are offered while another machine
+/// is connected.
+struct NoSessionsListed<Actions: View>: View {
+  let offline: OfflineMachines
+  var isFiltered = false
+  @ViewBuilder var actions: Actions
+  @Dependency(\.date.now) var now
+
+  var body: some View {
+    switch offline.empty {
+    case .offline:
+      // Reworded as the time passes.
+      TimelineView(.periodic(from: .now, by: 30)) { _ in
+        EmptyState(title: offline.title, message: offline.detail(isFiltered: isFiltered, now: now)) {
+          if offline.isAnyConnected { actions }
+        }
+      }
+    case .loading: ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
+    case .noSessions: EmptyState(title: "No sessions")
+    case .firstRun:
+      EmptyState(title: "No sessions are registered", message: "Start one with New session, or run `boss` in a repository.")
+    }
   }
 }
 

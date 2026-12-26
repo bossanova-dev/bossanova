@@ -3,6 +3,7 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 go_library(
     name = "tmux",
     srcs = [
+        "activity.go",
         "attach.go",
         "composer_marker.go",
         "intconv.go",
@@ -34,6 +35,7 @@ go_library(
 go_test(
     name = "tmux_test",
     srcs = [
+        "activity_test.go",
         "attach_read_only_test.go",
         "attach_test.go",
         "bracketed_paste_test.go",

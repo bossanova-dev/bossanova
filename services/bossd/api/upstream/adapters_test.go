@@ -1320,7 +1320,7 @@ func TestCommandHandlerAdapter_ArchiveSession(t *testing.T) {
 	t.Run("empty session id is rejected", func(t *testing.T) {
 		t.Parallel()
 		adapter := &CommandHandlerAdapter{Commands: &fakeSessionCommandServer{}}
-		if _, err := adapter.ArchiveSession(context.Background(), ""); err == nil || !strings.Contains(err.Error(), "archive: session_id required") {
+		if _, err := adapter.ArchiveSession(context.Background(), "", false); err == nil || !strings.Contains(err.Error(), "archive: session_id required") {
 			t.Fatalf("ArchiveSession error = %v, want archive: session_id required", err)
 		}
 	})
@@ -1328,7 +1328,7 @@ func TestCommandHandlerAdapter_ArchiveSession(t *testing.T) {
 	t.Run("missing command server is rejected", func(t *testing.T) {
 		t.Parallel()
 		adapter := &CommandHandlerAdapter{}
-		if _, err := adapter.ArchiveSession(context.Background(), "s1"); err == nil || !strings.Contains(err.Error(), "archive: command server not wired") {
+		if _, err := adapter.ArchiveSession(context.Background(), "s1", false); err == nil || !strings.Contains(err.Error(), "archive: command server not wired") {
 			t.Fatalf("ArchiveSession error = %v, want command server not wired", err)
 		}
 	})
@@ -1336,7 +1336,7 @@ func TestCommandHandlerAdapter_ArchiveSession(t *testing.T) {
 	t.Run("command error is wrapped", func(t *testing.T) {
 		t.Parallel()
 		adapter := &CommandHandlerAdapter{Commands: &errCommandServer{err: errors.New("boom")}}
-		if _, err := adapter.ArchiveSession(context.Background(), "s1"); err == nil || !strings.Contains(err.Error(), "archive session: boom") {
+		if _, err := adapter.ArchiveSession(context.Background(), "s1", false); err == nil || !strings.Contains(err.Error(), "archive session: boom") {
 			t.Fatalf("ArchiveSession error = %v, want archive session: boom", err)
 		}
 	})
@@ -1344,7 +1344,7 @@ func TestCommandHandlerAdapter_ArchiveSession(t *testing.T) {
 	t.Run("returns successfully when the command server succeeds", func(t *testing.T) {
 		t.Parallel()
 		adapter := &CommandHandlerAdapter{Commands: &fakeSessionCommandServer{}}
-		if _, err := adapter.ArchiveSession(context.Background(), "s1"); err != nil {
+		if _, err := adapter.ArchiveSession(context.Background(), "s1", false); err != nil {
 			t.Fatalf("ArchiveSession returned error: %v", err)
 		}
 	})
@@ -1422,7 +1422,7 @@ func TestCommandHandlerAdapter_RemoveSession(t *testing.T) {
 	t.Run("empty session id is rejected", func(t *testing.T) {
 		t.Parallel()
 		adapter := &CommandHandlerAdapter{Commands: &fakeSessionCommandServer{}}
-		if err := adapter.RemoveSession(context.Background(), ""); err == nil || !strings.Contains(err.Error(), "remove: session_id required") {
+		if err := adapter.RemoveSession(context.Background(), "", false); err == nil || !strings.Contains(err.Error(), "remove: session_id required") {
 			t.Fatalf("RemoveSession error = %v, want remove: session_id required", err)
 		}
 	})
@@ -1430,7 +1430,7 @@ func TestCommandHandlerAdapter_RemoveSession(t *testing.T) {
 	t.Run("command error is wrapped", func(t *testing.T) {
 		t.Parallel()
 		adapter := &CommandHandlerAdapter{Commands: &errCommandServer{err: errors.New("boom")}}
-		if err := adapter.RemoveSession(context.Background(), "s1"); err == nil || !strings.Contains(err.Error(), "remove session: boom") {
+		if err := adapter.RemoveSession(context.Background(), "s1", false); err == nil || !strings.Contains(err.Error(), "remove session: boom") {
 			t.Fatalf("RemoveSession error = %v, want remove session: boom", err)
 		}
 	})
@@ -1439,7 +1439,7 @@ func TestCommandHandlerAdapter_RemoveSession(t *testing.T) {
 		t.Parallel()
 		fake := &fakeSessionCommandServer{}
 		adapter := &CommandHandlerAdapter{Commands: fake}
-		if err := adapter.RemoveSession(context.Background(), "s1"); err != nil {
+		if err := adapter.RemoveSession(context.Background(), "s1", false); err != nil {
 			t.Fatalf("RemoveSession returned error: %v", err)
 		}
 		if fake.lastRemoveSessionID != "s1" {

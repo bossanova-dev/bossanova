@@ -7,6 +7,7 @@ package home
 import (
 	"context"
 	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -15,6 +16,7 @@ import (
 	"github.com/recurser/boss/api/tui/ui"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/recurser/bossalib/archiverefusal"
 	"github.com/recurser/bossalib/attention"
 	"github.com/recurser/bossalib/displaystatus"
 	"github.com/recurser/bossalib/kit/config"
@@ -54,6 +56,10 @@ func (h *Model) ResolveArchive(sessionID string, err error, deferred bool) {
 	if err != nil || deferred {
 		delete(h.ArchivingOverrideIDs, sessionID)
 		h.refreshStatusRow(sessionID)
+	}
+	// The picker that would have asked is gone, so Home says it.
+	if _, warning, ok := archiverefusal.From(err); ok {
+		h.setStatus("Session not archived. "+warning+" Open it and press a to decide.", statusFailure)
 	}
 }
 
@@ -430,12 +436,12 @@ func moveSessionCmd(c Client, ctx context.Context, sessionID string, direction p
 	}
 }
 
-// moveSelectedSession swaps the selected session with the neighbour in the
-// given direction, records the optimistic order, and returns the RPC command.
-// A move at the boundary of the list is a no-op: the caller still reports the
-// key as handled, but nothing is reordered, no override is recorded and no RPC
-// is sent — the daemon would answer is_moved=false to the same effect, and not
-// asking keeps a held-down key from issuing a round trip per repeat.
+// moveSelectedSession moves the selected row past its neighbour in the given
+// direction, records the optimistic order, and returns the RPC command. A move
+// at the boundary of the list is a no-op: the caller still reports the key as
+// handled, but nothing is reordered, no override is recorded and no RPC is sent
+// — the daemon would answer is_moved=false to the same effect, and not asking
+// keeps a held-down key from issuing a round trip per repeat.
 func (h Model) moveSelectedSession(direction pb.MoveDirection) (Model, tea.Cmd) {
 	if h.Filter.Engaged() {
 		h.setStatus("Clear the search to reorder sessions", statusFailure)
@@ -452,45 +458,38 @@ func (h Model) moveSelectedSession(direction pb.MoveDirection) (Model, tea.Cmd) 
 		h.Table.SetHeight(h.TableHeight())
 		return h, nil
 	}
-	sess := h.SelectedSession()
-	if sess == nil {
+	selected := h.selection()
+	mover, past, direction, ok := h.reorderTarget(direction)
+	if !ok {
 		return h, nil
 	}
-	index := -1
-	for i, s := range h.Sessions {
-		if s.GetId() == sess.GetId() {
-			index = i
-			break
-		}
-	}
-	if index < 0 {
+	from, to := slices.Index(h.Sessions, mover), slices.Index(h.Sessions, past)
+	up := direction == pb.MoveDirection_MOVE_DIRECTION_UP
+	if from < 0 || to < 0 || up != (to < from) {
 		return h, nil
 	}
-	target := index - 1
-	if direction == pb.MoveDirection_MOVE_DIRECTION_DOWN {
-		target = index + 1
-	}
-	if target < 0 || target >= len(h.Sessions) {
-		// Boundary: unchanged order, unchanged cursor, nothing reported.
-		return h, nil
+	// The daemon moves one place per request, and sub-sessions drawn elsewhere
+	// can sit between two rows drawn next to each other. An unranked row moving
+	// up rises above every unranked row in one request.
+	steps := max(from-to, to-from)
+	if up && mover.ListRank == nil && past.ListRank == nil {
+		steps = 1
 	}
 
-	// Copy before swapping: h.sessions is the very slice applySessionList
-	// handed to notifyForSessions, which a tea.Cmd goroutine can still be
-	// reading. Reordering in place would race that read.
-	reordered := make([]*pb.Session, len(h.Sessions))
-	copy(reordered, h.Sessions)
-	reordered[index], reordered[target] = reordered[target], reordered[index]
+	// Clone before moving: h.sessions is the very slice applySessionList handed
+	// to notifyForSessions, which a tea.Cmd goroutine can still be reading.
+	// Reordering in place would race that read.
+	reordered := slices.Insert(slices.Delete(slices.Clone(h.Sessions), from, from+1), to, mover)
 	h.Sessions = reordered
 	h.MoveOverrideOrder = SessionIDOrder(reordered)
 	h.BuildTableRows()
-	// Pin the cursor to the session that moved, by id rather than by row: one
-	// session can render several rows (endpoint, waiting and warning sub-rows),
-	// so the row it vacated is not in general the row it now occupies, and the
-	// row it vacated may not even be a session's primary row. Set directly
-	// rather than through restoreTableCursor, which would consume a pending
-	// highlightSessionID that belongs to the chat picker's return path.
-	if row, ok := h.TableCursorForSessionID(sess.GetId()); ok {
+	// Pin the cursor to the row that was selected, by identity rather than by
+	// row: one session can render several rows (endpoint, waiting and warning
+	// sub-rows), so the row it vacated is not in general the row it now
+	// occupies. Set directly rather than through restoreTableCursor, which would
+	// consume a pending highlightSessionID that belongs to the chat picker's
+	// return path.
+	if row, ok := h.rowForKey(selected); ok {
 		h.moveCursor(row)
 	}
 	// One request at a time. Dispatching each press as its own tea.Cmd lets
@@ -498,16 +497,54 @@ func (h Model) moveSelectedSession(direction pb.MoveDirection) (Model, tea.Cmd) 
 	// alt+up in the opposite order to the keypresses — the first then lands as
 	// a boundary no-op and the persisted order contradicts what was typed. The
 	// board has already moved above; only the RPC queues.
-	queued := QueuedMove{SessionID: sess.GetId(), Direction: direction}
+	queued := slices.Repeat([]QueuedMove{{SessionID: mover.GetId(), Direction: direction}}, steps)
+	// Copy before appending: Model is passed by value, so appending in place
+	// could write through a backing array this model shares with the one it was
+	// copied from.
 	if h.MoveInFlight > 0 {
-		// Copy before appending: Model is passed by value, so appending in
-		// place could write through a backing array this model shares with the
-		// one it was copied from.
-		h.MovePending = append(append([]QueuedMove(nil), h.MovePending...), queued)
+		h.MovePending = append(slices.Clone(h.MovePending), queued...)
 		return h, nil
 	}
+	h.MovePending = append(slices.Clone(h.MovePending), queued[1:]...)
 	h.MoveInFlight++
-	return h, moveSessionCmd(h.Client, h.Ctx, queued.SessionID, queued.Direction)
+	return h, moveSessionCmd(h.Client, h.Ctx, queued[0].SessionID, queued[0].Direction)
+}
+
+// reorderTarget names the session to move, the one it must end up past and
+// which way. A sub-session moves among its siblings, any other row among the
+// top-level rows of its group. A parent's family sits where its first session
+// was read, so moving it down is moving the row below it up.
+func (h Model) reorderTarget(direction pb.MoveDirection) (mover, past *pb.Session, move pb.MoveDirection, ok bool) {
+	entries := h.entries()
+	i, found := h.selectedEntryIndex(entries)
+	if !found {
+		return nil, nil, direction, false
+	}
+	e, step := entries[i], -1
+	// A parent row with no session of its own has nothing to move.
+	if e.sess == nil {
+		return nil, nil, direction, false
+	}
+	if direction == pb.MoveDirection_MOVE_DIRECTION_DOWN {
+		step = 1
+	}
+	for j := i + step; j >= 0 && j < len(entries) && entries[j].group == e.group; j += step {
+		peer := entries[j]
+		if e.nested && (!peer.nested || peer.family != e.family) {
+			break
+		}
+		if !e.nested && peer.nested {
+			continue
+		}
+		if e.anchor == nil || peer.anchor == nil {
+			break
+		}
+		if direction == pb.MoveDirection_MOVE_DIRECTION_DOWN && (e.head || peer.head) {
+			return peer.anchor, e.anchor, pb.MoveDirection_MOVE_DIRECTION_UP, true
+		}
+		return e.anchor, peer.anchor, direction, true
+	}
+	return nil, nil, direction, false
 }
 
 // sessionReorderCapable is the optional capability moveSelectedSession consults
@@ -710,26 +747,24 @@ func (h Model) SelectedSessionID() string {
 // prefers the next session down so the cursor stays at the same visual position
 // after the list closes the gap; if the removed session was last, it falls back
 // to the previous session. Returns "" when there is no suitable neighbor (the
-// removed session was the only one, or is not in the current list).
+// removed session was the only one, or is not drawn).
 func (h Model) NeighborSessionID(removedID string) string {
-	sessions := h.BoardSessions()
-	idx := -1
-	for i, sess := range sessions {
-		if sess.Id == removedID {
-			idx = i
-			break
+	previous, removed := "", false
+	for _, e := range h.entries() {
+		switch id := e.sess.GetId(); {
+		case e.sess == nil:
+		case id == removedID:
+			removed = true
+		case removed:
+			return id
+		default:
+			previous = id
 		}
 	}
-	if idx == -1 {
+	if !removed {
 		return ""
 	}
-	if idx+1 < len(sessions) {
-		return sessions[idx+1].Id
-	}
-	if idx-1 >= 0 {
-		return sessions[idx-1].Id
-	}
-	return ""
+	return previous
 }
 
 // handleSessionList applies a session poll result: the generation and poll-ID
@@ -776,11 +811,11 @@ func (h Model) ApplySessionList(msg SessionListMsg) (tea.Model, tea.Cmd) {
 	h.PollFailures = 0
 	h.Err = nil
 	h.daemonRemediation = ""
-	// Capture the session under the cursor before the list is replaced so we
-	// can keep it selected across the poll even if rows above it disappear
-	// (e.g. a sibling session finished archiving). Empty when nothing is
-	// selected. See BOS-367.
-	selectedID := h.SelectedSessionID()
+	// Capture the row under the cursor before the list is replaced so we can
+	// keep it selected across the poll even if rows above it disappear (e.g. a
+	// sibling session finished archiving) or it moves under another parent.
+	// Empty when nothing is selected. See BOS-367.
+	selected := h.selection()
 	notifyCmd := h.notifyNewNeedsYou(msg.Sessions)
 	// Re-impose any order the reorder chords chose locally, before the rows are
 	// built from it. applyMoveOverride returns the override it wants retained,
@@ -799,8 +834,8 @@ func (h Model) ApplySessionList(msg SessionListMsg) (tea.Model, tea.Cmd) {
 	expire := h.settleUnansweredMerges()
 	h = h.dismissInputsIfHidden()
 	h.BuildTableRows()
-	h.restoreTableCursor(selectedID)
-	return h, tea.Batch(notifyCmd, expire)
+	h.restoreSelection(selected)
+	return h, tea.Batch(notifyCmd, expire, h.fetchMachineNames())
 }
 
 // notifyNewNeedsYou returns the OS-notification command for sessions that just
@@ -853,16 +888,31 @@ func (h *Model) notifyNewNeedsYou(incoming []*pb.Session) tea.Cmd {
 	return nil
 }
 
-// restoreTableCursor places the cursor after a poll rebuilt the rows: an
-// explicit highlight request wins, then the session that was selected before
-// the poll, then a normalized fallback.
+// selection identifies the row under the cursor across a rebuild.
+func (h Model) selection() boardKey {
+	e, ok := h.selectedEntry()
+	if !ok {
+		return boardKey{}
+	}
+	return e.key()
+}
+
+// restoreTableCursor is restoreSelection for a session known only by id.
 func (h *Model) restoreTableCursor(selectedID string) {
-	if h.HighlightSessionID != "" {
-		if row, ok := h.TableCursorForSessionID(h.HighlightSessionID); ok {
+	h.restoreSelection(boardKey{session: selectedID})
+}
+
+// restoreSelection places the cursor after a poll rebuilt the rows: an explicit
+// highlight request wins, then the row that was selected before the poll, then a
+// normalized fallback.
+func (h *Model) restoreSelection(selected boardKey) {
+	if h.HighlightSessionID != "" || h.HighlightParent != "" {
+		h.reveal(h.HighlightSessionID)
+		if row, ok := h.rowForKey(boardKey{session: h.HighlightSessionID, family: h.HighlightParent}); ok {
 			h.moveCursor(row)
 		}
-		h.HighlightSessionID = ""
-	} else if row, ok := h.TableCursorForSessionID(selectedID); ok {
+		h.HighlightSessionID, h.HighlightParent = "", ""
+	} else if row, ok := h.rowForKey(selected); ok {
 		// Keep the same session under the cursor across the poll, even when
 		// rows above it were removed (BOS-367) — otherwise the cursor holds
 		// its row number and slides onto the next session down.

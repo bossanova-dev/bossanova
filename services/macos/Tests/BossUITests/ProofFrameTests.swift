@@ -3,6 +3,7 @@ import SwiftUI
 import Testing
 import WebKit
 
+@testable import BossApp
 @testable import BossUI
 
 /// The review page's highlight helper as the review pane runs it: in its own script world beside a
@@ -29,8 +30,8 @@ import WebKit
     let inbox = Inbox()
     let controller = view.configuration.userContentController
     controller.addUserScript(
-      WKUserScript(source: ProofFrame.helper, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: ProofFrame.world))
-    controller.add(inbox, contentWorld: ProofFrame.world, name: "proofQuote")
+      WKUserScript(source: ProofWeb.helper, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: ProofWeb.world))
+    controller.add(inbox, contentWorld: ProofWeb.world, name: "proofQuote")
     let loaded = Loaded()
     view.navigationDelegate = loaded
     await withCheckedContinuation { c in
@@ -56,7 +57,7 @@ import WebKit
     try await settle()
     #expect(inbox.messages.isEmpty, "nothing leaves before the app speaks")
 
-    _ = try await view.evaluateJavaScript("window.bossDeliver({ type: 'proof:quote:hello', v: 1 })", in: nil, in: ProofFrame.world)
+    _ = try await view.evaluateJavaScript("window.bossDeliver({ type: 'proof:quote:hello', v: 1 })", in: nil, in: ProofWeb.world)
     try await settle()
     let types = inbox.messages.compactMap { $0["type"] as? String }
     #expect(types == ["proof:quote", "proof:quote:ready"])
@@ -97,26 +98,26 @@ import WebKit
   /// A refused sign-in offers signing in again; a missing page says so; a page that loads shows.
   @Test func anErrorAnswerShowsAsThePanesFailureNotTheHostsText() {
     let page = URL(string: "https://proof.example.test/_signin?next=%2Fx")
-    guard case .refused = ProofFrame.failure(status: 403, url: page) else {
+    guard case .refused = ProofWeb.failure(status: 403, url: page) else {
       Issue.record("403 should ask to sign in again")
       return
     }
-    guard case .refused = ProofFrame.failure(status: 401, url: page) else {
+    guard case .refused = ProofWeb.failure(status: 401, url: page) else {
       Issue.record("401 should ask to sign in again")
       return
     }
-    guard case .failed(let missing) = ProofFrame.failure(status: 404, url: page) else {
+    guard case .failed(let missing) = ProofWeb.failure(status: 404, url: page) else {
       Issue.record("404 should fail")
       return
     }
     #expect(missing.contains("isn’t there"))
-    guard case .failed(let broken) = ProofFrame.failure(status: 502, url: page) else {
+    guard case .failed(let broken) = ProofWeb.failure(status: 502, url: page) else {
       Issue.record("502 should fail")
       return
     }
     #expect(broken.contains("502"))
-    #expect(ProofFrame.failure(status: 200, url: page) == nil)
-    #expect(ProofFrame.failure(status: 304, url: page) == nil)
+    #expect(ProofWeb.failure(status: 200, url: page) == nil)
+    #expect(ProofWeb.failure(status: 304, url: page) == nil)
   }
 
   /// Links from a review page go to the browser; every step of signing in stays in the pane.

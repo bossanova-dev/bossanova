@@ -27,4 +27,8 @@ type CreateSessionParams struct {
 	PRURL        *string
 	TrackerID    *string
 	TrackerURL   *string
+	// ParentSessionID and EpicTrackerID are the nesting sources known at
+	// creation; see models.Session.
+	ParentSessionID *string
+	EpicTrackerID   *string
 }

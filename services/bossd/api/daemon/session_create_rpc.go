@@ -406,6 +406,8 @@ func (s *Server) StreamCreateSession(ctx context.Context, msg *pb.CreateSessionR
 		IsVerifyOnly:    msg.GetIsVerifyOnly(),
 		PolicyRef:       msg.GetPolicyRef(),
 		TrackerID:       msg.TrackerId,
+		EpicTrackerID:   epicTicket(msg.GetEpicTrackerId()),
+		ParentSessionID: s.orchestratorParent(ctx, msg.GetCreatorSessionId()),
 		TrackerURL:      msg.TrackerUrl,
 	}
 	if prURL != nil {
@@ -422,6 +424,7 @@ func (s *Server) StreamCreateSession(ctx context.Context, msg *pb.CreateSessionR
 	if err != nil {
 		return connect.NewError(connect.CodeInternal, fmt.Errorf("create session: %w", err))
 	}
+	s.noteTicketParent(ctx, sess, msg)
 	// The start-path lock exists to make the duplicate check above and this
 	// insert atomic against concurrent daemon-local creates (BOS-236). That
 	// invariant is satisfied the moment the row lands, so release it here —

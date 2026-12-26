@@ -112,6 +112,7 @@ func newCronTestServer(t *testing.T) (*Server, string, context.Context) {
 	srv := &Server{
 		cronJobs:      cronJobs,
 		sessions:      sessions,
+		agentChats:    db.NewAgentChatStore(sqlDB),
 		cronScheduler: scheduler,
 		agentClients: map[string]agent.RunnerClient{
 			"codex": nil,

@@ -28,6 +28,7 @@ func (s *Server) EmptyTrash(ctx context.Context, req *connect.Request[pb.EmptyTr
 	// Collect branches to delete, grouped by repo, and delete DB records.
 	repoBranches := make(map[string][]string) // repoID -> unique branch names
 	repoBranchSeen := make(map[string]map[string]struct{})
+	repoSessions := make(map[string][]*models.Session) // repoID -> deleted rows
 	deleted := int32(0)
 	for _, sess := range archived {
 		sess = s.trashSessionForDeletion(ctx, sess, olderThan)
@@ -35,6 +36,7 @@ func (s *Server) EmptyTrash(ctx context.Context, req *connect.Request[pb.EmptyTr
 			continue
 		}
 		if sess.RepoID != "" && sess.BranchName != "" {
+			repoSessions[sess.RepoID] = append(repoSessions[sess.RepoID], sess)
 			if repoBranchSeen[sess.RepoID] == nil {
 				repoBranchSeen[sess.RepoID] = make(map[string]struct{})
 			}
@@ -67,12 +69,7 @@ func (s *Server) EmptyTrash(ctx context.Context, req *connect.Request[pb.EmptyTr
 		if !domain.CloudRepoAllowed(ctx, repoID) || !s.sharedStorageCleanupAllowed(ctx, repoID) {
 			continue
 		}
-		if reapErr := s.worktrees.ReapLocalBranches(ctx, repo.LocalPath, branches); reapErr != nil {
-			s.logger.Warn().Err(reapErr).
-				Str("repo", repo.LocalPath).
-				Strs("branches", branches).
-				Msg("empty trash: could not delete local branches; they are left behind")
-		}
+		s.reapDeletedBranches(ctx, repo, branches, repoSessions[repoID])
 	}
 
 	return connect.NewResponse(&pb.EmptyTrashResponse{DeletedCount: deleted}), nil

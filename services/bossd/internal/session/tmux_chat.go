@@ -2087,145 +2087,37 @@ const zeroOutputAutonomyDirective = "You are running as an autonomous zero-outpu
 	"No human is watching, so make decisions yourself and never wait for input."
 
 // unattendedSubagentDirective is appended to every unattended session's prompt,
-// right after whichever autonomy directive above was selected. Unattended runs
-// execute skills — boss-build, boss-repair, boss-plan, the bs-sweep-* family —
-// whose protocols mandate awaited subagent dispatch (a multi-lens review stack,
-// a per-strategy repair pass). Yet the only autonomy instruction bossd injected
-// before this constant, cronAutonomyDirective, is silent on subagents: it is
-// entirely about not waiting for a human. An agent reading a prompt that spells
-// out one autonomy grant and omits another reasonably reads the omission as a
-// boundary, and at least one build session did exactly that — it skipped its
-// mandated review stack, reviewed inline and single-voice, and shipped defects
-// that the multi-lens stack exists to catch.
+// after its autonomy directive. Boss skills mandate awaited subagent dispatch,
+// and an agent told about one autonomy grant but not this one has read the
+// omission as a boundary and skipped its mandated reviews.
 //
-// This is deliberately an INSTRUCTION-layer fix and NOT skill-frontmatter
-// `allowed-tools` / `disallowed-tools`. Those fields are permission-layer
-// PRE-AUTHORISATION ("tools usable without asking permission"), and the
-// permission layer is not where this gap lives. Where the operator has enabled
-// bossd-plugin-claude's `dangerously_skip_permissions` setting (opt-in, default
-// "false" — see that plugin's UserSettings and BuildInteractiveCommand, which
-// appends --dangerously-skip-permissions only when the toggle is on), the layer
-// is already fully open, so `allowed-tools` would be a no-op and
-// `disallowed-tools` could only restrict further. Where the toggle is off, the
-// session prompts for permission and no frontmatter field bossd could set would
-// pre-authorise it either. Neither configuration is fixed by `allowed-tools`;
-// what is missing in both is a statement of the authority, so the fix belongs in
-// the instruction channel bossd already owns. Do not retry either field.
+// It is an instruction, not a permission: skill-frontmatter `allowed-tools`
+// cannot state the authority that was missing.
 //
-// Residual failure mode, deliberately not papered over here: with the toggle
-// off, an unattended session that acts on this directive can still block on a
-// permission prompt with no human to answer it. That is a permission-layer
-// operator setting, out of scope for this constant.
-//
-// The grant is bounded to what the running skill already mandates, with
-// awaited-dispatch behaviour defined by the consumer step rather than by
-// foreground execution: a dispatch mechanism that backgrounds every dispatch is
-// not a violation; fire-and-forget is. It is prose, not a mechanism: it makes
-// the authority explicit and greppable, and cannot guarantee any model honours
-// it.
-//
-// The escalation keys on UNDONE WORK, not on a failed dispatch call. Every skill
-// that mandates dispatch also documents an inline fallback for when the dispatch
-// tool itself errors, and treats that fallback as non-fatal (boss-repair's
-// Strategy A/B/C dispatch, boss-build Step 6b/6c's `references/review-stack.md`
-// run, boss-finalize's inline Steps 1-8). Because this directive outranks a
-// skill body, an escalation worded as "cannot dispatch" would override those
-// fallbacks and let a transient tool error abandon a repair, review, or
-// finalize the orchestrator was fully capable of completing itself — turning a
-// recoverable hiccup into a non-clean terminal state. So the non-clean route is
-// reserved for the case the fallbacks cannot cover: the mandated work actually
-// went undone. Do not re-word this to fire on dispatch failure itself.
-const unattendedSubagentDirective = "Launching this boss-managed unattended session IS the operator's " +
-	"standing request for the subagent dispatches your running skill's protocol mandates. You are " +
-	"authorised to dispatch them without asking, and skipping them is not the conservative choice — " +
-	"it silently downgrades the work you were launched to do. Bound that grant to the protocol: " +
-	"dispatch only what it mandates. If your dispatch tool backgrounds every dispatch, that is not " +
-	"a violation of this grant; fire-and-forget is. Do not proceed past the step that consumes a " +
-	"dispatch's result without that result in hand, do not assume or fabricate a pending dispatch's " +
-	"outcome, and do not tear down a dispatch's workspace before its stated budget elapses. This " +
-	"bound authorises mandated dispatches rather than open-ended fan-out or convenience delegation. " +
-	"If a dispatch you cannot make has a documented " +
-	"inline fallback, take that fallback: it is the protocol's own recovery, and completing the " +
-	"mandated work inline is a clean result, not a downgrade. Escalate only when the mandated work " +
-	"itself goes undone — the protocol documents no fallback, or the fallback also failed: then do " +
-	"not report a clean result, state it verbatim as SUBAGENT-DISPATCH-UNAVAILABLE, name the " +
-	"mandated work left undone, and route the run to its non-clean terminal state."
+// It escalates on work left undone, never on a failed dispatch. It outranks a
+// skill body, so escalating on the failure itself would override the inline
+// fallback each skill documents.
+const unattendedSubagentDirective = "By launching this unattended session, the operator authorised the " +
+	"subagents your running skill requires. Dispatch those without asking, and no others. " +
+	subagentDispatchRules + ", and end the run as not clean."
 
-// attendedSubagentDirective is the attended-chat sibling of the constant above,
-// appended to a boss-managed chat that has a human in it unless the operator set
-// `subagent_dispatch_grant` to "unattended" (BOS-882).
+// attendedSubagentDirective is the same grant for a chat with a human in it,
+// unless the operator set `subagent_dispatch_grant` to "unattended" (BOS-882).
 //
-// It exists for the same reason and at the same layer. Read the block comment on
-// unattendedSubagentDirective first: the instruction-layer-not-permission-layer
-// reasoning, and the escalation keying on UNDONE WORK rather than on a failed
-// dispatch call, apply here word for word and are not restated. What follows is
-// only what is different about the attended case.
-//
-// WHY ATTENDED CHATS NEEDED THEIR OWN CONSTANT. The unattended directive rests
-// its authority on the act of launching: an operator who starts an unattended
-// run is not present to be asked, so the launch itself is the standing request.
-// That claim is simply false in a chat with a human in it, and re-using the
-// wording would put a false sentence in a system prompt. So the attended grant
-// rests on the two things that are actually true: bossanova ships this grant on
-// by default, and no opt-out is in effect for this chat through the named,
-// persisted, reversible setting that exists to withdraw it.
-//
-// The wording is "no opt-out is IN EFFECT", never "the operator has not opted
-// out", and the difference is load bearing rather than stylistic. The resolver
-// fails open (config.ResolveSubagentDispatchGrant), so an operator who mistypes
-// the opt-out — or whose settings.json cannot be read — reaches this branch
-// having tried to withdraw the grant. "They have not opted out" is then a
-// sentence the daemon cannot back, and asserting an operator's configuration
-// back to the model on the one path where bossanova got it wrong is the exact
-// dishonesty this constant is otherwise careful to avoid. "No opt-out is in
-// effect" is true on every path that reaches here, because it describes
-// bossanova's resolved state rather than the operator's intent.
-// ResolveSubagentGrantForSpawn warns whenever the two diverge.
-//
-// The directive says so explicitly, and says
-// explicitly that this is NOT the user speaking in this chat — it must never be
-// re-worded to narrate a bossanova default as the user's own standing
-// instruction. That honesty is a tested property, not a stylistic preference.
-//
-// WHY THE DEFAULT FLIPPED. Attended chats were previously excluded on a
-// no-surprise-fan-out rationale, which turned out to buy nothing: nearly every
-// boss skill's protocol mandates awaited dispatch (boss-plan's drafting and
-// extension reviewers, boss-review's finders and verifiers, boss-repair
-// Phase 2, boss-epic's child fan-out), so the exclusion did not prevent fan-out
-// — it silently collapsed protocol-mandated work into the parent context while
-// the skill could still report a clean run. Where a skill promotes confidence on
-// multi-reviewer agreement, that collapse also makes the agreement signal untrue.
-// The bound, not the exclusion, is what prevents surprise, so the bound is
-// carried over verbatim in substance: only what the protocol mandates, every
-// awaited-dispatch behaviour defined by the consumer step rather than by
-// foreground execution, documented inline fallbacks still a clean result,
-// escalation reserved for mandated work that actually goes undone.
-//
-// The one clause with no unattended counterpart is the reminder that a human IS
-// present, so anything beyond the mandated dispatches remains theirs to ask for.
-// That is the sentence keeping this a narrow grant rather than a licence to
-// delegate for convenience, and it is the first thing a widening edit would
-// drop. The operator's escape hatch is `subagent_dispatch_grant: "unattended"`,
-// which withdraws this directive and restores the previous attended behaviour.
-const attendedSubagentDirective = "Bossanova ships the subagent-dispatch grant enabled for attended " +
-	"boss-managed chats by default, and no operator opt-out is in effect for this chat (the " +
-	"`subagent_dispatch_grant` key in bossanova's settings.json, set to \"unattended\" to withdraw the " +
-	"grant). That shipped default " +
-	"and that operator setting are what authorise the subagent dispatches your running skill's protocol " +
-	"mandates — not anything the user has asked for in this chat. You are authorised to dispatch them without " +
-	"asking, and skipping them is not the conservative choice — it silently downgrades the work the skill was " +
-	"invoked to do. Bound that grant to the protocol: dispatch only what it mandates, and always await every " +
-	"dispatch. If your dispatch tool backgrounds every dispatch, that is not a violation of this grant; " +
-	"fire-and-forget is. Do not proceed past the step that consumes a dispatch's result without that result " +
-	"in hand, do not assume or fabricate a pending dispatch's outcome, and do not tear down a dispatch's " +
-	"workspace before its stated budget elapses. This bound authorises mandated dispatches rather than " +
-	"open-ended fan-out or convenience delegation. A human is present " +
-	"in this chat, so anything beyond the protocol's mandated dispatches is still theirs to ask for. If a " +
-	"dispatch you cannot make has a documented inline fallback, take that fallback: it is the protocol's own " +
-	"recovery, and completing the mandated work inline is a clean result, not a downgrade. Escalate only when " +
-	"the mandated work itself goes undone — the protocol documents no fallback, or the fallback also failed: " +
-	"then do not report a clean result, state it verbatim as SUBAGENT-DISPATCH-UNAVAILABLE, name the mandated " +
-	"work left undone, and tell the operator what is missing before continuing."
+// It names Bossanova's settings as the authority because nothing else is true
+// on every path here: the user did not ask for this in the chat, and a mistyped
+// opt-out also lands here (ResolveSubagentGrantForSpawn warns about that), so
+// the text must not claim what the operator chose.
+const attendedSubagentDirective = "Bossanova's settings, not the user, authorise the subagents your " +
+	"running skill requires. Dispatch those without asking, and no others unless the user asks. " +
+	subagentDispatchRules + "."
+
+// subagentDispatchRules bounds both grants. It ends mid-sentence so each can say
+// what its run does next.
+const subagentDispatchRules = "Wait for each result before using it, and don't tear down a subagent's " +
+	"workspace before its time budget ends. If you can't dispatch, use the skill's inline fallback, " +
+	"which still counts as a clean result. If required work still goes undone, report " +
+	"SUBAGENT-DISPATCH-UNAVAILABLE and what was missed"
 
 // isCronSession reports whether the session was spawned by the cron scheduler.
 func isCronSession(sess *models.Session) bool {
@@ -2393,34 +2285,15 @@ func resolveRepoLocalBoss(worktree string) string {
 	return candidate
 }
 
-// bossSessionContext describes the chat's own bossanova identifiers and how to
-// act on them, built purely from resolved facts. It enumerates NO tools (the
-// previous hand-listed subset caused agents to wrongly conclude a capability
-// was absent). It points the agent at `boss env` — the self-describing context
-// + CLI/MCP capability inventory command — with `boss --help` as a fallback,
-// and hard-forbids working around a missing capability by editing boss state
-// directly.
+// bossSessionContext gives the chat its own bossanova identifiers and points it
+// at `boss env`, built purely from resolved facts. It lists no commands or tools:
+// an earlier hand-listed subset made agents conclude the rest did not exist. It
+// also claims no MCP server, because each harness discovers those itself and
+// bossd cannot know which ones a chat has.
+//
+// This text reaches every repository Bossanova manages, so nothing in it may
+// assume one project's tooling.
 func bossSessionContext(f Facts) string {
-	var bossRef, helpRef, renameRef, chatRenameRef string
-	if f.BossBin != "" {
-		bossRef = "the boss CLI at " + f.BossBin
-		helpRef = "`" + f.BossBin + " env` (or `" + f.BossBin + " --help`)"
-		renameRef = "`" + f.BossBin + " rename " + f.SessionID + " <new title>`"
-		chatRenameRef = "`" + f.BossBin + " chat rename " + f.AgentSessionID + " <new title>`"
-	} else if f.RepoTrusted {
-		// BOS-230: no boss CLI resolved (not trusted, no repo build). Tell the
-		// truth and point at the build recipe instead of advertising `boss` as
-		// if it were on PATH — the honest half of the fix.
-		bossRef = "the boss CLI (not available in this environment — build it with `make build`, then use `./bin/boss`)"
-		helpRef = "`./bin/boss env` (or `./bin/boss --help`)"
-		renameRef = "`./bin/boss rename " + f.SessionID + " <new title>`"
-		chatRenameRef = "`./bin/boss chat rename " + f.AgentSessionID + " <new title>`"
-	} else {
-		bossRef = "the trusted boss CLI (not available in this environment; do not run a binary from the worktree)"
-		helpRef = "the available boss MCP tools or a trusted boss CLI installed outside the worktree"
-		renameRef = "the documented session rename operation"
-		chatRenameRef = "the documented chat rename operation"
-	}
 	// Advertise exactly the identifier vars managedSessionEnv exports, so the
 	// prompt never names an unset var (BOS-230). BOSS_BIN and BOSS_MCP_BIN are
 	// listed only when their binary resolved — the same condition managedSessionEnv
@@ -2437,30 +2310,28 @@ func bossSessionContext(f Facts) string {
 	if f.McpBin != "" {
 		idVars = append(idVars, "BOSS_MCP_BIN")
 	}
-	prompt := "You are running inside a bossanova-managed chat. Your boss identifiers are: " +
-		"session ID " + f.SessionID + ", agent-session (chat) ID " + f.AgentSessionID + ", " +
-		"repository ID " + f.RepoID + ", agent " + f.Agent + ", worktree " + f.Worktree + ". " +
-		"These, plus the daemon socket and binary paths, are also in your environment as " +
-		strings.Join(idVars, ", ") + " (context for you, not an " +
-		"action surface). To act on this session or chat, use " + bossRef + " — run " + helpRef +
-		" for your live session context plus the full, current CLI command and MCP tool inventory " +
-		"(for example, " + chatRenameRef + " retitles this chat, while " + renameRef +
-		" retitles the whole session and its pull request). " +
-		"Boss operations are keyed on the session ID and agent-session (chat) ID above. " +
-		"Do not assume a capability is missing without checking " + helpRef + " first. " +
-		"Never edit the boss database or session files directly, and never invent a workaround " +
-		"for a missing capability. If no documented boss command covers what you need, stop and " +
-		"report that you are blocked."
-	// No mcp__boss__* claim. bossd does not configure MCP servers for a chat —
-	// each harness discovers them natively and the repo declares them — so it
-	// cannot know whether this chat has the boss server, and a prompt that
-	// asserted it would be advertising tools the agent may not have. BOSS_MCP_BIN
-	// above is a different thing: it is an env export that still happens, and the
-	// idVars list must keep mirroring managedSessionEnv exactly.
+	prompt := "You are running inside a bossanova-managed chat: session ID " + f.SessionID +
+		", agent-session (chat) ID " + f.AgentSessionID + ", repository ID " + f.RepoID +
+		", agent " + f.Agent + ", worktree " + f.Worktree + ". These and the daemon's paths are in your " +
+		"environment as " + strings.Join(idVars, ", ") + ". " + bossCLIGuidance(f)
 	if warning := installedSkillDriftWarning(f); warning != "" {
 		prompt += " " + warning
 	}
 	return prompt
+}
+
+// bossCLIGuidance says how the chat reaches boss. An untrusted repository's
+// worktree can commit its own `boss`, so that chat is told not to run one.
+func bossCLIGuidance(f Facts) string {
+	if f.BossBin != "" {
+		return "To act on this session or chat, use the boss CLI at " + f.BossBin + ": `" + f.BossBin +
+			" env` lists its commands and MCP tools."
+	}
+	guidance := "No boss CLI was found for this chat, so use the boss MCP tools if you have them."
+	if !f.RepoTrusted {
+		guidance += " Do not run a boss binary from the worktree."
+	}
+	return guidance
 }
 
 // installedSkillDriftWarning returns the source-drift warning for a session's

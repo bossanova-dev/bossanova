@@ -271,17 +271,29 @@ struct DisplayMenu: View {
   }
 }
 
-/// The display menu's rows: the layout, grouping and ordering, each ticked on the current one,
+/// The display menu's rows: the layout, grouping, sub-sessions and ordering, each ticked on the current one,
 /// then whether idle sessions show, and the row properties in a submenu.
 struct DisplayMenuItems: View {
   @Bindable var model: AppModel
+  @SharedReader(.savedViews) var savedViews
 
   var body: some View {
     MenuSectionTitle("Layout")
     ForEach(SessionsLayout.allCases, id: \.self) { l in MenuCheckRow(l.label, isOn: model.layout == l) { model.layout = l } }
     MenuSeparator()
     MenuSectionTitle(model.layout == .board ? "Columns" : "Grouping")
-    ForEach(ListGrouping.allCases, id: \.self) { g in MenuCheckRow(g.label, isOn: model.grouping == g) { model.grouping = g } }
+    ForEach(ListGrouping.allCases, id: \.self) { g in
+      MenuCheckRow(g.label, isOn: model.shownGrouping(savedViews) == g) {
+        model.choose(ViewDisplayOptions(grouping: g), saved: savedViews)
+      }
+    }
+    MenuSeparator()
+    MenuSectionTitle("Sub-sessions")
+    ForEach(SubSessions.allCases, id: \.self) { s in
+      MenuCheckRow(s.label, isOn: model.shownSubSessions(savedViews) == s) {
+        model.choose(ViewDisplayOptions(subSessions: s), saved: savedViews)
+      }
+    }
     MenuSeparator()
     MenuSectionTitle("Ordering")
     ForEach(SessionOrdering.allCases, id: \.self) { o in MenuCheckRow(o.label, isOn: model.ordering == o) { model.ordering = o } }
@@ -397,10 +409,13 @@ struct NewViewRow: View {
   func create() {
     guard !trimmed.isEmpty else { return }
     let filter = model.filter
+    let display = ViewDisplayOptions(
+      grouping: model.shownGrouping(savedViews), subSessions: model.shownSubSessions(savedViews))
     let (name, detail) = (trimmed, detail)
     Task {
       do {
-        let v = try await model.router.current.createSavedView(name: name, description: detail, filter: filter)
+        let v = try await model.router.current.createSavedView(
+          name: name, description: detail, filter: filter, display: display)
         try? await $savedViews.load()
         model.isNamingView = false
         model.open(v)

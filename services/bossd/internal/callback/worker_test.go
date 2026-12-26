@@ -367,8 +367,8 @@ func TestWorker_RetryDeliveryUsesRepeatPrompt(t *testing.T) {
 	if len(messages) != 2 {
 		t.Fatalf("delivery attempts = %d, want 2", len(messages))
 	}
-	if !strings.Contains(messages[1], "REPEAT DELIVERY — attempt 2 for callback id "+cb.ID+"; an already-actioned callback needs no further action.") {
-		t.Errorf("second delivery missing repeat banner:\n%s", messages[1])
+	if !strings.Contains(messages[1], "id "+cb.ID+" · repeat delivery, attempt 2\n") {
+		t.Errorf("second delivery does not say it repeats:\n%s", messages[1])
 	}
 }
 

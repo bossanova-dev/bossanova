@@ -88,7 +88,6 @@ var methodRoutes = map[string]methodRoute{
 	"GetReviewComments":         readRoute("pull_requests"),
 	"GetReviewObservation":      readRoute("pull_requests"),
 	"GetReviewInlineComments":   readRoute("pull_requests"),
-	"BlockingThreadAuthors":     readRoute("pull_requests"),
 	"FindPRCommentsWithMarker":  {kind: routeOperator}, // repo-scoped installation tokens omit org members: read, hiding private org membership in author_association; conditional ETags keep unchanged polls free of user core quota
 	"ListOpenPRs":               readRoute("pull_requests"),
 	"ListClosedPRs":             readRoute("pull_requests"),
@@ -99,6 +98,7 @@ var methodRoutes = map[string]methodRoute{
 	"GetPRMergeCommit":          readRoute("pull_requests"),
 	"GetAllowedMergeStrategies": {kind: routeOperator}, // merge settings need contents: write; the installation token is read-only
 	"OpenIssueURL":              readRoute("issues"),
+	"ParentIssueNumber":         readRoute("issues"),
 
 	"PostCommitStatus": {kind: routeStatusWrite},
 	"PostPRComment":    {kind: routeOperator},

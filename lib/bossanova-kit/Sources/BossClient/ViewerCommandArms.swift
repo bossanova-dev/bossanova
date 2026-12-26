@@ -24,6 +24,7 @@ extension ViewerCommand {
   public static func removeSession(_ request: Bossanova_V1_ProxyRemoveSessionRequest) -> Bossanova_V1_OrchestratorCommand {
     var arm = Bossanova_V1_RemoveSessionCommand()
     arm.sessionID = request.id
+    arm.shouldDiscardFiles = request.shouldDiscardFiles
     var command = Bossanova_V1_OrchestratorCommand()
     command.removeSession = arm
     return command
@@ -200,6 +201,7 @@ extension ViewerCommand {
     if request.hasConcurrencyPolicy { arm.concurrencyPolicy = request.concurrencyPolicy }
     arm.managedBy = request.managedBy
     if request.hasSealedBody { arm.sealedBody = request.sealedBody }
+    arm.targetChatID = request.targetChatID
     var command = Bossanova_V1_OrchestratorCommand()
     command.createCronJob = arm
     return command
@@ -222,6 +224,7 @@ extension ViewerCommand {
     if request.hasConcurrencyPolicy { arm.concurrencyPolicy = request.concurrencyPolicy }
     if request.hasManagedBy { arm.managedBy = request.managedBy }
     if request.hasSealedBody { arm.sealedBody = request.sealedBody }
+    if request.hasTargetChatID { arm.targetChatID = request.targetChatID }
     var command = Bossanova_V1_OrchestratorCommand()
     command.updateCronJob = arm
     return command
@@ -274,9 +277,15 @@ extension ViewerCommand {
     if request.hasShouldArchiveSessionsAfterMerge {
       arm.shouldArchiveSessionsAfterMerge = request.shouldArchiveSessionsAfterMerge
     }
+    if request.hasShouldArchiveSessionsAfterPrClose {
+      arm.shouldArchiveSessionsAfterPrClose = request.shouldArchiveSessionsAfterPrClose
+    }
+    if request.hasShouldArchiveIdleSessions { arm.shouldArchiveIdleSessions = request.shouldArchiveIdleSessions }
     if request.hasShouldKeepBranchesCurrent { arm.shouldKeepBranchesCurrent = request.shouldKeepBranchesCurrent }
     if request.hasCanAutoDeleteBranches { arm.canAutoDeleteBranches = request.canAutoDeleteBranches }
     if request.hasCanAutoRotate { arm.canAutoRotate = request.canAutoRotate }
+    if request.hasMarkColor { arm.markColor = request.markColor }
+    if request.hasMarkIcon { arm.markIcon = request.markIcon }
     if request.hasSentryOrg { arm.sentryOrg = request.sentryOrg }
     if request.hasLinearKey { arm.linearKey = request.linearKey }
     if request.hasSentryKey { arm.sentryKey = request.sentryKey }

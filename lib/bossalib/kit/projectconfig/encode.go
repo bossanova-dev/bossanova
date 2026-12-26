@@ -69,6 +69,9 @@ func canonical(cfg *Config) (*Config, error) {
 		setup.Declined = sortedBy(cfg.Setup.Declined, func(d SetupDecision) string { return d.ID })
 		c.Setup = &setup
 	}
+	if cfg.Archive != nil {
+		c.Archive = &Archive{DeletablePaths: sortedStrings(cfg.Archive.DeletablePaths)}
+	}
 	return &c, nil
 }
 

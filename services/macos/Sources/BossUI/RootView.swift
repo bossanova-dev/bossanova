@@ -133,10 +133,12 @@ public struct RootView: View {
       presenting: model.confirm
     ) { c in
       Button(c.actionTitle, role: c.isDestructive ? .destructive : nil) { Task { await c.action() } }
-      Button("Cancel", role: .cancel) {}
+      Button(c.cancelTitle, role: .cancel) {}
+        .keyboardShortcut(c.isCancelDefault ? .defaultAction : .cancelAction)
     } message: { c in
       Text(c.message)
     }
+    .modifier(EscapeKeeps(model: model))
     .modifier(BannerHost(model: model))
     // Enrolment that needs another device opens Settings on Security & access by itself.
     .onChange(of: model.settingsOpenRequest) { openSettings() }
@@ -253,6 +255,31 @@ public struct BossCommands: Commands {
     CommandGroup(replacing: .help) {
       Button("Keyboard Shortcuts") { model?.isShortcutsShown = true }.keyboardShortcut("/", modifiers: [.command, .shift])
     }
+  }
+}
+
+/// A system alert gives each button one key. Where Return is the cancel button's, Escape is taken
+/// here, so that both keep what the alert asks about.
+struct EscapeKeeps: ViewModifier {
+  let model: AppModel
+  @State private var monitor: Any?
+
+  func body(content: Content) -> some View {
+    content
+      .onAppear {
+        guard monitor == nil else { return }
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [model] event in
+          // The alert is a sheet; a key for any other window is left alone.
+          let taken = MainActor.assumeIsolated {
+            event.window?.sheetParent != nil && event.keyCode == kVK_Escape && model.keepOnEscape()
+          }
+          return taken ? nil : event
+        }
+      }
+      .onDisappear {
+        monitor.map(NSEvent.removeMonitor)
+        monitor = nil
+      }
   }
 }
 

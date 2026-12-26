@@ -30,12 +30,23 @@ func phraseBoard(t *testing.T, width, height int, sessions []*pb.Session) Model 
 // statusCell is the plain STATUS cell of session id's primary row.
 func statusCell(t *testing.T, h Model, id string) string {
 	t.Helper()
+	return columnCell(t, h, id, "STATUS")
+}
+
+// columnCell is the plain cell of session id's primary row under title.
+func columnCell(t *testing.T, h Model, id, title string) string {
+	t.Helper()
 	row, ok := h.TableCursorForSessionID(id)
 	if !ok {
 		t.Fatalf("no row for %s", id)
 	}
-	cells := h.Table.Rows()[row]
-	return ansi.Strip(cells[len(cells)-1])
+	for i, c := range h.Table.Columns() {
+		if c.Title == title {
+			return ansi.Strip(h.Table.Rows()[row][i])
+		}
+	}
+	t.Fatalf("no %s column in %v", title, h.Table.Columns())
+	return ""
 }
 
 func statusColumnWidth(h Model) int {
@@ -70,20 +81,21 @@ func sectionOf(t *testing.T, lines []string, text string) string {
 	return ""
 }
 
-// TestHomeRowsShowTheServedPhrase_Sessions_AC14: at both widths each row's
-// STATUS cell is the phrase the daemon served, in its group, with nothing
-// before or after it but an IN PROGRESS spinner.
+// TestHomeRowsShowTheServedPhrase_Sessions_AC14: at both widths a Needs you
+// row's STATUS cell names its kind and an In progress row's is the phrase the
+// daemon served, each in its group, with nothing before or after it but an IN
+// PROGRESS spinner.
 func TestHomeRowsShowTheServedPhrase_Sessions_AC14(t *testing.T) {
 	for _, width := range []int{80, 120} {
 		h := phraseBoard(t, width, 60, fixtures.AttentionSessions())
 		lines := boardLines(h)
 		spin := ansi.Strip(h.Spinner.View())
 		for _, tc := range []struct{ id, cell, section string }{
-			{"attention-0", attention.ReviewPhrase, "NEEDS YOU"},
-			{"attention-2", "⨯ repair failed", "NEEDS YOU"},
-			{"attention-3", "? question", "NEEDS YOU"},
-			{"attention-6", attention.ReviewPhrase, "NEEDS YOU"},
-			{"attention-7", attention.MergePhrase, "NEEDS YOU"},
+			{"attention-0", "✎ Review", "NEEDS YOU"},
+			{"attention-2", "⨯ Fix", "NEEDS YOU"},
+			{"attention-3", "? Question", "NEEDS YOU"},
+			{"attention-6", "✎ Review", "NEEDS YOU"},
+			{"attention-7", "✓ Merge", "NEEDS YOU"},
 			{"attention-8", spin + "checking 12/14", "IN PROGRESS"},
 			{"attention-10", spin + "repairing 1 P2", "IN PROGRESS"},
 		} {
@@ -187,7 +199,7 @@ func TestHomeCursorWalksEverySession_Sessions_AC233601(t *testing.T) {
 			if got := h.SelectedSessionID(); got != want {
 				t.Fatalf("%v selected %s, want %s", key, got, want)
 			}
-			if h.layout.rowSession[h.Table.Cursor()] < 0 {
+			if h.layout.rowEntry[h.Table.Cursor()] < 0 {
 				t.Fatalf("%v left the cursor on auxiliary row %d", key, h.Table.Cursor())
 			}
 		}
@@ -214,8 +226,8 @@ func TestHomeShortBoardScrollsToTheLastSession_Sessions_AC233601(t *testing.T) {
 }
 
 // TestHomeOlderDaemonBoardRendersAsBefore_Sessions_AC14: a board whose
-// daemon serves no phrase keeps its kind words, its 16-cell STATUS column
-// and one line per session.
+// daemon serves no phrase names the same kinds, within a 16-cell STATUS
+// column and one line per session.
 func TestHomeOlderDaemonBoardRendersAsBefore_Sessions_AC14(t *testing.T) {
 	sessions := fixtures.AttentionSessions()
 	for i, s := range sessions {
@@ -224,10 +236,10 @@ func TestHomeOlderDaemonBoardRendersAsBefore_Sessions_AC14(t *testing.T) {
 		sessions[i] = s
 	}
 	h := phraseBoard(t, 120, 60, sessions)
-	if got, want := statusColumnWidth(h), homeStatusWidth+ui.TableColumnSep; got != want {
-		t.Errorf("STATUS = %d, want %d", got, want)
+	if got, limit := statusColumnWidth(h), homeStatusWidth+ui.TableColumnSep; got > limit {
+		t.Errorf("STATUS = %d, want at most %d", got, limit)
 	}
-	for id, want := range map[string]string{"attention-3": "? question", "attention-5": "waiting for you", "attention-7": "✓ merge", "attention-2": "⨯ failing"} {
+	for id, want := range map[string]string{"attention-3": "? Question", "attention-5": "✎ Review", "attention-7": "✓ Merge", "attention-2": "⨯ Fix"} {
 		if got := strings.TrimSpace(statusCell(t, h, id)); got != want {
 			t.Errorf("%s STATUS = %q, want %q", id, got, want)
 		}
@@ -272,35 +284,61 @@ func TestHomeFilterMatchesPhraseAndDetail_Sessions_AC233601(t *testing.T) {
 	}
 }
 
-// TestHomePhraseStylesBySection: a NEEDS YOU phrase reads danger for a fix,
-// success for a merge and warning otherwise. While a chat works, a fix or an
+// TestHomeAskStylesByKind: each kind of ask has its own mark and colour, and
+// an unverified merge asks in warning. While a chat works, a fix or an
 // unverified merge swaps its mark for the spinner, so the row shows the agent
 // is still at it; a verified merge, a review and a question keep their mark.
-func TestHomePhraseStylesBySection(t *testing.T) {
+func TestHomeAskStylesByKind(t *testing.T) {
 	h := NewModel(nil, context.Background(), nil)
 	for _, tc := range []struct {
-		kind    pb.AttentionKind
-		phrase  string
-		style   func(...string) string
-		working string
+		kind       pb.AttentionKind
+		unverified bool
+		cell       string
+		style      func(...string) string
+		working    string
 	}{
-		{pb.AttentionKind_ATTENTION_KIND_FIX, "⨯ repair failed", ui.StyleStatusDanger.Render, "repair failed"},
-		{pb.AttentionKind_ATTENTION_KIND_FIX, "⨯ conflict", ui.StyleStatusDanger.Render, "conflict"},
-		{pb.AttentionKind_ATTENTION_KIND_MERGE, attention.MergePhrase, ui.StyleStatusSuccess.Render, ""},
-		{pb.AttentionKind_ATTENTION_KIND_MERGE, attention.UnverifiedMergePhrase, ui.StyleStatusWarning.Render, "merge"},
-		{pb.AttentionKind_ATTENTION_KIND_REVIEW, attention.MergePhrase, ui.StyleStatusSuccess.Render, ""},
-		{pb.AttentionKind_ATTENTION_KIND_REVIEW, attention.ReviewPhrase, ui.StyleStatusSuccess.Render, ""},
-		{pb.AttentionKind_ATTENTION_KIND_QUESTION, "? question", ui.StyleStatusWarning.Render, ""},
+		{pb.AttentionKind_ATTENTION_KIND_QUESTION, false, "? Question", ui.StyleStatusInfo.Render, ""},
+		{pb.AttentionKind_ATTENTION_KIND_FIX, false, "⨯ Fix", ui.StyleStatusDanger.Render, "Fix"},
+		{pb.AttentionKind_ATTENTION_KIND_REVIEW, false, "✎ Review", ui.StyleStatusReview.Render, ""},
+		{pb.AttentionKind_ATTENTION_KIND_MERGE, false, "✓ Merge", ui.StyleStatusSuccess.Render, ""},
+		{pb.AttentionKind_ATTENTION_KIND_MERGE, true, "? Merge", ui.StyleStatusWarning.Render, "Merge"},
 	} {
 		for _, label := range []string{"working", "passing"} {
-			s := &pb.Session{DisplayLabel: label, Attention: &pb.SessionAttention{Kind: tc.kind, StatusPhrase: tc.phrase}}
-			want := tc.style(tc.phrase)
+			s := &pb.Session{DisplayLabel: label, Attention: &pb.SessionAttention{Kind: tc.kind, IsUnverified: tc.unverified}}
+			want := tc.style(tc.cell)
 			if label == "working" && tc.working != "" {
 				want = tc.style(h.Spinner.View() + tc.working)
 			}
 			if got := h.RenderSessionStatus(s); got != want {
-				t.Errorf("%v %q with a %s chat = %q, want %q", tc.kind, tc.phrase, label, got, want)
+				t.Errorf("%v with a %s chat = %q, want %q", tc.kind, label, got, want)
 			}
+		}
+	}
+}
+
+// TestHomeRowsSayWhy_Sessions_AC306105: a Needs you row's REASON cell is the
+// sentence the daemon served and an In progress row's is empty, at a narrow
+// and a wide board. A board with nothing to explain has no REASON column.
+func TestHomeRowsSayWhy_Sessions_AC306105(t *testing.T) {
+	sessions := fixtures.AttentionSessions()
+	for _, width := range []int{80, 160} {
+		h := phraseBoard(t, width, 60, sessions)
+		for _, s := range h.BoardSessions() {
+			want := attention.AskReason(s.GetAttention())
+			if got := strings.TrimSpace(columnCell(t, h, s.GetId(), "REASON")); got != want {
+				t.Errorf("width %d: %s REASON = %q, want %q", width, s.GetId(), got, want)
+			}
+		}
+		for _, line := range boardLines(h) {
+			if got := ansi.StringWidth(line); got > width {
+				t.Errorf("width %d: line is %d columns: %q", width, got, line)
+			}
+		}
+	}
+	quiet := phraseBoard(t, 120, 60, []*pb.Session{{Id: "busy", Title: "busy", Attention: &pb.SessionAttention{Kind: pb.AttentionKind_ATTENTION_KIND_IN_PROGRESS, ProgressLabel: "building"}}})
+	for _, c := range quiet.Table.Columns() {
+		if c.Title == "REASON" {
+			t.Fatal("a board with no ask draws a REASON column")
 		}
 	}
 }

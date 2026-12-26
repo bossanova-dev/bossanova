@@ -7,6 +7,7 @@ go_library(
         "client.go",
         "cloudpromo.go",
         "general_settings.go",
+        "general_settings_display.go",
         "general_settings_proof.go",  # keep: e2e-tagged seam; rules_go filters it out of the default build, in for gotags = ["e2e"] targets
         "general_settings_proof_disabled.go",
         "general_settings_rows.go",
@@ -28,6 +29,7 @@ go_library(
         "//lib/bossalib/gen/bossanova/v1:bossanova",
         "//lib/bossalib/kit/config",
         "//lib/bossalib/kit/telemetry",
+        "//lib/bossalib/repomark",
         "//services/boss/api/tui/ui",
         "//services/boss/internal/auth",
         "//services/boss/internal/domain/rpc",
@@ -47,6 +49,7 @@ go_test(
         "client_test.go",
         "cloudpromo_test.go",
         "general_settings_alignment_test.go",
+        "general_settings_display_test.go",
         "general_settings_providers_test.go",
         "general_settings_test.go",
         "security_devices_reset_test.go",

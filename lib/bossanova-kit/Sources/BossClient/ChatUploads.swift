@@ -1,3 +1,4 @@
+import BossCore
 import Foundation
 
 /// What became of one file sent to a chat's reply box.
@@ -200,7 +201,7 @@ public actor AttachUploadChannel: ChatUploadChannel {
   private static let keyTimeoutMessage =
     "The encryption key did not arrive in time. Try again."
   private static let approvalRequiredMessage =
-    "Approve this Mac on your Devices page to attach files on this machine."
+    "Approve \(ThisDevice.words) on your Devices page to attach files on this machine."
   private static let daemonNotOnRosterMessage =
     "This computer isn't on your devices yet. Run boss devices request on it, then approve it."
   private static let cloudUnreachableMessage =

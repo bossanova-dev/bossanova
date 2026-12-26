@@ -8,16 +8,18 @@
 // gone quiet. That quiet-log guard is what keeps background agents alive, so every such run goes
 // through it rather than archiving itself.
 //
-// Any other run may archive its own session, launched so it outlives the pane it kills. Archiving
-// kills every chat's tmux pane, removes the worktree and marks the row, so that decision refuses
+// Any other run may archive its own session, with a `boss archive` that outlives the pane it kills
+// and is still waited for, so a daemon that refuses is reported as a skip. Archiving kills every
+// chat's tmux pane, removes the worktree and marks the row, so that decision refuses
 // whenever it could hurt anything: no daemon, a caller that owns the session, an unfinished
 // outcome, retained scratch, a PR, another live chat, or a dirty worktree. Unfinished outcomes and
 // retained scratch skip a finish too, keeping the session for inspection. The tests are the
 // specification of the rule order.
 //
-//   node session-self-archive.mjs --outcome <o> --run-scratch <dir> [--confirmed] [--suppressed] [--delay-ms N]
+//   node session-self-archive.mjs --outcome <o> --run-scratch <dir> [--confirmed] [--suppressed]
 //
-// Prints one JSON line `{"verdict","reason","sessionId"[,"log"][,"finishOutcome"][,"detail"]}` and
+// Prints one JSON line
+// `{"verdict","reason","sessionId"[,"log"][,"archiveOutcome"][,"finishOutcome"][,"detail"]}` and
 // exits 0 on every decision — the step is never fatal. Exit 64 only on a usage error.
 //
 // Completed pins remain available through this final helper, then become TTL-reapable.
@@ -33,9 +35,6 @@ import { COMPLETED_PLAN_PIN_MARKER } from '../plan/plan-scratch-reap.mjs'
 
 // Outcomes that mean the planning run is completely finished and left nothing to inspect.
 export const FINISHED_OUTCOMES = Object.freeze(['planned', 'noop', 'epic', 'empty-queue'])
-
-// Long enough for the verdict line to reach the agent before the archive closes its pane.
-export const DEFAULT_DELAY_MS = 3000
 
 export const EXIT_USAGE = 64
 
@@ -151,7 +150,6 @@ export function parseArgs(argv) {
     runScratch: undefined,
     confirmed: false,
     suppressed: false,
-    delayMs: DEFAULT_DELAY_MS,
   }
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]
@@ -164,11 +162,7 @@ export function parseArgs(argv) {
     else if (arg === '--run-scratch') opts.runScratch = value()
     else if (arg === '--confirmed') opts.confirmed = true
     else if (arg === '--suppressed') opts.suppressed = true
-    else if (arg === '--delay-ms') {
-      const raw = value()
-      if (!/^\d+$/.test(raw)) throw new UsageError('--delay-ms must be a non-negative integer')
-      opts.delayMs = Number(raw)
-    } else throw new UsageError(`unknown argument: ${arg}`)
+    else throw new UsageError(`unknown argument: ${arg}`)
   }
   if (!opts.outcome) throw new UsageError('--outcome is required')
   if (!opts.runScratch) throw new UsageError('--run-scratch is required')
@@ -246,47 +240,82 @@ export async function requestFinish({ execFile, bossPath, env, tmpdir }) {
   return result
 }
 
+// Bounds the wait for the daemon's answer. A session's own archive is deferred until its chat
+// settles, so the answer comes back at once; this only matters for a wedged daemon socket.
+export const ARCHIVE_TIMEOUT_MS = 60_000
+
+function readText(fs, file) {
+  try {
+    return String(fs.readFileSync(file, 'utf8')).trim()
+  } catch {
+    return ''
+  }
+}
+
+function parseReply(text) {
+  try {
+    return JSON.parse(text)
+  } catch {
+    return null
+  }
+}
+
 /**
- * Launch `boss archive <id>` detached after `delayMs`, so it survives the pane it kills. The cwd is
- * the temp dir so nothing keeps the doomed worktree open; output goes to a log under the temp dir.
- * Resolves once the child has spawned and rejects if it could not: spawn reports EAGAIN or ENOENT
- * as an asynchronous 'error' event, which would crash the helper with no listener attached.
+ * Run `boss archive <id> --json` and report what the daemon did. The child is detached, in its own
+ * process session and writing to files, so it finishes even if the pane is killed mid-call, and it
+ * is waited for, so a refusal is reported. The cwd is the temp dir so nothing keeps the doomed
+ * worktree open. Rejects only if the child could not be spawned.
  */
-export async function launchDetachedArchive({
+export async function requestArchive({
   bossPath,
   sessionId,
-  delayMs,
+  env,
   spawn,
   fs,
   tmpdir,
   now,
+  timeoutMs = ARCHIVE_TIMEOUT_MS,
 }) {
   const log = path.join(tmpdir, `boss-self-archive-${sessionId}-${now}.log`)
-  const fd = fs.openSync(log, 'a')
+  const replyFile = `${log}.json`
+  const fds = []
+  let ended
   try {
-    const child = spawn(
-      '/bin/sh',
-      [
-        '-c',
-        'sleep "$1"; exec "$2" archive "$3"',
-        'boss-self-archive',
-        String(delayMs / 1000),
-        bossPath,
-        sessionId,
-      ],
-      { detached: true, cwd: tmpdir, stdio: ['ignore', fd, fd] },
-    )
-    if (typeof child?.once === 'function') {
-      await new Promise((resolve, reject) => {
-        child.once('spawn', resolve)
-        child.once('error', reject)
+    fds.push(fs.openSync(replyFile, 'a'), fs.openSync(log, 'a'))
+    const child = spawn(bossPath, ['archive', sessionId, '--json'], {
+      detached: true,
+      cwd: tmpdir,
+      env,
+      stdio: ['ignore', ...fds],
+    })
+    ended = await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => resolve(null), timeoutMs)
+      child.once('error', (error) => {
+        clearTimeout(timer)
+        reject(error)
       })
-    }
-    child?.unref?.()
+      child.once('exit', (code, signal) => {
+        clearTimeout(timer)
+        resolve({ code, signal })
+      })
+    })
+    child.unref()
   } finally {
-    fs.closeSync(fd)
+    for (const fd of fds) fs.closeSync(fd)
   }
-  return log
+  if (!ended)
+    return { ...skip('archive-unconfirmed', `no answer within ${timeoutMs / 1000}s`), log }
+
+  const reply = parseReply(readText(fs, replyFile))
+  if (ended.code === 0)
+    return { verdict: 'archive', reason: '', archiveOutcome: reply?.outcome, log }
+  const reason =
+    reply?.error?.connect_code === 'failed_precondition' ? 'archive-refused' : 'archive-failed'
+  const detail =
+    reply?.error?.message ||
+    readText(fs, log) ||
+    `boss archive exited ${ended.code ?? ended.signal}`
+  return { ...skip(reason, detail), log }
 }
 
 /**
@@ -333,21 +362,21 @@ async function decideAndRunSelfArchive(opts, deps = {}) {
   const decision = decideSelfArchive({ ...base, session, chats, worktreeClean })
   if (decision.verdict !== 'archive') return { ...decision, sessionId }
 
-  let log
   try {
-    log = await launchDetachedArchive({
+    const archived = await requestArchive({
       bossPath,
       sessionId,
-      delayMs: opts.delayMs,
+      env,
       spawn,
       fs,
       tmpdir,
       now,
+      timeoutMs: deps.archiveTimeoutMs,
     })
+    return { ...archived, sessionId }
   } catch (error) {
     return { ...skip('error', String(error?.message ?? error)), sessionId }
   }
-  return { ...decision, sessionId, log }
 }
 
 export async function runSelfArchive(opts, deps = {}) {
@@ -381,7 +410,7 @@ async function main(argv) {
   } catch (error) {
     if (!(error instanceof UsageError)) throw error
     process.stderr.write(
-      `session-self-archive: ${error.message}\nusage: node session-self-archive.mjs --outcome <o> --run-scratch <dir> [--confirmed] [--suppressed] [--delay-ms N]\n`,
+      `session-self-archive: ${error.message}\nusage: node session-self-archive.mjs --outcome <o> --run-scratch <dir> [--confirmed] [--suppressed]\n`,
     )
     return EXIT_USAGE
   }

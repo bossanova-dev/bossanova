@@ -14,6 +14,7 @@ import (
 	"github.com/rs/zerolog"
 
 	gitpkg "github.com/recurser/bossd/internal/adapter/git"
+	"github.com/recurser/bossd/internal/domain"
 	"github.com/recurser/bossd/internal/session"
 )
 
@@ -25,9 +26,13 @@ func removeWorktreeServer(sessions *cleanupSessionStore, repos *cleanupRepoStore
 	reaper := &cleanupWorktreeManager{}
 	deletedEvents := 0
 	return &Server{
-		repos:            repos,
-		sessions:         sessions,
-		worktrees:        reaper,
+		repos:     repos,
+		sessions:  sessions,
+		worktrees: reaper,
+		// These worktrees are plain directories git cannot check.
+		findUnsavedWork: func(context.Context, domain.UnsavedWorkQuery) (domain.UnsavedWork, error) {
+			return domain.UnsavedWork{}, nil
+		},
 		lifecycle:        session.NewLifecycle(sessions, repos, nil, nil, archiver, nil, nil, nil, zerolog.Nop()),
 		onSessionDeleted: func(context.Context, string) { deletedEvents++ },
 	}, reaper, &deletedEvents

@@ -537,6 +537,28 @@ private final class SettingsKeys: ContentKeyProvider {
     #expect(pinned.pinnedActions == ["merge", "pause"] && !pinned.isIdleShown && pinned.theme == .dark)
   }
 
+  @Test func aDisplayPreferenceChangesOnlyItsFieldsOfTheOpenedDisplay() async throws {
+    var stored = Bossanova_V1_UserPreferences()
+    stored.sessionsDisplay.grouping = .UNRECOGNIZED(42)
+    stored.sessionsDisplay.ordering = .smallest
+    stored.sessionsDisplay.properties = ["size"]
+    var response = Bossanova_V1_GetUserPreferencesResponse()
+    response.preferences = try stored.sealed(key: SettingsKeys.userKey, ref: SettingsKeys.userRef)
+    let recorder = try Self.recorder(["GetUserPreferences": response])
+    let backend = try Self.backend(recorder, keys: SettingsKeys())
+
+    try await backend.updateAccountPreferences(PreferencesPatch(subSessions: .hidden))
+
+    let sent = try recorder.bodies(for: "UpdateUserPreferences").map {
+      try Bossanova_V1_UpdateUserPreferencesRequest(serializedBytes: $0)
+    }
+    let display = Self.openedPreferences(try #require(sent.first).sealedBody).sessionsDisplay
+    #expect(display.subSessions == .hidden)
+    #expect(display.grouping == .UNRECOGNIZED(42))
+    #expect(display.ordering == .smallest && display.properties == ["size"])
+    #expect(try await backend.accountPreferences().grouping == nil)
+  }
+
   private static func openedPreferences(_ sealedBody: Bossanova_V1_SealedBody) -> Bossanova_V1_UserPreferences {
     var carrier = Bossanova_V1_UserPreferences()
     carrier.sealedBody = sealedBody

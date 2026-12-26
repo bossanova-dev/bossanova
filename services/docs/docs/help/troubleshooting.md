@@ -185,8 +185,8 @@ mcp="archive_session"
 />
 
 `archive_session` is destructive, so the MCP call only proceeds with
-`confirm: true`. The CLI archives immediately and asks nothing, so check the
-session id before you run it.
+`confirm: true`. The CLI asks nothing unless the worktree holds files that
+exist nowhere else, so check the session id before you run it.
 
 Then create a fresh one:
 
@@ -412,6 +412,37 @@ Two options:
   abandoned.
 - Rename the local branch and push to a fresh name: `git branch -m
 <branch-name> <branch-name>-2 && git push -u origin <branch-name>-2`.
+
+### Archive refused: files would be deleted
+
+`boss archive` exits non-zero with a message such as `Archiving would
+permanently delete files that are not in git, including notes.md.` Nothing was
+archived and no chat was stopped. Copy or commit what you want to keep and
+archive again, or delete it with the worktree:
+
+<CommandTabs
+chat='"archive session a3f2c19b7d4e0158 and discard its files"'
+cli="boss archive <session-id> --discard-files"
+mcp="archive_session"
+/>
+
+The MCP call also needs `discard_files: true`. See
+[what counts as a file that would be lost](../concepts/worktrees.md#archiving-asks-before-it-deletes-files).
+
+### Removal refused: files would be deleted
+
+`boss repo remove` exits non-zero with a message such as `1 session in this
+repository has work that could be lost.` Nothing was removed. Copy or commit
+what you want to keep and remove again, or delete it with the worktrees:
+
+<CommandTabs
+chat='"remove the widget repo and discard its files"'
+cli="boss repo remove <repo-id> --discard-files"
+mcp="remove_repo"
+/>
+
+The MCP call also needs `discard_files: true`. See
+[Removing a session or a repository](../concepts/worktrees.md#removing-a-session-or-a-repository).
 
 ### Worktree dirty after session ended
 

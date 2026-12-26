@@ -178,6 +178,7 @@ func buildCreateCronJobCommand(msg proto.Message) (*pb.OrchestratorCommand, bool
 		ConcurrencyPolicy:     req.ConcurrencyPolicy,
 		ManagedBy:             req.GetManagedBy(),
 		SealedBody:            req.GetSealedBody(),
+		TargetChatId:          req.GetTargetChatId(),
 	}}}, true
 }
 
@@ -202,6 +203,7 @@ func buildUpdateCronJobCommand(msg proto.Message) (*pb.OrchestratorCommand, bool
 		ConcurrencyPolicy:     req.ConcurrencyPolicy,
 		ManagedBy:             req.ManagedBy,
 		SealedBody:            req.GetSealedBody(),
+		TargetChatId:          req.TargetChatId,
 	}}}, true
 }
 

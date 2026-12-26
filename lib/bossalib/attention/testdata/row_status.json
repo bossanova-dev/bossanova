@@ -109,7 +109,7 @@
   {
     "name": "unverified merge",
     "kind": "ATTENTION_KIND_MERGE",
-    "sentence": "Ready to merge",
+    "sentence": "14 checks passed, not verified",
     "isUnverified": true,
     "phrase": "? merge",
     "detail": "verify has not passed this head"
@@ -117,7 +117,7 @@
   {
     "name": "verified merge",
     "kind": "ATTENTION_KIND_MERGE",
-    "sentence": "Ready to merge",
+    "sentence": "14 checks passed, ready to merge",
     "phrase": "✓ merge",
     "detail": ""
   },

@@ -11,6 +11,7 @@ import (
 	"charm.land/bubbles/v2/table"
 	"github.com/recurser/boss/api/tui/ui"
 	"github.com/recurser/boss/internal/domain/display"
+	"github.com/recurser/bossalib/archiverefusal"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -55,6 +56,11 @@ type RepoListModel struct {
 	deletingRepoID string
 	spinner        spinner.Model
 
+	// The second question, asked when removing would delete files that exist
+	// nowhere else: which repository was refused, and what would be lost.
+	discardRepoID  string
+	discardWarning string
+
 	// Navigation
 	highlightRepoID string  // repo to auto-highlight after returning from settings
 	returnView      ui.View // view to route back to on cancel
@@ -95,7 +101,7 @@ func (m *RepoListModel) buildTable() {
 	paths := make([]string, len(m.repos))
 	statuses := make([]string, len(m.repos))
 	for i, repo := range m.repos {
-		names[i] = repo.DisplayName
+		names[i] = ui.RepoName(repo)
 		p := repo.LocalPath
 		if home != "" {
 			p = strings.Replace(p, home, "~", 1)
@@ -174,22 +180,14 @@ func (m RepoListModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case repoRemovedMsg:
-		if msg.id == m.deletingRepoID {
-			m.deletingRepoID = ""
-		}
-		m.confirming = false
-		if msg.err != nil {
-			m.err = msg.err
-			m.buildTable()
-			return m, nil
-		}
-		// Refresh list.
-		m.loading = true
-		return m, m.Init()
+		return m.removed(msg)
 
 	case tea.KeyMsg:
 		if m.confirming {
 			return m.updateConfirm(msg)
+		}
+		if m.discardRepoID != "" {
+			return m.updateDiscard(msg)
 		}
 
 		switch msg.String() {
@@ -220,21 +218,72 @@ func (m RepoListModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+// removed applies the daemon's answer to a removal. A refusal to delete files
+// becomes the second question.
+func (m RepoListModel) removed(msg repoRemovedMsg) (RepoListModel, tea.Cmd) {
+	if msg.id == m.deletingRepoID {
+		m.deletingRepoID = ""
+	}
+	m.confirming = false
+	if _, warning, ok := archiverefusal.From(msg.err); ok {
+		m.discardRepoID, m.discardWarning = msg.id, warning
+		m.buildTable()
+		return m, nil
+	}
+	if msg.err != nil {
+		m.err = msg.err
+		m.buildTable()
+		return m, nil
+	}
+	// Refresh list.
+	m.loading = true
+	return m, m.Init()
+}
+
 func (m RepoListModel) updateConfirm(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "y", "enter":
 		repo := m.repos[m.table.Cursor()]
 		m.confirming = false
-		m.deletingRepoID = repo.Id
-		m.buildTable()
-		return m, func() tea.Msg {
-			err := m.client.RemoveRepo(m.ctx, repo.Id)
-			return repoRemovedMsg{id: repo.Id, err: err}
-		}
+		return m.remove(repo.Id, false)
 	case "n", "esc":
 		m.confirming = false
 	}
 	return m, nil
+}
+
+// updateDiscard answers the second question. Only "y" consents, so a doubled
+// enter on the first question keeps the repository.
+func (m RepoListModel) updateDiscard(msg tea.KeyMsg) (RepoListModel, tea.Cmd) {
+	switch msg.String() {
+	case "y":
+		id := m.discardRepoID
+		m.discardRepoID, m.discardWarning = "", ""
+		return m.remove(id, true)
+	case "enter", "n", "esc":
+		m.discardRepoID, m.discardWarning = "", ""
+		m.buildTable()
+	}
+	return m, nil
+}
+
+func (m RepoListModel) remove(id string, shouldDiscardFiles bool) (RepoListModel, tea.Cmd) {
+	m.deletingRepoID = id
+	m.buildTable()
+	return m, func() tea.Msg {
+		err := m.client.RemoveRepo(m.ctx, id, shouldDiscardFiles)
+		return repoRemovedMsg{id: id, err: err}
+	}
+}
+
+// discardQuestion is the warning and its keys, wrapped to the terminal.
+func (m RepoListModel) discardQuestion() string {
+	style := lipgloss.NewStyle().Padding(0, 2).Foreground(ui.ColorDanger)
+	if m.width > style.GetHorizontalPadding() {
+		style = style.Width(m.width)
+	}
+	return "\n" + style.Render(m.discardWarning) + "\n" +
+		ui.StyleActionBar.Render("[y] remove anyway  [enter/n] keep repository")
 }
 
 // Cancelled returns true if the user exited the list.
@@ -249,6 +298,9 @@ func (m RepoListModel) tableHeight() int {
 			[]string{"[a]dd"},
 			[]string{"[esc] back"},
 		)
+	}
+	if m.discardRepoID != "" {
+		actionLines = lipgloss.Height(m.discardQuestion())
 	}
 	return ui.ClampedTableHeight(len(m.repos), m.height, ui.BannerOverhead+1+ui.ActionBarPadY+actionLines) // gap + actionbar padding + actionbar
 }
@@ -280,14 +332,17 @@ func (m RepoListModel) View() tea.View {
 	b.WriteString(lipgloss.NewStyle().Padding(0, 1).Render(m.table.View()))
 	b.WriteString("\n")
 
-	if m.confirming {
+	switch {
+	case m.discardRepoID != "":
+		b.WriteString(m.discardQuestion())
+	case m.confirming:
 		b.WriteString("\n")
 		repo := m.repos[m.table.Cursor()]
 		b.WriteString(lipgloss.NewStyle().Padding(0, 2).Foreground(ui.ColorDanger).Render(
 			fmt.Sprintf("Delete %q?", repo.DisplayName)))
 		b.WriteString("\n")
 		b.WriteString(ui.StyleActionBar.Render("[y/enter] confirm  [n/esc] cancel"))
-	} else {
+	default:
 		b.WriteString(ui.ActionBarWidth(m.width,
 			[]string{"[enter] settings", "[d]elete"},
 			[]string{"[a]dd"},

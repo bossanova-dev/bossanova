@@ -57,6 +57,49 @@ extension CloudBackend {
       .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
   }
 
+  public func webhookChoices(organizationID: String) async throws -> (formats: [WebhookChoice], events: [WebhookChoice]) {
+    var formats = Bossanova_V1_ListSessionWebhookFormatsRequest()
+    formats.organizationID = organizationID
+    var events = Bossanova_V1_ListSessionWebhookEventTypesRequest()
+    events.organizationID = organizationID
+    async let f = client.listSessionWebhookFormats(request: formats, headers: [:])
+    async let e = client.listSessionWebhookEventTypes(request: events, headers: [:])
+    return try (
+      call(await f).formats.map { WebhookChoice(id: $0.id, label: $0.displayLabel.isEmpty ? $0.id : $0.displayLabel, detail: $0.description_p) },
+      call(await e).eventTypes.map { WebhookChoice(id: $0.type, label: $0.type, detail: $0.description_p) }.sorted { $0.id < $1.id }
+    )
+  }
+
+  public func saveWebhook(organizationID: String, _ draft: WebhookDraft, existing: OrgWebhook?) async throws -> (webhook: OrgWebhook, secret: String?) {
+    let url = draft.url.trimmingCharacters(in: .whitespaces)
+    let name = draft.name.trimmingCharacters(in: .whitespaces)
+    guard let existing else {
+      var req = Bossanova_V1_CreateSessionWebhookRequest()
+      req.organizationID = organizationID
+      req.url = url
+      req.description_p = name
+      req.eventTypes = draft.eventTypes.sorted()
+      req.isEnabled = true
+      req.format = draft.format
+      req.contentMode = draft.isFullContent ? .full : .metadata
+      let made = try call(await client.createSessionWebhook(request: req, headers: [:]))
+      return (OrgWebhook(made.webhook), made.secret)
+    }
+    let stored = WebhookDraft(existing)
+    var req = Bossanova_V1_UpdateSessionWebhookRequest()
+    req.organizationID = organizationID
+    req.id = existing.id
+    req.url = url
+    req.description_p = name
+    req.eventTypes = draft.eventTypes.sorted()
+    req.shouldReplaceEventTypes = true
+    req.isEnabled = draft.isEnabled
+    // Sent only when changed: an unchanged format fails if the server has since dropped it.
+    if draft.format != stored.format { req.format = draft.format }
+    if draft.isFullContent != stored.isFullContent { req.contentMode = draft.isFullContent ? .full : .metadata }
+    return (OrgWebhook(try call(await client.updateSessionWebhook(request: req, headers: [:])).webhook), nil)
+  }
+
   public func setWebhookEnabled(organizationID: String, id: String, _ on: Bool) async throws {
     // Only is_enabled is sent, so a toggle never rewrites the URL or events from a stale row.
     var req = Bossanova_V1_UpdateSessionWebhookRequest()
@@ -116,10 +159,13 @@ extension CloudBackend {
     var req = Bossanova_V1_GetOrganizationBillingRequest()
     req.organizationID = organizationID
     let b = try call(await client.getOrganizationBilling(request: req, headers: [:])).billing
+    // Only words the page, so a failed read leaves it as it was before the free plan.
+    let access = try? call(await client.getCloudAccessStatus(request: .init(), headers: [:])).status
     return OrgBilling(
       planName: b.planName, seatCount: Int(b.seatCount), status: b.subscriptionStatus,
       renewsAt: b.hasRenewsAt ? b.renewsAt.dateValue : nil, endsAt: b.hasEndsAt ? b.endsAt.dateValue : nil,
-      trialEndsAt: b.hasTrialEndsAt ? b.trialEndsAt.dateValue : nil, isCloudAccessActive: b.isCloudAccessActive)
+      trialEndsAt: b.hasTrialEndsAt ? b.trialEndsAt.dateValue : nil, isCloudAccessActive: b.isCloudAccessActive,
+      freeMachineCount: access.flatMap { $0.isFreeTier && $0.maxDaemonCount > 0 ? Int($0.maxDaemonCount) : nil })
   }
 
   public func billingPortalURL(organizationID: String, returnURL: URL) async throws -> URL {
@@ -129,6 +175,12 @@ extension CloudBackend {
     let raw = try call(await client.createBillingPortalSession(request: req, headers: [:])).url
     guard let url = httpsURL(raw) else { throw BackendError(.failed, "The billing portal answered with no usable link") }
     return url
+  }
+
+  public func createOrganization(name: String) async throws -> Organization {
+    var req = Bossanova_V1_CreateOrganizationRequest()
+    req.name = name
+    return Organization(try call(await client.createOrganization(request: req, headers: [:])).organization)
   }
 
   public func renameOrganization(id: String, name: String) async throws {
@@ -239,7 +291,8 @@ extension CloudBackend {
       theme: p.theme == .light ? .light : p.theme == .dark ? .dark : .system,
       opensOnReviewPage: p.sessionOpenTarget != .chat, layout: p.sessionsLayout == .list ? .list : .board,
       showIdle: p.isIdleShown, pinnedActions: p.pinnedActions, isNotifyAllOrgs: p.isNotifyAllOrgs,
-      isSaved: p.hasUpdatedAt)
+      isSaved: p.hasUpdatedAt, grouping: ListGrouping(wire: p.sessionsDisplay.grouping),
+      subSessions: SubSessions(wire: p.sessionsDisplay.subSessions))
   }
 
   public func updateAccountPreferences(_ patch: PreferencesPatch) async throws {
@@ -256,6 +309,11 @@ extension CloudBackend {
     if let i = patch.showIdle { req.isIdleShown = i }
     if let ids = patch.pinnedActions { req.pinnedActions.actions = ids }
     if let all = patch.isNotifyAllOrgs { req.isNotifyAllOrgs = all }
+    if patch.grouping != nil || patch.subSessions != nil {
+      let p = try call(await client.getUserPreferences(request: .init(), headers: [:])).preferences
+      req.sessionsDisplay = p.sessionsDisplay.applying(
+        grouping: patch.grouping, subSessions: patch.subSessions, hadStored: p.hasSessionsDisplay)
+    }
     _ = try call(await client.updateUserPreferences(request: req, headers: [:]))
   }
 
@@ -288,7 +346,7 @@ extension CloudBackend {
     req.isEnabled = enabled
     req.organizationID = await organizationID(for: job)
     let (sealed, headers) = try await sealedAndSigned(req, for: .machine(job.machineID), arm: ViewerCommand.updateCronJob)
-    _ = try call(await client.proxyUpdateCronJob(request: sealed, headers: headers))
+    _ = try Self.scheduleResult(await client.proxyUpdateCronJob(request: sealed, headers: headers))
   }
 
   public func runJobNow(_ job: ScheduledJob) async throws -> String? {
@@ -296,7 +354,7 @@ extension CloudBackend {
     req.daemonID = job.machineID
     req.id = job.id
     let headers = try await signed(ViewerCommand.runCronJobNow(req), for: .machine(job.machineID))
-    let r = try call(await client.proxyRunCronJobNow(request: req, headers: headers))
+    let r = try Self.scheduleResult(await client.proxyRunCronJobNow(request: req, headers: headers))
     return r.skippedReason.isEmpty ? nil : r.skippedReason
   }
 
@@ -313,8 +371,13 @@ extension CloudBackend {
       req.schedule = job.schedule
       req.timezone = job.timezone
       req.isEnabled = job.isEnabled
+      req.targetChatID = job.targetChatID
       let (sealed, headers) = try await sealedAndSigned(req, for: .machine(job.machineID), arm: ViewerCommand.createCronJob)
       stored = try call(await client.proxyCreateCronJob(request: sealed, headers: headers)).job
+      if stored.targetChatID != job.targetChatID {
+        try await deleteJob(ScheduledJob(stored, machineID: job.machineID, machineName: job.machineName))
+        throw ScheduledJob.targetDropped
+      }
     } else {
       var req = Bossanova_V1_ProxyUpdateCronJobRequest()
       req.organizationID = organizationID
@@ -325,8 +388,13 @@ extension CloudBackend {
       req.schedule = job.schedule
       req.timezone = job.timezone
       req.isEnabled = job.isEnabled
+      if let target = job.changedTargetChatID {
+        req.targetChatID = target
+        if !target.isEmpty && job.cancelsInProgress { req.concurrencyPolicy = .skip }
+      }
       let (sealed, headers) = try await sealedAndSigned(req, for: .machine(job.machineID), arm: ViewerCommand.updateCronJob)
       stored = try call(await client.proxyUpdateCronJob(request: sealed, headers: headers)).job
+      if let target = job.changedTargetChatID, stored.targetChatID != target { throw ScheduledJob.targetDropped }
     }
     return ScheduledJob(stored, machineID: job.machineID, machineName: job.machineName)
   }
@@ -392,6 +460,14 @@ extension CloudBackend {
     _ = try call(await client.setOrganizationMemberRole(request: req, headers: [:]))
   }
 
+  public func inviteMember(organizationID: String, email: String, isOwner: Bool) async throws {
+    var req = Bossanova_V1_InviteOrganizationMemberRequest()
+    req.organizationID = organizationID
+    req.email = email
+    req.role = isOwner ? .owner : .user
+    _ = try call(await client.inviteOrganizationMember(request: req, headers: [:]))
+  }
+
   /// A pending invitation goes by its id; a member by its user and membership ids.
   public func removeMember(organizationID: String, _ member: OrganizationMember) async throws {
     var req = Bossanova_V1_RemoveOrganizationMemberRequest()
@@ -423,12 +499,16 @@ extension CloudBackend {
     req.canAutoRepair = s.canAutoRepair
     req.shouldKeepBranchesCurrent = s.shouldKeepBranchesCurrent
     req.shouldArchiveSessionsAfterMerge = s.shouldArchiveSessionsAfterMerge
+    req.shouldArchiveSessionsAfterPrClose = s.shouldArchiveSessionsAfterPrClose
+    req.shouldArchiveIdleSessions = s.shouldArchiveIdleSessions
     req.canAutoDeleteBranches = s.canAutoDeleteBranches
     req.canAutoRotate = s.canAutoRotate
     if !s.hasSealedScripts {
       req.setupScript = s.setupScript
       req.serveScript = s.serveScript
     }
+    if let color = s.markColor { req.markColor = color }
+    if let icon = s.markIcon { req.markIcon = icon }
     if let u = s.updatedAt { req.expectedUpdatedAt = Google_Protobuf_Timestamp(millisecondsOf: u) }
     let headers = try await signed(ViewerCommand.updateRepo(req), for: .machine(machineID))
     _ = try call(await client.proxyUpdateRepo(request: req, headers: headers))
@@ -483,5 +563,20 @@ extension CloudBackend {
     req.update = u
     let headers = try await signed(ViewerCommand.updateDaemonSettings(req), for: .machine(machineID))
     return Self.machineSettings(try call(await client.proxyUpdateDaemonSettings(request: req, headers: headers)).settings)
+  }
+}
+
+extension BackendError {
+  /// A schedule write's refusal, which keeps its own words; nil for any other error.
+  public static func refusal(_ e: ConnectError) -> BackendError? {
+    let codes: [Code] = [.failedPrecondition, .invalidArgument, .resourceExhausted]
+    return codes.contains(e.code) ? BackendError(.refused, e.message ?? e.localizedDescription) : nil
+  }
+}
+
+extension CloudBackend {
+  static func scheduleResult<T>(_ r: ResponseMessage<T>) throws -> T {
+    if case .failure(let e) = r.result, let refused = BackendError.refusal(e) { throw refused }
+    return try result(r)
   }
 }

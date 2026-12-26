@@ -149,6 +149,9 @@ type PRStatus struct {
 	// IsCrossRepository marks a PR whose head branch lives in a fork, so
 	// HeadBranch names a branch the base repository's origin does not have.
 	IsCrossRepository bool
+	// ClosedAt is when the PR was closed or merged; nil while it is open, or
+	// when the provider did not say.
+	ClosedAt *time.Time
 }
 
 // IsReviewRequiredBlock reports GitHub's "blocked only because approval is

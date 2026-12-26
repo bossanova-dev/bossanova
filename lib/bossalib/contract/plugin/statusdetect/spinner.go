@@ -110,7 +110,7 @@ var spinnerTokenCountRe = regexp.MustCompile(`\b[0-9]+(?:\.[0-9]+)?[kKmM]? token
 // the same row (captured from Claude Code 2.1.312 in
 // testdata/claude_spinner_redraw_a_plain.txt). Only the glyph and the timer are
 // volatile; the description is real state and is preserved.
-var claudeRunningToolRe = regexp.MustCompile(`^(?:⏺ |  )(\S[^\n]*) · (?:[0-9]+h )?(?:[0-9]+m )?[0-9]+s[ \t]*$`)
+var claudeRunningToolRe = regexp.MustCompile(`^(?:[⏺●] |  )(\S[^\n]*) · (?:[0-9]+h )?(?:[0-9]+m )?[0-9]+s[ \t]*$`)
 
 // spinnerCounterPlaceholder replaces a volatile counter token. Any fixed string
 // works — the normalized buffer is only ever compared against another

@@ -138,6 +138,10 @@ func (m GeneralSettingsModel) renderRow(b *strings.Builder, i int, row settingsR
 		line = ui.RenderCheckboxLabel(m.settings.ManagedAccounts.ManagedAgentAccountsEnabled(), row.Label)
 	case settingsRowKindDisplayOpenPorts:
 		line = ui.RenderCheckboxLabel(m.settings.DisplayOpenPorts, row.Label)
+	case settingsRowKindSubSessions:
+		line = valueLine(displayValue(m.settings.SubSessionsMode()))
+	case settingsRowKindGroupSessions:
+		line = valueLine(displayValue(m.settings.HomeGrouping()))
 	case settingsRowKindNotifications:
 		line = ui.RenderCheckboxLabel(config.NotificationsEnabled(m.settings), row.Label)
 	case settingsRowKindPostHogToken:

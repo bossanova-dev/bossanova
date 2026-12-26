@@ -1,0 +1,27 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "sessiontree",
+    srcs = [
+        "sessiontree.go",
+        "summary.go",
+    ],
+    importpath = "github.com/recurser/bossalib/sessiontree",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//lib/bossalib/attention",
+        "//lib/bossalib/displaystatus",
+        "//lib/bossalib/gen/bossanova/v1:bossanova",
+        "//lib/bossalib/kit/vcs",
+    ],
+)
+
+go_test(
+    name = "sessiontree_test",
+    srcs = ["sessiontree_test.go"],
+    embed = [":sessiontree"],
+    deps = [
+        "//lib/bossalib/gen/bossanova/v1:bossanova",
+        "@org_golang_google_protobuf//types/known/timestamppb",
+    ],
+)

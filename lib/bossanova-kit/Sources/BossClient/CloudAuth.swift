@@ -166,10 +166,17 @@ public actor CloudAuth {
     var interval = code.interval
     while Date() < code.expiresAt {
       try await Task.sleep(for: interval)
-      let (_, j) = try await post("authenticate", [
-        "client_id": env.workOSClientID, "grant_type": "urn:ietf:params:oauth:grant-type:device_code",
-        "device_code": code.deviceCode,
-      ])
+      let j: [String: Any]
+      do {
+        (_, j) = try await post("authenticate", [
+          "client_id": env.workOSClientID, "grant_type": "urn:ietf:params:oauth:grant-type:device_code",
+          "device_code": code.deviceCode,
+        ])
+      } catch let e as URLError where e.code != .cancelled {
+        // A phone drops the connection whenever its app leaves the screen, as it does while the
+        // person fetches a code from another app. The next poll picks the sign-in up again.
+        continue
+      }
       switch j["error"] as? String {
       case nil:
         guard let access = j["access_token"] as? String, let refresh = j["refresh_token"] as? String else {

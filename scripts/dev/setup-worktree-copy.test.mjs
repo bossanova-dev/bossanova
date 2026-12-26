@@ -2,7 +2,6 @@ import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
-import net from 'node:net'
 import path from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
@@ -37,13 +36,11 @@ function refused(f, result, name) {
   assert.equal(fs.readFileSync(f.sentinel, 'utf8'), 'untouched')
 }
 
-test('copies regular local files and recursive config, filtering .env with mode 0600', (t) => {
+test('copies regular local files, filtering .env with mode 0600', (t) => {
   const f = fixture(t)
   fs.writeFileSync(path.join(f.repo, '.env'), 'CC=clang\nSECRET=must-stay-local\n')
   fs.writeFileSync(path.join(f.repo, '.node-version'), '24\n')
   fs.writeFileSync(path.join(f.repo, '.bazelrc.user'), 'cache\n')
-  fs.mkdirSync(path.join(f.repo, '.config/nested'), { recursive: true })
-  fs.writeFileSync(path.join(f.repo, '.config/nested/tool'), 'config')
   fs.mkdirSync(path.join(f.repo, '.compound-engineering'))
   fs.writeFileSync(path.join(f.repo, '.compound-engineering/config.local.yaml'), 'setting: true')
   const result = run(f)
@@ -51,7 +48,6 @@ test('copies regular local files and recursive config, filtering .env with mode 
   for (const name of [
     '.node-version',
     '.bazelrc.user',
-    '.config/nested/tool',
     '.compound-engineering/config.local.yaml',
   ]) {
     assert.equal(
@@ -132,115 +128,32 @@ for (const side of ['repo', 'worktree']) {
   })
 }
 
-test('skips managed accounts on both sides without inspecting or copying credentials', (t) => {
+test('leaves the local daemon data in .config behind', (t) => {
   const f = fixture(t)
   fs.mkdirSync(path.join(f.repo, '.config/accounts/codex/acct-1'), { recursive: true })
   fs.symlinkSync(f.sentinel, path.join(f.repo, '.config/accounts/codex/acct-1/link'))
-  fs.symlinkSync(path.join(f.root, 'missing'), path.join(f.repo, '.config/accounts/dangling'))
-  fs.writeFileSync(path.join(f.repo, '.config/accounts/codex/acct-1/auth.json'), 'credentials')
-  fs.writeFileSync(path.join(f.repo, '.config/safe'), 'safe')
-  fs.mkdirSync(path.join(f.repo, '.config/tool/accounts'), { recursive: true })
-  fs.writeFileSync(path.join(f.repo, '.config/tool/accounts/setting'), 'setting')
-  let result = run(f)
+  for (const name of ['bossd.db', 'bossd.token', 'settings.json', 'accounts/auth.json']) {
+    fs.writeFileSync(path.join(f.repo, '.config', name), 'local daemon data')
+  }
+  fs.writeFileSync(path.join(f.repo, '.node-version'), '24')
+  const result = run(f)
   assert.equal(result.status, 0, result.stderr)
-  assert.match(
-    result.stdout,
-    /Skipping \.config\/accounts \(managed agent credential homes\) — not copied/,
-  )
-  assert.equal(fs.existsSync(path.join(f.worktree, '.config/accounts')), false)
-  assert.equal(fs.readFileSync(path.join(f.worktree, '.config/safe'), 'utf8'), 'safe')
-  assert.equal(
-    fs.readFileSync(path.join(f.worktree, '.config/tool/accounts/setting'), 'utf8'),
-    'setting',
-  )
-  fs.symlinkSync(f.sentinel, path.join(f.worktree, '.config/accounts'))
-  result = run(f)
-  assert.equal(result.status, 0, result.stderr)
-  assert.ok(fs.lstatSync(path.join(f.worktree, '.config/accounts')).isSymbolicLink())
-  assert.equal(fs.readFileSync(f.sentinel, 'utf8'), 'untouched')
+  assert.deepEqual(fs.readdirSync(f.worktree), ['.node-version'])
 })
 
-test('skips nested source config symlinks, including dangling ones, with a warning', (t) => {
+test('keeps a .config the worktree already has', (t) => {
   const f = fixture(t)
-  fs.mkdirSync(path.join(f.repo, '.config/nested'), { recursive: true })
-  fs.writeFileSync(path.join(f.repo, '.config/safe'), 'safe')
-  for (const [name, target] of [
-    ['link', f.sentinel],
-    ['dangling', path.join(f.root, 'missing')],
+  for (const [side, content] of [
+    ['repo', 'daemon'],
+    ['worktree', 'own'],
   ]) {
-    fs.symlinkSync(target, path.join(f.repo, '.config/nested', name))
+    fs.mkdirSync(path.join(f[side], '.config'))
+    fs.writeFileSync(path.join(f[side], '.config/settings.json'), content)
   }
   const result = run(f)
   assert.equal(result.status, 0, result.stderr)
-  for (const name of ['link', 'dangling']) {
-    assert.ok(
-      result.stdout.includes(`warning: skipping symlink in source .config: .config/nested/${name}`),
-      result.stdout,
-    )
-    assert.throws(() => fs.lstatSync(path.join(f.worktree, '.config/nested', name)), {
-      code: 'ENOENT',
-    })
-  }
-  assert.equal(fs.readFileSync(path.join(f.worktree, '.config/safe'), 'utf8'), 'safe')
-  assert.equal(fs.readFileSync(f.sentinel, 'utf8'), 'untouched')
+  assert.equal(fs.readFileSync(path.join(f.worktree, '.config/settings.json'), 'utf8'), 'own')
 })
-
-test('skips a source config socket with a warning', async (t) => {
-  const f = fixture(t)
-  fs.mkdirSync(path.join(f.repo, '.config'))
-  fs.writeFileSync(path.join(f.repo, '.config/safe'), 'safe')
-  const server = net.createServer()
-  await new Promise((resolve, reject) => {
-    server.once('error', reject)
-    server.listen(path.join(f.repo, '.config/bossd.sock'), resolve)
-  })
-  try {
-    const result = run(f)
-    assert.equal(result.status, 0, result.stderr)
-    assert.match(
-      result.stdout,
-      /warning: skipping non-regular entry in source \.config: \.config\/bossd.sock/,
-    )
-    assert.equal(fs.existsSync(path.join(f.worktree, '.config/bossd.sock')), false)
-    assert.equal(fs.readFileSync(path.join(f.worktree, '.config/safe'), 'utf8'), 'safe')
-  } finally {
-    await new Promise((resolve, reject) =>
-      server.close((error) => (error ? reject(error) : resolve())),
-    )
-  }
-})
-
-for (const directory of [false, true]) {
-  test(`refuses recursive .config destination ${directory ? 'directory' : 'file'} symlink before copying`, (t) => {
-    const f = fixture(t)
-    fs.mkdirSync(path.join(f.repo, '.config/nested'), { recursive: true })
-    fs.writeFileSync(path.join(f.repo, '.config/safe'), 'safe')
-    fs.writeFileSync(path.join(f.repo, '.node-version'), '24')
-    const target = directory ? path.join(f.root, 'outside') : f.sentinel
-    if (directory) fs.mkdirSync(target)
-    else fs.mkdirSync(path.join(f.worktree, '.config/nested'), { recursive: true })
-    fs.mkdirSync(path.join(f.worktree, '.config'), { recursive: true })
-    const relative = directory ? '.config/nested' : '.config/nested/link'
-    fs.symlinkSync(target, path.join(f.worktree, relative))
-    refused(f, run(f), relative)
-    assert.equal(fs.existsSync(path.join(f.worktree, '.config/safe')), false)
-    assert.equal(fs.existsSync(path.join(f.worktree, '.node-version')), false)
-    if (directory) assert.deepEqual(fs.readdirSync(target), [])
-  })
-}
-
-for (const side of ['repo', 'worktree']) {
-  test(`refuses a top-level .config symlink in ${side}`, (t) => {
-    const f = fixture(t)
-    const config = path.join(f.root, 'config')
-    fs.mkdirSync(config)
-    fs.writeFileSync(path.join(config, 'safe'), 'safe')
-    fs.symlinkSync(config, path.join(f[side], '.config'))
-    if (side === 'worktree') fs.mkdirSync(path.join(f.repo, '.config'))
-    refused(f, run(f), '.config')
-    assert.deepEqual(fs.readdirSync(config), ['safe'])
-  })
-}
 
 test('CLI rejects unknown flags', (t) => {
   const result = run(fixture(t), ['--unknown'])
@@ -300,9 +213,8 @@ test('make setup-worktree refuses a symlinked cache destination in a scratch wor
 test('make setup-worktree copies safe files in a scratch worktree', (t) => {
   const f = fixture(t)
   fs.writeFileSync(path.join(f.repo, '.env'), 'CC=clang\nSECRET=must-stay-local\n')
-  fs.mkdirSync(path.join(f.repo, '.config/accounts/codex/acct-1'), { recursive: true })
-  fs.symlinkSync(f.sentinel, path.join(f.repo, '.config/accounts/codex/acct-1/link'))
-  fs.writeFileSync(path.join(f.repo, '.config/safe'), 'safe')
+  fs.mkdirSync(path.join(f.repo, '.config'))
+  fs.writeFileSync(path.join(f.repo, '.config/bossd.db'), 'local daemon data')
   const result = runMake(f)
   assert.equal(result.status, 0, result.stdout + result.stderr)
   assert.equal(fs.readFileSync(path.join(f.worktree, '.env'), 'utf8'), 'CC=clang\n')
@@ -311,12 +223,7 @@ test('make setup-worktree copies safe files in a scratch worktree', (t) => {
     fs.readFileSync(path.join(f.root, 'commands'), 'utf8'),
     /^install --frozen-lockfile$/m,
   )
-  assert.equal(fs.existsSync(path.join(f.worktree, '.config/accounts')), false)
-  assert.equal(fs.readFileSync(path.join(f.worktree, '.config/safe'), 'utf8'), 'safe')
-  assert.ok(
-    result.stdout.indexOf('Skipping .config/accounts') <
-      result.stdout.indexOf('Installing JS deps'),
-  )
+  assert.equal(fs.existsSync(path.join(f.worktree, '.config')), false)
   if (process.env.SETUP_WORKTREE_EVIDENCE)
     fs.writeFileSync(process.env.SETUP_WORKTREE_EVIDENCE, result.stdout)
 })

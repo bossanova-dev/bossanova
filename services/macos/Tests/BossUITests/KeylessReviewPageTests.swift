@@ -2,6 +2,7 @@ import BossCore
 import Foundation
 import Testing
 
+@testable import BossApp
 @testable import BossUI
 
 /// The page drawn for a hosted review page this app has no key for.

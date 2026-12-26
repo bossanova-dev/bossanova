@@ -89,3 +89,55 @@ var selectorCursorRe = regexp.MustCompile(`(?m)^([ ]*)❯ `)
 func normalizeSelectorCursor(data []byte) []byte {
 	return selectorCursorRe.ReplaceAll(data, []byte("${1}  "))
 }
+
+var (
+	composerRuleRe    = regexp.MustCompile(`^─{3,}`)
+	composerPromptRe  = regexp.MustCompile(`^❯(?:$| )`)
+	cursorRowRe       = regexp.MustCompile(`^[ ]*❯(?:$| )`)
+	operatorMessageRe = regexp.MustCompile(`(?m)^❯ `)
+)
+
+// splitLiveComposer finds Claude's input box: a "❯" row directly under a rule,
+// closed by a second rule. It returns the rows above the box, which hold every
+// word Claude wrote, and whether the box is drawn. Claude does not draw the box
+// while a menu has the keyboard.
+//
+// Only the last "❯" row can be the box. The PTY monitor's buffer keeps earlier
+// frames, so an old box can sit above a live menu, whose cursor is indented. A
+// numbered row is read as a menu option, since a draft that starts with "1."
+// looks the same.
+func splitLiveComposer(clean []byte) (transcript []byte, live bool) {
+	lines := bytes.Split(clean, []byte("\n"))
+	i := len(lines) - 1
+	for i > 0 && !cursorRowRe.Match(lines[i]) {
+		i--
+	}
+	if i <= 0 || !composerPromptRe.Match(lines[i]) || numberedSelectorOptionRe.Match(lines[i]) ||
+		!composerRuleRe.Match(lines[i-1]) {
+		return clean, false
+	}
+	for _, row := range lines[i+1:] {
+		if composerRuleRe.Match(row) {
+			return bytes.Join(lines[:i-1], []byte("\n")), true
+		}
+		if len(bytes.TrimSpace(row)) != 0 && !bytes.HasPrefix(row, []byte("  ")) {
+			return clean, false
+		}
+	}
+	return clean, false
+}
+
+// claudeText cuts text at the first message the operator sent while Claude's
+// turn is still running: the unmarked text below that message is the rest of
+// it, because Claude has not replied yet. After the turn the same shape can be
+// Claude's reply. Fullscreen mode pins the message to the top row when the
+// operator scrolls, which hides the reply marker.
+func claudeText(text []byte, turnRunning bool) []byte {
+	if !turnRunning {
+		return text
+	}
+	if loc := operatorMessageRe.FindIndex(text); loc != nil {
+		return text[:loc[0]]
+	}
+	return text
+}

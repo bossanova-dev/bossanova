@@ -99,6 +99,13 @@ struct SessionHeader: View {
       .fixedSize()
       CrumbSeparator()
       title
+      if let note = session.snoozeNote(now: Date()) {
+        Text(note)
+          .font(.system(size: Scale.fsMini))
+          .foregroundStyle(Palette.secondary)
+          .lineLimit(1)
+          .fixedSize()
+      }
       Spacer(minLength: Scale.sp12)
       tools
     }
@@ -288,7 +295,7 @@ private struct SessionMoreMenuContent: View {
     case .some: return nil
     case nil:
       guard model.detailTab != .proof else { return nil }
-      return chats.chats.first { $0.id == model.selectedChatID } ?? chats.defaultChat
+      return model.shownChat(in: chats, of: session.id)
     }
   }
 
@@ -353,7 +360,14 @@ private struct SessionMoreMenuContent: View {
     ) {
       run { perform(action) }
     }
-    if action == .labels {
+    if action == .snooze {
+      menuRow
+      // Under "Not now, until it changes", which stays one click: the same with a way back.
+      ForEach(SnoozePreset.allCases) { preset in
+        MenuRow(title: preset.label, reservesPin: true) { run { model.snooze(session, for: preset) } }
+          .accessibilityLabel(preset.fullLabel)
+      }
+    } else if action == .labels {
       // Labels… flies out beside the menu, which stays open, as a submenu does: under a pointer
       // that rests on it, or at once on a click.
       menuRow.submenu(SessionAction.labels.id) { LabelPickerView(session: session, model: model) }
@@ -389,7 +403,8 @@ struct PinToggle: View {
 /// A row of ⋯ (`.ui-menu-item`): its icon and label, lit with the row, and at its end the key
 /// that runs it, where one does, then its pin. The highlight runs under the whole row, pin included.
 struct MenuRow: View {
-  let icon: WebIconName
+  /// Absent on a row that sits under another and takes its words' alignment.
+  var icon: WebIconName?
   let title: String
   var key: String?
   var isDanger = false
@@ -405,7 +420,11 @@ struct MenuRow: View {
       HStack(spacing: 0) {
         Button(action: run) {
           HStack(spacing: Scale.sp8) {
-            Image(web: icon, size: Scale.iconLg).foregroundStyle(isDanger ? Token.red : Palette.secondary)
+            if let icon {
+              Image(web: icon, size: Scale.iconLg).foregroundStyle(isDanger ? Token.red : Palette.secondary)
+            } else {
+              Color.clear.frame(width: Scale.iconLg, height: Scale.iconLg)
+            }
             Text(title).foregroundStyle(isDanger ? Token.red : isLit ? Token.text : Palette.body)
             Spacer(minLength: 0)
             if let key { KeyChip(key: key) }
@@ -485,6 +504,9 @@ struct SessionMenu: View {
     }
     if m.applies(.snooze, to: s) {
       actions.append(Item(title: "Not now, until it changes") { m.snooze(s) })
+      for preset in SnoozePreset.allCases {
+        actions.append(Item(title: preset.fullLabel) { m.snooze(s, for: preset) })
+      }
     }
     if m.applies(.serve, to: s) {
       actions.append(Item(title: s.isServeRunning ? "Stop serving" : "Start serving") { m.setServing(s, !s.isServeRunning) })

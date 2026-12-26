@@ -141,7 +141,7 @@ func runProjectExport(cmd *cobra.Command, env projectExportEnv) error {
 	var warnings []string
 	target := filepath.Join(main, projectconfig.FileName)
 	project, _ := flags.GetString("project")
-	existing, existingSetup, existingWarning := projectconfig.ReadCarryOver(target)
+	existing, existingSetup, existingArchive, existingWarning := projectconfig.ReadCarryOver(target)
 	if existingWarning != "" {
 		warnings = append(warnings, existingWarning)
 	}
@@ -156,6 +156,7 @@ func runProjectExport(cmd *cobra.Command, env projectExportEnv) error {
 		HomeDir:         home,
 		Classifier:      factoryStageClassifier{},
 		Setup:           existingSetup,
+		Archive:         existingArchive,
 	}
 	if cloud != nil {
 		in.Cloud, err = readProjectCloud(cmd, cloud, repo)

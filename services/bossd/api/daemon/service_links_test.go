@@ -32,20 +32,28 @@ func TestHydrateServiceLinks(t *testing.T) {
 	}
 }
 
-func TestHydrateRepoServe(t *testing.T) {
+func TestHydrateRepoFields(t *testing.T) {
 	script := "pnpm dev"
 	empty := ""
 	p := &pb.Session{}
-	HydrateRepoServe(p, &models.Repo{ServeScript: &script})
+	HydrateRepoFields(p, &models.Repo{ServeScript: &script})
 	if !p.GetHasServeCommand() {
 		t.Fatal("expected HasServeCommand true for non-empty serve script")
 	}
-	HydrateRepoServe(p, &models.Repo{ServeScript: &empty})
+	HydrateRepoFields(p, &models.Repo{ServeScript: &empty})
 	if p.GetHasServeCommand() {
 		t.Fatal("expected HasServeCommand false for empty serve script")
 	}
-	HydrateRepoServe(p, &models.Repo{})
+	HydrateRepoFields(p, &models.Repo{})
 	if p.GetHasServeCommand() {
 		t.Fatal("expected HasServeCommand false for nil serve script")
+	}
+	HydrateRepoFields(p, &models.Repo{MarkColor: "pink", MarkIcon: "key"})
+	if p.GetRepoMarkColor() != "pink" || p.GetRepoMarkIcon() != "key" {
+		t.Fatalf("mark = %q/%q, want pink/key", p.GetRepoMarkColor(), p.GetRepoMarkIcon())
+	}
+	HydrateRepoFields(p, &models.Repo{})
+	if p.GetRepoMarkColor() != "" || p.GetRepoMarkIcon() != "" {
+		t.Fatal("expected the default mark to clear both names")
 	}
 }

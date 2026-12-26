@@ -242,6 +242,7 @@ func newRegistry() map[string]Prose {
 			Examples: []Example{
 				{Command: `boss repo update my-repo --name "My Repo" --merge-strategy squash`},
 				{Command: "boss repo update my-repo --auto-merge-dependabot"},
+				{Command: "boss repo update my-repo --mark-color teal --mark-icon terminal"},
 			},
 		},
 		"boss project export": {
@@ -266,6 +267,8 @@ func newRegistry() map[string]Prose {
 				"fire. Use it to BEGIN work on a schedule — a nightly sweep, a backlog " +
 				"run, a weekly report — where each run is independent and there is " +
 				"nothing in flight to attend to.\n\n" +
+				"The one exception is a job created with `--chat`: it starts no session, " +
+				"and each fire posts the prompt into that orchestrator chat as a new turn.\n\n" +
 				"A cron job is NOT a monitoring tool, and must never be registered to " +
 				"watch a session, chat, pull request or epic that is already running. " +
 				"Three things go wrong: fires OVERLAP, so a slow run is still going when " +
@@ -285,20 +288,7 @@ func newRegistry() map[string]Prose {
 				"when a session reaches an outcome.",
 		},
 		"boss cron add": {
-			Long: "Create a recurring job. Every fire starts a new session running " +
-				"`--prompt` against `--repo`, so write the prompt as a complete " +
-				"standing instruction: it is read by a fresh agent that cannot see what " +
-				"any previous fire did. Pass `--zero-output` for a job that changes " +
-				"nothing in the repository (a sweep or a report), so no worktree, branch " +
-				"or PR is created for it. A `--gate` command runs before each fire and " +
-				"skips it when it exits non-zero — use one to avoid waking an agent that " +
-				"would find no work to do. `--concurrency` decides what a fire does while " +
-				"the job's previous run is still working: `skip` (the default) skips the " +
-				"fire, `cancel-in-progress` stops the previous run and starts a new one, " +
-				"and `allow-concurrent` starts a new run alongside it — the right choice " +
-				"for a job whose runs each claim their own work, like boss-build.\n\n" +
-				"Do not use this to wait for or monitor something already in flight; see " +
-				"`boss cron` above for why, and for the commands that do that job.",
+			Long: bossCronAddLong,
 			Examples: []Example{
 				{
 					Command: `boss cron add --repo <repo-id> --name "nightly deps" ` +
@@ -315,6 +305,7 @@ func newRegistry() map[string]Prose {
 						`--schedule "@hourly" --concurrency allow-concurrent --prompt "Run /boss-build."`,
 					Explanation: `a job whose runs claim their own work, so a fire need not wait for the previous run`,
 				},
+				bossCronChatExample,
 			},
 		},
 
@@ -941,6 +932,15 @@ func newRegistry() map[string]Prose {
 			Examples: []Example{
 				{Command: "boss session link-pr abc123 477"},
 				{Command: "boss session link-pr abc123 https://github.com/owner/repo/pull/477"},
+			},
+		},
+		"boss session set-parent": {
+			Long: "Nest a session under an epic's ticket. An epic run records this for a session " +
+				"it adopts instead of creating; sessions it creates carry it already. Nesting from " +
+				"an orchestrator, a tracker sub-issue or a stacked PR needs no command. Local " +
+				"daemon only.",
+			Examples: []Example{
+				{Command: "boss session set-parent abc123 ENG-40"},
 			},
 		},
 		"boss session set-tracker": {

@@ -67,6 +67,7 @@ function writeToolSources(repoRoot, names, hostedNames = []) {
   fs.writeFileSync(path.join(bossmcp, 'tools_setup_pr.go'), '')
   fs.writeFileSync(path.join(bossmcp, 'tools_triggers.go'), '')
   fs.writeFileSync(path.join(bossmcp, 'tools_session_webhooks.go'), body(hostedNames))
+  fs.writeFileSync(path.join(bossmcp, 'tools_machines.go'), '')
 }
 
 function writeDoc(repoRoot, relativePath, contents) {

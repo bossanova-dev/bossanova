@@ -11,8 +11,8 @@ import (
 )
 
 const createSession = `-- name: CreateSession :one
-INSERT INTO sessions (id, repo_id, title, plan, worktree_path, branch_name, base_branch, state, state_entered_at, agent_name, model, effective_model, effective_effort, account_id, pr_number, pr_url, tracker_id, tracker_url, created_at, updated_at, is_verify_only, policy_ref, subagent_pool_name, subagent_account_id, subagent_model)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id, repo_id, title, "plan", worktree_path, branch_name, base_branch, state, agent_session_id, pr_number, pr_url, last_check_state, is_automation_enabled, attempt_count, blocked_reason, archived_at, created_at, updated_at, tracker_id, tracker_url, tmux_session_name, display_label, display_intent, has_display_spinner, cron_job_id, should_defer_pr, hook_token, agent_name, last_repair_runner_error, last_repair_exit_error, last_repair_attempt_count, last_repair_head_sha, last_repair_display_status, last_observed_review_state, last_repair_review_fingerprint, model, setup_error, last_repair_blocked_reason, is_tmux_unattended, last_attempt_head_sha, rotation_attempt_count, rotation_resume_at, account_id, is_quick_chat, is_detached, last_repair_started_at, last_repair_blocked_at, last_check_state_head_sha, last_check_state_at, state_entered_at, effective_model, effective_effort, list_rank, dismissed_alert_key, dismissed_alert_at, worktree_created_at, is_branch_created, run_dropped_at, run_dropped_agent_session_id, run_blocked_reason, last_repair_base_sha, is_verify_only, pr_readied_at, tracker_rank_tier, tracker_rank_tier_source, tracker_rank_deadline_on, tracker_rank_deadline_source, is_tracker_rank_scheduled, tracker_rank_unblocked_ticket_count, tracker_ranked_at, pr_author_login, pr_target_branch, policy_ref, resurrected_at, is_orchestrator, subagent_pool_name, subagent_account_id, subagent_model
+INSERT INTO sessions (id, repo_id, title, plan, worktree_path, branch_name, base_branch, state, state_entered_at, agent_name, model, effective_model, effective_effort, account_id, pr_number, pr_url, tracker_id, tracker_url, created_at, updated_at, is_verify_only, policy_ref, subagent_pool_name, subagent_account_id, subagent_model, parent_session_id, epic_tracker_id)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id, repo_id, title, "plan", worktree_path, branch_name, base_branch, state, agent_session_id, pr_number, pr_url, last_check_state, is_automation_enabled, attempt_count, blocked_reason, archived_at, created_at, updated_at, tracker_id, tracker_url, tmux_session_name, display_label, display_intent, has_display_spinner, cron_job_id, should_defer_pr, hook_token, agent_name, last_repair_runner_error, last_repair_exit_error, last_repair_attempt_count, last_repair_head_sha, last_repair_display_status, last_observed_review_state, last_repair_review_fingerprint, model, setup_error, last_repair_blocked_reason, is_tmux_unattended, last_attempt_head_sha, rotation_attempt_count, rotation_resume_at, account_id, is_quick_chat, is_detached, last_repair_started_at, last_repair_blocked_at, last_check_state_head_sha, last_check_state_at, state_entered_at, effective_model, effective_effort, list_rank, dismissed_alert_key, dismissed_alert_at, worktree_created_at, is_branch_created, run_dropped_at, run_dropped_agent_session_id, run_blocked_reason, last_repair_base_sha, is_verify_only, pr_readied_at, tracker_rank_tier, tracker_rank_tier_source, tracker_rank_deadline_on, tracker_rank_deadline_source, is_tracker_rank_scheduled, tracker_rank_unblocked_ticket_count, tracker_ranked_at, pr_author_login, pr_target_branch, policy_ref, resurrected_at, is_orchestrator, subagent_pool_name, subagent_account_id, subagent_model, parent_session_id, epic_tracker_id, parent_tracker_id, auto_archive_reason, auto_archive_hold, last_active_at, person_replied_at, reply_tracking_started_at, is_awaiting_answer, is_removal_held
 `
 
 type CreateSessionParams struct {
@@ -41,6 +41,8 @@ type CreateSessionParams struct {
 	SubagentPoolName  string
 	SubagentAccountID *string
 	SubagentModel     string
+	ParentSessionID   *string
+	EpicTrackerID     *string
 }
 
 func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) (Session, error) {
@@ -70,6 +72,8 @@ func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) (S
 		arg.SubagentPoolName,
 		arg.SubagentAccountID,
 		arg.SubagentModel,
+		arg.ParentSessionID,
+		arg.EpicTrackerID,
 	)
 	var i Session
 	err := row.Scan(
@@ -151,6 +155,16 @@ func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) (S
 		&i.SubagentPoolName,
 		&i.SubagentAccountID,
 		&i.SubagentModel,
+		&i.ParentSessionID,
+		&i.EpicTrackerID,
+		&i.ParentTrackerID,
+		&i.AutoArchiveReason,
+		&i.AutoArchiveHold,
+		&i.LastActiveAt,
+		&i.PersonRepliedAt,
+		&i.ReplyTrackingStartedAt,
+		&i.IsAwaitingAnswer,
+		&i.IsRemovalHeld,
 	)
 	return i, err
 }
@@ -231,7 +245,7 @@ func (q *Queries) DeleteSessionWorkflows(ctx context.Context, sessionID string) 
 }
 
 const getSession = `-- name: GetSession :one
-SELECT id, repo_id, title, "plan", worktree_path, branch_name, base_branch, state, agent_session_id, pr_number, pr_url, last_check_state, is_automation_enabled, attempt_count, blocked_reason, archived_at, created_at, updated_at, tracker_id, tracker_url, tmux_session_name, display_label, display_intent, has_display_spinner, cron_job_id, should_defer_pr, hook_token, agent_name, last_repair_runner_error, last_repair_exit_error, last_repair_attempt_count, last_repair_head_sha, last_repair_display_status, last_observed_review_state, last_repair_review_fingerprint, model, setup_error, last_repair_blocked_reason, is_tmux_unattended, last_attempt_head_sha, rotation_attempt_count, rotation_resume_at, account_id, is_quick_chat, is_detached, last_repair_started_at, last_repair_blocked_at, last_check_state_head_sha, last_check_state_at, state_entered_at, effective_model, effective_effort, list_rank, dismissed_alert_key, dismissed_alert_at, worktree_created_at, is_branch_created, run_dropped_at, run_dropped_agent_session_id, run_blocked_reason, last_repair_base_sha, is_verify_only, pr_readied_at, tracker_rank_tier, tracker_rank_tier_source, tracker_rank_deadline_on, tracker_rank_deadline_source, is_tracker_rank_scheduled, tracker_rank_unblocked_ticket_count, tracker_ranked_at, pr_author_login, pr_target_branch, policy_ref, resurrected_at, is_orchestrator, subagent_pool_name, subagent_account_id, subagent_model FROM sessions WHERE id = ?
+SELECT id, repo_id, title, "plan", worktree_path, branch_name, base_branch, state, agent_session_id, pr_number, pr_url, last_check_state, is_automation_enabled, attempt_count, blocked_reason, archived_at, created_at, updated_at, tracker_id, tracker_url, tmux_session_name, display_label, display_intent, has_display_spinner, cron_job_id, should_defer_pr, hook_token, agent_name, last_repair_runner_error, last_repair_exit_error, last_repair_attempt_count, last_repair_head_sha, last_repair_display_status, last_observed_review_state, last_repair_review_fingerprint, model, setup_error, last_repair_blocked_reason, is_tmux_unattended, last_attempt_head_sha, rotation_attempt_count, rotation_resume_at, account_id, is_quick_chat, is_detached, last_repair_started_at, last_repair_blocked_at, last_check_state_head_sha, last_check_state_at, state_entered_at, effective_model, effective_effort, list_rank, dismissed_alert_key, dismissed_alert_at, worktree_created_at, is_branch_created, run_dropped_at, run_dropped_agent_session_id, run_blocked_reason, last_repair_base_sha, is_verify_only, pr_readied_at, tracker_rank_tier, tracker_rank_tier_source, tracker_rank_deadline_on, tracker_rank_deadline_source, is_tracker_rank_scheduled, tracker_rank_unblocked_ticket_count, tracker_ranked_at, pr_author_login, pr_target_branch, policy_ref, resurrected_at, is_orchestrator, subagent_pool_name, subagent_account_id, subagent_model, parent_session_id, epic_tracker_id, parent_tracker_id, auto_archive_reason, auto_archive_hold, last_active_at, person_replied_at, reply_tracking_started_at, is_awaiting_answer, is_removal_held FROM sessions WHERE id = ?
 `
 
 func (q *Queries) GetSession(ctx context.Context, id string) (Session, error) {
@@ -316,8 +330,66 @@ func (q *Queries) GetSession(ctx context.Context, id string) (Session, error) {
 		&i.SubagentPoolName,
 		&i.SubagentAccountID,
 		&i.SubagentModel,
+		&i.ParentSessionID,
+		&i.EpicTrackerID,
+		&i.ParentTrackerID,
+		&i.AutoArchiveReason,
+		&i.AutoArchiveHold,
+		&i.LastActiveAt,
+		&i.PersonRepliedAt,
+		&i.ReplyTrackingStartedAt,
+		&i.IsAwaitingAnswer,
+		&i.IsRemovalHeld,
 	)
 	return i, err
+}
+
+const listArchivedNesting = `-- name: ListArchivedNesting :many
+SELECT repo_id, parent_session_id, epic_tracker_id, parent_tracker_id, COUNT(*) AS session_count FROM sessions
+WHERE archived_at IS NOT NULL AND state = ?
+    AND (parent_session_id IS NOT NULL OR epic_tracker_id IS NOT NULL OR parent_tracker_id IS NOT NULL)
+    AND COALESCE(NULLIF(parent_tracker_id, ''), NULLIF(epic_tracker_id, ''), '') <> COALESCE(NULLIF(tracker_id, ''), '-')
+GROUP BY repo_id, parent_session_id, epic_tracker_id, parent_tracker_id
+`
+
+type ListArchivedNestingRow struct {
+	RepoID          string
+	ParentSessionID *string
+	EpicTrackerID   *string
+	ParentTrackerID *string
+	SessionCount    int64
+}
+
+// The archived sessions in one state that name a parent, counted by the
+// parent sources they share. One whose parent ticket is its own is left out,
+// as placement ignores it.
+func (q *Queries) ListArchivedNesting(ctx context.Context, state int64) ([]ListArchivedNestingRow, error) {
+	rows, err := q.db.QueryContext(ctx, listArchivedNesting, state)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListArchivedNestingRow
+	for rows.Next() {
+		var i ListArchivedNestingRow
+		if err := rows.Scan(
+			&i.RepoID,
+			&i.ParentSessionID,
+			&i.EpicTrackerID,
+			&i.ParentTrackerID,
+			&i.SessionCount,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listSessionTmuxNames = `-- name: ListSessionTmuxNames :many
@@ -348,7 +420,7 @@ func (q *Queries) ListSessionTmuxNames(ctx context.Context) ([]*string, error) {
 }
 
 const listSessions = `-- name: ListSessions :many
-SELECT s.id, s.repo_id, s.title, s."plan", s.worktree_path, s.branch_name, s.base_branch, s.state, s.agent_session_id, s.pr_number, s.pr_url, s.last_check_state, s.is_automation_enabled, s.attempt_count, s.blocked_reason, s.archived_at, s.created_at, s.updated_at, s.tracker_id, s.tracker_url, s.tmux_session_name, s.display_label, s.display_intent, s.has_display_spinner, s.cron_job_id, s.should_defer_pr, s.hook_token, s.agent_name, s.last_repair_runner_error, s.last_repair_exit_error, s.last_repair_attempt_count, s.last_repair_head_sha, s.last_repair_display_status, s.last_observed_review_state, s.last_repair_review_fingerprint, s.model, s.setup_error, s.last_repair_blocked_reason, s.is_tmux_unattended, s.last_attempt_head_sha, s.rotation_attempt_count, s.rotation_resume_at, s.account_id, s.is_quick_chat, s.is_detached, s.last_repair_started_at, s.last_repair_blocked_at, s.last_check_state_head_sha, s.last_check_state_at, s.state_entered_at, s.effective_model, s.effective_effort, s.list_rank, s.dismissed_alert_key, s.dismissed_alert_at, s.worktree_created_at, s.is_branch_created, s.run_dropped_at, s.run_dropped_agent_session_id, s.run_blocked_reason, s.last_repair_base_sha, s.is_verify_only, s.pr_readied_at, s.tracker_rank_tier, s.tracker_rank_tier_source, s.tracker_rank_deadline_on, s.tracker_rank_deadline_source, s.is_tracker_rank_scheduled, s.tracker_rank_unblocked_ticket_count, s.tracker_ranked_at, s.pr_author_login, s.pr_target_branch, s.policy_ref, s.resurrected_at, s.is_orchestrator, s.subagent_pool_name, s.subagent_account_id, s.subagent_model FROM sessions s WHERE (CAST(?1 AS TEXT) = '' OR s.repo_id = ?1) ORDER BY (s.list_rank IS NULL) ASC, s.list_rank ASC, s.created_at DESC, s.id ASC
+SELECT s.id, s.repo_id, s.title, s."plan", s.worktree_path, s.branch_name, s.base_branch, s.state, s.agent_session_id, s.pr_number, s.pr_url, s.last_check_state, s.is_automation_enabled, s.attempt_count, s.blocked_reason, s.archived_at, s.created_at, s.updated_at, s.tracker_id, s.tracker_url, s.tmux_session_name, s.display_label, s.display_intent, s.has_display_spinner, s.cron_job_id, s.should_defer_pr, s.hook_token, s.agent_name, s.last_repair_runner_error, s.last_repair_exit_error, s.last_repair_attempt_count, s.last_repair_head_sha, s.last_repair_display_status, s.last_observed_review_state, s.last_repair_review_fingerprint, s.model, s.setup_error, s.last_repair_blocked_reason, s.is_tmux_unattended, s.last_attempt_head_sha, s.rotation_attempt_count, s.rotation_resume_at, s.account_id, s.is_quick_chat, s.is_detached, s.last_repair_started_at, s.last_repair_blocked_at, s.last_check_state_head_sha, s.last_check_state_at, s.state_entered_at, s.effective_model, s.effective_effort, s.list_rank, s.dismissed_alert_key, s.dismissed_alert_at, s.worktree_created_at, s.is_branch_created, s.run_dropped_at, s.run_dropped_agent_session_id, s.run_blocked_reason, s.last_repair_base_sha, s.is_verify_only, s.pr_readied_at, s.tracker_rank_tier, s.tracker_rank_tier_source, s.tracker_rank_deadline_on, s.tracker_rank_deadline_source, s.is_tracker_rank_scheduled, s.tracker_rank_unblocked_ticket_count, s.tracker_ranked_at, s.pr_author_login, s.pr_target_branch, s.policy_ref, s.resurrected_at, s.is_orchestrator, s.subagent_pool_name, s.subagent_account_id, s.subagent_model, s.parent_session_id, s.epic_tracker_id, s.parent_tracker_id, s.auto_archive_reason, s.auto_archive_hold, s.last_active_at, s.person_replied_at, s.reply_tracking_started_at, s.is_awaiting_answer, s.is_removal_held FROM sessions s WHERE (CAST(?1 AS TEXT) = '' OR s.repo_id = ?1) ORDER BY (s.list_rank IS NULL) ASC, s.list_rank ASC, s.created_at DESC, s.id ASC
 `
 
 func (q *Queries) ListSessions(ctx context.Context, repoID string) ([]Session, error) {
@@ -439,6 +511,16 @@ func (q *Queries) ListSessions(ctx context.Context, repoID string) ([]Session, e
 			&i.SubagentPoolName,
 			&i.SubagentAccountID,
 			&i.SubagentModel,
+			&i.ParentSessionID,
+			&i.EpicTrackerID,
+			&i.ParentTrackerID,
+			&i.AutoArchiveReason,
+			&i.AutoArchiveHold,
+			&i.LastActiveAt,
+			&i.PersonRepliedAt,
+			&i.ReplyTrackingStartedAt,
+			&i.IsAwaitingAnswer,
+			&i.IsRemovalHeld,
 		); err != nil {
 			return nil, err
 		}
@@ -454,7 +536,7 @@ func (q *Queries) ListSessions(ctx context.Context, repoID string) ([]Session, e
 }
 
 const listSessionsByActive = `-- name: ListSessionsByActive :many
-SELECT s.id, s.repo_id, s.title, s."plan", s.worktree_path, s.branch_name, s.base_branch, s.state, s.agent_session_id, s.pr_number, s.pr_url, s.last_check_state, s.is_automation_enabled, s.attempt_count, s.blocked_reason, s.archived_at, s.created_at, s.updated_at, s.tracker_id, s.tracker_url, s.tmux_session_name, s.display_label, s.display_intent, s.has_display_spinner, s.cron_job_id, s.should_defer_pr, s.hook_token, s.agent_name, s.last_repair_runner_error, s.last_repair_exit_error, s.last_repair_attempt_count, s.last_repair_head_sha, s.last_repair_display_status, s.last_observed_review_state, s.last_repair_review_fingerprint, s.model, s.setup_error, s.last_repair_blocked_reason, s.is_tmux_unattended, s.last_attempt_head_sha, s.rotation_attempt_count, s.rotation_resume_at, s.account_id, s.is_quick_chat, s.is_detached, s.last_repair_started_at, s.last_repair_blocked_at, s.last_check_state_head_sha, s.last_check_state_at, s.state_entered_at, s.effective_model, s.effective_effort, s.list_rank, s.dismissed_alert_key, s.dismissed_alert_at, s.worktree_created_at, s.is_branch_created, s.run_dropped_at, s.run_dropped_agent_session_id, s.run_blocked_reason, s.last_repair_base_sha, s.is_verify_only, s.pr_readied_at, s.tracker_rank_tier, s.tracker_rank_tier_source, s.tracker_rank_deadline_on, s.tracker_rank_deadline_source, s.is_tracker_rank_scheduled, s.tracker_rank_unblocked_ticket_count, s.tracker_ranked_at, s.pr_author_login, s.pr_target_branch, s.policy_ref, s.resurrected_at, s.is_orchestrator, s.subagent_pool_name, s.subagent_account_id, s.subagent_model FROM sessions s WHERE (CAST(?1 AS TEXT) = '' OR s.repo_id = ?1) AND s.archived_at IS NULL ORDER BY (s.list_rank IS NULL) ASC, s.list_rank ASC, s.created_at DESC, s.id ASC
+SELECT s.id, s.repo_id, s.title, s."plan", s.worktree_path, s.branch_name, s.base_branch, s.state, s.agent_session_id, s.pr_number, s.pr_url, s.last_check_state, s.is_automation_enabled, s.attempt_count, s.blocked_reason, s.archived_at, s.created_at, s.updated_at, s.tracker_id, s.tracker_url, s.tmux_session_name, s.display_label, s.display_intent, s.has_display_spinner, s.cron_job_id, s.should_defer_pr, s.hook_token, s.agent_name, s.last_repair_runner_error, s.last_repair_exit_error, s.last_repair_attempt_count, s.last_repair_head_sha, s.last_repair_display_status, s.last_observed_review_state, s.last_repair_review_fingerprint, s.model, s.setup_error, s.last_repair_blocked_reason, s.is_tmux_unattended, s.last_attempt_head_sha, s.rotation_attempt_count, s.rotation_resume_at, s.account_id, s.is_quick_chat, s.is_detached, s.last_repair_started_at, s.last_repair_blocked_at, s.last_check_state_head_sha, s.last_check_state_at, s.state_entered_at, s.effective_model, s.effective_effort, s.list_rank, s.dismissed_alert_key, s.dismissed_alert_at, s.worktree_created_at, s.is_branch_created, s.run_dropped_at, s.run_dropped_agent_session_id, s.run_blocked_reason, s.last_repair_base_sha, s.is_verify_only, s.pr_readied_at, s.tracker_rank_tier, s.tracker_rank_tier_source, s.tracker_rank_deadline_on, s.tracker_rank_deadline_source, s.is_tracker_rank_scheduled, s.tracker_rank_unblocked_ticket_count, s.tracker_ranked_at, s.pr_author_login, s.pr_target_branch, s.policy_ref, s.resurrected_at, s.is_orchestrator, s.subagent_pool_name, s.subagent_account_id, s.subagent_model, s.parent_session_id, s.epic_tracker_id, s.parent_tracker_id, s.auto_archive_reason, s.auto_archive_hold, s.last_active_at, s.person_replied_at, s.reply_tracking_started_at, s.is_awaiting_answer, s.is_removal_held FROM sessions s WHERE (CAST(?1 AS TEXT) = '' OR s.repo_id = ?1) AND s.archived_at IS NULL ORDER BY (s.list_rank IS NULL) ASC, s.list_rank ASC, s.created_at DESC, s.id ASC
 `
 
 func (q *Queries) ListSessionsByActive(ctx context.Context, repoID string) ([]Session, error) {
@@ -545,6 +627,16 @@ func (q *Queries) ListSessionsByActive(ctx context.Context, repoID string) ([]Se
 			&i.SubagentPoolName,
 			&i.SubagentAccountID,
 			&i.SubagentModel,
+			&i.ParentSessionID,
+			&i.EpicTrackerID,
+			&i.ParentTrackerID,
+			&i.AutoArchiveReason,
+			&i.AutoArchiveHold,
+			&i.LastActiveAt,
+			&i.PersonRepliedAt,
+			&i.ReplyTrackingStartedAt,
+			&i.IsAwaitingAnswer,
+			&i.IsRemovalHeld,
 		); err != nil {
 			return nil, err
 		}
@@ -560,7 +652,7 @@ func (q *Queries) ListSessionsByActive(ctx context.Context, repoID string) ([]Se
 }
 
 const listSessionsByActiveWithRepo = `-- name: ListSessionsByActiveWithRepo :many
-SELECT s.id, s.repo_id, s.title, s."plan", s.worktree_path, s.branch_name, s.base_branch, s.state, s.agent_session_id, s.pr_number, s.pr_url, s.last_check_state, s.is_automation_enabled, s.attempt_count, s.blocked_reason, s.archived_at, s.created_at, s.updated_at, s.tracker_id, s.tracker_url, s.tmux_session_name, s.display_label, s.display_intent, s.has_display_spinner, s.cron_job_id, s.should_defer_pr, s.hook_token, s.agent_name, s.last_repair_runner_error, s.last_repair_exit_error, s.last_repair_attempt_count, s.last_repair_head_sha, s.last_repair_display_status, s.last_observed_review_state, s.last_repair_review_fingerprint, s.model, s.setup_error, s.last_repair_blocked_reason, s.is_tmux_unattended, s.last_attempt_head_sha, s.rotation_attempt_count, s.rotation_resume_at, s.account_id, s.is_quick_chat, s.is_detached, s.last_repair_started_at, s.last_repair_blocked_at, s.last_check_state_head_sha, s.last_check_state_at, s.state_entered_at, s.effective_model, s.effective_effort, s.list_rank, s.dismissed_alert_key, s.dismissed_alert_at, s.worktree_created_at, s.is_branch_created, s.run_dropped_at, s.run_dropped_agent_session_id, s.run_blocked_reason, s.last_repair_base_sha, s.is_verify_only, s.pr_readied_at, s.tracker_rank_tier, s.tracker_rank_tier_source, s.tracker_rank_deadline_on, s.tracker_rank_deadline_source, s.is_tracker_rank_scheduled, s.tracker_rank_unblocked_ticket_count, s.tracker_ranked_at, s.pr_author_login, s.pr_target_branch, s.policy_ref, s.resurrected_at, s.is_orchestrator, s.subagent_pool_name, s.subagent_account_id, s.subagent_model, COALESCE(r.display_name, '') AS repo_display_name, COALESCE(r.origin_url, '') AS repo_origin_url FROM sessions s LEFT JOIN repos r ON r.id = s.repo_id WHERE (CAST(?1 AS TEXT) = '' OR s.repo_id = ?1) AND s.archived_at IS NULL ORDER BY (s.list_rank IS NULL) ASC, s.list_rank ASC, s.created_at DESC, s.id ASC
+SELECT s.id, s.repo_id, s.title, s."plan", s.worktree_path, s.branch_name, s.base_branch, s.state, s.agent_session_id, s.pr_number, s.pr_url, s.last_check_state, s.is_automation_enabled, s.attempt_count, s.blocked_reason, s.archived_at, s.created_at, s.updated_at, s.tracker_id, s.tracker_url, s.tmux_session_name, s.display_label, s.display_intent, s.has_display_spinner, s.cron_job_id, s.should_defer_pr, s.hook_token, s.agent_name, s.last_repair_runner_error, s.last_repair_exit_error, s.last_repair_attempt_count, s.last_repair_head_sha, s.last_repair_display_status, s.last_observed_review_state, s.last_repair_review_fingerprint, s.model, s.setup_error, s.last_repair_blocked_reason, s.is_tmux_unattended, s.last_attempt_head_sha, s.rotation_attempt_count, s.rotation_resume_at, s.account_id, s.is_quick_chat, s.is_detached, s.last_repair_started_at, s.last_repair_blocked_at, s.last_check_state_head_sha, s.last_check_state_at, s.state_entered_at, s.effective_model, s.effective_effort, s.list_rank, s.dismissed_alert_key, s.dismissed_alert_at, s.worktree_created_at, s.is_branch_created, s.run_dropped_at, s.run_dropped_agent_session_id, s.run_blocked_reason, s.last_repair_base_sha, s.is_verify_only, s.pr_readied_at, s.tracker_rank_tier, s.tracker_rank_tier_source, s.tracker_rank_deadline_on, s.tracker_rank_deadline_source, s.is_tracker_rank_scheduled, s.tracker_rank_unblocked_ticket_count, s.tracker_ranked_at, s.pr_author_login, s.pr_target_branch, s.policy_ref, s.resurrected_at, s.is_orchestrator, s.subagent_pool_name, s.subagent_account_id, s.subagent_model, s.parent_session_id, s.epic_tracker_id, s.parent_tracker_id, s.auto_archive_reason, s.auto_archive_hold, s.last_active_at, s.person_replied_at, s.reply_tracking_started_at, s.is_awaiting_answer, s.is_removal_held, COALESCE(r.display_name, '') AS repo_display_name, COALESCE(r.origin_url, '') AS repo_origin_url FROM sessions s LEFT JOIN repos r ON r.id = s.repo_id WHERE (CAST(?1 AS TEXT) = '' OR s.repo_id = ?1) AND s.archived_at IS NULL ORDER BY (s.list_rank IS NULL) ASC, s.list_rank ASC, s.created_at DESC, s.id ASC
 `
 
 type ListSessionsByActiveWithRepoRow struct {
@@ -657,6 +749,16 @@ func (q *Queries) ListSessionsByActiveWithRepo(ctx context.Context, repoID strin
 			&i.Session.SubagentPoolName,
 			&i.Session.SubagentAccountID,
 			&i.Session.SubagentModel,
+			&i.Session.ParentSessionID,
+			&i.Session.EpicTrackerID,
+			&i.Session.ParentTrackerID,
+			&i.Session.AutoArchiveReason,
+			&i.Session.AutoArchiveHold,
+			&i.Session.LastActiveAt,
+			&i.Session.PersonRepliedAt,
+			&i.Session.ReplyTrackingStartedAt,
+			&i.Session.IsAwaitingAnswer,
+			&i.Session.IsRemovalHeld,
 			&i.RepoDisplayName,
 			&i.RepoOriginUrl,
 		); err != nil {
@@ -674,7 +776,7 @@ func (q *Queries) ListSessionsByActiveWithRepo(ctx context.Context, repoID strin
 }
 
 const listSessionsByArchived = `-- name: ListSessionsByArchived :many
-SELECT s.id, s.repo_id, s.title, s."plan", s.worktree_path, s.branch_name, s.base_branch, s.state, s.agent_session_id, s.pr_number, s.pr_url, s.last_check_state, s.is_automation_enabled, s.attempt_count, s.blocked_reason, s.archived_at, s.created_at, s.updated_at, s.tracker_id, s.tracker_url, s.tmux_session_name, s.display_label, s.display_intent, s.has_display_spinner, s.cron_job_id, s.should_defer_pr, s.hook_token, s.agent_name, s.last_repair_runner_error, s.last_repair_exit_error, s.last_repair_attempt_count, s.last_repair_head_sha, s.last_repair_display_status, s.last_observed_review_state, s.last_repair_review_fingerprint, s.model, s.setup_error, s.last_repair_blocked_reason, s.is_tmux_unattended, s.last_attempt_head_sha, s.rotation_attempt_count, s.rotation_resume_at, s.account_id, s.is_quick_chat, s.is_detached, s.last_repair_started_at, s.last_repair_blocked_at, s.last_check_state_head_sha, s.last_check_state_at, s.state_entered_at, s.effective_model, s.effective_effort, s.list_rank, s.dismissed_alert_key, s.dismissed_alert_at, s.worktree_created_at, s.is_branch_created, s.run_dropped_at, s.run_dropped_agent_session_id, s.run_blocked_reason, s.last_repair_base_sha, s.is_verify_only, s.pr_readied_at, s.tracker_rank_tier, s.tracker_rank_tier_source, s.tracker_rank_deadline_on, s.tracker_rank_deadline_source, s.is_tracker_rank_scheduled, s.tracker_rank_unblocked_ticket_count, s.tracker_ranked_at, s.pr_author_login, s.pr_target_branch, s.policy_ref, s.resurrected_at, s.is_orchestrator, s.subagent_pool_name, s.subagent_account_id, s.subagent_model FROM sessions s WHERE (CAST(?1 AS TEXT) = '' OR s.repo_id = ?1) AND s.archived_at IS NOT NULL ORDER BY s.created_at DESC
+SELECT s.id, s.repo_id, s.title, s."plan", s.worktree_path, s.branch_name, s.base_branch, s.state, s.agent_session_id, s.pr_number, s.pr_url, s.last_check_state, s.is_automation_enabled, s.attempt_count, s.blocked_reason, s.archived_at, s.created_at, s.updated_at, s.tracker_id, s.tracker_url, s.tmux_session_name, s.display_label, s.display_intent, s.has_display_spinner, s.cron_job_id, s.should_defer_pr, s.hook_token, s.agent_name, s.last_repair_runner_error, s.last_repair_exit_error, s.last_repair_attempt_count, s.last_repair_head_sha, s.last_repair_display_status, s.last_observed_review_state, s.last_repair_review_fingerprint, s.model, s.setup_error, s.last_repair_blocked_reason, s.is_tmux_unattended, s.last_attempt_head_sha, s.rotation_attempt_count, s.rotation_resume_at, s.account_id, s.is_quick_chat, s.is_detached, s.last_repair_started_at, s.last_repair_blocked_at, s.last_check_state_head_sha, s.last_check_state_at, s.state_entered_at, s.effective_model, s.effective_effort, s.list_rank, s.dismissed_alert_key, s.dismissed_alert_at, s.worktree_created_at, s.is_branch_created, s.run_dropped_at, s.run_dropped_agent_session_id, s.run_blocked_reason, s.last_repair_base_sha, s.is_verify_only, s.pr_readied_at, s.tracker_rank_tier, s.tracker_rank_tier_source, s.tracker_rank_deadline_on, s.tracker_rank_deadline_source, s.is_tracker_rank_scheduled, s.tracker_rank_unblocked_ticket_count, s.tracker_ranked_at, s.pr_author_login, s.pr_target_branch, s.policy_ref, s.resurrected_at, s.is_orchestrator, s.subagent_pool_name, s.subagent_account_id, s.subagent_model, s.parent_session_id, s.epic_tracker_id, s.parent_tracker_id, s.auto_archive_reason, s.auto_archive_hold, s.last_active_at, s.person_replied_at, s.reply_tracking_started_at, s.is_awaiting_answer, s.is_removal_held FROM sessions s WHERE (CAST(?1 AS TEXT) = '' OR s.repo_id = ?1) AND s.archived_at IS NOT NULL ORDER BY s.created_at DESC
 `
 
 func (q *Queries) ListSessionsByArchived(ctx context.Context, repoID string) ([]Session, error) {
@@ -765,6 +867,16 @@ func (q *Queries) ListSessionsByArchived(ctx context.Context, repoID string) ([]
 			&i.SubagentPoolName,
 			&i.SubagentAccountID,
 			&i.SubagentModel,
+			&i.ParentSessionID,
+			&i.EpicTrackerID,
+			&i.ParentTrackerID,
+			&i.AutoArchiveReason,
+			&i.AutoArchiveHold,
+			&i.LastActiveAt,
+			&i.PersonRepliedAt,
+			&i.ReplyTrackingStartedAt,
+			&i.IsAwaitingAnswer,
+			&i.IsRemovalHeld,
 		); err != nil {
 			return nil, err
 		}
@@ -780,7 +892,7 @@ func (q *Queries) ListSessionsByArchived(ctx context.Context, repoID string) ([]
 }
 
 const listSessionsByRepoAndPR = `-- name: ListSessionsByRepoAndPR :many
-SELECT s.id, s.repo_id, s.title, s."plan", s.worktree_path, s.branch_name, s.base_branch, s.state, s.agent_session_id, s.pr_number, s.pr_url, s.last_check_state, s.is_automation_enabled, s.attempt_count, s.blocked_reason, s.archived_at, s.created_at, s.updated_at, s.tracker_id, s.tracker_url, s.tmux_session_name, s.display_label, s.display_intent, s.has_display_spinner, s.cron_job_id, s.should_defer_pr, s.hook_token, s.agent_name, s.last_repair_runner_error, s.last_repair_exit_error, s.last_repair_attempt_count, s.last_repair_head_sha, s.last_repair_display_status, s.last_observed_review_state, s.last_repair_review_fingerprint, s.model, s.setup_error, s.last_repair_blocked_reason, s.is_tmux_unattended, s.last_attempt_head_sha, s.rotation_attempt_count, s.rotation_resume_at, s.account_id, s.is_quick_chat, s.is_detached, s.last_repair_started_at, s.last_repair_blocked_at, s.last_check_state_head_sha, s.last_check_state_at, s.state_entered_at, s.effective_model, s.effective_effort, s.list_rank, s.dismissed_alert_key, s.dismissed_alert_at, s.worktree_created_at, s.is_branch_created, s.run_dropped_at, s.run_dropped_agent_session_id, s.run_blocked_reason, s.last_repair_base_sha, s.is_verify_only, s.pr_readied_at, s.tracker_rank_tier, s.tracker_rank_tier_source, s.tracker_rank_deadline_on, s.tracker_rank_deadline_source, s.is_tracker_rank_scheduled, s.tracker_rank_unblocked_ticket_count, s.tracker_ranked_at, s.pr_author_login, s.pr_target_branch, s.policy_ref, s.resurrected_at, s.is_orchestrator, s.subagent_pool_name, s.subagent_account_id, s.subagent_model, COALESCE(r.display_name, '') AS repo_display_name, COALESCE(r.origin_url, '') AS repo_origin_url FROM sessions s LEFT JOIN repos r ON r.id = s.repo_id WHERE s.repo_id = ? AND s.pr_number = ? AND s.archived_at IS NULL ORDER BY s.created_at DESC
+SELECT s.id, s.repo_id, s.title, s."plan", s.worktree_path, s.branch_name, s.base_branch, s.state, s.agent_session_id, s.pr_number, s.pr_url, s.last_check_state, s.is_automation_enabled, s.attempt_count, s.blocked_reason, s.archived_at, s.created_at, s.updated_at, s.tracker_id, s.tracker_url, s.tmux_session_name, s.display_label, s.display_intent, s.has_display_spinner, s.cron_job_id, s.should_defer_pr, s.hook_token, s.agent_name, s.last_repair_runner_error, s.last_repair_exit_error, s.last_repair_attempt_count, s.last_repair_head_sha, s.last_repair_display_status, s.last_observed_review_state, s.last_repair_review_fingerprint, s.model, s.setup_error, s.last_repair_blocked_reason, s.is_tmux_unattended, s.last_attempt_head_sha, s.rotation_attempt_count, s.rotation_resume_at, s.account_id, s.is_quick_chat, s.is_detached, s.last_repair_started_at, s.last_repair_blocked_at, s.last_check_state_head_sha, s.last_check_state_at, s.state_entered_at, s.effective_model, s.effective_effort, s.list_rank, s.dismissed_alert_key, s.dismissed_alert_at, s.worktree_created_at, s.is_branch_created, s.run_dropped_at, s.run_dropped_agent_session_id, s.run_blocked_reason, s.last_repair_base_sha, s.is_verify_only, s.pr_readied_at, s.tracker_rank_tier, s.tracker_rank_tier_source, s.tracker_rank_deadline_on, s.tracker_rank_deadline_source, s.is_tracker_rank_scheduled, s.tracker_rank_unblocked_ticket_count, s.tracker_ranked_at, s.pr_author_login, s.pr_target_branch, s.policy_ref, s.resurrected_at, s.is_orchestrator, s.subagent_pool_name, s.subagent_account_id, s.subagent_model, s.parent_session_id, s.epic_tracker_id, s.parent_tracker_id, s.auto_archive_reason, s.auto_archive_hold, s.last_active_at, s.person_replied_at, s.reply_tracking_started_at, s.is_awaiting_answer, s.is_removal_held, COALESCE(r.display_name, '') AS repo_display_name, COALESCE(r.origin_url, '') AS repo_origin_url FROM sessions s LEFT JOIN repos r ON r.id = s.repo_id WHERE s.repo_id = ? AND s.pr_number = ? AND s.archived_at IS NULL ORDER BY s.created_at DESC
 `
 
 type ListSessionsByRepoAndPRParams struct {
@@ -882,6 +994,16 @@ func (q *Queries) ListSessionsByRepoAndPR(ctx context.Context, arg ListSessionsB
 			&i.Session.SubagentPoolName,
 			&i.Session.SubagentAccountID,
 			&i.Session.SubagentModel,
+			&i.Session.ParentSessionID,
+			&i.Session.EpicTrackerID,
+			&i.Session.ParentTrackerID,
+			&i.Session.AutoArchiveReason,
+			&i.Session.AutoArchiveHold,
+			&i.Session.LastActiveAt,
+			&i.Session.PersonRepliedAt,
+			&i.Session.ReplyTrackingStartedAt,
+			&i.Session.IsAwaitingAnswer,
+			&i.Session.IsRemovalHeld,
 			&i.RepoDisplayName,
 			&i.RepoOriginUrl,
 		); err != nil {
@@ -899,7 +1021,7 @@ func (q *Queries) ListSessionsByRepoAndPR(ctx context.Context, arg ListSessionsB
 }
 
 const listSessionsByState = `-- name: ListSessionsByState :many
-SELECT s.id, s.repo_id, s.title, s."plan", s.worktree_path, s.branch_name, s.base_branch, s.state, s.agent_session_id, s.pr_number, s.pr_url, s.last_check_state, s.is_automation_enabled, s.attempt_count, s.blocked_reason, s.archived_at, s.created_at, s.updated_at, s.tracker_id, s.tracker_url, s.tmux_session_name, s.display_label, s.display_intent, s.has_display_spinner, s.cron_job_id, s.should_defer_pr, s.hook_token, s.agent_name, s.last_repair_runner_error, s.last_repair_exit_error, s.last_repair_attempt_count, s.last_repair_head_sha, s.last_repair_display_status, s.last_observed_review_state, s.last_repair_review_fingerprint, s.model, s.setup_error, s.last_repair_blocked_reason, s.is_tmux_unattended, s.last_attempt_head_sha, s.rotation_attempt_count, s.rotation_resume_at, s.account_id, s.is_quick_chat, s.is_detached, s.last_repair_started_at, s.last_repair_blocked_at, s.last_check_state_head_sha, s.last_check_state_at, s.state_entered_at, s.effective_model, s.effective_effort, s.list_rank, s.dismissed_alert_key, s.dismissed_alert_at, s.worktree_created_at, s.is_branch_created, s.run_dropped_at, s.run_dropped_agent_session_id, s.run_blocked_reason, s.last_repair_base_sha, s.is_verify_only, s.pr_readied_at, s.tracker_rank_tier, s.tracker_rank_tier_source, s.tracker_rank_deadline_on, s.tracker_rank_deadline_source, s.is_tracker_rank_scheduled, s.tracker_rank_unblocked_ticket_count, s.tracker_ranked_at, s.pr_author_login, s.pr_target_branch, s.policy_ref, s.resurrected_at, s.is_orchestrator, s.subagent_pool_name, s.subagent_account_id, s.subagent_model FROM sessions s WHERE s.state = ? ORDER BY s.updated_at DESC
+SELECT s.id, s.repo_id, s.title, s."plan", s.worktree_path, s.branch_name, s.base_branch, s.state, s.agent_session_id, s.pr_number, s.pr_url, s.last_check_state, s.is_automation_enabled, s.attempt_count, s.blocked_reason, s.archived_at, s.created_at, s.updated_at, s.tracker_id, s.tracker_url, s.tmux_session_name, s.display_label, s.display_intent, s.has_display_spinner, s.cron_job_id, s.should_defer_pr, s.hook_token, s.agent_name, s.last_repair_runner_error, s.last_repair_exit_error, s.last_repair_attempt_count, s.last_repair_head_sha, s.last_repair_display_status, s.last_observed_review_state, s.last_repair_review_fingerprint, s.model, s.setup_error, s.last_repair_blocked_reason, s.is_tmux_unattended, s.last_attempt_head_sha, s.rotation_attempt_count, s.rotation_resume_at, s.account_id, s.is_quick_chat, s.is_detached, s.last_repair_started_at, s.last_repair_blocked_at, s.last_check_state_head_sha, s.last_check_state_at, s.state_entered_at, s.effective_model, s.effective_effort, s.list_rank, s.dismissed_alert_key, s.dismissed_alert_at, s.worktree_created_at, s.is_branch_created, s.run_dropped_at, s.run_dropped_agent_session_id, s.run_blocked_reason, s.last_repair_base_sha, s.is_verify_only, s.pr_readied_at, s.tracker_rank_tier, s.tracker_rank_tier_source, s.tracker_rank_deadline_on, s.tracker_rank_deadline_source, s.is_tracker_rank_scheduled, s.tracker_rank_unblocked_ticket_count, s.tracker_ranked_at, s.pr_author_login, s.pr_target_branch, s.policy_ref, s.resurrected_at, s.is_orchestrator, s.subagent_pool_name, s.subagent_account_id, s.subagent_model, s.parent_session_id, s.epic_tracker_id, s.parent_tracker_id, s.auto_archive_reason, s.auto_archive_hold, s.last_active_at, s.person_replied_at, s.reply_tracking_started_at, s.is_awaiting_answer, s.is_removal_held FROM sessions s WHERE s.state = ? ORDER BY s.updated_at DESC
 `
 
 func (q *Queries) ListSessionsByState(ctx context.Context, state int64) ([]Session, error) {
@@ -990,6 +1112,16 @@ func (q *Queries) ListSessionsByState(ctx context.Context, state int64) ([]Sessi
 			&i.SubagentPoolName,
 			&i.SubagentAccountID,
 			&i.SubagentModel,
+			&i.ParentSessionID,
+			&i.EpicTrackerID,
+			&i.ParentTrackerID,
+			&i.AutoArchiveReason,
+			&i.AutoArchiveHold,
+			&i.LastActiveAt,
+			&i.PersonRepliedAt,
+			&i.ReplyTrackingStartedAt,
+			&i.IsAwaitingAnswer,
+			&i.IsRemovalHeld,
 		); err != nil {
 			return nil, err
 		}
@@ -1005,7 +1137,7 @@ func (q *Queries) ListSessionsByState(ctx context.Context, state int64) ([]Sessi
 }
 
 const listSessionsByStates = `-- name: ListSessionsByStates :many
-SELECT s.id, s.repo_id, s.title, s."plan", s.worktree_path, s.branch_name, s.base_branch, s.state, s.agent_session_id, s.pr_number, s.pr_url, s.last_check_state, s.is_automation_enabled, s.attempt_count, s.blocked_reason, s.archived_at, s.created_at, s.updated_at, s.tracker_id, s.tracker_url, s.tmux_session_name, s.display_label, s.display_intent, s.has_display_spinner, s.cron_job_id, s.should_defer_pr, s.hook_token, s.agent_name, s.last_repair_runner_error, s.last_repair_exit_error, s.last_repair_attempt_count, s.last_repair_head_sha, s.last_repair_display_status, s.last_observed_review_state, s.last_repair_review_fingerprint, s.model, s.setup_error, s.last_repair_blocked_reason, s.is_tmux_unattended, s.last_attempt_head_sha, s.rotation_attempt_count, s.rotation_resume_at, s.account_id, s.is_quick_chat, s.is_detached, s.last_repair_started_at, s.last_repair_blocked_at, s.last_check_state_head_sha, s.last_check_state_at, s.state_entered_at, s.effective_model, s.effective_effort, s.list_rank, s.dismissed_alert_key, s.dismissed_alert_at, s.worktree_created_at, s.is_branch_created, s.run_dropped_at, s.run_dropped_agent_session_id, s.run_blocked_reason, s.last_repair_base_sha, s.is_verify_only, s.pr_readied_at, s.tracker_rank_tier, s.tracker_rank_tier_source, s.tracker_rank_deadline_on, s.tracker_rank_deadline_source, s.is_tracker_rank_scheduled, s.tracker_rank_unblocked_ticket_count, s.tracker_ranked_at, s.pr_author_login, s.pr_target_branch, s.policy_ref, s.resurrected_at, s.is_orchestrator, s.subagent_pool_name, s.subagent_account_id, s.subagent_model FROM sessions s WHERE s.state IN (/*SLICE:states*/?) ORDER BY s.updated_at DESC
+SELECT s.id, s.repo_id, s.title, s."plan", s.worktree_path, s.branch_name, s.base_branch, s.state, s.agent_session_id, s.pr_number, s.pr_url, s.last_check_state, s.is_automation_enabled, s.attempt_count, s.blocked_reason, s.archived_at, s.created_at, s.updated_at, s.tracker_id, s.tracker_url, s.tmux_session_name, s.display_label, s.display_intent, s.has_display_spinner, s.cron_job_id, s.should_defer_pr, s.hook_token, s.agent_name, s.last_repair_runner_error, s.last_repair_exit_error, s.last_repair_attempt_count, s.last_repair_head_sha, s.last_repair_display_status, s.last_observed_review_state, s.last_repair_review_fingerprint, s.model, s.setup_error, s.last_repair_blocked_reason, s.is_tmux_unattended, s.last_attempt_head_sha, s.rotation_attempt_count, s.rotation_resume_at, s.account_id, s.is_quick_chat, s.is_detached, s.last_repair_started_at, s.last_repair_blocked_at, s.last_check_state_head_sha, s.last_check_state_at, s.state_entered_at, s.effective_model, s.effective_effort, s.list_rank, s.dismissed_alert_key, s.dismissed_alert_at, s.worktree_created_at, s.is_branch_created, s.run_dropped_at, s.run_dropped_agent_session_id, s.run_blocked_reason, s.last_repair_base_sha, s.is_verify_only, s.pr_readied_at, s.tracker_rank_tier, s.tracker_rank_tier_source, s.tracker_rank_deadline_on, s.tracker_rank_deadline_source, s.is_tracker_rank_scheduled, s.tracker_rank_unblocked_ticket_count, s.tracker_ranked_at, s.pr_author_login, s.pr_target_branch, s.policy_ref, s.resurrected_at, s.is_orchestrator, s.subagent_pool_name, s.subagent_account_id, s.subagent_model, s.parent_session_id, s.epic_tracker_id, s.parent_tracker_id, s.auto_archive_reason, s.auto_archive_hold, s.last_active_at, s.person_replied_at, s.reply_tracking_started_at, s.is_awaiting_answer, s.is_removal_held FROM sessions s WHERE s.state IN (/*SLICE:states*/?) ORDER BY s.updated_at DESC
 `
 
 func (q *Queries) ListSessionsByStates(ctx context.Context, states []int64) ([]Session, error) {
@@ -1106,6 +1238,132 @@ func (q *Queries) ListSessionsByStates(ctx context.Context, states []int64) ([]S
 			&i.SubagentPoolName,
 			&i.SubagentAccountID,
 			&i.SubagentModel,
+			&i.ParentSessionID,
+			&i.EpicTrackerID,
+			&i.ParentTrackerID,
+			&i.AutoArchiveReason,
+			&i.AutoArchiveHold,
+			&i.LastActiveAt,
+			&i.PersonRepliedAt,
+			&i.ReplyTrackingStartedAt,
+			&i.IsAwaitingAnswer,
+			&i.IsRemovalHeld,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSessionsByTrackerID = `-- name: ListSessionsByTrackerID :many
+SELECT s.id, s.repo_id, s.title, s."plan", s.worktree_path, s.branch_name, s.base_branch, s.state, s.agent_session_id, s.pr_number, s.pr_url, s.last_check_state, s.is_automation_enabled, s.attempt_count, s.blocked_reason, s.archived_at, s.created_at, s.updated_at, s.tracker_id, s.tracker_url, s.tmux_session_name, s.display_label, s.display_intent, s.has_display_spinner, s.cron_job_id, s.should_defer_pr, s.hook_token, s.agent_name, s.last_repair_runner_error, s.last_repair_exit_error, s.last_repair_attempt_count, s.last_repair_head_sha, s.last_repair_display_status, s.last_observed_review_state, s.last_repair_review_fingerprint, s.model, s.setup_error, s.last_repair_blocked_reason, s.is_tmux_unattended, s.last_attempt_head_sha, s.rotation_attempt_count, s.rotation_resume_at, s.account_id, s.is_quick_chat, s.is_detached, s.last_repair_started_at, s.last_repair_blocked_at, s.last_check_state_head_sha, s.last_check_state_at, s.state_entered_at, s.effective_model, s.effective_effort, s.list_rank, s.dismissed_alert_key, s.dismissed_alert_at, s.worktree_created_at, s.is_branch_created, s.run_dropped_at, s.run_dropped_agent_session_id, s.run_blocked_reason, s.last_repair_base_sha, s.is_verify_only, s.pr_readied_at, s.tracker_rank_tier, s.tracker_rank_tier_source, s.tracker_rank_deadline_on, s.tracker_rank_deadline_source, s.is_tracker_rank_scheduled, s.tracker_rank_unblocked_ticket_count, s.tracker_ranked_at, s.pr_author_login, s.pr_target_branch, s.policy_ref, s.resurrected_at, s.is_orchestrator, s.subagent_pool_name, s.subagent_account_id, s.subagent_model, s.parent_session_id, s.epic_tracker_id, s.parent_tracker_id, s.auto_archive_reason, s.auto_archive_hold, s.last_active_at, s.person_replied_at, s.reply_tracking_started_at, s.is_awaiting_answer, s.is_removal_held FROM sessions s WHERE s.tracker_id = ? AND s.archived_at IS NULL ORDER BY s.created_at ASC, s.id ASC
+`
+
+func (q *Queries) ListSessionsByTrackerID(ctx context.Context, trackerID *string) ([]Session, error) {
+	rows, err := q.db.QueryContext(ctx, listSessionsByTrackerID, trackerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Session
+	for rows.Next() {
+		var i Session
+		if err := rows.Scan(
+			&i.ID,
+			&i.RepoID,
+			&i.Title,
+			&i.Plan,
+			&i.WorktreePath,
+			&i.BranchName,
+			&i.BaseBranch,
+			&i.State,
+			&i.AgentSessionID,
+			&i.PrNumber,
+			&i.PrUrl,
+			&i.LastCheckState,
+			&i.IsAutomationEnabled,
+			&i.AttemptCount,
+			&i.BlockedReason,
+			&i.ArchivedAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.TrackerID,
+			&i.TrackerUrl,
+			&i.TmuxSessionName,
+			&i.DisplayLabel,
+			&i.DisplayIntent,
+			&i.HasDisplaySpinner,
+			&i.CronJobID,
+			&i.ShouldDeferPr,
+			&i.HookToken,
+			&i.AgentName,
+			&i.LastRepairRunnerError,
+			&i.LastRepairExitError,
+			&i.LastRepairAttemptCount,
+			&i.LastRepairHeadSha,
+			&i.LastRepairDisplayStatus,
+			&i.LastObservedReviewState,
+			&i.LastRepairReviewFingerprint,
+			&i.Model,
+			&i.SetupError,
+			&i.LastRepairBlockedReason,
+			&i.IsTmuxUnattended,
+			&i.LastAttemptHeadSha,
+			&i.RotationAttemptCount,
+			&i.RotationResumeAt,
+			&i.AccountID,
+			&i.IsQuickChat,
+			&i.IsDetached,
+			&i.LastRepairStartedAt,
+			&i.LastRepairBlockedAt,
+			&i.LastCheckStateHeadSha,
+			&i.LastCheckStateAt,
+			&i.StateEnteredAt,
+			&i.EffectiveModel,
+			&i.EffectiveEffort,
+			&i.ListRank,
+			&i.DismissedAlertKey,
+			&i.DismissedAlertAt,
+			&i.WorktreeCreatedAt,
+			&i.IsBranchCreated,
+			&i.RunDroppedAt,
+			&i.RunDroppedAgentSessionID,
+			&i.RunBlockedReason,
+			&i.LastRepairBaseSha,
+			&i.IsVerifyOnly,
+			&i.PrReadiedAt,
+			&i.TrackerRankTier,
+			&i.TrackerRankTierSource,
+			&i.TrackerRankDeadlineOn,
+			&i.TrackerRankDeadlineSource,
+			&i.IsTrackerRankScheduled,
+			&i.TrackerRankUnblockedTicketCount,
+			&i.TrackerRankedAt,
+			&i.PrAuthorLogin,
+			&i.PrTargetBranch,
+			&i.PolicyRef,
+			&i.ResurrectedAt,
+			&i.IsOrchestrator,
+			&i.SubagentPoolName,
+			&i.SubagentAccountID,
+			&i.SubagentModel,
+			&i.ParentSessionID,
+			&i.EpicTrackerID,
+			&i.ParentTrackerID,
+			&i.AutoArchiveReason,
+			&i.AutoArchiveHold,
+			&i.LastActiveAt,
+			&i.PersonRepliedAt,
+			&i.ReplyTrackingStartedAt,
+			&i.IsAwaitingAnswer,
+			&i.IsRemovalHeld,
 		); err != nil {
 			return nil, err
 		}
@@ -1121,7 +1379,7 @@ func (q *Queries) ListSessionsByStates(ctx context.Context, states []int64) ([]S
 }
 
 const listSessionsWithRepo = `-- name: ListSessionsWithRepo :many
-SELECT s.id, s.repo_id, s.title, s."plan", s.worktree_path, s.branch_name, s.base_branch, s.state, s.agent_session_id, s.pr_number, s.pr_url, s.last_check_state, s.is_automation_enabled, s.attempt_count, s.blocked_reason, s.archived_at, s.created_at, s.updated_at, s.tracker_id, s.tracker_url, s.tmux_session_name, s.display_label, s.display_intent, s.has_display_spinner, s.cron_job_id, s.should_defer_pr, s.hook_token, s.agent_name, s.last_repair_runner_error, s.last_repair_exit_error, s.last_repair_attempt_count, s.last_repair_head_sha, s.last_repair_display_status, s.last_observed_review_state, s.last_repair_review_fingerprint, s.model, s.setup_error, s.last_repair_blocked_reason, s.is_tmux_unattended, s.last_attempt_head_sha, s.rotation_attempt_count, s.rotation_resume_at, s.account_id, s.is_quick_chat, s.is_detached, s.last_repair_started_at, s.last_repair_blocked_at, s.last_check_state_head_sha, s.last_check_state_at, s.state_entered_at, s.effective_model, s.effective_effort, s.list_rank, s.dismissed_alert_key, s.dismissed_alert_at, s.worktree_created_at, s.is_branch_created, s.run_dropped_at, s.run_dropped_agent_session_id, s.run_blocked_reason, s.last_repair_base_sha, s.is_verify_only, s.pr_readied_at, s.tracker_rank_tier, s.tracker_rank_tier_source, s.tracker_rank_deadline_on, s.tracker_rank_deadline_source, s.is_tracker_rank_scheduled, s.tracker_rank_unblocked_ticket_count, s.tracker_ranked_at, s.pr_author_login, s.pr_target_branch, s.policy_ref, s.resurrected_at, s.is_orchestrator, s.subagent_pool_name, s.subagent_account_id, s.subagent_model, COALESCE(r.display_name, '') AS repo_display_name, COALESCE(r.origin_url, '') AS repo_origin_url FROM sessions s LEFT JOIN repos r ON r.id = s.repo_id WHERE (CAST(?1 AS TEXT) = '' OR s.repo_id = ?1) ORDER BY (s.list_rank IS NULL) ASC, s.list_rank ASC, s.created_at DESC, s.id ASC
+SELECT s.id, s.repo_id, s.title, s."plan", s.worktree_path, s.branch_name, s.base_branch, s.state, s.agent_session_id, s.pr_number, s.pr_url, s.last_check_state, s.is_automation_enabled, s.attempt_count, s.blocked_reason, s.archived_at, s.created_at, s.updated_at, s.tracker_id, s.tracker_url, s.tmux_session_name, s.display_label, s.display_intent, s.has_display_spinner, s.cron_job_id, s.should_defer_pr, s.hook_token, s.agent_name, s.last_repair_runner_error, s.last_repair_exit_error, s.last_repair_attempt_count, s.last_repair_head_sha, s.last_repair_display_status, s.last_observed_review_state, s.last_repair_review_fingerprint, s.model, s.setup_error, s.last_repair_blocked_reason, s.is_tmux_unattended, s.last_attempt_head_sha, s.rotation_attempt_count, s.rotation_resume_at, s.account_id, s.is_quick_chat, s.is_detached, s.last_repair_started_at, s.last_repair_blocked_at, s.last_check_state_head_sha, s.last_check_state_at, s.state_entered_at, s.effective_model, s.effective_effort, s.list_rank, s.dismissed_alert_key, s.dismissed_alert_at, s.worktree_created_at, s.is_branch_created, s.run_dropped_at, s.run_dropped_agent_session_id, s.run_blocked_reason, s.last_repair_base_sha, s.is_verify_only, s.pr_readied_at, s.tracker_rank_tier, s.tracker_rank_tier_source, s.tracker_rank_deadline_on, s.tracker_rank_deadline_source, s.is_tracker_rank_scheduled, s.tracker_rank_unblocked_ticket_count, s.tracker_ranked_at, s.pr_author_login, s.pr_target_branch, s.policy_ref, s.resurrected_at, s.is_orchestrator, s.subagent_pool_name, s.subagent_account_id, s.subagent_model, s.parent_session_id, s.epic_tracker_id, s.parent_tracker_id, s.auto_archive_reason, s.auto_archive_hold, s.last_active_at, s.person_replied_at, s.reply_tracking_started_at, s.is_awaiting_answer, s.is_removal_held, COALESCE(r.display_name, '') AS repo_display_name, COALESCE(r.origin_url, '') AS repo_origin_url FROM sessions s LEFT JOIN repos r ON r.id = s.repo_id WHERE (CAST(?1 AS TEXT) = '' OR s.repo_id = ?1) ORDER BY (s.list_rank IS NULL) ASC, s.list_rank ASC, s.created_at DESC, s.id ASC
 `
 
 type ListSessionsWithRepoRow struct {
@@ -1218,6 +1476,16 @@ func (q *Queries) ListSessionsWithRepo(ctx context.Context, repoID string) ([]Li
 			&i.Session.SubagentPoolName,
 			&i.Session.SubagentAccountID,
 			&i.Session.SubagentModel,
+			&i.Session.ParentSessionID,
+			&i.Session.EpicTrackerID,
+			&i.Session.ParentTrackerID,
+			&i.Session.AutoArchiveReason,
+			&i.Session.AutoArchiveHold,
+			&i.Session.LastActiveAt,
+			&i.Session.PersonRepliedAt,
+			&i.Session.ReplyTrackingStartedAt,
+			&i.Session.IsAwaitingAnswer,
+			&i.Session.IsRemovalHeld,
 			&i.RepoDisplayName,
 			&i.RepoOriginUrl,
 		); err != nil {
@@ -1235,7 +1503,7 @@ func (q *Queries) ListSessionsWithRepo(ctx context.Context, repoID string) ([]Li
 }
 
 const markSessionArchived = `-- name: MarkSessionArchived :execrows
-UPDATE sessions SET archived_at = ?, resurrected_at = NULL, updated_at = ? WHERE id = ? AND archived_at IS NULL
+UPDATE sessions SET archived_at = ?, resurrected_at = NULL, auto_archive_reason = NULL, auto_archive_hold = NULL, is_removal_held = 0, updated_at = ? WHERE id = ? AND archived_at IS NULL
 `
 
 type MarkSessionArchivedParams struct {
@@ -1346,6 +1614,24 @@ func (q *Queries) SetSessionPRAuthorAndTarget(ctx context.Context, arg SetSessio
 	return result.RowsAffected()
 }
 
+const setSessionParentTracker = `-- name: SetSessionParentTracker :execrows
+UPDATE sessions SET parent_tracker_id = ? WHERE id = ? AND tracker_id = ?
+`
+
+type SetSessionParentTrackerParams struct {
+	ParentTrackerID *string
+	ID              string
+	TrackerID       *string
+}
+
+func (q *Queries) SetSessionParentTracker(ctx context.Context, arg SetSessionParentTrackerParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setSessionParentTracker, arg.ParentTrackerID, arg.ID, arg.TrackerID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const setSessionRepairAlertCleared = `-- name: SetSessionRepairAlertCleared :execrows
 UPDATE sessions
 		 SET last_repair_blocked_reason = '',
@@ -1441,33 +1727,35 @@ UPDATE sessions SET
  pr_target_branch = CASE WHEN CAST(?3 AS BOOLEAN) AND pr_number IS NOT ?4 THEN '' ELSE pr_target_branch END,
  tracker_id = CASE WHEN CAST(?17 AS BOOLEAN) THEN ?18 ELSE tracker_id END,
  tracker_url = CASE WHEN CAST(?19 AS BOOLEAN) THEN ?20 ELSE tracker_url END,
+ parent_tracker_id = CASE WHEN CAST(?17 AS BOOLEAN) AND tracker_id IS NOT ?18 THEN NULL ELSE parent_tracker_id END,
+ epic_tracker_id = COALESCE(?21, epic_tracker_id),
  tracker_ranked_at = CASE WHEN (CAST(?17 AS BOOLEAN) AND tracker_id IS NOT ?18) OR (CAST(?19 AS BOOLEAN) AND tracker_url IS NOT ?20) THEN NULL ELSE tracker_ranked_at END,
- tmux_session_name = CASE WHEN CAST(?21 AS BOOLEAN) THEN ?22 ELSE tmux_session_name END,
- last_check_state = COALESCE(?23, last_check_state),
- last_check_state_head_sha = CASE WHEN CAST(?24 AS BOOLEAN) THEN ?25 ELSE last_check_state_head_sha END,
- last_check_state_at = CASE WHEN CAST(?26 AS BOOLEAN) THEN ?27 ELSE last_check_state_at END,
- last_observed_review_state = COALESCE(?28, last_observed_review_state),
- is_automation_enabled = COALESCE(CAST(?29 AS BOOLEAN), is_automation_enabled),
- attempt_count = COALESCE(?30, attempt_count),
- blocked_reason = CASE WHEN CAST(?31 AS BOOLEAN) THEN ?32 ELSE blocked_reason END,
- last_repair_attempt_count = COALESCE(?33, last_repair_attempt_count),
- run_blocked_reason = CASE WHEN CAST(?34 AS BOOLEAN) THEN ?35 ELSE run_blocked_reason END,
- last_attempt_head_sha = CASE WHEN CAST(?36 AS BOOLEAN) THEN ?37 ELSE last_attempt_head_sha END,
- rotation_attempt_count = COALESCE(?38, rotation_attempt_count),
- rotation_resume_at = CASE WHEN CAST(?39 AS BOOLEAN) THEN ?40 WHEN CAST(?6 AS INTEGER) IS NOT NULL AND CAST(?6 AS INTEGER) != CAST(?41 AS INTEGER) THEN NULL ELSE rotation_resume_at END,
- archived_at = CASE WHEN CAST(?42 AS BOOLEAN) THEN ?43 ELSE archived_at END,
- cron_job_id = CASE WHEN CAST(?44 AS BOOLEAN) THEN ?45 ELSE cron_job_id END,
- hook_token = CASE WHEN CAST(?46 AS BOOLEAN) THEN ?47 ELSE hook_token END,
- account_id = CASE WHEN CAST(?48 AS BOOLEAN) THEN ?49 ELSE account_id END,
- is_tmux_unattended = COALESCE(CAST(?50 AS BOOLEAN), is_tmux_unattended),
- is_detached = COALESCE(CAST(?51 AS BOOLEAN), is_detached),
- is_quick_chat = COALESCE(CAST(?52 AS BOOLEAN), is_quick_chat),
- is_orchestrator = COALESCE(CAST(?53 AS BOOLEAN), is_orchestrator),
- display_label = COALESCE(?54, display_label),
- display_intent = COALESCE(?55, display_intent),
- has_display_spinner = COALESCE(CAST(?56 AS BOOLEAN), has_display_spinner),
- setup_error = COALESCE(?57, setup_error)
-WHERE id = ?58 RETURNING id, repo_id, title, "plan", worktree_path, branch_name, base_branch, state, agent_session_id, pr_number, pr_url, last_check_state, is_automation_enabled, attempt_count, blocked_reason, archived_at, created_at, updated_at, tracker_id, tracker_url, tmux_session_name, display_label, display_intent, has_display_spinner, cron_job_id, should_defer_pr, hook_token, agent_name, last_repair_runner_error, last_repair_exit_error, last_repair_attempt_count, last_repair_head_sha, last_repair_display_status, last_observed_review_state, last_repair_review_fingerprint, model, setup_error, last_repair_blocked_reason, is_tmux_unattended, last_attempt_head_sha, rotation_attempt_count, rotation_resume_at, account_id, is_quick_chat, is_detached, last_repair_started_at, last_repair_blocked_at, last_check_state_head_sha, last_check_state_at, state_entered_at, effective_model, effective_effort, list_rank, dismissed_alert_key, dismissed_alert_at, worktree_created_at, is_branch_created, run_dropped_at, run_dropped_agent_session_id, run_blocked_reason, last_repair_base_sha, is_verify_only, pr_readied_at, tracker_rank_tier, tracker_rank_tier_source, tracker_rank_deadline_on, tracker_rank_deadline_source, is_tracker_rank_scheduled, tracker_rank_unblocked_ticket_count, tracker_ranked_at, pr_author_login, pr_target_branch, policy_ref, resurrected_at, is_orchestrator, subagent_pool_name, subagent_account_id, subagent_model
+ tmux_session_name = CASE WHEN CAST(?22 AS BOOLEAN) THEN ?23 ELSE tmux_session_name END,
+ last_check_state = COALESCE(?24, last_check_state),
+ last_check_state_head_sha = CASE WHEN CAST(?25 AS BOOLEAN) THEN ?26 ELSE last_check_state_head_sha END,
+ last_check_state_at = CASE WHEN CAST(?27 AS BOOLEAN) THEN ?28 ELSE last_check_state_at END,
+ last_observed_review_state = COALESCE(?29, last_observed_review_state),
+ is_automation_enabled = COALESCE(CAST(?30 AS BOOLEAN), is_automation_enabled),
+ attempt_count = COALESCE(?31, attempt_count),
+ blocked_reason = CASE WHEN CAST(?32 AS BOOLEAN) THEN ?33 ELSE blocked_reason END,
+ last_repair_attempt_count = COALESCE(?34, last_repair_attempt_count),
+ run_blocked_reason = CASE WHEN CAST(?35 AS BOOLEAN) THEN ?36 ELSE run_blocked_reason END,
+ last_attempt_head_sha = CASE WHEN CAST(?37 AS BOOLEAN) THEN ?38 ELSE last_attempt_head_sha END,
+ rotation_attempt_count = COALESCE(?39, rotation_attempt_count),
+ rotation_resume_at = CASE WHEN CAST(?40 AS BOOLEAN) THEN ?41 WHEN CAST(?6 AS INTEGER) IS NOT NULL AND CAST(?6 AS INTEGER) != CAST(?42 AS INTEGER) THEN NULL ELSE rotation_resume_at END,
+ archived_at = CASE WHEN CAST(?43 AS BOOLEAN) THEN ?44 ELSE archived_at END,
+ cron_job_id = CASE WHEN CAST(?45 AS BOOLEAN) THEN ?46 ELSE cron_job_id END,
+ hook_token = CASE WHEN CAST(?47 AS BOOLEAN) THEN ?48 ELSE hook_token END,
+ account_id = CASE WHEN CAST(?49 AS BOOLEAN) THEN ?50 ELSE account_id END,
+ is_tmux_unattended = COALESCE(CAST(?51 AS BOOLEAN), is_tmux_unattended),
+ is_detached = COALESCE(CAST(?52 AS BOOLEAN), is_detached),
+ is_quick_chat = COALESCE(CAST(?53 AS BOOLEAN), is_quick_chat),
+ is_orchestrator = COALESCE(CAST(?54 AS BOOLEAN), is_orchestrator),
+ display_label = COALESCE(?55, display_label),
+ display_intent = COALESCE(?56, display_intent),
+ has_display_spinner = COALESCE(CAST(?57 AS BOOLEAN), has_display_spinner),
+ setup_error = COALESCE(?58, setup_error)
+WHERE id = ?59 RETURNING id, repo_id, title, "plan", worktree_path, branch_name, base_branch, state, agent_session_id, pr_number, pr_url, last_check_state, is_automation_enabled, attempt_count, blocked_reason, archived_at, created_at, updated_at, tracker_id, tracker_url, tmux_session_name, display_label, display_intent, has_display_spinner, cron_job_id, should_defer_pr, hook_token, agent_name, last_repair_runner_error, last_repair_exit_error, last_repair_attempt_count, last_repair_head_sha, last_repair_display_status, last_observed_review_state, last_repair_review_fingerprint, model, setup_error, last_repair_blocked_reason, is_tmux_unattended, last_attempt_head_sha, rotation_attempt_count, rotation_resume_at, account_id, is_quick_chat, is_detached, last_repair_started_at, last_repair_blocked_at, last_check_state_head_sha, last_check_state_at, state_entered_at, effective_model, effective_effort, list_rank, dismissed_alert_key, dismissed_alert_at, worktree_created_at, is_branch_created, run_dropped_at, run_dropped_agent_session_id, run_blocked_reason, last_repair_base_sha, is_verify_only, pr_readied_at, tracker_rank_tier, tracker_rank_tier_source, tracker_rank_deadline_on, tracker_rank_deadline_source, is_tracker_rank_scheduled, tracker_rank_unblocked_ticket_count, tracker_ranked_at, pr_author_login, pr_target_branch, policy_ref, resurrected_at, is_orchestrator, subagent_pool_name, subagent_account_id, subagent_model, parent_session_id, epic_tracker_id, parent_tracker_id, auto_archive_reason, auto_archive_hold, last_active_at, person_replied_at, reply_tracking_started_at, is_awaiting_answer, is_removal_held
 `
 
 type UpdateSessionParams struct {
@@ -1491,6 +1779,7 @@ type UpdateSessionParams struct {
 	TrackerID                *string
 	SetTrackerUrl            bool
 	TrackerUrl               *string
+	EpicTrackerID            *string
 	SetTmuxSessionName       bool
 	TmuxSessionName          *string
 	LastCheckState           *int64
@@ -1553,6 +1842,7 @@ func (q *Queries) UpdateSession(ctx context.Context, arg UpdateSessionParams) (S
 		arg.TrackerID,
 		arg.SetTrackerUrl,
 		arg.TrackerUrl,
+		arg.EpicTrackerID,
 		arg.SetTmuxSessionName,
 		arg.TmuxSessionName,
 		arg.LastCheckState,
@@ -1672,6 +1962,16 @@ func (q *Queries) UpdateSession(ctx context.Context, arg UpdateSessionParams) (S
 		&i.SubagentPoolName,
 		&i.SubagentAccountID,
 		&i.SubagentModel,
+		&i.ParentSessionID,
+		&i.EpicTrackerID,
+		&i.ParentTrackerID,
+		&i.AutoArchiveReason,
+		&i.AutoArchiveHold,
+		&i.LastActiveAt,
+		&i.PersonRepliedAt,
+		&i.ReplyTrackingStartedAt,
+		&i.IsAwaitingAnswer,
+		&i.IsRemovalHeld,
 	)
 	return i, err
 }

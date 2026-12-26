@@ -41,6 +41,8 @@ const (
 	settingsRowKindDisplayOpenPorts                        // built-in open-port display toggle
 	settingsRowKindDaemonName                              // built-in daemon display name override
 	settingsRowKindMCPToken                                // transient MCP HTTP credential
+	settingsRowKindSubSessions                             // cycle picker: how the home board draws sub-sessions
+	settingsRowKindGroupSessions                           // cycle picker: what the home board groups by
 )
 
 // daemonRestartHint is appended to the daemon name row so the delayed effect
@@ -329,6 +331,8 @@ func (m *GeneralSettingsModel) rebuildRows() {
 		settingsRow{Kind: settingsRowKindRotation, Label: "Enable automatic account rotation"},
 		settingsRow{Kind: settingsRowKindNotifications, Label: "Enable desktop notifications for questions"},
 		settingsRow{Kind: settingsRowKindDisplayOpenPorts, Label: "Display open ports"},
+		settingsRow{Kind: settingsRowKindSubSessions, Label: "Sub-sessions"},
+		settingsRow{Kind: settingsRowKindGroupSessions, Label: "Group sessions by"},
 		settingsRow{Kind: settingsRowKindMCPToken, Label: "MCP HTTP token"},
 	)
 
@@ -662,6 +666,8 @@ func (m GeneralSettingsModel) activateRow() (GeneralSettingsModel, tea.Cmd) {
 	case settingsRowKindPollInterval:
 		m.editingRow = m.cursor
 		return m, m.pollIntervalInput.Focus()
+	case settingsRowKindSubSessions, settingsRowKindGroupSessions:
+		m = m.cycleDisplayRow(row.Kind)
 	case settingsRowKindDefaultAgent:
 		if len(row.Allowed) == 0 {
 			return m, nil

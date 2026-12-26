@@ -29,8 +29,8 @@ SELECT sqlc.embed(s), COALESCE(r.display_name, '') AS repo_display_name, COALESC
 SELECT sqlc.embed(s), COALESCE(r.display_name, '') AS repo_display_name, COALESCE(r.origin_url, '') AS repo_origin_url FROM sessions s LEFT JOIN repos r ON r.id = s.repo_id WHERE s.repo_id = ? AND s.pr_number = ? AND s.archived_at IS NULL ORDER BY s.created_at DESC;
 
 -- name: CreateSession :one
-INSERT INTO sessions (id, repo_id, title, plan, worktree_path, branch_name, base_branch, state, state_entered_at, agent_name, model, effective_model, effective_effort, account_id, pr_number, pr_url, tracker_id, tracker_url, created_at, updated_at, is_verify_only, policy_ref, subagent_pool_name, subagent_account_id, subagent_model)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *;
+INSERT INTO sessions (id, repo_id, title, plan, worktree_path, branch_name, base_branch, state, state_entered_at, agent_name, model, effective_model, effective_effort, account_id, pr_number, pr_url, tracker_id, tracker_url, created_at, updated_at, is_verify_only, policy_ref, subagent_pool_name, subagent_account_id, subagent_model, parent_session_id, epic_tracker_id)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *;
 
 -- name: SetSessionSubagentBinding :execrows
 UPDATE sessions SET subagent_pool_name = ?, subagent_account_id = ?, subagent_model = ?, updated_at = ? WHERE id = ?;
@@ -56,6 +56,8 @@ UPDATE sessions SET
  pr_target_branch = CASE WHEN CAST(sqlc.arg(set_pr_number) AS BOOLEAN) AND pr_number IS NOT sqlc.narg(pr_number) THEN '' ELSE pr_target_branch END,
  tracker_id = CASE WHEN CAST(sqlc.arg(set_tracker_id) AS BOOLEAN) THEN sqlc.narg(tracker_id) ELSE tracker_id END,
  tracker_url = CASE WHEN CAST(sqlc.arg(set_tracker_url) AS BOOLEAN) THEN sqlc.narg(tracker_url) ELSE tracker_url END,
+ parent_tracker_id = CASE WHEN CAST(sqlc.arg(set_tracker_id) AS BOOLEAN) AND tracker_id IS NOT sqlc.narg(tracker_id) THEN NULL ELSE parent_tracker_id END,
+ epic_tracker_id = COALESCE(sqlc.narg(epic_tracker_id), epic_tracker_id),
  tracker_ranked_at = CASE WHEN (CAST(sqlc.arg(set_tracker_id) AS BOOLEAN) AND tracker_id IS NOT sqlc.narg(tracker_id)) OR (CAST(sqlc.arg(set_tracker_url) AS BOOLEAN) AND tracker_url IS NOT sqlc.narg(tracker_url)) THEN NULL ELSE tracker_ranked_at END,
  tmux_session_name = CASE WHEN CAST(sqlc.arg(set_tmux_session_name) AS BOOLEAN) THEN sqlc.narg(tmux_session_name) ELSE tmux_session_name END,
  last_check_state = COALESCE(sqlc.narg(last_check_state), last_check_state),
@@ -84,8 +86,24 @@ UPDATE sessions SET
  setup_error = COALESCE(sqlc.narg(setup_error), setup_error)
 WHERE id = sqlc.arg(id) RETURNING *;
 
+-- name: ListSessionsByTrackerID :many
+SELECT s.* FROM sessions s WHERE s.tracker_id = ? AND s.archived_at IS NULL ORDER BY s.created_at ASC, s.id ASC;
+
+-- name: ListArchivedNesting :many
+-- The archived sessions in one state that name a parent, counted by the
+-- parent sources they share. One whose parent ticket is its own is left out,
+-- as placement ignores it.
+SELECT repo_id, parent_session_id, epic_tracker_id, parent_tracker_id, COUNT(*) AS session_count FROM sessions
+WHERE archived_at IS NOT NULL AND state = ?
+    AND (parent_session_id IS NOT NULL OR epic_tracker_id IS NOT NULL OR parent_tracker_id IS NOT NULL)
+    AND COALESCE(NULLIF(parent_tracker_id, ''), NULLIF(epic_tracker_id, ''), '') <> COALESCE(NULLIF(tracker_id, ''), '-')
+GROUP BY repo_id, parent_session_id, epic_tracker_id, parent_tracker_id;
+
+-- name: SetSessionParentTracker :execrows
+UPDATE sessions SET parent_tracker_id = ? WHERE id = ? AND tracker_id = ?;
+
 -- name: MarkSessionArchived :execrows
-UPDATE sessions SET archived_at = ?, resurrected_at = NULL, updated_at = ? WHERE id = ? AND archived_at IS NULL;
+UPDATE sessions SET archived_at = ?, resurrected_at = NULL, auto_archive_reason = NULL, auto_archive_hold = NULL, is_removal_held = 0, updated_at = ? WHERE id = ? AND archived_at IS NULL;
 
 -- name: MarkSessionResurrected :execrows
 UPDATE sessions SET resurrected_at = ?, updated_at = ? WHERE id = ? AND archived_at IS NULL;

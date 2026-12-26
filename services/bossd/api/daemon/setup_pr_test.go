@@ -62,7 +62,7 @@ func TestOpenSetupPRExport_BossInit_AC271803(t *testing.T) {
 	if !slices.Equal(capture.input.IncludePaths, include) {
 		t.Fatalf("include paths=%v", capture.input.IncludePaths)
 	}
-	slug, setup, _ := projectconfig.ReadCarryOver(filepath.Join(repo.LocalPath, projectconfig.FileName))
+	slug, setup, _, _ := projectconfig.ReadCarryOver(filepath.Join(repo.LocalPath, projectconfig.FileName))
 	home, _ := os.UserHomeDir()
 	checkout, err := filepath.EvalSymlinks(repo.LocalPath)
 	if err != nil {

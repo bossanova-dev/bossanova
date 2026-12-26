@@ -11,8 +11,8 @@ public enum SessionNeed: String, Sendable, CaseIterable, Codable {
 
   public var label: String {
     switch self {
-    case .answer: "Answer"
-    case .unblock: "Unblock"
+    case .answer: "Question"
+    case .unblock: "Fix"
     case .merge: "Merge"
     case .review: "Review"
     }
@@ -159,14 +159,18 @@ public enum MenuBarSignal: Sendable, Equatable {
   }
 }
 
-/// How the list groups sessions, as the web's Grouping option offers.
+/// How the list groups sessions, as the web's Grouping option offers it: Status, the default,
+/// first, then the rest by name.
 public enum ListGrouping: String, Sendable, CaseIterable, Codable {
-  case status, needs, repository
+  case status, machine, needs, ungrouped = "none", parent, repository
 
   public var label: String {
     switch self {
     case .status: "Status"
+    case .machine: "Machine"
     case .needs: "Needs"
+    case .ungrouped: "None"
+    case .parent: "Parent"
     case .repository: "Repository"
     }
   }
@@ -176,16 +180,31 @@ public enum ListGrouping: String, Sendable, CaseIterable, Codable {
 public struct ListGroup: Sendable, Equatable, Identifiable {
   public var id: String
   public var label: String
-  /// The group's sessions on screen, in the display ordering.
+  /// The sessions the group counts, those on its rows, folded or hidden, in the display ordering.
   public var sessions: [Session]
-  /// The group's sessions without the filters and Find; the idle toggle still applies.
+  /// The group's count without the filters and Find; the idle toggle still applies.
   public var total: Int
+  /// The group's rows, in the display ordering.
+  public var items: [ListItem]
+  /// Grouped by parent: the parent the group is, whose rollup its band shows.
+  public var family: SessionFamily?
+  /// The list draws no band: the group is everything.
+  public var isBare: Bool
+  /// How many it holds, a parent row with no session of its own standing for one.
+  public var count: Int
 
-  public init(id: String, label: String, sessions: [Session], total: Int? = nil) {
+  public init(
+    id: String, label: String, sessions: [Session], total: Int? = nil, items: [ListItem]? = nil,
+    family: SessionFamily? = nil, isBare: Bool = false, count: Int? = nil
+  ) {
     self.id = id
     self.label = label
     self.sessions = sessions
-    self.total = total ?? sessions.count
+    self.items = items ?? sessions.map { .session(ListRow($0)) }
+    self.family = family
+    self.isBare = isBare
+    self.count = count ?? sessions.count
+    self.total = total ?? self.count
   }
 }
 
@@ -216,51 +235,100 @@ extension SessionGrouping {
 
   /// The groups to draw (the web's `boardGroups`): `visible` split by `grouping`, each in
   /// `ordering`, counted against `unfiltered`. The list drops a group with nothing on screen; the
-  /// board keeps a column the filters emptied, so it can fold it into Hidden columns.
+  /// board keeps a column the filters emptied, so it can fold it into Hidden columns. `families`
+  /// is of every session the person can see, so a rollup does not change with the filter.
   public static func boardGroups(
     visible: [Session], unfiltered: [Session], grouping: ListGrouping, ordering: SessionOrdering,
-    layout: SessionsLayout, repositories: [Repository] = []
+    layout: SessionsLayout, repositories: [Repository] = [], machines: [Machine] = [],
+    families: SessionFamilies = SessionFamilies(), subSessions: SubSessions = .nested
   ) -> [ListGroup] {
-    let key = groupKey(grouping)
-    return shapes(grouping, repositories: repositories, sessions: unfiltered).compactMap { id, label in
-      let members = sorted(visible.filter { key($0) == id }, by: ordering)
-      let total = unfiltered.count { key($0) == id }
-      guard !members.isEmpty || (layout == .board && total > 0) else { return nil }
-      return ListGroup(id: id, label: label, sessions: members, total: total)
-    }
+    let key = groupKey(grouping, families: families)
+    let arrangement = RowArrangement(
+      families: families, mode: subSessions, keyOf: key, byStatus: grouping == .status,
+      byParent: grouping == .parent, compare: { compare($0, $1, ordering) })
+    let shown = arrangement.rows(visible)
+    let all = arrangement.rows(unfiltered)
+    return shapes(grouping, repositories: repositories, machines: machines, families: families, sessions: unfiltered)
+      .compactMap { shape in
+        let rows = shown[shape.id] ?? GroupRows()
+        let total = all[shape.id]?.count ?? 0
+        guard !rows.items.isEmpty || (layout == .board && total > 0) else { return nil }
+        return ListGroup(
+          id: shape.id, label: shape.label, sessions: rows.sessions, total: total, items: rows.items,
+          family: shape.family, isBare: shape.isBare, count: rows.count)
+      }
   }
 
-  static func groupKey(_ grouping: ListGrouping) -> (Session) -> String {
+  private static let noParent = "none"
+  private static let everything = "all"
+
+  static func groupKey(_ grouping: ListGrouping, families: SessionFamilies) -> (Session) -> String {
     switch grouping {
     case .status: { $0.group.rawValue }
     case .needs: { $0.need?.rawValue ?? "none" }
     case .repository: { Repository.key(originURL: $0.repoOriginURL) }
+    case .machine: { $0.daemonID }
+    case .parent: { (families.parentOf[$0.id] ?? families.headedBy[$0.id])?.key ?? noParent }
+    case .ungrouped: { _ in everything }
     }
   }
 
-  /// Every group `grouping` can show, in board order. Repositories come in `repositories`' order,
-  /// then any other repository a session belongs to.
-  static func shapes(_ grouping: ListGrouping, repositories: [Repository], sessions: [Session]) -> [(String, String)] {
+  struct GroupShape {
+    var id: String
+    var label: String
+    var family: SessionFamily?
+    var isBare = false
+  }
+
+  /// Every group `grouping` can show, in board order. Repositories and machines come in the order
+  /// of their lists, then any other a session names.
+  static func shapes(
+    _ grouping: ListGrouping, repositories: [Repository], machines: [Machine], families: SessionFamilies,
+    sessions: [Session]
+  ) -> [GroupShape] {
     switch grouping {
     case .status:
-      return SessionGroup.allCases.map { ($0.rawValue, $0.label) }
+      return SessionGroup.allCases.map { GroupShape(id: $0.rawValue, label: $0.label) }
     case .needs:
-      return SessionNeed.allCases.map { ($0.rawValue, $0.label) } + [("none", "Nothing needed")]
+      return SessionNeed.allCases.map { GroupShape(id: $0.rawValue, label: $0.label) }
+        + [GroupShape(id: "none", label: "Nothing needed")]
     case .repository:
       var seen = Set<String>()
-      var list: [(String, String)] = []
-      for r in repositories where seen.insert(r.id).inserted { list.append((r.id, r.displayName)) }
+      var list: [GroupShape] = []
+      for r in repositories where seen.insert(r.id).inserted { list.append(GroupShape(id: r.id, label: r.displayName)) }
       for s in sessions {
         let k = Repository.key(originURL: s.repoOriginURL)
-        if seen.insert(k).inserted { list.append((k, s.repoDisplayName.isEmpty ? k : s.repoDisplayName)) }
+        if seen.insert(k).inserted {
+          list.append(GroupShape(id: k, label: s.repoDisplayName.isEmpty ? k : s.repoDisplayName))
+        }
       }
       return list
+    case .machine:
+      var seen = Set<String>()
+      var list: [GroupShape] = []
+      // A hostname two machines share names each by its id too, as the web's daemon filter does.
+      let names = machines.map { $0.hostname.isEmpty ? $0.id : $0.hostname }
+      for (m, name) in zip(machines, names) where seen.insert(m.id).inserted {
+        list.append(GroupShape(id: m.id, label: names.count { $0 == name } > 1 ? "\(name) (\(m.id))" : name))
+      }
+      for s in sessions where seen.insert(s.daemonID).inserted {
+        list.append(GroupShape(id: s.daemonID, label: s.daemonID))
+      }
+      return list
+    case .parent:
+      let named = families.all.enumerated().sorted { x, y in
+        let order = x.element.name.localizedCompare(y.element.name)
+        return order == .orderedSame ? x.offset < y.offset : order == .orderedAscending
+      }.map { GroupShape(id: $0.element.key, label: $0.element.name, family: $0.element) }
+      return named + [GroupShape(id: noParent, label: "No parent")]
+    case .ungrouped:
+      return [GroupShape(id: everything, label: "All sessions", isBare: true)]
     }
   }
 
   /// A column's or group's count: "3", or "3 / 5" while filtered and short of its total.
   public static func groupCount(_ group: ListGroup, filtered: Bool) -> String {
-    let shown = group.sessions.count
+    let shown = group.count
     return filtered && shown != group.total ? "\(shown) / \(group.total)" : "\(shown)"
   }
 
@@ -268,7 +336,7 @@ extension SessionGrouping {
   /// showed it again.
   public static func boardColumns(_ groups: [ListGroup], filtered: Bool, shownAgain: Set<String>) -> BoardColumns {
     guard filtered else { return BoardColumns(shown: groups, hidden: []) }
-    let kept = { (g: ListGroup) in !g.sessions.isEmpty || shownAgain.contains(g.id) }
+    let kept = { (g: ListGroup) in !g.items.isEmpty || shownAgain.contains(g.id) }
     return BoardColumns(shown: groups.filter(kept), hidden: groups.filter { !kept($0) })
   }
 

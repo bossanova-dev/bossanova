@@ -62,7 +62,9 @@ type SecurityModel struct {
 
 	settings config.Settings
 	repos    []*pb.RepoCloudControl
-	rows     []securityRow
+	// marked holds the registered repositories by checkout path, for their marks.
+	marked map[string]*pb.Repo
+	rows   []securityRow
 
 	state      securityState
 	cursor     int

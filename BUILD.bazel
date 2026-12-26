@@ -11,6 +11,7 @@ gazelle(name = "gazelle")
 exports_files([
     ".boss-project.json",
     ".boss-project.json.public",
+    "PRODUCT.md",
 ])
 
 # Shared producer/CLI contract fixture, also read by rank-work.test.mjs.

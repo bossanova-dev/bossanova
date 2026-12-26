@@ -284,6 +284,16 @@ Stop the repo serve command
 
 - `--json` — Emit a stable JSON schema instead of text
 
+### `boss session set-parent <session-id> <epic-ticket-id>`
+
+Record the epic an epic run adopted a session into
+
+Nest a session under an epic's ticket. An epic run records this for a session it adopts instead of creating; sessions it creates carry it already. Nesting from an orchestrator, a tracker sub-issue or a stacked PR needs no command. Local daemon only.
+
+```bash
+boss session set-parent abc123 ENG-40
+```
+
 ### `boss session set-rank <session-id> <issue-id> [flags]`
 
 Store a linked ticket's tracker rank (local daemon only)

@@ -1,0 +1,22 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "archiverefusal",
+    srcs = ["archiverefusal.go"],
+    importpath = "github.com/recurser/bossalib/archiverefusal",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//lib/bossalib/gen/bossanova/v1:bossanova",
+        "@com_connectrpc_connect//:connect",
+    ],
+)
+
+go_test(
+    name = "archiverefusal_test",
+    srcs = ["archiverefusal_test.go"],
+    embed = [":archiverefusal"],
+    deps = [
+        "//lib/bossalib/gen/bossanova/v1:bossanova",
+        "@org_golang_google_protobuf//proto",
+    ],
+)

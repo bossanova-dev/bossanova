@@ -14,6 +14,7 @@ go_library(
         "repo_list.go",
         "repo_routing.go",
         "repo_settings.go",
+        "repo_settings_archive.go",
         "repo_settings_cloud.go",
         "repo_settings_merge.go",
         "repo_settings_organization.go",
@@ -28,6 +29,7 @@ go_library(
     visibility = ["//visibility:public"],
     deps = [
         "//lib/bossalib/agentcred",
+        "//lib/bossalib/archiverefusal",
         "//lib/bossalib/gen/bossanova/v1:bossanova",
         "//lib/bossalib/kit/config",
         "//lib/bossalib/kit/vcs",
@@ -72,6 +74,7 @@ go_test(
     ],
     embed = [":repos"],
     deps = [
+        "//lib/bossalib/archiverefusal",
         "//lib/bossalib/gen/bossanova/v1:bossanova",
         "//lib/bossalib/kit/config",
         "//services/boss/api/tui/ui",

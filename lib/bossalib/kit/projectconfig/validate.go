@@ -40,6 +40,13 @@ func Validate(cfg *Config) error {
 	if cfg.Setup != nil {
 		v.setup(cfg.Setup)
 	}
+	if cfg.Archive != nil {
+		for i, pattern := range cfg.Archive.DeletablePaths {
+			if err := CheckDeletablePath(pattern); err != nil {
+				v.fail(joinIndex("archive.deletablePaths", i), "%q %v", pattern, err)
+			}
+		}
+	}
 	return errors.Join(v.errs...)
 }
 

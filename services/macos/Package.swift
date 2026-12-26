@@ -37,6 +37,7 @@ let package = Package(
     .target(
       name: "BossUI",
       dependencies: [
+        .product(name: "BossApp", package: "bossanova-kit"),
         .product(name: "BossClient", package: "bossanova-kit"),
         .product(name: "BossCore", package: "bossanova-kit"),
         .product(name: "BossCrypto", package: "bossanova-kit"),
@@ -49,6 +50,7 @@ let package = Package(
       name: "BossSnapshots",
       dependencies: [
         "BossUI",
+        .product(name: "BossApp", package: "bossanova-kit"),
         .product(name: "BossClient", package: "bossanova-kit"),
         .product(name: "Dependencies", package: "swift-dependencies"),
       ]
@@ -58,6 +60,7 @@ let package = Package(
       name: "BossUITests",
       dependencies: [
         "BossUI",
+        .product(name: "BossApp", package: "bossanova-kit"),
         .product(name: "BossClient", package: "bossanova-kit"),
         .product(name: "BossCore", package: "bossanova-kit"),
         .product(name: "BossCrypto", package: "bossanova-kit"),

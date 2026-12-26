@@ -34,6 +34,10 @@ type UpdateRepoParams struct {
 	CanAutoRotate          *bool
 	// ShouldArchiveSessionsAfterMerge toggles the post-merge auto-archive automation.
 	ShouldArchiveSessionsAfterMerge *bool
+	// ShouldArchiveSessionsAfterPRClose and ShouldArchiveIdleSessions toggle the
+	// two automatic archive rules.
+	ShouldArchiveSessionsAfterPRClose *bool
+	ShouldArchiveIdleSessions         *bool
 	// CanAutoDeleteBranches toggles the auto-delete-branch-on-archive automation.
 	CanAutoDeleteBranches *bool
 	// ShouldKeepBranchesCurrent toggles the post-merge keep-current rebase sweep.
@@ -45,6 +49,10 @@ type UpdateRepoParams struct {
 	// DefaultSubagentPool sets the repo's default subagent pool (models.Repo.
 	// DefaultSubagentPool); a pointer to "" clears it.
 	DefaultSubagentPool *string
+	// MarkColor and MarkIcon set the repo's mark (models.Repo.MarkColor); a
+	// pointer to "" returns that half to the default.
+	MarkColor *string
+	MarkIcon  *string
 	// IsTrusted toggles local trust (models.Repo.IsTrusted).
 	IsTrusted *bool
 	// ExpectedUpdatedAt, when non-nil, enables an optimistic-concurrency guard:
@@ -78,6 +86,8 @@ type CreateCronJobParams struct {
 	// ManagedBy is the config-ownership marker ("boss-project:<project>");
 	// "" leaves the row unmarked. The server validates the shape.
 	ManagedBy string
+	// TargetChatID is the chat each fire posts into; "" starts a session.
+	TargetChatID string
 }
 
 type UpdateCronJobParams struct {
@@ -95,6 +105,8 @@ type UpdateCronJobParams struct {
 	IsZeroOutput          *bool                            // nil = don't update
 	ConcurrencyPolicy     *models.CronJobConcurrencyPolicy // nil = don't update
 	ManagedBy             *string                          // nil = don't update; "" = clear the marker
+	TargetChatID          *string                          // nil = don't update; "" = start sessions again
+	DisabledReason        *string                          // nil = don't update; "" = clear
 }
 
 type CreateAgentAccountParams struct {

@@ -66,7 +66,9 @@ where you sit inside it.
    for every rule key.
 
 7. **Archive.** Close the session in `boss`. The worktree is removed
-   and the session row drops out of Home (visible later in Trash).
+   and the session row drops out of Home (visible later in Trash). Files that
+   exist nowhere else are
+   [not deleted without asking](../concepts/worktrees.md#archiving-asks-before-it-deletes-files).
 
 ## Working multiple PRs concurrently
 

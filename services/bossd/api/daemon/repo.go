@@ -11,6 +11,7 @@ import (
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/kit/config"
 	"github.com/recurser/bossalib/models"
+	"github.com/recurser/bossalib/repomark"
 	"github.com/recurser/bossd/internal/domain"
 )
 
@@ -196,7 +197,7 @@ func (s *Server) RemoveRepo(ctx context.Context, req *connect.Request[pb.RemoveR
 	// go first (BOS-2228). Detached: archiving kills the sessions' tmux panes,
 	// which can include the caller's own.
 	ctx = context.WithoutCancel(ctx)
-	if err := s.archiveRepoWorktrees(ctx, req.Msg.Id); err != nil {
+	if err := s.archiveRepoWorktrees(ctx, req.Msg.Id, req.Msg.GetShouldDiscardFiles()); err != nil {
 		return nil, err
 	}
 
@@ -211,10 +212,11 @@ func (s *Server) RemoveRepo(ctx context.Context, req *connect.Request[pb.RemoveR
 }
 
 // archiveRepoWorktrees archives the worktree of every unarchived session of
-// repoID. It stops at the first failure, leaving the repo row and every
-// remaining session row in place. With no lifecycle (tests and cut-down
-// wirings) worktrees are left as before.
-func (s *Server) archiveRepoWorktrees(ctx context.Context, repoID string) error {
+// repoID. Without shouldDiscardFiles it first checks all of them and refuses,
+// changing nothing, when any holds work (BOS-3091). It stops at the first
+// failure, leaving the repo row and every remaining session row in place. With
+// no lifecycle (tests and cut-down wirings) worktrees are left as before.
+func (s *Server) archiveRepoWorktrees(ctx context.Context, repoID string, shouldDiscardFiles bool) error {
 	if s.lifecycle == nil {
 		return nil
 	}
@@ -222,9 +224,20 @@ func (s *Server) archiveRepoWorktrees(ctx context.Context, repoID string) error 
 	if err != nil {
 		return connect.NewError(connect.CodeInternal, fmt.Errorf("remove repo: list sessions: %w", err))
 	}
+	if !shouldDiscardFiles {
+		if err := s.repoRemovalRefusal(ctx, sessions); err != nil {
+			return err
+		}
+	}
 	for _, sess := range sessions {
-		if sess.ArchivedAt != nil || sess.WorktreePath == "" {
+		if !s.removesWorktree(sess) {
 			continue
+		}
+		// Asked again at the moment of removal.
+		if !shouldDiscardFiles {
+			if err := s.repoRemovalRefusal(ctx, []*models.Session{sess}); err != nil {
+				return err
+			}
 		}
 		if err := s.archiveForRemoval(ctx, sess.ID); err != nil {
 			return connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("remove repo: session %s: %w", sess.ID, err))
@@ -262,6 +275,9 @@ func (s *Server) UpdateRepo(ctx context.Context, req *connect.Request[pb.UpdateR
 	if msg.ShouldArchiveSessionsAfterMerge != nil {
 		params.ShouldArchiveSessionsAfterMerge = msg.ShouldArchiveSessionsAfterMerge
 	}
+	// Unset stays nil, which leaves the column alone.
+	params.ShouldArchiveSessionsAfterPRClose = msg.ShouldArchiveSessionsAfterPrClose
+	params.ShouldArchiveIdleSessions = msg.ShouldArchiveIdleSessions
 	if msg.ShouldKeepBranchesCurrent != nil {
 		params.ShouldKeepBranchesCurrent = msg.ShouldKeepBranchesCurrent
 	}
@@ -313,6 +329,9 @@ func (s *Server) UpdateRepo(ctx context.Context, req *connect.Request[pb.UpdateR
 		}
 		params.DefaultSubagentPool = &pool
 	}
+	if err := setRepoMarkParams(&params, msg); err != nil {
+		return nil, err
+	}
 	if msg.ExpectedUpdatedAt != nil {
 		t := msg.ExpectedUpdatedAt.AsTime()
 		params.ExpectedUpdatedAt = &t
@@ -328,16 +347,37 @@ func (s *Server) UpdateRepo(ctx context.Context, req *connect.Request[pb.UpdateR
 			return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("update repo: %w", err))
 		}
 	}
-	if msg.ServeScript != nil || msg.DisplayName != nil {
+	if changesSessionRepoFields(msg) {
 		s.republishRepoSessions(ctx, repo.ID)
 	}
 
 	return connect.NewResponse(&pb.UpdateRepoResponse{Repo: s.liveRepoToProto(repo)}), nil
 }
 
+// setRepoMarkParams accepts "" (the default mark) or a well-formed name for
+// each half of a repository's mark. It does not check the name against this
+// daemon's own palette, so a newer client's choice survives an older daemon;
+// anything that is not a name, a hex colour included, is refused.
+func setRepoMarkParams(params *domain.UpdateRepoParams, msg *pb.UpdateRepoRequest) error {
+	if msg.MarkColor != nil && !repomark.IsStorable(*msg.MarkColor) {
+		return connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("mark_color %q is not a color name", *msg.MarkColor))
+	}
+	if msg.MarkIcon != nil && !repomark.IsStorable(*msg.MarkIcon) {
+		return connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("mark_icon %q is not an icon name", *msg.MarkIcon))
+	}
+	params.MarkColor, params.MarkIcon = msg.MarkColor, msg.MarkIcon
+	return nil
+}
+
+// changesSessionRepoFields reports whether an update touches a repo field the
+// session projection carries: display name, serve command or mark.
+func changesSessionRepoFields(msg *pb.UpdateRepoRequest) bool {
+	return msg.ServeScript != nil || msg.DisplayName != nil || msg.MarkColor != nil || msg.MarkIcon != nil
+}
+
 // republishRepoSessions resends a repo's active sessions upstream after a
-// change to a repo field the session projection carries (display name, serve
-// command), so the web sees it without waiting for an unrelated session change.
+// change to a repo field the session projection carries, so the web sees it
+// without waiting for an unrelated session change.
 func (s *Server) republishRepoSessions(ctx context.Context, repoID string) {
 	if s.onSessionUpdated == nil || s.sessions == nil {
 		return

@@ -44,10 +44,8 @@ const RAW_SECTION_HEADING_TERMINATOR =
 const OPT_OUT = /\/\/\s*gate-region-ok:(.*)$/
 
 // The two roots this gate ratchets, and deliberately NOT the whole tree. Naming the scope in
-// code matters because offences of the fully-covered shape live outside it today —
-// `services/marketing/tests/theme.test.mjs:55` and `:123` are both raw region slices, and the
-// second has no fail-closed pin at all. They are a follow-up, not a silent pass: widening the
-// scan to `services/**` would make every marketing/web task depend on this gate's inputs, which
+// code matters because offences of the fully-covered shape can live outside it. Those
+// are a follow-up, not a silent pass: widening the scan to `services/**` would make every marketing/web task depend on this gate's inputs, which
 // is a build-graph change rather than a ratchet. `main()` below prints the scanned roots with
 // its success line so the verdict can never read wider than what was actually looked at.
 export const SCANNED_ROOTS = ['scripts', 'skills-toolbox']

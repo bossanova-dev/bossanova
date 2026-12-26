@@ -2,8 +2,8 @@ import BossCore
 import SwiftUI
 
 /// Under the board or the list (services/web/src/features/sessions/components/SessionsFoot.tsx):
-/// how many sessions the filters hide, with Clear filters, and how many are snoozed until they
-/// change, with Show them, centred on one 48pt line. Boxed, it is the empty state's box, one 56pt
+/// how many sessions the filters hide, with Clear filters, and how many are snoozed and until
+/// when, with Show them, centred on one 48pt line. Boxed, it is the empty state's box, one 56pt
 /// row per note.
 struct SessionsFoot: View {
   let hidden: Int
@@ -59,7 +59,7 @@ struct SessionsFoot: View {
     let isOne = snoozed.count == 1
     HStack(spacing: 0) {
       Text("\(snoozed.count) snoozed").fontWeight(.medium).foregroundStyle(Token.text)
-      Text(isOne ? " until it changes" : " until they change")
+      Text(SnoozeTerm.summary(snoozed, now: Date()))
     }
     if isBoxed { Spacer(minLength: Scale.sp8) }
     Button(isOne ? "Show it" : "Show them") {

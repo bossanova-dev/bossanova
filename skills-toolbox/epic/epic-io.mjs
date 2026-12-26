@@ -209,8 +209,7 @@ export function createEpicIo({
   const ticketIds = new Set((state.tickets ?? []).map((ticket) => ticket.id))
 
   const run = (cmd, args, input) => exec(cmd, args, { input, cwd })
-  const bossJson = (args, input) => {
-    const result = run(boss, args, input)
+  const parseBoss = (args, result) => {
     if (result.status !== 0) {
       throw new Error(`boss ${args.slice(0, 2).join(' ')} failed: ${lastLine(result.stderr)}`)
     }
@@ -219,6 +218,23 @@ export function createEpicIo({
     } catch {
       throw new Error(`boss ${args.slice(0, 2).join(' ')} printed no JSON`)
     }
+  }
+  const bossJson = (args, input) => parseBoss(args, run(boss, args, input))
+  // The epic the children belong to. An explicit ticket list has none: its state id is one of the
+  // tickets.
+  const epicRoot =
+    isNonEmptyString(state.epicId) && !ticketIds.has(state.epicId) ? state.epicId : ''
+  // An older `boss` refuses the flag before it creates anything, so that one refusal is safe to
+  // retry without it. Every other failure is a real one.
+  let parentSupported = true
+  const createChild = (args) => {
+    if (!epicRoot || !parentSupported) return bossJson(args)
+    const result = run(boss, [...args, '--parent-ticket', epicRoot])
+    if (result.status !== 0 && /unknown flag: --parent-ticket\b/.test(result.stderr)) {
+      parentSupported = false
+      return bossJson(args)
+    }
+    return parseBoss(args, result)
   }
   const chatsOf = (sessionId) => {
     const payload = bossJson(['chats', sessionId, '--json'])
@@ -379,6 +395,17 @@ export function createEpicIo({
       return Object.fromEntries(ids.map((id) => [id, blockerStates[id]]))
     },
 
+    // A session the run adopts was created without the epic, so record it. Never fatal: nesting is
+    // how the session is listed, not whether it runs. An older `boss` has no such subcommand and
+    // prints help instead.
+    recordAdopted({ ticketId, sessionId }) {
+      if (!epicRoot || epicRoot === ticketId) return
+      const result = run(boss, ['session', 'set-parent', sessionId, epicRoot])
+      if (result.status !== 0) {
+        warnings.push(`${ticketId}: boss session set-parent: ${lastLine(result.stderr)}`)
+      }
+    },
+
     createSession({ ticket }) {
       const agent = state.agent || 'claude'
       const args = [
@@ -404,7 +431,7 @@ export function createEpicIo({
       if (isNonEmptyString(trackerSource)) args.push('--tracker-source', trackerSource)
       const url = ticket.url ?? ticketUrls[ticket.id]
       if (isNonEmptyString(url)) args.push('--tracker-url', url)
-      const created = bossJson(args)
+      const created = createChild(args)
       const sessionId = created?.session?.id ?? created?.id ?? ''
       if (!isNonEmptyString(sessionId)) throw new Error(`boss new for ${ticket.id} returned no id`)
       let chatId = created?.session?.chat_id ?? created?.chat_id ?? ''

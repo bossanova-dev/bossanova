@@ -180,7 +180,10 @@ private struct NewSessionComposer: View {
       pick: { kind = NewSession.Kind(rawValue: $0) ?? kind })
     PillMenu(
       title: repo?.displayName ?? "Repository", icon: .repo, placeholder: "Repository…", selected: repo?.id,
-      groups: { q in PickGroups.menu(repositories.map { PickRow(value: $0.id, label: $0.displayName) }, query: q) },
+      groups: { q in
+        let marks = model.repoMarks(sessions: list.sessions, repositories: repositories)
+        return PickGroups.menu(repositories.map { PickRow(value: $0.id, label: $0.displayName, mark: marks.mark($0)) }, query: q)
+      },
       pick: { repoID = $0 })
     PillMenu(
       title: onlineMachines.first { $0.id == machine }?.hostname ?? "No daemon online", icon: .device, placeholder: "Daemon…",
@@ -204,10 +207,10 @@ private struct NewSessionComposer: View {
     case .issue:
       // The issues are looked up as the words change, so the menu shows them unfiltered.
       PillMenu(
-        title: issue.map { "\($0.id) \($0.title)" } ?? "Choose an issue", icon: .ticket, placeholder: "Find an issue…", isWide: true,
+        title: issue.map { "\($0.id) \($0.summary)" } ?? "Choose an issue", icon: .ticket, placeholder: "Find an issue…", isWide: true,
         selected: issue?.id,
         groups: { _ in
-          issues.isEmpty ? [] : [PickGroup(label: nil, rows: issues.map { PickRow(value: $0.id, label: $0.id, detail: $0.title) })]
+          issues.isEmpty ? [] : [PickGroup(label: nil, rows: issues.map(PickRow.init(issue:)))]
         },
         pick: { id in issue = issues.first { $0.id == id } }, query: $issueQuery)
     default:
@@ -318,13 +321,18 @@ struct CommandPalette: View {
   struct Command: Identifiable {
     let id: String
     let title: String
-    let icon: WebIconName
+    var icon: WebIconName?
+    /// A session result, which draws its state's glyph, its repository and its state.
+    var found: Session?
     let run: @MainActor () -> Void
   }
 
+  var search: (hits: [Session], more: Int) { SessionSearch.results(query, in: list.sessions) }
+
   var session: Session? { list.sessions.first { $0.id == model.selectedSessionID } }
 
-  /// The web's groups (app/frame/commands.ts), narrowed to those whose words hold the query.
+  /// The web's groups (app/frame/commands.ts), narrowed to those whose words hold the query, then
+  /// the sessions it finds.
   var groups: [(String, [Command])] {
     var navigation: [Command] = []
     if model.capabilities.contains(.machineContent) {
@@ -356,17 +364,25 @@ struct CommandPalette: View {
       model.isNamingView = true
     })
     let needle = query.trimmingCharacters(in: .whitespaces).lowercased()
-    return [("Navigation", navigation), ("Session", sessionCommands), ("View", view)]
+    let sessions = search.hits.map { s in
+      Command(id: "open-\(s.id)", title: s.displayTitle, found: s) { model.openFound(s) }
+    }
+    return ([("Navigation", navigation), ("Session", sessionCommands), ("View", view)]
       .map { ($0.0, needle.isEmpty ? $0.1 : $0.1.filter { $0.title.lowercased().contains(needle) }) }
+      + [("Sessions", sessions)])
       .filter { !$0.1.isEmpty }
   }
 
   var body: some View {
     let shown = groups
     let flat = shown.flatMap(\.1)
+    let more = search.more
     VStack(alignment: .leading, spacing: 0) {
       if let s = session {
-        Text(s.prNumber.map { "\(s.repoDisplayName) #\($0)" } ?? s.repoDisplayName)
+        HStack(spacing: Scale.sp6) {
+          if let mark = model.repoMark(of: s) { RepoMarkView(mark: mark) }
+          Text(s.prNumber.map { "\(s.repoDisplayName) #\($0)" } ?? s.repoDisplayName)
+        }
           .font(.system(size: Scale.fsMini))
           .foregroundStyle(Palette.body)
           .padding(.horizontal, Scale.sp8)
@@ -387,6 +403,7 @@ struct CommandPalette: View {
         .onKeyPress(.downArrow) { step(1, count: flat.count) }
         .onKeyPress(.upArrow) { step(-1, count: flat.count) }
         .onSubmit { if flat.indices.contains(highlight) { perform(flat[highlight]) } }
+      ScrollViewReader { scroll in
       ScrollView {
         VStack(alignment: .leading, spacing: 0) {
           ForEach(shown, id: \.0) { label, commands in
@@ -398,11 +415,7 @@ struct CommandPalette: View {
             ForEach(commands) { c in
               let at = flat.firstIndex { $0.id == c.id } ?? -1
               Button { perform(c) } label: {
-                HStack(spacing: Scale.sp8) {
-                  Image(web: c.icon, size: Scale.iconLg).foregroundStyle(at == highlight ? Token.text : Palette.secondary)
-                  Text(c.title).foregroundStyle(at == highlight ? Token.text : Palette.body).lineLimit(1)
-                  Spacer(minLength: 0)
-                }
+                row(c, isHighlighted: at == highlight)
                 .font(.system(size: Scale.fsSmall))
                 .padding(.horizontal, Scale.sp12)
                 .frame(height: 46)
@@ -413,15 +426,46 @@ struct CommandPalette: View {
               .onHover { if $0 { highlight = at } }
             }
           }
+          if more > 0 {
+            Text("\(more) more. Keep typing to narrow.")
+              .font(.system(size: Scale.fsMini))
+              .foregroundStyle(Palette.secondary)
+              .padding(.vertical, Scale.sp8)
+              .padding(.horizontal, Scale.sp12)
+          }
         }
         .padding(.vertical, Scale.sp6)
         .padding(.leading, Scale.sp6)
         .padding(.trailing, Scale.sp5)
       }
       .frame(maxHeight: 404)
+      // The arrows walk past what the list shows, so the list follows them.
+      .onChange(of: highlight) { if flat.indices.contains(highlight) { scroll.scrollTo(flat[highlight].id) } }
+      }
     }
     .frame(width: 720)
     .background(Palette.menu)
+  }
+
+  @ViewBuilder
+  func row(_ c: Command, isHighlighted: Bool) -> some View {
+    let words = isHighlighted ? Token.text : Palette.body
+    HStack(spacing: Scale.sp8) {
+      if let s = c.found {
+        StatusGlyph(kind: s.need?.glyph ?? (s.hasActiveChat && !s.snoozedUntilChange ? .working : .idle))
+        Text(c.title).foregroundStyle(words).lineLimit(1)
+        Spacer(minLength: Scale.sp8)
+        if let mark = model.repoMark(of: s) { RepoMarkView(mark: mark) }
+        Text(s.repoDisplayName).foregroundStyle(Palette.secondary).lineLimit(1)
+        Text(s.searchState).font(.system(size: Scale.fsMini)).foregroundStyle(Palette.secondary).fixedSize()
+      } else {
+        if let icon = c.icon {
+          Image(web: icon, size: Scale.iconLg).foregroundStyle(isHighlighted ? Token.text : Palette.secondary)
+        }
+        Text(c.title).foregroundStyle(words).lineLimit(1)
+        Spacer(minLength: 0)
+      }
+    }
   }
 
   func step(_ by: Int, count: Int) -> KeyPress.Result {
@@ -452,7 +496,7 @@ struct ShortcutsView: View {
     ]),
     ("Sessions", [
       (["n", "c"], "New session"), (["f"], "Add a filter"), (["⌘F"], "Find in this view"), (["↑", "↓", "j", "k"], "Move selection"),
-      (["←", "→"], "Board: move between columns"), (["↩", "→"], "Open selected"), (["⌘1", "⌘2", "⌘3"], "All sessions, Needs you, Working"),
+      (["←", "→"], "Board: move between columns"), (["←", "→"], "List: fold or unfold a parent"), (["↩", "→"], "Open selected"), (["⌘1", "⌘2", "⌘3"], "All sessions, Needs you, Working"),
     ]),
     ("Views", [
       ([AppModel.viewTabsKey], "Go to the view tabs"), (["←", "→"], "Move between views"), (["↩"], "Open view"),

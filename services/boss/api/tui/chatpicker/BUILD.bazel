@@ -11,6 +11,7 @@ go_library(
         "chatpicker_client.go",
         "chatpicker_cmds.go",
         "chatpicker_collapse.go",
+        "chatpicker_discard.go",
         "chatpicker_external.go",
         "chatpicker_handlers.go",
         "chatpicker_keys.go",
@@ -30,6 +31,7 @@ go_library(
     visibility = ["//visibility:public"],
     deps = [
         "//lib/bossalib/agentcred",
+        "//lib/bossalib/archiverefusal",
         "//lib/bossalib/attention",
         "//lib/bossalib/displaystatus",
         "//lib/bossalib/gen/bossanova/v1:bossanova",
@@ -63,6 +65,7 @@ go_test(
         "chatpicker_collapse_test.go",
         "chatpicker_confirm_spacing_test.go",
         "chatpicker_destructive_row_pending_test.go",
+        "chatpicker_discard_test.go",
         "chatpicker_home_test.go",
         "chatpicker_host_test.go",
         "chatpicker_inflight_test.go",
@@ -146,6 +149,7 @@ go_test(
         "testdata/chatpicker-timeline-long-multiday.golden",
     ],
     deps = [
+        "//lib/bossalib/archiverefusal",
         "//lib/bossalib/attention",
         "//lib/bossalib/displaystatus",
         "//lib/bossalib/gen/bossanova/v1:bossanova",

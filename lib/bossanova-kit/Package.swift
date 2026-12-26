@@ -1,6 +1,7 @@
 // swift-tools-version: 6.2
-// BossanovaKit: everything the native apps share. No AppKit or UIKit, so the
-// macOS app and the later iOS app are two shells over one package.
+// BossanovaKit: everything the native apps share, so the macOS and iOS apps are two shells over
+// one package. Only BossApp, the model and design both apps draw with, touches AppKit or UIKit, and
+// only behind Platform.swift and the colour and icon types.
 import PackageDescription
 
 // Linux CI (Ubicloud) builds only the portable targets: connect-swift needs Apple's os.log, so
@@ -42,6 +43,7 @@ let package = Package(
   products: portableProducts + [
     .library(name: "BossProto", targets: ["BossProto"]),
     .library(name: "BossClient", targets: ["BossClient"]),
+    .library(name: "BossApp", targets: ["BossApp"]),
   ],
   dependencies: portableDependencies + [
     // Keep these two in step with tools/swift-protoc-plugins, which generates BossProto.
@@ -70,10 +72,18 @@ let package = Package(
       // The web's design world, recorded by scripts/dev/macos-design-world.mjs.
       resources: [.copy("Resources/design-world.json")]
     ),
+    .target(
+      name: "BossApp",
+      dependencies: [
+        "BossClient", "BossCore", "BossCrypto",
+        .product(name: "Sharing", package: "swift-sharing"),
+        .product(name: "Dependencies", package: "swift-dependencies"),
+      ]
+    ),
     .testTarget(
       name: "BossClientTests",
       dependencies: [
-        "BossClient", "BossCore", "BossCrypto", "BossProto",
+        "BossApp", "BossClient", "BossCore", "BossCrypto", "BossProto",
         .product(name: "Connect", package: "connect-swift"),
         .product(name: "DependenciesTestSupport", package: "swift-dependencies"),
       ]

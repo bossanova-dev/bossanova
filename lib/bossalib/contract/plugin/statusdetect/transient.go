@@ -81,10 +81,10 @@ var leadingStatusRe = regexp.MustCompile(`^[ \t]*([0-9]{3})\b`)
 var transientAPIPhraseRe = regexp.MustCompile(`(?i)bad gateway|service unavailable|overloaded|internal server error|connection lost|connection reset|connection closed`)
 
 // bannerChromeGlyphs are the left-gutter glyphs Claude Code renders before a
-// banner row (assistant marker ⏺, tool-result connector ⎿, and the failure
+// banner row (assistant marker ⏺ or ●, tool-result connector ⎿, and the failure
 // marks). They are stripped, along with whitespace, before the whole-line
 // anchor is applied so a banner nested under a tool result still matches.
-const bannerChromeGlyphs = " \t⏺⎿✗✘×•·"
+const bannerChromeGlyphs = " \t⏺●⎿✗✘×•·"
 
 // transientTailLines is how many trailing (stripped) lines to inspect for the
 // transient-API-failure banner. It matches login.go's loginTailLines because the

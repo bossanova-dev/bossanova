@@ -21,6 +21,7 @@ for (const [name, swift, count] of [
   ['a sheet on the system ground', 'Text("a").sheet(isPresented: $shown) { Text("b") }', 1],
   ['a sheet on a token ground', 'Text("a").tokenSheet(isPresented: $shown) { Text("b") }', 0],
   ['a list on a token ground', 'List(items) { i in Text(i) }.listStyle(.inset).tokenList()', 0],
+  ["a list on the iPhone's token ground", 'List(items) { i in Text(i) }.tokenGround()', 0],
   ['a named colour', 'Text("a").foregroundStyle(.white)', 1],
   ['a hierarchical style on a token-less shape', 'Circle().fill(.tertiary)', 1],
   [

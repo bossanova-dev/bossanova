@@ -186,15 +186,16 @@ func TestAttentionRepairPaused_Sessions_AC291102(t *testing.T) {
 		name   string
 		info   vcs.DisplayInfo
 		phrase string
+		fault  string
 	}{
-		{"failing", vcs.DisplayInfo{Status: vcs.DisplayStatusFailing, HasFailures: true}, "⨯ failing"},
-		{"rejected", vcs.DisplayInfo{Status: vcs.DisplayStatusRejected, HasChangesRequested: true}, "⨯ findings"},
-		{"conflict", vcs.DisplayInfo{Status: vcs.DisplayStatusConflict}, "⨯ conflict"},
+		{"failing", vcs.DisplayInfo{Status: vcs.DisplayStatusFailing, HasFailures: true}, "⨯ failing", "Checks failing"},
+		{"rejected", vcs.DisplayInfo{Status: vcs.DisplayStatusRejected, HasChangesRequested: true}, "⨯ findings", "Review requested changes"},
+		{"conflict", vcs.DisplayInfo{Status: vcs.DisplayStatusConflict}, "⨯ conflict", "Merge conflict"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newRepairOwnedFixture(t, tc.info, true, func(r *models.Session) { r.IsAutomationEnabled = false })
 			got := f.attention(t)
-			if got.GetKind() != pb.AttentionKind_ATTENTION_KIND_FIX || got.GetAlertKey() != "repair-paused" || !strings.Contains(got.GetSentence(), "Automatic repair is paused for this session") || got.GetStatusPhrase() != tc.phrase {
+			if got.GetKind() != pb.AttentionKind_ATTENTION_KIND_FIX || got.GetAlertKey() != "repair-paused" || got.GetSentence() != tc.fault+" · auto-repair is paused" || got.GetStatusPhrase() != tc.phrase {
 				t.Fatalf("paused: %v, want FIX repair-paused %q", got, tc.phrase)
 			}
 			for _, source := range []string{"lease", "queued", "display"} {
@@ -239,12 +240,9 @@ func TestAttentionRepairPausedUnavailableRepair(t *testing.T) {
 				if got.GetKind() != pb.AttentionKind_ATTENTION_KIND_FIX || got.GetAlertKey() != "repair-paused" {
 					t.Fatalf("attention = %v, want paused FIX", got)
 				}
-				if strings.Contains(got.GetSentence(), "resume automatic repair") {
-					t.Fatalf("sentence = %q suggests unavailable repair", got.GetSentence())
-				}
-				cause := "repository automatic repair is disabled"
+				cause := "auto-repair is off for this repo"
 				if unavailable == "workflow" {
-					cause = "repair workflow is unavailable"
+					cause = "no repair plugin is loaded"
 				}
 				if !strings.Contains(got.GetSentence(), cause) {
 					t.Fatalf("sentence = %q, want cause %q", got.GetSentence(), cause)

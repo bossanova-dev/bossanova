@@ -223,10 +223,10 @@ func TestSealsContentResults(t *testing.T) {
 	listResp := dispatchResult(t, c, &pb.OrchestratorCommand{CommandId: "issues", Cmd: &pb.OrchestratorCommand_ListTrackerIssues{ListTrackerIssues: &pb.ListTrackerIssuesCommand{RepoId: "a"}}}).GetListTrackerIssues()
 	issue := listResp.GetIssues()[0]
 	t.Logf("redacted ProxyListTrackerIssuesResponse: %s", protojson.Format(&pb.ProxyListTrackerIssuesResponse{Issues: listResp.GetIssues()}))
-	if issue.GetDescription() != "" || issue.GetTitle() != "Issue" || issue.GetExternalId() != "ENG-1" || issue.GetSealedBody() == nil {
+	if issue.GetDescription() != "" || issue.GetTitle() != "" || issue.GetUrl() != "" || issue.GetExternalId() != "ENG-1" || issue.GetSealedBody() == nil {
 		t.Fatalf("tracker issue left bossd in plaintext or dropped header: %v", issue)
 	}
-	if got := openResult(t, issue, []string{"external_id"}); got.GetDescription() != "issue secret" {
+	if got := openResult(t, issue, []string{"external_id"}); got.GetDescription() != "issue secret" || got.GetTitle() != "Issue" || got.GetUrl() != "https://t/ENG-1" {
 		t.Fatalf("opened tracker issue = %v", got)
 	}
 
@@ -611,8 +611,8 @@ func TestListedTrackerIssueKeepsItsDescriptionIntoCreate(t *testing.T) {
 	c.dispatchCommand(t.Context(), &pb.OrchestratorCommand{CommandId: "create", Cmd: &pb.OrchestratorCommand_CreateSession{CreateSession: &pb.CreateSessionCommand{
 		RepoId: "a", BaseBranch: "main", TrackerIssue: issue,
 	}}}, make(chan *pb.DaemonEvent, 4))
-	if got := creator.lastCmd.GetTrackerIssue().GetDescription(); got != "issue body" {
-		t.Fatalf("create got tracker issue description %q, want the listed body", got)
+	if got := creator.lastCmd.GetTrackerIssue(); got.GetDescription() != "issue body" || got.GetTitle() != "Issue" || got.GetUrl() != "https://t/ENG-1" {
+		t.Fatalf("create got tracker issue %v, want the listed content", got)
 	}
 }
 
@@ -652,14 +652,14 @@ func TestTrackerIssueResultSealing(t *testing.T) {
 					}
 					issue = result.GetListTrackerIssues().GetIssues()[0]
 				}
-				if issue.GetDescription() != "" || issue.GetTitle() != "Issue" || issue.GetExternalId() != "ENG-1" {
+				if issue.GetDescription() != "" || issue.GetTitle() != "" || issue.GetUrl() != "" || issue.GetExternalId() != "ENG-1" {
 					t.Fatalf("tracker issue left bossd in plaintext or dropped header: %v", issue)
 				}
 				body := issue.GetSealedBody()
 				if body == nil || body.GetSealedType() != "bossanova.v1.TrackerIssue" || body.GetKeyRef().GetScopeKind() != pb.ContentKeyScope_CONTENT_KEY_SCOPE_ORGANIZATION || body.GetKeyRef().GetScopeId() != "org-a" {
 					t.Fatalf("sealed_body = %v, want org-a bossanova.v1.TrackerIssue", body)
 				}
-				if got := openResult(t, issue, []string{"external_id"}); got.GetDescription() != "issue secret" {
+				if got := openResult(t, issue, []string{"external_id"}); got.GetDescription() != "issue secret" || got.GetTitle() != "Issue" || got.GetUrl() != "https://t/ENG-1" {
 					t.Fatalf("opened tracker issue = %v", got)
 				}
 				moved := proto.CloneOf(issue)
@@ -685,19 +685,19 @@ func TestTrackerIssueResultSealing(t *testing.T) {
 			t.Fatalf("list tracker issues for repo c failed: %v", result)
 		}
 		issue := result.GetListTrackerIssues().GetIssues()[0]
-		if issue.GetExternalId() != "ENG-1" || issue.GetTitle() != "Issue" || issue.GetDescription() != "" || issue.GetSealedBody() != nil {
+		if issue.GetExternalId() != "ENG-1" || issue.GetTitle() != "" || issue.GetUrl() != "" || issue.GetDescription() != "" || issue.GetSealedBody() != nil {
 			t.Fatalf("unmapped repo tracker issue = %v, want header-only with no sealed_body", issue)
 		}
 	})
 
-	t.Run("private scope empties description without sealing", func(t *testing.T) {
+	t.Run("private scope empties the content without sealing", func(t *testing.T) {
 		c, _, _ := sealingClient()
 		c.cloudControl = switchOffPolicy(fixedCloudControl("private"))
 		r := c.newCloudRedactor()
 		r.scope = []string{"a"}
 		issue := &pb.TrackerIssue{ExternalId: "ENG-1", Title: "Issue", Description: "private secret", Url: "https://t/ENG-1"}
 		r.redactForCloud(t.Context(), issue)
-		if issue.GetExternalId() != "ENG-1" || issue.GetTitle() != "Issue" || issue.GetDescription() != "" || issue.GetSealedBody() != nil {
+		if issue.GetExternalId() != "ENG-1" || issue.GetTitle() != "" || issue.GetUrl() != "" || issue.GetDescription() != "" || issue.GetSealedBody() != nil {
 			t.Fatalf("private tracker issue leaked or sealed: %v", issue)
 		}
 	})

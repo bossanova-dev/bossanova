@@ -127,6 +127,54 @@ IANA name such as `America/New_York` or `Europe/London`.
 - **Fall back:** a time inside the repeated hour fires twice, once
   at each UTC offset.
 
+## Wake an existing chat
+
+A job does not have to start a session. It posts into a chat you already have.
+Use it for an orchestrator chat that plans the day or checks on other work:
+the chat keeps its history, so each run builds on the last one.
+
+```sh
+boss cron add --name morning --schedule "0 8 * * 1-5" \
+  --chat <chat-id> --prompt "Report what needs a decision today."
+```
+
+Get the chat ID from `boss chats <session-id>`. In the web Scheduler or the Mac
+app's Scheduler settings, choose "Wake an existing chat" under "What each run
+does". The MCP cron tools take `target_chat_id`.
+
+On the web and the Mac, open your orchestrator session and its Details panel to
+see the schedule that wakes it. Run it, pause or resume it, or open it for
+editing there. When no schedule wakes the chat, **New schedule** starts one
+with the chat already chosen.
+
+The chat must be a coordinator chat, or one a person opened, in a session on the
+same daemon that is not archived. Chats that automation replaces, such as build
+and repair chats, cannot be targets.
+
+On each fire the daemon posts the prompt as a new turn, under a line such as
+`Scheduled run · Mon 4 Jan 2027, 08:00 JST · morning`. A prompt that starts with
+a command stays first, with that line after it. No session, worktree, branch or
+PR is created, so the setup command and zero output settings do nothing. The
+gate command, login check and quota reserve still apply.
+
+| Chat state               | `skip` (default)             | `allow-concurrent`             |
+| ------------------------ | ---------------------------- | ------------------------------ |
+| Idle or asleep           | Posts                        | Posts                          |
+| Working or rate limited  | Skips (`chat_busy`)          | Posts; the turn waits its turn |
+| Waiting on your answer   | Skips (`chat_busy`)          | Skips (`chat_busy`)            |
+| Unsent text in its input | Skips (`chat_draft_pending`) | Skips (`chat_draft_pending`)   |
+
+`cancel-in-progress` is refused for these jobs, because it would cut off a
+conversation.
+
+Archiving or deleting the chat's session disables the job. `boss cron show` and
+the web page say why. Point the job at another chat, or restore the session,
+then enable it again.
+
+Jobs that wake a chat are left out of `boss project export`, because a chat
+exists on one daemon only. An older daemon refuses these jobs with a message to
+upgrade it.
+
 ## Gate command
 
 Some cron jobs run often and carry heavy, token-expensive prompts, but
@@ -505,25 +553,30 @@ The daemon then examines the worktree: no meaningful changes means
 cleanup; committed work is pushed and attached to a PR. Cron
 finalization runs inside the daemon without opening a second chat.
 
+A run's worktree and session stay, and the session says why, when removing the
+worktree would
+[delete work that exists nowhere else](../concepts/worktrees.md#removals-nobody-asked-for).
+
 The job records its latest outcome, including gate decisions before any
 session exists:
 
-| Outcome                | What happened                                                                                              | Worktree kept?             |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------- | -------------------------- |
-| `deleted_no_changes`   | No meaningful changes; session and worktree removed.                                                       | No                         |
-| `pr_created`           | A PR was created or an existing PR attached.                                                               | Yes                        |
-| `pr_skipped_no_github` | Changes exist but the origin is not GitHub. Cron sessions are removed; interactive sessions are preserved. | Interactive only           |
-| `pr_failed`            | Pushing, creating or attaching a PR failed. Inspect the preserved session.                                 | Yes                        |
-| `chat_spawn_failed`    | A finalize chat could not be started; retained as a recorded failure outcome.                              | Yes                        |
-| `cleanup_failed`       | Cleanup failed; inspect the session and worktree.                                                          | Yes                        |
-| `failed_recovered`     | A daemon restart recovered an interrupted finalization as Blocked.                                         | Yes                        |
-| `fire_failed`          | Session launch failed; inspect the daemon log.                                                             | No new worktree guaranteed |
-| `gated`                | The gate ran and said there was no work.                                                                   | No                         |
-| `gate_failed`          | The gate could not be evaluated. Inspect its error in the daemon log.                                      | No                         |
-| `pr_no_changes`        | The branch has no real diff; its PR is not made ready, and the session is Blocked.                         | Yes                        |
-| `worktree_gone`        | The worktree was already removed; late finalization is a benign no-op.                                     | Already gone               |
-| `zero_output`          | A successful run configured without a worktree.                                                            | None created               |
-| `run_blocked`          | The run reported a blocker; its session is Blocked and any PR stays draft.                                 | Yes, when present          |
+| Outcome                | What happened                                                                                                                             | Worktree kept?             |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
+| `deleted_no_changes`   | No meaningful changes; session and worktree removed.                                                                                      | No                         |
+| `kept_unsaved_work`    | No commit or tracked change, but the worktree holds work that exists nowhere else, or could not be checked.                               | Yes                        |
+| `pr_created`           | A PR was created or an existing PR attached.                                                                                              | Yes                        |
+| `pr_skipped_no_github` | Changes exist but the origin is not GitHub. Cron sessions are removed unless the worktree holds work; interactive sessions are preserved. | Interactive, or holds work |
+| `pr_failed`            | Pushing, creating or attaching a PR failed. Inspect the preserved session.                                                                | Yes                        |
+| `chat_spawn_failed`    | A finalize chat could not be started; retained as a recorded failure outcome.                                                             | Yes                        |
+| `cleanup_failed`       | Cleanup failed; inspect the session and worktree.                                                                                         | Yes                        |
+| `failed_recovered`     | A daemon restart recovered an interrupted finalization as Blocked.                                                                        | Yes                        |
+| `fire_failed`          | Session launch failed; inspect the daemon log.                                                                                            | No new worktree guaranteed |
+| `gated`                | The gate ran and said there was no work.                                                                                                  | No                         |
+| `gate_failed`          | The gate could not be evaluated. Inspect its error in the daemon log.                                                                     | No                         |
+| `pr_no_changes`        | The branch has no real diff; its PR is not made ready, and the session is Blocked.                                                        | Yes                        |
+| `worktree_gone`        | The worktree was already removed; late finalization is a benign no-op.                                                                    | Already gone               |
+| `zero_output`          | A successful run configured without a worktree.                                                                                           | None created               |
+| `run_blocked`          | The run reported a blocker; its session is Blocked and any PR stays draft.                                                                | Yes, when present          |
 
 ### Recovery after a lost completion signal
 

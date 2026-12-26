@@ -56,8 +56,8 @@ func (b *Backend) ListRepos(ctx context.Context) ([]*pb.Repo, error) {
 	return resp.Msg.GetRepos(), nil
 }
 
-func (b *Backend) RemoveRepo(ctx context.Context, id string) error {
-	_, err := b.rpc.RemoveRepo(ctx, connect.NewRequest(&pb.RemoveRepoRequest{Id: id}))
+func (b *Backend) RemoveRepo(ctx context.Context, id string, shouldDiscardFiles bool) error {
+	_, err := b.rpc.RemoveRepo(ctx, connect.NewRequest(&pb.RemoveRepoRequest{Id: id, ShouldDiscardFiles: shouldDiscardFiles}))
 	return err
 }
 

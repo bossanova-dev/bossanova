@@ -52,10 +52,18 @@ private struct SchedulerContentPage: View {
   var organizationID: String?
   @SharedReader(.scheduledJobs) var allJobs
   @SharedReader(.repositories) var repositories
+  @SharedReader(.sessions) var list
   @Dependency(\.date.now) var now
   @State var editing: Editing?
   @State var query = ""
   @State var repository: String?
+  /// The labels of the chats these jobs wake, by chat id.
+  @State var chatNames: [String: String] = [:]
+
+  /// The machine and repository pairs holding a woken chat.
+  var chatPlaces: [[String]] {
+    Set(jobs.filter { !$0.targetChatID.isEmpty }.map { [$0.machineID, $0.repoID] }).sorted { $0.lexicographicallyPrecedes($1) }
+  }
 
   enum Editing: Identifiable {
     case new
@@ -80,7 +88,9 @@ private struct SchedulerContentPage: View {
   var body: some View {
     SettingsListPage("Scheduler") {
       SettingsTools(placeholder: "Filter by name…", query: $query) {
-        SettingsListFilter(allLabel: "All repositories", options: Array(Set(jobs.map(repoName))).sorted(), selection: $repository)
+        SettingsListFilter(
+          allLabel: "All repositories", options: Array(Set(jobs.map(repoName))).sorted(), selection: $repository,
+          mark: { name in repoMark(jobs.first { repoName($0) == name }) })
       } actions: {
         Button("New schedule") { editing = .new }.pillButton(.accent)
       }
@@ -96,15 +106,16 @@ private struct SchedulerContentPage: View {
           bands: [SettingsBand(label: "Running", rows: shown.filter(\.isEnabled)), SettingsBand(label: "Paused", rows: shown.filter { !$0.isEnabled })],
           open: { editing = .job($0) }
         ) { job in
-          SettingsNameCell(avatar: .icon(.clock), title: job.name, sub: ScheduleDescription.describe(job.schedule, timezone: job.timezone))
+          SettingsNameCell(avatar: .icon(.clock), title: job.name, sub: ScheduleWords.line(job, chat: chatNames[job.targetChatID]))
           SettingsCell(text: job.skill, isMono: true)
           SettingsCell(text: job.schedule, isMono: true)
-          SettingsCell(text: repoName(job))
+          SettingsCell(text: repoName(job), mark: repoMark(job))
           SettingsCell(text: job.machineName)
           trailing(job).help(runLine(job))
         }
       }
     }
+    .task(id: chatPlaces) { await readChatNames() }
     .tokenSheet(item: $editing) { e in
       JobEditor(model: model, job: { if case .job(let j) = e { j } else { nil } }()) {
         Task { try? await $allJobs.load() }
@@ -128,32 +139,39 @@ private struct SchedulerContentPage: View {
   }
 
   func repoName(_ job: ScheduledJob) -> String {
-    repositories.first { $0.machineRepoIDs[job.machineID] == job.repoID }?.displayName ?? job.repoID
+    repository(of: job)?.displayName ?? job.repoID
+  }
+
+  func repository(of job: ScheduledJob) -> Repository? {
+    repositories.first { $0.machineRepoIDs[job.machineID] == job.repoID }
+  }
+
+  func repoMark(_ job: ScheduledJob?) -> RepoMark? {
+    job.flatMap(repository(of:)).map { model.repoMarks(sessions: list.sessions, repositories: repositories).mark($0) }
   }
 
   func setEnabled(_ job: ScheduledJob, _ on: Bool) {
-    let backend = model.router.current
     Task {
-      do {
-        try await backend.setJobEnabled(job, on)
-      } catch {
-        model.banner = AppModel.Banner(text: error.localizedDescription, isError: true)
-      }
+      await model.setScheduleEnabled(job, on)
       try? await $allJobs.load()
     }
   }
 
   func runNow(_ job: ScheduledJob) {
-    let backend = model.router.current
     Task {
-      do {
-        let skipped = try await backend.runJobNow(job)
-        model.banner = AppModel.Banner(text: skipped.map { "Skipped: \($0)" } ?? "Started \(job.name)", isError: skipped != nil)
-      } catch {
-        model.banner = AppModel.Banner(text: error.localizedDescription, isError: true)
-      }
+      await model.runScheduleNow(job)
       try? await $allJobs.load()
     }
+  }
+
+  func readChatNames() async {
+    var names: [String: String] = [:]
+    // One unreachable machine leaves only its own chats unnamed.
+    for place in chatPlaces {
+      let found = (try? await model.router.current.wakeableChats(machineID: place[0], repoID: place[1])) ?? []
+      for chat in found { names[chat.id] = chat.label }
+    }
+    chatNames = names
   }
 
   func runLine(_ job: ScheduledJob) -> String {

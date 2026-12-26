@@ -12,11 +12,12 @@ import (
 	"github.com/recurser/boss/internal/domain/rpc"
 
 	"connectrpc.com/connect"
+	"google.golang.org/protobuf/proto"
+
 	"github.com/recurser/bossalib/apiversion"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/gen/bossanova/v1/bossanovav1connect"
 	"github.com/recurser/bossalib/kit/vcs"
-	"google.golang.org/protobuf/proto"
 )
 
 // RemoteClient communicates with the orchestrator service, proxying
@@ -89,14 +90,15 @@ func (c *RemoteClient) ListRepos(_ context.Context) ([]*pb.Repo, error) {
 // origin-deduped aggregate) and forwards the destructive remove through
 // ProxyRemoveRepo. The resolution is scoped to the caller's own repos, so a
 // foreign repo id is indistinguishable from absent.
-func (c *RemoteClient) RemoveRepo(ctx context.Context, id string) error {
+func (c *RemoteClient) RemoveRepo(ctx context.Context, id string, shouldDiscardFiles bool) error {
 	daemonID, err := c.resolveDaemonForRepo(ctx, id)
 	if err != nil {
 		return rpcerror.WrapError(err)
 	}
 	_, err = c.rpc.ProxyRemoveRepo(ctx, connect.NewRequest(&pb.ProxyRemoveRepoRequest{
-		DaemonId: daemonID,
-		RepoId:   id,
+		DaemonId:           daemonID,
+		RepoId:             id,
+		ShouldDiscardFiles: shouldDiscardFiles,
 	}))
 	return rpcerror.WrapError(err)
 }
@@ -146,17 +148,21 @@ func (c *RemoteClient) UpdateRepo(ctx context.Context, req *pb.UpdateRepoRequest
 		return nil, rpcerror.WrapError(err)
 	}
 	proxyReq := &pb.ProxyUpdateRepoRequest{
-		DaemonId:                        daemonID,
-		RepoId:                          req.GetId(),
-		DisplayName:                     req.DisplayName,
-		SetupScript:                     req.SetupScript,
-		CanAutoMerge:                    req.CanAutoMerge,
-		CanAutoMergeDependabot:          req.CanAutoMergeDependabot,
-		CanAutoRepair:                   req.CanAutoRepair,
-		ShouldArchiveSessionsAfterMerge: req.ShouldArchiveSessionsAfterMerge,
-		SentryOrg:                       req.SentryOrg,
-		DefaultSubagentPool:             req.DefaultSubagentPool,
-		ExpectedUpdatedAt:               req.GetExpectedUpdatedAt(),
+		DaemonId:                          daemonID,
+		RepoId:                            req.GetId(),
+		DisplayName:                       req.DisplayName,
+		SetupScript:                       req.SetupScript,
+		CanAutoMerge:                      req.CanAutoMerge,
+		CanAutoMergeDependabot:            req.CanAutoMergeDependabot,
+		CanAutoRepair:                     req.CanAutoRepair,
+		ShouldArchiveSessionsAfterMerge:   req.ShouldArchiveSessionsAfterMerge,
+		SentryOrg:                         req.SentryOrg,
+		DefaultSubagentPool:               req.DefaultSubagentPool,
+		MarkColor:                         req.MarkColor,
+		MarkIcon:                          req.MarkIcon,
+		ExpectedUpdatedAt:                 req.GetExpectedUpdatedAt(),
+		ShouldArchiveSessionsAfterPrClose: req.ShouldArchiveSessionsAfterPrClose,
+		ShouldArchiveIdleSessions:         req.ShouldArchiveIdleSessions,
 	}
 	if req.MergeStrategy != nil {
 		ms := remoteMergeStrategyStringToEnum(req.GetMergeStrategy())
@@ -192,32 +198,6 @@ func (c *RemoteClient) resolveRemoteDaemonForRepo(ctx context.Context, repoID st
 	return "", rpcerror.WrapError(fmt.Errorf("no live daemon serves repo %q", repoID))
 }
 
-func remoteMergeStrategyStringToEnum(s string) pb.MergeStrategy {
-	switch strings.ToLower(s) {
-	case "rebase":
-		return pb.MergeStrategy_MERGE_STRATEGY_REBASE
-	case "squash":
-		return pb.MergeStrategy_MERGE_STRATEGY_SQUASH
-	case "merge":
-		return pb.MergeStrategy_MERGE_STRATEGY_MERGE
-	default:
-		return pb.MergeStrategy_MERGE_STRATEGY_UNSPECIFIED
-	}
-}
-
-func remoteMergeStrategyEnumToString(ms pb.MergeStrategy) string {
-	switch ms {
-	case pb.MergeStrategy_MERGE_STRATEGY_REBASE:
-		return "rebase"
-	case pb.MergeStrategy_MERGE_STRATEGY_SQUASH:
-		return "squash"
-	case pb.MergeStrategy_MERGE_STRATEGY_MERGE:
-		return "merge"
-	default:
-		return ""
-	}
-}
-
 func remoteChooseSecretUpdate(explicit *pb.SecretUpdate, legacy *string) *pb.SecretUpdate {
 	if explicit != nil && explicit.GetAction() != pb.SecretAction_SECRET_ACTION_UNSPECIFIED {
 		return explicit
@@ -226,28 +206,6 @@ func remoteChooseSecretUpdate(explicit *pb.SecretUpdate, legacy *string) *pb.Sec
 		return &pb.SecretUpdate{Action: pb.SecretAction_SECRET_ACTION_SET, Value: legacy}
 	}
 	return nil
-}
-
-func remoteSettingsToRepo(s *pb.RepoSettings) *pb.Repo {
-	if s == nil {
-		return nil
-	}
-	repo := &pb.Repo{
-		Id:                              s.GetId(),
-		DisplayName:                     s.GetDisplayName(),
-		MergeStrategy:                   remoteMergeStrategyEnumToString(s.GetMergeStrategy()),
-		CanAutoMerge:                    s.GetCanAutoMerge(),
-		CanAutoMergeDependabot:          s.GetCanAutoMergeDependabot(),
-		CanAutoRepair:                   s.GetCanAutoRepair(),
-		ShouldArchiveSessionsAfterMerge: s.GetShouldArchiveSessionsAfterMerge(),
-		SentryOrg:                       s.GetSentryOrg(),
-		DefaultSubagentPool:             s.GetDefaultSubagentPool(),
-		UpdatedAt:                       s.GetUpdatedAt(),
-	}
-	if s.SetupScript != nil {
-		repo.SetupScript = s.SetupScript
-	}
-	return repo
 }
 
 func (c *RemoteClient) ListRepoPRs(_ context.Context, _ string) ([]*pb.PRSummary, error) {
@@ -410,6 +368,10 @@ func (c *RemoteClient) RemoveSession(ctx context.Context, id string) error {
 }
 
 func (c *RemoteClient) UpdateSession(ctx context.Context, req *pb.UpdateSessionRequest) (*pb.Session, error) {
+	// The orchestrator's proxy does not carry it, so say so rather than drop it.
+	if req.EpicTrackerId != nil {
+		return nil, rpcerror.WrapError(errLocalOnly("set-parent"))
+	}
 	resp, err := c.rpc.ProxyUpdateSession(ctx, connect.NewRequest(&pb.ProxyUpdateSessionRequest{
 		Id:         req.GetId(),
 		Title:      req.Title,
@@ -1241,11 +1203,12 @@ func (c *RemoteClient) CreateCronJobOn(ctx context.Context, daemonID string, req
 		IsZeroOutput:          req.IsZeroOutput,
 		ConcurrencyPolicy:     req.ConcurrencyPolicy,
 		ManagedBy:             req.GetManagedBy(),
+		TargetChatId:          req.GetTargetChatId(),
 	}))
 	if err != nil {
 		return nil, rpcerror.WrapError(err)
 	}
-	return resp.Msg.GetJob(), nil
+	return c.createdWithTarget(ctx, daemonID, resp.Msg.GetJob(), req.GetTargetChatId())
 }
 
 // GetCronJob proxies a by-id cron-job read through the orchestrator, which
@@ -1314,11 +1277,12 @@ func (c *RemoteClient) UpdateCronJobOn(ctx context.Context, daemonID string, req
 		IsZeroOutput:          req.IsZeroOutput,
 		ConcurrencyPolicy:     req.ConcurrencyPolicy,
 		ManagedBy:             req.ManagedBy,
+		TargetChatId:          req.TargetChatId,
 	}))
 	if err != nil {
 		return nil, rpcerror.WrapError(err)
 	}
-	return resp.Msg.GetJob(), nil
+	return updatedWithTarget(resp.Msg.GetJob(), req.TargetChatId)
 }
 
 // DeleteCronJob proxies a cron-job delete through the orchestrator, resolving the
@@ -1366,8 +1330,9 @@ func (c *RemoteClient) RunCronJobNow(ctx context.Context, id string) (*pb.RunCro
 		return nil, rpcerror.WrapError(err)
 	}
 	return &pb.RunCronJobNowResponse{
-		Session:       resp.Msg.GetSession(),
-		SkippedReason: resp.Msg.GetSkippedReason(),
+		Session:         resp.Msg.GetSession(),
+		SkippedReason:   resp.Msg.GetSkippedReason(),
+		DeliveredChatId: resp.Msg.GetDeliveredChatId(),
 	}, nil
 }
 

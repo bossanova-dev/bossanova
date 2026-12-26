@@ -134,6 +134,37 @@ without being listed, to keep the footer short:
 | `t`               | Open its linked tracker issue                                |
 | `alt+↑` / `alt+↓` | Move it up or down the list                                  |
 
+### Sub-sessions
+
+Some sessions belong to a parent: an epic, the orchestrator that started them,
+a parent ticket or the pull request they are stacked on. The home screen draws
+the parent as a row, with a count of how far its sub-sessions are, and indents
+the sub-sessions under it:
+
+```text
+  ─────────────────── NEEDS YOU ───────────────────
+  Add partial refunds        #402  ⨯ Fix
+    in Rework the billing flow
+
+  ────────────────── IN PROGRESS ──────────────────
+  ▾ Rework the billing flow  -     implementing
+    2 of 6 merged · 1 needs you · 2 working
+    └ Draw the invoices page -     implementing
+      1 in NEEDS YOU · 2 merged and archived
+```
+
+A parent known only by its ticket gets a row too. Press `←` to fold a parent and
+`→` to unfold it. A sub-session that needs you always stays under **NEEDS YOU**
+and names its parent there, even when the parent is folded.
+
+To change the layout, open Settings with `s`:
+
+- **Sub-sessions** is Nested (the default), Flat or Hidden. Hidden still shows
+  the sub-sessions that need you.
+- **Grouping** (the `Group sessions by` row) is Status (the default), Machine,
+  None, Parent or Repository. Machine names come from Bossanova Cloud, so it
+  separates sessions when you connect with `--remote`.
+
 On a fresh install, the repo list starts empty.
 
 ## 3. Add a repo
@@ -236,7 +267,8 @@ Select a completed session with `enter`, then press `a` from the session view
 (beside the merge action).
 
 Archiving removes the local worktree while keeping the branch and pull request
-history available.
+history available. If the worktree holds files that exist nowhere else, you are
+[asked before they are deleted](./concepts/worktrees.md#archiving-asks-before-it-deletes-files).
 
 <AsciinemaDemo src="/img/screenshots/tour/boss-archive.cast" />
 
@@ -259,10 +291,13 @@ restore one. A deleted chat is removed for good when its session is deleted.
 
 Sign in from the TUI when you want browser access to the same local sessions.
 
-Bossanova Cloud is a paid add-on to the free Bossanova client. It lets you
-manage coding sessions remotely from the web and manage boss sessions on
-multiple machines in one place. Sessions are securely streamed to the browser so
-you can work from anywhere.
+Bossanova Cloud lets you manage coding sessions remotely from the web and manage
+boss sessions on multiple machines in one place. Sessions are securely streamed
+to the browser so you can work from anywhere.
+
+Use up to two machines per organization from your browser and phone for free.
+Cloud is for more machines, or a team.
+[Compare the plans](https://bossanova.dev/pricing).
 
 <AsciinemaDemo src="/img/screenshots/tour/boss-cloud-sign-in.cast" />
 

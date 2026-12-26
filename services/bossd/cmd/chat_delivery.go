@@ -7,10 +7,14 @@ import (
 	"strings"
 
 	"connectrpc.com/connect"
+
 	"github.com/recurser/bossalib/contract/daemon/chatdelivery"
 	bossanovav1 "github.com/recurser/bossalib/gen/bossanova/v1"
+	server "github.com/recurser/bossd/api/daemon"
 	"github.com/recurser/bossd/internal/adapter/tmux"
 	"github.com/recurser/bossd/internal/callback"
+	"github.com/recurser/bossd/internal/cron"
+	"github.com/recurser/bossd/internal/status"
 )
 
 // chatMessageSender is the SendChatMessage subset shared by callback delivery,
@@ -43,7 +47,7 @@ type chatMessageSender interface {
 // opposite trade (boss chat send reports UNCONFIRMED and does not resend),
 // because there a human is present to look.
 func deliverChatMessage(ctx context.Context, sender chatMessageSender, agentSessionID, message string) error {
-	resp, err := sender.SendChatMessage(ctx, connect.NewRequest(&bossanovav1.SendChatMessageRequest{
+	resp, err := sender.SendChatMessage(server.WithAutomatedSend(ctx), connect.NewRequest(&bossanovav1.SendChatMessageRequest{
 		AgentSessionId: agentSessionID,
 		Message:        message,
 		Submit:         true,
@@ -113,4 +117,25 @@ func undeliveredReason(msg *bossanovav1.SendChatMessageResponse) string {
 		reason += " (" + guidance + ")"
 	}
 	return reason
+}
+
+// cronChatActivity reads a chat's live status for the cron scheduler; a chat
+// with no fresh report reads as free.
+func cronChatActivity(tracker *status.Tracker) func(string) cron.ChatActivity {
+	return func(agentSessionID string) cron.ChatActivity {
+		entry := tracker.Get(agentSessionID)
+		if entry == nil {
+			return cron.ChatActivityFree
+		}
+		switch entry.Status {
+		case bossanovav1.ChatStatus_CHAT_STATUS_QUESTION:
+			return cron.ChatActivityAsking
+		case bossanovav1.ChatStatus_CHAT_STATUS_WORKING, bossanovav1.ChatStatus_CHAT_STATUS_LIMITED:
+			return cron.ChatActivityWorking
+		case bossanovav1.ChatStatus_CHAT_STATUS_UNSPECIFIED, bossanovav1.ChatStatus_CHAT_STATUS_IDLE,
+			bossanovav1.ChatStatus_CHAT_STATUS_STOPPED, bossanovav1.ChatStatus_CHAT_STATUS_WAITING:
+			return cron.ChatActivityFree
+		}
+		return cron.ChatActivityFree
+	}
 }

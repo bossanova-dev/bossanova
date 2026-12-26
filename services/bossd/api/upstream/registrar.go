@@ -5,10 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"time"
 
 	"connectrpc.com/connect"
 	"github.com/rs/zerolog"
 
+	"github.com/recurser/bossalib/contract/cloud/freetier"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 )
 
@@ -58,12 +60,17 @@ type Registrar struct {
 	// removed is the refusal bosso last gave, or nil while the daemon is not
 	// known to be removed.
 	removed error
+	// refused is bosso's last free-plan refusal and when it was given; see
+	// machineLimitRegisterHold.
+	refused   error
+	refusedAt time.Time
+	now       func() time.Time
 }
 
 // NewRegistrar wraps register, which calls RegisterDaemon with the daemon's
 // current credentials.
 func NewRegistrar(register ReRegisterFunc, authState *AuthState, logger zerolog.Logger) *Registrar {
-	return &Registrar{register: register, authState: authState, logger: logger}
+	return &Registrar{register: register, authState: authState, logger: logger, now: time.Now}
 }
 
 // Reregister is the automatic registration a rejected stream, snapshot, note
@@ -75,6 +82,9 @@ func (r *Registrar) Reregister(ctx context.Context) (string, error) {
 	if r.removed != nil {
 		r.authState.MarkNeedsLogin()
 		return "", r.removed
+	}
+	if r.refused != nil && r.now().Sub(r.refusedAt) < machineLimitRegisterHold {
+		return "", r.refused
 	}
 	return r.registerLocked(ctx)
 }
@@ -91,6 +101,10 @@ func (r *Registrar) RegisterAfterLogin(ctx context.Context) (string, error) {
 
 func (r *Registrar) registerLocked(ctx context.Context) (string, error) {
 	token, err := r.register(ctx)
+	r.refused = nil
+	if _, ok := freetier.Refusal(err); ok {
+		r.refused, r.refusedAt = err, r.now()
+	}
 	if !IsDaemonRemoved(err) {
 		return token, err
 	}

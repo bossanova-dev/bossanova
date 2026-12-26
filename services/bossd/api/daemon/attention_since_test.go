@@ -94,7 +94,7 @@ func TestAttentionVerifiedNotMerged(t *testing.T) {
 			name:     "no verify job",
 			snaps:    []db.CheckSnapshot{headSnap(t, ago(2*time.Minute), vcs.DisplayStatusPassing, verifiedChecks())},
 			kind:     pb.AttentionKind_ATTENTION_KIND_MERGE,
-			sentence: "Ready to merge",
+			sentence: "3 checks passed, ready to merge",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

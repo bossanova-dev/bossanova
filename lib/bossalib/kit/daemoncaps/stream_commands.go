@@ -87,6 +87,15 @@ func SessionPoolsUnsupportedText(hostname string) string {
 	return fmt.Sprintf("boss on %s is too old to run a session on a chosen pool; update it, or start the session without a pool", hostname)
 }
 
+// CronTargetChatUnsupportedText refuses a chat-target cron job for a daemon
+// too old to post into a chat.
+func CronTargetChatUnsupportedText(hostname string) string {
+	if hostname == "" {
+		return "this machine's boss is too old to wake a chat on a schedule; update it, or make the job start a new session"
+	}
+	return fmt.Sprintf("boss on %s is too old to wake a chat on a schedule; update it, or make the job start a new session", hostname)
+}
+
 // RepoSubagentPoolUnsupportedText is what an operator reads when the machine
 // they set a repository's default subagent pool on is too old to store it. The
 // setting is not changed. hostname may be empty.

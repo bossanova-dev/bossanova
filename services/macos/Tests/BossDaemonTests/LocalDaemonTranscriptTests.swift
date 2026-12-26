@@ -14,3 +14,11 @@ import Testing
     #expect(req.maxMessages == 400)
   }
 }
+
+@Suite struct LocalDaemonResumeTests {
+  /// So a change of network leaves its reads alone: they never leave this Mac.
+  @Test("Reads of this Mac's bossd do not cross the network @sessions.AC306201")
+  func theLocalDaemonDoesNotCrossTheNetwork() {
+    #expect(!LocalDaemonBackend(endpoint: DaemonEndpoint(socketPath: "/nonexistent/bossd.sock")).crossesNetwork)
+  }
+}

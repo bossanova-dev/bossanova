@@ -28,6 +28,7 @@ import (
 	"github.com/recurser/bossd/internal/session"
 	"github.com/recurser/bossd/internal/sessionattention"
 	"github.com/recurser/bossd/internal/status"
+	"github.com/recurser/bossd/internal/subsession"
 	"github.com/recurser/bossd/internal/verifyadmission"
 	"github.com/recurser/bossd/internal/verifyjob"
 )
@@ -55,6 +56,8 @@ type attentionDeps struct {
 	repairLoaded bool
 	chats        []*domain.AgentChat
 	batch        *attentionBatch
+	// failingChecks names the failed checks of the head the display reads.
+	failingChecks []string
 }
 
 // SessionAttention returns the current RPC attention for daemon policies.
@@ -127,6 +130,11 @@ func (s *Server) hydrateAttention(ctx context.Context, p *pb.Session, d attentio
 	p.PrProofDigest, p.PrProofUrl, p.PrProofHeadSha, p.PrProofSummary, p.PrProofPageProblem = "", "", "", "", nil
 	row := d.row
 	s.hydratePRStack(p, row)
+	var nesting *subsession.Pass
+	if d.batch != nil {
+		nesting = d.batch.nesting
+	}
+	s.hydrateSubSession(ctx, p, row, nesting)
 	if row == nil {
 		return
 	}
@@ -143,6 +151,7 @@ func (s *Server) hydrateAttention(ctx context.Context, p *pb.Session, d attentio
 	if e := d.display; e != nil {
 		p.PrProofDigest = s.proofDigest(row.ID, e.HeadSHA)
 		checks := s.latestSnapshotChecks(ctx, row.ID, e.HeadSHA, d.batch)
+		d.failingChecks = failedCheckNames(checks)
 		in = sessionattention.Derive(sessionattention.Facts{HasPR: in.HasPR, IsPartial: e.IsPartial, PR: &sessionattention.PR{HeadSHA: e.HeadSHA, Status: e.Status, Checks: checks}, DismissedAlertKey: row.DismissedAlertKey}).Input
 		in.StateSince = row.UpdatedAt
 		if row.StateEnteredAt != nil {
@@ -477,7 +486,7 @@ func (s *Server) attentionFix(ctx context.Context, p *pb.Session, d attentionDep
 		}
 	}
 	if (row.State == machine.Blocked && !staleBlocked) || row.State == machine.Orphaned {
-		sentence := "Run stopped"
+		sentence := "Run stopped and recorded no reason"
 		if row.State == machine.Orphaned {
 			sentence = "Run lost its agent"
 		}
@@ -488,11 +497,11 @@ func (s *Server) attentionFix(ctx context.Context, p *pb.Session, d attentionDep
 	}
 	_, stalled := s.repairLease.StalledAt(row.ID)
 	if row.LastRepairAttemptCount >= repairExhaustedAttempts && alertstate.RepairAlertCurrent(session.RepairAlertFacts(row, d.display, stalled)) {
-		return fix(attention.RepairExhaustedAlertKey, "Automatic repair exhausted its attempts", since)
+		return fix(attention.RepairExhaustedAlertKey, attention.RepairExhaustedSentence(repairFault(p, d), row.LastRepairAttemptCount), since)
 	}
 	recovered := alertstate.WedgeRecovery{LastAgentActivityAt: protoTime(p.LastAgentActivityAt), PRDone: p.DisplayStatus == pb.DisplayStatus_DISPLAY_STATUS_MERGED || p.DisplayStatus == pb.DisplayStatus_DISPLAY_STATUS_CLOSED}
 	if alertstate.AuthWedgeCurrent(p.RotationEvents, recovered) {
-		return fix(attention.AuthWedgeAlertKey, "Agent authentication failed", since)
+		return fix(attention.AuthWedgeAlertKey, attention.SignedOutSentence(p.GetAgentName()), since)
 	}
 	return s.attentionPRFault(ctx, p, d, since, agentWorking)
 }
@@ -506,15 +515,15 @@ func (s *Server) attentionPRFault(ctx context.Context, p *pb.Session, d attentio
 	// No dated apiversion bump: version-skewed clients must see why repair
 	// will not start; a down-convert would restore a false repairing row.
 	// See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
-	if action := pausedRepairAction(p, d); action != "" && !s.repairOwned(p, d) {
-		return fix(attention.RepairPausedAlertKey, "Automatic repair is paused for this session · "+action, since)
+	if sentence := pausedRepairSentence(p, d); sentence != "" && !s.repairOwned(p, d) {
+		return fix(attention.RepairPausedAlertKey, sentence, since)
 	}
 	// No dated apiversion bump: the version-skewed TUI and web must not
 	// promise a rebase when no repair workflow is loaded. A down-convert would
 	// restore that false promise, rather than a useful compatibility contract.
 	// See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
 	if p.DisplayStatus == pb.DisplayStatus_DISPLAY_STATUS_CONFLICT && d.repo != nil && (!d.repo.CanAutoRepair || !d.repairLoaded) {
-		return fix(attention.MergeConflictAlertKey, "Merge conflict", since)
+		return fix(attention.MergeConflictAlertKey, attention.ConflictSentence(prBase(row)), since)
 	}
 	// A conflict in a state the repair plugin never acts on (madverts-core#6672:
 	// an attended session still in ImplementingPlan) has no one coming for it,
@@ -527,41 +536,13 @@ func (s *Server) attentionPRFault(ctx context.Context, p *pb.Session, d attentio
 	// the defect, not a contract. See
 	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
 	if p.DisplayStatus == pb.DisplayStatus_DISPLAY_STATUS_CONFLICT && !agentWorking && !repairActsOn(row.State) {
-		return fix(attention.MergeConflictAlertKey, "Merge conflict", since)
+		return fix(attention.MergeConflictAlertKey, attention.ConflictSentence(prBase(row)), since)
 	}
 	// No dated apiversion bump: attention is consumed by the version-skewed
 	// TUI and web through bosso. Down-converting FIX back to IN_PROGRESS would
 	// restore the false waiting row this correction removes. See
 	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
 	return s.stuckWaitFix(ctx, p, d, agentWorking)
-}
-
-func pausedRepairAction(p *pb.Session, d attentionDeps) string {
-	row := d.row
-	if row.IsAutomationEnabled || row.PRNumber == nil || row.IsVerifyOnly || !repairActsOn(row.State) {
-		return ""
-	}
-	var action string
-	switch p.DisplayStatus {
-	case pb.DisplayStatus_DISPLAY_STATUS_FAILING:
-		action = "fix the checks"
-	case pb.DisplayStatus_DISPLAY_STATUS_REJECTED:
-		action = "answer the review"
-	case pb.DisplayStatus_DISPLAY_STATUS_CONFLICT:
-		action = "resolve the conflict"
-	default:
-		return ""
-	}
-	switch {
-	case d.repo != nil && !d.repo.CanAutoRepair:
-		return action + " (repository automatic repair is disabled)"
-	case !d.repairLoaded:
-		return action + " (repair workflow is unavailable)"
-	case d.repo == nil:
-		return action
-	default:
-		return action + " or resume automatic repair"
-	}
 }
 
 func (s *Server) hydrateRepairAttention(ctx context.Context, p *pb.Session, d attentionDeps, in *attention.Input) {
@@ -582,7 +563,7 @@ func (s *Server) hydrateRepairAttention(ctx context.Context, p *pb.Session, d at
 	// Until then the existing conflict FIX is truthful, rather than promising
 	// a rebase that may never run. A new head is eligible again immediately.
 	if !s.repairLease.Active(d.row.ID) && !s.repairQueued(d.row.ID) && repairAttemptFinishedOn(d.row, d.display) {
-		in.Fix = &attention.FixFact{AlertKey: attention.MergeConflictAlertKey, Sentence: "Merge conflict", Since: in.StateSince}
+		in.Fix = &attention.FixFact{AlertKey: attention.MergeConflictAlertKey, Sentence: attention.ConflictSentence(prBase(d.row)), Since: in.StateSince}
 		return
 	}
 	in.IsRebasing = true

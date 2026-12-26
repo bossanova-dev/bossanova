@@ -2,6 +2,7 @@ import BossCore
 import Foundation
 import Testing
 
+@testable import BossApp
 @testable import BossUI
 
 /// What the settings lists show: an organization's Scheduler lists only its repositories' jobs, a

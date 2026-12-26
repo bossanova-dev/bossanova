@@ -7,17 +7,20 @@ import (
 )
 
 type UpdateSessionParams struct {
-	Title                   *string
-	State                   *int
-	WorktreePath            *string
-	WorktreeCreatedAt       **string
-	IsBranchCreated         *bool
-	BranchName              *string
-	AgentSessionID          **string
-	PRNumber                **int
-	PRURL                   **string
-	TrackerID               **string
-	TrackerURL              **string
+	Title             *string
+	State             *int
+	WorktreePath      *string
+	WorktreeCreatedAt **string
+	IsBranchCreated   *bool
+	BranchName        *string
+	AgentSessionID    **string
+	PRNumber          **int
+	PRURL             **string
+	TrackerID         **string
+	TrackerURL        **string
+	// EpicTrackerID records the epic an epic run adopted the session into;
+	// nil leaves it.
+	EpicTrackerID           *string
 	TmuxSessionName         **string
 	LastCheckState          *int
 	LastCheckStateHeadSHA   **string

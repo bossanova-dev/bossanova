@@ -54,7 +54,16 @@ function crossTreeDataDeps() {
       for (const m of block[1].matchAll(/"(\/\/[^"]+)"/g)) {
         const pkg = m[1].replace(/^\/\//, '').replace(/:.*$/, '')
         if (pkg === dir || pkg.startsWith(`${dir}/`)) continue
-        found.push({ owner: dir, label: m[1], pkg })
+        // A label that names one file is probed with that file, so its routing rule can
+        // name the file instead of claiming the whole package.
+        const file = `${pkg}/${m[1].split(':')[1] ?? ''}`
+        const isFile = fs.statSync(path.join(repoRoot, file), { throwIfNoEntry: false })?.isFile()
+        found.push({
+          owner: dir,
+          label: m[1],
+          pkg,
+          probe: isFile ? file : `${pkg}/__drift_probe__`,
+        })
       }
     }
   }
@@ -63,8 +72,7 @@ function crossTreeDataDeps() {
 
 // A dep is "covered" when a change to a representative file under it still selects the
 // owning module's pattern — i.e. the selector routes the external input back to its reader.
-function selectsOwner(pkg, owner) {
-  const probe = `${pkg}/__drift_probe__`
+function selectsOwner(probe, owner) {
   const result = selectBazelAffected([probe])
   if (result.full) return true // FULL always covers the owner
   // Module roots in this repo are two segments deep (lib/<x>, services/<x>, plugins/<x>).
@@ -78,7 +86,7 @@ function selectsOwner(pkg, owner) {
 test('every cross-tree bazel data dep routes back to the target that reads it', () => {
   const deps = crossTreeDataDeps()
   assert.ok(deps.length > 0, 'expected to find at least one cross-tree data dep to check')
-  const uncovered = deps.filter(({ pkg, owner }) => !selectsOwner(pkg, owner))
+  const uncovered = deps.filter(({ probe, owner }) => !selectsOwner(probe, owner))
   assert.deepEqual(
     uncovered.map(({ owner, label }) => `${label} read by //${owner}`),
     [],
@@ -137,14 +145,13 @@ test('a shared-module change runs every ledger row, not just its own', () => {
   })
 })
 
-test('analytics docs and web events still select the telemetry graph target', () => {
-  for (const f of ['docs/analytics/events.md', 'services/web/src/shared/lib/analytics/events.ts']) {
-    const { full, patterns } = selectBazelAffected([f])
-    assert.ok(
-      full || patterns.includes('//lib/bossalib/...'),
-      `${f} is a declared data dep of //lib/bossalib/kit/telemetry:telemetry_test`,
-    )
-  }
+test('analytics docs still select the telemetry graph target', () => {
+  const f = 'docs/analytics/events.md'
+  const { full, patterns } = selectBazelAffected([f])
+  assert.ok(
+    full || patterns.includes('//lib/bossalib/...'),
+    `${f} is a declared data dep of //lib/bossalib/kit/telemetry:telemetry_test`,
+  )
 })
 
 test('a genuinely inert change still selects nothing', () => {

@@ -1,5 +1,7 @@
 package main
 
+import "github.com/recurser/bossalib/contract/plugin/worktreefiles"
+
 // ignoredDirtyFiles enumerates files in an opencode-managed worktree that bossd
 // writes itself and that must NOT be treated as agent-authored changes.
 //
@@ -45,5 +47,5 @@ package main
 // Defined as a non-nil slice to match the AgentRunnerService contract:
 // ListIgnoredDirtyFiles returns Paths:[], not Paths:nil.
 var ignoredDirtyFiles = []string{
-	".opencode/plugins/bossd-question.js",
+	worktreefiles.OpencodeQuestionHook,
 }

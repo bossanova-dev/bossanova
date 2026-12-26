@@ -436,7 +436,7 @@ func exportLocalProjectConfig(ctx context.Context, backend Backend, args ExportP
 		}
 	}
 	home, _ := userHomeDir()
-	existingProject, existingSetup, carryOverWarning := existingLocalProjectCarryOver(repo.GetLocalPath())
+	existingProject, existingSetup, existingArchive, carryOverWarning := existingLocalProjectCarryOver(repo.GetLocalPath())
 	cfg, warnings, err := projectconfig.Export(projectconfig.ExportInput{
 		Project:         args.Project,
 		ExistingProject: existingProject,
@@ -447,6 +447,7 @@ func exportLocalProjectConfig(ctx context.Context, backend Backend, args ExportP
 		HomeDir:         home,
 		Classifier:      projectconfig.DefaultFactoryStages(),
 		Setup:           existingSetup,
+		Archive:         existingArchive,
 	})
 	if carryOverWarning != "" {
 		warnings = append([]string{carryOverWarning}, warnings...)
@@ -458,30 +459,30 @@ func exportLocalProjectConfig(ctx context.Context, backend Backend, args ExportP
 	return data, warnings, err
 }
 
-func existingLocalProjectCarryOver(localPath string) (string, *projectconfig.Setup, string) {
+func existingLocalProjectCarryOver(localPath string) (string, *projectconfig.Setup, *projectconfig.Archive, string) {
 	if strings.TrimSpace(localPath) == "" {
-		return "", nil, ""
+		return "", nil, nil, ""
 	}
 	target := filepath.Join(localPath, projectconfig.FileName)
 	info, err := os.Lstat(target)
 	if err != nil {
-		return "", nil, ""
+		return "", nil, nil, ""
 	}
 	if info.Mode()&os.ModeSymlink != 0 {
-		return "", nil, fmt.Sprintf("refusing to read symlink %s; its project slug and setup decisions are not reused", target)
+		return "", nil, nil, fmt.Sprintf("refusing to read symlink %s; its project slug, setup decisions and archive section are not reused", target)
 	}
 	if !info.Mode().IsRegular() {
-		return "", nil, fmt.Sprintf("refusing to read non-regular %s; its project slug and setup decisions are not reused", target)
+		return "", nil, nil, fmt.Sprintf("refusing to read non-regular %s; its project slug, setup decisions and archive section are not reused", target)
 	}
 	data, err := os.ReadFile(target)
 	if err != nil {
-		return "", nil, ""
+		return "", nil, nil, ""
 	}
 	cfg, _, err := projectconfig.Decode(data)
 	if err != nil {
-		return "", nil, fmt.Sprintf("%s could not be read (%v); its project slug and setup decisions are not reused", target, err)
+		return "", nil, nil, fmt.Sprintf("%s could not be read (%v); its project slug, setup decisions and archive section are not reused", target, err)
 	}
-	return cfg.Project, cfg.Setup.Clone(), ""
+	return cfg.Project, cfg.Setup.Clone(), cfg.Archive.Clone(), ""
 }
 
 // exportCloudProjectConfig exports the caller's triggers for one repository

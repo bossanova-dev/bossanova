@@ -179,22 +179,18 @@ var ErrRefLockContended = domain.ErrRefLockContended
 //	error: cannot lock ref 'refs/remotes/origin/main': is at <sha> but expected <sha>
 //	 ! <old>..<new>  main -> origin/main  (unable to update local ref)
 //
-// Both halves are matched because which one surfaces depends on the refspec
-// form: git prints the first on stderr and the second in the ref-update summary,
-// and a fetch can carry either one alone.
+// Either can arrive alone, depending on the refspec form. Git 2.53's fetch
+// prints neither: "incorrect old value provided" is a ref that moved, and
+// "reference already exists" one whose lockfile is held.
 //
 // The needles are deliberately narrow, for the reason isNonFastForwardGitOutput
 // above spells out. A bare "lock" also names index.lock and shallow.lock
-// failures, which are a wedged repository rather than a lost race and must
-// surface immediately; a bare "rejected" names tag clobbers and hook refusals.
-// Matching either would spend two silent retries on a genuine failure and then
-// label it retryable at the RPC boundary — telling the caller to re-run
-// something that can never succeed.
+// failures, a wedged repository that must surface immediately, and a bare
+// "rejected" names tag clobbers and hook refusals. Matching either would tell
+// the caller to re-run something that can never succeed.
 //
-// "cannot lock ref" is narrow but not narrow enough on its own: git reuses that
-// same prefix for ref-lock failures that are permanent, and those land in
-// exactly the wedged-repository class the paragraph above says must surface
-// immediately. refLockTerminalReasons subtracts them back out.
+// Git reuses "cannot lock ref" for permanent failures too, which
+// refLockTerminalReasons subtracts back out.
 //
 // This answers a question about TEXT, and text is not enough on its own: the
 // runners append git's raw stderr to a context-attributed error, so a fetch
@@ -210,6 +206,8 @@ func isRefLockContentionGitOutput(err error) bool {
 	for _, needle := range []string{
 		"cannot lock ref",
 		"unable to update local ref",
+		"failed: incorrect old value provided",
+		"failed: reference already exists",
 	} {
 		if strings.Contains(msg, needle) {
 			matched = true
@@ -485,6 +483,11 @@ type WorktreeManager interface {
 	// prunes stale worktree refs. It never contacts the remote.
 	ReapLocalBranches(ctx context.Context, repoPath string, branches []string) error
 
+	// BranchHoldsUnsharedCommits reports whether deleting the LOCAL branch would
+	// lose a commit: one no remote-tracking ref, tag, other local branch or
+	// publishedSHA reaches. A missing branch holds none.
+	BranchHoldsUnsharedCommits(ctx context.Context, repoPath, branch string, publishedSHAs []string) (bool, error)
+
 	// DeleteLocalBranch force-deletes the LOCAL branch and prunes stale
 	// worktree refs. It never touches the remote (no push --delete). Used by
 	// archive gating to reclaim a session's branch once BranchSafeToDelete
@@ -505,11 +508,6 @@ type WorktreeManager interface {
 
 	// Push pushes the given branch to the "origin" remote.
 	Push(ctx context.Context, worktreePath, branch string) error
-
-	// PushWithLease force-updates the remote branch only if it still points at
-	// expectedRemoteSHA and the local branch has integrated that SHA. It returns
-	// the pushed local HEAD SHA.
-	PushWithLease(ctx context.Context, worktreePath, branch, expectedRemoteSHA string) (string, error)
 
 	// InjectPRNumbers rewrites the commit subjects on branch between its
 	// merge-base with baseRef and HEAD, inserting "[#<prNumber>]" into any
@@ -704,6 +702,10 @@ type CreateOpts struct {
 
 	// OnWorktreeAdded persists directory ownership before setup. A failed write removes the added worktree.
 	OnWorktreeAdded func(path string) error
+	// MayClear, when non-nil, is asked before a directory already at the new
+	// worktree's path is removed; its error keeps the directory and fails the
+	// create. Force skips it: the caller asked for the clobber.
+	MayClear func(ctx context.Context, path string) error
 }
 
 // CreateResult holds the output of a successful worktree creation.
@@ -753,6 +755,8 @@ type CreateFromExistingBranchOpts struct {
 	SetupScript       *string   // Optional setup script to run after creation.
 	SetupScriptOutput io.Writer // If non-nil, setup script output is written here.
 	OnWorktreeAdded   func(path string) error
+	// MayClear is CreateOpts.MayClear.
+	MayClear func(ctx context.Context, path string) error
 }
 
 // ResurrectOpts holds the parameters for resurrecting an archived worktree.
@@ -1956,86 +1960,6 @@ func (m *Manager) reapBazelOutputBase(base string) {
 	m.logger.Debug().Str("base", base).Msg("reaped bazel output base on worktree teardown")
 }
 
-// clearStaleWorktree removes a leftover worktree at wtPath so a fresh
-// `git worktree add` can succeed. A directory can be left behind when a prior
-// session was orphaned (daemon crash/restart, or a duplicate daemon stealing
-// the socket) — `git worktree prune` alone does not remove an on-disk
-// directory, so every subsequent attempt would fail with
-// "fatal: '<path>' already exists" and wedge the branch forever (the dependabot
-// repair-session loop). This is a no-op when nothing is on disk.
-//
-// Safe to call unconditionally, but no single guard is the reason, and the
-// version of this comment that named only StreamCreateSession's existing-session
-// short-circuit covered one caller out of three. Since BOS-717 the ways in are
-// Create and CreateFromExistingBranch directly, plus PurgeWorktree from the two
-// failed-bootstrap cleanups and the stranded-bootstrap sweep. What each relies
-// on:
-//
-//   - Create with a derived branch (the default): availableNewBranchName has
-//     just settled on a name no local or remote branch holds, so wtPath is
-//     unused by construction. The short-circuit does NOT apply here — it returns
-//     immediately for an empty branch, which is every title-derived create.
-//   - Create with an explicit branch, and CreateFromExistingBranch: the
-//     short-circuit plus the BOS-236 duplicate check, which answer a create
-//     naming a branch some live session holds with that session.
-//   - Create with Force: no guard, by request. Force means "remove any existing
-//     branch of this name", so the caller has asked for the clobber.
-//   - PurgeWorktree: callers supply the directory recorded at its creation.
-//
-// All steps are best-effort, with one exception: wtPath must lie strictly
-// inside repoBase (<worktree base>/<repo>), checked by ensureWithin before
-// anything is removed. A violation deletes nothing and is returned — it is the
-// only non-nil result.
-func (m *Manager) clearStaleWorktree(ctx context.Context, repoPath, repoBase, wtPath string) error {
-	if err := ensureWithin(repoBase, wtPath); err != nil {
-		m.logger.Error().Err(err).Str("path", wtPath).Str("base", repoBase).
-			Msg("refusing to clear a worktree path outside the repo's worktree base")
-		return err
-	}
-
-	// Capture the Bazel output base BEFORE the worktree dir (and its in-worktree
-	// `bazel-out` symlink) is removed, then reap it AFTER. Typically a no-op here:
-	// PurgeWorktree (which delegates to this) runs after a FAILED session start,
-	// where the worktree was usually never built, so the symlink is absent.
-	base := m.bazelOutputBaseForWorktree(wtPath)
-
-	if _, err := os.Stat(wtPath); err == nil {
-		m.logger.Warn().
-			Str("path", wtPath).
-			Msg("clearing stale worktree directory before create")
-	} else if os.IsNotExist(err) {
-		m.logger.Debug().
-			Str("path", wtPath).
-			Msg("pruning stale worktree registration before create")
-	} else {
-		m.logger.Debug().
-			Err(err).
-			Str("path", wtPath).
-			Msg("stat stale worktree path before create")
-	}
-
-	// Drop any git registration for the path (handles a registered worktree),
-	// then prune dangling refs, then remove whatever directory remains
-	// (handles a directory left with no registration). Prune must run even
-	// when the directory is already missing, because Git still treats a stale
-	// registration as a branch checkout until $GIT_DIR/worktrees is pruned.
-	if _, err := runGit(ctx, repoPath, "worktree", "remove", "--force", wtPath); err != nil {
-		m.logger.Debug().Err(err).Msg("worktree remove (best effort)")
-	}
-	if _, err := runGit(ctx, repoPath, "worktree", "prune"); err != nil {
-		m.logger.Debug().Err(err).Msg("worktree prune (best effort)")
-	}
-	if err := m.removeAll(wtPath); err != nil {
-		m.logger.Warn().Err(err).Str("path", wtPath).Msg("remove stale worktree dir (best effort)")
-		// Do not tear down this worktree's Bazel server/output base while its
-		// directory remains usable. A later cleanup attempt can reap it after
-		// successful removal.
-		return nil
-	}
-	m.reapBazelOutputBase(base)
-	return nil
-}
-
 // worktreeRepoBase is the directory every worktree of one repo lives under,
 // and the containment root for every cleanup of those worktrees.
 func worktreeRepoBase(worktreeBaseDir, repoName string) string {
@@ -2226,7 +2150,7 @@ func (m *Manager) Create(ctx context.Context, opts CreateOpts) (*CreateResult, e
 
 	// Clear any stale worktree left at this path by an orphaned prior session
 	// so the add below doesn't fail with "already exists".
-	if err := m.clearStaleWorktree(ctx, opts.RepoPath, repoBase, wtPath); err != nil {
+	if err := m.clearForCreate(ctx, opts.RepoPath, repoBase, wtPath, opts.mayClear()); err != nil {
 		return nil, err
 	}
 
@@ -2626,7 +2550,8 @@ func (m *Manager) Resurrect(ctx context.Context, opts ResurrectOpts) (*Resurrect
 	// at the add with "already exists" — an inescapable loop for the user. Note
 	// what this must NOT do: clearStaleWorktree would "fix" the same symptom by
 	// removing the directory, which here would destroy a healthy worktree.
-	if m.worktreeReadyAt(ctx, opts.RepoPath, opts.WorktreePath, opts.BranchName) {
+	isPresent := m.worktreeReadyAt(ctx, opts.RepoPath, opts.WorktreePath, opts.BranchName)
+	if isPresent {
 		m.logger.Info().
 			Str("branch", opts.BranchName).
 			Str("path", opts.WorktreePath).
@@ -2678,6 +2603,8 @@ func (m *Manager) Resurrect(ctx context.Context, opts ResurrectOpts) (*Resurrect
 		Branch:   opts.BranchName,
 		Script:   opts.SetupScript,
 		Output:   opts.SetupScriptOutput,
+
+		IsExistingWorktree: isPresent,
 	})
 
 	if err := m.verifyCurrentBranch(ctx, opts.WorktreePath, opts.BranchName); err != nil {
@@ -4643,6 +4570,11 @@ func (m *Manager) CreateFromExistingBranch(ctx context.Context, opts CreateFromE
 	// Fetch the branch from origin into its remote-tracking ref first. If the
 	// remote branch is missing, callers may fall back to creating from a local
 	// branch, so do not clear any existing path until this succeeds.
+	//
+	// Asked before the fetch as well as after: the remote-tracking ref still
+	// names a commit that a force push has since replaced, and a fresh clone
+	// has no reflog to say it was ever there.
+	mayHoldUnpushed, checkErr := m.BranchHoldsUnsharedCommits(ctx, opts.RepoPath, opts.BranchName, nil)
 	fetchStarted := time.Now()
 	if _, err := fetchWithRefLockRetry(ctx, opts.RepoPath, runGit,
 		"fetch", "origin",
@@ -4655,8 +4587,15 @@ func (m *Manager) CreateFromExistingBranch(ctx context.Context, opts CreateFromE
 	// Clear any stale worktree left at this path by an orphaned prior session
 	// before updating the local branch ref. Git refuses to move a branch that is
 	// still checked out in a registered stale worktree.
-	if err := m.clearStaleWorktree(ctx, opts.RepoPath, repoBase, wtPath); err != nil {
+	if err := m.clearForCreate(ctx, opts.RepoPath, repoBase, wtPath, opts.MayClear); err != nil {
 		return nil, err
+	}
+
+	// The reset below would leave unpushed commits on no branch (BOS-3093).
+	if mayHoldUnpushed || checkErr != nil {
+		if err := m.saveUnpushedCommits(ctx, opts.RepoPath, opts.BranchName, opts.SetupScriptOutput); err != nil {
+			return nil, err
+		}
 	}
 
 	if _, err := runGit(ctx, opts.RepoPath,

@@ -4,6 +4,7 @@ go_library(
     name = "attention",
     srcs = [
         "alertkeys.go",
+        "ask.go",
         "attention.go",
         "blocker_tallies.go",
         "callback_wait.go",
@@ -11,6 +12,7 @@ go_library(
         "review_ask.go",
         "rotation.go",
         "row_status.go",
+        "sentences.go",
         "sign_off_park.go",
         "templates.go",
         "verdict.go",
@@ -28,6 +30,7 @@ go_test(
     name = "attention_test",
     srcs = [
         "alertkeys_test.go",
+        "ask_test.go",
         "attention_test.go",
         "blocker_tallies_test.go",
         "callback_wait_test.go",
@@ -40,6 +43,7 @@ go_test(
         "partial_marker_test.go",
         "review_ask_test.go",
         "row_status_test.go",
+        "sentences_test.go",
         "sign_off_park_test.go",
         "verdict_test.go",
         "verified_not_merged_test.go",

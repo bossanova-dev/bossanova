@@ -3574,9 +3574,14 @@ type CommandResult struct {
 	// never holds the text. Additive field: older clients ignore it; no dated
 	// API bump. See
 	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
-	SealedError   *SealedCommandError `protobuf:"bytes,69,opt,name=sealed_error,json=sealedError,proto3" json:"sealed_error,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	SealedError *SealedCommandError `protobuf:"bytes,69,opt,name=sealed_error,json=sealedError,proto3" json:"sealed_error,omitempty"`
+	// Set with ERROR_CODE_FAILED_PRECONDITION when an archive, or a session or
+	// repository removal, was refused because it would delete files that exist
+	// nowhere else. The sentence naming a file and a session is the error (sealed,
+	// or sent without the names); this carries only the kind and a count.
+	ArchiveRefusal *ArchiveRefusal `protobuf:"bytes,70,opt,name=archive_refusal,json=archiveRefusal,proto3" json:"archive_refusal,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *CommandResult) Reset() {
@@ -4131,6 +4136,13 @@ func (x *CommandResult) GetIsStreamClosed() bool {
 func (x *CommandResult) GetSealedError() *SealedCommandError {
 	if x != nil {
 		return x.SealedError
+	}
+	return nil
+}
+
+func (x *CommandResult) GetArchiveRefusal() *ArchiveRefusal {
+	if x != nil {
+		return x.ArchiveRefusal
 	}
 	return nil
 }
@@ -5688,10 +5700,12 @@ func (x *MergeSessionCommand) GetExpectedHeadSha() string {
 // ArchiveSessionCommand asks the daemon to archive a session.
 // Replies with CommandResult carrying the updated Session.
 type ArchiveSessionCommand struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	SessionId     string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	SessionId string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	// As ArchiveSessionRequest.should_discard_files.
+	ShouldDiscardFiles bool `protobuf:"varint,2,opt,name=should_discard_files,json=shouldDiscardFiles,proto3" json:"should_discard_files,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *ArchiveSessionCommand) Reset() {
@@ -5729,6 +5743,13 @@ func (x *ArchiveSessionCommand) GetSessionId() string {
 		return x.SessionId
 	}
 	return ""
+}
+
+func (x *ArchiveSessionCommand) GetShouldDiscardFiles() bool {
+	if x != nil {
+		return x.ShouldDiscardFiles
+	}
+	return false
 }
 
 // CloseSessionCommand asks the daemon to close (abandon) a session.
@@ -5826,10 +5847,12 @@ func (x *ResurrectSessionCommand) GetSessionId() string {
 // RemoveSessionCommand asks the daemon to permanently remove a session and its
 // worktree. Replies with CommandResult{ok:true} and no payload.
 type RemoveSessionCommand struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	SessionId     string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	SessionId string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	// As RemoveSessionRequest.should_discard_files.
+	ShouldDiscardFiles bool `protobuf:"varint,2,opt,name=should_discard_files,json=shouldDiscardFiles,proto3" json:"should_discard_files,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *RemoveSessionCommand) Reset() {
@@ -5867,6 +5890,13 @@ func (x *RemoveSessionCommand) GetSessionId() string {
 		return x.SessionId
 	}
 	return ""
+}
+
+func (x *RemoveSessionCommand) GetShouldDiscardFiles() bool {
+	if x != nil {
+		return x.ShouldDiscardFiles
+	}
+	return false
 }
 
 // MoveSessionCommand asks the daemon to move a session one position up or down
@@ -6720,8 +6750,11 @@ type CreateCronJobCommand struct {
 	// under the content key of the organization it records for the target.
 	// Additive field: older clients ignore it; no dated API bump. See
 	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
-	SealedBody    *SealedBody `protobuf:"bytes,14,opt,name=sealed_body,json=sealedBody,proto3" json:"sealed_body,omitempty"`
-	Effort        string      `protobuf:"bytes,15,opt,name=effort,proto3" json:"effort,omitempty"`
+	SealedBody *SealedBody `protobuf:"bytes,14,opt,name=sealed_body,json=sealedBody,proto3" json:"sealed_body,omitempty"`
+	Effort     string      `protobuf:"bytes,15,opt,name=effort,proto3" json:"effort,omitempty"`
+	// Mirrors CreateCronJobRequest.target_chat_id. bosso sends it only to a
+	// daemon advertising cron_job.target_chat.
+	TargetChatId  string `protobuf:"bytes,16,opt,name=target_chat_id,json=targetChatId,proto3" json:"target_chat_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -6861,6 +6894,13 @@ func (x *CreateCronJobCommand) GetEffort() string {
 	return ""
 }
 
+func (x *CreateCronJobCommand) GetTargetChatId() string {
+	if x != nil {
+		return x.TargetChatId
+	}
+	return ""
+}
+
 // UpdateCronJobCommand asks the daemon to mutate an existing cron job. Mutable
 // fields are optional. Fields mirror daemon.proto's UpdateCronJobRequest.
 // Replies with CommandResult carrying an UpdateCronJobResponse (update_cron_job = 21).
@@ -6887,8 +6927,10 @@ type UpdateCronJobCommand struct {
 	// under the content key of the organization it records for the target.
 	// Additive field: older clients ignore it; no dated API bump. See
 	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
-	SealedBody    *SealedBody `protobuf:"bytes,14,opt,name=sealed_body,json=sealedBody,proto3" json:"sealed_body,omitempty"`
-	Effort        *string     `protobuf:"bytes,15,opt,name=effort,proto3,oneof" json:"effort,omitempty"`
+	SealedBody *SealedBody `protobuf:"bytes,14,opt,name=sealed_body,json=sealedBody,proto3" json:"sealed_body,omitempty"`
+	Effort     *string     `protobuf:"bytes,15,opt,name=effort,proto3,oneof" json:"effort,omitempty"`
+	// Mirrors UpdateCronJobRequest.target_chat_id.
+	TargetChatId  *string `protobuf:"bytes,16,opt,name=target_chat_id,json=targetChatId,proto3,oneof" json:"target_chat_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -7024,6 +7066,13 @@ func (x *UpdateCronJobCommand) GetSealedBody() *SealedBody {
 func (x *UpdateCronJobCommand) GetEffort() string {
 	if x != nil && x.Effort != nil {
 		return *x.Effort
+	}
+	return ""
+}
+
+func (x *UpdateCronJobCommand) GetTargetChatId() string {
+	if x != nil && x.TargetChatId != nil {
+		return *x.TargetChatId
 	}
 	return ""
 }
@@ -7633,8 +7682,14 @@ type UpdateRepoCommand struct {
 	// Absent leaves it unchanged; empty or "anthropic" clears it. Additive: an
 	// older daemon drops it, so bosso sends it only when set.
 	DefaultSubagentPool *string `protobuf:"bytes,17,opt,name=default_subagent_pool,json=defaultSubagentPool,proto3,oneof" json:"default_subagent_pool,omitempty"`
-	unknownFields       protoimpl.UnknownFields
-	sizeCache           protoimpl.SizeCache
+	// The repository mark. An older daemon drops these and answers with no mark.
+	MarkColor *string `protobuf:"bytes,18,opt,name=mark_color,json=markColor,proto3,oneof" json:"mark_color,omitempty"`
+	MarkIcon  *string `protobuf:"bytes,19,opt,name=mark_icon,json=markIcon,proto3,oneof" json:"mark_icon,omitempty"`
+	// An older daemon drops these, so bosso sends each only when set.
+	ShouldArchiveSessionsAfterPrClose *bool `protobuf:"varint,20,opt,name=should_archive_sessions_after_pr_close,json=shouldArchiveSessionsAfterPrClose,proto3,oneof" json:"should_archive_sessions_after_pr_close,omitempty"`
+	ShouldArchiveIdleSessions         *bool `protobuf:"varint,21,opt,name=should_archive_idle_sessions,json=shouldArchiveIdleSessions,proto3,oneof" json:"should_archive_idle_sessions,omitempty"`
+	unknownFields                     protoimpl.UnknownFields
+	sizeCache                         protoimpl.SizeCache
 }
 
 func (x *UpdateRepoCommand) Reset() {
@@ -7786,13 +7841,43 @@ func (x *UpdateRepoCommand) GetDefaultSubagentPool() string {
 	return ""
 }
 
+func (x *UpdateRepoCommand) GetMarkColor() string {
+	if x != nil && x.MarkColor != nil {
+		return *x.MarkColor
+	}
+	return ""
+}
+
+func (x *UpdateRepoCommand) GetMarkIcon() string {
+	if x != nil && x.MarkIcon != nil {
+		return *x.MarkIcon
+	}
+	return ""
+}
+
+func (x *UpdateRepoCommand) GetShouldArchiveSessionsAfterPrClose() bool {
+	if x != nil && x.ShouldArchiveSessionsAfterPrClose != nil {
+		return *x.ShouldArchiveSessionsAfterPrClose
+	}
+	return false
+}
+
+func (x *UpdateRepoCommand) GetShouldArchiveIdleSessions() bool {
+	if x != nil && x.ShouldArchiveIdleSessions != nil {
+		return *x.ShouldArchiveIdleSessions
+	}
+	return false
+}
+
 // RemoveRepoCommand asks the daemon to remove a repo. Successful responses
 // carry no payload.
 type RemoveRepoCommand struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	RepoId        string                 `protobuf:"bytes,1,opt,name=repo_id,json=repoId,proto3" json:"repo_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	RepoId string                 `protobuf:"bytes,1,opt,name=repo_id,json=repoId,proto3" json:"repo_id,omitempty"`
+	// As RemoveRepoRequest.should_discard_files.
+	ShouldDiscardFiles bool `protobuf:"varint,2,opt,name=should_discard_files,json=shouldDiscardFiles,proto3" json:"should_discard_files,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *RemoveRepoCommand) Reset() {
@@ -7830,6 +7915,13 @@ func (x *RemoveRepoCommand) GetRepoId() string {
 		return x.RepoId
 	}
 	return ""
+}
+
+func (x *RemoveRepoCommand) GetShouldDiscardFiles() bool {
+	if x != nil {
+		return x.ShouldDiscardFiles
+	}
+	return false
 }
 
 // ListRepoPRsCommand asks the daemon for a repo's open PRs (new-session
@@ -13636,7 +13728,7 @@ const file_bossanova_v1_stream_proto_rawDesc = "" +
 	"\n" +
 	"command_id\x18\x01 \x01(\tR\tcommandId\x12\x0e\n" +
 	"\x02ok\x18\x02 \x01(\bR\x02ok\x12\x14\n" +
-	"\x05error\x18\x03 \x01(\tR\x05error\"\xa3%\n" +
+	"\x05error\x18\x03 \x01(\tR\x05error\"\xea%\n" +
 	"\rCommandResult\x12\x1d\n" +
 	"\n" +
 	"command_id\x18\x01 \x01(\tR\tcommandId\x12\x0e\n" +
@@ -13710,7 +13802,8 @@ const file_bossanova_v1_stream_proto_rawDesc = "" +
 	"\n" +
 	"error_code\x18\a \x01(\x0e2%.bossanova.v1.CommandResult.ErrorCodeR\terrorCode\x12(\n" +
 	"\x10is_stream_closed\x18- \x01(\bR\x0eisStreamClosed\x12C\n" +
-	"\fsealed_error\x18E \x01(\v2 .bossanova.v1.SealedCommandErrorR\vsealedError\"\xb3\x02\n" +
+	"\fsealed_error\x18E \x01(\v2 .bossanova.v1.SealedCommandErrorR\vsealedError\x12E\n" +
+	"\x0farchive_refusal\x18F \x01(\v2\x1c.bossanova.v1.ArchiveRefusalR\x0earchiveRefusal\"\xb3\x02\n" +
 	"\tErrorCode\x12\x1a\n" +
 	"\x16ERROR_CODE_UNSPECIFIED\x10\x00\x12\x18\n" +
 	"\x14ERROR_CODE_NOT_FOUND\x10\x01\x12\"\n" +
@@ -13836,19 +13929,21 @@ const file_bossanova_v1_stream_proto_rawDesc = "" +
 	"\x13MergeSessionCommand\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12*\n" +
-	"\x11expected_head_sha\x18\x02 \x01(\tR\x0fexpectedHeadSha\"6\n" +
+	"\x11expected_head_sha\x18\x02 \x01(\tR\x0fexpectedHeadSha\"h\n" +
 	"\x15ArchiveSessionCommand\x12\x1d\n" +
 	"\n" +
-	"session_id\x18\x01 \x01(\tR\tsessionId\"4\n" +
+	"session_id\x18\x01 \x01(\tR\tsessionId\x120\n" +
+	"\x14should_discard_files\x18\x02 \x01(\bR\x12shouldDiscardFiles\"4\n" +
 	"\x13CloseSessionCommand\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\"8\n" +
 	"\x17ResurrectSessionCommand\x12\x1d\n" +
 	"\n" +
-	"session_id\x18\x01 \x01(\tR\tsessionId\"5\n" +
+	"session_id\x18\x01 \x01(\tR\tsessionId\"g\n" +
 	"\x14RemoveSessionCommand\x12\x1d\n" +
 	"\n" +
-	"session_id\x18\x01 \x01(\tR\tsessionId\"\x98\x01\n" +
+	"session_id\x18\x01 \x01(\tR\tsessionId\x120\n" +
+	"\x14should_discard_files\x18\x02 \x01(\bR\x12shouldDiscardFiles\"\x98\x01\n" +
 	"\x12MoveSessionCommand\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x129\n" +
@@ -13920,7 +14015,7 @@ const file_bossanova_v1_stream_proto_rawDesc = "" +
 	"session_id\x18\x02 \x01(\tR\tsessionId\"\x12\n" +
 	"\x10ListReposCommand\"\x13\n" +
 	"\x11ListAgentsCommand\"\x15\n" +
-	"\x13ListCronJobsCommand\"\xe2\x05\n" +
+	"\x13ListCronJobsCommand\"\x8e\x06\n" +
 	"\x14CreateCronJobCommand\x12\x1d\n" +
 	"\arepo_id\x18\x01 \x01(\tB\x04\x90\xf4\x18\x01R\x06repoId\x12\x18\n" +
 	"\x04name\x18\x02 \x01(\tB\x04\x90\xf4\x18\x01R\x04name\x12\x1c\n" +
@@ -13941,10 +14036,11 @@ const file_bossanova_v1_stream_proto_rawDesc = "" +
 	"managed_by\x18\r \x01(\tB\x04\x90\xf4\x18\x01R\tmanagedBy\x12?\n" +
 	"\vsealed_body\x18\x0e \x01(\v2\x18.bossanova.v1.SealedBodyB\x04\x90\xf4\x18\x01R\n" +
 	"sealedBody\x12\x1c\n" +
-	"\x06effort\x18\x0f \x01(\tB\x04\x90\xf4\x18\x01R\x06effortB\x1b\n" +
+	"\x06effort\x18\x0f \x01(\tB\x04\x90\xf4\x18\x01R\x06effort\x12*\n" +
+	"\x0etarget_chat_id\x18\x10 \x01(\tB\x04\x90\xf4\x18\x01R\ftargetChatIdB\x1b\n" +
 	"\x19_should_run_setup_commandB\x11\n" +
 	"\x0f_is_zero_outputB\x15\n" +
-	"\x13_concurrency_policy\"\x8c\a\n" +
+	"\x13_concurrency_policy\"\xd0\a\n" +
 	"\x14UpdateCronJobCommand\x12\x14\n" +
 	"\x02id\x18\x01 \x01(\tB\x04\x90\xf4\x18\x01R\x02id\x12\x1d\n" +
 	"\x04name\x18\x02 \x01(\tB\x04\x90\xf4\x18\x01H\x00R\x04name\x88\x01\x01\x12!\n" +
@@ -13966,7 +14062,8 @@ const file_bossanova_v1_stream_proto_rawDesc = "" +
 	"managed_by\x18\r \x01(\tB\x04\x90\xf4\x18\x01H\vR\tmanagedBy\x88\x01\x01\x12?\n" +
 	"\vsealed_body\x18\x0e \x01(\v2\x18.bossanova.v1.SealedBodyB\x04\x90\xf4\x18\x01R\n" +
 	"sealedBody\x12!\n" +
-	"\x06effort\x18\x0f \x01(\tB\x04\x90\xf4\x18\x01H\fR\x06effort\x88\x01\x01B\a\n" +
+	"\x06effort\x18\x0f \x01(\tB\x04\x90\xf4\x18\x01H\fR\x06effort\x88\x01\x01\x12/\n" +
+	"\x0etarget_chat_id\x18\x10 \x01(\tB\x04\x90\xf4\x18\x01H\rR\ftargetChatId\x88\x01\x01B\a\n" +
 	"\x05_nameB\t\n" +
 	"\a_promptB\v\n" +
 	"\t_scheduleB\v\n" +
@@ -13979,7 +14076,8 @@ const file_bossanova_v1_stream_proto_rawDesc = "" +
 	"\x0f_is_zero_outputB\x15\n" +
 	"\x13_concurrency_policyB\r\n" +
 	"\v_managed_byB\t\n" +
-	"\a_effort\"&\n" +
+	"\a_effortB\x11\n" +
+	"\x0f_target_chat_id\"&\n" +
 	"\x14DeleteCronJobCommand\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\"&\n" +
 	"\x14RunCronJobNowCommand\x12\x0e\n" +
@@ -14021,7 +14119,7 @@ const file_bossanova_v1_stream_proto_rawDesc = "" +
 	"\x0eGetRepoCommand\x12\x17\n" +
 	"\arepo_id\x18\x01 \x01(\tR\x06repoId\".\n" +
 	"\x13GetRepoSetupCommand\x12\x17\n" +
-	"\arepo_id\x18\x01 \x01(\tR\x06repoId\"\xd6\t\n" +
+	"\arepo_id\x18\x01 \x01(\tR\x06repoId\"\xa3\f\n" +
 	"\x11UpdateRepoCommand\x12\x17\n" +
 	"\arepo_id\x18\x01 \x01(\tR\x06repoId\x12&\n" +
 	"\fdisplay_name\x18\x02 \x01(\tH\x00R\vdisplayName\x88\x01\x01\x12&\n" +
@@ -14044,7 +14142,12 @@ const file_bossanova_v1_stream_proto_rawDesc = "" +
 	"\x18can_auto_delete_branches\x18\x0f \x01(\bH\n" +
 	"R\x15canAutoDeleteBranches\x88\x01\x01\x12+\n" +
 	"\x0fcan_auto_rotate\x18\x10 \x01(\bH\vR\rcanAutoRotate\x88\x01\x01\x127\n" +
-	"\x15default_subagent_pool\x18\x11 \x01(\tH\fR\x13defaultSubagentPool\x88\x01\x01B\x0f\n" +
+	"\x15default_subagent_pool\x18\x11 \x01(\tH\fR\x13defaultSubagentPool\x88\x01\x01\x12\"\n" +
+	"\n" +
+	"mark_color\x18\x12 \x01(\tH\rR\tmarkColor\x88\x01\x01\x12 \n" +
+	"\tmark_icon\x18\x13 \x01(\tH\x0eR\bmarkIcon\x88\x01\x01\x12V\n" +
+	"&should_archive_sessions_after_pr_close\x18\x14 \x01(\bH\x0fR!shouldArchiveSessionsAfterPrClose\x88\x01\x01\x12D\n" +
+	"\x1cshould_archive_idle_sessions\x18\x15 \x01(\bH\x10R\x19shouldArchiveIdleSessions\x88\x01\x01B\x0f\n" +
 	"\r_display_nameB\x0f\n" +
 	"\r_setup_scriptB\x11\n" +
 	"\x0f_merge_strategyB\x11\n" +
@@ -14057,9 +14160,15 @@ const file_bossanova_v1_stream_proto_rawDesc = "" +
 	"\x1d_should_keep_branches_currentB\x1b\n" +
 	"\x19_can_auto_delete_branchesB\x12\n" +
 	"\x10_can_auto_rotateB\x18\n" +
-	"\x16_default_subagent_pool\",\n" +
+	"\x16_default_subagent_poolB\r\n" +
+	"\v_mark_colorB\f\n" +
+	"\n" +
+	"_mark_iconB)\n" +
+	"'_should_archive_sessions_after_pr_closeB\x1f\n" +
+	"\x1d_should_archive_idle_sessions\"^\n" +
 	"\x11RemoveRepoCommand\x12\x17\n" +
-	"\arepo_id\x18\x01 \x01(\tR\x06repoId\"^\n" +
+	"\arepo_id\x18\x01 \x01(\tR\x06repoId\x120\n" +
+	"\x14should_discard_files\x18\x02 \x01(\bR\x12shouldDiscardFiles\"^\n" +
 	"\x12ListRepoPRsCommand\x12\x17\n" +
 	"\arepo_id\x18\x01 \x01(\tR\x06repoId\x12/\n" +
 	"\x05query\x18\x02 \x01(\v2\x19.bossanova.v1.PRListQueryR\x05query\"q\n" +
@@ -14706,24 +14815,25 @@ var file_bossanova_v1_stream_proto_goTypes = []any{
 	(*ListTrashedChatsResponse)(nil),     // 198: bossanova.v1.ListTrashedChatsResponse
 	(*RestoreChatResponse)(nil),          // 199: bossanova.v1.RestoreChatResponse
 	(*GetRepoSetupResponse)(nil),         // 200: bossanova.v1.GetRepoSetupResponse
-	(*OutputLine)(nil),                   // 201: bossanova.v1.OutputLine
-	(*StateChange)(nil),                  // 202: bossanova.v1.StateChange
-	(*SessionEnded)(nil),                 // 203: bossanova.v1.SessionEnded
-	(*TrackerIssue)(nil),                 // 204: bossanova.v1.TrackerIssue
-	(MoveDirection)(0),                   // 205: bossanova.v1.MoveDirection
-	(CronJobConcurrencyPolicy)(0),        // 206: bossanova.v1.CronJobConcurrencyPolicy
-	(SyncedAgentAccountRemovalScope)(0),  // 207: bossanova.v1.SyncedAgentAccountRemovalScope
-	(MergeStrategy)(0),                   // 208: bossanova.v1.MergeStrategy
-	(*SecretUpdate)(nil),                 // 209: bossanova.v1.SecretUpdate
-	(*PRListQuery)(nil),                  // 210: bossanova.v1.PRListQuery
-	(*ChatStatusReport)(nil),             // 211: bossanova.v1.ChatStatusReport
-	(*NoteTagSet)(nil),                   // 212: bossanova.v1.NoteTagSet
-	(*BroadcastSelector)(nil),            // 213: bossanova.v1.BroadcastSelector
-	(*UsageSnapshot)(nil),                // 214: bossanova.v1.UsageSnapshot
-	(*DaemonSettingsUpdate)(nil),         // 215: bossanova.v1.DaemonSettingsUpdate
-	(*DaemonSettings)(nil),               // 216: bossanova.v1.DaemonSettings
-	(*AgentModel)(nil),                   // 217: bossanova.v1.AgentModel
-	(*QuestionChoices)(nil),              // 218: bossanova.v1.QuestionChoices
+	(*ArchiveRefusal)(nil),               // 201: bossanova.v1.ArchiveRefusal
+	(*OutputLine)(nil),                   // 202: bossanova.v1.OutputLine
+	(*StateChange)(nil),                  // 203: bossanova.v1.StateChange
+	(*SessionEnded)(nil),                 // 204: bossanova.v1.SessionEnded
+	(*TrackerIssue)(nil),                 // 205: bossanova.v1.TrackerIssue
+	(MoveDirection)(0),                   // 206: bossanova.v1.MoveDirection
+	(CronJobConcurrencyPolicy)(0),        // 207: bossanova.v1.CronJobConcurrencyPolicy
+	(SyncedAgentAccountRemovalScope)(0),  // 208: bossanova.v1.SyncedAgentAccountRemovalScope
+	(MergeStrategy)(0),                   // 209: bossanova.v1.MergeStrategy
+	(*SecretUpdate)(nil),                 // 210: bossanova.v1.SecretUpdate
+	(*PRListQuery)(nil),                  // 211: bossanova.v1.PRListQuery
+	(*ChatStatusReport)(nil),             // 212: bossanova.v1.ChatStatusReport
+	(*NoteTagSet)(nil),                   // 213: bossanova.v1.NoteTagSet
+	(*BroadcastSelector)(nil),            // 214: bossanova.v1.BroadcastSelector
+	(*UsageSnapshot)(nil),                // 215: bossanova.v1.UsageSnapshot
+	(*DaemonSettingsUpdate)(nil),         // 216: bossanova.v1.DaemonSettingsUpdate
+	(*DaemonSettings)(nil),               // 217: bossanova.v1.DaemonSettings
+	(*AgentModel)(nil),                   // 218: bossanova.v1.AgentModel
+	(*QuestionChoices)(nil),              // 219: bossanova.v1.QuestionChoices
 }
 var file_bossanova_v1_stream_proto_depIdxs = []int32{
 	10,  // 0: bossanova.v1.DaemonEvent.snapshot:type_name -> bossanova.v1.DaemonSnapshot
@@ -14915,78 +15025,79 @@ var file_bossanova_v1_stream_proto_depIdxs = []int32{
 	200, // 186: bossanova.v1.CommandResult.get_repo_setup:type_name -> bossanova.v1.GetRepoSetupResponse
 	3,   // 187: bossanova.v1.CommandResult.error_code:type_name -> bossanova.v1.CommandResult.ErrorCode
 	22,  // 188: bossanova.v1.CommandResult.sealed_error:type_name -> bossanova.v1.SealedCommandError
-	156, // 189: bossanova.v1.SealedCommandError.sealed_body:type_name -> bossanova.v1.SealedBody
-	152, // 190: bossanova.v1.SessionCreateChunk.created:type_name -> bossanova.v1.Session
-	25,  // 191: bossanova.v1.SessionCreateChunk.error:type_name -> bossanova.v1.CreateError
-	201, // 192: bossanova.v1.SessionAttachChunk.output_line:type_name -> bossanova.v1.OutputLine
-	202, // 193: bossanova.v1.SessionAttachChunk.state_change:type_name -> bossanova.v1.StateChange
-	203, // 194: bossanova.v1.SessionAttachChunk.session_ended:type_name -> bossanova.v1.SessionEnded
-	204, // 195: bossanova.v1.CreateSessionCommand.tracker_issue:type_name -> bossanova.v1.TrackerIssue
-	156, // 196: bossanova.v1.CreateSessionCommand.sealed_body:type_name -> bossanova.v1.SealedBody
-	4,   // 197: bossanova.v1.WakeChatResult.outcome:type_name -> bossanova.v1.WakeChatResult.Outcome
-	205, // 198: bossanova.v1.MoveSessionCommand.direction:type_name -> bossanova.v1.MoveDirection
-	156, // 199: bossanova.v1.LaunchTriggerSessionCommand.sealed_body:type_name -> bossanova.v1.SealedBody
-	156, // 200: bossanova.v1.RunTriggerGateCommand.sealed_body:type_name -> bossanova.v1.SealedBody
-	0,   // 201: bossanova.v1.RunTriggerGateResult.verdict:type_name -> bossanova.v1.TriggerGateVerdict
-	206, // 202: bossanova.v1.CreateCronJobCommand.concurrency_policy:type_name -> bossanova.v1.CronJobConcurrencyPolicy
-	156, // 203: bossanova.v1.CreateCronJobCommand.sealed_body:type_name -> bossanova.v1.SealedBody
-	206, // 204: bossanova.v1.UpdateCronJobCommand.concurrency_policy:type_name -> bossanova.v1.CronJobConcurrencyPolicy
-	156, // 205: bossanova.v1.UpdateCronJobCommand.sealed_body:type_name -> bossanova.v1.SealedBody
-	156, // 206: bossanova.v1.AddAgentAccountCommand.sealed_body:type_name -> bossanova.v1.SealedBody
-	156, // 207: bossanova.v1.UpdateAgentAccountCommand.sealed_body:type_name -> bossanova.v1.SealedBody
-	207, // 208: bossanova.v1.RemoveAgentAccountCommand.scope:type_name -> bossanova.v1.SyncedAgentAccountRemovalScope
-	208, // 209: bossanova.v1.UpdateRepoCommand.merge_strategy:type_name -> bossanova.v1.MergeStrategy
-	209, // 210: bossanova.v1.UpdateRepoCommand.linear_key:type_name -> bossanova.v1.SecretUpdate
-	209, // 211: bossanova.v1.UpdateRepoCommand.sentry_key:type_name -> bossanova.v1.SecretUpdate
-	151, // 212: bossanova.v1.UpdateRepoCommand.expected_updated_at:type_name -> google.protobuf.Timestamp
-	210, // 213: bossanova.v1.ListRepoPRsCommand.query:type_name -> bossanova.v1.PRListQuery
-	151, // 214: bossanova.v1.EmptyTrashCommand.older_than:type_name -> google.protobuf.Timestamp
-	211, // 215: bossanova.v1.ReportChatStatusCommand.reports:type_name -> bossanova.v1.ChatStatusReport
-	151, // 216: bossanova.v1.CreateGitHubCallbackCommand.expires_at:type_name -> google.protobuf.Timestamp
-	156, // 217: bossanova.v1.CreateNoteCommand.sealed_body:type_name -> bossanova.v1.SealedBody
-	212, // 218: bossanova.v1.UpdateNoteCommand.tags:type_name -> bossanova.v1.NoteTagSet
-	156, // 219: bossanova.v1.UpdateNoteCommand.sealed_body:type_name -> bossanova.v1.SealedBody
-	156, // 220: bossanova.v1.SendChatMessageCommand.sealed_body:type_name -> bossanova.v1.SealedBody
-	150, // 221: bossanova.v1.WebhookEvent.headers:type_name -> bossanova.v1.WebhookEvent.HeadersEntry
-	213, // 222: bossanova.v1.BroadcastEgress.selector:type_name -> bossanova.v1.BroadcastSelector
-	151, // 223: bossanova.v1.BroadcastEgress.expires_at:type_name -> google.protobuf.Timestamp
-	156, // 224: bossanova.v1.BroadcastEgress.sealed_body:type_name -> bossanova.v1.SealedBody
-	213, // 225: bossanova.v1.BroadcastCommand.selector:type_name -> bossanova.v1.BroadcastSelector
-	151, // 226: bossanova.v1.BroadcastCommand.expires_at:type_name -> google.protobuf.Timestamp
-	156, // 227: bossanova.v1.BroadcastCommand.sealed_body:type_name -> bossanova.v1.SealedBody
-	99,  // 228: bossanova.v1.TerminalClientMessage.attach:type_name -> bossanova.v1.TerminalAttachCommand
-	100, // 229: bossanova.v1.TerminalClientMessage.input:type_name -> bossanova.v1.TerminalInputCommand
-	101, // 230: bossanova.v1.TerminalClientMessage.resize:type_name -> bossanova.v1.TerminalResizeCommand
-	102, // 231: bossanova.v1.TerminalClientMessage.close:type_name -> bossanova.v1.TerminalCloseCommand
-	111, // 232: bossanova.v1.TerminalClientMessage.ready:type_name -> bossanova.v1.TerminalReady
-	112, // 233: bossanova.v1.TerminalClientMessage.ping:type_name -> bossanova.v1.TerminalPing
-	103, // 234: bossanova.v1.TerminalClientMessage.upload_start:type_name -> bossanova.v1.TerminalUploadStart
-	104, // 235: bossanova.v1.TerminalClientMessage.upload_chunk:type_name -> bossanova.v1.TerminalUploadChunk
-	105, // 236: bossanova.v1.TerminalClientMessage.upload_finish:type_name -> bossanova.v1.TerminalUploadFinish
-	106, // 237: bossanova.v1.TerminalClientMessage.upload_cancel:type_name -> bossanova.v1.TerminalUploadCancel
-	109, // 238: bossanova.v1.TerminalServerMessage.data:type_name -> bossanova.v1.TerminalDataChunk
-	110, // 239: bossanova.v1.TerminalServerMessage.exited:type_name -> bossanova.v1.TerminalAttachExited
-	113, // 240: bossanova.v1.TerminalServerMessage.pong:type_name -> bossanova.v1.TerminalPong
-	107, // 241: bossanova.v1.TerminalServerMessage.upload_ack:type_name -> bossanova.v1.TerminalUploadAck
-	108, // 242: bossanova.v1.TerminalServerMessage.upload_result:type_name -> bossanova.v1.TerminalUploadResult
-	115, // 243: bossanova.v1.TerminalServerMessage.sealed_key:type_name -> bossanova.v1.TerminalSealedKey
-	154, // 244: bossanova.v1.AgentAccountInventory.accounts:type_name -> bossanova.v1.AgentAccount
-	214, // 245: bossanova.v1.AgentAccountUsageReport.usage:type_name -> bossanova.v1.UsageSnapshot
-	151, // 246: bossanova.v1.AgentAccountUsageReport.throttled_until_at:type_name -> google.protobuf.Timestamp
-	156, // 247: bossanova.v1.AgentAccountUsageReport.sealed_body:type_name -> bossanova.v1.SealedBody
-	214, // 248: bossanova.v1.ApplyAgentAccountUsageCommand.usage:type_name -> bossanova.v1.UsageSnapshot
-	151, // 249: bossanova.v1.ApplyAgentAccountUsageCommand.throttled_until_at:type_name -> google.protobuf.Timestamp
-	156, // 250: bossanova.v1.ApplyAgentAccountUsageCommand.sealed_body:type_name -> bossanova.v1.SealedBody
-	215, // 251: bossanova.v1.UpdateDaemonSettingsCommand.update:type_name -> bossanova.v1.DaemonSettingsUpdate
-	216, // 252: bossanova.v1.DaemonSettingsResult.settings:type_name -> bossanova.v1.DaemonSettings
-	217, // 253: bossanova.v1.AgentModelsResult.models:type_name -> bossanova.v1.AgentModel
-	218, // 254: bossanova.v1.AnswerChatQuestionCommand.choices:type_name -> bossanova.v1.QuestionChoices
-	156, // 255: bossanova.v1.AnswerChatQuestionCommand.sealed_body:type_name -> bossanova.v1.SealedBody
-	256, // [256:256] is the sub-list for method output_type
-	256, // [256:256] is the sub-list for method input_type
-	256, // [256:256] is the sub-list for extension type_name
-	256, // [256:256] is the sub-list for extension extendee
-	0,   // [0:256] is the sub-list for field type_name
+	201, // 189: bossanova.v1.CommandResult.archive_refusal:type_name -> bossanova.v1.ArchiveRefusal
+	156, // 190: bossanova.v1.SealedCommandError.sealed_body:type_name -> bossanova.v1.SealedBody
+	152, // 191: bossanova.v1.SessionCreateChunk.created:type_name -> bossanova.v1.Session
+	25,  // 192: bossanova.v1.SessionCreateChunk.error:type_name -> bossanova.v1.CreateError
+	202, // 193: bossanova.v1.SessionAttachChunk.output_line:type_name -> bossanova.v1.OutputLine
+	203, // 194: bossanova.v1.SessionAttachChunk.state_change:type_name -> bossanova.v1.StateChange
+	204, // 195: bossanova.v1.SessionAttachChunk.session_ended:type_name -> bossanova.v1.SessionEnded
+	205, // 196: bossanova.v1.CreateSessionCommand.tracker_issue:type_name -> bossanova.v1.TrackerIssue
+	156, // 197: bossanova.v1.CreateSessionCommand.sealed_body:type_name -> bossanova.v1.SealedBody
+	4,   // 198: bossanova.v1.WakeChatResult.outcome:type_name -> bossanova.v1.WakeChatResult.Outcome
+	206, // 199: bossanova.v1.MoveSessionCommand.direction:type_name -> bossanova.v1.MoveDirection
+	156, // 200: bossanova.v1.LaunchTriggerSessionCommand.sealed_body:type_name -> bossanova.v1.SealedBody
+	156, // 201: bossanova.v1.RunTriggerGateCommand.sealed_body:type_name -> bossanova.v1.SealedBody
+	0,   // 202: bossanova.v1.RunTriggerGateResult.verdict:type_name -> bossanova.v1.TriggerGateVerdict
+	207, // 203: bossanova.v1.CreateCronJobCommand.concurrency_policy:type_name -> bossanova.v1.CronJobConcurrencyPolicy
+	156, // 204: bossanova.v1.CreateCronJobCommand.sealed_body:type_name -> bossanova.v1.SealedBody
+	207, // 205: bossanova.v1.UpdateCronJobCommand.concurrency_policy:type_name -> bossanova.v1.CronJobConcurrencyPolicy
+	156, // 206: bossanova.v1.UpdateCronJobCommand.sealed_body:type_name -> bossanova.v1.SealedBody
+	156, // 207: bossanova.v1.AddAgentAccountCommand.sealed_body:type_name -> bossanova.v1.SealedBody
+	156, // 208: bossanova.v1.UpdateAgentAccountCommand.sealed_body:type_name -> bossanova.v1.SealedBody
+	208, // 209: bossanova.v1.RemoveAgentAccountCommand.scope:type_name -> bossanova.v1.SyncedAgentAccountRemovalScope
+	209, // 210: bossanova.v1.UpdateRepoCommand.merge_strategy:type_name -> bossanova.v1.MergeStrategy
+	210, // 211: bossanova.v1.UpdateRepoCommand.linear_key:type_name -> bossanova.v1.SecretUpdate
+	210, // 212: bossanova.v1.UpdateRepoCommand.sentry_key:type_name -> bossanova.v1.SecretUpdate
+	151, // 213: bossanova.v1.UpdateRepoCommand.expected_updated_at:type_name -> google.protobuf.Timestamp
+	211, // 214: bossanova.v1.ListRepoPRsCommand.query:type_name -> bossanova.v1.PRListQuery
+	151, // 215: bossanova.v1.EmptyTrashCommand.older_than:type_name -> google.protobuf.Timestamp
+	212, // 216: bossanova.v1.ReportChatStatusCommand.reports:type_name -> bossanova.v1.ChatStatusReport
+	151, // 217: bossanova.v1.CreateGitHubCallbackCommand.expires_at:type_name -> google.protobuf.Timestamp
+	156, // 218: bossanova.v1.CreateNoteCommand.sealed_body:type_name -> bossanova.v1.SealedBody
+	213, // 219: bossanova.v1.UpdateNoteCommand.tags:type_name -> bossanova.v1.NoteTagSet
+	156, // 220: bossanova.v1.UpdateNoteCommand.sealed_body:type_name -> bossanova.v1.SealedBody
+	156, // 221: bossanova.v1.SendChatMessageCommand.sealed_body:type_name -> bossanova.v1.SealedBody
+	150, // 222: bossanova.v1.WebhookEvent.headers:type_name -> bossanova.v1.WebhookEvent.HeadersEntry
+	214, // 223: bossanova.v1.BroadcastEgress.selector:type_name -> bossanova.v1.BroadcastSelector
+	151, // 224: bossanova.v1.BroadcastEgress.expires_at:type_name -> google.protobuf.Timestamp
+	156, // 225: bossanova.v1.BroadcastEgress.sealed_body:type_name -> bossanova.v1.SealedBody
+	214, // 226: bossanova.v1.BroadcastCommand.selector:type_name -> bossanova.v1.BroadcastSelector
+	151, // 227: bossanova.v1.BroadcastCommand.expires_at:type_name -> google.protobuf.Timestamp
+	156, // 228: bossanova.v1.BroadcastCommand.sealed_body:type_name -> bossanova.v1.SealedBody
+	99,  // 229: bossanova.v1.TerminalClientMessage.attach:type_name -> bossanova.v1.TerminalAttachCommand
+	100, // 230: bossanova.v1.TerminalClientMessage.input:type_name -> bossanova.v1.TerminalInputCommand
+	101, // 231: bossanova.v1.TerminalClientMessage.resize:type_name -> bossanova.v1.TerminalResizeCommand
+	102, // 232: bossanova.v1.TerminalClientMessage.close:type_name -> bossanova.v1.TerminalCloseCommand
+	111, // 233: bossanova.v1.TerminalClientMessage.ready:type_name -> bossanova.v1.TerminalReady
+	112, // 234: bossanova.v1.TerminalClientMessage.ping:type_name -> bossanova.v1.TerminalPing
+	103, // 235: bossanova.v1.TerminalClientMessage.upload_start:type_name -> bossanova.v1.TerminalUploadStart
+	104, // 236: bossanova.v1.TerminalClientMessage.upload_chunk:type_name -> bossanova.v1.TerminalUploadChunk
+	105, // 237: bossanova.v1.TerminalClientMessage.upload_finish:type_name -> bossanova.v1.TerminalUploadFinish
+	106, // 238: bossanova.v1.TerminalClientMessage.upload_cancel:type_name -> bossanova.v1.TerminalUploadCancel
+	109, // 239: bossanova.v1.TerminalServerMessage.data:type_name -> bossanova.v1.TerminalDataChunk
+	110, // 240: bossanova.v1.TerminalServerMessage.exited:type_name -> bossanova.v1.TerminalAttachExited
+	113, // 241: bossanova.v1.TerminalServerMessage.pong:type_name -> bossanova.v1.TerminalPong
+	107, // 242: bossanova.v1.TerminalServerMessage.upload_ack:type_name -> bossanova.v1.TerminalUploadAck
+	108, // 243: bossanova.v1.TerminalServerMessage.upload_result:type_name -> bossanova.v1.TerminalUploadResult
+	115, // 244: bossanova.v1.TerminalServerMessage.sealed_key:type_name -> bossanova.v1.TerminalSealedKey
+	154, // 245: bossanova.v1.AgentAccountInventory.accounts:type_name -> bossanova.v1.AgentAccount
+	215, // 246: bossanova.v1.AgentAccountUsageReport.usage:type_name -> bossanova.v1.UsageSnapshot
+	151, // 247: bossanova.v1.AgentAccountUsageReport.throttled_until_at:type_name -> google.protobuf.Timestamp
+	156, // 248: bossanova.v1.AgentAccountUsageReport.sealed_body:type_name -> bossanova.v1.SealedBody
+	215, // 249: bossanova.v1.ApplyAgentAccountUsageCommand.usage:type_name -> bossanova.v1.UsageSnapshot
+	151, // 250: bossanova.v1.ApplyAgentAccountUsageCommand.throttled_until_at:type_name -> google.protobuf.Timestamp
+	156, // 251: bossanova.v1.ApplyAgentAccountUsageCommand.sealed_body:type_name -> bossanova.v1.SealedBody
+	216, // 252: bossanova.v1.UpdateDaemonSettingsCommand.update:type_name -> bossanova.v1.DaemonSettingsUpdate
+	217, // 253: bossanova.v1.DaemonSettingsResult.settings:type_name -> bossanova.v1.DaemonSettings
+	218, // 254: bossanova.v1.AgentModelsResult.models:type_name -> bossanova.v1.AgentModel
+	219, // 255: bossanova.v1.AnswerChatQuestionCommand.choices:type_name -> bossanova.v1.QuestionChoices
+	156, // 256: bossanova.v1.AnswerChatQuestionCommand.sealed_body:type_name -> bossanova.v1.SealedBody
+	257, // [257:257] is the sub-list for method output_type
+	257, // [257:257] is the sub-list for method input_type
+	257, // [257:257] is the sub-list for extension type_name
+	257, // [257:257] is the sub-list for extension extendee
+	0,   // [0:257] is the sub-list for field type_name
 }
 
 func init() { file_bossanova_v1_stream_proto_init() }

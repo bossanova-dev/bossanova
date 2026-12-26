@@ -123,6 +123,8 @@ type Config struct {
 	Cloud *Cloud `json:"cloud,omitempty"`
 	// Repository-level setup-check decisions shared with the team.
 	Setup *Setup `json:"setup,omitempty"`
+	// What archiving a session may delete.
+	Archive *Archive `json:"archive,omitempty"`
 }
 
 // Repo is the shared repository row. Every absent setting means "leave the
@@ -158,6 +160,9 @@ type RepoSettings struct {
 	ShouldArchiveSessionsAfterMerge *bool   `json:"shouldArchiveSessionsAfterMerge,omitempty"`
 	CanAutoDeleteBranches           *bool   `json:"canAutoDeleteBranches,omitempty"`
 	ShouldKeepBranchesCurrent       *bool   `json:"shouldKeepBranchesCurrent,omitempty"`
+
+	ShouldArchiveSessionsAfterPRClose *bool `json:"shouldArchiveSessionsAfterPrClose,omitempty"`
+	ShouldArchiveIdleSessions         *bool `json:"shouldArchiveIdleSessions,omitempty"`
 }
 
 // RepoSecrets references the repo's credentials by environment variable.

@@ -146,7 +146,7 @@ func (r *Runner) Start(ctx context.Context, id string) (State, error) {
 	if err != nil {
 		return State{}, err
 	}
-	argv, err := spec.BuildArgv(setupscript.ExecuteOpts{WorktreePath: sess.WorktreePath, RepoPath: repo.LocalPath, LoginShell: r.cfg.LoginShell}, "serve.sh")
+	argv, err := spec.BuildArgv(setupscript.ExecuteOpts{WorktreePath: sess.WorktreePath, RepoPath: repo.LocalPath, LoginShell: r.cfg.LoginShell}, setupscript.ServeScriptName)
 	if err != nil {
 		return State{}, err
 	}

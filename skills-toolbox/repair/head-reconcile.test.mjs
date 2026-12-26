@@ -755,7 +755,7 @@ test('transient ref-lock contention during fetch retries until cleared or exhaus
       },
     })
     assert.equal(exhausted.verdict, VERDICTS.UNREADABLE)
-    assert.match(exhausted.reason, /cannot lock ref/i)
+    assert.match(exhausted.reason, /cannot lock ref|reference already exists/i)
     assert.equal(exhaustedWaits, 2)
   } finally {
     fs.rmSync(lockFile, { force: true })

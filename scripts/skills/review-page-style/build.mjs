@@ -25,7 +25,7 @@ import { PROOF_STYLE } from '../../../skills-toolbox/verify/verify-proof-style.m
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..')
 
 export const OUTPUT_FILE = 'services/web/src/features/sessions/lib/reviewPageStyle.ts'
-export const SWIFT_OUTPUT_FILE = 'services/macos/Sources/BossUI/ReviewPageStyle.generated.swift'
+export const SWIFT_OUTPUT_FILE = 'lib/bossanova-kit/Sources/BossApp/ReviewPageStyle.generated.swift'
 export const UPDATE_COMMAND = 'make review-page-style'
 
 /** Each document selector the page uses, as the shadow host selector that stands in for it. */
@@ -76,8 +76,8 @@ export function buildSwift(style) {
     `// Regenerate with \`${UPDATE_COMMAND}\`.`,
     '',
     '/// The hosted review page stylesheet, for a page the app draws itself.',
-    'enum ReviewPageStyle {',
-    '  static let css = #"""',
+    'public enum ReviewPageStyle {',
+    '  public static let css = #"""',
     style,
     '"""#',
     '}',

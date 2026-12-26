@@ -112,6 +112,7 @@ type daemonWiring struct {
 	creatorAdapter                 *upstream.SessionCreatorAdapter
 	cronActivity                   *session.CronActivityChecker
 	cronGate                       *session.CronCompletionGate
+	autoArchives                   *db.SQLiteAutoArchiveStore
 	cronJobs                       *db.SQLiteCronJobStore
 	cronScheduler                  *cronpkg.Scheduler
 	daemonMetadata                 daemonstate.Metadata
@@ -215,7 +216,6 @@ type daemonWiring struct {
 	trackerLinker                  *session.TrackerLinker
 	transientResumeHookInstalled   bool
 	transientResumer               *resume.TransientResumer
-	webhookEventCh                 chan session.Event
 	webhookEvidence                server.WebhookEvidence
 	wedgeActivityCache             *server.WedgeActivityCache
 	worktrees                      *gitpkg.Manager

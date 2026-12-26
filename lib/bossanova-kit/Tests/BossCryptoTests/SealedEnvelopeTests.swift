@@ -239,7 +239,7 @@ import Testing
     #expect(try messageField(in: rows[1], typeName: "bossanova.v1.Session", fieldName: "sealed_body") != nil)
   }
 
-  @Test func failedOpenWithoutIdentityRowKeepsPlaintextHeaderTitle() throws {
+  @Test func failedOpenKeepsAnOlderComputersHeaderTitle() throws {
     let key = ContentSeal.newKey()
     var keyRefWriter = ProtoWireWriter()
     keyRefWriter.writeVarintField(try fieldNumber("bossanova.v1.ContentKeyRef", "scope_kind"), 2)
@@ -662,6 +662,51 @@ import Testing
         #expect(!field.isSealedBody, "\(typeName).\(fieldName) must not be sealed_body")
       }
     }
+  }
+
+  /// Go's fixture, sealed as a computer seals a scheduled job.
+  @Test("opens a scheduled job's prompt and gate command @terminal-encryption.AC309501")
+  func opensASealedScheduledJob() throws {
+    struct Fixture: Decodable {
+      var Key: Data
+      var Response: Data
+      var Prompt: String
+      var GateCommand: String
+    }
+    let url = URL(fileURLWithPath: #filePath)
+      .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+      .deletingLastPathComponent().deletingLastPathComponent()
+      .appendingPathComponent("lib/bossalib/kit/envelope/testdata/sealed-cron-job.json")
+    let fixture = try JSONDecoder().decode(Fixture.self, from: Data(contentsOf: url))
+    let answer = "bossanova.v1.ProxyGetCronJobResponse"
+    let job = "bossanova.v1.CronJob"
+
+    let sealed = try #require(try messageField(in: fixture.Response, typeName: answer, fieldName: "cron_job"))
+    #expect(try stringField(in: sealed, typeName: job, fieldName: "prompt") == nil)
+
+    let wire = SealedEnvelope.open(type: answer, message: fixture.Response) { _ in fixture.Key }
+    let opened = try #require(try messageField(in: wire, typeName: answer, fieldName: "cron_job"))
+    #expect(try stringField(in: opened, typeName: job, fieldName: "prompt") == fixture.Prompt)
+    #expect(try stringField(in: opened, typeName: job, fieldName: "gate_command") == fixture.GateCommand)
+    #expect(try stringField(in: opened, typeName: job, fieldName: "name") == "Nightly sweep")
+  }
+
+  /// A sealed message with no identity never opens: its fields come back blank, with no error.
+  @Test("has an identity for every sealed message a cloud answer carries @terminal-encryption.AC309502")
+  func everySealedMessageInAnAnswerCanBeOpened() {
+    let schema = SealSchema.bundled
+    var unopenable: Set<String> = []
+    var seen: Set<String> = []
+    var pending = schema.allMessages.filter { $0.fullName.hasPrefix("bossanova.v1.Proxy") && $0.fullName.hasSuffix("Response") }
+    #expect(!pending.isEmpty)
+    while let message = pending.popLast() {
+      guard seen.insert(message.fullName).inserted else { continue }
+      if message.isSealedRoot, SealedEnvelope.identities[message.fullName] == nil { unopenable.insert(message.fullName) }
+      pending += message.fields.compactMap { $0.typeName.flatMap(schema.message(named:)) }
+    }
+    // Two are sealed under another message's name. SealedBodyInterceptor opens a transcript as that
+    // message. CloudContentGate refuses the calls that carry RepoSettings, so nothing opens one yet.
+    #expect(unopenable == ["bossanova.v1.ProxyGetChatTranscriptResponse", "bossanova.v1.RepoSettings"])
   }
 
   @Test func wireReaderRejectsMalformedInputs() {

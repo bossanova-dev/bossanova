@@ -30,6 +30,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/recurser/bossalib/archiverefusal"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/kit/safego"
 	"github.com/recurser/bossalib/models"
@@ -76,7 +77,27 @@ type ArchiveRequest struct {
 	// request comes from inside a session. It is treated as busy until the
 	// tracker records it settled (see requesterSettle).
 	RequesterAgentSessionID string
+	// Automatic marks a request no person or agent made by hand. It archives
+	// only when nothing in the worktree would be lost.
+	Automatic bool
+	// DiscardFiles consents to deleting files that exist nowhere else. Force
+	// does not imply it.
+	DiscardFiles bool
 }
+
+// archiveRule is what an archive checks before it removes the worktree.
+type archiveRule int
+
+const (
+	// ruleRequested refuses to delete what no branch keeps: a person or agent
+	// asked, without consenting to lose files. The zero value, so an archive
+	// that names no rule is checked.
+	ruleRequested archiveRule = iota
+	// ruleDiscard checks nothing: a request consented to losing the files.
+	ruleDiscard
+	// ruleAutomatic refuses unless nothing at all would be lost.
+	ruleAutomatic
+)
 
 // ArchiveOutcome reports what an archive request did.
 type ArchiveOutcome struct {
@@ -114,6 +135,11 @@ type archivingFlagger interface {
 type pendingArchive struct {
 	requesters map[string]time.Time
 	gen        uint64
+	// isManual records that at least one request was made by hand, so the
+	// requested rule applies rather than the automatic one.
+	isManual bool
+	// isDiscardingFiles records that a request consented to losing files.
+	isDiscardingFiles bool
 }
 
 // inflightArchive is an archive that has been claimed and is executing. A
@@ -122,6 +148,8 @@ type pendingArchive struct {
 type inflightArchive struct {
 	done chan struct{}
 	err  error
+	// rule selects the executor.
+	rule archiveRule
 }
 
 // archiveDeferrer holds pending archives and fires each once its session's
@@ -133,7 +161,20 @@ type archiveDeferrer struct {
 	display  archivingFlagger
 	sessions archiveSessionGetter
 	execute  func(ctx context.Context, sessionID string) error
-	logger   zerolog.Logger
+	// executeRequested runs an archive requested without consent to lose
+	// files, and executeAutomatic one every request for which was automatic;
+	// nil means execute, which checks nothing.
+	executeRequested func(ctx context.Context, sessionID string) error
+	executeAutomatic func(ctx context.Context, sessionID string) error
+	// precheck refuses a requested archive before it is left waiting on a busy
+	// chat; onHeld records why a waiting one was refused when its turn came.
+	// Both are optional.
+	precheck func(ctx context.Context, sessionID string) error
+	onHeld   func(ctx context.Context, sessionID string, hold pb.AutoArchiveHold)
+	// requestedHolds are the sessions whose hold came from a requested archive
+	// that was refused with nobody to answer it (session id -> struct{}).
+	requestedHolds sync.Map
+	logger         zerolog.Logger
 	// settled is an optional extra gate consulted once no chat is busy: a
 	// non-empty result names the chat the session is still waiting on. The
 	// archive instance leaves it nil; the finish instance uses it for the
@@ -192,6 +233,7 @@ func newArchiveDeferrer(
 // arrives while the session's archive is already executing joins it.
 func (d *archiveDeferrer) request(ctx context.Context, sessionID string, req ArchiveRequest) (ArchiveOutcome, error) {
 	acceptedAt := d.now()
+	isPrechecked := false
 	for {
 		if err := ctx.Err(); err != nil {
 			return ArchiveOutcome{}, err
@@ -199,11 +241,17 @@ func (d *archiveDeferrer) request(ctx context.Context, sessionID string, req Arc
 		d.mu.Lock()
 		if f, ok := d.inflight[sessionID]; ok {
 			d.mu.Unlock()
-			return d.join(ctx, f)
+			outcome, err := d.join(ctx, f)
+			if errors.Is(err, errArchiveHeld) && !req.Automatic {
+				continue
+			}
+			return outcome, err
 		}
 		if req.Force {
+			rule := d.ruleLocked(sessionID, req)
 			delete(d.pending, sessionID)
 			f := d.claimLocked(sessionID)
+			f.rule = rule
 			d.mu.Unlock()
 			return d.runClaimed(ctx, sessionID, f)
 		}
@@ -225,23 +273,24 @@ func (d *archiveDeferrer) request(ctx context.Context, sessionID string, req Arc
 		}
 		if blocking == "" && d.holds[sessionID] == 0 {
 			// Nothing is busy, including any earlier requester still pending.
+			rule := d.ruleLocked(sessionID, req)
 			delete(d.pending, sessionID)
 			f := d.claimLocked(sessionID)
+			f.rule = rule
 			d.mu.Unlock()
 			return d.runClaimed(ctx, sessionID, f)
 		}
-		entry, ok := d.pending[sessionID]
-		if !ok {
-			entry = &pendingArchive{requesters: map[string]time.Time{}}
-			d.pending[sessionID] = entry
-		}
-		for id, at := range requesters {
-			if prev, seen := entry.requesters[id]; !seen || at.After(prev) {
-				entry.requesters[id] = at
+		// About to wait. A request that would be refused now is refused now,
+		// while nothing has been stopped or recorded for it.
+		if !isPrechecked && !req.Automatic && d.precheck != nil && d.ruleLocked(sessionID, req) == ruleRequested {
+			d.mu.Unlock()
+			if err := d.precheck(ctx, sessionID); err != nil {
+				return ArchiveOutcome{}, err
 			}
+			isPrechecked = true
+			continue
 		}
-		d.seq++
-		entry.gen = d.seq
+		d.recordPendingLocked(sessionID, req, requesters)
 		d.mu.Unlock()
 		if d.display != nil {
 			d.display.SetArchiving(sessionID, true)
@@ -287,6 +336,91 @@ func (d *archiveDeferrer) requestersLocked(sessionID, requester string, accepted
 		}
 	}
 	return gen, out
+}
+
+// recordPendingLocked records the pending archive, or joins the one already
+// waiting. Callers hold d.mu.
+func (d *archiveDeferrer) recordPendingLocked(sessionID string, req ArchiveRequest, requesters map[string]time.Time) {
+	entry, ok := d.pending[sessionID]
+	if !ok {
+		entry = &pendingArchive{requesters: map[string]time.Time{}}
+		d.pending[sessionID] = entry
+	}
+	for id, at := range requesters {
+		if prev, seen := entry.requesters[id]; !seen || at.After(prev) {
+			entry.requesters[id] = at
+		}
+	}
+	d.seq++
+	entry.gen = d.seq
+	entry.isManual = entry.isManual || !req.Automatic
+	entry.isDiscardingFiles = entry.isDiscardingFiles || req.DiscardFiles
+}
+
+// ruleLocked is the rule for an archive claimed now: req, joined by whatever
+// is pending. Callers hold d.mu.
+func (d *archiveDeferrer) ruleLocked(sessionID string, req ArchiveRequest) archiveRule {
+	joined := pendingArchive{isManual: !req.Automatic, isDiscardingFiles: req.DiscardFiles}
+	if entry, ok := d.pending[sessionID]; ok {
+		joined.isManual = joined.isManual || entry.isManual
+		joined.isDiscardingFiles = joined.isDiscardingFiles || entry.isDiscardingFiles
+	}
+	return joined.rule()
+}
+
+// rule is the executor the requests recorded so far add up to.
+func (p *pendingArchive) rule() archiveRule {
+	switch {
+	case p.isDiscardingFiles:
+		return ruleDiscard
+	case p.isManual:
+		return ruleRequested
+	default:
+		return ruleAutomatic
+	}
+}
+
+// executeClaim executes a claimed archive with the executor its requests call for.
+func (d *archiveDeferrer) executeClaim(ctx context.Context, sessionID string, f *inflightArchive) error {
+	switch {
+	case f.rule == ruleRequested && d.executeRequested != nil:
+		return d.executeRequested(ctx, sessionID)
+	case f.rule == ruleAutomatic && d.executeAutomatic != nil:
+		return d.executeAutomatic(ctx, sessionID)
+	default:
+		return d.execute(ctx, sessionID)
+	}
+}
+
+// clearArchiving ends the "archiving" a waiting request raised, for an archive
+// that was refused and so never reached the lifecycle that clears it.
+func (d *archiveDeferrer) clearArchiving(sessionID string) {
+	if d.display != nil {
+		d.display.SetArchiving(sessionID, false)
+	}
+}
+
+// runIfIdle claims sessionID's archive and runs fn, only when nothing is
+// pending, executing or holding it and no chat is busy. Otherwise it returns
+// errArchiveHeld without running fn: a rule-driven archive is never deferred.
+func (d *archiveDeferrer) runIfIdle(ctx context.Context, sessionID string, fn func() error) (err error) {
+	blocking, err := d.blockingFor(ctx, sessionID, nil)
+	if err != nil {
+		return err
+	}
+	d.mu.Lock()
+	_, pending := d.pending[sessionID]
+	_, running := d.inflight[sessionID]
+	if blocking != "" || pending || running || d.holds[sessionID] > 0 {
+		d.mu.Unlock()
+		return errArchiveHeld
+	}
+	f := d.claimLocked(sessionID)
+	d.mu.Unlock()
+	err = errArchiveAborted
+	defer func() { d.finish(sessionID, f, err) }()
+	err = fn()
+	return err
 }
 
 // genLocked returns the pending entry's gen, or 0 when there is none. Callers
@@ -361,7 +495,10 @@ func (d *archiveDeferrer) runClaimed(ctx context.Context, sessionID string, f *i
 	// Release the claim even if execute panics, so joiners are not stranded.
 	err = errArchiveAborted
 	defer func() { d.finish(sessionID, f, err) }()
-	err = d.execute(ctx, sessionID)
+	err = d.executeClaim(ctx, sessionID, f)
+	if errors.Is(err, errArchiveHeld) {
+		d.clearArchiving(sessionID)
+	}
 	if err != nil {
 		return ArchiveOutcome{}, err
 	}
@@ -612,6 +749,7 @@ func (d *archiveDeferrer) sweep(ctx context.Context, track session.ArchiveWorker
 		var f *inflightArchive
 		if _, busy := d.inflight[id]; !busy {
 			f = d.claimLocked(id)
+			f.rule = entry.rule()
 		}
 		d.mu.Unlock()
 		if f != nil {
@@ -631,7 +769,14 @@ func (d *archiveDeferrer) fire(sessionID string, f *inflightArchive, track sessi
 		defer cancel()
 		err := errArchiveAborted
 		defer func() { d.finish(sessionID, f, err) }()
-		err = d.execute(ctx, sessionID)
+		err = d.executeClaim(ctx, sessionID, f)
+		if errors.Is(err, errArchiveHeld) {
+			d.clearArchiving(sessionID)
+			if hold, _, ok := archiverefusal.From(err); ok && d.onHeld != nil {
+				d.onHeld(ctx, sessionID, hold)
+			}
+			return
+		}
 		if err != nil {
 			d.logger.Warn().Err(err).Str("session", sessionID).Msg("deferred archive failed")
 			return
@@ -660,6 +805,10 @@ func (s *Server) initDeferrers() {
 		sessions = s.sessions
 	}
 	s.archiveDeferrer = newArchiveDeferrer(chats, s.chatStatus, display, sessions, s.ArchiveSessionAndNotify, s.logger)
+	s.archiveDeferrer.executeAutomatic = s.archiveUnlessAtRisk
+	s.archiveDeferrer.executeRequested = s.archiveUnlessLosingFiles
+	s.archiveDeferrer.precheck = s.requestedArchiveRefusal
+	s.archiveDeferrer.onHeld = s.holdRequestedArchive
 	logger := s.logger.With().Str("deferrer", "finish").Logger()
 	// Pending finishes must not set the session's archiving flag.
 	s.finishDeferrer = newArchiveDeferrer(chats, s.chatStatus, nil, sessions, s.finishRunNow, logger)
@@ -678,14 +827,23 @@ func (s *Server) archiveDeferral() *archiveDeferrer {
 // ArchiveSessionAndNotify; otherwise it defers the archive until every chat is
 // idle and reports the chat it is waiting on.
 func (s *Server) RequestArchive(ctx context.Context, sessionID string, req ArchiveRequest) (ArchiveOutcome, error) {
-	return s.archiveDeferral().request(ctx, sessionID, req)
+	outcome, err := s.archiveDeferral().request(ctx, sessionID, req)
+	// An agent archiving its own session may have nobody reading the refusal,
+	// so the session shows why it is still there.
+	if hold, _, ok := archiverefusal.From(err); ok && s.isSessionChat(ctx, sessionID, req.RequesterAgentSessionID) {
+		s.holdRequestedArchive(ctx, sessionID, hold)
+	}
+	return outcome, err
 }
 
 // RequestArchiveAutomatic adapts RequestArchive to the session.Archiver
 // shape the automatic archive paths take (archive-after-merge, the dependabot
 // auto-archive, the merged-row sweep). A deferred archive is a success.
 func (s *Server) RequestArchiveAutomatic(ctx context.Context, sessionID string) error {
-	_, err := s.RequestArchive(ctx, sessionID, ArchiveRequest{})
+	_, err := s.RequestArchive(ctx, sessionID, ArchiveRequest{Automatic: true})
+	if errors.Is(err, errArchiveHeld) {
+		return nil
+	}
 	return err
 }
 

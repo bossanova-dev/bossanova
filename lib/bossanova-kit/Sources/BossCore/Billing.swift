@@ -19,10 +19,12 @@ public struct OrgBilling: Sendable, Equatable {
   public var trialEndsAt: Date?
   /// Daemons, the scheduler, triggers, webhooks and hosted review pages.
   public var isCloudAccessActive: Bool
+  /// The free plan's machines; nil off the free plan, or on a server without one.
+  public var freeMachineCount: Int?
 
   public init(
     planName: String = "", seatCount: Int = 0, status: String = "", renewsAt: Date? = nil, endsAt: Date? = nil,
-    trialEndsAt: Date? = nil, isCloudAccessActive: Bool = false
+    trialEndsAt: Date? = nil, isCloudAccessActive: Bool = false, freeMachineCount: Int? = nil
   ) {
     self.planName = planName
     self.seatCount = seatCount
@@ -31,9 +33,24 @@ public struct OrgBilling: Sendable, Equatable {
     self.endsAt = endsAt
     self.trialEndsAt = trialEndsAt
     self.isCloudAccessActive = isCloudAccessActive
+    self.freeMachineCount = freeMachineCount
   }
 
   public var hasSubscription: Bool { !status.isEmpty }
+
+  /// The plan row with no subscription, as the web words it.
+  public var planlessNote: String {
+    guard let freeMachineCount else {
+      return "No subscription. Subscribe to use daemons, the scheduler, triggers, webhooks and hosted review pages."
+    }
+    return "Free plan. Start Cloud for more than \(freeMachineCount) machines, teams, triggers and webhooks."
+  }
+
+  /// What Cloud access covers beyond the plan the account is on.
+  public var cloudFeatures: String {
+    guard let freeMachineCount else { return "Daemons, scheduler, triggers, webhooks and hosted review pages" }
+    return "More than \(freeMachineCount) machines, teams, triggers and webhooks"
+  }
 
   /// The plan row's title and detail, as the web's planSummary words them; nil with no
   /// subscription, where the page offers to subscribe instead.

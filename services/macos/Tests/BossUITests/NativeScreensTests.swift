@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 
+@testable import BossApp
 @testable import BossUI
 
 /// The parity guard (scripts/guards/feature-surfaces.mjs) resolves feature files' `macos:` names

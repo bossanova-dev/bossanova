@@ -400,3 +400,35 @@ func TestCronJobReadToolsEchoEffort(t *testing.T) {
 		}
 	}
 }
+
+func TestListSessionsTreeCountsPastTheFilter_Sessions_AC306329(t *testing.T) {
+	epic := "epic"
+	all := []*pb.Session{
+		{Id: "epic", Title: "Whole thing"},
+		{Id: "open", Title: "Open part", ParentSessionId: &epic},
+		{Id: "done", Title: "Done part", ParentSessionId: &epic, State: pb.SessionState_SESSION_STATE_MERGED},
+	}
+	backend := &fakeBackend{
+		listSessions: func(_ context.Context, req *pb.ListSessionsRequest) ([]*pb.Session, error) {
+			if len(req.GetStates()) > 0 {
+				return all[2:], nil
+			}
+			return all, nil
+		},
+	}
+	for name, args := range map[string]map[string]any{
+		"state filter": {"tree": true, "states": []string{"SESSION_STATE_MERGED"}},
+		"limit":        {"tree": true, "limit": 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			res := callToolResult(t, backend, "list_sessions", args)
+			var got sessionTreeResult
+			if err := json.Unmarshal([]byte(textOf(t, res)), &got); err != nil {
+				t.Fatalf("decode %q: %v", textOf(t, res), err)
+			}
+			if len(got.Sessions) != 1 || len(got.Parents) != 1 || got.Parents[0].Total != 2 || got.Parents[0].Merged != 1 {
+				t.Fatalf("sessions = %d, parents = %+v", len(got.Sessions), got.Parents)
+			}
+		})
+	}
+}

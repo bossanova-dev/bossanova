@@ -1,7 +1,11 @@
 package upstream
 
 import (
+	"context"
+	"crypto/tls"
+	"net"
 	"net/http"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -48,13 +52,17 @@ const idleConnTimeout = 90 * time.Second
 // context.WithTimeout instead. Half-open detection is handled by the HTTP/2
 // keepalive above, not by a blunt client timeout.
 func BuildUpstreamHTTPClient(orchestratorURL string) *http.Client {
-	return &http.Client{Transport: newRedialTransport(func() http.RoundTripper {
+	conns := &connSet{}
+	transport := newRedialTransport(func() http.RoundTripper {
 		tr := wstunnel.NewTransport(orchestratorURL, newUpgradeClient())
+		tr.DialTLSContext = conns.track(tr.DialTLSContext)
 		tr.IdleConnTimeout = idleConnTimeout //nolint:staticcheck // The tunnel pool needs its own idle lifetime until this transport migrates to net/http.
 		tr.ReadIdleTimeout = HTTP2ReadIdleTimeout
 		tr.PingTimeout = HTTP2PingTimeout
 		return tr
-	})}
+	})
+	transport.conns = conns
+	return &http.Client{Transport: transport}
 }
 
 // newUpgradeClient dials the WebSocket. It follows no redirect: the tunnel
@@ -83,6 +91,8 @@ func newUpgradeTransport() *http.Transport {
 type RedialTransport struct {
 	factory func() http.RoundTripper
 	current atomic.Pointer[transportGeneration]
+	// conns holds every pool's open connections. Nil when nothing tracks them.
+	conns *connSet
 }
 
 type transportGeneration struct{ transport http.RoundTripper }
@@ -110,6 +120,19 @@ func (t *RedialTransport) Redial() {
 // CloseIdleConnections closes idle connections in the current pool.
 func (t *RedialTransport) CloseIdleConnections() { closeTransportIdleConnections(t.Current()) }
 
+// CloseConnections closes every connection of every pool, busy ones too.
+func (t *RedialTransport) CloseConnections() {
+	if t.conns != nil {
+		t.conns.closeAll()
+	}
+}
+
+func closeTransportConnections(tr http.RoundTripper) {
+	if closer, ok := tr.(interface{ CloseConnections() }); ok {
+		closer.CloseConnections()
+	}
+}
+
 func closeTransportIdleConnections(tr http.RoundTripper) {
 	if closer, ok := tr.(interface{ CloseIdleConnections() }); ok {
 		closer.CloseIdleConnections()
@@ -129,4 +152,63 @@ func buildKeepaliveHTTPSTransport() (*http.Transport, *http2.Transport) {
 	h2tr.ReadIdleTimeout = HTTP2ReadIdleTimeout
 	h2tr.PingTimeout = HTTP2PingTimeout
 	return tr, h2tr
+}
+
+// dialTLS is http2.Transport's DialTLSContext.
+type dialTLS = func(ctx context.Context, network, addr string, cfg *tls.Config) (net.Conn, error)
+
+// connSet is the open connections of one upstream client, so they can be
+// closed while requests are still using them.
+type connSet struct {
+	mu    sync.Mutex
+	conns map[*trackedConn]struct{}
+	// closes counts closeAll, so a dial that straddles one is closed too.
+	closes int
+}
+
+func (s *connSet) track(dial dialTLS) dialTLS {
+	return func(ctx context.Context, network, addr string, cfg *tls.Config) (net.Conn, error) {
+		s.mu.Lock()
+		before := s.closes
+		s.mu.Unlock()
+		conn, err := dial(ctx, network, addr, cfg)
+		if err != nil {
+			return nil, err
+		}
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if s.closes != before {
+			_ = conn.Close()
+			return nil, net.ErrClosed
+		}
+		if s.conns == nil {
+			s.conns = map[*trackedConn]struct{}{}
+		}
+		tracked := &trackedConn{Conn: conn, set: s}
+		s.conns[tracked] = struct{}{}
+		return tracked, nil
+	}
+}
+
+func (s *connSet) closeAll() {
+	s.mu.Lock()
+	s.closes++
+	open := s.conns
+	s.conns = nil
+	s.mu.Unlock()
+	for conn := range open {
+		_ = conn.Conn.Close()
+	}
+}
+
+type trackedConn struct {
+	net.Conn
+	set *connSet
+}
+
+func (c *trackedConn) Close() error {
+	c.set.mu.Lock()
+	delete(c.set.conns, c)
+	c.set.mu.Unlock()
+	return c.Conn.Close()
 }

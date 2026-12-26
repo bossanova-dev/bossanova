@@ -16,9 +16,11 @@ import (
 
 type sessionDaemonFake struct {
 	bossanovav1connect.UnimplementedDaemonServiceHandler
-	mu                         sync.RWMutex
-	socket                     string
-	sessions                   []*pb.Session
+	mu       sync.RWMutex
+	socket   string
+	sessions []*pb.Session
+	// archiveRefusal answers an archive sent without consent.
+	archiveRefusal             error
 	archiveRequests            []*pb.ArchiveSessionRequest
 	archiveDeferBlockingID     string
 	archiveDeferStalledSeconds int32
@@ -41,6 +43,9 @@ func (m *sessionDaemonFake) ArchiveSession(_ context.Context, req *connect.Reque
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.archiveRequests = append(m.archiveRequests, proto.CloneOf(req.Msg))
+	if m.archiveRefusal != nil && !req.Msg.GetShouldDiscardFiles() {
+		return nil, m.archiveRefusal
+	}
 	for _, s := range m.sessions {
 		if s.Id == req.Msg.Id {
 			if m.archiveDeferBlockingID != "" && !req.Msg.GetShouldForce() {

@@ -22,15 +22,15 @@ type hostedProofViewClient struct {
 var _ server.HostedProofViews = hostedProofViewClient{}
 
 func (c hostedProofViewClient) MintProofViewLink(ctx context.Context, in server.HostedProofViewTarget) (server.HostedProofViewLink, error) {
-	token := ""
+	userJWT := ""
 	if c.userToken != nil {
-		token = c.userToken()
+		userJWT = c.userToken()
 	}
-	if token == "" {
+	if userJWT == "" {
 		return server.HostedProofViewLink{}, server.ErrHostedProofViewSignedOut
 	}
 	req := connect.NewRequest(&pb.MintProofViewLinkRequest{RepoOriginUrl: in.RepoOriginURL, PrNumber: in.PRNumber, HeadSha: in.HeadSHA})
-	req.Header().Set("Authorization", "Bearer "+token)
+	req.Header().Set("Authorization", "Bearer "+userJWT)
 	resp, err := c.rpc.MintProofViewLink(ctx, req)
 	if err != nil {
 		return server.HostedProofViewLink{}, err

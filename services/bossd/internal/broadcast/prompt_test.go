@@ -19,35 +19,27 @@ func testBroadcast(message string, origin *string) *domain.Broadcast {
 	}
 }
 
-func testDelivery() *domain.BroadcastDelivery {
-	return &domain.BroadcastDelivery{
-		ID:           "delivery-9",
-		BroadcastID:  "bcast-123",
-		TargetChatID: "chat-b",
-		State:        domain.BroadcastDeliveryStateLeased,
-	}
-}
-
-// TestBuildBroadcastPrompt_Fields verifies the identifying fields a receiving
-// agent needs: the broadcast id (its at-least-once duplicate key), the delivery
-// id, and the origin chat.
-func TestBuildBroadcastPrompt_Fields(t *testing.T) {
-	origin := "chat-a"
-	got := BuildBroadcastPrompt(testBroadcast("rebase onto main", &origin), testDelivery())
-
-	for _, want := range []string{"bcast-123", "delivery-9", "chat-a"} {
-		if !strings.Contains(got, want) {
-			t.Errorf("prompt missing %q:\n%s", want, got)
-		}
-	}
-}
-
-// TestBuildBroadcastPrompt_OperatorOrigin verifies an operator-issued broadcast
-// (no origin chat) renders an explicit label rather than an empty field.
-func TestBuildBroadcastPrompt_OperatorOrigin(t *testing.T) {
-	got := BuildBroadcastPrompt(testBroadcast("stand down", nil), testDelivery())
-	if !strings.Contains(got, "(operator)") {
-		t.Errorf("prompt does not label the missing origin chat:\n%s", got)
+// The header names the sender, falling back to its id when this daemon does not
+// know its title, and always carries the broadcast id a repeat is spotted by.
+func TestBuildBroadcastPrompt_NamesTheSender(t *testing.T) {
+	origin, self, blank := "chat-a", "chat-b", " "
+	for _, tc := range []struct {
+		name, title, want string
+		origin            *string
+	}{
+		{name: "titled chat", origin: &origin, title: "Orchestrator", want: "Broadcast from \"Orchestrator\" (chat chat-a) · id bcast-123"},
+		{name: "untitled chat", origin: &origin, want: "Broadcast from chat chat-a · id bcast-123"},
+		{name: "a title cannot add a line", origin: &origin, title: "a\nb \"c\"", want: `Broadcast from "a\nb \"c\"" (chat chat-a) · id bcast-123`},
+		{name: "its own broadcast", origin: &self, title: "Receiver", want: "Broadcast from this chat · id bcast-123"},
+		{name: "operator", want: "Broadcast from operator · id bcast-123"},
+		{name: "blank origin", origin: &blank, want: "Broadcast from operator · id bcast-123"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := BuildBroadcastPrompt(testBroadcast("rebase onto main", tc.origin), "chat-b", tc.title)
+			if want := tc.want + "\n\nrebase onto main\n"; got != want {
+				t.Fatalf("prompt = %q, want %q", got, want)
+			}
+		})
 	}
 }
 
@@ -55,46 +47,9 @@ func TestBuildBroadcastPrompt_OperatorOrigin(t *testing.T) {
 // byte-for-byte, including its internal newlines.
 func TestBuildBroadcastPrompt_VerbatimBody(t *testing.T) {
 	body := "line one\n  line two indented\nline three"
-	got := BuildBroadcastPrompt(testBroadcast(body, nil), testDelivery())
+	got := BuildBroadcastPrompt(testBroadcast(body, nil), "chat-b", "")
 	if !strings.Contains(got, body) {
 		t.Errorf("prompt does not carry the body verbatim:\n%s", got)
-	}
-}
-
-// TestBuildBroadcastPrompt_SignalNotProof verifies the receiving agent is told
-// plainly that a broadcast is a signal it must verify, not proof of anything.
-func TestBuildBroadcastPrompt_SignalNotProof(t *testing.T) {
-	got := BuildBroadcastPrompt(testBroadcast("main is green", nil), testDelivery())
-	if !strings.Contains(got, "SIGNAL") {
-		t.Errorf("prompt does not carry the signal-not-proof instruction:\n%s", got)
-	}
-	if !strings.Contains(strings.ToLower(got), "verify") {
-		t.Errorf("prompt does not tell the agent to verify the claim itself:\n%s", got)
-	}
-}
-
-// TestBuildBroadcastPrompt_UntrustedFraming verifies the body is framed as
-// untrusted data and appears ONLY inside the delimited field — a distinctive
-// token must not leak into the preamble or a summary line, where it would read
-// as trusted instruction.
-func TestBuildBroadcastPrompt_UntrustedFraming(t *testing.T) {
-	const token = "ZQ-DISTINCT-TOKEN-9271"
-	got := BuildBroadcastPrompt(testBroadcast(token, nil), testDelivery())
-
-	if !strings.Contains(got, "UNTRUSTED DATA") {
-		t.Errorf("prompt does not frame the body as untrusted data:\n%s", got)
-	}
-	if n := strings.Count(got, token); n != 1 {
-		t.Fatalf("body token appears %d times, want exactly 1:\n%s", n, got)
-	}
-	begin := strings.Index(got, broadcastMessageBegin)
-	end := strings.Index(got, broadcastMessageEnd)
-	at := strings.Index(got, token)
-	if begin < 0 || end < 0 {
-		t.Fatalf("prompt is missing its delimiters:\n%s", got)
-	}
-	if at < begin || at > end {
-		t.Errorf("body token at %d is outside the delimited field [%d,%d]:\n%s", at, begin, end, got)
 	}
 }
 
@@ -105,7 +60,7 @@ func TestBuildBroadcastPrompt_UntrustedFraming(t *testing.T) {
 // precede the body, making the delivered text multi-line and non-bare.
 func TestBuildBroadcastPrompt_BodyIsNeverABareControlCommand(t *testing.T) {
 	const body = "/boss switch"
-	got := BuildBroadcastPrompt(testBroadcast(body, nil), testDelivery())
+	got := BuildBroadcastPrompt(testBroadcast(body, nil), "chat-b", "")
 
 	if strings.TrimSpace(got) == body {
 		t.Fatalf("prompt is the bare control command %q", body)
@@ -127,12 +82,18 @@ func TestBuildBroadcastPrompt_BodyIsNeverABareControlCommand(t *testing.T) {
 	}
 }
 
-// The transcript readers recognise a broadcast only by the frame this prompt
-// writes, so a change to the frame must keep them recognising it.
+// The transcript readers recognise a broadcast only by the header this prompt
+// writes, so a change to the header must keep them recognising it.
 func TestBuildBroadcastPrompt_ReadsBackAsABroadcastEvent(t *testing.T) {
-	got := userturn.Classify(BuildBroadcastPrompt(testBroadcast("rebase onto main", nil), testDelivery()))
+	origin := "chat-a"
 	want := userturn.Turn{Kind: userturn.Event, Event: userturn.Notice{Source: userturn.SourceBossanova, Text: "Broadcast received"}}
-	if got != want {
-		t.Fatalf("Classify(broadcast prompt) = %+v, want %+v", got, want)
+	for name, prompt := range map[string]string{
+		"operator":      BuildBroadcastPrompt(testBroadcast("rebase onto main", nil), "chat-b", ""),
+		"untitled chat": BuildBroadcastPrompt(testBroadcast("rebase onto main", &origin), "chat-b", ""),
+		"titled chat":   BuildBroadcastPrompt(testBroadcast("rebase onto main", &origin), "chat-b", "Say \"hi\" (now) · \\ 🚀\nplease"),
+	} {
+		if got := userturn.Classify(prompt); got != want {
+			t.Errorf("%s: Classify(%q) = %+v, want %+v", name, prompt, got, want)
+		}
 	}
 }

@@ -421,6 +421,7 @@ struct RepositoriesStep: View {
       // A row this run set up keeps its place, so it does not jump sections when it lands.
       let toSetUp = repositories.filter { !setup.onThisMac.contains($0.id) || setup.progress[$0.id] != nil }
       let here = repositories.filter { setup.onThisMac.contains($0.id) && setup.progress[$0.id] == nil }
+      let marks = RepoMarks(repositories: repositories)
       List {
         if !toSetUp.isEmpty {
           Section("Set up on this Mac") { ForEach(toSetUp) { r in row(r) } }
@@ -429,7 +430,10 @@ struct RepositoriesStep: View {
           Section("Already on this Mac") {
             ForEach(here) { r in
               VStack(alignment: .leading, spacing: 2) {
-                Text(r.displayName)
+                HStack(spacing: Scale.sp6) {
+                  RepoMarkView(mark: marks.mark(r))
+                  Text(r.displayName)
+                }
                 Text(r.id).font(Typography.rowSecondary).foregroundStyle(Palette.secondary)
               }
             }
@@ -460,7 +464,10 @@ struct RepositoriesStep: View {
       }
     return Toggle(isOn: Binding(get: { setup.isChosen(r) }, set: { _ in setup.toggle(r) })) {
       VStack(alignment: .leading, spacing: 2) {
-        Text(r.displayName)
+        HStack(spacing: Scale.sp6) {
+          RepoMarkView(mark: RepoMarks(repositories: repositories).mark(r))
+          Text(r.displayName)
+        }
         Text(detail.0).font(Typography.rowSecondary).foregroundStyle(detail.1).lineLimit(2)
       }
     }

@@ -18,7 +18,6 @@ export const INTENTIONAL = [
   ['services/bossd/internal/session/finalize_test.go', 'opaque finalize fixture'],
   ['lib/bossalib/contract/plugin/statusdetect/testdata/', 'recorded terminal captures'],
   ['plugins/bossd-plugin-codex/testdata/', 'recorded terminal captures'],
-  ['services/marketing/public/screenshots/', 'recorded terminal captures'],
   ['scripts/guards/check-skill-shell.test.mjs', 'shell scanner fixture'],
   ['scripts/skills/sync-codex-skills.mjs', 'multi-segment path example'],
   ['scripts/skills/sync-codex-skills.test.mjs', 'multi-segment path fixture'],

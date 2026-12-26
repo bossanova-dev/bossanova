@@ -143,7 +143,7 @@ func (b *contractBackend) ListSessions(_ context.Context, _ *pb.ListSessionsRequ
 	return b.sessions, nil
 }
 
-func (b *contractBackend) RemoveRepo(_ context.Context, id string) error {
+func (b *contractBackend) RemoveRepo(_ context.Context, id string, _ bool) error {
 	b.removedRepoID = id
 	return nil
 }
@@ -153,7 +153,7 @@ func (b *contractBackend) CloseSession(_ context.Context, id string) (*pb.Sessio
 	return &pb.Session{Id: id}, nil
 }
 
-func (b *contractBackend) RemoveSession(_ context.Context, id string) error {
+func (b *contractBackend) RemoveSession(_ context.Context, id string, _ bool) error {
 	b.removedSessionID = id
 	return nil
 }

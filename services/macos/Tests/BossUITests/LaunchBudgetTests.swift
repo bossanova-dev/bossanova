@@ -5,6 +5,7 @@ import Dependencies
 import SwiftUI
 import Testing
 
+@testable import BossApp
 @testable import BossUI
 
 /// The epic's budgets: a populated window within 0.5 seconds of launch, and 1,000 sessions in

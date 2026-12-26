@@ -15,7 +15,7 @@ import { regionUntilNext } from '../test-infra/gate-region-lib.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 export const SOURCE = 'lib/ui-tokens/app.css'
-export const TARGET = 'services/macos/Sources/BossUI/WebTokens.generated.swift'
+export const TARGET = 'lib/bossanova-kit/Sources/BossApp/WebTokens.generated.swift'
 
 /**
  * The custom properties declared in the first block that `selector` opens.

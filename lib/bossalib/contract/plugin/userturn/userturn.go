@@ -59,20 +59,19 @@ var (
 	taskSummaryRe = regexp.MustCompile(`(?s)<summary>(.*?)</summary>`)
 	openTagRe     = regexp.MustCompile(`^<([a-zA-Z][\w-]*)[\s>]`)
 	codexSkillRe  = regexp.MustCompile(`^\$[a-z][a-z0-9:_-]*(?:\s|$)`)
-	// callbackRe is the head bossd's callback.BuildCallbackPrompt writes: the
-	// trigger, its verified state, the pull request, the callback id and an
-	// optional group, then the pull request's URL and the signal-only warning.
-	callbackRe = regexp.MustCompile(`^GitHub callback: ([a-z_]+) \(verified[^)\n]*\) · ([\w.-]+)/([\w.-]+)#(\d+) · id \S+(?: · group \S+)?\n(https://github\.com/\S+)\n\nSignal only — re-verify PR and session state before acting\.`)
+	// callbackRe and broadcastRe are the whole headers bossd's
+	// callback.BuildCallbackPrompt and broadcast.BuildBroadcastPrompt write above
+	// a message (services/bossd/internal/callback, services/bossd/internal/broadcast).
+	// bossd marks its injected turns in no other way.
+	callbackRe  = regexp.MustCompile(`^GitHub callback: (merge blocked|[a-z_]+) \([^)\n]*\) · ([\w.-]+)/([\w.-]+)#(\d+) · id \S+(?: · (?:group|merged wait) \S+)?(?: · repeat delivery, attempt \d+)?\n(https://github\.com/\S+)(?:\n\n|$)`)
+	broadcastRe = regexp.MustCompile(`^Broadcast from [^\n]+ · id \S+\n\n`)
 )
 
-// The frames bossd writes around a callback's and a broadcast's message body
-// (services/bossd/internal/callback and services/bossd/internal/broadcast).
-// bossd marks its injected turns in no other way, so a turn counts as bossd's
-// only when it carries bossd's whole frame: its head and its closing delimiter.
+// The frame bossd wrote around a broadcast before December 2026, which stored
+// transcripts still hold. A callback from then matches callbackRe.
 const (
-	callbackEnd   = "----- END REGISTERED MESSAGE -----"
-	broadcastHead = "Broadcast received.\n\nBroadcast ID: "
-	broadcastEnd  = "----- END BROADCAST MESSAGE -----"
+	oldBroadcastHead = "Broadcast received.\n\nBroadcast ID: "
+	oldBroadcastEnd  = "----- END BROADCAST MESSAGE -----"
 )
 
 // Plain-text harness turns: Claude Code's local-command caveat, and the
@@ -110,8 +109,8 @@ var harnessTags = map[string]bool{
 
 // Classify says what a user turn's raw text is.
 func Classify(raw string) Turn {
-	text := reminderRe.ReplaceAllString(raw, "")
-	text = strings.TrimSpace(pastedRe.ReplaceAllString(text, "$1"))
+	unwrapped := strings.TrimSpace(reminderRe.ReplaceAllString(raw, ""))
+	text := strings.TrimSpace(pastedRe.ReplaceAllString(unwrapped, "$1"))
 	if text == "" {
 		return Turn{Kind: Harness}
 	}
@@ -120,6 +119,11 @@ func Classify(raw string) Turn {
 	}
 	if turn, ok := notice(text); ok {
 		return turn
+	}
+	if !typedAfterPaste(unwrapped) {
+		if turn, ok := bossdNotice(text); ok {
+			return turn
+		}
 	}
 	if harness(text) {
 		return Turn{Kind: Harness}
@@ -143,12 +147,21 @@ func command(name, text string) Turn {
 	return Turn{Kind: Command, Text: cmd}
 }
 
-// notice recognizes the turns bossd and the harness write about something that
-// happened outside the conversation.
+func event(source, what, url string) (Turn, bool) {
+	return Turn{Kind: Event, Event: Notice{Source: source, Text: what, URL: url}}, true
+}
+
+// typedAfterPaste reports whether a turn opens with a paste and goes on past it.
+// A person can paste a bossd notice and ask about it; bossd's own paste is the
+// whole turn.
+func typedAfterPaste(text string) bool {
+	return strings.HasPrefix(text, "<pasted_content") &&
+		strings.TrimSpace(pastedRe.ReplaceAllString(text, "")) != ""
+}
+
+// notice recognizes the turns the harness writes about something that happened
+// outside the conversation.
 func notice(text string) (Turn, bool) {
-	event := func(source, what, url string) (Turn, bool) {
-		return Turn{Kind: Event, Event: Notice{Source: source, Text: what, URL: url}}, true
-	}
 	switch {
 	case strings.HasPrefix(text, "<task-notification>"):
 		summary := "A background task finished"
@@ -159,10 +172,17 @@ func notice(text string) (Turn, bool) {
 		return event(SourceAgent, summary, "")
 	case strings.HasPrefix(text, "[Request interrupted by user"):
 		return event(SourceAgent, "Interrupted", "")
-	case strings.HasPrefix(text, broadcastHead) && strings.HasSuffix(text, broadcastEnd):
+	}
+	return Turn{}, false
+}
+
+// bossdNotice recognizes the callbacks and broadcasts bossd delivers.
+func bossdNotice(text string) (Turn, bool) {
+	if broadcastRe.MatchString(text) ||
+		(strings.HasPrefix(text, oldBroadcastHead) && strings.HasSuffix(text, oldBroadcastEnd)) {
 		return event(SourceBossanova, "Broadcast received", "")
 	}
-	if m := callbackRe.FindStringSubmatch(text); m != nil && strings.HasSuffix(text, callbackEnd) {
+	if m := callbackRe.FindStringSubmatch(text); m != nil {
 		owner, repo, number, url := m[2], m[3], m[4], m[5]
 		if url == "https://github.com/"+owner+"/"+repo+"/pull/"+number {
 			return event(SourceGitHub, strings.ReplaceAll(m[1], "_", " ")+" on "+owner+"/"+repo+"#"+number, url)

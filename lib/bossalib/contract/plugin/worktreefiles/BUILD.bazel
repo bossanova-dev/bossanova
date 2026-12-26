@@ -1,0 +1,14 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "worktreefiles",
+    srcs = ["worktreefiles.go"],
+    importpath = "github.com/recurser/bossalib/contract/plugin/worktreefiles",
+    visibility = ["//visibility:public"],
+)
+
+go_test(
+    name = "worktreefiles_test",
+    srcs = ["worktreefiles_test.go"],
+    embed = [":worktreefiles"],
+)

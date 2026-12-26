@@ -370,6 +370,10 @@ test('a second cycle adopts the live child instead of launching a duplicate', as
   )
   assert.ok(result.actions.includes('adopt:A'))
   assert.equal(calls.filter((call) => call.args[0] === 'new').length, 0)
+  assert.deepEqual(
+    calls.filter((call) => call.args[1] === 'set-parent').map((call) => call.args.slice(2)),
+    [['sess-A', 'ROOT']],
+  )
   assert.deepEqual(result.inFlight, ['A'])
 })
 
@@ -828,4 +832,58 @@ test('reconcile records a merged child with no saved PR number and launches its 
       (op) => op.operation === 'moveState' && op.args?.id === 'A' && op.args?.state === 'completed',
     ),
   )
+})
+
+const parentFlags = (calls) =>
+  calls
+    .filter((call) => call.args[0] === 'new')
+    .map((call) => {
+      const at = call.args.indexOf('--parent-ticket')
+      return at < 0 ? null : call.args[at + 1]
+    })
+
+const createdSession = () => JSON.stringify({ session: { id: 'sess', chat_id: 'chat' } })
+
+test('createSession names the epic as the parent, and none for a bare ticket list', () => {
+  const epic = baseState([ticket('A')])
+  const underEpic = ioFor(epic, { new: createdSession })
+  underEpic.io.createSession({ ticket: epic.tickets[0] })
+  assert.deepEqual(parentFlags(underEpic.calls), ['ROOT'])
+
+  const list = baseState([ticket('A'), ticket('B')], { epicId: 'A' })
+  const listed = ioFor(list, { new: createdSession })
+  listed.io.createSession({ ticket: list.tickets[1] })
+  assert.deepEqual(parentFlags(listed.calls), [null])
+})
+
+test('createSession launches without the parent on a boss that does not know the flag, asking once @sessions.AC306312', () => {
+  const state = baseState([ticket('A'), ticket('B')])
+  const { io, calls } = ioFor(state, {
+    new: (args) =>
+      args.includes('--parent-ticket')
+        ? { status: 1, stdout: '', stderr: 'boss: unknown flag: --parent-ticket\n' }
+        : createdSession(),
+  })
+  io.createSession({ ticket: state.tickets[0] })
+  io.createSession({ ticket: state.tickets[1] })
+  assert.deepEqual(parentFlags(calls), ['ROOT', null, null])
+})
+
+test('createSession does not read another failure as an old boss', () => {
+  const state = baseState([ticket('A')])
+  const { io, calls } = ioFor(state, {
+    new: () => ({ status: 1, stdout: '', stderr: 'boss: daemon unreachable\n' }),
+  })
+  assert.throws(() => io.createSession({ ticket: state.tickets[0] }), /daemon unreachable/)
+  assert.deepEqual(parentFlags(calls), ['ROOT'])
+})
+
+test('an adopted session is recorded under the epic, and a refusal is only a warning', () => {
+  const state = baseState([ticket('A')])
+  const { io, calls, warnings } = ioFor(state, {
+    'session set-parent': () => ({ status: 1, stdout: '', stderr: 'boss: no such session\n' }),
+  })
+  io.recordAdopted({ ticketId: 'A', sessionId: 'sess-A' })
+  assert.deepEqual(calls[0].args, ['session', 'set-parent', 'sess-A', 'ROOT'])
+  assert.deepEqual(warnings, ['A: boss session set-parent: boss: no such session'])
 })

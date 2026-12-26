@@ -1,26 +1,38 @@
 ---
 title: Privacy
-description: An honest accounting of what bossd sends to Boss Cloud, what stays on your machine, who can see what, and how to opt out.
+description: What bossd sends to Boss Cloud, what is encrypted, what our servers read and record, and how to disconnect.
 ---
 
 # Privacy
 
-This page is the honest accounting of what Bossanova does with your data:
-what `bossd` sends to Boss Cloud, what never leaves your machine, what
-third parties get involved, and how to disconnect.
+This page says what Bossanova does with your data: what `bossd` sends to Boss
+Cloud, what Boss Cloud reads and records, which third parties are involved and
+how to disconnect. The [Security](https://bossanova.dev/security) page has the
+full lists.
 
 ## TL;DR
 
-- `bossd` sends **session metadata** to Boss Cloud: IDs, branch names,
-  PR URLs, state, and short status labels. **bossd does not send full
-  chat transcripts, code, or diffs.**
+- Signed out, `bossd` sends Boss Cloud nothing unless you turn on event tracing
+  or error tracking. Both are off by default.
+- Signed in, `bossd` syncs your sessions. Terminals, chats and session details
+  are encrypted on your machine for your approved devices, and Boss Cloud has no
+  key for them. This is on by default. A full-content session webhook is the
+  exception: it sends us session titles and branch names.
+- Routing needs some plain text, such as IDs, repository web addresses, tracker
+  issue keys and session state.
+- Our servers record what you do through the hosted service in PostHog. No
+  setting turns that off.
+- A hosted proof page is encrypted, but its link, key included, goes into the
+  pull request and passes through Boss Cloud. So does the check's summary, in
+  plain text, and at times it quotes lines of your code.
 - The agent plugin talks to its provider directly: Claude Code talks to
-  Anthropic, and OpenAI Codex CLI talks to OpenAI. Bossanova does not
-  proxy or log that traffic.
-- Bug reports (the `ctrl+g` modal) are **opt-in**: they only leave your
-  machine when you press _Submit_.
-- Unless `BOSSD_ORCHESTRATOR_URL` is set, `bossd` is local-only. The Terminal UI (TUI)
-  and plugins still work; the web app can't see your sessions.
+  Anthropic, and OpenAI Codex CLI talks to OpenAI. Boss Cloud is not in that
+  path. A Claude session on an account you added goes through a proxy on your
+  own machine first.
+- Bug reports (the `ctrl+g` modal) leave your machine only when you press
+  _Submit_.
+- The hosted web app sends nothing to PostHog or Sentry. See
+  [What the web app records](#what-the-web-app-records).
 
 ## Identity (WorkOS)
 
@@ -35,9 +47,8 @@ this is hand-rolled. It's a vanilla OAuth 2.0 device-code exchange.
 
 The tokens are stored locally via `keyringutil`: macOS Keychain on
 macOS, libsecret on Linux, encrypted file backend in containers. The
-refresh token never leaves your machine. The access token is sent up
-the gRPC stream as a `Bearer` header so Boss Cloud can verify it
-against WorkOS.
+refresh token is never sent to Boss Cloud. The access token is sent as a
+`Bearer` header so Boss Cloud can verify it against WorkOS.
 
 Boss Cloud receives the email on first contact and uses it to
 JIT-create the user row if one doesn't already exist. The Bossanova
@@ -46,89 +57,122 @@ arrives in the device-code response.
 
 ## What `bossd` sends to Boss Cloud
 
-`bossd` opens one long-lived bidirectional gRPC stream when paired
-with Boss Cloud. The first event on every (re)connect is a snapshot;
-thereafter the daemon sends event deltas.
+While you are signed in, `bossd` registers the machine and keeps a stream open
+to Boss Cloud. It sends the machine's name, a daemon ID and public key, and an ID
+and web address for every repository you added, private ones included. Then it
+sends your sessions as they change.
 
-### Snapshot (sent on every connect)
+| Data                                                                  | Does Boss Cloud read it?                                                                                                                                |
+| --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Session titles, prompts, paths and PR URL                             | No. Encrypted. A full-content session webhook is the exception: it sends us titles.                                                                     |
+| Chat transcripts, terminal output and what you type                   | No. Encrypted, and sent while you have one open in a browser.                                                                                           |
+| The question a waiting agent asked, up to 200 characters              | No. Encrypted, and sent with the session list, even with `cloud_control` at `private`.                                                                  |
+| Note text and scheduled job prompts                                   | No. Encrypted. Job names, schedules, time zones, models, note tags and last error lines are readable.                                                   |
+| Credentials of agent accounts you add                                 | No. Encrypted. Provider, status and plan are readable, and so is an account's label when you switch to it from the web app.                             |
+| IDs, owner, repository, state, times, PR number and counts            | Yes.                                                                                                                                                    |
+| Repository names, web addresses and branch names                      | Yes.                                                                                                                                                    |
+| Tracker issue titles, branch names, links and states                  | No. Encrypted. Issue keys, PR numbers and search words are readable, and the link and branch name of an issue you start a session from.                 |
+| Label names, the worktree folder and installed plugin paths           | Yes.                                                                                                                                                    |
+| Short status and error lines about a session                          | Yes. They include file paths and checklist lines at times.                                                                                              |
+| What you type into web app forms for your machine                     | Some of it: renamed titles, labels, callback messages, send-back notes, search filters, repository scripts, API keys and refreshed account credentials. |
+| Setup output while a session is created, and a trigger's check script | Yes.                                                                                                                                                    |
 
-| Field       | What it is                                                                                                   |
-| ----------- | ------------------------------------------------------------------------------------------------------------ |
-| `daemon_id` | A stable identifier for this daemon. Defaults to the machine hostname unless `BOSSD_DAEMON_ID` overrides it. |
-| `hostname`  | Machine hostname.                                                                                            |
-| `repo_ids`  | The list of repo IDs this daemon manages. **No repo paths**, **no remote URLs**, **no setup-script bodies**. |
-| `sessions`  | A slim per-session record; see below.                                                                        |
-| `chats`     | Per-chat metadata: id, title, agent session id, timestamps. **Not the transcript.**                          |
-| `statuses`  | Heartbeat-tracked chat statuses (e.g. "working", "checking", "stopped").                                     |
+Chat messages, answers, new session titles and prompts, and the credentials of an
+account you add from the web app are encrypted.
 
-The session record carries: session id, repo id, title, plan text,
-worktree path, branch and base branch, state, attempt count, PR
-number / URL, last check state, display label, attention status,
-created/updated timestamps, optional tracker id and URL (Linear /
-Sentry / Jira), optional tmux session name, optional `blocked_reason` string,
-and optional `archived_at`.
+See [what the relay can and cannot see](https://bossanova.dev/security#relay)
+for the whole list, including inbound triggers and session webhooks.
 
-The **plan text is sent**. That's the prompt the user typed when they
-created the session. It goes up to Boss Cloud with the rest of the
-session metadata and is visible in the web app. If your plan text
-contains secrets, treat it as visible to Boss Cloud.
+Encryption covers what `bossd` sends while **Encryption required** is on, which
+is the default. Only a local command turns it off. With it off, or once you
+approve the hosted MCP server as a device, our servers see what that machine
+sends them. See [Encryption required](./settings.md#cloud-control).
 
-The `worktree_path` field is sent. That's the local filesystem path of
-the session's worktree (e.g.
-`/Users/you/.bossanova/worktrees/myrepo/feature-x`). It's a path string
-only. Boss Cloud never reads from it.
+There is one exception. If you, or a teammate in an organization that shares
+sessions, set a [session webhook](../guides/webhooks.md#content-modes) to full
+content, a machine with `cloud_control` at `full`, the default, also sends that
+organization's session titles and branch names unencrypted. Our relay tells the
+machine which organizations asked, so whoever controlled the relay could ask for
+them too. A machine set to `read-only` or `private` refuses.
 
-### Deltas (sent as state changes)
+In an organization, teammates read your repository notes, and your sessions and
+terminals if the organization turns on session sharing.
 
-After the snapshot, bossd forwards:
+`bossd` does not upload your repository or shell history. Code goes with what you
+open in a browser (encrypted), and with the proof pages and check summaries
+verify publishes. Output such as setup logs sometimes quotes it.
 
-- **Session deltas:** created/updated/deleted.
-- **Chat deltas:** created/updated/deleted (metadata only).
-- **Chat status deltas:** coalesced to ~100 ms windows.
-- **Webhook acks / command results:** replies to commands Boss Cloud
-  sent down.
-- **Token refresh:** a freshly-obtained WorkOS JWT (the access token
-  only; refresh tokens never cross the stream).
-- **Session attach chunks:** only when the user explicitly attaches
-  to a running session via the web app. Carries raw stdout/stderr
-  lines for that one session, for the duration of the attach.
+## Terminals and chats in the web app
 
-### What is **not** sent
+When you open a session in the web app, Boss Cloud relays a second stream to
+your daemon. `bossd` encrypts terminal output and chat transcripts for your
+approved device, and your browser encrypts what you type. Boss Cloud passes the
+ciphertext on. Closing the pane ends the stream. The tmux session underneath is
+unaffected.
 
-- **No full chat transcripts.** Full transcripts are fetched on demand
-  when you explicitly attach to a session.
-- **No source code.** bossd never reads files in the worktree to send up.
-- **No diffs.** bossd never `git diff`s the worktree to send up.
-- **No environment variables**, no shell history, no keychain contents.
-- **No agent traffic.** Provider API calls go from the local agent CLI
-  process directly to its provider; bossd is not in that path.
+## Proof pages
 
-## The web terminal attach (separate stream)
+Verify publishes proof pages to our hosting when you are signed in and your
+organization has hosting on. A page holds code excerpts, screenshots and
+recordings, and is stored encrypted. Verify puts the page's link, key included,
+in the pull request's proof comment and check run, so anyone who reads the pull
+request has the key. The check run goes through Boss Cloud, so we receive the key
+and the check's summary too. The summary is plain text to us, and at times it
+quotes lines of your diff. We do not store or log the key. We also see each file's name and
+size. See
+[where the page key goes](../guides/organizations.md#where-the-page-key-goes).
 
-When you click _Attach_ in the web app, Boss Cloud opens a second bidi
-RPC to your daemon. Raw PTY output, including any text the agent
-prints, flows up the wire to Boss Cloud and on to your browser.
-Keystrokes typed in the browser flow back the other way. The data is
-opaque to Boss Cloud (no parsing); it's the literal bytes your tmux
-pane holds.
+An organization owner runs `boss proof hosting off` to stop the uploads. The
+check still goes through Boss Cloud unless the repository's `.boss-skills.json`
+sets `proofDefaults.fallback` to `none`. Pages are deleted after the pull request
+closes, or after 90 days.
 
-This stream is only active while you have the terminal pane open.
-Closing the browser tab tears it down. The PTY itself (and the tmux
-session running underneath) is unaffected.
+## What the web app records
+
+The hosted web app at app.bossanova.dev sends nothing to PostHog or Sentry. Neither
+service receives your pageviews, clicks, form input, feature use, identity or
+browser errors from it.
+
+The web app does use:
+
+- **Cloudflare Web Analytics**, which our hosting provider adds, to measure page
+  loads.
+- A **first-touch cookie**, `bossanova_ft`, which records how you first arrived.
+  The web app sends it to Boss Cloud on each page load until one request
+  succeeds. We store it when your account is created.
+
+## What our servers record
+
+Boss Cloud records sign-up, checkout, billing and cloud actions in PostHog,
+linked to your account ID or email address, and its own errors in Sentry. That
+happens on our servers, not in your browser, and no setting turns it off. It
+also records that a bug report was submitted.
+
+The web app used to send us a Google Analytics identifier when an account was
+created. For those accounts, our servers still send Google Analytics an event when
+you start a trial, subscribe or get a refund. The event carries that identifier and
+an opaque account identifier, never your email address.
+
+## Local software telemetry
+
+`boss` and `bossd` send no telemetry unless you turn on event tracing (usage
+analytics, in PostHog) or error tracking (crash reports, in Sentry). Both are off
+by default. With event tracing on and a signed-in account, events from the
+Terminal UI (TUI) and CLI are linked to your email address.
 
 ## Bug reports (opt-in, `ctrl+g`)
 
 The TUI's `ctrl+g` modal builds a report payload and posts it to Boss Cloud.
 `ctrl+b` remains a temporary deprecated alias outside tmux. The payload
-contains:
+always contains your comment, `BossVersion`, `BossCommit`, `Os`, `Arch` and
+`Terminal` (the `TERM` env var). The rest is included only if you tick it
+before you submit:
 
-- `BossVersion`, `BossCommit`, `Os`, `Arch`, `Terminal` (the `TERM` env var).
 - `DaemonStatuses`: a small map of daemon IDs to status strings.
 - `CurrentSession` and a slim summary of every other active session (id,
   repo id, title, state, PR number, PR URL, updated_at).
 - `BossLogTail`: the **last 200 lines** of the boss TUI log file.
 - `BossdLogTail`: the **last 200 lines** of the bossd daemon log file.
-- The free-text comment you typed in the modal.
 
 Logs may contain anything zerolog wrote, including paths, error
 messages, and the occasional pasted shell command. They do **not**
@@ -142,42 +186,45 @@ The bug-report modal flow is the only path that submits a bug-report payload.
 Bossanova does not auto-submit reports on crash, on panic, on stream
 failure, or on plugin error.
 
-## Local data (stays on your machine)
+## Local data
 
-| Path                                                    | What lives there                                                                                                                                                                                                                      |
-| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `~/Library/Application Support/bossanova/bossd.db`      | The bossd SQLite database: repos, sessions, chats, attempts. Full chat transcripts live here, never on the wire. macOS path; Linux uses `~/.config/bossanova/bossd.db`.                                                               |
-| `~/Library/Application Support/bossanova/settings.json` | Global settings; per-repo settings live in the bossd DB.                                                                                                                                                                              |
-| `~/.bossanova/worktrees/<repo>/<session>/`              | Git worktrees, one per session. The agent's working tree.                                                                                                                                                                             |
-| `$XDG_STATE_HOME/bossanova/logs/{boss,bossd}.log`       | Rotated log files. Defaults to `~/.local/state/bossanova/logs/` on Linux. On macOS, `$XDG_STATE_HOME` is unset by default; boss falls back to file-only logging at the same path if you set it.                                       |
-| OS keychain (Keychain / libsecret / Wincred)            | WorkOS access token, refresh token, daemon session token. Linux containers without a system keychain fall back to an encrypted file backend; the passphrase is generated on first use at `~/.config/bossanova/keyring.key` mode 0600. |
+| Path                                                    | What lives there                                                                                                                         |
+| ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `~/Library/Application Support/bossanova/bossd.db`      | The bossd SQLite database: repos, sessions, chats, attempts and chat transcripts. macOS path; Linux uses `~/.config/bossanova/bossd.db`. |
+| `~/Library/Application Support/bossanova/settings.json` | Global settings; per-repo settings live in the bossd database.                                                                           |
+| `~/.bossanova/worktrees/<repo>/<session>/`              | Git worktrees, one per session. The agent's working tree.                                                                                |
+| `$XDG_STATE_HOME/bossanova/logs/{boss,bossd}.log`       | Rotated log files. Defaults to `~/.local/state/bossanova/logs/`.                                                                         |
+| OS keychain (Keychain / libsecret)                      | WorkOS tokens, this machine's private keys and agent account credentials. Without a system keychain, an encrypted file backend.          |
 
-The bossd SQLite file holds everything bossd needs to render the TUI
-without Boss Cloud, including full chat transcripts. That data does
-not sync to the cloud.
+Transcripts stay in the database. With encryption on, Boss Cloud receives them
+encrypted when you open a chat in a browser, and does not store them.
 
 ## Third parties
 
-By default Bossanova doesn't proxy most third-party traffic (the one
-exception is the local failover proxy described below, which is **on**
-by default for Claude sessions). The agent and plugins talk to their
+Bossanova doesn't proxy most third-party traffic (the one exception is
+the local failover proxy described below, for Claude sessions on accounts
+you added). The agent and plugins talk to their
 respective services directly:
 
 - **Anthropic** (Claude Code): every chat message sent to the agent
   goes from your local `claude` process to `api.anthropic.com`. Boss
   Cloud is not in that path. See Anthropic's privacy policy for what
-  they do with the prompts. (By default, this traffic first passes
-  through a loopback proxy on your own machine unless you've disabled
-  the local failover proxy or managed accounts entirely; see below.)
+  they do with the prompts. (For a session on an account you added, this
+  traffic first passes through a loopback proxy on your own machine unless
+  you've disabled the local failover proxy or managed accounts; see below.)
 - **OpenAI** (Codex CLI): every chat message sent to a Codex session
   goes from your local `codex` process to OpenAI. Boss Cloud is not in
   that path. See OpenAI's privacy policy for how they handle prompts.
 - **GitHub:** the bundled session tooling shells out to `gh`. Whatever
-  scopes your `gh auth login` token has, the agent gets too. Webhooks
-  flow GitHub → Boss Cloud → bossd; payloads are forwarded as opaque
-  bytes.
-- **Linear:** the `linear` plugin talks to `api.linear.app` directly,
-  using the API key stored on the repo.
+  scopes your `gh auth login` token has, the agent gets too. With our
+  GitHub App installed, webhooks flow GitHub → Boss Cloud → bossd, and
+  Boss Cloud reads them to route them. When you open the TUI it also asks GitHub
+  for the latest release, unless it got an answer in the last day. `boss upgrade`
+  asks too. The request carries your GitHub token if one is set up.
+- **Linear:** the `linear` plugin talks to `api.linear.app` directly, using the
+  API key stored on the repo. `bossd` and your agents also use that key to change
+  ticket states, labels and comments and to attach plans. `boss init` uses
+  `LINEAR_API_KEY` when it is set.
 - **Sentry:** the `sentry` plugin talks to `sentry.io` directly, using
   the API token and organization slug stored on the repo. It only reads
   issues (when you open the new-session picker); it never writes back to
@@ -202,7 +249,8 @@ local reverse proxy (config key `managed_accounts.failover_proxy_enabled`,
 `127.0.0.1` only: Boss Cloud is never in the path, and no traffic leaves
 your machine that wouldn't already go to `api.anthropic.com`.
 
-It is on whenever `managed_accounts.enabled` is true (itself the default):
+It applies to sessions on accounts you added, whenever
+`managed_accounts.enabled` is true (itself the default):
 `bossd` points the `claude` subprocess at the loopback proxy via
 `ANTHROPIC_BASE_URL` (**overriding** any custom `ANTHROPIC_BASE_URL` you set
 yourself for Claude sessions) and the proxy forwards to
@@ -299,8 +347,8 @@ session to that account by name.
 - **Vendor egress.** Your code and prompts go to the vendor. Everything Claude Code sends in
   a session bound to such an account (your prompts, the files it reads, tool
   output and diffs) goes through the local failover proxy to the vendor's
-  endpoint, under the vendor's privacy policy and retention terms. None of it
-  goes to Anthropic or Boss Cloud.
+  endpoint, under the vendor's privacy policy and retention terms. The proxy sends
+  none of it to Anthropic or Boss Cloud.
 - **Quota reads.** While a Z.ai account is active, `bossd` asks Z.ai how much of
   the plan is used, on the same schedule as your other accounts. The request
   carries the key and nothing from your work, and goes only to Z.ai.
@@ -308,12 +356,12 @@ session to that account by name.
   country. DeepSeek, for example, is operated from the People's Republic of
   China, where its terms and local law govern access to what you send. Do not
   bind a session for a repository you are not allowed to send there.
-- **Key custody.** The key stays on your machine. The vendor key is stored in your OS
-  keyring and held in `bossd` memory while a request is forwarded. It is never
-  put in the session's environment, never sent to Anthropic, never sent to
-  Boss Cloud, and never shared with your other daemons. Accounts of this kind
-  are left out of the account inventory `bossd` reports to Boss Cloud, and the
-  cloud refuses to add or refresh one.
+- **Key custody.** The vendor key is stored in your OS keyring and held in
+  `bossd` memory while a request is forwarded. It is never put in the session's
+  environment and never sent to Anthropic. While you are signed in, the account
+  syncs to your other enrolled daemons with the key sealed end to end. Boss Cloud
+  sees that the account exists, but not the key. See
+  [third-party upstream accounts](../guides/account-rotation.md#third-party-upstream-accounts).
 - **Request rewriting.** The proxy replaces the request's auth header
   with the vendor key and maps the requested Claude model to the vendor's
   model. It does not log request bodies.
@@ -330,33 +378,33 @@ keeps the branch).
 
 For Boss Cloud:
 
-- Daemons, sessions, and chat metadata are derived from the snapshot
-  stream. The snapshot replaces in-memory state on every connect, so a
-  daemon that hasn't connected in a while still has rows in Boss Cloud
-  until somebody removes them.
+- When a daemon disconnects, Boss Cloud deletes its session rows after a short
+  wait. The machine stays on your account until you remove it.
 - Bug reports persist indefinitely.
 - Boss Cloud does not duplicate WorkOS profile storage; it re-validates
   JWTs against WorkOS on every connect.
 
 ## The opt-out path
 
-By default, `bossd` runs in **local-only mode**. Homebrew installs do
-not set `BOSSD_ORCHESTRATOR_URL`. To force local-only mode in an
-environment that might set it, set `BOSSD_ORCHESTRATOR_URL=""` (an
-explicit empty string) before launching `bossd`:
+While you are signed out, `bossd` sends Boss Cloud nothing unless you turn on
+event tracing or error tracking, both off by default. `boss logout` signs a
+running daemon out without a restart.
+
+To keep a daemon from connecting even while you are signed in, set
+`BOSSD_ORCHESTRATOR_URL=""` (an explicit empty string) in the environment that
+launches `bossd`:
 
 - No bidi stream is opened. No snapshots, no deltas, no terminal
   attaches.
-- No registration request is sent. Boss Cloud never learns this daemon
-  exists.
+- No registration request is sent.
 - The TUI keeps working. Boss talks to bossd over the local Unix
   socket.
 - The bundled plugins keep working. They subscribe to bossd events
   over local gRPC.
 - The web app can't see your sessions.
 
-Pair-up is reversible. Unset the variable (or set it to a URL) and
-restart bossd to reconnect.
+This is reversible. Unset the variable (or set it to a URL) and restart
+`bossd` to reconnect.
 
 ## See also
 

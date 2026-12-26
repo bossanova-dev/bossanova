@@ -15,6 +15,13 @@ struct MachinesPage: View {
   @SharedReader(.machines) var allMachines
   @State var query = ""
   @State var opened: String?
+  /// The free plan's machine limit while the cloud is refusing this Mac.
+  @State var refusedMachineLimit: Int?
+  /// The registered machines that are not connected; listed outside an organization only, since
+  /// a registration does not name one here.
+  @State var offline: [Machine] = []
+  @State var isOfflineUnread = false
+  @State var removing: Machine?
 
   static let columns = [
     SettingsColumn(title: "Name", weight: 3),
@@ -28,7 +35,11 @@ struct MachinesPage: View {
     return on ? "On" : "Off"
   }
 
-  var machines: [Machine] { allMachines.filter { organizationID == nil || $0.organizationID == organizationID } }
+  var machines: [Machine] {
+    let listed = allMachines.filter { organizationID == nil || $0.organizationID == organizationID }
+    let ids = Set(allMachines.map(\.id))
+    return listed + offline.filter { !ids.contains($0.id) }
+  }
   var shown: [Machine] {
     let q = query.trimmingCharacters(in: .whitespaces).lowercased()
     return machines.filter { q.isEmpty || $0.hostname.lowercased().contains(q) }
@@ -46,6 +57,33 @@ struct MachinesPage: View {
     }
   }
 
+  /// Re-reads while the page is open: bossd asks the cloud again every minute, so the refusal
+  /// clears on its own, and a machine that went off line shows as such.
+  func followMachineAdmission() async {
+    while !Task.isCancelled {
+      refusedMachineLimit = (try? await model.thisMachine.refusedMachineLimit()) ?? nil
+      await readOffline()
+      try? await Task.sleep(for: .seconds(15))
+    }
+  }
+
+  func readOffline() async {
+    guard organizationID == nil else { return }
+    do {
+      offline = try await model.router.current.offlineMachines()
+      isOfflineUnread = false
+    } catch {
+      isOfflineUnread = true
+    }
+  }
+
+  static func lastConnected(_ m: Machine) -> String {
+    m.lastConnectedAt.map { "Last connected \(SettingsDate.monthDay($0, now: Date()))" } ?? m.id
+  }
+
+  /// A machine the list above has no row for is offline and only registered.
+  func isRegisteredOnly(_ m: Machine) -> Bool { !allMachines.contains { $0.id == m.id } }
+
   var contentBody: some View {
     SettingsListPage("Daemons") {
       SettingsTools(placeholder: "Filter by name…", query: $query) { EmptyView() }
@@ -56,6 +94,11 @@ struct MachinesPage: View {
             StatusDot(text: d.phase.status, intent: d.phase == .running ? .success : .warning)
           }
           SettingsRow("Kept running by") { SettingsValue(text: d.isManagedByApp ? "This app" : "The boss CLI (Homebrew)") }
+          if let refusedMachineLimit {
+            SettingsRow("Not connected to Cloud", description: FreeTier.refusedMessage(maxMachineCount: refusedMachineLimit)) {
+              Button("Start Cloud") { model.openExternal(model.webURL("subscribe")) }.pillButton(.accent, small: true)
+            }
+          }
         }
         .frame(maxWidth: SettingsMetrics.column)
       }
@@ -69,15 +112,35 @@ struct MachinesPage: View {
           bands: [SettingsBand(label: "Online", rows: shown.filter(\.isOnline)), SettingsBand(label: "Offline", rows: shown.filter { !$0.isOnline })],
           open: { m in if m.isOnline { opened = m.id } }
         ) { m in
-          SettingsNameCell(avatar: .icon(.device), title: m.hostname, sub: m.id)
-          SettingsCell(text: m.activeSessions == 1 ? "1 active session" : "\(m.activeSessions) active sessions")
+          let registeredOnly = isRegisteredOnly(m)
+          SettingsNameCell(avatar: .icon(.device), title: m.hostname, sub: registeredOnly ? Self.lastConnected(m) : m.id)
+          SettingsCell(text: registeredOnly ? "" : m.activeSessions == 1 ? "1 active session" : "\(m.activeSessions) active sessions")
           SettingsCell(text: Self.encryptionLabel(m.isEncryptionRequired))
-          StatusDot(text: m.isOnline ? "Online" : "Offline", intent: m.isOnline ? .success : .muted)
+          HStack(spacing: Scale.sp10) {
+            StatusDot(text: m.isOnline ? "Online" : "Offline", intent: m.isOnline ? .success : .muted)
+            if registeredOnly {
+              Button("Remove…") { removing = m }.pillButton(.danger, small: true)
+            }
+          }
         }
+      }
+      if isOfflineUnread {
+        SettingsListEmpty(text: "Offline machines couldn’t be read.")
       }
     }
     .navigationDestination(item: $opened) { id in
       if let m = machines.first(where: { $0.id == id }) { MachineSettingsPage(model: model, machine: m) }
+    }
+    .task { await followMachineAdmission() }
+    .tokenSheet(item: $removing) { m in
+      SettingsConfirmSheet(
+        title: "Remove \(m.hostname)?",
+        message: "It is signed out of the cloud; work on it keeps running. Run `boss login` on it to add it again.",
+        confirmLabel: "Remove daemon"
+      ) {
+        try await model.router.current.removeMachine(id: m.id)
+        await readOffline()
+      }
     }
   }
 }
@@ -90,6 +153,7 @@ struct RepositoriesPage: View {
   var organizationID: String?
   @SharedReader(.repositories) var allRepositories
   @SharedReader(.machines) var machines
+  @SharedReader(.sessions) var list
   @State var query = ""
   @State var opened: String?
 
@@ -128,8 +192,9 @@ struct RepositoriesPage: View {
       } else if shown.isEmpty {
         SettingsListEmpty(text: "No repositories match.")
       } else {
+        let marks = model.repoMarks(sessions: list.sessions, repositories: repositories)
         SettingsTable(columns: Self.columns, bands: [SettingsBand(label: "Repositories", rows: shown)], open: { opened = $0.id }) { r in
-          SettingsNameCell(avatar: .icon(.repo), title: r.displayName, sub: r.id)
+          SettingsNameCell(title: r.displayName, sub: r.id, mark: marks.mark(r))
           SettingsCell(text: daemons(r))
           SettingsCell(text: r.defaultBranch, isMono: true)
         }
@@ -154,6 +219,7 @@ struct RepoSettingsPage: View {
   let model: AppModel
   let repo: Repository
   let machines: [Machine]
+  @SharedReader(.sessions) var list
   @State var machineID: String?
   @State var settings: RepoSettings?
   @State var saved: RepoSettings?
@@ -186,7 +252,9 @@ struct RepoSettingsPage: View {
         }
       }
       if let b = Binding($settings) {
-        RepoSettingsSections(repo: repo, settings: b)
+        RepoSettingsSections(
+          repo: repo, settings: b,
+          knownMark: model.repoMarks(sessions: list.sessions, repositories: [repo]).mark(repo))
         SettingsFormButtons(error: error) {
           Button("Revert") { settings = saved }.pillButton().disabled(settings == saved)
           Button(isSaving ? "Saving…" : "Save", action: save)
@@ -211,6 +279,7 @@ struct RepoSettingsPage: View {
       settings = s
       saved = s
       error = nil
+      model.noteRepoMark(s, for: repo)
     } catch {
       self.error = error.localizedDescription
     }
@@ -220,11 +289,19 @@ struct RepoSettingsPage: View {
     guard let m = currentMachine, let s = settings else { return }
     isSaving = true
     let backend = model.router.current
+    let change = s.leavingMark(of: saved)
+    let hostname = machines.first { $0.id == m }?.hostname ?? "The daemon"
     Task {
       do {
-        try await backend.updateRepoSettings(repo, machineID: m, s)
+        try await backend.updateRepoSettings(repo, machineID: m, change)
         await load()
-        model.banner = AppModel.Banner(text: "Saved \(s.displayName)", isError: false)
+        // A daemon from before marks answers the save without keeping them.
+        if change.isMarkIgnored(by: settings) {
+          model.banner = AppModel.Banner(
+            text: "\(hostname) did not keep the color and icon. Update Bossanova there to set them.", isError: true)
+        } else {
+          model.banner = AppModel.Banner(text: "Saved \(s.displayName)", isError: false)
+        }
       } catch {
         self.error = error.localizedDescription
       }
@@ -237,10 +314,12 @@ struct RepoSettingsPage: View {
 struct RepoSettingsSections: View {
   let repo: Repository
   @Binding var settings: RepoSettings
+  var knownMark: RepoMark?
 
   var body: some View {
     SettingsSection("General") {
       SettingsRow("Display name") { TextField("Display name", text: $settings.displayName).labelsHidden().accessibilityLabel("Display name").settingsField() }
+      RepoMarkRows(originURL: repo.originURL, settings: $settings, knownMark: knownMark)
       SettingsRow("Origin") { SettingsValue(text: repo.originURL) }
       SettingsRow("Trusted repository") { SettingsValue(text: settings.isTrusted ? "Yes" : "No") }
     }
@@ -264,8 +343,18 @@ struct RepoSettingsSections: View {
       toggle("Keep branches current", $settings.shouldKeepBranchesCurrent)
     }
     SettingsSection("After merge") {
-      toggle("Archive the session", $settings.shouldArchiveSessionsAfterMerge)
+      SettingsRow("Archive the session", description: "Once its pull request merges, unless it has work that is not in git") {
+        SettingsToggle(label: "Archive the session", isOn: $settings.shouldArchiveSessionsAfterMerge)
+      }
       toggle("Delete its branches", $settings.canAutoDeleteBranches)
+    }
+    SettingsSection("Automatic archiving", note: AutoArchiveReason.settingsNote) {
+      SettingsRow("Archive after a closed pull request", description: "A day after it closes without merging") {
+        SettingsToggle(label: "Archive after a closed pull request", isOn: $settings.shouldArchiveSessionsAfterPrClose)
+      }
+      SettingsRow("Archive idle sessions", description: "Sessions with no pull request, after 7 idle days") {
+        SettingsToggle(label: "Archive idle sessions", isOn: $settings.shouldArchiveIdleSessions)
+      }
     }
     SettingsSection("Agents") {
       toggle("Rotate accounts", $settings.canAutoRotate)
@@ -427,105 +516,6 @@ struct MachineSettingsSections: View {
 
   func optional(_ title: String, _ on: Bool, set: @escaping (Bool) -> Void) -> some View {
     SettingsRow(title) { SettingsToggle(label: title, isOn: Binding(get: { on }, set: set)) }
-  }
-}
-
-struct MachineEncryptionState: Equatable, Sendable {
-  struct Confirmation: Equatable, Sendable {
-    let title: String
-    let message: String
-    let confirmLabel: String
-    let isDestructive: Bool
-    let targetValue: Bool
-  }
-
-  enum Control: Equatable, Sendable {
-    case toggle(isOn: Bool)
-    case turnOnButton(label: String)
-    case readOnly(text: String)
-  }
-
-  enum ToggleAction: Equatable, Sendable {
-    case apply(Bool)
-    case confirm(Confirmation)
-  }
-
-  let control: Control
-  let description: String?
-  let confirmation: Confirmation?
-
-  static let localOffConfirmationMessage =
-    "Cloud browsers and apps without keys can then read and type into this Mac's terminals."
-  static let cloudOnDescription = "Turn it off on that computer (TUI, CLI or local MCP)"
-  static let cloudTurnOnButtonLabel = "Turn on…"
-  static let cloudConfirmActionLabel = "Require encryption"
-  static let cloudConfirmMessage =
-    "Browsers and apps that haven't been verified lose access to this machine's sessions, terminals and transcripts. You can't turn this off from the web; only someone at the machine can."
-
-  static func resolve(
-    capabilities: BackendCapabilities,
-    isEncryptionRequired: Bool?,
-    machineName: String
-  ) -> Self? {
-    guard let isOn = isEncryptionRequired else { return nil }
-    if capabilities.contains(.localSurface) {
-      let offConfirm = Confirmation(
-        title: "Turn off encryption on this Mac?",
-        message: localOffConfirmationMessage,
-        confirmLabel: "Turn off",
-        isDestructive: true,
-        targetValue: false
-      )
-      return Self(control: .toggle(isOn: isOn), description: nil, confirmation: offConfirm)
-    }
-    if isOn {
-      return Self(control: .readOnly(text: "On"), description: cloudOnDescription, confirmation: nil)
-    }
-    let onConfirm = Confirmation(
-      title: "Require encryption on \(machineName)?",
-      message: cloudConfirmMessage,
-      confirmLabel: cloudConfirmActionLabel,
-      isDestructive: false,
-      targetValue: true
-    )
-    return Self(
-      control: .turnOnButton(label: cloudTurnOnButtonLabel),
-      description: nil,
-      confirmation: onConfirm
-    )
-  }
-
-  func toggleAction(requestedOn: Bool) -> ToggleAction {
-    if !requestedOn, let confirmation {
-      return .confirm(confirmation)
-    }
-    return .apply(requestedOn)
-  }
-
-  static func applyResponse(
-    requestedOn: Bool,
-    returned: MachineSettings,
-    machineName: String,
-    settings: inout MachineSettings,
-    saved: inout MachineSettings?
-  ) -> String? {
-    settings.isEncryptionRequired = returned.isEncryptionRequired
-    saved?.isEncryptionRequired = returned.isEncryptionRequired
-    if requestedOn && returned.isEncryptionRequired == false {
-      return olderDaemonMessage(machineName: machineName)
-    }
-    return nil
-  }
-
-  static func olderDaemonMessage(machineName: String) -> String {
-    "\(machineName) runs a Boss version that can't turn on encryption from the web. Update Boss on that machine."
-  }
-
-  static func errorMessage(for error: Error) -> String {
-    if let backendError = error as? BackendError, backendError == .deviceNotVerified {
-      return BackendError.deviceNotVerified.message
-    }
-    return error.localizedDescription
   }
 }
 

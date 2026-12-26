@@ -1,0 +1,263 @@
+{
+  "kinds": {
+    "question": {
+      "label": "Question",
+      "token": "accent",
+      "shape": "answer"
+    },
+    "fix": {
+      "label": "Fix",
+      "token": "red",
+      "shape": "unblock"
+    },
+    "review": {
+      "label": "Review",
+      "token": "violet",
+      "shape": "review"
+    },
+    "merge": {
+      "label": "Merge",
+      "token": "green",
+      "shape": "merge"
+    }
+  },
+  "actionLabels": {
+    "answer": "Answer",
+    "reply": "Reply",
+    "open-conflict": "Open conflict",
+    "open-checks": "Open checks",
+    "send-to-repair": "Send to repair",
+    "resume": "Resume",
+    "open-proof": "Open proof",
+    "merge": "Merge",
+    "open-chat": "Open chat",
+    "github": "Open on GitHub",
+    "open": "Open session"
+  },
+  "cases": [
+    {
+      "name": "a question with a menu to answer",
+      "facts": {
+        "kind": "question",
+        "actions": ["answer"],
+        "alertKey": "",
+        "hasParkCodes": false,
+        "hasPr": true,
+        "hasChat": true,
+        "prState": ""
+      },
+      "primary": "answer",
+      "secondary": ["open-chat", "github"]
+    },
+    {
+      "name": "a question with no answer action",
+      "facts": {
+        "kind": "question",
+        "actions": [],
+        "alertKey": "",
+        "hasParkCodes": false,
+        "hasPr": false,
+        "hasChat": true,
+        "prState": ""
+      },
+      "primary": "reply",
+      "secondary": []
+    },
+    {
+      "name": "a question with no chat",
+      "facts": {
+        "kind": "question",
+        "actions": ["answer"],
+        "alertKey": "",
+        "hasParkCodes": false,
+        "hasPr": false,
+        "hasChat": false,
+        "prState": ""
+      },
+      "primary": "open",
+      "secondary": []
+    },
+    {
+      "name": "a conflict",
+      "facts": {
+        "kind": "fix",
+        "actions": ["resume", "open-chat"],
+        "alertKey": "merge-conflict",
+        "hasParkCodes": false,
+        "hasPr": true,
+        "hasChat": false,
+        "prState": "conflict"
+      },
+      "primary": "open-conflict",
+      "secondary": ["open-chat", "github"]
+    },
+    {
+      "name": "a wait that cannot fire on a conflict",
+      "facts": {
+        "kind": "fix",
+        "actions": [],
+        "alertKey": "stuck-wait:conflict:abc",
+        "hasParkCodes": false,
+        "hasPr": true,
+        "hasChat": false,
+        "prState": ""
+      },
+      "primary": "open-conflict",
+      "secondary": ["github"]
+    },
+    {
+      "name": "failing checks with repair paused",
+      "facts": {
+        "kind": "fix",
+        "actions": ["resume", "open-chat"],
+        "alertKey": "repair-paused",
+        "hasParkCodes": false,
+        "hasPr": true,
+        "hasChat": false,
+        "prState": "failing"
+      },
+      "primary": "send-to-repair",
+      "secondary": ["open-checks", "resume", "open-chat", "github"]
+    },
+    {
+      "name": "repair exhausted",
+      "facts": {
+        "kind": "fix",
+        "actions": ["resume"],
+        "alertKey": "repair-exhausted",
+        "hasParkCodes": false,
+        "hasPr": true,
+        "hasChat": false,
+        "prState": "failing"
+      },
+      "primary": "send-to-repair",
+      "secondary": ["open-checks", "resume", "github"]
+    },
+    {
+      "name": "a blocked verify park",
+      "facts": {
+        "kind": "fix",
+        "actions": [],
+        "alertKey": "",
+        "hasParkCodes": true,
+        "hasPr": true,
+        "hasChat": false,
+        "prState": ""
+      },
+      "primary": "send-to-repair",
+      "secondary": ["github"]
+    },
+    {
+      "name": "a stopped run with failing checks",
+      "facts": {
+        "kind": "fix",
+        "actions": ["resume", "open-chat"],
+        "alertKey": "blocked:blocked",
+        "hasParkCodes": false,
+        "hasPr": true,
+        "hasChat": false,
+        "prState": "failing"
+      },
+      "primary": "resume",
+      "secondary": ["send-to-repair", "open-checks", "open-chat", "github"]
+    },
+    {
+      "name": "a signed-out agent",
+      "facts": {
+        "kind": "fix",
+        "actions": ["resume", "open-chat"],
+        "alertKey": "auth-wedge",
+        "hasParkCodes": false,
+        "hasPr": false,
+        "hasChat": false,
+        "prState": ""
+      },
+      "primary": "resume",
+      "secondary": ["open-chat"]
+    },
+    {
+      "name": "a lost session with nothing to open",
+      "facts": {
+        "kind": "fix",
+        "actions": [],
+        "alertKey": "blocked:blocked",
+        "hasParkCodes": false,
+        "hasPr": false,
+        "hasChat": false,
+        "prState": ""
+      },
+      "primary": "open",
+      "secondary": []
+    },
+    {
+      "name": "a review",
+      "facts": {
+        "kind": "review",
+        "actions": ["merge"],
+        "alertKey": "",
+        "hasParkCodes": false,
+        "hasPr": true,
+        "hasChat": false,
+        "prState": ""
+      },
+      "primary": "open-proof",
+      "secondary": ["merge", "github"]
+    },
+    {
+      "name": "a review verify has blocked from merging",
+      "facts": {
+        "kind": "review",
+        "actions": [],
+        "alertKey": "",
+        "hasParkCodes": false,
+        "hasPr": true,
+        "hasChat": false,
+        "prState": ""
+      },
+      "primary": "open-proof",
+      "secondary": ["github"]
+    },
+    {
+      "name": "a review with no PR",
+      "facts": {
+        "kind": "review",
+        "actions": [],
+        "alertKey": "",
+        "hasParkCodes": false,
+        "hasPr": false,
+        "hasChat": false,
+        "prState": ""
+      },
+      "primary": "open",
+      "secondary": []
+    },
+    {
+      "name": "a merge",
+      "facts": {
+        "kind": "merge",
+        "actions": ["merge"],
+        "alertKey": "",
+        "hasParkCodes": false,
+        "hasPr": true,
+        "hasChat": false,
+        "prState": ""
+      },
+      "primary": "merge",
+      "secondary": ["open-proof", "github"]
+    },
+    {
+      "name": "a merge this viewer is not offered",
+      "facts": {
+        "kind": "merge",
+        "actions": [],
+        "alertKey": "",
+        "hasParkCodes": false,
+        "hasPr": true,
+        "hasChat": false,
+        "prState": ""
+      },
+      "primary": "open-proof",
+      "secondary": ["github"]
+    }
+  ]
+}

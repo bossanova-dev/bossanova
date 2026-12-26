@@ -70,7 +70,7 @@ func (l *Lifecycle) FinishUnattendedRun(ctx context.Context, sessionID string) (
 // finishStateInts is the state set an explicit finish finalizes sess from.
 func finishStateInts(sess *models.Session) []int {
 	expected := periodicReapStateInts()
-	if isZeroOutputSession(sess) {
+	if IsZeroOutputSession(sess) {
 		expected = withZeroOutputReapStates(expected)
 	}
 	return expected

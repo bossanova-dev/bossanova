@@ -6,8 +6,9 @@
 #   scripts/release/deploy-cluster.sh <env> <kubeconfig> down     stop every pod and the backups
 #
 # The next deploy starts what `down` stopped. TAG=<tag> works in place of the third argument. Needs
-# what deploy-vultr.sh needs except docker, plus kubectl. OLD_HOST_GONE=1 skips the question to the
-# environment's Vultr host, for when that host no longer exists.
+# gcloud (authenticated for Artifact Registry), the 1Password CLI (op) signed in to an account that can
+# read the environment's deploy-secrets item (vultr-env.mjs secretItem), the recurser Google login
+# infra/bin/tf reads Secret Manager with (make tf-login), node, jq, go and kubectl.
 set -euo pipefail
 
 REGISTRY="europe-west1-docker.pkg.dev/madverts-operations/services"
@@ -16,7 +17,7 @@ env=${1:-}
 kubeconfig=${2:-}
 tag=${3:-${TAG:-}}
 [[ "$env" =~ ^(staging|production)$ ]] && [ -f "$kubeconfig" ] || {
-  sed -n '2,11p' "$0" >&2
+  sed -n '2,12p' "$0" >&2
   exit 2
 }
 
@@ -30,7 +31,6 @@ k() { kubectl --kubeconfig "$kubeconfig" --namespace "bossanova-$env" "$@"; }
 if [ "$tag" = down ]; then
   k patch cronjob backup --patch '{"spec":{"suspend":true}}'
   k scale deployment bosso mcp-gateway redis cloudflared --replicas=0
-  # The old server may start as soon as this returns.
   k wait pod --for=delete --timeout=2m -l 'app.kubernetes.io/name in (bosso, mcp-gateway, redis, cloudflared)'
   exit 0
 fi
@@ -46,16 +46,6 @@ cleanup() {
 }
 trap cleanup EXIT
 chmod 700 "$work"
-
-# A second bosso on the same database would run every background job twice, and a second cloudflared on
-# the tunnel would take half the requests.
-if [ -z "${OLD_HOST_GONE:-}" ]; then
-  host="deploy@bossanova-$env"
-  old=$(ssh -o ConnectTimeout=10 "$host" sudo /opt/bossanova/deploy.sh status) ||
-    die "could not ask $host whether it is stopped. Set OLD_HOST_GONE=1 only if it no longer exists"
-  grep -q '^stopped' <<<"$old" ||
-    die "$host still serves $env. Stop it first: ssh $host sudo /opt/bossanova/deploy.sh stop"
-fi
 
 if [ -n "$(git -C "$repo" status --porcelain -- deploy/ infra/kustomize/)" ]; then
   die "commit or stash local changes under deploy/ and infra/kustomize/ first"

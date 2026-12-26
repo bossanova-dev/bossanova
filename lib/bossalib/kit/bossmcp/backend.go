@@ -37,7 +37,7 @@ type Backend interface {
 	RegisterRepo(ctx context.Context, req *pb.RegisterRepoRequest) (*pb.Repo, error)
 	CloneAndRegisterRepo(ctx context.Context, req *pb.CloneAndRegisterRepoRequest) (*pb.Repo, error)
 	ListRepos(ctx context.Context) ([]*pb.Repo, error)
-	RemoveRepo(ctx context.Context, id string) error
+	RemoveRepo(ctx context.Context, id string, shouldDiscardFiles bool) error
 	UpdateRepo(ctx context.Context, req *pb.UpdateRepoRequest) (*pb.Repo, error)
 	ListRepoPRs(ctx context.Context, req *pb.ListRepoPRsRequest) ([]*pb.PRSummary, error)
 	ListTrackerIssues(ctx context.Context, repoID, query, source string) ([]*pb.TrackerIssue, error)
@@ -59,11 +59,11 @@ type Backend interface {
 	// matchHead, when non-empty, pins the merge to that head SHA; a backend
 	// that cannot carry the pin must refuse it rather than merge unpinned.
 	MergeSession(ctx context.Context, id, matchHead string) (*pb.Session, string, error)
-	RemoveSession(ctx context.Context, id string) error
+	RemoveSession(ctx context.Context, id string, shouldDiscardFiles bool) error
 	UpdateSession(ctx context.Context, req *pb.UpdateSessionRequest) (*pb.Session, error)
 	LinkSessionPR(ctx context.Context, id, pr string) (*pb.Session, error)
 	RefreshSessionPR(ctx context.Context, req *pb.RefreshSessionPRRequest) (*pb.Session, error)
-	ArchiveSession(ctx context.Context, id string) (*pb.Session, error)
+	ArchiveSession(ctx context.Context, id string, shouldDiscardFiles bool) (*pb.Session, error)
 	ResurrectSession(ctx context.Context, id string) (*pb.Session, error)
 	EmptyTrash(ctx context.Context, req *pb.EmptyTrashRequest) (int32, error)
 
@@ -198,6 +198,11 @@ type CreateSessionResult struct {
 type Options struct {
 	// ReadOnly omits every non-read-only tool from registration.
 	ReadOnly bool
+
+	// CreatorSessionID is the session this server runs in, when it serves one
+	// chat (BOSS_SESSION_ID). create_session passes it on so a session made
+	// from an orchestrator's chat nests under it.
+	CreatorSessionID string
 
 	// Only, when non-nil, restricts registration to the named tools (by their
 	// MCP tool name, e.g. "list_sessions"). A nil map registers every tool;

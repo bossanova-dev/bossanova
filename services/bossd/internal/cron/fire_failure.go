@@ -101,14 +101,18 @@ func (s *Scheduler) recordFireFailure(ctx context.Context, job *domain.CronJob, 
 // note per failure streak: it is written when the count first reaches the
 // threshold, and the idempotency key pins it to that moment.
 func (s *Scheduler) noteFailingCron(ctx context.Context, job *domain.CronJob, count int, failedAt time.Time, summary string, logger zerolog.Logger) {
+	before := "a session started"
+	if job.TargetChatID != "" {
+		before = "its chat was posted to"
+	}
 	logger.Error().Int("consecutive_failed_fires", count).Str("last_fire_error", summary).
-		Msg("fire: cron keeps failing before a session starts")
+		Msg("fire: cron keeps failing")
 	if s.notes == nil {
 		return
 	}
 	key := fmt.Sprintf("cron-failing:%s:%s", job.ID, failedAt.UTC().Format(time.RFC3339))
-	body := fmt.Sprintf("Cron %s failed %d fires in a row before a session started.\n\nLast error: %s\n\nCheck `boss cron show %s` and the agent account it runs on.",
-		job.Name, count, summary, job.ID)
+	body := fmt.Sprintf("Cron %s failed %d fires in a row before %s.\n\nLast error: %s\n\nCheck `boss cron show %s` and the agent account it runs on.",
+		job.Name, count, before, summary, job.ID)
 	if _, err := s.notes.Create(ctx, domain.CreateNoteParams{
 		RepoID:         job.RepoID,
 		Body:           body,

@@ -57,6 +57,12 @@ enum Entitlement {
   // not gate it. The handler resolves the organization and its owner's off
   // switch, so the interceptor passes it through.
   ENTITLEMENT_PROOF_HOSTING = 5;
+  // Works on the free tier: any signed-in caller passes the interceptor. Paid
+  // cloud access decides how many machines an organization may connect, which
+  // is enforced where a machine is admitted, so these calls only ever reach
+  // admitted machines. Identity, permission, organization scope and device
+  // roster checks still apply.
+  ENTITLEMENT_FREE_RELAY = 6;
 }
 
 extend google.protobuf.MethodOptions {

@@ -9,6 +9,7 @@ import SwiftUI
 import Synchronization
 import Testing
 
+@testable import BossApp
 @testable import BossUI
 
 private enum EnrolTestSupport {

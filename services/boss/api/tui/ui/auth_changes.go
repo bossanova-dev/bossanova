@@ -9,6 +9,10 @@ import (
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 )
 
+// SessionTokenUnrevokedMsg reports that a logout could not have the
+// orchestrator revoke this machine's session token.
+type SessionTokenUnrevokedMsg struct{}
+
 type AuthChangeClient interface {
 	NotifyAuthChange(context.Context, string) (*pb.NotifyAuthChangeResponse, error)
 }
@@ -37,7 +41,9 @@ func NewAuthChangeQueue() *AuthChangeQueue {
 func (q *AuthChangeQueue) Notify(ctx context.Context, c AuthChangeClient, action string) tea.Cmd {
 	if q == nil {
 		return func() tea.Msg {
-			notifyAuthChange(ctx, c, action, defaultAuthChangeNotificationTimeout)
+			if notifyAuthChange(ctx, c, action, defaultAuthChangeNotificationTimeout) {
+				return SessionTokenUnrevokedMsg{}
+			}
 			return nil
 		}
 	}
@@ -52,21 +58,22 @@ func (q *AuthChangeQueue) Notify(ctx context.Context, c AuthChangeClient, action
 	return func() tea.Msg {
 		defer close(done)
 		<-previous
-		notifyAuthChange(ctx, c, action, timeout)
+		if notifyAuthChange(ctx, c, action, timeout) {
+			return SessionTokenUnrevokedMsg{}
+		}
 		return nil
 	}
 }
 
-// notifyAuthChange nudges the daemon and deliberately drops both return values.
+// notifyAuthChange nudges the daemon. The one thing it reports back is a
+// logout that left the session token unrevoked, which only the daemon knows.
 //
-// The daemon's post-login verdict is rendered by `boss login`, which owns the
-// terminal at the moment of the login and can print a warning the operator will
-// actually read. This path is the TUI's own logout/login bookkeeping, running as
-// a background tea.Cmd with no output surface of its own; surfacing the verdict
-// here would mean routing it into the view's message loop, which is out of scope
-// for BOS-945. Dropping it keeps today's behaviour rather than half-reporting it.
-func notifyAuthChange(ctx context.Context, c AuthChangeClient, action string, timeout time.Duration) {
+// The daemon's post-login verdict is dropped: it is rendered by `boss login`,
+// which owns the terminal at the moment of the login and can print a warning
+// the operator will actually read (BOS-945).
+func notifyAuthChange(ctx context.Context, c AuthChangeClient, action string, timeout time.Duration) (hasUnrevokedSessionToken bool) {
 	notifyCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	_, _ = c.NotifyAuthChange(notifyCtx, action)
+	resp, err := c.NotifyAuthChange(notifyCtx, action)
+	return err == nil && resp.GetHasUnrevokedSessionToken()
 }

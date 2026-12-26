@@ -13,6 +13,7 @@ import (
 	"github.com/recurser/bossalib/githubcallback"
 	"github.com/recurser/bossalib/kit/sessionfilter"
 	"github.com/recurser/bossalib/sessionorder"
+	"github.com/recurser/bossalib/sessiontree"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -210,6 +211,7 @@ func boolPtr(b bool) *bool { return &b }
 func RegisterTools(server *mcp.Server, backend Backend, opts Options) {
 	triggers := hostedTriggerBackend(backend, opts)
 	webhooks := hostedSessionWebhookBackend(backend, opts)
+	machines, hasMachines := backend.(MachineBackend)
 	registerReadTools(server, backend, opts)
 	registerSessionLabelReadTools(server, backend, opts)
 	registerProofReadTools(server, backend, opts)
@@ -231,6 +233,9 @@ func RegisterTools(server *mcp.Server, backend Backend, opts Options) {
 	}
 	if webhooks != nil {
 		registerSessionWebhookWriteTools(server, webhooks, opts)
+	}
+	if hasMachines && opts.IncludeHostedTools {
+		registerMachineWriteTools(server, machines, opts)
 	}
 }
 
@@ -802,15 +807,22 @@ type ListAgentAccountsArgs struct {
 
 // ListSessionsArgs is the typed argument struct for list_sessions.
 type ListSessionsArgs struct {
-	RepoID           string   `json:"repo_id,omitempty" jsonschema:"repo id filter"`
+	RepoID           string   `json:"repo_id,omitempty"`
 	States           []string `json:"states,omitempty" jsonschema:"state enum names, e.g. SESSION_STATE_RUNNING"`
-	IncludeArchived  bool     `json:"include_archived,omitempty" jsonschema:"include archived sessions"`
+	IncludeArchived  bool     `json:"include_archived,omitempty"`
 	Labels           []string `json:"labels,omitempty" jsonschema:"label ids or names (any, case-insensitive)"`
 	PRAuthors        []string `json:"pr_authors,omitempty" jsonschema:"PR author logins (any, case-insensitive)"`
 	PRTargetBranches []string `json:"pr_target_branches,omitempty" jsonschema:"PR base branches (any)"`
 	OrderBy          string   `json:"order_by,omitempty" jsonschema:"created or updated"`
 	Direction        string   `json:"direction,omitempty" jsonschema:"oldest_first or newest_first (default)"`
 	Limit            int      `json:"limit,omitempty" jsonschema:"at most this many, after ordering"`
+	Tree             bool     `json:"tree,omitempty" jsonschema:"add parent rollups"`
+}
+
+// sessionTreeResult is list_sessions' answer under tree.
+type sessionTreeResult struct {
+	Sessions []*pb.Session         `json:"sessions"`
+	Parents  []sessiontree.Summary `json:"parents"`
 }
 
 // listSessions serves list_sessions. It orders and caps after the backend
@@ -841,7 +853,17 @@ func listSessions(ctx context.Context, backend Backend, args ListSessionsArgs) (
 	// The backend filters by PR author and target; filtering again here keeps
 	// the answer right when a daemon that predates those fields ignores them.
 	sessions = sessionfilter.ByPR(args.PRAuthors, args.PRTargetBranches).Filter(sessions)
-	return jsonResult(sessionorder.Apply(sessions, ordering, int32(min(args.Limit, math.MaxInt32))))
+	listed := sessionorder.Apply(sessions, ordering, int32(min(args.Limit, math.MaxInt32)))
+	if !args.Tree {
+		return jsonResult(listed)
+	}
+	// A rollup counts every sub-session, so a filtered list is not enough.
+	if args.RepoID != "" || len(args.States)+len(args.Labels)+len(args.PRAuthors)+len(args.PRTargetBranches) > 0 {
+		if sessions, err = backend.ListSessions(ctx, &pb.ListSessionsRequest{}); err != nil {
+			return errorResult(err), nil
+		}
+	}
+	return jsonResult(sessionTreeResult{Sessions: listed, Parents: sessiontree.Summaries(sessions, listed)})
 }
 
 // listSessionsOrdering maps list_sessions' order_by and direction onto the
@@ -934,7 +956,7 @@ type RepoIDArgs struct {
 
 // SessionIDArgs is the typed argument struct for tools keyed by a session id.
 type SessionIDArgs struct {
-	SessionID string `json:"session_id" jsonschema:"the session id"`
+	SessionID string `json:"session_id"`
 }
 
 // SessionIDsArgs is the typed argument struct for tools keyed by a list of session ids.

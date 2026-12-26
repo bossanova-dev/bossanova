@@ -90,6 +90,10 @@ public enum SessionStartEvent: Sendable, Equatable {
 /// tests and previews. Reads are polled or streamed by the shared keys; writes are plain calls.
 public protocol BossBackend: Sendable {
   var capabilities: BackendCapabilities { get }
+  /// Whether reads travel over the network, so a change of network path can strand them.
+  var crossesNetwork: Bool { get }
+  /// Makes later requests open new connections, after the ones held may have died.
+  func renewConnections()
 
   func sessions() async throws -> SessionList
   func session(id: String) async throws -> Session
@@ -97,19 +101,31 @@ public protocol BossBackend: Sendable {
   func chats(sessionID: String) -> AsyncThrowingStream<ChatList, Error>
   func transcript(sessionID: String, chatID: String) async throws -> Transcript
   func machines() async throws -> [Machine]
+  /// The caller's registered machines that are not connected, which only a cloud records.
+  func offlineMachines() async throws -> [Machine]
+  /// The registered machines that are offline, as far as the session and machine reads already made
+  /// can tell, for the sessions page. `isListFailing` says the latest machine read failed.
+  func machinePresence(isListFailing: Bool) async -> OfflineMachines
+  /// Removes a machine from the account; `boss login` on it adds it again.
+  func removeMachine(id: String) async throws
   func repositories() async throws -> [Repository]
   func organizations() async throws -> [Organization]
 
   func renameSession(id: String, title: String) async throws
   /// Designates the session the operator's orchestrator, or removes the designation.
   func setOrchestrator(id: String, on: Bool) async throws
-  func archiveSession(id: String) async throws
+  /// Without `discardFiles` the daemon refuses, with `.losesFiles`, an archive that would delete
+  /// files held nowhere else.
+  func archiveSession(id: String, discardFiles: Bool) async throws
   /// The operator merge; a refused approval is an outcome, a failed merge an error.
   func merge(_ request: MergeRequest) async throws -> MergeOutcome
   func pauseSession(id: String) async throws
   func resumeSession(id: String) async throws
   func resumeSessionRun(id: String) async throws
-  func snoozeSession(id: String) async throws
+  /// Snoozes until the session changes, or at most for `term`. Returns the term the server
+  /// stored, which an older one may not have limited as asked.
+  @discardableResult
+  func snoozeSession(id: String, term: SnoozeTerm) async throws -> SnoozeTerm
   func unsnoozeSession(id: String) async throws
   /// Sends a message, and the uploaded files it names, and says whether the agent is known to have
   /// it.
@@ -137,7 +153,8 @@ public protocol BossBackend: Sendable {
   func trashedSessions() async throws -> TrashedSessions
   /// Brings an archived session back on its branch with a new worktree.
   func restoreSession(id: String) async throws -> RestoredSession
-  /// Deletes an archived session, its chats and its local branch for good.
+  /// Deletes an archived session and its chats for good, and its local branch unless that holds
+  /// commits that are not anywhere else.
   func deleteSession(id: String) async throws
   /// Deletes every archived session the caller's machines hold; returns how many went.
   func emptyTrash() async throws -> Int
@@ -224,6 +241,8 @@ public protocol BossBackend: Sendable {
   func setMemberRole(organizationID: String, _ member: OrganizationMember, isOwner: Bool) async throws
   /// Removes a member, or revokes an invitation.
   func removeMember(organizationID: String, _ member: OrganizationMember) async throws
+  func inviteMember(organizationID: String, email: String, isOwner: Bool) async throws
+  func createOrganization(name: String) async throws -> Organization
   /// The preferences a signed-in person keeps with their account. Signed out they live on this Mac.
   func accountPreferences() async throws -> AccountPreferences
   /// The organization's triggers, by name.
@@ -238,6 +257,10 @@ public protocol BossBackend: Sendable {
   func triggerRuns(id: String) async throws -> [TriggerRun]
   /// The organization's session webhooks. Owners only.
   func webhooks(organizationID: String) async throws -> [OrgWebhook]
+  /// The payload formats and the events a webhook can send.
+  func webhookChoices(organizationID: String) async throws -> (formats: [WebhookChoice], events: [WebhookChoice])
+  /// Creates a webhook and returns its signing secret, shown once, or saves changes to `existing`.
+  func saveWebhook(organizationID: String, _ draft: WebhookDraft, existing: OrgWebhook?) async throws -> (webhook: OrgWebhook, secret: String?)
   func setWebhookEnabled(organizationID: String, id: String, _ on: Bool) async throws
   func deleteWebhook(organizationID: String, id: String) async throws
   /// Replaces the signing secret and returns the new one, shown once.
@@ -278,9 +301,16 @@ public protocol BossBackend: Sendable {
   func updateAccountPreferences(_ patch: PreferencesPatch) async throws
 
   func savedViews() async throws -> [SavedView]
-  func createSavedView(name: String, description: String, filter: FacetFilter) async throws -> SavedView
+  func createSavedView(
+    name: String, description: String, filter: FacetFilter, display: ViewDisplayOptions
+  ) async throws -> SavedView
   /// Saves `filter` over a saved view's own; returns the view as stored.
   func updateSavedViewFilter(id: String, filter: FacetFilter) async throws -> SavedView
+  /// Saves `change` over a saved view's grouping and sub-sessions, taking `fallback` for a part it
+  /// never held; returns the view as stored.
+  func updateSavedViewDisplay(
+    id: String, change: ViewDisplayOptions, fallback: ViewDisplayOptions
+  ) async throws -> SavedView
   func deleteSavedView(id: String) async throws
 
   /// Favorite targets in sidebar order: `builtin:needs`, `quick:org=…&repo=…`, `view:<id>`.
@@ -314,7 +344,10 @@ public struct LocalFavorites: @unchecked Sendable {
 public struct BackendError: Error, Sendable, Equatable, LocalizedError {
   public enum Kind: Sendable, Equatable {
     /// forbidden: signed in, but not allowed, such as a feature the organization's plan lacks.
-    case unsupported, notFound, unauthenticated, forbidden, offline, failed
+    /// refused: a schedule write turned down for a failed precondition, an invalid argument or a
+    /// spent allowance; its message says what to do.
+    /// losesFiles: an archive that would delete files; the message says what would go.
+    case unsupported, notFound, unauthenticated, forbidden, offline, refused, losesFiles, failed
   }
 
   public var kind: Kind
@@ -336,14 +369,28 @@ public struct BackendError: Error, Sendable, Equatable, LocalizedError {
 
   public static let deviceNotVerified = BackendError(
     .forbidden,
-    "This Mac cannot open chats, terminals or transcripts on cloud machines until it is enrolled as a device. Open Settings → Security & access → Enrol this Mac.")
+    "\(ThisDevice.subject) cannot open chats, terminals or transcripts on cloud machines until it is enrolled as a device. Open Settings → Security & access → Enrol \(ThisDevice.words).")
 
   /// The account requires approved devices and none has approved this Mac yet.
   public static let deviceNotApproved = BackendError(
-    .forbidden, "This Mac needs approval from one of your other devices before it can show sessions.")
+    .forbidden, "\(ThisDevice.subject) needs approval from one of your other devices before it can show sessions.")
 }
 
 extension BossBackend {
+  public var crossesNetwork: Bool { true }
+  public func renewConnections() {}
+
+  public func archiveSession(id: String) async throws {
+    try await archiveSession(id: id, discardFiles: false)
+  }
+
+  public func offlineMachines() async throws -> [Machine] { [] }
+
+  /// Only a cloud records machines that are not connected.
+  public func machinePresence(isListFailing: Bool) async -> OfflineMachines { OfflineMachines(facts: .known) }
+
+  public func removeMachine(id: String) async throws { throw BackendError.unsupported("Removing a machine") }
+
   public func wakeChat(sessionID: String, chatID: String) async throws -> String? { nil }
 
   public func sendMessage(sessionID: String, chatID: String, text: String) async throws -> SendOutcome {
@@ -409,8 +456,11 @@ public struct LocalSavedViews: @unchecked Sendable {
     return (try? JSONDecoder().decode([SavedView].self, from: data)) ?? []
   }
 
-  public func add(name: String, description: String, filter: FacetFilter) -> SavedView {
-    let v = SavedView(id: UUID().uuidString.lowercased(), name: name, description: description, filter: filter)
+  public func add(
+    name: String, description: String, filter: FacetFilter, display: ViewDisplayOptions? = nil
+  ) -> SavedView {
+    let v = SavedView(
+      id: UUID().uuidString.lowercased(), name: name, description: description, filter: filter, display: display)
     save(list() + [v])
     return v
   }
@@ -426,6 +476,15 @@ public struct LocalSavedViews: @unchecked Sendable {
     return views[i]
   }
 
+  /// Changes a view's grouping and sub-sessions; nil when no view has the id.
+  public func update(id: String, change: ViewDisplayOptions, fallback: ViewDisplayOptions) -> SavedView? {
+    var views = list()
+    guard let i = views.firstIndex(where: { $0.id == id }) else { return nil }
+    views[i].display = (views[i].display ?? ViewDisplayOptions()).applying(change, fallback: fallback)
+    save(views)
+    return views[i]
+  }
+
   /// Moves the views saved on this Mac while signed out into the account, so they show on the web
   /// and other Macs. A view the account already has under the same name and filter is not saved
   /// twice; each local copy goes once the account has it, so a failed save keeps it for next time.
@@ -435,7 +494,9 @@ public struct LocalSavedViews: @unchecked Sendable {
     for v in local {
       var isSaved = existing.contains { $0.name == v.name && $0.filter == v.filter }
       if !isSaved {
-        isSaved = (try? await account.createSavedView(name: v.name, description: v.description, filter: v.filter)) != nil
+        isSaved =
+          (try? await account.createSavedView(
+            name: v.name, description: v.description, filter: v.filter, display: v.display ?? ViewDisplayOptions())) != nil
       }
       if isSaved { remove(id: v.id) }
     }
@@ -456,6 +517,8 @@ extension BossBackend {
     throw BackendError.unsupported("Members")
   }
   public func removeMember(organizationID: String, _ member: OrganizationMember) async throws { throw BackendError.unsupported("Members") }
+  public func inviteMember(organizationID: String, email: String, isOwner: Bool) async throws { throw BackendError.unsupported("Members") }
+  public func createOrganization(name: String) async throws -> Organization { throw BackendError.unsupported("Organizations") }
   public func agentAccounts(machineID: String) async throws -> [AgentAccountInfo] { try await agentAccounts(machineID: machineID, refresh: false) }
   public func syncedAgentAccounts() async throws -> SyncedAccounts { throw BackendError.unsupported("Synced accounts") }
   public func addAgentAccount(machineID: String, provider: String, label: String, priority: Int, credential: Data) async throws {
@@ -482,6 +545,12 @@ extension BossBackend {
   public func rotateTriggerSecret(id: String) async throws -> String { throw BackendError.unsupported("Triggers") }
   public func triggerRuns(id: String) async throws -> [TriggerRun] { throw BackendError.unsupported("Triggers") }
   public func webhooks(organizationID: String) async throws -> [OrgWebhook] { throw BackendError.unsupported("Webhooks") }
+  public func webhookChoices(organizationID: String) async throws -> (formats: [WebhookChoice], events: [WebhookChoice]) {
+    throw BackendError.unsupported("Webhooks")
+  }
+  public func saveWebhook(organizationID: String, _ draft: WebhookDraft, existing: OrgWebhook?) async throws -> (webhook: OrgWebhook, secret: String?) {
+    throw BackendError.unsupported("Webhooks")
+  }
   public func setWebhookEnabled(organizationID: String, id: String, _ on: Bool) async throws { throw BackendError.unsupported("Webhooks") }
   public func deleteWebhook(organizationID: String, id: String) async throws { throw BackendError.unsupported("Webhooks") }
   public func rotateWebhookSecret(organizationID: String, id: String) async throws -> String { throw BackendError.unsupported("Webhooks") }
@@ -512,4 +581,11 @@ extension BossBackend {
   public func renameUser(_ name: String) async throws -> String { throw BackendError.unsupported("Profile") }
   public func accountPreferences() async throws -> AccountPreferences { throw BackendError.unsupported("Synced preferences") }
   public func updateAccountPreferences(_ patch: PreferencesPatch) async throws { throw BackendError.unsupported("Synced preferences") }
+}
+
+extension BossBackend {
+  /// "Not now, until it changes".
+  public func snoozeSession(id: String) async throws {
+    try await snoozeSession(id: id, term: SnoozeTerm())
+  }
 }

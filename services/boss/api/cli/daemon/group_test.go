@@ -14,7 +14,7 @@ import (
 )
 
 func newTestGroup() *Group {
-	deps := New(nil)
+	deps := New(nil, nil, nil)
 	deps.credentialDeviceStatus = func(context.Context) (*pb.GetAgentCredentialDeviceStatusResponse, error) {
 		return &pb.GetAgentCredentialDeviceStatusResponse{}, nil
 	}
@@ -74,14 +74,14 @@ func TestGroupClientFactoriesAreIndependent(t *testing.T) {
 		}
 		firstCalls++
 		return authStateFake{}, nil
-	})
+	}, nil, nil)
 	second := New(func(got *cobra.Command) (Client, error) {
 		if got != cmd {
 			t.Fatal("factory did not receive the executing command")
 		}
 		secondCalls++
 		return authStateFake{}, nil
-	})
+	}, nil, nil)
 	if firstCalls != 0 || secondCalls != 0 {
 		t.Fatal("construction called a client factory")
 	}

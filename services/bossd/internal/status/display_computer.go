@@ -42,6 +42,20 @@ func NoopRecomputer() Recomputer { return noopRecomputer{} }
 
 func (noopRecomputer) Recompute(context.Context, string) error { return nil }
 
+// The questions callers outside the API edge ask of a chat's status.
+
+// IsWorking reports a chat that is producing a turn.
+func (e *Entry) IsWorking() bool { return e.Status == pb.ChatStatus_CHAT_STATUS_WORKING }
+
+// IsLimited reports a chat stopped at a usage limit that will resume.
+func (e *Entry) IsLimited() bool { return e.Status == pb.ChatStatus_CHAT_STATUS_LIMITED }
+
+// IsAsking reports a chat waiting on a question to the person.
+func (e *Entry) IsAsking() bool { return e.Status == pb.ChatStatus_CHAT_STATUS_QUESTION }
+
+// IsIdle reports a chat that finished its turn.
+func (e *Entry) IsIdle() bool { return e.Status == pb.ChatStatus_CHAT_STATUS_IDLE }
+
 // ChatStatusReader reads the latest cached chat status for a claude_id. The
 // concrete *Tracker satisfies it; the indirection lets tests inject a stub.
 type ChatStatusReader interface {

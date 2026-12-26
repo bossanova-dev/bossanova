@@ -428,6 +428,10 @@ type UpdateCronJobLastRunParams struct {
 	RanAt                         time.Time
 	Outcome                       domain.CronJobOutcome
 	NextRunAt                     **time.Time // double pointer: nil = don't update, *nil = clear
+	// ChatID, when non-nil, records a run posted into a chat: it sets
+	// last_run_chat_id, clears last_run_session_id (the run has no session) and
+	// resets the failed-fire count.
+	ChatID *string
 }
 
 // CreateAgentAccountParams holds the fields required to create an account.

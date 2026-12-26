@@ -54,7 +54,7 @@ func (l *Lifecycle) SessionTurnErrored(s *models.Session) bool {
 
 func (l *Lifecycle) droppedRunResumeEnabled(s *models.Session) bool {
 	cfg, ok := l.currentRotationConfig()
-	return ok && cfg.AutoResumeDroppedRunsEnabled() && l.runResumeStore != nil && CanResumeSessionRun(s) && !isZeroOutputSession(s)
+	return ok && cfg.AutoResumeDroppedRunsEnabled() && l.runResumeStore != nil && CanResumeSessionRun(s) && !IsZeroOutputSession(s)
 }
 
 // runReachedFinish shares the publish receipt and terminal telemetry exception.

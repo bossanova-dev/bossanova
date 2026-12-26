@@ -3,6 +3,7 @@ package bossmcp
 import (
 	"context"
 	"fmt"
+	"os"
 	"strings"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/githubcallback"
 	"github.com/recurser/bossalib/models"
+	"github.com/recurser/bossalib/repomark"
 )
 
 // newCreateSessionOutput shapes create_session's result from the drained
@@ -150,9 +152,12 @@ func registerMutatingTools(server *mcp.Server, backend Backend, opts Options) {
 
 	addTool(server, opts, &mcp.Tool{
 		Name:        "update_repo",
-		Description: "Update settings on a registered repository.",
+		Description: "Update a repository's settings.",
 		Annotations: &mcp.ToolAnnotations{IdempotentHint: true},
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, args UpdateRepoArgs) (*mcp.CallToolResult, any, error) {
+		if err := checkRepoMark(args.MarkColor, args.MarkIcon); err != nil {
+			return errorResult(err), nil, nil
+		}
 		req := &pb.UpdateRepoRequest{
 			Id:                        args.ID,
 			DisplayName:               args.Name,
@@ -162,12 +167,18 @@ func registerMutatingTools(server *mcp.Server, backend Backend, opts Options) {
 			CanAutoMergeDependabot:    args.CanAutoMergeDependabot,
 			CanAutoRepair:             args.CanAutoRepair,
 			ShouldKeepBranchesCurrent: args.ShouldKeepBranchesCurrent,
+
+			ShouldArchiveSessionsAfterPrClose: args.ShouldArchiveSessionsAfterPRClose,
+			ShouldArchiveIdleSessions:         args.ShouldArchiveIdleSessions,
+
 			// Optional *string args map straight through; nil stays unset.
 			WorktreeBaseDir:     args.WorktreeBaseDir,
 			DefaultSubagentPool: args.DefaultSubagentPool,
 			LinearApiKey:        args.LinearAPIKey,
 			SentryApiKey:        args.SentryAPIKey,
 			SentryOrg:           args.SentryOrg,
+			MarkColor:           args.MarkColor,
+			MarkIcon:            args.MarkIcon,
 		}
 		out, err := backend.UpdateRepo(ctx, req)
 		if err != nil {
@@ -234,6 +245,9 @@ func registerMutatingTools(server *mcp.Server, backend Backend, opts Options) {
 			// A trial policy ref only exists on a verify-only session.
 			IsVerifyOnly: args.VerifyOnly || args.PolicyRef != "",
 			PolicyRef:    args.PolicyRef,
+			// Unset when empty: no epic, and a server outside any session.
+			EpicTrackerId:    optionalString(args.ParentTicket),
+			CreatorSessionId: optionalString(opts.CreatorSessionID),
 		}
 		if args.Agent != "" {
 			req.AgentName = &args.Agent
@@ -271,14 +285,15 @@ func registerMutatingTools(server *mcp.Server, backend Backend, opts Options) {
 
 	addTool(server, opts, &mcp.Tool{
 		Name:        "update_session",
-		Description: "Update a session: rename it (title, which also syncs the linked GitHub PR title) and/or link it to an external tracker issue (tracker_url and tracker_id, e.g. a Linear ticket). Each field is optional; supply only what you want to change. Linking a tracker_url makes the TUI [l]inear shortcut open the ticket. PR creation is a separate prior step (e.g. `gh pr create`); to attach a PR use link_session_pr.",
+		Description: "Update a session: rename it (title, which also syncs the linked GitHub PR title) and/or link it to an external tracker issue (tracker_url and tracker_id, e.g. a Linear ticket). Supply only what changes. To attach a PR use link_session_pr.",
 		Annotations: &mcp.ToolAnnotations{IdempotentHint: true},
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, args UpdateSessionArgs) (*mcp.CallToolResult, any, error) {
 		req := &pb.UpdateSessionRequest{
-			Id:         args.ID,
-			Title:      args.Title,
-			TrackerUrl: args.TrackerURL,
-			TrackerId:  args.TrackerID,
+			Id:            args.ID,
+			Title:         args.Title,
+			TrackerUrl:    args.TrackerURL,
+			TrackerId:     args.TrackerID,
+			EpicTrackerId: optionalString(args.ParentTicket),
 		}
 		out, err := backend.UpdateSession(ctx, req)
 		if err != nil {
@@ -388,6 +403,7 @@ func registerMutatingTools(server *mcp.Server, backend Backend, opts Options) {
 			ShouldRunSetupCommand: args.ShouldRunSetupCommand,
 			IsZeroOutput:          args.IsZeroOutput,
 			ConcurrencyPolicy:     policy,
+			TargetChatId:          args.TargetChatID,
 		}
 		out, err := backend.CreateCronJob(ctx, req)
 		if err != nil {
@@ -421,6 +437,7 @@ func registerMutatingTools(server *mcp.Server, backend Backend, opts Options) {
 			ShouldRunSetupCommand: args.ShouldRunSetupCommand,
 			IsZeroOutput:          args.IsZeroOutput,
 			ConcurrencyPolicy:     policy,
+			TargetChatId:          args.TargetChatID,
 		}
 		out, err := backend.UpdateCronJob(ctx, req)
 		if err != nil {
@@ -528,11 +545,14 @@ func registerMutatingTools(server *mcp.Server, backend Backend, opts Options) {
 			submit = *args.Submit
 		}
 		req := &pb.SendChatMessageRequest{
-			AgentSessionId:         args.AgentSessionID,
-			Message:                args.Message,
-			WakeIfAsleep:           wakeIfAsleep,
-			Submit:                 submit,
-			ShouldObserveTurnStart: true,
+			// Set by the local server running inside an agent chat, so its
+			// message is not taken for a person's reply.
+			RequesterAgentSessionId: os.Getenv("BOSS_AGENT_SESSION_ID"),
+			AgentSessionId:          args.AgentSessionID,
+			Message:                 args.Message,
+			WakeIfAsleep:            wakeIfAsleep,
+			Submit:                  submit,
+			ShouldObserveTurnStart:  true,
 		}
 		out, err := backend.SendChatMessage(ctx, req)
 		if err != nil {
@@ -960,4 +980,16 @@ func cronConcurrencyPolicyArg(raw string) (*pb.CronJobConcurrencyPolicy, error) 
 		return nil, fmt.Errorf("invalid concurrency_policy %q: want one of skip, cancel_in_progress, allow_concurrent", raw)
 	}
 	return models.CronJobConcurrencyPolicyToProto(policy).Enum(), nil
+}
+
+// checkRepoMark refuses a mark name this build does not draw, naming the ones it
+// does, so a caller can correct itself. "" is the default mark.
+func checkRepoMark(color, icon *string) error {
+	if color != nil && *color != "" && !repomark.IsColor(*color) {
+		return fmt.Errorf("mark_color %q is not one of %s", *color, strings.Join(repomark.Colors(), ", "))
+	}
+	if icon != nil && *icon != "" && !repomark.IsIcon(*icon) {
+		return fmt.Errorf("mark_icon %q is not one of %s", *icon, strings.Join(repomark.Icons(), ", "))
+	}
+	return nil
 }

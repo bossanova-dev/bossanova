@@ -1,0 +1,58 @@
+{
+  "words": {
+    "runModeTitle": "What each run does",
+    "startSession": "Start a new session",
+    "wakeChat": "Wake an existing chat",
+    "whereSession": "Where the session starts",
+    "whereChat": "Where the chat is",
+    "chatTitle": "Chat",
+    "chatHelp": "A coordinator chat, or one a person opened, in a session on this daemon that is not archived.",
+    "chooseRepository": "Choose a repository first",
+    "loadingChats": "Loading chats…",
+    "noChats": "No chats to wake",
+    "chooseChat": "Choose a chat",
+    "unlistedChat": "Unlisted chat",
+    "chatPromptHelp": "Posted into the chat as a new message on each run, under the run’s date.",
+    "deleteChatSchedule": "It stops posting into the chat. Messages already posted stay.",
+    "deleteSessionSchedule": "It stops starting sessions. Sessions it already started stay.",
+    "postedIntoChat": "Posted into the chat",
+    "runFailed": "Couldn’t run the schedule. Try again.",
+    "runOffline": "Couldn’t run the schedule. Check that the machine is online and try again.",
+    "pauseFailed": "Couldn’t pause the schedule. Try again.",
+    "pauseOffline": "Couldn’t pause the schedule. Check that the machine is online and try again.",
+    "resumeFailed": "Couldn’t resume the schedule. Try again.",
+    "resumeOffline": "Couldn’t resume the schedule. Check that the machine is online and try again.",
+    "chatArchived": "The schedule’s chat is in an archived session. Choose another chat.",
+    "chatMissing": "The schedule’s chat no longer exists. Choose another chat.",
+    "chatUnwakeable": "That chat can’t be woken on a schedule. Choose another chat.",
+    "scheduleMissing": "This schedule no longer exists.",
+    "notPermitted": "You don’t have permission to do this. Ask an organization admin.",
+    "targetRefused": "The machine couldn’t check this from the cloud. Try it on the machine."
+  },
+  "skipLabels": {
+    "gated": "blocked by gate command",
+    "gate_failed": "the gate command could not run; check the daemon log",
+    "overlap_prev_active": "previous run still active",
+    "disabled": "job is paused",
+    "chat_busy": "the chat is busy",
+    "chat_draft_pending": "the chat has unsent text in its input box",
+    "target_gone": "the chat is gone, so the job is now paused"
+  },
+  "disabledReasons": {
+    "target_session_archived": "the target chat’s session was archived",
+    "target_session_deleted": "the target chat’s session was deleted",
+    "target_chat_missing": "the target chat no longer exists"
+  },
+  "refusals": {
+    "update cron job: failed_precondition: the session of chat 4f1c is archived": "The schedule’s chat is in an archived session. Choose another chat.",
+    "update cron job: failed_precondition: the session of chat 4f1c no longer exists": "The schedule’s chat no longer exists. Choose another chat.",
+    "no chat 4f1c on this machine": "The schedule’s chat no longer exists. Choose another chat.",
+    "chat 4f1c cannot be woken on a schedule: only a coordinator or operator chat can": "That chat can’t be woken on a schedule. Choose another chat.",
+    "cron job \"j1\" not found": "This schedule no longer exists.",
+    "update cron job: not_found: cron job not found: j1": "This schedule no longer exists.",
+    "permission sessions:write required": "You don’t have permission to do this. Ask an organization admin.",
+    "cloud command target could not be authorized": "The machine couldn’t check this from the cloud. Try it on the machine.",
+    "cloud control is read-only on kamikai; set `cloud_control` to `full` in that machine's local settings.json to allow it": "cloud control is read-only on kamikai; set `cloud_control` to `full` in that machine's local settings.json to allow it",
+    "cloud control is read-only for web on kamikai; run `boss settings --cloud-control-repo 'web=default'` on kamikai to restore the default": "cloud control is read-only for web on kamikai; run `boss settings --cloud-control-repo 'web=default'` on kamikai to restore the default"
+  }
+}

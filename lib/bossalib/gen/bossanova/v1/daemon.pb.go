@@ -1385,6 +1385,9 @@ const (
 	// another account's. Neither path retries; the previous owner must log in
 	// on the machine again, or the daemon must take a new id.
 	NotifyAuthChangeResponse_OUTCOME_REMOVED_BY_ANOTHER_USER NotifyAuthChangeResponse_Outcome = 5
+	// The free plan's places are taken, so the cloud did not connect this
+	// machine. Local work is unaffected and the daemon retries by itself.
+	NotifyAuthChangeResponse_OUTCOME_DAEMON_LIMIT_REACHED NotifyAuthChangeResponse_Outcome = 6
 )
 
 // Enum value maps for NotifyAuthChangeResponse_Outcome.
@@ -1396,6 +1399,7 @@ var (
 		3: "OUTCOME_CREDENTIALS_MISSING",
 		4: "OUTCOME_REGISTER_FAILED",
 		5: "OUTCOME_REMOVED_BY_ANOTHER_USER",
+		6: "OUTCOME_DAEMON_LIMIT_REACHED",
 	}
 	NotifyAuthChangeResponse_Outcome_value = map[string]int32{
 		"OUTCOME_UNSPECIFIED":             0,
@@ -1404,6 +1408,7 @@ var (
 		"OUTCOME_CREDENTIALS_MISSING":     3,
 		"OUTCOME_REGISTER_FAILED":         4,
 		"OUTCOME_REMOVED_BY_ANOTHER_USER": 5,
+		"OUTCOME_DAEMON_LIMIT_REACHED":    6,
 	}
 )
 
@@ -2310,10 +2315,15 @@ func (x *ListReposResponse) GetRepos() []*Repo {
 }
 
 type RemoveRepoRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	// Remove the repository even though removing a session's worktree permanently
+	// deletes files that exist nowhere else. Without it the daemon checks every
+	// session first and refuses with FailedPrecondition and an ArchiveRefusal
+	// detail, changing nothing.
+	ShouldDiscardFiles bool `protobuf:"varint,2,opt,name=should_discard_files,json=shouldDiscardFiles,proto3" json:"should_discard_files,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *RemoveRepoRequest) Reset() {
@@ -2351,6 +2361,13 @@ func (x *RemoveRepoRequest) GetId() string {
 		return x.Id
 	}
 	return ""
+}
+
+func (x *RemoveRepoRequest) GetShouldDiscardFiles() bool {
+	if x != nil {
+		return x.ShouldDiscardFiles
+	}
+	return false
 }
 
 type RemoveRepoResponse struct {
@@ -2428,8 +2445,14 @@ type UpdateRepoRequest struct {
 	// Repo.default_subagent_pool). Absent leaves it unchanged; empty or
 	// "anthropic" clears it; any other value must name an upstream pool.
 	DefaultSubagentPool *string `protobuf:"bytes,26,opt,name=default_subagent_pool,json=defaultSubagentPool,proto3,oneof" json:"default_subagent_pool,omitempty"`
-	unknownFields       protoimpl.UnknownFields
-	sizeCache           protoimpl.SizeCache
+	// The repository mark (see Repo.mark_color). Absent leaves it unchanged;
+	// empty returns to the default.
+	MarkColor                         *string `protobuf:"bytes,27,opt,name=mark_color,json=markColor,proto3,oneof" json:"mark_color,omitempty"`
+	MarkIcon                          *string `protobuf:"bytes,28,opt,name=mark_icon,json=markIcon,proto3,oneof" json:"mark_icon,omitempty"`
+	ShouldArchiveSessionsAfterPrClose *bool   `protobuf:"varint,29,opt,name=should_archive_sessions_after_pr_close,json=shouldArchiveSessionsAfterPrClose,proto3,oneof" json:"should_archive_sessions_after_pr_close,omitempty"`
+	ShouldArchiveIdleSessions         *bool   `protobuf:"varint,30,opt,name=should_archive_idle_sessions,json=shouldArchiveIdleSessions,proto3,oneof" json:"should_archive_idle_sessions,omitempty"`
+	unknownFields                     protoimpl.UnknownFields
+	sizeCache                         protoimpl.SizeCache
 }
 
 func (x *UpdateRepoRequest) Reset() {
@@ -2607,6 +2630,34 @@ func (x *UpdateRepoRequest) GetDefaultSubagentPool() string {
 		return *x.DefaultSubagentPool
 	}
 	return ""
+}
+
+func (x *UpdateRepoRequest) GetMarkColor() string {
+	if x != nil && x.MarkColor != nil {
+		return *x.MarkColor
+	}
+	return ""
+}
+
+func (x *UpdateRepoRequest) GetMarkIcon() string {
+	if x != nil && x.MarkIcon != nil {
+		return *x.MarkIcon
+	}
+	return ""
+}
+
+func (x *UpdateRepoRequest) GetShouldArchiveSessionsAfterPrClose() bool {
+	if x != nil && x.ShouldArchiveSessionsAfterPrClose != nil {
+		return *x.ShouldArchiveSessionsAfterPrClose
+	}
+	return false
+}
+
+func (x *UpdateRepoRequest) GetShouldArchiveIdleSessions() bool {
+	if x != nil && x.ShouldArchiveIdleSessions != nil {
+		return *x.ShouldArchiveIdleSessions
+	}
+	return false
 }
 
 type UpdateRepoResponse struct {
@@ -3401,7 +3452,18 @@ type CreateSessionRequest struct {
 	// third-party pool). Unset or empty = the main agent's pool. Claude sessions
 	// only; refused when it equals the main pool, when the pool's default model
 	// id is one the main agent's requests can carry, or when the pool is unknown.
-	SubagentPool  *string `protobuf:"bytes,27,opt,name=subagent_pool,json=subagentPool,proto3,oneof" json:"subagent_pool,omitempty"`
+	SubagentPool *string `protobuf:"bytes,27,opt,name=subagent_pool,json=subagentPool,proto3,oneof" json:"subagent_pool,omitempty"`
+	// The session the caller runs in (BOSS_SESSION_ID). The daemon nests the new
+	// session under it only when it is one of its own sessions, is an
+	// orchestrator and shares the new session's organization; otherwise it is
+	// ignored. Local daemon only: the cloud door does not carry it. No dated API
+	// bump: additive input older clients never send. See
+	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+	CreatorSessionId *string `protobuf:"bytes,28,opt,name=creator_session_id,json=creatorSessionId,proto3,oneof" json:"creator_session_id,omitempty"`
+	// The epic ticket an epic run is launching this session under. No dated API
+	// bump: additive input older clients never send. See
+	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+	EpicTrackerId *string `protobuf:"bytes,29,opt,name=epic_tracker_id,json=epicTrackerId,proto3,oneof" json:"epic_tracker_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3621,6 +3683,20 @@ func (x *CreateSessionRequest) GetPool() string {
 func (x *CreateSessionRequest) GetSubagentPool() string {
 	if x != nil && x.SubagentPool != nil {
 		return *x.SubagentPool
+	}
+	return ""
+}
+
+func (x *CreateSessionRequest) GetCreatorSessionId() string {
+	if x != nil && x.CreatorSessionId != nil {
+		return *x.CreatorSessionId
+	}
+	return ""
+}
+
+func (x *CreateSessionRequest) GetEpicTrackerId() string {
+	if x != nil && x.EpicTrackerId != nil {
+		return *x.EpicTrackerId
 	}
 	return ""
 }
@@ -6354,10 +6430,14 @@ func (x *OperatorMergeSessionResponse) GetTrackerTicket() string {
 }
 
 type RemoveSessionRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	// Remove the session even though removing its worktree permanently deletes
+	// files that exist nowhere else. Without it the daemon refuses such a removal
+	// with FailedPrecondition and an ArchiveRefusal detail, and stops nothing.
+	ShouldDiscardFiles bool `protobuf:"varint,2,opt,name=should_discard_files,json=shouldDiscardFiles,proto3" json:"should_discard_files,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *RemoveSessionRequest) Reset() {
@@ -6395,6 +6475,13 @@ func (x *RemoveSessionRequest) GetId() string {
 		return x.Id
 	}
 	return ""
+}
+
+func (x *RemoveSessionRequest) GetShouldDiscardFiles() bool {
+	if x != nil {
+		return x.ShouldDiscardFiles
+	}
+	return false
 }
 
 type RemoveSessionResponse struct {
@@ -6442,8 +6529,13 @@ type UpdateSessionRequest struct {
 	// Designates the session an orchestrator (true) or removes the
 	// designation (false); unset leaves it unchanged.
 	IsOrchestrator *bool `protobuf:"varint,5,opt,name=is_orchestrator,json=isOrchestrator,proto3,oneof" json:"is_orchestrator,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// Records the epic ticket an epic run adopted the session into; unset leaves
+	// it unchanged. Local daemon only. No dated API bump: additive input older
+	// clients never send. See
+	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+	EpicTrackerId *string `protobuf:"bytes,6,opt,name=epic_tracker_id,json=epicTrackerId,proto3,oneof" json:"epic_tracker_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *UpdateSessionRequest) Reset() {
@@ -6509,6 +6601,13 @@ func (x *UpdateSessionRequest) GetIsOrchestrator() bool {
 		return *x.IsOrchestrator
 	}
 	return false
+}
+
+func (x *UpdateSessionRequest) GetEpicTrackerId() string {
+	if x != nil && x.EpicTrackerId != nil {
+		return *x.EpicTrackerId
+	}
+	return ""
 }
 
 type UpdateSessionResponse struct {
@@ -7006,8 +7105,13 @@ type ArchiveSessionRequest struct {
 	// mid-turn by definition, so it counts as busy until the tracker observes it
 	// settle.
 	RequesterAgentSessionId string `protobuf:"bytes,3,opt,name=requester_agent_session_id,json=requesterAgentSessionId,proto3" json:"requester_agent_session_id,omitempty"`
-	unknownFields           protoimpl.UnknownFields
-	sizeCache               protoimpl.SizeCache
+	// Archive even though removing the worktree permanently deletes files that
+	// exist nowhere else. Without it the daemon refuses such an archive with
+	// FailedPrecondition and an ArchiveRefusal detail, and stops nothing.
+	// should_force does not imply it.
+	ShouldDiscardFiles bool `protobuf:"varint,4,opt,name=should_discard_files,json=shouldDiscardFiles,proto3" json:"should_discard_files,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *ArchiveSessionRequest) Reset() {
@@ -7059,6 +7163,13 @@ func (x *ArchiveSessionRequest) GetRequesterAgentSessionId() string {
 		return x.RequesterAgentSessionId
 	}
 	return ""
+}
+
+func (x *ArchiveSessionRequest) GetShouldDiscardFiles() bool {
+	if x != nil {
+		return x.ShouldDiscardFiles
+	}
+	return false
 }
 
 type ArchiveSessionResponse struct {
@@ -9024,9 +9135,14 @@ type SendChatMessageRequest struct {
 	// for the user who uploaded it, so one sender can never name another's file.
 	// bosso stamps it for cloud sends; a local caller without one can name no
 	// attachments.
-	ActingUserId  string `protobuf:"bytes,7,opt,name=acting_user_id,json=actingUserId,proto3" json:"acting_user_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	ActingUserId string `protobuf:"bytes,7,opt,name=acting_user_id,json=actingUserId,proto3" json:"acting_user_id,omitempty"`
+	// The agent chat that is sending, when the send comes from inside a session
+	// ($BOSS_AGENT_SESSION_ID). Empty means a person sent it, which counts as a
+	// reply for the automatic archive rules. Additive: an older caller omits it
+	// and is treated as a person, the side that keeps the session.
+	RequesterAgentSessionId string `protobuf:"bytes,8,opt,name=requester_agent_session_id,json=requesterAgentSessionId,proto3" json:"requester_agent_session_id,omitempty"`
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
 }
 
 func (x *SendChatMessageRequest) Reset() {
@@ -9104,6 +9220,13 @@ func (x *SendChatMessageRequest) GetAttachmentUploadIds() []string {
 func (x *SendChatMessageRequest) GetActingUserId() string {
 	if x != nil {
 		return x.ActingUserId
+	}
+	return ""
+}
+
+func (x *SendChatMessageRequest) GetRequesterAgentSessionId() string {
+	if x != nil {
+		return x.RequesterAgentSessionId
 	}
 	return ""
 }
@@ -9960,8 +10083,14 @@ type NotifyAuthChangeResponse struct {
 	// and is empty for every outcome other than OUTCOME_CREDENTIALS_FLAGGED.
 	// Never token material.
 	ReloginReason string `protobuf:"bytes,2,opt,name=relogin_reason,json=reloginReason,proto3" json:"relogin_reason,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// Set with OUTCOME_DAEMON_LIMIT_REACHED: how many machines the plan covers.
+	MaxDaemonCount int32 `protobuf:"varint,3,opt,name=max_daemon_count,json=maxDaemonCount,proto3" json:"max_daemon_count,omitempty"`
+	// has_unrevoked_session_token is set on a `logout` when bossd held a session
+	// token and could not have the orchestrator refuse it, so the token stays
+	// usable until it expires. The caller should say so.
+	HasUnrevokedSessionToken bool `protobuf:"varint,4,opt,name=has_unrevoked_session_token,json=hasUnrevokedSessionToken,proto3" json:"has_unrevoked_session_token,omitempty"`
+	unknownFields            protoimpl.UnknownFields
+	sizeCache                protoimpl.SizeCache
 }
 
 func (x *NotifyAuthChangeResponse) Reset() {
@@ -10006,6 +10135,20 @@ func (x *NotifyAuthChangeResponse) GetReloginReason() string {
 		return x.ReloginReason
 	}
 	return ""
+}
+
+func (x *NotifyAuthChangeResponse) GetMaxDaemonCount() int32 {
+	if x != nil {
+		return x.MaxDaemonCount
+	}
+	return 0
+}
+
+func (x *NotifyAuthChangeResponse) GetHasUnrevokedSessionToken() bool {
+	if x != nil {
+		return x.HasUnrevokedSessionToken
+	}
+	return false
 }
 
 type GetAuthStateRequest struct {
@@ -10094,8 +10237,13 @@ type GetAuthStateResponse struct {
 	// waiting for `boss login`. Additive daemon-local diagnostic only; older
 	// clients ignore it and no dated orchestrator apiversion bump is needed.
 	IsRefreshRetrying bool `protobuf:"varint,9,opt,name=is_refresh_retrying,json=isRefreshRetrying,proto3" json:"is_refresh_retrying,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// True while the cloud is refusing to connect this machine because the free
+	// plan's places are taken. It clears once a place is free or Cloud starts.
+	IsOverDaemonLimit bool `protobuf:"varint,10,opt,name=is_over_daemon_limit,json=isOverDaemonLimit,proto3" json:"is_over_daemon_limit,omitempty"`
+	// Set with is_over_daemon_limit: how many machines the plan covers.
+	MaxDaemonCount int32 `protobuf:"varint,11,opt,name=max_daemon_count,json=maxDaemonCount,proto3" json:"max_daemon_count,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *GetAuthStateResponse) Reset() {
@@ -10189,6 +10337,20 @@ func (x *GetAuthStateResponse) GetIsRefreshRetrying() bool {
 		return x.IsRefreshRetrying
 	}
 	return false
+}
+
+func (x *GetAuthStateResponse) GetIsOverDaemonLimit() bool {
+	if x != nil {
+		return x.IsOverDaemonLimit
+	}
+	return false
+}
+
+func (x *GetAuthStateResponse) GetMaxDaemonCount() int32 {
+	if x != nil {
+		return x.MaxDaemonCount
+	}
+	return 0
 }
 
 // GitHubCredentialReport wraps the per-repo list so its presence tells "this
@@ -10375,7 +10537,11 @@ type CreateCronJobRequest struct {
 	ManagedBy string `protobuf:"bytes,13,opt,name=managed_by,json=managedBy,proto3" json:"managed_by,omitempty"`
 	// Opaque agent reasoning-effort level; "" = the agent's default. A value the
 	// job's agent does not list is InvalidArgument.
-	Effort        string `protobuf:"bytes,14,opt,name=effort,proto3" json:"effort,omitempty"`
+	Effort string `protobuf:"bytes,14,opt,name=effort,proto3" json:"effort,omitempty"`
+	// The chat (agent_session_id) each fire posts the prompt into; "" = start a
+	// new session. Must be a coordinator or operator chat of a session that is not
+	// archived. repo_id may then be empty: the chat's repository is used.
+	TargetChatId  string `protobuf:"bytes,15,opt,name=target_chat_id,json=targetChatId,proto3" json:"target_chat_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -10504,6 +10670,13 @@ func (x *CreateCronJobRequest) GetManagedBy() string {
 func (x *CreateCronJobRequest) GetEffort() string {
 	if x != nil {
 		return x.Effort
+	}
+	return ""
+}
+
+func (x *CreateCronJobRequest) GetTargetChatId() string {
+	if x != nil {
+		return x.TargetChatId
 	}
 	return ""
 }
@@ -10753,7 +10926,10 @@ type UpdateCronJobRequest struct {
 	ManagedBy *string `protobuf:"bytes,13,opt,name=managed_by,json=managedBy,proto3,oneof" json:"managed_by,omitempty"`
 	// Omitted = leave unchanged; "" = the agent's default; otherwise a level the
 	// job's agent lists, as on CreateCronJobRequest.
-	Effort        *string `protobuf:"bytes,14,opt,name=effort,proto3,oneof" json:"effort,omitempty"`
+	Effort *string `protobuf:"bytes,14,opt,name=effort,proto3,oneof" json:"effort,omitempty"`
+	// Omitted = leave unchanged; "" = start a new session on each fire again;
+	// otherwise a chat, as on CreateCronJobRequest.
+	TargetChatId  *string `protobuf:"bytes,15,opt,name=target_chat_id,json=targetChatId,proto3,oneof" json:"target_chat_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -10882,6 +11058,13 @@ func (x *UpdateCronJobRequest) GetManagedBy() string {
 func (x *UpdateCronJobRequest) GetEffort() string {
 	if x != nil && x.Effort != nil {
 		return *x.Effort
+	}
+	return ""
+}
+
+func (x *UpdateCronJobRequest) GetTargetChatId() string {
+	if x != nil && x.TargetChatId != nil {
+		return *x.TargetChatId
 	}
 	return ""
 }
@@ -11061,8 +11244,11 @@ type RunCronJobNowResponse struct {
 	Session *Session `protobuf:"bytes,1,opt,name=session,proto3,oneof" json:"session,omitempty"`
 	// Reason the fire was skipped, when session is unset.
 	SkippedReason string `protobuf:"bytes,2,opt,name=skipped_reason,json=skippedReason,proto3" json:"skipped_reason,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// The chat (agent_session_id) the prompt was posted into, for a job with a
+	// target chat. session is then unset.
+	DeliveredChatId string `protobuf:"bytes,3,opt,name=delivered_chat_id,json=deliveredChatId,proto3" json:"delivered_chat_id,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *RunCronJobNowResponse) Reset() {
@@ -11105,6 +11291,13 @@ func (x *RunCronJobNowResponse) GetSession() *Session {
 func (x *RunCronJobNowResponse) GetSkippedReason() string {
 	if x != nil {
 		return x.SkippedReason
+	}
+	return ""
+}
+
+func (x *RunCronJobNowResponse) GetDeliveredChatId() string {
+	if x != nil {
+		return x.DeliveredChatId
 	}
 	return ""
 }
@@ -25311,10 +25504,11 @@ const file_bossanova_v1_daemon_proto_rawDesc = "" +
 	"\x04repo\x18\x01 \x01(\v2\x12.bossanova.v1.RepoR\x04repo\"\x12\n" +
 	"\x10ListReposRequest\"=\n" +
 	"\x11ListReposResponse\x12(\n" +
-	"\x05repos\x18\x01 \x03(\v2\x12.bossanova.v1.RepoR\x05repos\"#\n" +
+	"\x05repos\x18\x01 \x03(\v2\x12.bossanova.v1.RepoR\x05repos\"U\n" +
 	"\x11RemoveRepoRequest\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\tR\x02id\"\x14\n" +
-	"\x12RemoveRepoResponse\"\xc4\v\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x120\n" +
+	"\x14should_discard_files\x18\x02 \x01(\bR\x12shouldDiscardFiles\"\x14\n" +
+	"\x12RemoveRepoResponse\"\x91\x0e\n" +
 	"\x11UpdateRepoRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12&\n" +
 	"\fdisplay_name\x18\x02 \x01(\tH\x00R\vdisplayName\x88\x01\x01\x12)\n" +
@@ -25341,7 +25535,12 @@ const file_bossanova_v1_daemon_proto_rawDesc = "" +
 	"is_trusted\x18\x17 \x01(\bH\rR\tisTrusted\x88\x01\x01\x12&\n" +
 	"\fserve_script\x18\x18 \x01(\tH\x0eR\vserveScript\x88\x01\x01\x12+\n" +
 	"\x0fcan_auto_rotate\x18\x19 \x01(\bH\x0fR\rcanAutoRotate\x88\x01\x01\x127\n" +
-	"\x15default_subagent_pool\x18\x1a \x01(\tH\x10R\x13defaultSubagentPool\x88\x01\x01B\x0f\n" +
+	"\x15default_subagent_pool\x18\x1a \x01(\tH\x10R\x13defaultSubagentPool\x88\x01\x01\x12\"\n" +
+	"\n" +
+	"mark_color\x18\x1b \x01(\tH\x11R\tmarkColor\x88\x01\x01\x12 \n" +
+	"\tmark_icon\x18\x1c \x01(\tH\x12R\bmarkIcon\x88\x01\x01\x12V\n" +
+	"&should_archive_sessions_after_pr_close\x18\x1d \x01(\bH\x13R!shouldArchiveSessionsAfterPrClose\x88\x01\x01\x12D\n" +
+	"\x1cshould_archive_idle_sessions\x18\x1e \x01(\bH\x14R\x19shouldArchiveIdleSessions\x88\x01\x01B\x0f\n" +
 	"\r_display_nameB\x11\n" +
 	"\x0f_can_auto_mergeB\x1c\n" +
 	"\x1a_can_auto_merge_dependabotB\x11\n" +
@@ -25358,7 +25557,12 @@ const file_bossanova_v1_daemon_proto_rawDesc = "" +
 	"\v_is_trustedB\x0f\n" +
 	"\r_serve_scriptB\x12\n" +
 	"\x10_can_auto_rotateB\x18\n" +
-	"\x16_default_subagent_poolJ\x04\b\x05\x10\x06J\x04\b\x06\x10\aJ\x04\b\x0e\x10\x0fJ\x04\b\n" +
+	"\x16_default_subagent_poolB\r\n" +
+	"\v_mark_colorB\f\n" +
+	"\n" +
+	"_mark_iconB)\n" +
+	"'_should_archive_sessions_after_pr_closeB\x1f\n" +
+	"\x1d_should_archive_idle_sessionsJ\x04\b\x05\x10\x06J\x04\b\x06\x10\aJ\x04\b\x0e\x10\x0fJ\x04\b\n" +
 	"\x10\vJ\x04\b\r\x10\x0e\"<\n" +
 	"\x12UpdateRepoResponse\x12&\n" +
 	"\x04repo\x18\x01 \x01(\v2\x12.bossanova.v1.RepoR\x04repo\"*\n" +
@@ -25399,7 +25603,8 @@ const file_bossanova_v1_daemon_proto_rawDesc = "" +
 	"\x06source\x18\x03 \x01(\tH\x00R\x06source\x88\x01\x01B\t\n" +
 	"\a_source\"O\n" +
 	"\x19ListTrackerIssuesResponse\x122\n" +
-	"\x06issues\x18\x01 \x03(\v2\x1a.bossanova.v1.TrackerIssueR\x06issues\"\x92\t\n" +
+	"\x06issues\x18\x01 \x03(\v2\x1a.bossanova.v1.TrackerIssueR\x06issues\"\x9d\n" +
+	"\n" +
 	"\x14CreateSessionRequest\x12\x17\n" +
 	"\arepo_id\x18\x01 \x01(\tR\x06repoId\x12\x14\n" +
 	"\x05title\x18\x02 \x01(\tR\x05title\x12\x12\n" +
@@ -25436,7 +25641,9 @@ const file_bossanova_v1_daemon_proto_rawDesc = "" +
 	"\n" +
 	"policy_ref\x18\x19 \x01(\tR\tpolicyRef\x12\x17\n" +
 	"\x04pool\x18\x1a \x01(\tH\vR\x04pool\x88\x01\x01\x12(\n" +
-	"\rsubagent_pool\x18\x1b \x01(\tH\fR\fsubagentPool\x88\x01\x01B\f\n" +
+	"\rsubagent_pool\x18\x1b \x01(\tH\fR\fsubagentPool\x88\x01\x01\x121\n" +
+	"\x12creator_session_id\x18\x1c \x01(\tH\rR\x10creatorSessionId\x88\x01\x01\x12+\n" +
+	"\x0fepic_tracker_id\x18\x1d \x01(\tH\x0eR\repicTrackerId\x88\x01\x01B\f\n" +
 	"\n" +
 	"_pr_numberB\x0e\n" +
 	"\f_branch_nameB\r\n" +
@@ -25450,7 +25657,9 @@ const file_bossanova_v1_daemon_proto_rawDesc = "" +
 	"\v_account_idB\x1b\n" +
 	"\x19_should_run_setup_commandB\a\n" +
 	"\x05_poolB\x10\n" +
-	"\x0e_subagent_pool\"\xaf\x01\n" +
+	"\x0e_subagent_poolB\x15\n" +
+	"\x13_creator_session_idB\x12\n" +
+	"\x10_epic_tracker_id\"\xaf\x01\n" +
 	"\x15CreateSessionResponse\x12D\n" +
 	"\fsetup_output\x18\x02 \x01(\v2\x1f.bossanova.v1.SetupScriptOutputH\x00R\vsetupOutput\x12G\n" +
 	"\x0fsession_created\x18\x03 \x01(\v2\x1c.bossanova.v1.SessionCreatedH\x00R\x0esessionCreatedB\a\n" +
@@ -25635,10 +25844,11 @@ const file_bossanova_v1_daemon_proto_rawDesc = "" +
 	"\x0etracker_writes\x18\x05 \x01(\tR\rtrackerWrites\x12\x1f\n" +
 	"\vtracker_why\x18\x06 \x01(\tR\n" +
 	"trackerWhy\x12%\n" +
-	"\x0etracker_ticket\x18\a \x01(\tR\rtrackerTicket\"&\n" +
+	"\x0etracker_ticket\x18\a \x01(\tR\rtrackerTicket\"X\n" +
 	"\x14RemoveSessionRequest\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\tR\x02id\"\x17\n" +
-	"\x15RemoveSessionResponse\"\xf6\x01\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x120\n" +
+	"\x14should_discard_files\x18\x02 \x01(\bR\x12shouldDiscardFiles\"\x17\n" +
+	"\x15RemoveSessionResponse\"\xb7\x02\n" +
 	"\x14UpdateSessionRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x19\n" +
 	"\x05title\x18\x02 \x01(\tH\x00R\x05title\x88\x01\x01\x12$\n" +
@@ -25646,11 +25856,13 @@ const file_bossanova_v1_daemon_proto_rawDesc = "" +
 	"trackerUrl\x88\x01\x01\x12\"\n" +
 	"\n" +
 	"tracker_id\x18\x04 \x01(\tH\x02R\ttrackerId\x88\x01\x01\x12,\n" +
-	"\x0fis_orchestrator\x18\x05 \x01(\bH\x03R\x0eisOrchestrator\x88\x01\x01B\b\n" +
+	"\x0fis_orchestrator\x18\x05 \x01(\bH\x03R\x0eisOrchestrator\x88\x01\x01\x12+\n" +
+	"\x0fepic_tracker_id\x18\x06 \x01(\tH\x04R\repicTrackerId\x88\x01\x01B\b\n" +
 	"\x06_titleB\x0e\n" +
 	"\f_tracker_urlB\r\n" +
 	"\v_tracker_idB\x12\n" +
-	"\x10_is_orchestrator\"H\n" +
+	"\x10_is_orchestratorB\x12\n" +
+	"\x10_epic_tracker_id\"H\n" +
 	"\x15UpdateSessionResponse\x12/\n" +
 	"\asession\x18\x01 \x01(\v2\x15.bossanova.v1.SessionR\asession\"6\n" +
 	"\x14LinkSessionPRRequest\x12\x0e\n" +
@@ -25687,11 +25899,12 @@ const file_bossanova_v1_daemon_proto_rawDesc = "" +
 	"\aresumed\x18\x01 \x01(\bR\aresumed\x12!\n" +
 	"\ftarget_label\x18\x02 \x01(\tR\vtargetLabel\x12\x1f\n" +
 	"\vnotice_text\x18\x03 \x01(\tR\n" +
-	"noticeText\"\x87\x01\n" +
+	"noticeText\"\xb9\x01\n" +
 	"\x15ArchiveSessionRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12!\n" +
 	"\fshould_force\x18\x02 \x01(\bR\vshouldForce\x12;\n" +
-	"\x1arequester_agent_session_id\x18\x03 \x01(\tR\x17requesterAgentSessionId\"\xe8\x01\n" +
+	"\x1arequester_agent_session_id\x18\x03 \x01(\tR\x17requesterAgentSessionId\x120\n" +
+	"\x14should_discard_files\x18\x04 \x01(\bR\x12shouldDiscardFiles\"\xe8\x01\n" +
 	"\x16ArchiveSessionResponse\x12/\n" +
 	"\asession\x18\x01 \x01(\v2\x15.bossanova.v1.SessionR\asession\x12\x1f\n" +
 	"\vis_deferred\x18\x02 \x01(\bR\n" +
@@ -25840,7 +26053,7 @@ const file_bossanova_v1_daemon_proto_rawDesc = "" +
 	"\x06exists\x18\x03 \x01(\bB\x04\x90\xf4\x18\x01R\x06exists\x12\x1c\n" +
 	"\x06reason\x18\x04 \x01(\tB\x04\x90\xf4\x18\x02R\x06reason\x12?\n" +
 	"\vsealed_body\x18\x05 \x01(\v2\x18.bossanova.v1.SealedBodyB\x04\x90\xf4\x18\x01R\n" +
-	"sealedBody\"\xaf\x02\n" +
+	"sealedBody\"\xec\x02\n" +
 	"\x16SendChatMessageRequest\x12(\n" +
 	"\x10agent_session_id\x18\x01 \x01(\tR\x0eagentSessionId\x12\x18\n" +
 	"\amessage\x18\x02 \x01(\tR\amessage\x12$\n" +
@@ -25848,7 +26061,8 @@ const file_bossanova_v1_daemon_proto_rawDesc = "" +
 	"\x06submit\x18\x04 \x01(\bR\x06submit\x129\n" +
 	"\x19should_observe_turn_start\x18\x05 \x01(\bR\x16shouldObserveTurnStart\x122\n" +
 	"\x15attachment_upload_ids\x18\x06 \x03(\tR\x13attachmentUploadIds\x12$\n" +
-	"\x0eacting_user_id\x18\a \x01(\tR\factingUserId\"\x87\x05\n" +
+	"\x0eacting_user_id\x18\a \x01(\tR\factingUserId\x12;\n" +
+	"\x1arequester_agent_session_id\x18\b \x01(\tR\x17requesterAgentSessionId\"\x87\x05\n" +
 	"\x17SendChatMessageResponse\x12*\n" +
 	"\x11tmux_session_name\x18\x01 \x01(\tR\x0ftmuxSessionName\x12\x1c\n" +
 	"\tdelivered\x18\x02 \x01(\bR\tdelivered\x12\x1f\n" +
@@ -25910,10 +26124,12 @@ const file_bossanova_v1_daemon_proto_rawDesc = "" +
 	"\x05event\x18\x02 \x01(\v2\x16.bossanova.v1.VCSEventR\x05event\"\x19\n" +
 	"\x17DeliverVCSEventResponse\"1\n" +
 	"\x17NotifyAuthChangeRequest\x12\x16\n" +
-	"\x06action\x18\x01 \x01(\tR\x06action\"\xc4\x02\n" +
+	"\x06action\x18\x01 \x01(\tR\x06action\"\xcf\x03\n" +
 	"\x18NotifyAuthChangeResponse\x12H\n" +
 	"\aoutcome\x18\x01 \x01(\x0e2..bossanova.v1.NotifyAuthChangeResponse.OutcomeR\aoutcome\x12%\n" +
-	"\x0erelogin_reason\x18\x02 \x01(\tR\rreloginReason\"\xb6\x01\n" +
+	"\x0erelogin_reason\x18\x02 \x01(\tR\rreloginReason\x12(\n" +
+	"\x10max_daemon_count\x18\x03 \x01(\x05R\x0emaxDaemonCount\x12=\n" +
+	"\x1bhas_unrevoked_session_token\x18\x04 \x01(\bR\x18hasUnrevokedSessionToken\"\xd8\x01\n" +
 	"\aOutcome\x12\x17\n" +
 	"\x13OUTCOME_UNSPECIFIED\x10\x00\x12\x0e\n" +
 	"\n" +
@@ -25921,8 +26137,9 @@ const file_bossanova_v1_daemon_proto_rawDesc = "" +
 	"\x1bOUTCOME_CREDENTIALS_FLAGGED\x10\x02\x12\x1f\n" +
 	"\x1bOUTCOME_CREDENTIALS_MISSING\x10\x03\x12\x1b\n" +
 	"\x17OUTCOME_REGISTER_FAILED\x10\x04\x12#\n" +
-	"\x1fOUTCOME_REMOVED_BY_ANOTHER_USER\x10\x05\"\x15\n" +
-	"\x13GetAuthStateRequest\"\x8b\x04\n" +
+	"\x1fOUTCOME_REMOVED_BY_ANOTHER_USER\x10\x05\x12 \n" +
+	"\x1cOUTCOME_DAEMON_LIMIT_REACHED\x10\x06\"\x15\n" +
+	"\x13GetAuthStateRequest\"\xe6\x04\n" +
 	"\x14GetAuthStateResponse\x12/\n" +
 	"\x13upstream_configured\x18\x01 \x01(\bR\x12upstreamConfigured\x12\x1f\n" +
 	"\vneeds_login\x18\x02 \x01(\bR\n" +
@@ -25933,7 +26150,10 @@ const file_bossanova_v1_daemon_proto_rawDesc = "" +
 	"\x12auth_failing_since\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\x10authFailingSince\x12^\n" +
 	"\x18github_credential_report\x18\a \x01(\v2$.bossanova.v1.GitHubCredentialReportR\x16githubCredentialReport\x12'\n" +
 	"\x0fupstream_origin\x18\b \x01(\tR\x0eupstreamOrigin\x12.\n" +
-	"\x13is_refresh_retrying\x18\t \x01(\bR\x11isRefreshRetrying\"S\n" +
+	"\x13is_refresh_retrying\x18\t \x01(\bR\x11isRefreshRetrying\x12/\n" +
+	"\x14is_over_daemon_limit\x18\n" +
+	" \x01(\bR\x11isOverDaemonLimit\x12(\n" +
+	"\x10max_daemon_count\x18\v \x01(\x05R\x0emaxDaemonCount\"S\n" +
 	"\x16GitHubCredentialReport\x129\n" +
 	"\x05repos\x18\x01 \x03(\v2#.bossanova.v1.GitHubCredentialStateR\x05repos\"\x81\x03\n" +
 	"\x15GitHubCredentialState\x12\x17\n" +
@@ -25945,7 +26165,7 @@ const file_bossanova_v1_daemon_proto_rawDesc = "" +
 	"\x06reason\x18\x06 \x01(\tR\x06reason\x129\n" +
 	"\n" +
 	"expires_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\x12B\n" +
-	"\x0fnext_attempt_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\rnextAttemptAt\"\xcd\x04\n" +
+	"\x0fnext_attempt_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\rnextAttemptAt\"\xf3\x04\n" +
 	"\x14CreateCronJobRequest\x12\x17\n" +
 	"\arepo_id\x18\x01 \x01(\tR\x06repoId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x16\n" +
@@ -25964,7 +26184,8 @@ const file_bossanova_v1_daemon_proto_rawDesc = "" +
 	"\x12concurrency_policy\x18\f \x01(\x0e2&.bossanova.v1.CronJobConcurrencyPolicyH\x02R\x11concurrencyPolicy\x88\x01\x01\x12\x1d\n" +
 	"\n" +
 	"managed_by\x18\r \x01(\tR\tmanagedBy\x12\x16\n" +
-	"\x06effort\x18\x0e \x01(\tR\x06effortB\x1b\n" +
+	"\x06effort\x18\x0e \x01(\tR\x06effort\x12$\n" +
+	"\x0etarget_chat_id\x18\x0f \x01(\tR\ftargetChatIdB\x1b\n" +
 	"\x19_should_run_setup_commandB\x11\n" +
 	"\x0f_is_zero_outputB\x15\n" +
 	"\x13_concurrency_policy\"I\n" +
@@ -25979,7 +26200,7 @@ const file_bossanova_v1_daemon_proto_rawDesc = "" +
 	"\x11GetCronJobRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\"F\n" +
 	"\x12GetCronJobResponse\x120\n" +
-	"\bcron_job\x18\x01 \x01(\v2\x15.bossanova.v1.CronJobR\acronJob\"\xf7\x05\n" +
+	"\bcron_job\x18\x01 \x01(\v2\x15.bossanova.v1.CronJobR\acronJob\"\xb5\x06\n" +
 	"\x14UpdateCronJobRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x17\n" +
 	"\x04name\x18\x02 \x01(\tH\x00R\x04name\x88\x01\x01\x12\x1b\n" +
@@ -25999,7 +26220,8 @@ const file_bossanova_v1_daemon_proto_rawDesc = "" +
 	"R\x11concurrencyPolicy\x88\x01\x01\x12\"\n" +
 	"\n" +
 	"managed_by\x18\r \x01(\tH\vR\tmanagedBy\x88\x01\x01\x12\x1b\n" +
-	"\x06effort\x18\x0e \x01(\tH\fR\x06effort\x88\x01\x01B\a\n" +
+	"\x06effort\x18\x0e \x01(\tH\fR\x06effort\x88\x01\x01\x12)\n" +
+	"\x0etarget_chat_id\x18\x0f \x01(\tH\rR\ftargetChatId\x88\x01\x01B\a\n" +
 	"\x05_nameB\t\n" +
 	"\a_promptB\v\n" +
 	"\t_scheduleB\v\n" +
@@ -26012,17 +26234,19 @@ const file_bossanova_v1_daemon_proto_rawDesc = "" +
 	"\x0f_is_zero_outputB\x15\n" +
 	"\x13_concurrency_policyB\r\n" +
 	"\v_managed_byB\t\n" +
-	"\a_effort\"I\n" +
+	"\a_effortB\x11\n" +
+	"\x0f_target_chat_id\"I\n" +
 	"\x15UpdateCronJobResponse\x120\n" +
 	"\bcron_job\x18\x01 \x01(\v2\x15.bossanova.v1.CronJobR\acronJob\"&\n" +
 	"\x14DeleteCronJobRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\"\x17\n" +
 	"\x15DeleteCronJobResponse\"&\n" +
 	"\x14RunCronJobNowRequest\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\tR\x02id\"\x80\x01\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\"\xac\x01\n" +
 	"\x15RunCronJobNowResponse\x124\n" +
 	"\asession\x18\x01 \x01(\v2\x15.bossanova.v1.SessionH\x00R\asession\x88\x01\x01\x12%\n" +
-	"\x0eskipped_reason\x18\x02 \x01(\tR\rskippedReasonB\n" +
+	"\x0eskipped_reason\x18\x02 \x01(\tR\rskippedReason\x12*\n" +
+	"\x11delivered_chat_id\x18\x03 \x01(\tR\x0fdeliveredChatIdB\n" +
 	"\n" +
 	"\b_session\"\xfb\x03\n" +
 	"\x1bCreateGitHubCallbackRequest\x12\x1e\n" +

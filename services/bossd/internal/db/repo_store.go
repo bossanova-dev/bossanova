@@ -403,7 +403,9 @@ func (s *SQLiteRepoStore) update(ctx context.Context, q sqlcgen.DBTX, id string,
 		CanAutoRepair: params.CanAutoRepair, CanAutoRotate: params.CanAutoRotate,
 		ShouldArchiveSessionsAfterMerge: params.ShouldArchiveSessionsAfterMerge,
 		CanAutoDeleteBranches:           params.CanAutoDeleteBranches, ShouldKeepBranchesCurrent: params.ShouldKeepBranchesCurrent,
+		ShouldArchiveSessionsAfterPrClose: params.ShouldArchiveSessionsAfterPRClose, ShouldArchiveIdleSessions: params.ShouldArchiveIdleSessions,
 		SentryOrg: params.SentryOrg, DefaultSubagentPool: params.DefaultSubagentPool, IsTrusted: params.IsTrusted,
+		MarkColor: params.MarkColor, MarkIcon: params.MarkIcon,
 		SetKeys: keys.setKeys, LinearApiKey: keys.linearAPIKey, SentryApiKey: keys.sentryAPIKey, HasKeyringSecrets: keys.hasKeyringSecrets,
 	}
 	if params.SetupScript != nil {
@@ -508,8 +510,10 @@ func repoFromRow(row sqlcgen.Repo) *domain.Repo {
 		CanAutoMerge: row.CanAutoMerge, CanAutoMergeDependabot: row.CanAutoMergeDependabot,
 		CanAutoRepair: row.CanAutoRepair, CanAutoRotate: row.CanAutoRotate,
 		ShouldArchiveSessionsAfterMerge: row.ShouldArchiveSessionsAfterMerge, CanAutoDeleteBranches: row.CanAutoDeleteBranches,
+		ShouldArchiveSessionsAfterPRClose: row.ShouldArchiveSessionsAfterPrClose, ShouldArchiveIdleSessions: row.ShouldArchiveIdleSessions,
 		ShouldKeepBranchesCurrent: row.ShouldKeepBranchesCurrent, MergeStrategy: models.ParseMergeStrategy(row.MergeStrategy),
 		LinearAPIKey: row.LinearApiKey, SentryAPIKey: row.SentryApiKey, SentryOrg: row.SentryOrg, DefaultSubagentPool: row.DefaultSubagentPool, IsTrusted: row.IsTrusted,
+		MarkColor: row.MarkColor, MarkIcon: row.MarkIcon,
 		CreatedAt: textTime(row.CreatedAt), UpdatedAt: textTime(row.UpdatedAt),
 	}
 }

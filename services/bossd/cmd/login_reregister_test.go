@@ -610,7 +610,7 @@ func TestSignInChangesResetGitHubCredentials(t *testing.T) {
 	authState := upstream.NewAuthState()
 	adapter := &streamAuthAdapter{authState: authState, logger: zerolog.Nop(), githubCredentials: creds}
 
-	adapter.NotifyLogout()
+	adapter.NotifyLogout(t.Context())
 	if !authState.NeedsLogin() {
 		t.Fatal("NotifyLogout did not mark the daemon as needing login")
 	}

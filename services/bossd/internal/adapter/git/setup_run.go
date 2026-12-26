@@ -18,17 +18,20 @@ import (
 	"github.com/recurser/bossd/internal/adapter/setupscript"
 )
 
-// setupResidueFile records the tracked files a setup script left modified,
-// keyed by porcelain path, with a digest of what the script left in each. It
-// sits under .boss/, which ensureGitInfoExclude hides from git status before
-// any setup script runs.
+// setupResidueFile records what a setup script left, keyed by path, with a
+// digest of each: the tracked files it modified, and the untracked and ignored
+// files present when it ended. It sits under .boss/, which ensureGitInfoExclude
+// hides from git status before any setup script runs.
 const setupResidueFile = ".boss/setup-residue.json"
 
 // absentDigest stands for a tracked file the setup script deleted.
 const absentDigest = "absent"
 
 type setupResidue struct {
-	Files map[string]string `json:"files"`
+	// Files are tracked. Finalize treats them as bossd's own (SetupResidue).
+	Files map[string]string `json:"files,omitempty"`
+	// Untracked are untracked or ignored; only the removal check reads them.
+	Untracked map[string]string `json:"untracked,omitempty"`
 }
 
 // setupRunOpts names the per-call-site inputs of runAndLogSetup.
@@ -39,6 +42,9 @@ type setupRunOpts struct {
 	Branch   string    // branch checked out there; log context only
 	Script   *string   // the stored setup_script value; nil or blank means "no setup step"
 	Output   io.Writer // caller's live stream; nil falls back to os.Stderr inside setupscript
+	// IsExistingWorktree means the worktree was there before this call, so it
+	// may hold work that is not this run's output.
+	IsExistingWorktree bool
 }
 
 // runAndLogSetup runs the repo's configured setup script (when there is one)
@@ -55,20 +61,25 @@ func (m *Manager) runAndLogSetup(ctx context.Context, opts setupRunOpts) (time.D
 	if opts.Script == nil || strings.TrimSpace(*opts.Script) == "" {
 		return 0, nil
 	}
+	claim := claimAll
+	if opts.IsExistingWorktree {
+		claim = claimAfterRerun(ctx, opts.Worktree)
+	}
 	started := time.Now()
 	runDuration, err := runSetupScript(ctx, opts.RepoPath, opts.Worktree, *opts.Script, m.LoginShell,
 		opts.Output, setupTailLogWriter{logger: m.logger, worktree: opts.Worktree})
 	m.logSetupScriptRun(opts.Op, opts.Worktree, opts.Branch, runDuration, err)
-	m.recordSetupResidue(ctx, opts)
+	m.recordSetupResidue(ctx, opts, claim)
 	return time.Since(started), err
 }
 
-// recordSetupResidue snapshots the tracked files the setup script left
-// modified, so finalize can tell them apart from the agent's own edits. A
-// setup script that rewrites a lockfile otherwise makes every unattended run
-// look like it left uncommitted work. Best-effort: a failure is logged and the
-// worktree simply has no residue record.
-func (m *Manager) recordSetupResidue(ctx context.Context, opts setupRunOpts) {
+// recordSetupResidue snapshots what the setup script left, so finalize and the
+// removal check can tell it apart from the agent's own work. A setup script
+// that rewrites a lockfile or writes a .env otherwise makes every unattended
+// run look like it left work. claim says which paths are the script's.
+// Best-effort: a failure is logged and what it would have recorded counts as
+// work.
+func (m *Manager) recordSetupResidue(ctx context.Context, opts setupRunOpts, claim func(string) bool) {
 	status, err := m.Status(ctx, opts.Worktree)
 	if err != nil {
 		m.logger.Warn().Err(err).Str("worktree", opts.Worktree).Msg("setup residue: git status failed")
@@ -76,11 +87,12 @@ func (m *Manager) recordSetupResidue(ctx context.Context, opts setupRunOpts) {
 	}
 	var paths []string
 	for line := range strings.SplitSeq(status, "\n") {
-		if path, ok := trackedPorcelainPath(line); ok {
+		if path, ok := trackedPorcelainPath(line); ok && claim(path) {
 			paths = append(paths, path)
 		}
 	}
-	recorded, err := WriteSetupResidue(opts.Worktree, paths)
+	left := m.digestSetupLeft(ctx, opts, claim)
+	recorded, err := writeSetupRecord(opts.Worktree, paths, left)
 	if err != nil {
 		m.logger.Warn().Err(err).Str("worktree", opts.Worktree).Msg("setup residue: write record failed")
 		return
@@ -94,30 +106,63 @@ func (m *Manager) recordSetupResidue(ctx context.Context, opts setupRunOpts) {
 	}
 }
 
+// digestSetupLeft digests the untracked and ignored files present now that are
+// the script's, within the setup bounds.
+func (m *Manager) digestSetupLeft(ctx context.Context, opts setupRunOpts, claim func(string) bool) map[string]string {
+	ctx, cancel := context.WithTimeout(ctx, maxSetupLeftTime)
+	defer cancel()
+	present, err := listPresent(ctx, opts.Worktree, maxSetupLeftFiles)
+	if err != nil {
+		m.logger.Warn().Err(err).Str("worktree", opts.Worktree).
+			Msg("setup residue: could not list what setup left; those files count as work")
+		return nil
+	}
+	left, missed := digestLeft(ctx, opts.Worktree, present.left, claim)
+	if present.isPartial || missed > 0 {
+		m.logger.Warn().
+			Str("worktree", opts.Worktree).
+			Int("recorded", len(left)).
+			Int("missed", missed).
+			Bool("is_partial", present.isPartial).
+			Int("max_files", maxSetupLeftFiles).
+			Int64("max_bytes", maxSetupLeftBytes).
+			Dur("max_time", maxSetupLeftTime).
+			Msg("setup left more than can be recorded; the rest counts as work")
+	}
+	return left
+}
+
 // WriteSetupResidue records paths (relative to worktreePath, as git status
 // prints them) with a digest of their current content, replacing any earlier
 // record. Unreadable paths are left out. With nothing to record it removes the
 // record. It returns the recorded paths, sorted.
 func WriteSetupResidue(worktreePath string, paths []string) ([]string, error) {
+	return writeSetupRecord(worktreePath, paths, nil)
+}
+
+// writeSetupRecord is WriteSetupResidue with the digests of the untracked and
+// ignored files. It returns the tracked paths recorded.
+func writeSetupRecord(worktreePath string, paths []string, left map[string]string) ([]string, error) {
 	files := map[string]string{}
 	for _, path := range paths {
 		if digest, ok := contentDigest(filepath.Join(worktreePath, path)); ok {
 			files[path] = digest
 		}
 	}
-	dir, err := setupscript.OpenManagedDir(worktreePath, len(files) > 0)
+	isEmpty := len(files) == 0 && len(left) == 0
+	dir, err := setupscript.OpenManagedDir(worktreePath, !isEmpty)
 	if err != nil {
-		if len(files) == 0 && errors.Is(err, fs.ErrNotExist) {
+		if isEmpty && errors.Is(err, fs.ErrNotExist) {
 			return nil, nil
 		}
 		return nil, err
 	}
 	defer func() { _ = dir.Close() }()
 	name := filepath.Base(setupResidueFile)
-	if len(files) == 0 {
+	if isEmpty {
 		return nil, setupscript.RemoveManagedFile(dir, name)
 	}
-	body, err := json.Marshal(setupResidue{Files: files})
+	body, err := json.Marshal(setupResidue{Files: files, Untracked: left})
 	if err != nil {
 		return nil, err
 	}
@@ -132,30 +177,36 @@ func WriteSetupResidue(worktreePath string, paths []string) ([]string, error) {
 // they are setup output rather than session work. A missing or unreadable
 // record yields nil, so every file counts as session output.
 func SetupResidue(worktreePath string) []string {
-	if worktreePath == "" {
-		return nil
-	}
-	dir, err := setupscript.OpenManagedDir(worktreePath, false)
-	if err != nil {
-		return nil
-	}
-	defer func() { _ = dir.Close() }()
-	body, err := setupscript.ReadManagedFile(dir, filepath.Base(setupResidueFile))
-	if err != nil {
-		return nil
-	}
-	var record setupResidue
-	if json.Unmarshal(body, &record) != nil {
-		return nil
-	}
 	var unchanged []string
-	for path, recorded := range record.Files {
+	for path, recorded := range readSetupRecord(worktreePath).Files {
 		if digest, ok := contentDigest(filepath.Join(worktreePath, path)); ok && digest == recorded {
 			unchanged = append(unchanged, path)
 		}
 	}
 	slices.Sort(unchanged)
 	return unchanged
+}
+
+// readSetupRecord reads the worktree's record. A missing or unreadable one is
+// empty, so every file counts as session output.
+func readSetupRecord(worktreePath string) setupResidue {
+	if worktreePath == "" {
+		return setupResidue{}
+	}
+	dir, err := setupscript.OpenManagedDir(worktreePath, false)
+	if err != nil {
+		return setupResidue{}
+	}
+	defer func() { _ = dir.Close() }()
+	body, err := setupscript.ReadManagedFile(dir, filepath.Base(setupResidueFile))
+	if err != nil {
+		return setupResidue{}
+	}
+	var record setupResidue
+	if json.Unmarshal(body, &record) != nil {
+		return setupResidue{}
+	}
+	return record
 }
 
 // trackedPorcelainPath returns the path of a `git status --porcelain` line

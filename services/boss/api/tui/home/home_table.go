@@ -95,25 +95,19 @@ func (h *Model) BuildTableRows() {
 	h.Filter.SetCounts(len(sessions), len(h.Sessions))
 	h.layout = &homeTableLayout{source: h.Sessions, query: h.Filter.Query(), sessions: sessions, sessionRows: make(map[string]int), statusWidth: homeStatusColumnWidth(sessions), trackerIDWidth: ui.SessionListIDWidth(sessions)}
 	h.warningCells = nil
-	grouped, sectioned := h.hasAttentionBoard(), h.showsSections()
+	grouped := h.hasAttentionBoard()
 	if len(sessions) == 0 {
 		h.Table.SetRows(nil)
 		h.Table.SetHeight(h.TableHeight())
 		return
 	}
+	h.layout.entries = h.arrange(sessions)
 
 	repos := make([]string, len(sessions))
-	names := make([]string, len(sessions)) // plain text for width calc
 	nameWidthLabels := make([]string, 0, len(sessions)*2)
 	prLabels := make([]string, len(sessions)) // visible text for width calc
 	for i, sess := range sessions {
-		repos[i] = sess.RepoDisplayName
-		if sess.Title != "" {
-			names[i] = sess.Title
-		} else {
-			names[i] = sess.BranchName
-		}
-		nameWidthLabels = append(nameWidthLabels, names[i])
+		repos[i] = ui.RepoMarkLabel(sess.RepoDisplayName)
 		if h.hasEndpointRow(sess) {
 			nameWidthLabels = append(nameWidthLabels, ui.SessionEndpointLabels(sess))
 		}
@@ -129,6 +123,9 @@ func (h *Model) BuildTableRows() {
 			prLabels[i] = "-"
 		}
 	}
+	for _, e := range h.layout.entries {
+		nameWidthLabels = append(nameWidthLabels, h.measuredName(e))
+	}
 
 	// Keep the attention board's STATUS visible at ordinary terminal widths;
 	// legacy boards retain the existing drop-before-squeeze fit.
@@ -136,16 +133,17 @@ func (h *Model) BuildTableRows() {
 		nameWidthLabels = append(nameWidthLabels, "IN PROGRESS")
 	}
 	nameWidth := display.MaxColWidth("NAME", nameWidthLabels, 60) + ui.TableColumnSep
-	if grouped && h.tableAvailWidth() > 0 {
-		other := 1 + (display.MaxColWidth("REPO", repos, 20) + ui.TableColumnSep) + (display.MaxColWidth("PR", prLabels, 8) + ui.TableColumnSep) + (h.layout.statusWidth + ui.TableColumnSep) + 5
-		nameWidth = min(nameWidth, max(homeNameMinWidth(h.Width), h.tableAvailWidth()-other))
-	}
+	nameWidth, reasonWidth := h.fitNameAndReason(sessions, nameWidth, grouped, repos, prLabels)
 	rcols := []ui.ResponsiveColumn{
 		{Col: ui.CursorColumn, Priority: 0, MinWidth: 1},
-		{Col: table.Column{Title: "REPO", Width: display.MaxColWidth("REPO", repos, 20) + ui.TableColumnSep}, Priority: 3, MinWidth: 6},
+		{Col: table.Column{Title: "REPO", Width: display.MaxColWidth("REPO", repos, 20) + ui.TableColumnSep}, Priority: 4, MinWidth: 6},
 		{Col: table.Column{Title: "NAME", Width: nameWidth}, Priority: 0, MinWidth: homeNameMinWidth(h.Width)},
-		{Col: table.Column{Title: "PR", Width: display.MaxColWidth("PR", prLabels, 8) + ui.TableColumnSep}, Priority: 2, MinWidth: 3},
+		{Col: table.Column{Title: "PR", Width: display.MaxColWidth("PR", prLabels, 8) + ui.TableColumnSep}, Priority: 3, MinWidth: 3},
 		{Col: table.Column{Title: "STATUS", Width: h.layout.statusWidth + ui.TableColumnSep}, Priority: 1, MinWidth: 8},
+	}
+	h.layout.asking = reasonWidth > 0
+	if reasonWidth > 0 {
+		rcols = append(rcols, reasonColumn(reasonWidth))
 	}
 
 	fitted := ui.FitColumnsIndexed(rcols, h.tableAvailWidth())
@@ -158,32 +156,15 @@ func (h *Model) BuildTableRows() {
 		}
 	}
 	h.layout.statusVisible = statusVisible
-	cursor := h.Table.Cursor()
 
 	// Project primary and auxiliary rows onto the surviving columns.
-	project := func(full table.Row) table.Row { return ui.ProjectRow(fitted, full) }
-	h.layout.project = project
-	h.selectedRow = cursor
-
-	rows := make([]table.Row, 0, len(sessions)*2)
-	for i, sess := range sessions {
-		if h.sectionRows(sessions, i, sectioned) > 0 {
-			rows = append(rows,
-				project(table.Row{"", "", "", "", ""}),
-				project(table.Row{"", "", h.sectionTitleCell(sessions, i), "", ""}))
-		}
-		rowIndex := len(rows)
-		h.layout.primaryRows = append(h.layout.primaryRows, rowIndex)
-		h.layout.sessionRows[sess.GetId()] = rowIndex
-		rows = append(rows, h.primaryRow(sess, rowIndex, rowIndex == cursor))
-		probe := *h
-		probe.Spinner = spinner.New(spinner.WithSpinner(spinner.Spinner{Frames: []string{spinnerProbe}}))
-		if statusVisible && strings.Contains(probe.RenderSessionStatus(sess), spinnerProbe) {
-			h.layout.animatedRows = append(h.layout.animatedRows, rowIndex)
-		}
-
-		rows = h.appendSubRows(rows, i, sess)
+	// Rows other than a session's own have no cell past STATUS.
+	h.layout.project = func(full table.Row) table.Row {
+		return ui.ProjectRow(fitted, padRow(full, len(rcols)))
 	}
+	cursor := h.Table.Cursor()
+	h.selectedRow = cursor
+	rows := h.layoutRows(cursor, statusVisible)
 
 	h.layout.recordRows(len(rows))
 	ui.SetTableContent(&h.Table, cols, rows)
@@ -192,7 +173,45 @@ func (h *Model) BuildTableRows() {
 	h.normalizeTableCursor(cursor)
 }
 
-// appendSubRows appends session i's non-selectable rows under its primary row,
+// layoutRows emits every entry's lines, in the order entryLead and entryTrail
+// count them.
+func (h *Model) layoutRows(cursor int, statusVisible bool) []table.Row {
+	rows := make([]table.Row, 0, len(h.layout.entries)*2)
+	for i, e := range h.layout.entries {
+		if e.section != "" {
+			rows = append(rows, h.layout.project(table.Row{"", "", "", "", ""}), h.sectionRow(e.section))
+		}
+		if e.sectionRollup != "" {
+			rows = append(rows, h.overlayRow(overlayLine{text: "  " + e.sectionRollup}))
+		}
+		rowIndex := len(rows)
+		h.layout.primaryRows = append(h.layout.primaryRows, rowIndex)
+		if e.sess != nil {
+			h.layout.sessionRows[e.sess.GetId()] = rowIndex
+		}
+		rows = append(rows, h.entryRow(e, rowIndex == cursor))
+		probe := *h
+		probe.Spinner = spinner.New(spinner.WithSpinner(spinner.Spinner{Frames: []string{spinnerProbe}}))
+		if e.sess != nil && statusVisible && strings.Contains(probe.RenderSessionStatus(e.sess), spinnerProbe) {
+			h.layout.animatedRows = append(h.layout.animatedRows, rowIndex)
+		}
+		if e.crumb != "" {
+			rows = append(rows, h.overlayRow(overlayLine{text: crumbIndent(e) + "in " + e.crumb}))
+		}
+		if e.sess != nil {
+			rows = h.appendSubRows(rows, i, e.sess)
+		}
+		if e.rollup != "" {
+			rows = append(rows, h.overlayRow(overlayLine{text: "  " + e.rollup}))
+		}
+		if e.note != "" {
+			rows = append(rows, h.overlayRow(overlayLine{text: "    " + e.note}))
+		}
+	}
+	return rows
+}
+
+// appendSubRows appends entry i's non-selectable rows under its primary row,
 // exactly the rows ui.SessionSubRowCount counts.
 func (h *Model) appendSubRows(rows []table.Row, i int, sess *pb.Session) []table.Row {
 	// The session's verified machine-local HTTP endpoints (BOS-474) sit
@@ -230,7 +249,7 @@ func (h *Model) appendSubRows(rows []table.Row, i int, sess *pb.Session) []table
 		}
 		row := len(rows)
 		cell := ui.WarningHintStyle(sess, hint).Render(hint.Text)
-		h.layout.warningRows[row] = homeWarningRow{sessionIndex: i, hintIndex: hintIndex}
+		h.layout.warningRows[row] = homeWarningRow{entryIndex: i, hintIndex: hintIndex}
 		h.warningCells[row] = cell
 		rows = append(rows, h.layout.project(table.Row{"", "", cell, "", ""}))
 	}

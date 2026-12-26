@@ -83,7 +83,15 @@ type Model struct {
 
 	// Navigation
 	HighlightSessionID string // session to auto-highlight after returning from chat picker
-	LabelPicker        LabelPickerState
+	// HighlightParent is the same for a parent row with no session of its own.
+	HighlightParent string
+	// FoldedParents holds the parents the operator folded, by family key, for
+	// this run of boss. Parents start open.
+	FoldedParents map[string]bool
+	// MachineNames names the machines sessions report, by daemon id.
+	MachineNames      map[string]string
+	machinesFetchedAt time.Time
+	LabelPicker       LabelPickerState
 
 	// focused tracks whether boss's terminal currently has focus, updated from
 	// tea.FocusMsg/BlurMsg. Assumed true at startup (the user just launched it).
@@ -190,20 +198,23 @@ type Model struct {
 	// rename is the inline title editor opened by the hidden [r] shortcut
 	// (BOS-837). Like confirm it stands in for the action bar while active and
 	// swallows the keys the board would otherwise act on.
-	Rename               ui.RenamePrompt
-	Filter               ui.ListFilter
-	CloudAccess          CloudAccessClient
-	CloudStatus          *pb.CloudAccessStatus
-	cloudErr             error
-	cloudChecking        bool
-	checkoutReturnURL    string
-	checkoutCancelURL    string
-	cloudCheckoutStatus  string
-	cloudCheckoutPolling bool
-	Settings             config.Settings
-	StartedAt            time.Time
-	lastSessionPollAt    time.Time
-	Now                  func() time.Time
+	Rename      ui.RenamePrompt
+	Filter      ui.ListFilter
+	CloudAccess CloudAccessClient
+	CloudStatus *pb.CloudAccessStatus
+	// refusedMaxDaemonCount is set while the cloud refuses this machine because
+	// the free plan's places are taken.
+	refusedMaxDaemonCount int32
+	cloudErr              error
+	cloudChecking         bool
+	checkoutReturnURL     string
+	checkoutCancelURL     string
+	cloudCheckoutStatus   string
+	cloudCheckoutPolling  bool
+	Settings              config.Settings
+	StartedAt             time.Time
+	lastSessionPollAt     time.Time
+	Now                   func() time.Time
 
 	// Upgrade banner / restart prompt
 	upgradeAvailable  bool
@@ -247,6 +258,9 @@ type Model struct {
 	// next successful one. Never carries token material: Manager.Logout's
 	// errors wrap the credential-lock and keychain errors only.
 	LogoutError string
+	// HasUnrevokedSessionToken records that the last logout could not revoke
+	// this machine's session token. Shown until someone signs in again.
+	HasUnrevokedSessionToken bool
 	// logoutPending prevents a second confirmation from starting another
 	// keychain delete before the first confirmed logout reports its result.
 	LogoutPending bool
@@ -266,6 +280,7 @@ func (h Model) handleLogout(msg LogoutMsg) (tea.Model, tea.Cmd) {
 		return h, nil
 	}
 	h.LogoutError = ""
+	h.HasUnrevokedSessionToken = false
 	h.LoggedIn = false
 	h.LoggedInEmail = ""
 	h.NeedsRelogin = false
@@ -396,6 +411,8 @@ func (h Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return h.handleAuthStatus(msg)
 	case cloudAccessMsg:
 		return h.handleCloudAccess(msg)
+	case machineLimitMsg:
+		return h.handleMachineLimit(msg)
 	case homeCloudCheckoutMsg:
 		return h.handleCloudCheckout(msg)
 	case upgradeCheckMsg:
@@ -412,10 +429,17 @@ func (h Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return h.handleSetupCheckCount(msg), nil
 	case DaemonSupervisionMsg:
 		return h.handleDaemonSupervision(msg)
+	case ui.SessionTokenUnrevokedMsg:
+		h.HasUnrevokedSessionToken = true
+		// The notice adds a status block below the session table.
+		h.Table.SetHeight(h.TableHeight())
+		return h, nil
 	case LogoutMsg:
 		return h.handleLogout(msg)
 	case SessionListMsg:
 		return h.HandleSessionList(msg)
+	case machineNamesMsg:
+		return h.handleMachineNames(msg), nil
 	case spinner.TickMsg:
 		return h.handleSpinnerTick(msg)
 	case TickMsg:
@@ -535,11 +559,12 @@ func (h Model) handleAuthStatus(msg AuthStatusMsg) (tea.Model, tea.Cmd) {
 		h.cloudCheckoutStatus = ""
 		h.cloudCheckoutPolling = false
 		h.cloudChecking = false
+		h.refusedMaxDaemonCount = 0
 		return h, nil
 	}
 	if h.CloudAccess != nil && h.CloudStatus == nil && !h.cloudChecking {
 		h.cloudChecking = true
-		return h, fetchCloudAccessStatus(h.CloudAccess, h.Ctx)
+		return h, tea.Batch(fetchCloudAccessStatus(h.CloudAccess, h.Ctx), fetchMachineLimit(h.Client, h.Ctx))
 	}
 	return h, nil
 }

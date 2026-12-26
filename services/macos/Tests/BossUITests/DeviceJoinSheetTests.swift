@@ -3,6 +3,7 @@ import BossCore
 import Foundation
 import Testing
 
+@testable import BossApp
 @testable import BossUI
 
 @MainActor
@@ -728,6 +729,7 @@ import Testing
       func approveViewerDevice(id: String, fingerprint: String) async throws {}
       func revokeViewerDevice(id: String) async throws {}
       func recoveryPhraseNeeded() async throws -> Bool { false }
+      func refusedMachineLimit() async throws -> Int? { nil }
       func setRecoveryKey(publicKey: Data) async throws {}
 
       private func recordCancellation() {

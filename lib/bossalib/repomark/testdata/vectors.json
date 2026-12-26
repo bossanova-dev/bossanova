@@ -1,0 +1,188 @@
+{
+  "colors": ["teal", "sky", "blue", "violet", "plum", "pink", "slate"],
+  "icons": [
+    "bolt",
+    "sparkle",
+    "layers",
+    "terminal",
+    "bookmark",
+    "key",
+    "card",
+    "tag",
+    "repo",
+    "chat",
+    "computer",
+    "members"
+  ],
+  "cases": [
+    {
+      "originUrl": "https://github.com/recurser/bossanova",
+      "displayName": "my checkout",
+      "key": "recurser/bossanova",
+      "color": "teal",
+      "icon": "members"
+    },
+    {
+      "originUrl": "https://github.com/recurser/bossanova.git",
+      "displayName": "my checkout",
+      "key": "recurser/bossanova",
+      "color": "teal",
+      "icon": "members"
+    },
+    {
+      "originUrl": "HTTPS://GitHub.com/Recurser/Bossanova/",
+      "displayName": "my checkout",
+      "key": "recurser/bossanova",
+      "color": "teal",
+      "icon": "members"
+    },
+    {
+      "originUrl": "git@github.com:recurser/bossanova.git",
+      "displayName": "my checkout",
+      "key": "recurser/bossanova",
+      "color": "teal",
+      "icon": "members"
+    },
+    {
+      "originUrl": "ssh://git@github.com:22/recurser/bossanova",
+      "displayName": "my checkout",
+      "key": "recurser/bossanova",
+      "color": "teal",
+      "icon": "members"
+    },
+    {
+      "originUrl": "github.com/recurser/bossanova",
+      "displayName": "my checkout",
+      "key": "recurser/bossanova",
+      "color": "teal",
+      "icon": "members"
+    },
+    {
+      "originUrl": "https://github.com/acme/web",
+      "displayName": "web",
+      "key": "acme/web",
+      "color": "sky",
+      "icon": "tag"
+    },
+    {
+      "originUrl": "https://github.com/acme/api",
+      "displayName": "api",
+      "key": "acme/api",
+      "color": "blue",
+      "icon": "card"
+    },
+    {
+      "originUrl": "https://gitlab.com/group/sub/project.git",
+      "displayName": "project",
+      "key": "group/sub/project",
+      "color": "pink",
+      "icon": "layers"
+    },
+    {
+      "originUrl": "https://github.com/acme/web?tab=readme#top",
+      "displayName": "web",
+      "key": "acme/web",
+      "color": "sky",
+      "icon": "tag"
+    },
+    {
+      "originUrl": "",
+      "displayName": "  Local Notes ",
+      "key": "local notes",
+      "color": "teal",
+      "icon": "terminal"
+    },
+    {
+      "originUrl": "/Users/me/code/scratch.git",
+      "displayName": "scratch",
+      "key": "scratch",
+      "color": "teal",
+      "icon": "members"
+    },
+    {
+      "originUrl": "file:///tmp/origins/web.git",
+      "displayName": "web",
+      "key": "web",
+      "color": "blue",
+      "icon": "key"
+    },
+    {
+      "originUrl": "../relative/repo.git",
+      "displayName": "Repo",
+      "key": "repo",
+      "color": "violet",
+      "icon": "card"
+    },
+    {
+      "originUrl": "",
+      "displayName": "Ünïcode",
+      "key": "Ünïcode",
+      "color": "violet",
+      "icon": "bolt"
+    },
+    {
+      "originUrl": "https://github.com/only-owner",
+      "displayName": "Only",
+      "key": "only",
+      "color": "sky",
+      "icon": "layers"
+    },
+    {
+      "originUrl": "https://github.com/madverts/core",
+      "displayName": "core",
+      "key": "madverts/core",
+      "color": "teal",
+      "icon": "sparkle"
+    },
+    {
+      "originUrl": "https://github.com/recurser/freshclaim",
+      "displayName": "freshclaim",
+      "key": "recurser/freshclaim",
+      "color": "pink",
+      "icon": "repo"
+    },
+    {
+      "originUrl": "https://github.com/recurser/dotfiles",
+      "displayName": "dotfiles",
+      "key": "recurser/dotfiles",
+      "color": "pink",
+      "icon": "card"
+    }
+  ],
+  "overrideRepository": {
+    "originUrl": "https://github.com/acme/web",
+    "displayName": "web"
+  },
+  "overrides": [
+    {
+      "color": "",
+      "icon": "",
+      "expectColor": "sky",
+      "expectIcon": "tag"
+    },
+    {
+      "color": "pink",
+      "icon": "key",
+      "expectColor": "pink",
+      "expectIcon": "key"
+    },
+    {
+      "color": "slate",
+      "icon": "",
+      "expectColor": "slate",
+      "expectIcon": "tag"
+    },
+    {
+      "color": "chartreuse",
+      "icon": "rocket",
+      "expectColor": "sky",
+      "expectIcon": "tag"
+    },
+    {
+      "color": "#ff0000",
+      "icon": "tag",
+      "expectColor": "sky",
+      "expectIcon": "tag"
+    }
+  ]
+}

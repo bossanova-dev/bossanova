@@ -37,9 +37,8 @@ func (w *daemonWiring) wireDeliveryWorkers() {
 	}
 
 	pollerEvents := w.poller.Run(w.pollerCtx)
-	merged := mergeSessionEvents(w.pollerCtx, pollerEvents, w.webhookEventCh)
 	w.trackDone("poller", w.poller.Done())
-	dispatcherDone := safego.Go(log.Logger, func() { w.dispatcher.Run(w.pollerCtx, merged) })
+	dispatcherDone := safego.Go(log.Logger, func() { w.dispatcher.Run(w.pollerCtx, pollerEvents) })
 	w.trackDone("dispatcher", dispatcherDone)
 
 	// The two startup recovery passes, run in ONE goroutine so they are
@@ -112,6 +111,9 @@ func (w *daemonWiring) wireDeliveryWorkers() {
 	// deferrer: stopped before the archive drain, its work handed to
 	// trackArchiveDone.
 	w.trackDone("finish-deferrer", w.srv.RunFinishDeferrer(w.pollerCtx, w.trackArchiveDone))
+	// The automatic archive rules (BOS-3063). An archive producer like the two
+	// above, and it archives on its own goroutine, so joining it joins them.
+	w.trackDone("auto-archive", w.newAutoArchiver().Run(w.pollerCtx))
 	// Post-merge tracker writes that did not land are retried from a durable
 	// queue, so a restart does not drop them.
 	w.trackDone("tracker-merge-retries", w.srv.RunTrackerMergeRetries(w.pollerCtx))
@@ -239,6 +241,7 @@ func (w *daemonWiring) wireDeliveryWorkers() {
 		CloudContext: broadcastCloudContext(broadcastTargets, broadcastPolicy),
 		Store:        w.broadcasts,
 		Deliverer:    broadcastDeliverer,
+		Chats:        w.agentChats,
 		Reconciler:   w.broadcastSubscriptionEvaluator,
 		Logger:       log.Logger,
 		Telemetry:    w.telemetryClient,

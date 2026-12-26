@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/recurser/bossalib/archiverefusal"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
@@ -30,40 +31,14 @@ func destructiveAnnotations() *mcp.ToolAnnotations {
 // registerDestructiveTools installs the destructive write tools, each gated on
 // an explicit confirm:true argument.
 func registerDestructiveTools(server *mcp.Server, backend Backend, opts Options) {
-	addTool(server, opts, &mcp.Tool{
-		Name:        "remove_repo",
-		Description: "Permanently remove a registered repository. Destructive — requires confirm:true.",
-		Annotations: destructiveAnnotations(),
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, args ConfirmIDArgs) (*mcp.CallToolResult, any, error) {
-		if r := requireConfirm(args.Confirm, "remove_repo"); r != nil {
-			return r, nil, nil
-		}
-		if err := backend.RemoveRepo(ctx, args.ID); err != nil {
-			return errorResult(err), nil, nil
-		}
-		r, err := jsonResult(map[string]string{"removed_repo": args.ID})
-		return r, nil, err
-	})
+	registerRemoveTool(server, opts, "remove_repo", "Remove a registered repository. Destructive — requires confirm:true.", "removed_repo", backend.RemoveRepo)
 
 	registerDestructiveSessionTool(server, opts, "close_session", "Close a session (abandons its work). Destructive — requires confirm:true.", backend.CloseSession)
 	registerMergeSessionTool(server, backend, opts)
-	registerDestructiveSessionTool(server, opts, "archive_session", "Archive a session into the trash. Destructive — requires confirm:true.", backend.ArchiveSession)
+	registerArchiveSessionTool(server, backend, opts)
 	registerDestructiveSessionTool(server, opts, "resurrect_session", "Resurrect an archived session from the trash. Destructive — requires confirm:true.", backend.ResurrectSession)
 
-	addTool(server, opts, &mcp.Tool{
-		Name:        "remove_session",
-		Description: "Permanently remove a session and its worktree. Destructive — requires confirm:true.",
-		Annotations: destructiveAnnotations(),
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, args ConfirmIDArgs) (*mcp.CallToolResult, any, error) {
-		if r := requireConfirm(args.Confirm, "remove_session"); r != nil {
-			return r, nil, nil
-		}
-		if err := backend.RemoveSession(ctx, args.ID); err != nil {
-			return errorResult(err), nil, nil
-		}
-		r, err := jsonResult(map[string]string{"removed_session": args.ID})
-		return r, nil, err
-	})
+	registerRemoveTool(server, opts, "remove_session", "Remove a session and its worktree. Destructive — requires confirm:true.", "removed_session", backend.RemoveSession)
 
 	addTool(server, opts, &mcp.Tool{
 		Name:        "delete_chat",
@@ -235,6 +210,74 @@ func registerDestructiveSessionTool(server *mcp.Server, opts Options, name, desc
 	})
 }
 
+// DiscardFilesArgs is the argument struct of the tools that delete a worktree:
+// ConfirmIDArgs plus the consent to lose files, which confirm does not imply.
+type DiscardFilesArgs struct {
+	ID           string `json:"id" jsonschema:"the resource id"`
+	DiscardFiles bool   `json:"discard_files,omitempty" jsonschema:"delete files held nowhere else"`
+	Confirm      bool   `json:"confirm,omitempty" jsonschema:"must be true to confirm"`
+}
+
+// discardRefusal is the tool error for a refusal to delete files, naming the
+// argument that consents; nil for any other error. outcome says what did not
+// happen.
+func discardRefusal(err error, outcome, tool string) *mcp.CallToolResult {
+	_, sentence, ok := archiverefusal.From(err)
+	if !ok {
+		return nil
+	}
+	return errorResult(fmt.Errorf("%s. %s Commit or copy anything that matters, then call %s again. "+
+		"To delete it instead, ask the user first, and only after they agree call %s with discard_files: true",
+		outcome, sentence, tool, tool))
+}
+
+// registerArchiveSessionTool installs archive_session.
+func registerArchiveSessionTool(server *mcp.Server, backend Backend, opts Options) {
+	addTool(server, opts, &mcp.Tool{
+		Name:        "archive_session",
+		Description: "Archive a session into the trash. Destructive — requires confirm:true.",
+		Annotations: destructiveAnnotations(),
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, args DiscardFilesArgs) (*mcp.CallToolResult, any, error) {
+		if r := requireConfirm(args.Confirm, "archive_session"); r != nil {
+			return r, nil, nil
+		}
+		session, err := backend.ArchiveSession(ctx, args.ID, args.DiscardFiles)
+		if r := discardRefusal(err, "not archived", "archive_session"); r != nil {
+			return r, nil, nil
+		}
+		if err != nil {
+			return errorResult(err), nil, nil
+		}
+		r, err := jsonResult(session)
+		return r, nil, err
+	})
+}
+
+// registerRemoveTool installs a tool that removes a session or a repository.
+// removedKey names the removed id in the result.
+func registerRemoveTool(server *mcp.Server, opts Options, name, description, removedKey string,
+	remove func(ctx context.Context, id string, shouldDiscardFiles bool) error,
+) {
+	addTool(server, opts, &mcp.Tool{
+		Name:        name,
+		Description: description,
+		Annotations: destructiveAnnotations(),
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, args DiscardFilesArgs) (*mcp.CallToolResult, any, error) {
+		if r := requireConfirm(args.Confirm, name); r != nil {
+			return r, nil, nil
+		}
+		err := remove(ctx, args.ID, args.DiscardFiles)
+		if r := discardRefusal(err, "not removed", name); r != nil {
+			return r, nil, nil
+		}
+		if err != nil {
+			return errorResult(err), nil, nil
+		}
+		r, err := jsonResult(map[string]string{removedKey: args.ID})
+		return r, nil, err
+	})
+}
+
 // mergeSessionResult is the merge_session success payload: the session exactly
 // as every other session tool returns it, plus an optional detail sibling.
 //
@@ -301,7 +344,7 @@ func registerMergeSessionTool(server *mcp.Server, backend Backend, opts Options)
 type MergeSessionArgs struct {
 	ID        string `json:"id" jsonschema:"the resource id"`
 	MatchHead string `json:"match_head,omitempty" jsonschema:"refuse unless the PR head is this 40-hex SHA"`
-	Confirm   bool   `json:"confirm,omitempty" jsonschema:"must be true to actually perform the destructive action"`
+	Confirm   bool   `json:"confirm,omitempty" jsonschema:"must be true to confirm"`
 }
 
 // ConfirmIDArgs is the typed argument struct for confirm-gated id-keyed tools.
@@ -348,7 +391,7 @@ func parseRemoveAccountScope(raw string) (pb.SyncedAgentAccountRemovalScope, str
 // gateway uses it to route the delete to the daemon that owns the callback and
 // the daemon uses it as an ownership guard.
 type DeleteGitHubCallbackArgs struct {
-	ID           string `json:"id" jsonschema:"the callback id to delete"`
+	ID           string `json:"id"`
 	TargetChatID string `json:"target_chat_id,omitempty" jsonschema:"owning chat id; used for routing and ownership"`
 	Confirm      bool   `json:"confirm,omitempty" jsonschema:"must be true to actually delete the callback"`
 }
@@ -369,12 +412,12 @@ type DeleteNoteArgs struct {
 
 // DeleteChatArgs is the typed argument struct for delete_chat.
 type DeleteChatArgs struct {
-	AgentSessionID string `json:"agent_session_id" jsonschema:"the agent session UUID to delete"`
-	Confirm        bool   `json:"confirm,omitempty" jsonschema:"must be true to actually delete the chat"`
+	AgentSessionID string `json:"agent_session_id" jsonschema:"the agent session UUID"`
+	Confirm        bool   `json:"confirm,omitempty" jsonschema:"must be true to confirm"`
 }
 
 // EmptyTrashArgs is the typed argument struct for empty_trash.
 type EmptyTrashArgs struct {
-	OlderThan string `json:"older_than,omitempty" jsonschema:"only delete sessions archived before this RFC3339 timestamp"`
-	Confirm   bool   `json:"confirm,omitempty" jsonschema:"must be true to actually empty the trash"`
+	OlderThan string `json:"older_than,omitempty" jsonschema:"RFC3339; only sessions archived before it"`
+	Confirm   bool   `json:"confirm,omitempty" jsonschema:"must be true to confirm"`
 }

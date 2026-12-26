@@ -394,7 +394,7 @@ func TestHotPathAPIReadsMakeNoSubprocessCall(t *testing.T) {
 			if observation, err := p.GetReviewObservation(ctx, testOrigin, 7); err != nil || observation.Total != 0 {
 				t.Fatalf("observation=%v %v", observation, err)
 			}
-			if authors, err := p.BlockingThreadAuthors(ctx, testOrigin, 7, map[string]bool{"bot": true}); err != nil || len(authors) != 0 {
+			if authors, err := p.blockingThreadAuthors(withRoute(ctx, "GetReviewComments", repoFlag(testOrigin)), testOrigin, 7, map[string]bool{"bot": true}); err != nil || len(authors) != 0 {
 				t.Fatalf("authors=%v %v", authors, err)
 			}
 			if sha, err := p.GetBranchHeadSHA(ctx, testOrigin, "main"); err != nil || sha != testSHA {

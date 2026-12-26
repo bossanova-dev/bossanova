@@ -137,6 +137,13 @@ public nonisolated enum Bossanova_V1_Entitlement: SwiftProtobuf.Enum, Swift.Case
   /// not gate it. The handler resolves the organization and its owner's off
   /// switch, so the interceptor passes it through.
   case proofHosting // = 5
+
+  /// Works on the free tier: any signed-in caller passes the interceptor. Paid
+  /// cloud access decides how many machines an organization may connect, which
+  /// is enforced where a machine is admitted, so these calls only ever reach
+  /// admitted machines. Identity, permission, organization scope and device
+  /// roster checks still apply.
+  case freeRelay // = 6
   case UNRECOGNIZED(Int)
 
   public init() {
@@ -151,6 +158,7 @@ public nonisolated enum Bossanova_V1_Entitlement: SwiftProtobuf.Enum, Swift.Case
     case 3: self = .cloudAnyMemberOrganization
     case 4: self = .cloudRequestedOrganization
     case 5: self = .proofHosting
+    case 6: self = .freeRelay
     default: self = .UNRECOGNIZED(rawValue)
     }
   }
@@ -163,6 +171,7 @@ public nonisolated enum Bossanova_V1_Entitlement: SwiftProtobuf.Enum, Swift.Case
     case .cloudAnyMemberOrganization: return 3
     case .cloudRequestedOrganization: return 4
     case .proofHosting: return 5
+    case .freeRelay: return 6
     case .UNRECOGNIZED(let i): return i
     }
   }
@@ -175,6 +184,7 @@ public nonisolated enum Bossanova_V1_Entitlement: SwiftProtobuf.Enum, Swift.Case
     .cloudAnyMemberOrganization,
     .cloudRequestedOrganization,
     .proofHosting,
+    .freeRelay,
   ]
 
 }
@@ -295,5 +305,5 @@ nonisolated extension Bossanova_V1_AuthzLevel: SwiftProtobuf._ProtoNameProviding
 }
 
 nonisolated extension Bossanova_V1_Entitlement: SwiftProtobuf._ProtoNameProviding {
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0ENTITLEMENT_UNSPECIFIED\0\u{1}ENTITLEMENT_NONE\0\u{1}ENTITLEMENT_CLOUD\0\u{1}ENTITLEMENT_CLOUD_ANY_MEMBER_ORGANIZATION\0\u{1}ENTITLEMENT_CLOUD_REQUESTED_ORGANIZATION\0\u{1}ENTITLEMENT_PROOF_HOSTING\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0ENTITLEMENT_UNSPECIFIED\0\u{1}ENTITLEMENT_NONE\0\u{1}ENTITLEMENT_CLOUD\0\u{1}ENTITLEMENT_CLOUD_ANY_MEMBER_ORGANIZATION\0\u{1}ENTITLEMENT_CLOUD_REQUESTED_ORGANIZATION\0\u{1}ENTITLEMENT_PROOF_HOSTING\0\u{1}ENTITLEMENT_FREE_RELAY\0")
 }

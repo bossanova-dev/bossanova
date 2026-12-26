@@ -10,6 +10,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/recurser/bossalib/contract/cloud/freetier"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 )
 
@@ -136,6 +137,16 @@ func (h Model) cloudGateLine() string {
 	if h.cloudChecking && h.CloudStatus == nil {
 		return h.statusLine(ui.ColorMuted, statusCloudChecking)
 	}
+	if h.refusedMaxDaemonCount > 0 {
+		line := freetier.RefusedMessage(h.refusedMaxDaemonCount)
+		if h.canOpenCloudSubscription() {
+			line += " Type u to start Cloud."
+		}
+		return h.statusLine(ui.ColorWarning, line)
+	}
+	if isQuietFreeTier(h.CloudStatus) {
+		return ""
+	}
 	switch h.CloudStatus.GetState() {
 	case pb.CloudAccessState_CLOUD_ACCESS_STATE_NEEDS_SUBSCRIPTION,
 		pb.CloudAccessState_CLOUD_ACCESS_STATE_PAST_DUE,
@@ -158,6 +169,13 @@ func (h Model) cloudGateLine() string {
 	default:
 		return ""
 	}
+}
+
+// isQuietFreeTier reports an unsubscribed account that has lost nothing it needs
+// to be told about: the free plan covers its machines. An unfinished or landing
+// checkout still gets its line.
+func isQuietFreeTier(status *pb.CloudAccessStatus) bool {
+	return status.GetIsFreeTier() && SubscriptionNeedsCheckout(status) && !checkoutAbandoned(status)
 }
 
 func (h Model) cloudCheckoutStatusLine() string {

@@ -13,7 +13,9 @@
       "canAutoRepair": true,
       "shouldArchiveSessionsAfterMerge": true,
       "canAutoDeleteBranches": true,
-      "shouldKeepBranchesCurrent": false
+      "shouldKeepBranchesCurrent": false,
+      "shouldArchiveSessionsAfterPrClose": false,
+      "shouldArchiveIdleSessions": false
     }
   },
   "daemons": [

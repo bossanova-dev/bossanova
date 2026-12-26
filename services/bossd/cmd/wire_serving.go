@@ -61,6 +61,17 @@ func (w *daemonWiring) wireServing() error {
 			w.credentialEnrollment.Run(streamCtx)
 		})
 	}
+	// A session's parent can move when another session changes, so every
+	// session delta asks for the placements to be checked again.
+	deltas := w.streamBus.Subscribe(streamCtx)
+	w.trackedGo("nesting-pokes", func() {
+		for event := range deltas {
+			if event.Session != nil {
+				w.srv.PokeNesting()
+			}
+		}
+	})
+	w.trackedGo("nesting-announcer", func() { w.srv.RunNesting(streamCtx) })
 	if w.streamClient != nil {
 		w.trackedGo("reverse-stream-client", func() {
 			w.streamClient.Run(streamCtx)

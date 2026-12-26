@@ -429,9 +429,9 @@ func TestViewerCommandControlTargetsSign_TerminalEncryption_AC296903(t *testing.
 			name:         "machine target (remove repo)",
 			procedure:    bossanovav1connect.OrchestratorServiceProxyRemoveRepoProcedure,
 			wantDaemonID: "daemon-repo",
-			wantCmd:      &pb.OrchestratorCommand{Cmd: &pb.OrchestratorCommand_RemoveRepo{RemoveRepo: &pb.RemoveRepoCommand{RepoId: "repo-1"}}},
+			wantCmd:      &pb.OrchestratorCommand{Cmd: &pb.OrchestratorCommand_RemoveRepo{RemoveRepo: &pb.RemoveRepoCommand{RepoId: "repo-1", ShouldDiscardFiles: true}}},
 			invoke: func(c *RemoteClient) error {
-				return c.RemoveRepo(t.Context(), "repo-1")
+				return c.RemoveRepo(t.Context(), "repo-1", true)
 			},
 		},
 		{

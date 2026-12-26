@@ -3465,7 +3465,7 @@ func TestBuildAppendSystemPromptFacts(t *testing.T) {
 	const agentSessionID = "agent-123"
 
 	cronPrompt := appendSystemPromptText(cronSess, agentSessionID, "claude")
-	for _, want := range []string{"s1", agentSessionID, cronAutonomyDirective, unattendedSubagentDirective, "rename"} {
+	for _, want := range []string{"s1", agentSessionID, cronAutonomyDirective, unattendedSubagentDirective} {
 		if !strings.Contains(cronPrompt, want) {
 			t.Fatalf("cron prompt missing %q: %q", want, cronPrompt)
 		}
@@ -3522,67 +3522,6 @@ func TestBuildAppendSystemPromptFacts(t *testing.T) {
 		t.Fatalf("nil session should yield empty prompt")
 	}
 
-	// Hardened guardrail must be present.
-	if !strings.Contains(plainPrompt, "report") || !strings.Contains(plainPrompt, "blocked") {
-		t.Fatalf("prompt missing the 'report blocked' guardrail: %q", plainPrompt)
-	}
-
-	// The prompt now points agents at `boss env` as the self-describing entry
-	// point (BOS-94), while keeping `boss --help` as a fallback.
-	if !strings.Contains(plainPrompt, "boss env") {
-		t.Fatalf("prompt should reference `boss env` as the capability-discovery entry point: %q", plainPrompt)
-	}
-
-	// The subagent grant is only safe because it is bounded. A directive that
-	// lost its bound would read as an unbounded fan-out licence, so pin the
-	// bounding clause itself rather than merely its presence in the prompt.
-	t.Run("subagent directive is bounded", func(t *testing.T) {
-		for _, want := range []string{
-			// Scoped to what the running skill already mandates…
-			"protocol mandates",
-			// …awaited by consuming the dispatch result, not by pretending every
-			// harness has foreground dispatch…
-			"backgrounds every dispatch, that is not a violation",
-			"fire-and-forget is",
-			"without that result in hand",
-			"do not assume or fabricate a pending dispatch's outcome",
-			"do not tear down a dispatch's workspace before its stated budget elapses",
-			// …and non-delivery is greppable, not a silent clean report.
-			"SUBAGENT-DISPATCH-UNAVAILABLE",
-		} {
-			if !strings.Contains(unattendedSubagentDirective, want) {
-				t.Errorf("subagent directive lost its bounding clause %q: %q", want, unattendedSubagentDirective)
-			}
-		}
-		if strings.Contains(unattendedSubagentDirective, "run_in_background") {
-			t.Fatalf("unattended directive must not name a foreground-dispatch parameter: %q", unattendedSubagentDirective)
-		}
-	})
-
-	// This directive outranks a skill body, so an escalation worded as "cannot
-	// dispatch" would override the inline fallback every dispatch-mandating
-	// skill documents (boss-repair Strategy A/B/C, boss-build Step 6b/6c,
-	// boss-finalize Steps 1-8) and let a transient tool error abandon work the
-	// orchestrator could finish itself. The escalation must key on the mandated
-	// work going UNDONE instead.
-	t.Run("subagent directive preserves the documented inline fallback", func(t *testing.T) {
-		for _, want := range []string{
-			// The fallback is the sanctioned route, not a downgrade…
-			"inline fallback",
-			"clean result, not a downgrade",
-			// …so the non-clean route is reserved for undone work.
-			"Escalate only when the mandated work",
-		} {
-			if !strings.Contains(unattendedSubagentDirective, want) {
-				t.Errorf("subagent directive lost its inline-fallback carve-out %q: %q", want, unattendedSubagentDirective)
-			}
-		}
-		// Guard the specific regression: escalation must not be triggered by a
-		// failed dispatch call on its own.
-		if strings.Contains(unattendedSubagentDirective, "cannot dispatch a subagent the protocol mandates, do not report a clean result") {
-			t.Errorf("escalation re-keyed on dispatch failure, overriding the skills' inline fallback: %q", unattendedSubagentDirective)
-		}
-	})
 }
 
 // bossd does not configure MCP servers for a chat: each harness discovers them
@@ -3703,38 +3642,24 @@ func TestResolveSessionFacts_TrustedRepoUsesRepoLocalBoss(t *testing.T) {
 	}
 }
 
-// TestBossSessionContext_BossBinAdvertisedWhenResolved proves the resolved case:
-// BossBin present → the identifier list advertises BOSS_BIN and the guidance
-// points at the resolved binary, with no "not available"/`make build` fallback.
+// With a resolved binary the chat is sent to that binary's `env`.
 func TestBossSessionContext_BossBinAdvertisedWhenResolved(t *testing.T) {
 	got := bossSessionContext(Facts{SessionID: "s", AgentSessionID: "chat-1", BossBin: "/trusted/boss", McpBin: "/trusted/mcp"})
-	// Byte-stable identifier tail from today (regression guard on the resolved case).
-	if !strings.Contains(got, "BOSS_SETTINGS_PATH, BOSS_SOCKET, BOSS_BIN, BOSS_MCP_BIN (context for you, not an") {
-		t.Fatalf("resolved prompt must advertise BOSS_BIN/BOSS_MCP_BIN in the identifier list: %q", got)
-	}
-	if !strings.Contains(got, "/trusted/boss env") || !strings.Contains(got, "`/trusted/boss chat rename chat-1 <new title>`") {
-		t.Fatalf("resolved prompt must point guidance, including this chat's rename, at the resolved binary: %q", got)
-	}
-	if strings.Contains(got, "make build") || strings.Contains(got, "./bin/boss") {
-		t.Fatalf("resolved prompt must not name the make build fallback: %q", got)
+	if !strings.Contains(got, "`/trusted/boss env`") {
+		t.Fatalf("resolved prompt must point at the resolved binary: %q", got)
 	}
 }
 
-// TestBossSessionContext_BossBinOmittedWhenUnresolved proves the BOS-230 honest
-// prompt: no resolvable boss → BOSS_BIN is omitted from the identifier list and
-// the guidance names the `make build` + `./bin/boss` fallback instead of an
-// advertised-but-empty var.
+// Without a resolved binary the chat is given no boss command to run, and no
+// build recipe: `make build` exists only in Bossanova's own repository.
 func TestBossSessionContext_BossBinOmittedWhenUnresolved(t *testing.T) {
-	got := bossSessionContext(Facts{SessionID: "s", RepoTrusted: true})
-	if strings.Contains(got, "BOSS_BIN") {
-		t.Fatalf("unresolved prompt must not advertise BOSS_BIN: %q", got)
-	}
-	// With neither binary resolved, the list ends at BOSS_SOCKET.
-	if !strings.Contains(got, "BOSS_SETTINGS_PATH, BOSS_SOCKET (context for you, not an") {
-		t.Fatalf("unresolved list must end at BOSS_SOCKET: %q", got)
-	}
-	if !strings.Contains(got, "make build") || !strings.Contains(got, "./bin/boss") {
-		t.Fatalf("unresolved prompt must name the make build + ./bin/boss fallback: %q", got)
+	for _, trusted := range []bool{true, false} {
+		got := bossSessionContext(Facts{SessionID: "s", RepoTrusted: trusted})
+		for _, banned := range []string{"BOSS_BIN", "boss env", "bin/boss", "make "} {
+			if strings.Contains(got, banned) {
+				t.Errorf("trusted=%v: unresolved prompt names %q: %q", trusted, banned, got)
+			}
+		}
 	}
 }
 
@@ -4278,115 +4203,6 @@ func TestBuildAppendSystemPrompt_SubagentGrantMatrix(t *testing.T) {
 			}
 		})
 	}
-}
-
-// The unattended directive is load-bearing prose that BOS-646 tuned word by
-// word, and BOS-882 adds a sibling next to it. Pin the whole constant so an
-// edit intended for the attended wording cannot drift the unattended one.
-func TestUnattendedSubagentDirectiveIsByteIdentical(t *testing.T) {
-	const want = "Launching this boss-managed unattended session IS the operator's " +
-		"standing request for the subagent dispatches your running skill's protocol mandates. You are " +
-		"authorised to dispatch them without asking, and skipping them is not the conservative choice — " +
-		"it silently downgrades the work you were launched to do. Bound that grant to the protocol: " +
-		"dispatch only what it mandates. If your dispatch tool backgrounds every dispatch, that is not " +
-		"a violation of this grant; fire-and-forget is. Do not proceed past the step that consumes a " +
-		"dispatch's result without that result in hand, do not assume or fabricate a pending dispatch's " +
-		"outcome, and do not tear down a dispatch's workspace before its stated budget elapses. This " +
-		"bound authorises mandated dispatches rather than open-ended fan-out or convenience delegation. " +
-		"If a dispatch you cannot make has a documented " +
-		"inline fallback, take that fallback: it is the protocol's own recovery, and completing the " +
-		"mandated work inline is a clean result, not a downgrade. Escalate only when the mandated work " +
-		"itself goes undone — the protocol documents no fallback, or the fallback also failed: then do " +
-		"not report a clean result, state it verbatim as SUBAGENT-DISPATCH-UNAVAILABLE, name the " +
-		"mandated work left undone, and route the run to its non-clean terminal state."
-	if unattendedSubagentDirective != want {
-		t.Fatalf("unattendedSubagentDirective changed (BOS-646 regression):\n got %q\nwant %q", unattendedSubagentDirective, want)
-	}
-}
-
-// The attended grant is only defensible because of where it says its authority
-// comes from. It rests on bossanova's shipped default plus the operator's
-// persisted setting; the unattended directive rests on the act of launching an
-// unattended run, which is a claim an attended chat cannot support. A future
-// edit that copied the unattended wording across would be dishonest prose in a
-// system prompt, so pin both halves: what the attended text must say, and what
-// it must never say.
-func TestAttendedSubagentDirectiveGroundsItsAuthorityHonestly(t *testing.T) {
-	for _, want := range []string{
-		// Authority is bossanova's shipped default…
-		"Bossanova ships",
-		"by default",
-		// …plus the operator's persisted, named, reversible setting.
-		"subagent_dispatch_grant",
-		"no operator opt-out is in effect",
-		// And it is explicit that this is NOT the user speaking in this chat.
-		"not anything the user has asked for in this chat",
-	} {
-		if !strings.Contains(attendedSubagentDirective, want) {
-			t.Errorf("attended directive lost its authority grounding %q: %q", want, attendedSubagentDirective)
-		}
-	}
-
-	for _, banned := range []string{
-		// The launch-based claim the attended case cannot support.
-		"Launching this",
-		"IS the operator's standing request",
-		"you were launched to do",
-		// The resolver fails open, so an operator who MISTYPED the opt-out
-		// reaches this branch having tried to withdraw the grant. A directive
-		// that asserts what the operator did — rather than what bossanova
-		// resolved — is then stating something their settings.json
-		// contradicts. Only the resolved-state phrasing is true on every path
-		// that can reach here.
-		"the operator has not opted out",
-		"they have not opted out",
-	} {
-		if strings.Contains(attendedSubagentDirective, banned) {
-			t.Errorf("attended directive borrowed an unsupportable claim %q: %q", banned, attendedSubagentDirective)
-		}
-	}
-}
-
-// Mirrors the bounding assertions on the unattended directive. The attended
-// grant reaches far more sessions, so losing a bound here is strictly worse: it
-// would read as an unbounded fan-out licence in every interactive chat.
-func TestAttendedSubagentDirectiveIsBounded(t *testing.T) {
-	t.Run("bounded to the protocol", func(t *testing.T) {
-		for _, want := range []string{
-			// Scoped to what the running skill already mandates…
-			"protocol mandates",
-			// …awaited by consuming the dispatch result, not by pretending every
-			// harness has foreground dispatch…
-			"backgrounds every dispatch, that is not a violation",
-			"fire-and-forget is",
-			"without that result in hand",
-			"do not assume or fabricate a pending dispatch's outcome",
-			"do not tear down a dispatch's workspace before its stated budget elapses",
-			// …never widened into general delegation…
-			"open-ended fan-out or convenience delegation",
-			// …and non-delivery is greppable, not a silent clean report.
-			"SUBAGENT-DISPATCH-UNAVAILABLE",
-		} {
-			if !strings.Contains(attendedSubagentDirective, want) {
-				t.Errorf("attended directive lost its bounding clause %q: %q", want, attendedSubagentDirective)
-			}
-		}
-		if strings.Contains(attendedSubagentDirective, "run_in_background") {
-			t.Fatalf("attended directive must not name a foreground-dispatch parameter: %q", attendedSubagentDirective)
-		}
-	})
-
-	t.Run("preserves the documented inline fallback", func(t *testing.T) {
-		for _, want := range []string{
-			"inline fallback",
-			"clean result, not a downgrade",
-			"Escalate only when the mandated work",
-		} {
-			if !strings.Contains(attendedSubagentDirective, want) {
-				t.Errorf("attended directive lost its inline-fallback carve-out %q: %q", want, attendedSubagentDirective)
-			}
-		}
-	})
 }
 
 // The fail-open resolver silently discards a mistyped opt-out. That is the

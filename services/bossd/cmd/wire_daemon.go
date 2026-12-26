@@ -78,6 +78,8 @@ func (w *daemonWiring) wireDaemon() {
 	}
 
 	daemonConfig := server.Config{
+		AutoArchiveRecords:      w.autoArchives,
+		FindUnsavedWork:         gitpkg.FindUnsavedWork,
 		Callers:                 w.callerAuthority(),
 		CloudRequestSigner:      w.cloudRequestSigner,
 		CredentialDevices:       w.credentialDevices,
@@ -173,6 +175,7 @@ func (w *daemonWiring) wireDaemon() {
 		RotationEvents:       w.rotationEvents,
 		Evidence:             w.evidenceReader,
 		PRStacks:             w.prStacks,
+		SessionParents:       w.rawSessions,
 		ResumeAttempts:       w.resumeAttempts,
 		PendingTrackerMerges: w.pendingTrackerMerges,
 		WedgeActivityCache:   w.wedgeActivityCache,
@@ -250,6 +253,11 @@ func (w *daemonWiring) wireDaemon() {
 		daemonConfig.ChatAttachments = w.chatUploadMgr
 	}
 	w.srv = server.New(daemonConfig)
+	// Cron chat runs use the callback worker's delivery path, which is the
+	// server's; the scheduler is started after this.
+	w.cronScheduler.SetChatDeliverer(func(ctx context.Context, agentSessionID, message string) error {
+		return deliverCallbackMessage(ctx, w.srv, agentSessionID, message)
+	})
 	w.srv.SetRequiredChecks(w.checkPolicy)
 	if w.opts.onVerifyJobSeamsWired != nil {
 		w.opts.onVerifyJobSeamsWired(w.orchestrator.HasFactoryRepoChecker() && w.orchestrator.HasRepairActivity() && w.orchestrator.HasDependabotGate(), daemonConfig.FactoryRepoChecker == w.factoryRepoChecker && w.factoryRepoChecker != nil && w.orchestrator.UsesFactoryRepoChecker(w.factoryRepoChecker))
@@ -278,10 +286,10 @@ func (w *daemonWiring) wireDaemon() {
 	// archive path as the dependabot auto-archive above.
 	w.dispatcher.SetArchiver(session.ArchiverFunc(w.srv.RequestArchiveAutomatic), w.trackArchiveDone)
 
-	// The webhook is not the only path to Merged (BOS-697). The display
-	// poller's terminal reconcile lands it whenever the merge webhook never
-	// arrives — and also backs MergeSession's synchronous post-merge refresh —
-	// so it needs the same archiver, or those merges never auto-archive.
+	// The state poller's event is not the only path to Merged (BOS-697). The
+	// display poller's terminal reconcile often lands it first, on a webhook
+	// delivery, a scheduled poll or MergeSession's post-merge refresh, so it
+	// needs the same archiver, or those merges never auto-archive.
 	w.displayPoller.SetArchiver(session.ArchiverFunc(w.srv.RequestArchiveAutomatic), w.trackArchiveDone)
 
 	// Heal rows that reached Merged while the archive hook was unreachable
@@ -308,9 +316,10 @@ func (w *daemonWiring) wireDaemon() {
 	}
 
 	// Rebase the repo's other in-flight branches onto the base a merged PR just
-	// advanced, when the repo opted in (BOS-521). Wired on the merged-webhook
-	// path so it also covers PRs merged outside boss.
+	// advanced, when the repo opted in (BOS-521). Wired on both paths that can
+	// see a merge first, so it also covers PRs merged outside boss.
 	w.dispatcher.SetBaseAdvanceNotifier(session.BaseAdvanceNotifierFunc(w.srv.NotifyBaseAdvanced))
+	w.displayPoller.SetBaseAdvanceNotifier(session.BaseAdvanceNotifierFunc(w.srv.NotifyBaseAdvanced))
 
 	// Wire the chat-waker on the existing CommandHandlerAdapter now that
 	// the server is constructed. Done post-hoc rather than at adapter

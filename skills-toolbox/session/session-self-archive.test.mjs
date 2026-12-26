@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import path from 'node:path'
 import { describe, it } from 'node:test'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { existsSync, mkdirSync, utimesSync, writeFileSync } from 'node:fs'
 import { tempDir } from '../../scripts/test-infra/test-tmpdir.mjs'
 import { reapPlanScratch, STALE_PLAN_PIN_TTL_MS } from '../plan/plan-scratch-reap.mjs'
 
 import {
-  DEFAULT_DELAY_MS,
   EXIT_USAGE,
   FINISHED_OUTCOMES,
   UsageError,
@@ -294,13 +294,12 @@ describe('isUnattended', () => {
 })
 
 describe('parseArgs', () => {
-  it('parses every flag and defaults the delay', () => {
+  it('parses every flag', () => {
     assert.deepEqual(parseArgs(['--outcome', 'planned', '--run-scratch', 'd']), {
       outcome: 'planned',
       runScratch: 'd',
       confirmed: false,
       suppressed: false,
-      delayMs: DEFAULT_DELAY_MS,
     })
     const all = parseArgs([
       '--outcome',
@@ -309,12 +308,9 @@ describe('parseArgs', () => {
       'd',
       '--confirmed',
       '--suppressed',
-      '--delay-ms',
-      '0',
     ])
     assert.equal(all.confirmed, true)
     assert.equal(all.suppressed, true)
-    assert.equal(all.delayMs, 0)
   })
 
   it('rejects missing, unknown and malformed arguments as usage errors', () => {
@@ -323,7 +319,6 @@ describe('parseArgs', () => {
       ['--outcome', 'planned'],
       ['--run-scratch', 'd'],
       ['--outcome', 'planned', '--run-scratch', 'd', '--bogus'],
-      ['--outcome', 'planned', '--run-scratch', 'd', '--delay-ms', '-1'],
       ['--outcome', '--run-scratch', 'd'],
     ]) {
       assert.throws(() => parseArgs(argv), UsageError, JSON.stringify(argv))
@@ -347,6 +342,9 @@ function harness({
   spawnError = null,
   finishReply = { outcome: 'pending', blocking_agent_session_id: SELF },
   finishError = null,
+  archiveReply = { outcome: 'pending', blocking_chat_id: SELF },
+  archiveExit = 0,
+  archiveLog = '',
 } = {}) {
   const calls = { execFile: [], execOptions: [], spawn: [], opened: [], closed: [] }
   const fs = {
@@ -361,9 +359,13 @@ function harness({
     accessSync: () => {},
     openSync: (p) => {
       calls.opened.push(p)
-      return 99
+      return 98 + calls.opened.length
     },
     closeSync: (fd) => calls.closed.push(fd),
+    readFileSync: (p) => {
+      if (!p.endsWith('.json')) return archiveLog
+      return typeof archiveReply === 'string' ? archiveReply : JSON.stringify(archiveReply)
+    },
   }
   const execFile = (file, args, options, cb) => {
     calls.execFile.push([file, ...args])
@@ -392,8 +394,11 @@ function harness({
         this.unrefCalled = true
       },
       // Like a real ChildProcess, the outcome arrives asynchronously after spawn() returns.
+      // archiveExit null is a child that never answers.
       once(event, cb) {
-        if (event === (spawnError ? 'error' : 'spawn')) queueMicrotask(() => cb(spawnError))
+        if (event === 'error' && spawnError) queueMicrotask(() => cb(spawnError))
+        if (event === 'exit' && !spawnError && archiveExit !== null)
+          queueMicrotask(() => cb(archiveExit, null))
         return this
       },
     }
@@ -409,7 +414,6 @@ const OPTS = {
   runScratch: '.linear-plans/run-abc',
   confirmed: false,
   suppressed: false,
-  delayMs: 3000,
 }
 
 describe('runSelfArchive', () => {
@@ -448,26 +452,63 @@ describe('runSelfArchive', () => {
     }
   })
 
-  it('archive spawns a detached, unref-ed /bin/sh outside the worktree with the resolved binary and session id', async () => {
+  it('archive runs the resolved binary detached outside the worktree and reports the daemon answer', async () => {
     const { deps, calls } = harness()
     const result = await runSelfArchive(OPTS, deps)
-    assert.equal(result.verdict, 'archive')
-    assert.equal(result.sessionId, 'sess-1')
-    assert.equal(result.log, '/tmp/os-tmp/boss-self-archive-sess-1-1234.log')
+    assert.deepEqual(result, {
+      verdict: 'archive',
+      reason: '',
+      archiveOutcome: 'pending',
+      sessionId: 'sess-1',
+      log: '/tmp/os-tmp/boss-self-archive-sess-1-1234.log',
+    })
     assert.equal(calls.spawn.length, 1)
     const [{ file, args, options, child }] = calls.spawn
-    assert.equal(file, '/bin/sh')
+    assert.equal(file, BOSS)
+    assert.deepEqual(args, ['archive', 'sess-1', '--json'])
     assert.equal(options.detached, true)
     assert.equal(options.cwd, '/tmp/os-tmp')
     assert.ok(!path.resolve(options.cwd).startsWith(WORKTREE), 'cwd must be outside BOSS_WORKTREE')
-    assert.ok(args.includes(BOSS), 'spawn must run the path resolveBossBinary returned')
-    assert.ok(args.includes('sess-1'), 'spawn must name the session id')
-    assert.equal(args[args.indexOf(BOSS) + 1], 'sess-1')
-    assert.ok(args.includes('3'), 'delay is passed in seconds')
+    assert.equal(options.env.BOSS_AGENT_SESSION_ID, SELF, 'the daemon learns who asked')
     assert.ok(child.unrefCalled)
-    assert.deepEqual(options.stdio, ['ignore', 99, 99])
-    assert.deepEqual(calls.opened, ['/tmp/os-tmp/boss-self-archive-sess-1-1234.log'])
-    assert.deepEqual(calls.closed, [99])
+    assert.deepEqual(options.stdio, ['ignore', 99, 100])
+    assert.deepEqual(calls.closed, [99, 100])
+  })
+
+  it('a refused archive is a skip carrying what the daemon said', async () => {
+    const message = 'session sess-1 not archived. Archiving would permanently delete files'
+    const { deps } = harness({
+      archiveExit: 1,
+      archiveReply: { error: { connect_code: 'failed_precondition', message } },
+    })
+    const result = await runSelfArchive(OPTS, deps)
+    assert.equal(`${result.verdict}:${result.reason}`, 'skip:archive-refused')
+    assert.equal(result.detail, message)
+    assert.equal(result.sessionId, 'sess-1')
+  })
+
+  it('any other archive failure is a skip:archive-failed with the best detail there is', async () => {
+    for (const [over, detail] of [
+      [
+        { archiveReply: { error: { connect_code: 'unavailable', message: 'daemon gone' } } },
+        /daemon gone/,
+      ],
+      [{ archiveReply: '', archiveLog: 'boss: unknown flag: --json' }, /unknown flag/],
+      [{ archiveReply: 'not json' }, /exited 1/],
+    ]) {
+      const { deps } = harness({ archiveExit: 1, ...over })
+      const result = await runSelfArchive(OPTS, deps)
+      assert.equal(`${result.verdict}:${result.reason}`, 'skip:archive-failed', String(detail))
+      assert.match(result.detail, detail)
+    }
+  })
+
+  it('a daemon that never answers is reported unconfirmed and the child is left running', async () => {
+    const { deps, calls } = harness({ archiveExit: null })
+    const result = await runSelfArchive(OPTS, { ...deps, archiveTimeoutMs: 1 })
+    assert.equal(`${result.verdict}:${result.reason}`, 'skip:archive-unconfirmed')
+    assert.ok(calls.spawn[0].child.unrefCalled)
+    assert.deepEqual(calls.closed, [99, 100])
   })
 
   it('reads the daemon through the resolved binary and git through execFile, never a bare boss', async () => {
@@ -492,12 +533,11 @@ describe('runSelfArchive', () => {
       const bossCalls = calls.execFile.filter((c) => c[0] !== 'git').map((c) => c[0])
       assert.deepEqual(bossCalls, [absolute, absolute], relative)
       assert.equal(calls.spawn.length, 1, relative)
-      assert.ok(calls.spawn[0].args.includes(absolute), `spawn must run ${absolute}`)
-      assert.ok(!calls.spawn[0].args.includes(relative), 'spawn must not run the relative path')
+      assert.equal(calls.spawn[0].file, absolute, `spawn must run ${absolute}`)
     }
   })
 
-  it('a spawn that fails asynchronously is a nonfatal error skip, with the log fd still closed', async () => {
+  it('a spawn that fails asynchronously is a nonfatal error skip, with the files still closed', async () => {
     const spawnError = Object.assign(new Error('spawn /bin/sh EAGAIN'), { code: 'EAGAIN' })
     const { deps, calls } = harness({ spawnError })
     const result = await runSelfArchive(OPTS, deps)
@@ -507,7 +547,7 @@ describe('runSelfArchive', () => {
     assert.equal(result.log, undefined, 'a failed launch must not report a log')
     assert.equal(calls.spawn.length, 1)
     assert.equal(calls.spawn[0].child.unrefCalled, false)
-    assert.deepEqual(calls.closed, [99])
+    assert.deepEqual(calls.closed, [99, 100])
   })
 
   it('no spawn for any skip or ask verdict', async () => {
@@ -675,6 +715,58 @@ describe('CLI', () => {
       reason: 'not-managed',
       sessionId: '',
     })
+  })
+
+  it('finishes the archive when its pane is killed while the call is in flight', async () => {
+    const root = tempDir('self-archive-pane-')
+    const boss = path.join(root, 'boss')
+    writeFileSync(
+      boss,
+      `#!/bin/sh
+case "$1" in
+  show) echo '{"session":{"id":"sess-1","archived_at":"","pr_number":null}}' ;;
+  chats) echo '{"chats":[{"agent_session_id":"chat-self","status":"WORKING"}]}' ;;
+  archive)
+    : > "${root}/started"
+    while [ ! -e "${root}/release" ]; do sleep 0.05; done
+    : > "${root}/finished" ;;
+esac
+`,
+      { mode: 0o755 },
+    )
+    const worktree = path.join(root, 'tree')
+    execFileSync('git', ['init', '--quiet', worktree])
+    // detached gives the helper its own process group, which stands in for the pane.
+    const helper = spawn(
+      process.execPath,
+      [script, '--outcome', 'planned', '--run-scratch', 'nope', '--confirmed'],
+      {
+        detached: true,
+        stdio: 'ignore',
+        cwd: root,
+        env: {
+          PATH: process.env.PATH,
+          TMPDIR: root,
+          BOSS_BIN: boss,
+          BOSS_SESSION_ID: 'sess-1',
+          BOSS_AGENT_SESSION_ID: SELF,
+          BOSS_WORKTREE: worktree,
+        },
+      },
+    )
+    const exited = new Promise((resolve) => helper.once('exit', (_, signal) => resolve(signal)))
+    const appears = async (name) => {
+      const deadline = Date.now() + 60_000
+      while (!existsSync(path.join(root, name))) {
+        assert.ok(Date.now() < deadline, `${name} never appeared`)
+        await sleep(20)
+      }
+    }
+    await appears('started')
+    process.kill(-helper.pid, 'SIGHUP')
+    assert.equal(await exited, 'SIGHUP', 'the helper dies with its pane')
+    writeFileSync(path.join(root, 'release'), '')
+    await appears('finished')
   })
 
   it('exits 64 on a usage error', () => {

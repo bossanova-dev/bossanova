@@ -3,6 +3,7 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 go_library(
     name = "cron",
     srcs = [
+        "chat_fire.go",
         "fire_failure.go",
         "login_gate.go",
         "quota_floor.go",
@@ -19,6 +20,7 @@ go_library(
         "//lib/bossalib/machine",
         "//lib/bossalib/models",
         "//services/bossd/internal/adapter/proofenv",
+        "//services/bossd/internal/callback",
         "//services/bossd/internal/db",
         "//services/bossd/internal/domain",
         "//services/bossd/internal/domain/telemetry",
@@ -34,6 +36,7 @@ go_library(
 go_test(
     name = "cron_test",
     srcs = [
+        "chat_fire_test.go",
         "fire_failure_test.go",
         "gate_options_test.go",
         "login_gate_test.go",
@@ -54,6 +57,7 @@ go_test(
         "//lib/bossalib/models",
         "//services/bossd/internal/adapter/github",
         "//services/bossd/internal/adapter/proofenv",
+        "//services/bossd/internal/callback",
         "//services/bossd/internal/db",
         "//services/bossd/internal/domain",
         "//services/bossd/internal/ghusage",

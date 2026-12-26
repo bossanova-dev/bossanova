@@ -674,10 +674,10 @@ For a notes-extension skip or invalid result, run `bash <PIN-DIR>/toolbox/plan/b
 The very last action on every terminal path, after the report and any notes dispatch:
 `bash <PIN-DIR>/toolbox/plan/boss-plan-run.sh node session/session-self-archive.mjs --outcome <planned|noop|epic|empty-queue|blocked|failed> --run-scratch .linear-plans/run-<RUN-SCRATCH-ID>`
 — add `--suppressed` when a calling skill or your prompt owns the session. Act on its `verdict`:
-`archive` — the archive is launched and will close this pane; end the turn with one line. `finish` —
+`archive` — the daemon accepted the archive and closes this pane; end the turn with one line. `finish` —
 the run is handed to bossd's finalize; end the turn with one line. `ask` —
 ask whether to archive now; on yes re-run with `--confirmed`, on no re-run with `--suppressed`.
-`skip` — print the `reason` and stop; never an error. A finished outcome with no retained scratch
+`skip` — print the `reason` and any `detail`, then stop; never an error. A finished outcome with no retained scratch
 marks its pin completed after this helper settles; `ask` keeps the pin live while awaiting the answer.
 
 ## Cron gate

@@ -4,6 +4,7 @@ import Connect
 import Foundation
 import Testing
 import SwiftProtobuf
+import Synchronization
 
 @testable import BossClient
 
@@ -89,6 +90,35 @@ import SwiftProtobuf
     await #expect(throws: BackendError.self) { try await auth.refresh(old, epoch: 0) }
     #expect(store.load() == nil)
   }
+
+  @Test func aDroppedPollKeepsTheSignInWaiting() async throws {
+    let config = URLSessionConfiguration.ephemeral
+    config.protocolClasses = [DroppingWorkOS.self]
+    let auth = CloudAuth(store: MemoryTokenStore(), session: URLSession(configuration: config))
+    let code = CloudAuth.DeviceCode(
+      userCode: "A", verificationURL: URL(string: "https://example.com")!, deviceCode: "d", interval: .milliseconds(1),
+      expiresAt: Date().addingTimeInterval(60))
+    #expect(try await auth.completeDeviceFlow(code, .production).accessToken == "renewed")
+  }
+}
+
+/// WorkOS losing the first connection, as iOS drops one when its app leaves the screen.
+final class DroppingWorkOS: URLProtocol, @unchecked Sendable {
+  static let hasDropped = Mutex(false)
+  override class func canInit(with request: URLRequest) -> Bool { true }
+  override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+  override func startLoading() {
+    let isFirst = Self.hasDropped.withLock { dropped in
+      defer { dropped = true }
+      return !dropped
+    }
+    if isFirst { client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost)); return }
+    let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+    client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+    client?.urlProtocol(self, didLoad: Data(#"{"access_token":"renewed","refresh_token":"r2"}"#.utf8))
+    client?.urlProtocolDidFinishLoading(self)
+  }
+  override func stopLoading() {}
 }
 
 /// WorkOS answering every refresh with renewed tokens.
@@ -168,6 +198,17 @@ final class RenewingWorkOS: URLProtocol, @unchecked Sendable {
 }
 
 @Suite struct CloudErrorTests {
+  @Test(arguments: [
+    (Code.failedPrecondition, BackendError.Kind.refused), (.invalidArgument, .refused), (.resourceExhausted, .refused),
+    (.permissionDenied, .forbidden), (.notFound, .notFound), (.unavailable, .offline), (.deadlineExceeded, .offline),
+    (.aborted, .failed), (.internalError, .failed),
+  ])
+  func aScheduleWritesErrorKeepsItsCodesKind(code: Code, kind: BackendError.Kind) {
+    let answer = ResponseMessage<Bossanova_V1_ProxyRunCronJobNowResponse>(
+      result: .failure(ConnectError(code: code, message: "x")))
+    #expect(throws: BackendError(kind, "x")) { try CloudBackend.scheduleResult(answer) }
+  }
+
   @Test func aMissingPlanIsForbiddenNotSignedOut() {
     #expect(CloudBackend.map(ConnectError(code: .permissionDenied, message: "choose a plan")).kind == .forbidden)
     #expect(CloudBackend.map(ConnectError(code: .unauthenticated, message: "expired")).kind == .unauthenticated)

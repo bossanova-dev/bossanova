@@ -1,3 +1,4 @@
+import BossCore
 import BossCrypto
 import Dependencies
 import Foundation
@@ -389,7 +390,7 @@ public enum DeviceEnrolmentError: Error, Sendable, Equatable, LocalizedError {
   public var errorDescription: String? {
     switch self {
     case .keyMismatch:
-      "This Mac’s sealing key is registered on the device roster with a different signing key."
+      "\(ThisDevice.subject)’s sealing key is registered on the device roster with a different signing key."
     case .invalidAnchorKey:
       "The join anchor must be a 32-byte signing public key."
     case .keychainError(let status):

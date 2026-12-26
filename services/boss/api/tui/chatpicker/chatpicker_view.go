@@ -6,6 +6,7 @@ import (
 
 	"charm.land/lipgloss/v2"
 	"github.com/recurser/boss/api/tui/ui"
+	"github.com/recurser/boss/internal/domain/display"
 )
 
 // Per-mode renderers for the chat picker (BOS-527). Model.View is
@@ -41,6 +42,8 @@ func (m Model) renderErrState() string {
 	case m.archiving:
 		body += lipgloss.NewStyle().Padding(ui.ActionBarPadY, 2).Foreground(ui.ColorWarning).Render(
 			m.spinner.View() + "Archiving session…")
+	case m.confirm == confirmDiscardFiles:
+		body += m.discardQuestion()
 	case m.confirm == confirmArchive:
 		body += "\n" + lipgloss.NewStyle().Padding(0, 2).Foreground(ui.ColorWarning).Render("Archive this session?") + "\n" +
 			ui.StyleActionBar.Render("[y/enter] confirm  [n/esc] cancel")
@@ -252,6 +255,8 @@ func (m Model) renderConfirm() (string, bool) {
 		b.WriteString(lipgloss.NewStyle().Padding(0, 2).Foreground(ui.ColorWarning).Render(prompt))
 		b.WriteString("\n")
 		b.WriteString(ui.StyleActionBar.Render("[y/enter] confirm  [n/esc] cancel"))
+	} else if m.confirm == confirmDiscardFiles {
+		b.WriteString(m.discardQuestion())
 	} else if m.confirm == confirmArchive {
 		b.WriteString("\n")
 		b.WriteString(lipgloss.NewStyle().Padding(0, 2).Foreground(ui.ColorWarning).Render("Archive this session?"))
@@ -275,7 +280,11 @@ func (m Model) statusFooterLines() []string {
 	if m.statusMsg != "" {
 		lines = append(lines, lipgloss.NewStyle().Padding(0, 2).Foreground(ui.ColorDanger).Render(m.statusMsg))
 	}
-	for _, note := range []string{m.attentionAction.Waiting, m.statusNote} {
+	held := ""
+	if reason := display.AutoArchiveHoldNote(m.session.GetAutoArchiveHold()); reason != "" {
+		held = "Not archived automatically: " + reason
+	}
+	for _, note := range []string{m.attentionAction.Waiting, m.statusNote, held} {
 		if note != "" {
 			lines = append(lines, lipgloss.NewStyle().Padding(0, 2).Render(ui.StyleStatusMuted.Render(note)))
 		}

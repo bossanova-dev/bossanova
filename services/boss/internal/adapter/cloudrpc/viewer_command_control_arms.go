@@ -78,7 +78,8 @@ func buildResurrectSessionCommand(req *pb.ProxyResurrectSessionRequest) *pb.Orch
 
 func buildRemoveSessionCommand(req *pb.ProxyRemoveSessionRequest) *pb.OrchestratorCommand {
 	return &pb.OrchestratorCommand{Cmd: &pb.OrchestratorCommand_RemoveSession{RemoveSession: &pb.RemoveSessionCommand{
-		SessionId: req.GetId(),
+		SessionId:          req.GetId(),
+		ShouldDiscardFiles: req.GetShouldDiscardFiles(),
 	}}}
 }
 
@@ -160,29 +161,34 @@ func buildUpdateChatTitleCommand(req *pb.ProxyUpdateChatTitleRequest) *pb.Orches
 
 func buildUpdateRepoCommand(req *pb.ProxyUpdateRepoRequest) *pb.OrchestratorCommand {
 	return &pb.OrchestratorCommand{Cmd: &pb.OrchestratorCommand_UpdateRepo{UpdateRepo: &pb.UpdateRepoCommand{
-		RepoId:                          req.GetRepoId(),
-		DisplayName:                     req.DisplayName,
-		SetupScript:                     req.SetupScript,
-		ServeScript:                     req.ServeScript,
-		MergeStrategy:                   req.MergeStrategy,
-		CanAutoMerge:                    req.CanAutoMerge,
-		CanAutoMergeDependabot:          req.CanAutoMergeDependabot,
-		CanAutoRepair:                   req.CanAutoRepair,
-		ShouldArchiveSessionsAfterMerge: req.ShouldArchiveSessionsAfterMerge,
-		ShouldKeepBranchesCurrent:       req.ShouldKeepBranchesCurrent,
-		CanAutoDeleteBranches:           req.CanAutoDeleteBranches,
-		CanAutoRotate:                   req.CanAutoRotate,
-		DefaultSubagentPool:             req.DefaultSubagentPool,
-		SentryOrg:                       req.SentryOrg,
-		LinearKey:                       req.LinearKey,
-		SentryKey:                       req.SentryKey,
-		ExpectedUpdatedAt:               req.ExpectedUpdatedAt,
+		RepoId:                            req.GetRepoId(),
+		DisplayName:                       req.DisplayName,
+		SetupScript:                       req.SetupScript,
+		ServeScript:                       req.ServeScript,
+		MergeStrategy:                     req.MergeStrategy,
+		CanAutoMerge:                      req.CanAutoMerge,
+		CanAutoMergeDependabot:            req.CanAutoMergeDependabot,
+		CanAutoRepair:                     req.CanAutoRepair,
+		ShouldArchiveSessionsAfterMerge:   req.ShouldArchiveSessionsAfterMerge,
+		ShouldKeepBranchesCurrent:         req.ShouldKeepBranchesCurrent,
+		CanAutoDeleteBranches:             req.CanAutoDeleteBranches,
+		CanAutoRotate:                     req.CanAutoRotate,
+		DefaultSubagentPool:               req.DefaultSubagentPool,
+		SentryOrg:                         req.SentryOrg,
+		LinearKey:                         req.LinearKey,
+		SentryKey:                         req.SentryKey,
+		MarkColor:                         req.MarkColor,
+		MarkIcon:                          req.MarkIcon,
+		ExpectedUpdatedAt:                 req.ExpectedUpdatedAt,
+		ShouldArchiveSessionsAfterPrClose: req.ShouldArchiveSessionsAfterPrClose,
+		ShouldArchiveIdleSessions:         req.ShouldArchiveIdleSessions,
 	}}}
 }
 
 func buildRemoveRepoCommand(req *pb.ProxyRemoveRepoRequest) *pb.OrchestratorCommand {
 	return &pb.OrchestratorCommand{Cmd: &pb.OrchestratorCommand_RemoveRepo{RemoveRepo: &pb.RemoveRepoCommand{
-		RepoId: req.GetRepoId(),
+		RepoId:             req.GetRepoId(),
+		ShouldDiscardFiles: req.GetShouldDiscardFiles(),
 	}}}
 }
 

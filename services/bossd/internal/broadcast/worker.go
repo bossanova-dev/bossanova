@@ -86,6 +86,11 @@ type workerStore interface {
 	MarkCompletedIfSettled(ctx context.Context, broadcastID string) error
 }
 
+// chatReader reads the sending chat, to name it in the prompt.
+type chatReader interface {
+	GetByAgentSessionID(ctx context.Context, agentSessionID string) (*domain.AgentChat, error)
+}
+
 // DeliveryWorker leases the outstanding deliveries of resolved broadcasts and
 // sends each target the rendered message, with bounded, capped
 // exponential-backoff retry.
@@ -107,6 +112,7 @@ type workerStore interface {
 type DeliveryWorker struct {
 	store        workerStore
 	deliverer    ChatDeliverer
+	chats        chatReader
 	cloudContext func(context.Context, string) (context.Context, error)
 	reconciler   reconciler
 	now          func() time.Time
@@ -125,6 +131,8 @@ type WorkerConfig struct {
 	CloudContext func(context.Context, string) (context.Context, error)
 	Store        workerStore
 	Deliverer    ChatDeliverer
+	// Chats names the sending chat in the prompt. Optional: nil names it by id.
+	Chats chatReader
 	// Reconciler is the standing-subscription sweep run every
 	// reconcileEveryTicks ticks. Optional: nil disables it, and only the daemon
 	// wires one.
@@ -164,6 +172,7 @@ func NewDeliveryWorker(cfg WorkerConfig) *DeliveryWorker {
 	return &DeliveryWorker{
 		store:        cfg.Store,
 		deliverer:    cfg.Deliverer,
+		chats:        cfg.Chats,
 		cloudContext: cfg.CloudContext,
 		reconciler:   cfg.Reconciler,
 		now:          now,
@@ -318,7 +327,7 @@ func (w *DeliveryWorker) deliverOne(ctx context.Context, b *domain.Broadcast, de
 	}
 
 	// The prompt is the only place the secret body appears; it is never logged.
-	prompt := BuildBroadcastPrompt(b, d)
+	prompt := BuildBroadcastPrompt(b, d.TargetChatID, w.originTitle(ctx, b))
 
 	// Bound EACH ATTEMPT by (a fraction under) the lease it holds. Deliver wakes
 	// an asleep chat — spawning tmux and waiting on the agent's readiness marker
@@ -358,6 +367,21 @@ func (w *DeliveryWorker) deliverOne(ctx context.Context, b *domain.Broadcast, de
 		"status": "delivered", "attempt_count": d.AttemptCount + 1,
 	})
 	w.completeIfSettled(ctx, b.ID)
+}
+
+// originTitle returns the sending chat's title, or "" when there is no sender or
+// this daemon cannot read it, as with a chat on another daemon. ctx carries a
+// cloud delivery's authority, so a cloud broadcast cannot read the title of a
+// chat it may not reach.
+func (w *DeliveryWorker) originTitle(ctx context.Context, b *domain.Broadcast) string {
+	if w.chats == nil || b.OriginChatID == nil {
+		return ""
+	}
+	chat, err := w.chats.GetByAgentSessionID(ctx, *b.OriginChatID)
+	if err != nil {
+		return ""
+	}
+	return chat.Title
 }
 
 // scheduleRetry records a failed delivery with capped exponential backoff. If

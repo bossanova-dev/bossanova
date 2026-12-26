@@ -67,6 +67,9 @@ type subscriptionState struct {
 	// Deliberately NOT cleared by startSubscriptionAttempt: a retry after a
 	// success is still the same completed checkout (BOS-1260).
 	returnCaptured bool
+	// isRequested means the user asked to subscribe, so the free plan does not
+	// end the flow before checkout.
+	isRequested bool
 }
 
 type subscriptionAccessMsg struct {
@@ -219,6 +222,12 @@ func (m Model) updateSubscriptionAccess(msg subscriptionAccessMsg) (Model, tea.C
 		return m, tea.Tick(1500*time.Millisecond, func(time.Time) tea.Msg {
 			return AutoReturnMsg{}
 		})
+	}
+	// Signing in on the free plan asks for nothing: the account can already use
+	// its machines, so the flow ends without opening checkout.
+	if msg.status.GetIsFreeTier() && !m.subscription.isRequested && !m.subscription.checkoutStarted {
+		m.done = true
+		return m, nil
 	}
 	// We arm the wait timeout only on the first transition into the waiting
 	// phase for an attempt; subsequent poll results re-arm only the poll tick so

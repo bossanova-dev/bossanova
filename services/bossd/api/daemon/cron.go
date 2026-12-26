@@ -42,7 +42,8 @@ func validCronManagedBy(v string) error {
 // the row is rolled back.
 func (s *Server) CreateCronJob(ctx context.Context, req *connect.Request[pb.CreateCronJobRequest]) (*connect.Response[pb.CreateCronJobResponse], error) {
 	msg := req.Msg
-	if strings.TrimSpace(msg.RepoId) == "" {
+	targetChatID := strings.TrimSpace(msg.TargetChatId)
+	if strings.TrimSpace(msg.RepoId) == "" && targetChatID == "" {
 		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("repo_id is required"))
 	}
 	if strings.TrimSpace(msg.Name) == "" {
@@ -73,6 +74,10 @@ func (s *Server) CreateCronJob(ctx context.Context, req *connect.Request[pb.Crea
 	if err := validCronManagedBy(msg.ManagedBy); err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	}
+	repoID, err := s.cronCreateTarget(ctx, msg.RepoId, targetChatID, concurrencyPolicy)
+	if err != nil {
+		return nil, err
+	}
 	// Resolve a blank agent the same way CreateSession does, so a cron job
 	// created with no explicit agent lands on the daemon's actual runner
 	// rather than a hardcoded "claude" that may not be loaded.
@@ -86,7 +91,8 @@ func (s *Server) CreateCronJob(ctx context.Context, req *connect.Request[pb.Crea
 	}
 
 	params := domain.CreateCronJobParams{
-		RepoID:            msg.RepoId,
+		RepoID:            repoID,
+		TargetChatID:      targetChatID,
 		Name:              strings.TrimSpace(msg.Name),
 		Prompt:            msg.Prompt,
 		Schedule:          strings.TrimSpace(msg.Schedule),
@@ -171,6 +177,27 @@ func (s *Server) GetCronJob(ctx context.Context, req *connect.Request[pb.GetCron
 	return connect.NewResponse(&pb.GetCronJobResponse{CronJob: cronJobToProto(ctx, job, s.sessions, s.cronActivity, s.gatingJobIDs())}), nil
 }
 
+// applyCronUpdatePolicy copies the update's concurrency policy and managed-by
+// marker onto params.
+func applyCronUpdatePolicy(msg *pb.UpdateCronJobRequest, params *domain.UpdateCronJobParams) error {
+	// Absent or UNSPECIFIED leaves the stored policy unchanged.
+	policy, policySet, err := cronConcurrencyPolicyFromProto(msg.ConcurrencyPolicy)
+	if err != nil {
+		return err
+	}
+	if policySet {
+		params.ConcurrencyPolicy = &policy
+	}
+	// Absent leaves the marker alone; "" clears it.
+	if msg.ManagedBy != nil {
+		if err := validCronManagedBy(*msg.ManagedBy); err != nil {
+			return err
+		}
+		params.ManagedBy = msg.ManagedBy
+	}
+	return nil
+}
+
 // UpdateCronJob mutates an existing cron job and refreshes its scheduler
 // registration. A field is only updated when the request has set the
 // corresponding optional pointer.
@@ -227,20 +254,11 @@ func (s *Server) UpdateCronJob(ctx context.Context, req *connect.Request[pb.Upda
 	if msg.IsZeroOutput != nil {
 		params.IsZeroOutput = msg.IsZeroOutput
 	}
-	// Absent or UNSPECIFIED leaves the stored policy unchanged.
-	policy, policySet, err := cronConcurrencyPolicyFromProto(msg.ConcurrencyPolicy)
-	if err != nil {
+	if err := applyCronUpdatePolicy(msg, &params); err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	}
-	if policySet {
-		params.ConcurrencyPolicy = &policy
-	}
-	// Absent leaves the marker alone; "" clears it.
-	if msg.ManagedBy != nil {
-		if err := validCronManagedBy(*msg.ManagedBy); err != nil {
-			return nil, connect.NewError(connect.CodeInvalidArgument, err)
-		}
-		params.ManagedBy = msg.ManagedBy
+	if err := s.applyCronUpdateTarget(ctx, msg, existing, &params); err != nil {
+		return nil, err
 	}
 	if nextIsEnabled {
 		if err := s.validateExplicitAgentName(nextAgentName); err != nil {
@@ -380,6 +398,13 @@ func (s *Server) RunCronJobNow(ctx context.Context, req *connect.Request[pb.RunC
 	resp := &pb.RunCronJobNowResponse{SkippedReason: skipped}
 	if sess != nil {
 		resp.Session = SessionToProto(sess)
+	} else if skipped == "" {
+		// A fire with neither a session nor a skip was posted into a chat.
+		job, err := s.cronJobs.Get(ctx, req.Msg.Id)
+		if err != nil {
+			return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("get cron job after run: %w", err))
+		}
+		resp.DeliveredChatId = job.TargetChatID
 	}
 	return connect.NewResponse(resp), nil
 }

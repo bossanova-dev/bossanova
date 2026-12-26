@@ -1,6 +1,10 @@
 {
   "Key": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=",
-  "Response": "CtUBCgZFTkctNDISH1NlYWwgdHJhY2tlciBpc3N1ZSBkZXNjcmlwdGlvbnMqHmh0dHBzOi8vdHJhY2tlci5leGFtcGxlL0VORy00MkqJAQoRCAISC29yZy1maXh0dXJlGAESIAkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJGjdvlPQtZOKpu+5qD3z8wzB9KMuQC3JkkA0BThCJbbPfR5+q08EAZhnocbhabu75OBdyqjM8TrsZIhlib3NzYW5vdmEudjEuVHJhY2tlcklzc3Vl",
+  "Response": "CpcCCgZFTkctNDJKjAIKEQgCEgtvcmctZml4dHVyZRgBEiAJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCRq5AWeu8yBgrvm99X0NY/yRZGY6244LICCcDRFJHNl9v8NKntmG4QFsVyUOvG+Vz/EODptJIx1CVs2i/T8uiMoe3wPblx4N7i5FLuG0zTBSvfvvPUXDsZcDWi6HjAqZY1otoe03fjc+nVSTVfC1V0wQhBbg6ems1iE9IccFXmc17ripRKy8yKuZ88K1/HC5c+qGQGASmkPAIOkjEFxFj41Na/rVEDNZyRRg4a27eo8PfHR61MheKbi5msYdIhlib3NzYW5vdmEudjEuVHJhY2tlcklzc3Vl",
   "Title": "Seal tracker issue descriptions",
-  "Description": "The private tracker issue description"
+  "Description": "The private tracker issue description",
+  "BranchName": "eng-42-seal-tracker-issues",
+  "URL": "https://tracker.example/ENG-42",
+  "State": "In Progress",
+  "ExistingBranch": "eng-42-existing-branch"
 }

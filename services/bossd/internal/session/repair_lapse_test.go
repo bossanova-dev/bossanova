@@ -195,7 +195,7 @@ func TestDispatcherReleasesLapsedFixingChecks_Sessions_AC216201(t *testing.T) {
 			f := newLapseFixture(t, machine.FixingChecks, stubRepairLease{})
 			prior := lapseHead
 			f.session().AttemptCount, f.session().LastAttemptHeadSHA = 2, &prior
-			// Dispatched directly, as the unguarded webhook path delivers it.
+			// Dispatched directly, without the poller's own release check.
 			if err := f.disp.dispatch(context.Background(), Event{SessionID: "sess-1", Event: ev}); err != nil {
 				t.Fatalf("dispatch: %v", err)
 			}

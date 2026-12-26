@@ -13,11 +13,14 @@ import (
 	"github.com/recurser/boss/api/tui/ui"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/kit/config"
+	"github.com/recurser/bossalib/repomark"
 )
 
 // RepoCloudClient is the local-only reader of registered repo identities.
 type RepoCloudClient interface {
 	ListRepoCloudControls(context.Context) ([]*pb.RepoCloudControl, error)
+	// ListRepos supplies each repository's chosen mark, matched by checkout.
+	ListRepos(context.Context) ([]*pb.Repo, error)
 }
 
 func (m *SecurityModel) loadRepos() {
@@ -35,6 +38,15 @@ func (m *SecurityModel) loadRepos() {
 		if repo != nil {
 			m.repos = append(m.repos, repo)
 		}
+	}
+	// Without the registered repositories the names are listed unmarked.
+	registered, err := m.client.ListRepos(ctx)
+	if err != nil {
+		return
+	}
+	m.marked = make(map[string]*pb.Repo, len(registered))
+	for _, repo := range registered {
+		m.marked[repo.GetLocalPath()] = repo
 	}
 	sort.SliceStable(m.repos, func(i, j int) bool {
 		a, b := m.repos[i], m.repos[j]
@@ -66,6 +78,17 @@ func repoName(repo *pb.RepoCloudControl) string {
 		return repo.DisplayName
 	}
 	return repo.Name
+}
+
+// markedRepoName is repo's name behind its mark, where the registered
+// repository at its checkout is known.
+func (m SecurityModel) markedRepoName(repo *pb.RepoCloudControl) string {
+	registered, ok := m.marked[repo.Checkout]
+	if !ok {
+		return repoName(repo)
+	}
+	mark := repomark.Resolve(registered.GetOriginUrl(), registered.GetDisplayName(), registered.GetMarkColor(), registered.GetMarkIcon())
+	return ui.MarkedName(mark, repoName(repo))
 }
 
 func (m SecurityModel) repoChoice(index int) string {

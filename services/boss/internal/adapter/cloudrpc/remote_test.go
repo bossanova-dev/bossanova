@@ -378,12 +378,12 @@ func TestRemoteClient_SendChatMessage_PropagatesSubmit(t *testing.T) {
 
 func (f *fakeChatOrchestrator) ProxyCreateCronJob(_ context.Context, req *connect.Request[pb.ProxyCreateCronJobRequest]) (*connect.Response[pb.ProxyCreateCronJobResponse], error) {
 	f.createCronReq = openedSealed(req.Msg)
-	return connect.NewResponse(&pb.ProxyCreateCronJobResponse{Job: &pb.CronJob{Id: "cj-new", Name: req.Msg.GetName()}}), nil
+	return connect.NewResponse(&pb.ProxyCreateCronJobResponse{Job: &pb.CronJob{Id: "cj-new", Name: req.Msg.GetName(), TargetChatId: req.Msg.GetTargetChatId()}}), nil
 }
 
 func (f *fakeChatOrchestrator) ProxyUpdateCronJob(_ context.Context, req *connect.Request[pb.ProxyUpdateCronJobRequest]) (*connect.Response[pb.ProxyUpdateCronJobResponse], error) {
 	f.updateCronReq = openedSealed(req.Msg)
-	return connect.NewResponse(&pb.ProxyUpdateCronJobResponse{Job: &pb.CronJob{Id: req.Msg.GetId()}}), nil
+	return connect.NewResponse(&pb.ProxyUpdateCronJobResponse{Job: &pb.CronJob{Id: req.Msg.GetId(), TargetChatId: req.Msg.GetTargetChatId()}}), nil
 }
 
 // TestRemoteClient_CronJobZeroOutputPassThrough pins the BOS-563 is_zero_output

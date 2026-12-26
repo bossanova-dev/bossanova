@@ -35,6 +35,7 @@ import (
 	"github.com/recurser/bossd/internal/rotation"
 	"github.com/recurser/bossd/internal/session"
 	"github.com/recurser/bossd/internal/status"
+	"github.com/recurser/bossd/internal/subsession"
 	"github.com/recurser/bossd/internal/verifyjob"
 	"github.com/rs/zerolog"
 	"golang.org/x/sync/singleflight"
@@ -295,6 +296,10 @@ type Server struct {
 	gitHubReadCredentials GitHubReadCredentials
 	onSessionDeleted      func(context.Context, string)
 	onSessionUpdated      func(context.Context, *pb.Session)
+	autoArchiveRecords    autoArchiveRecordStore
+	findUnsavedWork       UnsavedWorkFinder
+	publishedHeadReads    sync.Map // sessionID -> publishedHead
+	loggedHolds           sync.Map // sessionID -> automatic archive hold and detail last logged
 	logger                zerolog.Logger
 	fileLimitSoft         uint64
 	sessionServeRunner    SessionServeRunner
@@ -321,6 +326,12 @@ type Server struct {
 	// trackerResolver confirms tracker ids for SetSessionTracker. New builds
 	// it over pluginHost; tests substitute a fake.
 	trackerResolver session.TrackerIssueResolver
+	// nesting places sessions under their parents; parents and ticketParents
+	// record a ticket's parent. nestingPokes wakes RunNesting.
+	nestingPokes  chan struct{}
+	nesting       *subsession.Resolver
+	parents       SessionParentStore
+	ticketParents TicketParentReader
 
 	// newVerifyVerbs builds the boss-verify toolbox runner ApproveSessionPR and
 	// OperatorMergeSession tests use; production uses the constructor-injected factory.
@@ -556,6 +567,9 @@ type Config struct {
 	// PRStacks serves each session's open-PR base branch and stacked-on PRs
 	// (*prstack.Detector). Optional; nil serves none.
 	PRStacks StackSource
+	// SessionParents reads and records what decides a session's nesting.
+	// Optional; nil nests nothing.
+	SessionParents SessionParentStore
 	// WedgeActivityCache memoises the restart-proof agent activity
 	// (WedgeActivity). Pass the reverse-stream hydrator's cache so both hand
 	// clients the same value. Optional; nil gives the server its own.
@@ -618,7 +632,12 @@ type Config struct {
 	// reverse stream; archive/resurrect depend on it because they hide/show
 	// rows in the default web session list without deleting the DB row.
 	OnSessionUpdated func(context.Context, *pb.Session)
-	Logger           zerolog.Logger
+	// AutoArchiveRecords records what the automatic archive rules read.
+	// Optional: without it a skipped archive's reason reaches only the log.
+	AutoArchiveRecords autoArchiveRecordStore
+	// FindUnsavedWork guards every automatic archive; unset, they all hold.
+	FindUnsavedWork UnsavedWorkFinder
+	Logger          zerolog.Logger
 	// FileLimitSoft is the RLIMIT_NOFILE soft limit the daemon achieved at
 	// startup (0 = unknown/non-unix). RepairDoctor surfaces a WARN when it is
 	// below the safe floor (BOS-465).
@@ -656,7 +675,9 @@ type Config struct {
 // to depend on this one interface.
 type AuthNotifier interface {
 	NotifyLogin(ctx context.Context, repoIDs []string) (LoginVerdict, error)
-	NotifyLogout()
+	// NotifyLogout signs out and reports whether the session token it held is
+	// still usable because it could not be revoked.
+	NotifyLogout(ctx context.Context) (hasUnrevokedSessionToken bool)
 }
 
 // PRAssociationResolver refreshes local session-to-PR links.
@@ -752,6 +773,7 @@ func New(cfg Config) *Server {
 		rotationEvents:       cfg.RotationEvents,
 		evidence:             cfg.Evidence,
 		stacks:               cfg.PRStacks,
+		parents:              cfg.SessionParents,
 		webhookEvidence:      cfg.WebhookEvidence,
 		wedgeCache:           cfg.WedgeActivityCache,
 		cronScheduler:        cfg.CronScheduler,
@@ -785,6 +807,8 @@ func New(cfg Config) *Server {
 		gitHubReadCredentials: cfg.GitHubReadCredentials,
 		onSessionDeleted:      cfg.OnSessionDeleted,
 		onSessionUpdated:      cfg.OnSessionUpdated,
+		autoArchiveRecords:    cfg.AutoArchiveRecords,
+		findUnsavedWork:       cfg.FindUnsavedWork,
 		logger:                cfg.Logger,
 		fileLimitSoft:         cfg.FileLimitSoft,
 		sessionServeRunner:    cfg.SessionServeRunner,
@@ -796,6 +820,11 @@ func New(cfg Config) *Server {
 		endpointNamespaceGate: cfg.EndpointNamespaceGate,
 		chatAttachments:       cfg.ChatAttachments,
 		setupProbes:           cfg.SetupProbes,
+	}
+	srv.nestingPokes = make(chan struct{}, 1)
+	srv.nesting = srv.newNesting(cfg)
+	if cfg.PluginHost != nil || cfg.GitHubIssues != nil {
+		srv.ticketParents = NewTrackerResolver(cfg.PluginHost, cfg.GitHubIssues)
 	}
 	if srv.endpointNamespaceGate == nil {
 		srv.endpointNamespaceGate = platformEndpointNamespaceGate

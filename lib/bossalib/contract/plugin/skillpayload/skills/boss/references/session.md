@@ -8,6 +8,7 @@ Archive a session (keep branch, remove worktree)
 
 **Flags:**
 
+- `--discard-files` — Archive even though it permanently deletes files that exist nowhere else
 - `--force` — Archive now even if a chat in the session is still working
 - `--json` — Emit a stable JSON envelope instead of human-readable text
 
@@ -102,6 +103,7 @@ An extra `AGENT` column appears only when at least one listed session uses an ag
 - `--label` — Filter by label name or ID
 - `--repo` — Filter by repo ID
 - `--state` — Filter by state(s)
+- `--tree` — Nest sub-sessions under their parent, with a rollup for each parent
 
 ```bash
 boss ls
@@ -163,6 +165,7 @@ Use --json on the non-interactive path for a machine-readable envelope instead o
 - `--json` — Emit the created session as a stable JSON schema instead of the two-line output
 - `--model` — Agent model id to run this session under (e.g. an Opus id); empty = agent default, except that a Claude --prompt of /boss-plan, /boss-verify or /boss-repair runs sonnet unless a plugin model is pinned
 - `--no-attach` — Alias for --detach
+- `--parent-ticket` — Epic ticket this session is being launched under (e.g. PROJ-40): `boss ls` and the apps nest it there. An epic run passes it; nobody else needs to. Non-interactive --repo + --prompt path only
 - `--policy-ref` — Trial verify policy for a --verify-only session: boss-verify judges with the .boss-skills.json and verify extensions on origin/<ref> instead of the PR base, and every verdict parks without merging. Requires --verify-only
 - `--pool` — Run the main agent on the best usable key of this pool (a third-party pool name, or anthropic). Claude only; mutually exclusive with --account. Non-interactive --repo + --prompt path only
 - `--pr` — Create the session on an existing pull request's head branch, bound to that PR, instead of a fresh branch. Mutually exclusive with --quick-chat and --defer-pr. Non-interactive --repo + --prompt path only (default: 0)

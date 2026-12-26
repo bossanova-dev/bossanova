@@ -1,4 +1,5 @@
 import BossCore
+import BossCrypto
 import BossProto
 import Foundation
 import SwiftProtobuf
@@ -67,7 +68,20 @@ extension Attention {
       progressLabel: a.progressLabel, targetChatID: a.targetChatID, proofURL: a.proofURL,
       isUnverified: a.isUnverified, shouldShowDisplayLabel: a.shouldShowDisplayLabel,
       confidence: Confidence(a.confidenceLevel), loweredBy: a.loweredBy, asks: a.asks,
-      statusPhrase: a.statusPhrase, statusDetail: a.statusDetail, alertKey: a.alertKey)
+      statusPhrase: a.statusPhrase, statusDetail: a.statusDetail, alertKey: a.alertKey,
+      actions: a.actions.compactMap(AskFactAction.init), parkCodes: a.parkCodes)
+  }
+}
+
+extension AskFactAction {
+  init?(_ a: Bossanova_V1_AttentionAction) {
+    switch a {
+    case .answer: self = .answer
+    case .merge: self = .merge
+    case .resume: self = .resume
+    case .openChat: self = .openChat
+    default: return nil
+    }
   }
 }
 
@@ -80,6 +94,19 @@ extension Session {
     accountID = p.accountID
     isOrchestrator = p.isOrchestrator
     isRepairPaused = !p.isAutomationEnabled
+    parentSessionID = p.parentSessionID
+    parentTrackerID = p.parentTrackerID
+    parentArchivedMergedCount = Int(p.parentArchivedMergedCount)
+    isStateMerged = p.state == .merged
+    prState =
+      switch p.displayStatus {
+      case .conflict: "conflict"
+      case .failing: "failing"
+      case .rejected: "rejected"
+      default: ""
+      }
+    autoArchiveReason = AutoArchiveReason(p.autoArchiveReason)
+    autoArchiveHold = AutoArchiveHold(p.autoArchiveHold)
     let park = p.hasVerifyPark ? p.verifyPark : p.attention
     verifyParkKind = AttentionKind(park.kind)
     verifyParkCodes = park.parkCodes
@@ -109,6 +136,37 @@ extension Session {
       createdAt: p.hasCreatedAt ? p.createdAt.dateValue : nil,
       updatedAt: p.hasUpdatedAt ? p.updatedAt.dateValue : nil,
       archivedAt: p.hasArchivedAt ? p.archivedAt.dateValue : nil)
+    snooze = p.hasCallerSnooze ? SnoozeTerm(p.callerSnooze) : nil
+    repoMarkChoice = RepoMarkChoice(color: p.repoMarkColor, icon: p.repoMarkIcon)
+  }
+}
+
+extension AutoArchiveReason {
+  init?(_ r: Bossanova_V1_AutoArchiveReason) {
+    switch r {
+    case .prClosed: self = .prClosed
+    case .idle: self = .idle
+    default: return nil
+    }
+  }
+}
+
+extension AutoArchiveHold {
+  init?(_ h: Bossanova_V1_AutoArchiveHold) {
+    switch h {
+    case .uncommittedChanges: self = .uncommittedChanges
+    case .unpushedCommits: self = .unpushedCommits
+    case .localFiles: self = .localFiles
+    case .worktreeState: self = .worktreeState
+    case .checkFailed: self = .checkFailed
+    default: return nil
+    }
+  }
+}
+
+extension SnoozeTerm {
+  init(_ p: Bossanova_V1_SessionSnooze) {
+    self.init(expiresAt: p.hasExpiresAt ? p.expiresAt.dateValue : nil, isUntilPush: p.isUntilPush)
   }
 }
 
@@ -189,7 +247,7 @@ extension Repository {
     self.init(
       id: Repository.key(originURL: r.originURL.isEmpty ? r.localPath : r.originURL), displayName: r.displayName,
       originURL: r.originURL, defaultBranch: r.defaultBaseBranch.isEmpty ? "main" : r.defaultBaseBranch,
-      machineRepoIDs: [machineID: r.id])
+      machineRepoIDs: [machineID: r.id], markChoice: RepoMarkChoice(color: r.markColor, icon: r.markIcon))
   }
 
   public init(_ r: Bossanova_V1_AggregatedRepo) {
@@ -205,6 +263,12 @@ extension Machine {
     self.init(
       id: d.daemonID, hostname: d.hostname, isOnline: d.online, organizationID: d.organizationID,
       activeSessions: Int(d.activeSessions), isEncryptionRequired: d.isEncryptionRequired)
+  }
+
+  public init(offline d: Bossanova_V1_OrganizationDaemon) {
+    self.init(
+      id: d.daemonID, hostname: d.hostname.isEmpty ? d.daemonID : d.hostname, isOnline: false,
+      lastConnectedAt: d.hasLastActiveAt ? d.lastActiveAt.dateValue : nil)
   }
 }
 
@@ -267,6 +331,10 @@ extension ScheduledJob {
       schedule: j.schedule, timezone: j.timezone, isEnabled: j.isEnabled, lastRun: last,
       lastRunAt: j.hasLastRunAt ? j.lastRunAt.dateValue : nil, nextRunAt: j.hasNextRunAt ? j.nextRunAt.dateValue : nil)
     managedBy = j.managedBy
+    targetChatID = j.targetChatID
+    storedTargetChatID = j.targetChatID
+    disabledReason = j.disabledReason
+    cancelsInProgress = j.concurrencyPolicy == .cancelInProgress
   }
 }
 
@@ -285,7 +353,10 @@ extension RepoSettings {
       shouldArchiveSessionsAfterMerge: r.shouldArchiveSessionsAfterMerge, canAutoDeleteBranches: r.canAutoDeleteBranches,
       canAutoRotate: r.canAutoRotate, isTrusted: r.isTrusted, setupScript: r.hasSetupScript ? r.setupScript : "",
       serveScript: r.hasServeScript ? r.serveScript : "", hasSealedScripts: r.hasSealedBody,
+      markColor: r.hasSealedBody ? nil : r.markColor, markIcon: r.hasSealedBody ? nil : r.markIcon,
       updatedAt: r.hasUpdatedAt ? r.updatedAt.dateValue : nil)
+    shouldArchiveSessionsAfterPrClose = r.shouldArchiveSessionsAfterPrClose
+    shouldArchiveIdleSessions = r.shouldArchiveIdleSessions
   }
 }
 
@@ -313,7 +384,9 @@ extension IssueOption {
   public init(_ i: Bossanova_V1_TrackerIssue) {
     self.init(
       id: i.externalID, title: i.title, url: i.url, branch: i.existingBranch.isEmpty ? i.branchName : i.existingBranch,
-      detail: i.description_p)
+      detail: i.description_p,
+      // An opened issue has no sealed body left; an older computer's still has its real title.
+      isUnreadable: i.hasSealedBody && i.title == SealedEnvelope.encryptedIssueTitle)
   }
 
   /// The proto form CreateSession takes.
@@ -449,7 +522,8 @@ extension OrgWebhook {
   init(_ w: Bossanova_V1_SessionWebhook) {
     self.init(
       id: w.id, url: w.url, description: w.description_p, eventTypes: w.eventTypes, isEnabled: w.isEnabled,
-      format: w.format, managedBy: w.managedBy, isRetireOnly: w.isRetireOnly)
+      format: w.format, managedBy: w.managedBy, isRetireOnly: w.isRetireOnly,
+      isFullContent: w.contentMode == .full)
   }
 }
 

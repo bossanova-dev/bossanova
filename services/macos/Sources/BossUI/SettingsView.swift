@@ -23,11 +23,7 @@ public struct SettingsView: View {
     self.model = model
   }
 
-  public enum Page: Hashable, Sendable {
-    case preferences, profile, security, notifications, account, views, sessionActions, machines, repositories, scheduler, agentAccounts
-    case newOrganization
-    case org(String, String)
-  }
+  public typealias Page = SettingsDestination
 
   struct Entry {
     let page: Page

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/recurser/bossalib/contract/plugin/worktreefiles"
 	v1 "github.com/recurser/bossalib/gen/bossanova/v1"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -87,20 +88,8 @@ func checkMethod(parent context.Context, r Runner, e Env, row contract) []Violat
 			fail("unknown session must be complete")
 		}
 	case *v1.ConfigureFinalizeHookResponse:
-		after, walkErr := filesIn(e.WorkDir)
-		if walkErr != nil {
-			fail("cannot inspect work directory after configuring hook")
-			break
-		}
-		ignored, ignoredErr := r.Client.ListIgnoredDirtyFiles(ctx, &v1.ListIgnoredDirtyFilesRequest{WorkDir: e.WorkDir})
-		if ignoredErr != nil {
-			fail("cannot list hook-owned files")
-			break
-		}
-		for path := range after {
-			if !before[path] && !slices.Contains(ignored.GetPaths(), path) {
-				fail("created hook file is absent from ListIgnoredDirtyFiles: " + path)
-			}
+		for _, problem := range undeclaredFiles(ctx, r, e, before) {
+			fail(problem)
 		}
 	case *v1.RemoveAgentRunHookResponse:
 		if _, err = r.Client.RemoveAgentRunHook(ctx, &v1.RemoveAgentRunHookRequest{WorkDir: e.WorkDir, AgentSessionId: e.UnknownSessionID}); err != nil {
@@ -125,6 +114,10 @@ func checkMethod(parent context.Context, r Runner, e Env, row contract) []Violat
 		for _, path := range v.GetPaths() {
 			if !relativeClean(path) {
 				fail("ignored path must be relative, clean and contained in work_dir: " + path)
+			} else if !worktreefiles.IsAgentFile(path) {
+				// Unknown to the unsaved-work check, it would hold every
+				// automatic archive of the session.
+				fail("ignored path is not named in package worktreefiles: " + path)
 			}
 		}
 	case *v1.GetChatTitleResponse:
@@ -392,6 +385,35 @@ func filesIn(root string) (map[string]bool, error) {
 	return out, err
 }
 
+// undeclaredFiles reports the files under the work directory, absent from
+// before, that the plugin does not own up to in ListIgnoredDirtyFiles.
+func undeclaredFiles(ctx context.Context, r Runner, e Env, before map[string]bool) []string {
+	after, err := filesIn(e.WorkDir)
+	if err != nil {
+		return []string{"cannot inspect work directory for new files"}
+	}
+	var created []string
+	for path := range after {
+		if !before[path] {
+			created = append(created, path)
+		}
+	}
+	if len(created) == 0 {
+		return nil
+	}
+	ignored, err := r.Client.ListIgnoredDirtyFiles(ctx, &v1.ListIgnoredDirtyFilesRequest{WorkDir: e.WorkDir})
+	if err != nil {
+		return []string{"cannot list plugin-owned files"}
+	}
+	var problems []string
+	for _, path := range created {
+		if !slices.Contains(ignored.GetPaths(), path) {
+			problems = append(problems, "created file is absent from ListIgnoredDirtyFiles: "+path)
+		}
+	}
+	return problems
+}
+
 func checkLifecycle(parent context.Context, r Runner, e Env) []Violation {
 	var out []Violation
 	fail := func(problem string) { out = append(out, Violation{Method: "StartAgentRun", Problem: problem}) }
@@ -401,6 +423,16 @@ func checkLifecycle(parent context.Context, r Runner, e Env) []Violation {
 	}
 	if request == nil {
 		fail("Runner.StartAgentRun returned no request")
+		return out
+	}
+	// With the loopback hook context bossd supplies, a plugin that injects a
+	// hook file for the run does so, and it must own up to it.
+	if request.ExtraEnv == nil {
+		request.ExtraEnv = map[string]string{"BOSS_HOOK_PORT": "12345", "BOSS_HOOK_TOKEN": "conformance-token"}
+	}
+	before, err := filesIn(e.WorkDir)
+	if err != nil {
+		fail("cannot inspect work directory before starting")
 		return out
 	}
 	response, err := r.Client.StartAgentRun(parent, request)
@@ -416,6 +448,10 @@ func checkLifecycle(parent context.Context, r Runner, e Env) []Violation {
 	if id == "" {
 		fail("session_id must be non-empty")
 		return out
+	}
+	// Before StopRun: a run's hook file is removed when the run ends.
+	for _, problem := range undeclaredFiles(parent, r, e, before) {
+		fail(problem)
 	}
 	if _, err = r.Client.StopRun(parent, &v1.StopAgentRunRequest{SessionId: id}); err != nil && status.Code(err) != codes.NotFound {
 		fail("stop failed with " + status.Code(err).String())

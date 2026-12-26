@@ -13,7 +13,6 @@ import (
 	server "github.com/recurser/bossd/api/daemon"
 	"github.com/recurser/bossd/api/upstream"
 	"github.com/recurser/bossd/internal/db"
-	"github.com/recurser/bossd/internal/session"
 	"github.com/recurser/bossd/internal/status"
 )
 
@@ -141,7 +140,7 @@ func (h *streamSessionHydrator) Hydrate(ctx context.Context, pbSess *bossanovav1
 						display = h.displayTracker.Get(pbSess.Id)
 					}
 					server.HydrateBaseAttention(pbSess, row, repo, display)
-					server.HydrateRepoServe(pbSess, repo)
+					server.HydrateRepoFields(pbSess, repo)
 				}
 			}
 			if h.accountLabeler != nil {
@@ -274,52 +273,6 @@ func publishHydratedSessionDelta(
 			Session: pbSess,
 		},
 	})
-}
-
-type repoPRSessionStore interface {
-	ListByRepoAndPR(ctx context.Context, repoID string, prNumber int) ([]*db.SessionWithRepo, error)
-}
-
-type displayPollerSessionLookup struct {
-	sessions db.SessionStore
-	repos    db.RepoStore
-}
-
-func (a *displayPollerSessionLookup) SessionsForPR(ctx context.Context, repoOriginURL string, prNumber int) ([]session.ForPR, error) {
-	repo, err := a.repos.GetByOriginURL(ctx, repoOriginURL)
-	if err != nil || repo == nil {
-		return nil, err
-	}
-
-	var rows []*db.SessionWithRepo
-	if lister, ok := a.sessions.(repoPRSessionStore); ok {
-		rows, err = lister.ListByRepoAndPR(ctx, repo.ID, prNumber)
-	} else {
-		rows, err = a.sessions.ListWithRepo(ctx, repo.ID)
-		if err == nil {
-			rows = filterSessionsByPR(rows, prNumber)
-		}
-	}
-	if err != nil {
-		return nil, err
-	}
-
-	out := make([]session.ForPR, 0, len(rows))
-	for _, row := range rows {
-		out = append(out, session.ForPR{ID: row.ID})
-	}
-	return out, nil
-}
-
-func filterSessionsByPR(rows []*db.SessionWithRepo, prNumber int) []*db.SessionWithRepo {
-	out := make([]*db.SessionWithRepo, 0, len(rows))
-	for _, row := range rows {
-		if row.PRNumber == nil || *row.PRNumber != prNumber {
-			continue
-		}
-		out = append(out, row)
-	}
-	return out
 }
 
 // snapshotFallbackEnabled reports whether the unary PublishDaemonSnapshot

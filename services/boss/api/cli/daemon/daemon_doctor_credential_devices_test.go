@@ -121,7 +121,7 @@ func TestDoctorCredentialDeviceStatusUsesCommandFactory(t *testing.T) {
 			t.Fatal("factory received a different command")
 		}
 		return authStateFake{}, nil
-	})
+	}, nil, nil)
 	resp, err := deps.probeCredentialDeviceStatus(context.Background(), cmd)
 	if err != nil || resp == nil {
 		t.Fatalf("probe = %v, %v; want response", resp, err)

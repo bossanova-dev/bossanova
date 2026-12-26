@@ -83,9 +83,13 @@ List registered repositories
 boss repo ls
 ```
 
-### `boss repo remove <repo-id>`
+### `boss repo remove <repo-id> [flags]`
 
 Remove a registered repository
+
+**Flags:**
+
+- `--discard-files` — Remove even though it permanently deletes files that exist nowhere else
 
 ```bash
 boss repo remove my-repo
@@ -105,13 +109,19 @@ Update repository settings
 
 **Flags:**
 
+- `--archive-closed-pr` — Archive sessions 24 hours after their PR closes unmerged; orchestrators and sessions replied to in the last 30 days are kept
+- `--archive-idle` — Archive sessions with no PR after 7 idle days; to keep a chat, mark it as an orchestrator or reply to it at least every 30 days
 - `--auto-merge` — Enable auto-merge
 - `--auto-merge-dependabot` — Enable auto-merge for Dependabot PRs
 - `--auto-repair` — Enable automatic repair (failing checks, conflicts, review feedback)
 - `--delete-branches` — Enable deleting safe local branches after archiving
 - `--keep-branches-current` — Enable proactively rebasing in-flight session branches when the base advances
+- `--mark-color` — Set the color shown before the repository's name: teal, sky, blue, violet, plum, pink, slate (empty string for the default)
+- `--mark-icon` — Set the icon shown before the repository's name: bolt, sparkle, layers, terminal, bookmark, key, card, tag, repo, chat, computer, members (empty string for the default)
 - `--merge-strategy` — Set merge strategy (merge, rebase, squash)
 - `--name` — Set display name
+- `--no-archive-closed-pr` — Keep sessions whose PR closed unmerged
+- `--no-archive-idle` — Keep idle sessions that have no PR
 - `--no-auto-merge` — Disable auto-merge
 - `--no-auto-merge-dependabot` — Disable auto-merge for Dependabot PRs
 - `--no-auto-repair` — Disable automatic repair
@@ -128,4 +138,5 @@ Update repository settings
 ```bash
 boss repo update my-repo --name "My Repo" --merge-strategy squash
 boss repo update my-repo --auto-merge-dependabot
+boss repo update my-repo --mark-color teal --mark-icon terminal
 ```

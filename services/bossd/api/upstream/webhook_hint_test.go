@@ -19,10 +19,10 @@ func (v *webhookHintVerifyRecorder) Notify(context.Context, *pb.WebhookEvent, in
 func TestDispatch_CloudWebhookHints(t *testing.T) {
 	const origin = "https://github.com/owner/repo"
 	for _, tc := range []struct {
-		name         string
-		policy       CloudControlPolicy
-		envelope     int32
-		wantRealtime bool
+		name        string
+		policy      CloudControlPolicy
+		envelope    int32
+		wantPayload bool
 	}{
 		{"nil policy", nil, 42, false},
 		{"read-only", fixedCloudControl(config.CloudControlReadOnly), 42, false},
@@ -36,10 +36,9 @@ func TestDispatch_CloudWebhookHints(t *testing.T) {
 			log := &orderLog{}
 			notifier := &webhookHintVerifyRecorder{}
 			moves := &recordingBaseMoves{}
-			emitter := &fakeEmitter{}
 			evaluator := &blockingEvaluator{started: make(chan struct{}), release: make(chan struct{}), finished: make(chan struct{})}
 			close(evaluator.release)
-			dispatcher := NewWebhookDispatcherWithEmitter(orderedRefresher{log}, emitter, zerolog.Nop()).
+			dispatcher := NewWebhookDispatcher(orderedRefresher{log}, zerolog.Nop()).
 				WithReadInvalidator(orderedInvalidator{log}).WithPRPoller(orderedPRPoller{log}).WithEvaluator(evaluator).WithVerifyEvents(notifier).WithBaseMoves(moves)
 			dispatcher.WithCloudControl(tc.policy).WithWebhookTargets(webhookTargetFixture{repo: "repo"}).WithWebhookHealth(health)
 			var pending []<-chan struct{}
@@ -55,11 +54,8 @@ func TestDispatch_CloudWebhookHints(t *testing.T) {
 			if got := health.WebhookDeliveryHealthy(origin); got != (tc.envelope > 0) {
 				t.Fatalf("delivery healthy=%v, envelope PR=%d", got, tc.envelope)
 			}
-			if (notifier.calls > 0) != tc.wantRealtime {
-				t.Fatalf("verify calls=%d want full=%v", notifier.calls, tc.wantRealtime)
-			}
-			if (len(emitter.calls) > 0) != tc.wantRealtime {
-				t.Fatalf("emissions = %v, wantRealtime=%v", emitter.calls, tc.wantRealtime)
+			if (notifier.calls > 0) != tc.wantPayload {
+				t.Fatalf("verify calls=%d want full=%v", notifier.calls, tc.wantPayload)
 			}
 			if tc.envelope == 0 {
 				if len(log.snapshot()) != 0 || len(evaluator.calls) != 0 {

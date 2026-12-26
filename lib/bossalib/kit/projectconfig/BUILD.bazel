@@ -3,6 +3,7 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 go_library(
     name = "projectconfig",
     srcs = [
+        "archive.go",
         "carry_over.go",
         "cloud.go",
         "cloud_apply.go",
@@ -48,6 +49,7 @@ go_library(
 go_test(
     name = "projectconfig_test",
     srcs = [
+        "archive_test.go",
         "cloud_apply_test.go",
         "cloud_crons_test.go",
         "cloud_test.go",

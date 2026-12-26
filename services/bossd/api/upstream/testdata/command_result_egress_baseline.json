@@ -31,10 +31,6 @@
   "SwitchAgentAccountResult.notice_text",
   "SwitchAgentAccountResult.target_label",
   "TestAgentAccountResponse.detail",
-  "TrackerIssue.branch_name",
-  "TrackerIssue.existing_branch",
-  "TrackerIssue.title",
-  "TrackerIssue.url",
   "VerifyApproveResult.approval_url",
   "VerifyApproveResult.detail",
   "VerifyApproveResult.why"

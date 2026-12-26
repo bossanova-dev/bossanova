@@ -23,6 +23,14 @@ boss daemon install
 boss daemon install --force
 ```
 
+### `boss daemon remove <machine> [flags]`
+
+Remove a machine from your account, by name or id
+
+**Flags:**
+
+- `--yes` — Remove without asking for confirmation
+
 ### `boss daemon restart [flags]`
 
 Restart the bossd daemon

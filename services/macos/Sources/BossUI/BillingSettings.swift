@@ -25,13 +25,13 @@ struct BillingPage: View {
               Button("Manage", action: openPortal).ghostButton().disabled(isOpening)
             }
           } else {
-            SettingsEmptyRow(note: "No subscription. Subscribe to use daemons, the scheduler, triggers, webhooks and hosted review pages.") {
+            SettingsEmptyRow(note: billing.planlessNote) {
               Button("Subscribe") { NSWorkspace.shared.open(webURL("\(organizationID)/subscribe")) }.pillButton(.accent, small: true)
             }
           }
         }
         SettingsSection("Cloud features") {
-          SettingsRow("Cloud access", description: "Daemons, scheduler, triggers, webhooks and hosted review pages") {
+          SettingsRow("Cloud access", description: billing.cloudFeatures) {
             StatusDot(
               text: billing.isCloudAccessActive ? "Included" : "Not included",
               intent: billing.isCloudAccessActive ? .success : .muted)

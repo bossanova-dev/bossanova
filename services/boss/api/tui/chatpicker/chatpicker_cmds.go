@@ -218,7 +218,7 @@ func (m Model) mergeCmd() tea.Cmd {
 	}
 }
 
-func (m Model) archiveCmd() tea.Cmd {
+func (m Model) archiveCmd(shouldDiscardFiles bool) tea.Cmd {
 	client := m.client
 	ctx := m.ctx
 	id := m.sessionID
@@ -226,7 +226,7 @@ func (m Model) archiveCmd() tea.Cmd {
 		// The TUI archive defers like `boss archive` (BOS-1380): a session with
 		// a working chat archives once every chat is idle. There is no TUI
 		// force key; `boss archive --force` is the escape.
-		resp, err := client.ArchiveSession(ctx, &pb.ArchiveSessionRequest{Id: id})
+		resp, err := client.ArchiveSession(ctx, &pb.ArchiveSessionRequest{Id: id, ShouldDiscardFiles: shouldDiscardFiles})
 		return ArchiveResultMsg{SessionID: id, Err: err, Deferred: err == nil && resp.GetIsDeferred()}
 	}
 }

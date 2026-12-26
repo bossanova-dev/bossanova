@@ -88,6 +88,7 @@ func (s *Server) AnswerChatQuestion(ctx context.Context, cmd *pb.AnswerChatQuest
 	if !domain.CloudRepoAllowed(ctx, sess.RepoID) {
 		return nil, connect.NewError(connect.CodePermissionDenied, domain.ErrCloudTarget)
 	}
+	s.recordPersonReply(ctx, sess.ID, "")
 	agentName := accountAgentName(chat.AgentName)
 	planner, ok := s.agentClients[agentName].(questionAnswerPlanner)
 	if !ok {

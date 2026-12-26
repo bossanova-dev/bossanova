@@ -52,7 +52,7 @@ func (m *Model) buildRepoTable() {
 	names := make([]string, len(m.repos))
 	paths := make([]string, len(m.repos))
 	for i, r := range m.repos {
-		names[i] = r.DisplayName
+		names[i] = ui.RepoName(r)
 		paths[i] = r.LocalPath
 	}
 

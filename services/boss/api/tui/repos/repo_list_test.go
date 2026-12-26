@@ -1,6 +1,7 @@
 package repos
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"reflect"
@@ -10,10 +11,12 @@ import (
 
 	"charm.land/bubbles/v2/spinner"
 	"charm.land/bubbles/v2/table"
+	"connectrpc.com/connect"
 	"github.com/recurser/boss/api/tui/ui"
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/recurser/bossalib/archiverefusal"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 )
 
@@ -304,4 +307,76 @@ func TestRepoListBuildTable_ShowsDeletingStatusForMatchingRepo(t *testing.T) {
 	if got := rows[1][3]; strings.Contains(got, "deleting") {
 		t.Fatalf("non-deleting repo STATUS = %q, want empty status", got)
 	}
+}
+
+// removeRefusingClient refuses a removal until it carries consent.
+type removeRefusingClient struct {
+	ListClient
+	consents []bool
+}
+
+const removalWarning = "1 session in this repository has work that could be lost."
+
+func (c *removeRefusingClient) RemoveRepo(_ context.Context, _ string, shouldDiscardFiles bool) error {
+	c.consents = append(c.consents, shouldDiscardFiles)
+	if shouldDiscardFiles {
+		return nil
+	}
+	err := connect.NewError(connect.CodeFailedPrecondition, errors.New(removalWarning))
+	archiverefusal.AddDetail(err, &pb.ArchiveRefusal{
+		Removal: pb.RefusedRemoval_REFUSED_REMOVAL_REPOSITORY, HeldSessionCount: 1,
+	})
+	return err
+}
+
+// The list asks a second question when the daemon refuses, and only "y" sends
+// consent: enter, which answered the first question, keeps the repository.
+func TestRepoListAsksBeforeDeletingFiles_Sessions_AC309116(t *testing.T) {
+	press := func(t *testing.T, m RepoListModel, msg tea.KeyPressMsg) (RepoListModel, tea.Cmd) {
+		t.Helper()
+		return updateRepoList(t, m, msg)
+	}
+	enter := tea.KeyPressMsg{Code: tea.KeyEnter}
+	yes := tea.KeyPressMsg{Code: 'y', Text: "y"}
+	// ask answers the first question and delivers the daemon's refusal.
+	ask := func(t *testing.T) (RepoListModel, *removeRefusingClient) {
+		t.Helper()
+		client := &removeRefusingClient{}
+		m := newRepoListModelForTest([]*pb.Repo{{Id: "repo-1", DisplayName: "alpha", LocalPath: "/a"}})
+		m.client, m.ctx, m.width, m.height = client, context.Background(), 80, 30
+		m.buildTable()
+		m, _ = press(t, m, tea.KeyPressMsg{Code: 'd', Text: "d"})
+		m, cmd := press(t, m, enter)
+		m, _ = updateRepoList(t, m, cmd())
+		view := m.View().Content
+		for _, want := range []string{removalWarning, "[y] remove anyway  [enter/n] keep repository"} {
+			if !strings.Contains(view, want) {
+				t.Fatalf("view = %q, want %q", view, want)
+			}
+		}
+		return m, client
+	}
+
+	t.Run("enter keeps the repository", func(t *testing.T) {
+		m, client := ask(t)
+		m, cmd := press(t, m, enter)
+		if cmd != nil || !slices.Equal(client.consents, []bool{false}) {
+			t.Fatalf("consents = %v, cmd = %v, want nothing more sent", client.consents, cmd)
+		}
+		if strings.Contains(m.View().Content, removalWarning) {
+			t.Fatal("the question is still shown")
+		}
+	})
+
+	t.Run("y removes", func(t *testing.T) {
+		m, client := ask(t)
+		m, cmd := press(t, m, yes)
+		m, _ = updateRepoList(t, m, cmd())
+		if !slices.Equal(client.consents, []bool{false, true}) {
+			t.Fatalf("consents = %v, want [false true]", client.consents)
+		}
+		if !m.loading || m.err != nil {
+			t.Fatalf("loading = %v, err = %v, want the list reloading", m.loading, m.err)
+		}
+	})
 }

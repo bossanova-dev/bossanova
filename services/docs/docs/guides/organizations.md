@@ -17,11 +17,10 @@ terminal UI and the MCP tools have no member-management commands. They only
 choose which organization a repository belongs to (see
 [Which organization a repository's sessions land in](#which-organization-a-repositorys-sessions-land-in)).
 
-**General**, **Members** and **Billing** stay open without Bossanova Cloud
-access, so an owner always keeps a way to fix billing or leave. The other organization
-pages sit behind it: without an active plan they send you to the subscribe page
-instead. [Signing In](./login.md#if-bossanova-cloud-needs-a-subscription)
-covers choosing a plan.
+**Triggers**, **Webhooks** and **Notes** need a paid Cloud plan: on the free plan
+each of those pages says so. The other organization pages open on the free plan
+too. [Signing In](./login.md#if-bossanova-cloud-needs-a-subscription) covers
+when you need a plan.
 
 ## Personal and team organizations
 
@@ -187,9 +186,8 @@ Deleting removes the organization for everybody and cannot be undone.
 
 Bossanova hosts the proof pages verify publishes for your pull requests. Pages
 are stored encrypted for a limited time, and hosting is on unless an owner
-turns it off. The key that decrypts a page travels only in its link's `#k=`
-fragment and never reaches Bossanova. Owners change hosting and the page viewers
-on the organization's **Review pages** settings page, or from the CLI:
+turns it off. Owners change hosting and the page viewers on the organization's
+**Review pages** settings page, or from the CLI:
 
 <CommandTabs
 chat='"is proof hosting on for my organization?"'
@@ -217,6 +215,22 @@ chat='"open the proof page for PR 42"'
 cli="boss proof open 42"
 mcp="open_proof_page"
 />
+
+### Where the page key goes
+
+The key that decrypts a page is in its link's `#k=` fragment. Verify posts that
+link, key included, in the pull request's proof comment and `boss/proof` check
+run, so anyone who reads the pull request has the key. The **Review pages**
+settings still decide who opens the page.
+
+Bossanova receives the link too. Verify writes the check run through our service,
+and where our GitHub App is installed, GitHub sends us the comment and the check
+run. We do not store or log the key. Because we receive it, the encryption
+protects a stored page from someone who reads only our storage, not from our
+running service. The check run's summary reaches us as plain text, and at times
+it quotes lines of the diff.
+
+### Where `boss proof open` gets the key
 
 The key comes from the daemon that published the page. When another machine
 published it, `boss proof open` reads the newest proof URL from the pull

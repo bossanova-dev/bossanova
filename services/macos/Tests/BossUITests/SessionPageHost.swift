@@ -6,6 +6,7 @@ import Sharing
 import SwiftUI
 import Testing
 
+@testable import BossApp
 @testable import BossUI
 
 /// A session's page, or part of it, in an off-screen window against a fake backend, with the

@@ -5,6 +5,7 @@ import Foundation
 import Sharing
 import Testing
 
+@testable import BossApp
 @testable import BossUI
 
 /// An empty conversation must not say the agent said nothing when the read has not answered yet,

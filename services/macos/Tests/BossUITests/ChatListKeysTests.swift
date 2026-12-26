@@ -4,6 +4,7 @@ import BossCore
 import SwiftUI
 import Testing
 
+@testable import BossApp
 @testable import BossUI
 
 extension KeyboardFocusTests {

@@ -42,7 +42,8 @@ func (s *SQLiteCronJobStore) Create(ctx context.Context, params CreateCronJobPar
 		ID: id, RepoID: params.RepoID, Name: params.Name, Prompt: params.Prompt, Schedule: params.Schedule,
 		Timezone: params.Timezone, AgentName: normalizeCronJobAgentName(params.AgentName), Model: params.Model,
 		Effort: params.Effort, IsEnabled: params.IsEnabled, GateCommand: optionalText(params.GateCommand), ShouldRunSetupCommand: params.ShouldRunSetupCommand,
-		IsZeroOutput: params.IsZeroOutput, ConcurrencyPolicy: string(policy), ManagedBy: params.ManagedBy, CreatedAt: now, UpdatedAt: now,
+		IsZeroOutput: params.IsZeroOutput, ConcurrencyPolicy: string(policy), ManagedBy: params.ManagedBy,
+		TargetChatID: params.TargetChatID, CreatedAt: now, UpdatedAt: now,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("insert cron job: %w", err)
@@ -91,6 +92,7 @@ func (s *SQLiteCronJobStore) Update(ctx context.Context, id string, params Updat
 		ID: id, Name: params.Name, Prompt: params.Prompt, Schedule: params.Schedule, Model: params.Model,
 		Effort: params.Effort, IsEnabled: params.IsEnabled, GateCommand: params.GateCommand, ShouldRunSetupCommand: params.ShouldRunSetupCommand,
 		IsZeroOutput: params.IsZeroOutput, ManagedBy: params.ManagedBy, UpdatedAt: sqlutil.TimeNow(),
+		TargetChatID: params.TargetChatID, DisabledReason: params.DisabledReason,
 		SetTimezone: params.Timezone != nil, SetNextRunAt: params.NextRunAt != nil,
 	}
 	if params.Timezone != nil {
@@ -132,7 +134,8 @@ func (s *SQLiteCronJobStore) UpdateLastRun(ctx context.Context, id string, param
 	outcome := string(params.Outcome)
 	arg := sqlcgen.UpdateCronJobLastRunParams{ID: id, LastRunAt: timeText(&params.RanAt), LastRunOutcome: &outcome,
 		UpdatedAt: sqlutil.TimeNow(), LastRunSessionID: params.SessionID, SetNextRunAt: params.NextRunAt != nil,
-		ExpectedSessionID: params.ExpectedSessionID, AllowClearedExpectedSessionID: params.AllowClearedExpectedSessionID}
+		ExpectedSessionID: params.ExpectedSessionID, AllowClearedExpectedSessionID: params.AllowClearedExpectedSessionID,
+		LastRunChatID: params.ChatID}
 	if params.NextRunAt != nil {
 		arg.NextRunAt = timeText(*params.NextRunAt)
 	}
@@ -180,6 +183,8 @@ func cronJobFromRow(row sqlcgen.CronJob) *domain.CronJob {
 		NextRunAt: optionalTextTime(row.NextRunAt), CreatedAt: textTime(row.CreatedAt), UpdatedAt: textTime(row.UpdatedAt),
 		ConsecutiveFailedFireCount: int(row.ConsecutiveFailedFireCount), LastFireError: row.LastFireError,
 		LastFireFailedAt: optionalTextTime(row.LastFireFailedAt),
+		TargetChatID:     row.TargetChatID, LastRunChatID: row.LastRunChatID,
+		DisabledReason: row.DisabledReason,
 	}
 	if row.LastRunOutcome != nil {
 		value := domain.CronJobOutcome(*row.LastRunOutcome)

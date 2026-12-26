@@ -1,3 +1,29 @@
-# Package marker only — required so Gazelle's go_deps.from_file(go_work = "//:go.work")
-# can resolve //services/bossd:go.mod as a Bazel label. This module is not yet bazelified
-# (its BUILD targets land in BOS-344); it intentionally contains zero targets.
+load(":go_sources.bzl", "go_sources")
+
+# Package marker too: Gazelle's go_deps.from_file(go_work = "//:go.work") needs
+# this file to resolve //services/bossd:go.mod as a Bazel label.
+
+# Every bossd source `go test` would walk, for bosso's daemon-token scan. The
+# daemon's own packages follow from cmd; only test helpers and tools are listed.
+go_sources(
+    name = "scan_sources",
+    testonly = True,
+    prefix = "services/bossd/",
+    targets = [
+        "//services/bossd/api/sealtest",
+        "//services/bossd/cmd",
+        "//services/bossd/cmd/apiversioncheck",
+        "//services/bossd/cmd/streamprobe",
+        "//services/bossd/internal/adapter/reposecrets/reposecretstest",
+        "//services/bossd/internal/dbtest",
+        "//services/bossd/internal/dbtest/migratedb",
+        "//services/bossd/internal/dbtest/seeddb",
+        "//services/bossd/internal/detach/detachgate",
+        "//services/bossd/internal/mcpcontract",
+        "//services/bossd/internal/plugin/pluginharness",
+        "//services/bossd/switchdispatchtest",
+        "//services/bossd/testharness",
+        "//services/bossd/webhookdispatchtest",
+    ],
+    visibility = ["//services/bosso/api/auth:__pkg__"],
+)

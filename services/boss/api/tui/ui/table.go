@@ -2,6 +2,7 @@ package ui
 
 import (
 	"slices"
+	"strings"
 	"sync"
 
 	"charm.land/bubbles/v2/help"
@@ -276,7 +277,7 @@ func (m Table) renderRow(i int) string {
 		}
 	}
 	if selected {
-		return m.styles.Selected.Render(cached)
+		return m.styles.Selected.Render(strings.ReplaceAll(cached, repoMarkClose, selectedTextOpen))
 	}
 	return cached
 }

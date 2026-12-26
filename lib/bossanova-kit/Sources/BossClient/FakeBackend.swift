@@ -13,6 +13,7 @@ public final class FakeBackend: BossBackend, Sendable {
     public var trashedChats: [String: [Chat]] = [:]
     public var transcripts: [String: Transcript] = [:]
     public var machines: [Machine] = []
+    public var offlineMachines: [Machine] = []
     public var repositories: [Repository] = []
     public var organizations: [Organization] = []
     public var isDaemonOffline = false
@@ -45,6 +46,7 @@ public final class FakeBackend: BossBackend, Sendable {
     /// This machine's daemon: whether it can approve browsers, and the requests and approvals it
     /// lists.
     public var viewerStatus = ViewerDeviceStatus()
+    public var refusedMachineLimit: Int?
     public var localViewerDevices: [LocalViewerDevice] = []
     public var pendingDeviceJoins: [PendingDeviceJoin] = []
     public var deviceJoinCodes: [String: String] = [:]
@@ -59,6 +61,9 @@ public final class FakeBackend: BossBackend, Sendable {
     /// fixture host they cannot reach, as the web's frame stays blank for it.
     public var proofPageStandIn: URL?
 
+    /// Sessions whose archive is refused without consent, with what it would delete.
+    public var archiveRefusals: [String: String] = [:]
+
     public init() {}
   }
 
@@ -67,6 +72,7 @@ public final class FakeBackend: BossBackend, Sendable {
     var chatListeners: [UUID: (String, AsyncThrowingStream<ChatList, Error>.Continuation)] = [:]
     var chatSubscriptions = 0
     var transcriptReads = 0
+    var renewals = 0
     var calls: [String] = []
     var failure: BackendError?
     var onSetEncryptionRequired: (@Sendable (String, Bool) throws -> MachineSettings)?
@@ -74,11 +80,17 @@ public final class FakeBackend: BossBackend, Sendable {
 
   private let state: Mutex<State>
   public let capabilities: BackendCapabilities
+  public let crossesNetwork: Bool
 
-  public init(_ world: World = World(), capabilities: BackendCapabilities = .all) {
+  public init(_ world: World = World(), capabilities: BackendCapabilities = .all, crossesNetwork: Bool = true) {
     state = Mutex(State(world: world))
     self.capabilities = capabilities
+    self.crossesNetwork = crossesNetwork
   }
+
+  /// How many times the connections were renewed.
+  public var renewals: Int { state.withLock { $0.renewals } }
+  public func renewConnections() { state.withLock { $0.renewals += 1 } }
 
   public var world: World { state.withLock { $0.world } }
   /// How many chat streams were opened, to prove readers share subscriptions.
@@ -148,6 +160,19 @@ public final class FakeBackend: BossBackend, Sendable {
   }
 
   public func machines() async throws -> [Machine] { try read(\.machines) }
+  public func offlineMachines() async throws -> [Machine] { try read(\.offlineMachines) }
+
+  public func machinePresence(isListFailing: Bool) async -> OfflineMachines {
+    guard !isListFailing, let world = try? read({ $0 }) else { return OfflineMachines(facts: .unknown) }
+    return OfflineMachines(
+      facts: .known, machines: world.offlineMachines, isAnyConnected: world.machines.contains(where: \.isOnline),
+      hasListedSessions: !world.sessions.isEmpty)
+  }
+
+  public func removeMachine(id: String) async throws {
+    record("removeMachine \(id)")
+    try mutate { $0.offlineMachines.removeAll { $0.id == id } }
+  }
   public func repositories() async throws -> [Repository] { try read(\.repositories) }
   public func organizations() async throws -> [Organization] { try read(\.organizations) }
 
@@ -167,8 +192,9 @@ public final class FakeBackend: BossBackend, Sendable {
     mutateSession(id) { $0.isOrchestrator = on }
   }
 
-  public func archiveSession(id: String) async throws {
-    record("archive \(id)")
+  public func archiveSession(id: String, discardFiles: Bool) async throws {
+    record(discardFiles ? "archive \(id) discarding files" : "archive \(id)")
+    if !discardFiles, let warning = world.archiveRefusals[id] { throw BackendError(.losesFiles, warning) }
     update { w in
       guard let i = w.sessions.firstIndex(where: { $0.id == id }) else { return }
       var s = w.sessions.remove(at: i)
@@ -238,14 +264,22 @@ public final class FakeBackend: BossBackend, Sendable {
 
   public func resumeSessionRun(id: String) async throws { record("resume \(id)") }
 
-  public func snoozeSession(id: String) async throws {
-    record("snooze \(id)")
-    mutateSession(id) { $0.snoozedUntilChange = true }
+  public func snoozeSession(id: String, term: SnoozeTerm) async throws -> SnoozeTerm {
+    let kind = term.isUntilPush ? " until push" : term.expiresAt == nil ? "" : " timed"
+    record("snooze \(id)\(kind)")
+    mutateSession(id) {
+      $0.snoozedUntilChange = true
+      $0.snooze = term
+    }
+    return term
   }
 
   public func unsnoozeSession(id: String) async throws {
     record("unsnooze \(id)")
-    mutateSession(id) { $0.snoozedUntilChange = false }
+    mutateSession(id) {
+      $0.snoozedUntilChange = false
+      $0.snooze = nil
+    }
   }
 
   public func sendMessage(sessionID: String, chatID: String, text: String, uploadIDs: [String]) async throws -> SendOutcome {
@@ -407,6 +441,13 @@ public final class FakeBackend: BossBackend, Sendable {
     return URL(string: "https://billing.stripe.com/p/session/preview")!
   }
 
+  public func createOrganization(name: String) async throws -> Organization {
+    record("createOrg \(name)")
+    let made = Organization(id: "org-\(UUID().uuidString.prefix(6).lowercased())", name: name)
+    try mutate { $0.organizations.append(made) }
+    return made
+  }
+
   public func renameOrganization(id: String, name: String) async throws {
     record("renameOrg \(id) \(name)")
     update { w in
@@ -452,6 +493,28 @@ public final class FakeBackend: BossBackend, Sendable {
     update { w in
       if let i = w.apiTokens.firstIndex(where: { $0.id == id }) { w.apiTokens[i].revokedAt = Date() }
     }
+  }
+
+  public func webhookChoices(organizationID: String) async throws -> (formats: [WebhookChoice], events: [WebhookChoice]) {
+    try read { _ in
+      (
+        [.init(id: "raw", label: "Raw JSON", detail: "The event as Bossanova sends it"), .init(id: "slack", label: "Slack", detail: "Posts to a Slack incoming webhook")],
+        [
+          .init(id: "session.created", label: "session.created", detail: "A session started"),
+          .init(id: "session.merged", label: "session.merged", detail: "A session’s pull request merged"),
+          .init(id: "session.needs_attention", label: "session.needs_attention", detail: "A session needs a person"),
+        ]
+      )
+    }
+  }
+
+  public func saveWebhook(organizationID: String, _ draft: WebhookDraft, existing: OrgWebhook?) async throws -> (webhook: OrgWebhook, secret: String?) {
+    record("saveWebhook \(existing?.id ?? "new") \(draft.name)")
+    let saved = OrgWebhook(
+      id: existing?.id ?? "wh-\(UUID().uuidString.prefix(6))", url: draft.url, description: draft.name, eventTypes: draft.eventTypes.sorted(),
+      isEnabled: draft.isEnabled, format: draft.format, isFullContent: draft.isFullContent)
+    try mutate { w in if let i = w.webhooks.firstIndex(where: { $0.id == saved.id }) { w.webhooks[i] = saved } else { w.webhooks.append(saved) } }
+    return (saved, existing == nil ? "whsec_preview_\(saved.id)" : nil)
   }
 
   public func setWebhookEnabled(organizationID: String, id: String, _ on: Bool) async throws {
@@ -603,7 +666,12 @@ public final class FakeBackend: BossBackend, Sendable {
 
   public func updateRepoSettings(_ repo: Repository, machineID: String, _ settings: RepoSettings) async throws {
     record("repoSettings \(repo.id)")
-    update { $0.repoSettings[repo.id] = settings }
+    update {
+      var stored = settings
+      stored.markColor = settings.markColor ?? $0.repoSettings[repo.id]?.markColor ?? ""
+      stored.markIcon = settings.markIcon ?? $0.repoSettings[repo.id]?.markIcon ?? ""
+      $0.repoSettings[repo.id] = stored
+    }
   }
 
   public func notes(organizationID: String) async throws -> [OrganizationNote] { try read { $0.notes[organizationID] ?? [] } }
@@ -639,6 +707,14 @@ public final class FakeBackend: BossBackend, Sendable {
     }
   }
 
+  public func inviteMember(organizationID: String, email: String, isOwner: Bool) async throws {
+    record("invite \(email) \(isOwner ? "owner" : "member")")
+    try mutate {
+      $0.members[organizationID, default: []].append(
+        OrganizationMember(id: "inv-\(email)", name: "", email: email, isOwner: isOwner, isInvitePending: true, invitationID: "inv-\(email)"))
+    }
+  }
+
   public func removeMember(organizationID: String, _ member: OrganizationMember) async throws {
     record("\(member.isInvitePending ? "revoke" : "remove") \(member.id)")
     update { $0.members[organizationID]?.removeAll { $0.id == member.id } }
@@ -646,11 +722,13 @@ public final class FakeBackend: BossBackend, Sendable {
 
   public func setJobEnabled(_ job: ScheduledJob, _ enabled: Bool) async throws {
     record("job \(job.id) \(enabled)")
+    try read { _ in }
     update { w in if let i = w.jobs.firstIndex(where: { $0.id == job.id }) { w.jobs[i].isEnabled = enabled } }
   }
 
   public func runJobNow(_ job: ScheduledJob) async throws -> String? {
     record("run \(job.id)")
+    try read { _ in }
     update { w in if let i = w.jobs.firstIndex(where: { $0.id == job.id }) { w.jobs[i].lastRun = .running } }
     return nil
   }
@@ -670,8 +748,12 @@ public final class FakeBackend: BossBackend, Sendable {
     update { $0.jobs.removeAll { $0.id == job.id } }
   }
 
-  public func createSavedView(name: String, description: String, filter: FacetFilter) async throws -> SavedView {
-    let v = SavedView(id: "v-\(name.lowercased().replacingOccurrences(of: " ", with: "-"))", name: name, description: description, filter: filter)
+  public func createSavedView(
+    name: String, description: String, filter: FacetFilter, display: ViewDisplayOptions
+  ) async throws -> SavedView {
+    let v = SavedView(
+      id: "v-\(name.lowercased().replacingOccurrences(of: " ", with: "-"))", name: name, description: description,
+      filter: filter, display: display)
     record("createView \(name)")
     update { $0.savedViews.append(v) }
     return v
@@ -681,6 +763,16 @@ public final class FakeBackend: BossBackend, Sendable {
     record("updateView \(id)")
     guard var v = world.savedViews.first(where: { $0.id == id }) else { throw BackendError(.notFound, "View not found") }
     v.filter = filter
+    update { w in w.savedViews = w.savedViews.map { $0.id == id ? v : $0 } }
+    return v
+  }
+
+  public func updateSavedViewDisplay(
+    id: String, change: ViewDisplayOptions, fallback: ViewDisplayOptions
+  ) async throws -> SavedView {
+    record("updateViewDisplay \(id)")
+    guard var v = world.savedViews.first(where: { $0.id == id }) else { throw BackendError(.notFound, "View not found") }
+    v.display = (v.display ?? ViewDisplayOptions()).applying(change, fallback: fallback)
     update { w in w.savedViews = w.savedViews.map { $0.id == id ? v : $0 } }
     return v
   }
@@ -750,16 +842,18 @@ public struct UnconfiguredBackend: BossBackend {
   public func chats(sessionID: String) -> AsyncThrowingStream<ChatList, Error> { AsyncThrowingStream { $0.finish(throwing: Self.error) } }
   public func transcript(sessionID: String, chatID: String) async throws -> Transcript { throw Self.error }
   public func machines() async throws -> [Machine] { throw Self.error }
+  public func offlineMachines() async throws -> [Machine] { throw Self.error }
+  public func removeMachine(id: String) async throws { throw Self.error }
   public func repositories() async throws -> [Repository] { throw Self.error }
   public func organizations() async throws -> [Organization] { throw Self.error }
   public func renameSession(id: String, title: String) async throws { throw Self.error }
   public func setOrchestrator(id: String, on: Bool) async throws { throw Self.error }
-  public func archiveSession(id: String) async throws { throw Self.error }
+  public func archiveSession(id: String, discardFiles: Bool) async throws { throw Self.error }
   public func merge(_ request: MergeRequest) async throws -> MergeOutcome { throw Self.error }
   public func pauseSession(id: String) async throws { throw Self.error }
   public func resumeSession(id: String) async throws { throw Self.error }
   public func resumeSessionRun(id: String) async throws { throw Self.error }
-  public func snoozeSession(id: String) async throws { throw Self.error }
+  public func snoozeSession(id: String, term: SnoozeTerm) async throws -> SnoozeTerm { throw Self.error }
   public func unsnoozeSession(id: String) async throws { throw Self.error }
   public func sendMessage(sessionID: String, chatID: String, text: String, uploadIDs: [String]) async throws -> SendOutcome { throw Self.error }
   public func uploadChannel(sessionID: String, chatID: String, daemonID: String) -> (any ChatUploadChannel)? { nil }
@@ -794,7 +888,12 @@ public struct UnconfiguredBackend: BossBackend {
   public func runJobNow(_ job: ScheduledJob) async throws -> String? { throw Self.error }
   public func saveJob(_ job: ScheduledJob) async throws -> ScheduledJob { throw Self.error }
   public func deleteJob(_ job: ScheduledJob) async throws { throw Self.error }
-  public func createSavedView(name: String, description: String, filter: FacetFilter) async throws -> SavedView { throw Self.error }
+  public func createSavedView(
+    name: String, description: String, filter: FacetFilter, display: ViewDisplayOptions
+  ) async throws -> SavedView { throw Self.error }
+  public func updateSavedViewDisplay(
+    id: String, change: ViewDisplayOptions, fallback: ViewDisplayOptions
+  ) async throws -> SavedView { throw Self.error }
   public func updateSavedViewFilter(id: String, filter: FacetFilter) async throws -> SavedView { throw Self.error }
   public func deleteSavedView(id: String) async throws { throw Self.error }
   public func proofViewURL(_ session: Session) async throws -> URL? { throw Self.error }

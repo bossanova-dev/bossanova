@@ -88,6 +88,8 @@ func run(args []string) error {
 	defer stop()
 
 	if *httpAddr == "" {
+		// Only a stdio server belongs to one chat, so only it has a caller.
+		opts.CreatorSessionID = os.Getenv("BOSS_SESSION_ID")
 		return serve.Stdio(ctx, backend, opts)
 	}
 	// The HTTP flavor is a persistent listener, so it requires a bearer token

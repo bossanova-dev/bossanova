@@ -22,7 +22,7 @@ type SendBroadcastArgs struct {
 	From          string `json:"from,omitempty" jsonschema:"the originating chat id (agent_session_id); empty = operator-issued with no origin"`
 	ExpiresIn     string `json:"expires_in,omitempty" jsonschema:"how long delivery keeps being retried, as a duration like 30m, 24h, 7d, 2w; default 24h, maximum 30d"`
 	IncludeOrigin bool   `json:"include_origin,omitempty" jsonschema:"deliver to the origin chat too when the selector matches it; off by default so a coordinator broadcasting to its own repo does not wake itself"`
-	CrossDaemon   bool   `json:"cross_daemon,omitempty" jsonschema:"ask bosso to route this broadcast to OTHER daemons as well as resolving against this daemon's chats; off by default because a cross-daemon send wakes chats on machines you are not looking at. When set, bosso fans the broadcast out to the tenant's other live daemons and each one re-resolves the selector against its OWN chats. Delivery is best-effort: a daemon offline at fan-out time never receives it and bosso holds no store-and-forward queue, and a fan-out reaching more than 32 other daemons is REFUSED rather than truncated. Pair it with a repo:/agent:/chat: selector — naming another daemon in the selector is not an equivalent opt-in, because chat rows carry an empty daemon id, so a daemon:<other-id> term resolves to zero targets on every daemon"`
+	CrossDaemon   bool   `json:"cross_daemon,omitempty" jsonschema:"ask bosso to also route this broadcast to OTHER daemons; off by default because a cross-daemon send wakes chats on machines you are not looking at. When set, bosso sends it to the tenant's other live daemons, each re-resolving the selector against its OWN chats. Best-effort: a daemon offline at fan-out never receives it (no queue), and more than 32 other daemons is REFUSED, not truncated. Pair it with a repo:/agent:/chat: selector; a daemon:<other-id> term is no substitute and matches no chat on any daemon"`
 }
 
 // RegisterBroadcastSubscriptionArgs is the typed argument struct for
@@ -109,19 +109,23 @@ type CloneAndRegisterRepoArgs struct {
 // UpdateRepoArgs is the typed argument struct for update_repo. Optional pointer
 // fields are only applied when present in the request.
 type UpdateRepoArgs struct {
-	ID                        string  `json:"id" jsonschema:"the repo id"`
-	Name                      *string `json:"name,omitempty" jsonschema:"new display name"`
-	MergeStrategy             *string `json:"merge_strategy,omitempty" jsonschema:"merge, squash or rebase"`
-	SetupScript               *string `json:"setup_script,omitempty" jsonschema:"setup script to run in new worktrees"`
-	CanAutoMerge              *bool   `json:"can_auto_merge,omitempty" jsonschema:"mark a passing draft PR ready for review (does not merge)"`
-	CanAutoMergeDependabot    *bool   `json:"can_auto_merge_dependabot,omitempty" jsonschema:"allow auto-merge for dependabot PRs"`
-	CanAutoRepair             *bool   `json:"can_auto_repair,omitempty" jsonschema:"auto-repair PRs (failing checks, conflicts, review feedback)"`
-	ShouldKeepBranchesCurrent *bool   `json:"should_keep_branches_current,omitempty" jsonschema:"rebase session branches when the base advances; opt-in, re-runs CI"`
-	LinearAPIKey              *string `json:"linear_api_key,omitempty" jsonschema:"Linear API key; write-only"`
-	SentryAPIKey              *string `json:"sentry_api_key,omitempty" jsonschema:"Sentry auth token; write-only"`
-	SentryOrg                 *string `json:"sentry_org,omitempty" jsonschema:"Sentry organization slug"`
-	WorktreeBaseDir           *string `json:"worktree_base_dir,omitempty" jsonschema:"absolute dir new session worktrees are created under"`
-	DefaultSubagentPool       *string `json:"default_subagent_pool,omitempty" jsonschema:"subagent pool for new sessions; empty or anthropic clears"`
+	ID                                string  `json:"id"`
+	Name                              *string `json:"name,omitempty"`
+	MergeStrategy                     *string `json:"merge_strategy,omitempty" jsonschema:"merge, squash or rebase"`
+	SetupScript                       *string `json:"setup_script,omitempty" jsonschema:"runs in new worktrees"`
+	CanAutoMerge                      *bool   `json:"can_auto_merge,omitempty" jsonschema:"mark a passing draft PR ready for review (does not merge)"`
+	CanAutoMergeDependabot            *bool   `json:"can_auto_merge_dependabot,omitempty" jsonschema:"for dependabot PRs"`
+	CanAutoRepair                     *bool   `json:"can_auto_repair,omitempty" jsonschema:"fix failing checks, conflicts and review feedback"`
+	ShouldKeepBranchesCurrent         *bool   `json:"should_keep_branches_current,omitempty" jsonschema:"rebase session branches when the base advances; opt-in, re-runs CI"`
+	ShouldArchiveSessionsAfterPRClose *bool   `json:"should_archive_sessions_after_pr_close,omitempty" jsonschema:"1 day after PR closes unmerged"`
+	ShouldArchiveIdleSessions         *bool   `json:"should_archive_idle_sessions,omitempty" jsonschema:"after 7 idle days, no PR"`
+	LinearAPIKey                      *string `json:"linear_api_key,omitempty" jsonschema:"write-only"`
+	SentryAPIKey                      *string `json:"sentry_api_key,omitempty" jsonschema:"auth token; write-only"`
+	SentryOrg                         *string `json:"sentry_org,omitempty" jsonschema:"organization slug"`
+	WorktreeBaseDir                   *string `json:"worktree_base_dir,omitempty" jsonschema:"absolute parent dir of new worktrees"`
+	DefaultSubagentPool               *string `json:"default_subagent_pool,omitempty" jsonschema:"for new sessions; empty or anthropic clears"`
+	MarkColor                         *string `json:"mark_color,omitempty" jsonschema:"empty is default"`
+	MarkIcon                          *string `json:"mark_icon,omitempty" jsonschema:"empty is default"`
 }
 
 // createSessionOutput is the create_session tool's structured result. The
@@ -189,16 +193,18 @@ type CreateSessionArgs struct {
 	TrackerID        *string `json:"tracker_id,omitempty" jsonschema:"external issue id (e.g. FRE-1176); fails AlreadyExists if an active session owns it, unless force:true"`
 	TrackerURL       *string `json:"tracker_url,omitempty" jsonschema:"URL to the issue in the external tracker"`
 	TrackerSource    *string `json:"tracker_source,omitempty" jsonschema:"tracker source: linear or sentry"`
+	ParentTicket     string  `json:"parent_ticket,omitempty" jsonschema:"epic it launches under"`
 	VerifyOnly       bool    `json:"verify_only,omitempty" jsonschema:"requires pr_number: adopt the PR to verify it; automatic repair never acts on the session."`
 	PolicyRef        string  `json:"policy_ref,omitempty" jsonschema:"trial verify policy branch on origin; implies verify_only; never merges"`
 }
 
 // UpdateSessionArgs is the typed argument struct for update_session.
 type UpdateSessionArgs struct {
-	ID         string  `json:"id" jsonschema:"the id of the session to update"`
-	Title      *string `json:"title,omitempty" jsonschema:"the new session title (also best-effort renames the linked GitHub PR)"`
-	TrackerURL *string `json:"tracker_url,omitempty" jsonschema:"URL to the issue in the external tracker (e.g. a Linear ticket); makes the TUI [l]inear shortcut open it"`
-	TrackerID  *string `json:"tracker_id,omitempty" jsonschema:"external tracker identifier (e.g. BOS-123)"`
+	ID           string  `json:"id" jsonschema:"the id of the session to update"`
+	Title        *string `json:"title,omitempty" jsonschema:"the new session title (also best-effort renames the linked GitHub PR)"`
+	TrackerURL   *string `json:"tracker_url,omitempty" jsonschema:"URL to the issue in the external tracker (e.g. a Linear ticket); makes the TUI [l]inear shortcut open it"`
+	TrackerID    *string `json:"tracker_id,omitempty" jsonschema:"external tracker identifier (e.g. BOS-123)"`
+	ParentTicket string  `json:"parent_ticket,omitempty" jsonschema:"epic that adopted it"`
 }
 
 // LinkSessionPRArgs is the typed argument struct for link_session_pr.
@@ -228,7 +234,7 @@ type StartChatArgs struct {
 
 // RecordChatArgs is the typed argument struct for record_chat.
 type RecordChatArgs struct {
-	SessionID      string `json:"session_id" jsonschema:"the session id"`
+	SessionID      string `json:"session_id"`
 	AgentSessionID string `json:"agent_session_id" jsonschema:"the agent session UUID"`
 	Title          string `json:"title,omitempty" jsonschema:"chat title"`
 	AgentName      string `json:"agent_name,omitempty" jsonschema:"agent runner plugin name"`
@@ -257,6 +263,7 @@ type ReportChatStatusArgs struct {
 // CreateCronJobArgs is the typed argument struct for create_cron_job.
 type CreateCronJobArgs struct {
 	RepoID                string `json:"repo_id" jsonschema:"the repo id"`
+	TargetChatID          string `json:"target_chat_id,omitempty" jsonschema:"coordinator/operator chat to post into, not a new session"`
 	Name                  string `json:"name" jsonschema:"cron job name"`
 	Prompt                string `json:"prompt" jsonschema:"the prompt to run each fire"`
 	Schedule              string `json:"schedule" jsonschema:"cron schedule expression"`
@@ -265,10 +272,10 @@ type CreateCronJobArgs struct {
 	AgentName             string `json:"agent_name,omitempty" jsonschema:"agent runner plugin name (empty = claude)"`
 	Model                 string `json:"model,omitempty" jsonschema:"opaque agent model id (empty = plugin default)"`
 	Effort                string `json:"effort,omitempty" jsonschema:"reasoning effort; empty=default"`
-	GateCommand           string `json:"gate_command,omitempty" jsonschema:"command run before each fire; non-zero exit skips the run, empty = no gate"`
-	ShouldRunSetupCommand *bool  `json:"run_setup_command,omitempty" jsonschema:"run the repo setup script before the agent; omitted = server default"`
-	IsZeroOutput          *bool  `json:"zero_output,omitempty" jsonschema:"run with no worktree, branch, or PR; for jobs expected to change nothing in the repo. omitted = false"`
-	ConcurrencyPolicy     string `json:"concurrency_policy,omitempty" jsonschema:"what a fire does while the previous run is still working: skip (default), cancel_in_progress, or allow_concurrent"`
+	GateCommand           string `json:"gate_command,omitempty" jsonschema:"non-zero exit skips the run; empty = no gate"`
+	ShouldRunSetupCommand *bool  `json:"run_setup_command,omitempty" jsonschema:"run the repo setup script first; omitted = server default"`
+	IsZeroOutput          *bool  `json:"zero_output,omitempty" jsonschema:"no worktree, branch or PR; omitted = false"`
+	ConcurrencyPolicy     string `json:"concurrency_policy,omitempty" jsonschema:"while the last run works: skip (default), cancel_in_progress or allow_concurrent"`
 }
 
 // SendChatMessageArgs is the typed argument struct for send_chat_message.
@@ -292,6 +299,7 @@ type SwitchAgentAccountArgs struct {
 // pointer fields are only applied when present.
 type UpdateCronJobArgs struct {
 	ID                    string  `json:"id" jsonschema:"the cron job id"`
+	TargetChatID          *string `json:"target_chat_id,omitempty" jsonschema:"chat to post into; empty = new session"`
 	Name                  *string `json:"name,omitempty" jsonschema:"new name"`
 	Prompt                *string `json:"prompt,omitempty" jsonschema:"new prompt"`
 	Schedule              *string `json:"schedule,omitempty" jsonschema:"new cron schedule expression"`
@@ -301,9 +309,9 @@ type UpdateCronJobArgs struct {
 	Model                 *string `json:"model,omitempty" jsonschema:"new opaque agent model id (empty = plugin default)"`
 	Effort                *string `json:"effort,omitempty" jsonschema:"reasoning effort; empty=default"`
 	GateCommand           *string `json:"gate_command,omitempty" jsonschema:"new gate command; empty = no gate"`
-	ShouldRunSetupCommand *bool   `json:"run_setup_command,omitempty" jsonschema:"run the repo setup script before the agent"`
-	IsZeroOutput          *bool   `json:"zero_output,omitempty" jsonschema:"run with no worktree, branch, or PR; for jobs expected to change nothing in the repo"`
-	ConcurrencyPolicy     string  `json:"concurrency_policy,omitempty" jsonschema:"skip, cancel_in_progress, or allow_concurrent"`
+	ShouldRunSetupCommand *bool   `json:"run_setup_command,omitempty" jsonschema:"run the repo setup script"`
+	IsZeroOutput          *bool   `json:"zero_output,omitempty" jsonschema:"no worktree, branch or PR"`
+	ConcurrencyPolicy     string  `json:"concurrency_policy,omitempty" jsonschema:"skip, cancel_in_progress or allow_concurrent"`
 }
 
 // AddAgentAccountArgs is the typed argument struct for add_account. It maps 1:1 onto

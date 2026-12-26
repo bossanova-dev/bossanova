@@ -757,6 +757,11 @@ message ListReposResponse {
 
 message RemoveRepoRequest {
   string id = 1;
+  // Remove the repository even though removing a session's worktree permanently
+  // deletes files that exist nowhere else. Without it the daemon checks every
+  // session first and refuses with FailedPrecondition and an ArchiveRefusal
+  // detail, changing nothing.
+  bool should_discard_files = 2;
 }
 
 message RemoveRepoResponse {}
@@ -805,6 +810,12 @@ message UpdateRepoRequest {
   // Repo.default_subagent_pool). Absent leaves it unchanged; empty or
   // "anthropic" clears it; any other value must name an upstream pool.
   optional string default_subagent_pool = 26;
+  // The repository mark (see Repo.mark_color). Absent leaves it unchanged;
+  // empty returns to the default.
+  optional string mark_color = 27;
+  optional string mark_icon = 28;
+  optional bool should_archive_sessions_after_pr_close = 29;
+  optional bool should_archive_idle_sessions = 30;
 }
 
 message UpdateRepoResponse {
@@ -964,6 +975,17 @@ message CreateSessionRequest {
   // only; refused when it equals the main pool, when the pool's default model
   // id is one the main agent's requests can carry, or when the pool is unknown.
   optional string subagent_pool = 27;
+  // The session the caller runs in (BOSS_SESSION_ID). The daemon nests the new
+  // session under it only when it is one of its own sessions, is an
+  // orchestrator and shares the new session's organization; otherwise it is
+  // ignored. Local daemon only: the cloud door does not carry it. No dated API
+  // bump: additive input older clients never send. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  optional string creator_session_id = 28;
+  // The epic ticket an epic run is launching this session under. No dated API
+  // bump: additive input older clients never send. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  optional string epic_tracker_id = 29;
 }
 
 message CreateSessionResponse {
@@ -1349,6 +1371,10 @@ message OperatorMergeSessionResponse {
 
 message RemoveSessionRequest {
   string id = 1;
+  // Remove the session even though removing its worktree permanently deletes
+  // files that exist nowhere else. Without it the daemon refuses such a removal
+  // with FailedPrecondition and an ArchiveRefusal detail, and stops nothing.
+  bool should_discard_files = 2;
 }
 
 message RemoveSessionResponse {}
@@ -1361,6 +1387,11 @@ message UpdateSessionRequest {
   // Designates the session an orchestrator (true) or removes the
   // designation (false); unset leaves it unchanged.
   optional bool is_orchestrator = 5;
+  // Records the epic ticket an epic run adopted the session into; unset leaves
+  // it unchanged. Local daemon only. No dated API bump: additive input older
+  // clients never send. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  optional string epic_tracker_id = 6;
 }
 
 message UpdateSessionResponse {
@@ -1429,6 +1460,11 @@ message ArchiveSessionRequest {
   // mid-turn by definition, so it counts as busy until the tracker observes it
   // settle.
   string requester_agent_session_id = 3;
+  // Archive even though removing the worktree permanently deletes files that
+  // exist nowhere else. Without it the daemon refuses such an archive with
+  // FailedPrecondition and an ArchiveRefusal detail, and stops nothing.
+  // should_force does not imply it.
+  bool should_discard_files = 4;
 }
 
 message ArchiveSessionResponse {
@@ -1778,6 +1814,11 @@ message SendChatMessageRequest {
   // bosso stamps it for cloud sends; a local caller without one can name no
   // attachments.
   string acting_user_id = 7;
+  // The agent chat that is sending, when the send comes from inside a session
+  // ($BOSS_AGENT_SESSION_ID). Empty means a person sent it, which counts as a
+  // reply for the automatic archive rules. Additive: an older caller omits it
+  // and is treated as a person, the side that keeps the session.
+  string requester_agent_session_id = 8;
 }
 message SendChatMessageResponse {
   string tmux_session_name = 1;
@@ -1984,6 +2025,9 @@ message NotifyAuthChangeResponse {
     // another account's. Neither path retries; the previous owner must log in
     // on the machine again, or the daemon must take a new id.
     OUTCOME_REMOVED_BY_ANOTHER_USER = 5;
+    // The free plan's places are taken, so the cloud did not connect this
+    // machine. Local work is unaffected and the daemon retries by itself.
+    OUTCOME_DAEMON_LIMIT_REACHED = 6;
   }
   Outcome outcome = 1;
   // relogin_reason is the enumerated persisted re-login reason observed by the
@@ -1991,6 +2035,12 @@ message NotifyAuthChangeResponse {
   // and is empty for every outcome other than OUTCOME_CREDENTIALS_FLAGGED.
   // Never token material.
   string relogin_reason = 2;
+  // Set with OUTCOME_DAEMON_LIMIT_REACHED: how many machines the plan covers.
+  int32 max_daemon_count = 3;
+  // has_unrevoked_session_token is set on a `logout` when bossd held a session
+  // token and could not have the orchestrator refuse it, so the token stays
+  // usable until it expires. The caller should say so.
+  bool has_unrevoked_session_token = 4;
 }
 
 // --- Daemon Auth State ---
@@ -2046,6 +2096,11 @@ message GetAuthStateResponse {
   // waiting for `boss login`. Additive daemon-local diagnostic only; older
   // clients ignore it and no dated orchestrator apiversion bump is needed.
   bool is_refresh_retrying = 9;
+  // True while the cloud is refusing to connect this machine because the free
+  // plan's places are taken. It clears once a place is free or Cloud starts.
+  bool is_over_daemon_limit = 10;
+  // Set with is_over_daemon_limit: how many machines the plan covers.
+  int32 max_daemon_count = 11;
 }
 
 // GitHubCredentialReport wraps the per-repo list so its presence tells "this
@@ -2114,6 +2169,10 @@ message CreateCronJobRequest {
   // Opaque agent reasoning-effort level; "" = the agent's default. A value the
   // job's agent does not list is InvalidArgument.
   string effort = 14;
+  // The chat (agent_session_id) each fire posts the prompt into; "" = start a
+  // new session. Must be a coordinator or operator chat of a session that is not
+  // archived. repo_id may then be empty: the chat's repository is used.
+  string target_chat_id = 15;
 }
 
 message CreateCronJobResponse {
@@ -2161,6 +2220,9 @@ message UpdateCronJobRequest {
   // Omitted = leave unchanged; "" = the agent's default; otherwise a level the
   // job's agent lists, as on CreateCronJobRequest.
   optional string effort = 14;
+  // Omitted = leave unchanged; "" = start a new session on each fire again;
+  // otherwise a chat, as on CreateCronJobRequest.
+  optional string target_chat_id = 15;
 }
 
 message UpdateCronJobResponse {
@@ -2183,6 +2245,9 @@ message RunCronJobNowResponse {
   optional Session session = 1;
   // Reason the fire was skipped, when session is unset.
   string skipped_reason = 2;
+  // The chat (agent_session_id) the prompt was posted into, for a job with a
+  // target chat. session is then unset.
+  string delivered_chat_id = 3;
 }
 
 // --- GitHub callbacks (BOS-467) ---

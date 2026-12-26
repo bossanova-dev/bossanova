@@ -64,13 +64,18 @@ func TestSetupResidueCountsOnlyFilesUntouchedSinceSetup_Sessions_AC236401_AC2364
 }
 
 func TestSetupResidueIsEmptyWhenSetupLeavesTrackedFilesAlone(t *testing.T) {
-	wt := createWithSetupScript(t, `echo hi > untracked.txt`, map[string]string{"lock.json": "{}\n"})
+	for name, script := range map[string]string{"an untracked file": `echo hi > untracked.txt`, "nothing": `true`} {
+		t.Run(name, func(t *testing.T) {
+			wt := createWithSetupScript(t, script, map[string]string{"lock.json": "{}\n"})
 
-	if got := SetupResidue(wt); got != nil {
-		t.Fatalf("SetupResidue = %v, want nil", got)
-	}
-	if _, err := os.Stat(filepath.Join(wt, setupResidueFile)); !errors.Is(err, fs.ErrNotExist) {
-		t.Fatalf("residue record exists without residue: %v", err)
+			if got := SetupResidue(wt); got != nil {
+				t.Fatalf("SetupResidue = %v, want nil", got)
+			}
+			_, err := os.Stat(filepath.Join(wt, setupResidueFile))
+			if name == "nothing" && !errors.Is(err, fs.ErrNotExist) {
+				t.Fatalf("a record exists with nothing to record: %v", err)
+			}
+		})
 	}
 }
 

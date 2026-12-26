@@ -75,6 +75,8 @@ test('the entity data covers all canonical entities and leaves Daemon unbanned',
       'OrganizationMember',
       'OrganizationNote',
       'SessionWebhookDelivery',
+      'Parent',
+      'SubSession',
     ].sort(),
   )
   assert.deepEqual(result.entities.find((e) => e.code === 'Daemon').bans, [])

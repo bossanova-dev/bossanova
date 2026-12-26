@@ -84,12 +84,13 @@ test('other shared plugin packages keep their existing test scope', () => {
   })
 })
 
-test('envelope changes rerun seal marks, redaction marks and CLI sealed-session tests', () => {
+test('envelope changes rerun seal marks, redaction, CLI sealed-session and gateway tracker tests', () => {
   const file = 'lib/bossalib/kit/envelope/marking.go'
   assert.deepEqual(selectTargets([file]), [
     { kind: 'make', target: 'test-bossd', env: {} },
     { kind: 'make', target: 'test-bosso-postgres', env: {} },
     { kind: 'make', target: 'test-boss', env: {} },
+    { kind: 'make', target: 'test-mcp-gateway', env: {} },
     {
       kind: 'make',
       target: 'test-bossalib',
@@ -103,6 +104,7 @@ test('envelope changes rerun seal marks, redaction marks and CLI sealed-session 
       '//services/boss/internal/adapter/cloudrpc/...',
       '//services/bossd/api/upstream/...',
       '//services/bosso/api/orchestrator/...',
+      '//services/mcp-gateway/internal/adapter/proxybackend/...',
     ],
     reason: 'affected',
   })
@@ -1147,12 +1149,13 @@ test('selectTargets runs scripts for every documented Make target input', () => 
   assert.ok(selectTargets(['Makefile']).some(({ target }) => target === 'test-smoke'))
 })
 
-test('selectTargets runs warehouse, scripts and web tests for the shared pricing declaration', () => {
+test('selectTargets runs every reader of the shared pricing declaration', () => {
+  // bosso reads it too: productparity proves its free machine limit equals the one here.
   assert.deepEqual(
     selectTargets(['lib/web-helpers/src/pricing.ts'])
       .map(({ target }) => target)
       .sort(),
-    ['test-scripts', 'test-warehouse', 'test-web'],
+    ['test-bosso-postgres', 'test-scripts', 'test-warehouse', 'test-web'],
   )
   // The per-app declaration it replaced no longer feeds the warehouse contract.
   assert.equal(

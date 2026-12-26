@@ -68,6 +68,9 @@ type DaemonAuthState struct {
 	// outcome was unconfirmed (e.g. a network stall) and it is retrying with
 	// capped backoff rather than waiting for `boss login`.
 	IsRefreshRetrying bool
+	// MaxDaemonCount is set while the cloud refuses this machine because the
+	// free plan's places are taken; zero otherwise.
+	MaxDaemonCount int32
 }
 
 // GitHubCredentialReporter answers the per-repo GitHub credential part of
@@ -123,6 +126,8 @@ func (s *Server) upstreamAuthState(ctx context.Context) *bossanovav1.GetAuthStat
 		ReloginReason:      state.ReloginReason,
 		UpstreamConnected:  state.Connected,
 		IsRefreshRetrying:  state.IsRefreshRetrying,
+		IsOverDaemonLimit:  state.MaxDaemonCount > 0,
+		MaxDaemonCount:     state.MaxDaemonCount,
 	}
 	// Distinguish "never happened" from "happened at the zero instant" by
 	// leaving the field unset rather than encoding a zero timestamp. The CLI

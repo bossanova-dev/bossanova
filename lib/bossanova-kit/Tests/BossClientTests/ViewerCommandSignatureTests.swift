@@ -189,6 +189,10 @@ import Testing
       $0.sessionID = "sess_arch_1"
     }
     #expect(ViewerCommand.archiveSession(req) == expected)
+
+    req.shouldDiscardFiles = true
+    expected.archive.shouldDiscardFiles = true
+    #expect(ViewerCommand.archiveSession(req) == expected)
   }
 
   @Test func operatorMergeSessionArmMatchesBossoProxyOperatorMergeSession() {

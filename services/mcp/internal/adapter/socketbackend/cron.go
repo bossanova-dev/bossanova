@@ -5,11 +5,15 @@ import (
 
 	"connectrpc.com/connect"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
+	"github.com/recurser/bossalib/kit/daemoncaps"
 )
 
 // --- Cron ---
 
 func (b *Backend) CreateCronJob(ctx context.Context, req *pb.CreateCronJobRequest) (*pb.CronJob, error) {
+	if err := b.requireCronTargetChat(ctx, req.GetTargetChatId()); err != nil {
+		return nil, err
+	}
 	resp, err := b.rpc.CreateCronJob(ctx, connect.NewRequest(req))
 	if err != nil {
 		return nil, err
@@ -36,6 +40,9 @@ func (b *Backend) GetCronJob(ctx context.Context, id string) (*pb.CronJob, error
 }
 
 func (b *Backend) UpdateCronJob(ctx context.Context, req *pb.UpdateCronJobRequest) (*pb.CronJob, error) {
+	if err := b.requireCronTargetChat(ctx, req.GetTargetChatId()); err != nil {
+		return nil, err
+	}
 	resp, err := b.rpc.UpdateCronJob(ctx, connect.NewRequest(req))
 	if err != nil {
 		return nil, err
@@ -54,4 +61,13 @@ func (b *Backend) RunCronJobNow(ctx context.Context, id string) (*pb.RunCronJobN
 		return nil, err
 	}
 	return resp.Msg, nil
+}
+
+// requireCronTargetChat refuses a chat-target cron write on a daemon that would
+// drop the chat and start a new session on every fire.
+func (b *Backend) requireCronTargetChat(ctx context.Context, targetChatID string) error {
+	if targetChatID == "" {
+		return nil
+	}
+	return daemoncaps.Require(ctx, b.rpc, daemoncaps.CronTargetChat)
 }

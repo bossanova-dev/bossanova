@@ -277,7 +277,7 @@ func newEndedPRPoller(t *testing.T) (*DisplayPoller, *mockCheckSnapshotStore, *c
 
 // TestDisplayPoller_SettlesAWebhookEndedPRIntoTheSnapshotHistory models the
 // orderings where the display entry turns terminal before any poll sees the
-// PR end: the PR-merged/closed webhook (Dispatcher.persistTerminalPRState)
+// PR end: the Dispatcher's PR-merged/closed event (persistTerminalPRState)
 // sets it with no head, so the session's next scheduled poll reads the PR's
 // final head — here also one pushed and merged after the last poll — and
 // RefreshSessionPR sets it with the PR's final head, so poll() never polls the

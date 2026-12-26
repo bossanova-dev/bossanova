@@ -1,0 +1,1 @@
+Free covers 2 machines. Start Cloud ($9 a month per seat) to add this one, or remove one of your machines with `boss daemon remove <machine>` or in the web app.

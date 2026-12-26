@@ -397,6 +397,9 @@ func (a App) updateRouted(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// active. Route the result to the retained Home model so a failed
 		// logout clears logoutPending and remains visible after returning.
 		return a.updateHome(msg)
+	case ui.SessionTokenUnrevokedMsg:
+		// Follows logoutMsg, once bossd has answered; keep it on the board.
+		return a.updateHome(msg)
 	case sessionRenamedMsg:
 		// Same shape as logoutMsg: commitRename closes the editor before the
 		// RPC returns, so the very next enter can switch to the chat picker

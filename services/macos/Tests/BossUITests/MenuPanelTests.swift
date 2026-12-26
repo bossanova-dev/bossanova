@@ -3,6 +3,7 @@ import Carbon.HIToolbox
 import SwiftUI
 import Testing
 
+@testable import BossApp
 @testable import BossUI
 
 @Suite struct SubmenuHoverTests {

@@ -3,6 +3,7 @@ package repo
 import (
 	"context"
 	"errors"
+	"os"
 
 	"github.com/recurser/boss/internal/adapter/cloudrpc"
 
@@ -19,7 +20,7 @@ type Client interface {
 	skills.Client
 	projectconfig.LocalReader
 	projectconfig.LocalWriter
-	RemoveRepo(context.Context, string) error
+	RemoveRepo(ctx context.Context, id string, shouldDiscardFiles bool) error
 	RefreshRepoOrigin(context.Context, string) (*pb.RefreshRepoOriginResponse, error)
 	MoveRepo(context.Context, string, string) (*pb.MoveRepoResponse, error)
 	GetRepoFactory(context.Context, string) (*pb.GetRepoFactoryResponse, error)
@@ -33,6 +34,8 @@ type Options struct {
 	Profile       func() (DaemonProfile, error)
 	CloudRemote   func(*cobra.Command, error) (*cloudrpc.RemoteClient, error)
 	LaunchRepoAdd func(*cobra.Command, string) error
+	// Getenv defaults to os.Getenv.
+	Getenv func(string) string
 }
 
 // Group owns independent repository and project command trees.
@@ -45,6 +48,9 @@ type Group struct {
 
 // New constructs repository and project commands with caller-owned factories.
 func New(factory cliutil.ClientFactory[Client], options Options) *Group {
+	if options.Getenv == nil {
+		options.Getenv = os.Getenv
+	}
 	g := &Group{newClient: factory, options: options}
 	g.newProjectExportEnv = g.defaultProjectExportEnv
 	g.newProjectApplyEnv = g.defaultProjectApplyEnv

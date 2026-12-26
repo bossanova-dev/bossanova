@@ -43,7 +43,7 @@ func (g *group) cronCmd() *cobra.Command {
 			return g.runCronAdd(cmd)
 		},
 	}
-	add.Flags().String("repo", "", "Repository ID (required)")
+	add.Flags().String("repo", "", "Repository ID (required, unless --chat names a chat on this machine)")
 	add.Flags().String("name", "", "Job name (required)")
 	add.Flags().String("schedule", "", "5-field cron expression or @daily/@hourly/etc (required)")
 	add.Flags().String("prompt", "", "Prompt / plan for each run")
@@ -58,6 +58,7 @@ func (g *group) cronCmd() *cobra.Command {
 	// Unlike --enabled/--run-setup, this defaults to false: a zero-output job
 	// runs with no worktree, branch or PR, which is never a safe default.
 	add.Flags().Bool("zero-output", false, "Run with no worktree, branch, or PR (for jobs that change nothing in this repo)")
+	add.Flags().String("chat", "", "Chat ID to post the prompt into on each run, instead of starting a session (a coordinator or operator chat)")
 	// Empty default: an omitted flag leaves the request field unset, which the
 	// daemon resolves to skip.
 	add.Flags().String("concurrency", "", "What a fire does while the previous run is still working: skip (default), cancel-in-progress, or allow-concurrent")
@@ -86,6 +87,7 @@ func (g *group) cronCmd() *cobra.Command {
 	update.Flags().Bool("enabled", false, "Enable or disable the job (unset preserves current)")
 	update.Flags().Bool("run-setup", false, "Run the repo setup script before the agent (unset preserves current)")
 	update.Flags().Bool("zero-output", false, "Run with no worktree, branch, or PR (unset preserves current)")
+	update.Flags().String("chat", "", "Set the chat each run posts into (empty string starts a new session on each run again)")
 	update.Flags().String("concurrency", "", "Set what a fire does while the previous run is still working: skip, cancel-in-progress, or allow-concurrent (unset preserves current)")
 
 	cron.AddCommand(

@@ -1,17 +1,17 @@
-   REPO    NAME                                                PR     STATUS                   
-                                                                                               
-   ──────────────────────────────────────── NEEDS YOU ─────────────────────────────────────────
-   my-app  [BOS-1502] Improve the unattended…                  #2982  ⨯ repair failed          
- ❯ my-app  [BOS-1500] Improve the unattended…                  #2980  ✓ review                 
-   my-app  [BOS-1503] Improve the unattended…                  #2983  ? question               
-   my-app  [BOS-1504] Improve the unattended…                  #2984  ✓ review                 
-   my-app  [BOS-1505] Improve the unattended…                  #2985  ✓ review                 
-   my-app  [BOS-1506] 権限ルールの見直し                       #2986  ✓ review                 
-   my-app  [BOS-1507] Improve the unattended…                  #2987  ✓ merge                  
-                                                                                               
-   ─────────────────────────────────────── IN PROGRESS ────────────────────────────────────────
-   my-app  [BOS-1501] Improve the unattended…                  #2981  ⣾ building               
-   my-app  [BOS-1508] Improve the unattended…                  #2988  ⣾ checking 12/14         
-   my-app  [BOS-1509] Improve the unattended…                  #2989  ✓ merged                 
-   my-app  [BOS-1510] Improve the unattended…                  #2990  ⣾ repairing 1 P2         
+   REPO      NAME                                PR     STATUS            REASON                                      
+                                                                                                                      
+   ──────────────────────────────────────────────────── NEEDS YOU ────────────────────────────────────────────────────
+   ■ my-app  [BOS-1502] Improve the unattended…  #2982  ⨯ Fix             Automatic repair exhausted its attempts     
+ ❯ ■ my-app  [BOS-1500] Improve the unattended…  #2980  ✎ Review          Security change: verify gate rules (how PRs…
+   ■ my-app  [BOS-1503] Improve the unattended…  #2983  ? Question        Which deployment should receive the update? 
+   ■ my-app  [BOS-1504] Improve the unattended…  #2984  ✎ Review          Security change: billing settings           
+   ■ my-app  [BOS-1505] Improve the unattended…  #2985  ✎ Review          Database migration                          
+   ■ my-app  [BOS-1506] 権限ルールの見直し       #2986  ✎ Review          Security change: permission rules           
+   ■ my-app  [BOS-1507] Improve the unattended…  #2987  ✓ Merge           Ready to merge                              
+                                                                                                                      
+   ─────────────────────────────────────────────────── IN PROGRESS ───────────────────────────────────────────────────
+   ■ my-app  [BOS-1501] Improve the unattended…  #2981  ⣾ building                                                    
+   ■ my-app  [BOS-1508] Improve the unattended…  #2988  ⣾ checking 12/14                                              
+   ■ my-app  [BOS-1509] Improve the unattended…  #2989  ✓ merged                                                      
+   ■ my-app  [BOS-1510] Improve the unattended…  #2990  ⣾ repairing 1 P2                                              
 [n]ew session  [enter] select  [p] review page  [m]erge  [/] search · [s]ettings  [w]aiting · [q]uit

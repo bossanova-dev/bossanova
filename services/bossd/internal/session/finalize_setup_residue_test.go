@@ -3,6 +3,7 @@ package session
 import (
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 
@@ -13,8 +14,21 @@ import (
 // setupResidueWorktree is a worktree whose setup script rewrote lock.json.
 func setupResidueWorktree(t *testing.T) string {
 	t.Helper()
-	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "lock.json"), []byte("{\"by\":\"setup\"}\n"), 0o600); err != nil {
+	// A real repository: removal asks git what the worktree holds.
+	_, dir := keptFixture(t)
+	lock := filepath.Join(dir, "lock.json")
+	if err := os.WriteFile(lock, []byte("{}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{
+		{"add", "lock.json"},
+		{"-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", "commit", "-m", "lock"},
+	} {
+		if out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %s %v", args, out, err)
+		}
+	}
+	if err := os.WriteFile(lock, []byte("{\"by\":\"setup\"}\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := gitpkg.WriteSetupResidue(dir, []string{"lock.json"}); err != nil {

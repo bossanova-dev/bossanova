@@ -53,7 +53,9 @@ type RunNowMsg struct {
 	ID            string
 	Name          string
 	SkippedReason string
-	Err           error
+	// DeliveredChatID is set when the run was posted into an existing chat.
+	DeliveredChatID string
+	Err             error
 }
 
 // FormOpenMsg is emitted by ListModel to ask the parent App to open
@@ -218,13 +220,7 @@ func (m ListModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		delete(m.running, msg.ID)
 		// cron_job_run_now is captured at the app root
 		// (App.handleCronRunNowResult), including the gate-skip reasoning.
-		if msg.Err != nil {
-			m.setStatus(ui.RPCStatusMessage("Run failed", msg.Err), true)
-		} else if msg.SkippedReason != "" {
-			m.setStatus(fmt.Sprintf("Skipped: %s", display.RunNowSkipLabel(msg.SkippedReason)), true)
-		} else {
-			m.setFiringStatus(fmt.Sprintf("Firing %q…", msg.Name))
-		}
+		m.showRunNowResult(msg)
 		m.rebuildTable()
 		return m, nil
 
@@ -336,9 +332,10 @@ func (m ListModel) updateNormal(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				return RunNowMsg{ID: id, Name: name, Err: err}
 			}
 			return RunNowMsg{
-				ID:            id,
-				Name:          name,
-				SkippedReason: resp.SkippedReason,
+				ID:              id,
+				Name:            name,
+				SkippedReason:   resp.SkippedReason,
+				DeliveredChatID: resp.GetDeliveredChatId(),
 			}
 		}
 
@@ -394,6 +391,8 @@ func (m *ListModel) rebuildTable() {
 	schedules := make([]string, n)
 	names := make([]string, n)
 	repoNames := make([]string, n)
+	// plainRepos is each repository cell without colour, for a muted row.
+	plainRepos := make([]string, n)
 	agents := make([]string, n)
 	enableds := make([]string, n)
 	lastRuns := make([]string, n)
@@ -405,9 +404,9 @@ func (m *ListModel) rebuildTable() {
 		names[i] = job.Name
 
 		if r, ok := m.repos[job.RepoId]; ok {
-			repoNames[i] = r.DisplayName
+			repoNames[i], plainRepos[i] = ui.RepoName(r), ui.RepoMarkLabel(r.DisplayName)
 		} else {
-			repoNames[i] = job.RepoId
+			repoNames[i], plainRepos[i] = job.RepoId, job.RepoId
 		}
 		agents[i] = cronDisplayAgentName(job.AgentName)
 
@@ -489,7 +488,7 @@ func (m *ListModel) rebuildTable() {
 		if !job.IsEnabled {
 			schedule = muted.Render(schedule)
 			name = muted.Render(name)
-			repo = muted.Render(repo)
+			repo = muted.Render(plainRepos[i])
 			agent = muted.Render(agent)
 			enabled = muted.Render(enabled)
 			lastRun = muted.Render(lastRun)
@@ -704,3 +703,17 @@ func (m ListModel) ConfirmActive() bool       { return m.confirm.Active }
 func (m FormModel) FormFields() ui.FormFields { return m.formFields }
 func (m FormModel) FormPrefix() string        { return m.formPrefix() }
 func (m FormModel) FormHeight() int           { return m.formHeight() }
+
+// showRunNowResult puts the outcome of a Run now on the status line.
+func (m *ListModel) showRunNowResult(msg RunNowMsg) {
+	switch {
+	case msg.Err != nil:
+		m.setStatus(ui.RPCStatusMessage("Run failed", msg.Err), true)
+	case msg.SkippedReason != "":
+		m.setStatus(fmt.Sprintf("Skipped: %s", display.RunNowSkipLabel(msg.SkippedReason)), true)
+	case msg.DeliveredChatID != "":
+		m.setStatus(fmt.Sprintf("Posted %q into its chat", msg.Name), false)
+	default:
+		m.setFiringStatus(fmt.Sprintf("Firing %q…", msg.Name))
+	}
+}

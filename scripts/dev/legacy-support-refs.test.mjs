@@ -12,9 +12,8 @@
 //     preserved byte-for-byte, so the scan must exempt them by an explicit, self-cleaning
 //     declaration rather than by softening the pattern.
 //
-// The exemptions are declared three ways, and only three:
+// The exemptions are declared two ways, and only two:
 //
-//   HISTORICAL_PREFIXES — whole archived trees. Every file under them is history.
 //   ALLOWLIST kind:'historical-fixture' — a byte-exact recorded capture whose bytes are the input
 //     to a parser under test. Editing one would falsify the recording, not remove a dependency.
 //   RETIREMENT_REFS — the removal code itself. Deleting the legacy name from state written before
@@ -56,11 +55,6 @@ const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '../..')
 // looser than the lookbehind: the guard belongs to `gstack` alone (it exists to spare `stringStack`)
 // and must not read as if it applied to both names.
 const LEGACY_REF = /(?:(?<![a-z])gstack)|superpowers/i
-
-/** Archived trees. Every tracked file below one of these is historical evidence by construction. */
-const HISTORICAL_PREFIXES = [
-  'services/marketing/public/screenshots/', // asciinema .cast recordings of real sessions
-]
 
 /** Active files that may still mention the legacy names, and why. */
 const ALLOWLIST = [
@@ -150,10 +144,6 @@ const RETIREMENT_REFS = [
 /** This file necessarily contains every string it forbids. */
 const SELF = 'scripts/dev/legacy-support-refs.test.mjs'
 
-function isHistorical(path) {
-  return HISTORICAL_PREFIXES.some((prefix) => path.startsWith(prefix))
-}
-
 function legacyHits(path, root = REPO_ROOT) {
   const lines = textLines(path, root)
   if (lines === null) return []
@@ -216,10 +206,10 @@ test('BOS-815: no active file requires Gstack or Superpowers', () => {
   const violations = []
 
   for (const path of files) {
-    if (path === SELF || isHistorical(path) || exempt.has(path)) continue
+    if (path === SELF || exempt.has(path)) continue
     // A dependency can be recorded entirely in the PATHNAME — `support/superpowers-6.0.3/README.md`
     // is a vendored copy of the thing BOS-815 removed even if its bytes never repeat the name — and
-    // the content scan below would never see it. Same exemptions, so an archived tree or an
+    // the content scan below would never see it. Same exemptions, so an
     // allowlisted fixture is not reported twice.
     if (LEGACY_REF.test(path)) {
       violations.push({
@@ -392,18 +382,6 @@ test('BOS-815: every allowlist entry is still load-bearing', () => {
       'historical-fixture',
       `${entry.path}: 'historical-fixture' is the only allowlist kind — an active file that wants ` +
         `an exemption should lose the reference instead`,
-    )
-  }
-})
-
-test('BOS-815: historical prefixes are non-empty and really historical', () => {
-  const files = trackedFiles(REPO_ROOT)
-  for (const prefix of HISTORICAL_PREFIXES) {
-    const under = files.filter((path) => path.startsWith(prefix))
-    assert.ok(under.length > 0, `${prefix} is exempted but matches no tracked file — delete it`)
-    assert.ok(
-      under.some((path) => legacyHits(path).length > 0),
-      `${prefix} is exempted but nothing under it mentions the legacy names — delete it`,
     )
   }
 })

@@ -14,6 +14,7 @@ import SwiftProtobuf
 public protocol Bossanova_V1_OrchestratorServiceClientInterface: Sendable {
 
     /// Daemon registry
+    ///
     /// No API version bump: moving RegisterDaemon to AUTHZ_LEVEL_DEVICE_ENROLLMENT
     /// only turns require-mode refusals into successes for unapproved callers;
     /// approved callers and all verify/off callers see no change, and no response
@@ -48,6 +49,15 @@ public protocol Bossanova_V1_OrchestratorServiceClientInterface: Sendable {
     /// an owner of the organization the daemon claimed.
     @available(iOS 13, *)
     func `removeDaemon`(request: Bossanova_V1_RemoveDaemonRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_RemoveDaemonResponse>
+
+    /// RevokeDaemonToken makes bosso refuse the daemon session token the request
+    /// carries as its bearer, from then on. bossd calls it at `boss logout`. It
+    /// names no daemon, so a daemon can revoke only the token it holds. The machine
+    /// stays on its account and keeps its place in the organization's allowance,
+    /// and its next login registers it again. A stream opened with the token ends
+    /// at the stream's next token re-check.
+    @available(iOS 13, *)
+    func `revokeDaemonToken`(request: Bossanova_V1_RevokeDaemonTokenRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_RevokeDaemonTokenResponse>
 
     /// Session transfer between daemons
     @available(iOS 13, *)
@@ -1217,7 +1227,7 @@ public protocol Bossanova_V1_OrchestratorServiceClientInterface: Sendable {
     func `removeFavorite`(request: Bossanova_V1_RemoveFavoriteRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_RemoveFavoriteResponse>
 
     /// SnoozeSession hides a session from the caller ("Not now") until the
-    /// session's state changes or expires_at passes. Only the caller's own lists
+    /// session changes (see SessionSnooze) or expires_at passes. Only the caller's own lists
     /// change; the session itself is untouched. The session must be visible to
     /// the caller.
     @available(iOS 13, *)
@@ -1282,6 +1292,11 @@ public final class Bossanova_V1_OrchestratorServiceClient: Bossanova_V1_Orchestr
     @available(iOS 13, *)
     public func `removeDaemon`(request: Bossanova_V1_RemoveDaemonRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_RemoveDaemonResponse> {
         return await self.client.unary(path: "/bossanova.v1.OrchestratorService/RemoveDaemon", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
+    public func `revokeDaemonToken`(request: Bossanova_V1_RevokeDaemonTokenRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_RevokeDaemonTokenResponse> {
+        return await self.client.unary(path: "/bossanova.v1.OrchestratorService/RevokeDaemonToken", idempotencyLevel: .unknown, request: request, headers: headers)
     }
 
     @available(iOS 13, *)
@@ -2386,6 +2401,7 @@ public final class Bossanova_V1_OrchestratorServiceClient: Bossanova_V1_Orchestr
             public static let daemonStream = Connect.MethodSpec(name: "DaemonStream", service: "bossanova.v1.OrchestratorService", type: .bidirectionalStream)
             public static let listDaemons = Connect.MethodSpec(name: "ListDaemons", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let removeDaemon = Connect.MethodSpec(name: "RemoveDaemon", service: "bossanova.v1.OrchestratorService", type: .unary)
+            public static let revokeDaemonToken = Connect.MethodSpec(name: "RevokeDaemonToken", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let transferSession = Connect.MethodSpec(name: "TransferSession", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let proxyListSessions = Connect.MethodSpec(name: "ProxyListSessions", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let proxyListSessionsAcrossOrganizations = Connect.MethodSpec(name: "ProxyListSessionsAcrossOrganizations", service: "bossanova.v1.OrchestratorService", type: .unary)

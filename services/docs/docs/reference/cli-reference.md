@@ -90,6 +90,19 @@ The checkout must already be at the new path. The command repairs the links
 that the repository's worktrees hold to it and reports each one. It can be run
 again after you remove a symlink left at the old path.
 
+Remove a repository, its sessions and their worktrees:
+
+<CommandTabs
+chat='"remove the widget repo"'
+cli="boss repo remove <repo-id>"
+mcp="remove_repo"
+/>
+
+When a session holds files that exist nowhere else, nothing is removed and the
+command says what would be lost. `--discard-files` (MCP `discard_files: true`)
+removes the repository anyway. See
+[Removing a session or a repository](../concepts/worktrees.md#removing-a-session-or-a-repository).
+
 Merge a session's pull request:
 
 <CommandTabs
@@ -268,6 +281,19 @@ aggregates the same way.
 `--host` is not affected: it tunnels to a single daemon and reports only that
 daemon's runners.
 :::
+
+When a listed session needs a person, the `boss ls` table adds two columns: `KIND`
+(`Question`, `Fix`, `Review` or `Merge`) and `REASON`, the line naming what is asked or wrong. The
+web Sessions page shows the same word and line.
+
+`boss ls --tree` lists each sub-session under its parent and adds a `ROLLUP`
+column, for example `2 of 6 merged · 2 need you · 3 working`. A parent known only
+by its ticket has its own row. With `--json` the sessions are unchanged and a
+`parents` array is added, one entry per parent with `name`, `ticket`,
+`parent_session_id`, `sub_session_ids`, `total`, `merged`, `need_you` and
+`working`. The counts include sessions that `--state`, `--repo` or `--label` left
+out of the list. The MCP `list_sessions` argument `tree` returns the same
+`sessions` and `parents`.
 
 #### `--json` on the session read surfaces
 
@@ -676,7 +702,10 @@ issued: a quick chat has no worktree, branch or draft PR for `--defer-pr` to def
 
 #### Verifying a PR you did not build
 
-`--pr <n>` creates the session on an existing pull request's head branch. Add
+`--pr <n>` creates the session on an existing pull request's head branch, at the
+commit GitHub has. If your local branch of that name holds commits that were
+never pushed, `bossd` first keeps them on a new branch,
+`<branch>-local-<commit>`, and names it in the setup output. Add
 `--verify-only` when the session is there to verify the PR rather than fix it:
 automatic repair never acts on a verify-only session, so it never pushes to the
 PR author's branch. `--verify-only` requires `--pr`. The MCP `create_session`

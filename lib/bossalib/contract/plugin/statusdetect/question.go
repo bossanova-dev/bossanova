@@ -579,7 +579,7 @@ func countConsecutiveOptionLines(data []byte) (count int, brokenByMarker bool) {
 			return count, false
 		}
 		trimmed := bytes.TrimLeft(line, " ")
-		if r, _ := utf8.DecodeRune(trimmed); optionStopMarkers[r] {
+		if r, _ := utf8.DecodeRune(trimmed); optionStopMarkers[r] || responseMarkerRe.Match(line) {
 			return count, true
 		}
 		if !optionRe.Match(line) {
@@ -746,7 +746,14 @@ func hasQuestionPrompt(data []byte, modalOnly bool) bool {
 	// previously-submitted prompt (rendered as "❯ <text>" in conversation
 	// history) gets mistaken for the selector and surrounding indented lines
 	// like "  Read 4 files..." or "  ⎿  Tip: ..." get mistaken for options.
-	if bytes.ContainsRune(cleanedTail, '?') {
+	//
+	// A drawn input box proves no menu is up, so every "❯" row is then something
+	// the operator wrote.
+	transcript, composerLive := splitLiveComposer(clean)
+	if !composerLive && hasAskMenu(clean, tail) {
+		return true
+	}
+	if !composerLive && bytes.ContainsRune(cleanedTail, '?') {
 		selectorMatches := selectorRe.FindAllIndex(tail, -1)
 		// Iterate newest-first: AskUserQuestion is always at the bottom of the pane.
 		for i := len(selectorMatches) - 1; i >= 0; i-- {
@@ -826,15 +833,21 @@ func hasQuestionPrompt(data []byte, modalOnly bool) bool {
 		return false
 	}
 
+	return claudeAsksInText(transcript, composerLive && claudeSpinnerIsLive(tail))
+}
+
+// claudeAsksInText implements the conversational patterns, 3 and 4, over the
+// rows above the input box.
+func claudeAsksInText(transcript []byte, turnRunning bool) bool {
 	// Pattern 3: Claude response ending with a question mark.
 	// Find the last response marker and check if the text from there to the end
 	// contains a trailing "?".
-	if idx := bytes.LastIndex(clean, []byte("\u23FA")); idx >= 0 {
+	if idx := lastReplyMarker(transcript); idx >= 0 {
 		// Strip the "\u276F " input/prompt lines too: a suggested follow-up prompt
 		// (e.g. "\u276F Want me to file the ticket now?") rendered in the input box
 		// after the last response marker is Claude proposing a prompt, not
 		// asking one, and must not fire the state.
-		afterMarker := stripSuggestedFollowUpLines(stripUserPromptLines(stripTipLines(clean[idx:])))
+		afterMarker := stripSuggestedFollowUpLines(stripUserPromptLines(stripTipLines(claudeText(transcript[idx:], turnRunning))))
 		if trailingQuestionRe.Match(afterMarker) {
 			return true
 		}
@@ -849,11 +862,8 @@ func hasQuestionPrompt(data []byte, modalOnly bool) bool {
 	// Check if any line in the last 30 lines ends with "?" (excluding tool
 	// output, tip lines, and the user's prompt history -- none of those are
 	// Claude's words).
-	if trailingQuestionRe.Match(stripSuggestedFollowUpLines(stripUserPromptLines(stripTipLines(tail)))) {
-		return true
-	}
-
-	return false
+	unmarked := claudeText(LastNLines(transcript, 30), turnRunning)
+	return trailingQuestionRe.Match(stripSuggestedFollowUpLines(stripUserPromptLines(stripTipLines(unmarked))))
 }
 
 // escToInterruptRe matches the self-evicting legacy interrupt footer used by
@@ -906,15 +916,26 @@ var backgroundWorkRunningRe = regexp.MustCompile(`[0-9]+ [a-z]+ still running`)
 // otherwise risk pinning a genuinely-idle chat as WORKING.
 var waitingForBackgroundAgentRe = regexp.MustCompile(`(?m)Waiting for [0-9]+ background agents? to finish[ \t]*$`)
 
-// responseMarkerRe matches a Claude response / tool-result marker (⏺, U+23FA) at
-// the start of a line. When one renders after a "shells still running" footer,
-// the shell has since finished (Claude printed e.g. `⏺ Background command "…"
-// completed`) and the footer is stale history, not a live signal.
+// responseMarkerRe matches a Claude response / tool-result marker at the start of
+// a line: ⏺ (U+23FA) on macOS, ● (U+25CF) on Linux. The Linux form must sit in
+// column 0, because Claude's agent list draws an indented "● main". When one
+// renders after a "shells still running" footer, the shell has since finished
+// (Claude printed e.g. `⏺ Background command "…" completed`) and the footer is
+// stale history, not a live signal.
 //
 // Match it against the transcript, never a raw pane region: the CLI statusline
 // renders its git row as "⏺ main", which satisfies this pattern on every
 // frame. responseMarkerRetiredFooter is the anchored wrapper callers should use.
-var responseMarkerRe = regexp.MustCompile(`(?m)^[^\S\n]*\x{23FA}`)
+var responseMarkerRe = regexp.MustCompile(`(?m)^(?:[^\S\n]*\x{23FA}|\x{25CF} )`)
+
+// lastReplyMarker returns the offset of the last reply marker, or -1.
+func lastReplyMarker(text []byte) int {
+	last := bytes.LastIndex(text, []byte("\u23FA"))
+	if rows := responseMarkerRe.FindAllIndex(text, -1); len(rows) > 0 {
+		last = max(last, rows[len(rows)-1][0])
+	}
+	return last
+}
 
 // inputBoxBorderChrome is the leading decoration the CLI may draw before the
 // input box's prompt glyph. Both renderings are current — the divider form puts

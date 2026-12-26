@@ -209,7 +209,7 @@ func TestRepairQueueStreamDelta(t *testing.T) {
 	})
 
 	// Entering the repair queue publishes an UPDATED delta that suppresses the
-	// finished-attempt "Merge conflict" FIX attention.
+	// finished-attempt conflict FIX attention.
 	if _, err := hostSrv.SetRepairStatus(ctx, &bossanovav1.SetRepairStatusRequest{
 		SessionId: sessionID,
 		IsQueued:  true,
@@ -232,13 +232,13 @@ func TestRepairQueueStreamDelta(t *testing.T) {
 	}
 
 	// Leaving the queue (TTL expiry) publishes an UPDATED delta that restores
-	// the finished-attempt "Merge conflict" FIX attention.
+	// the finished-attempt conflict FIX attention.
 	cur = cur.Add(status.MinRepairQueueTTL)
 	if _, ok := repairLease.QueuedSince(sessionID); ok {
 		t.Fatal("expected queued mark to expire")
 	}
 	expiredDelta := requireSessionDelta(t, nextStreamEvent(t, events))
-	if got := expiredDelta.GetAttention(); got.GetKind() != bossanovav1.AttentionKind_ATTENTION_KIND_FIX || got.GetSentence() != "Merge conflict" {
-		t.Fatalf("expired delta attention = %v, want FIX %q", got, "Merge conflict")
+	if got := expiredDelta.GetAttention(); got.GetKind() != bossanovav1.AttentionKind_ATTENTION_KIND_FIX || got.GetSentence() != "Conflicts with main" {
+		t.Fatalf("expired delta attention = %v, want FIX %q", got, "Conflicts with main")
 	}
 }

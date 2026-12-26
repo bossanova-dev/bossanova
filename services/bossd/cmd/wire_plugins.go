@@ -14,6 +14,7 @@ import (
 	"github.com/recurser/bossalib/contract/daemon/daemonbin"
 	"github.com/recurser/bossalib/daemonstate"
 	"github.com/recurser/bossalib/kit/config"
+	"github.com/recurser/bossalib/models"
 	"github.com/rs/zerolog/log"
 
 	server "github.com/recurser/bossd/api/daemon"
@@ -49,7 +50,13 @@ func (w *daemonWiring) wirePlugins() error {
 	w.trackerLinker = session.NewTrackerLinker(w.sessions, w.repos,
 		server.NewTrackerResolver(w.pluginHost, w.ghProvider), w.ghProvider, w.cronJobs,
 		w.prAssociationResolver.OpenPRs,
-		w.publishStoreSessionUpdate,
+		func(ctx context.Context, sess *models.Session) {
+			w.publishStoreSessionUpdate(ctx, sess)
+			// The server is built after the linker and before any pass runs.
+			if w.srv != nil {
+				w.srv.RefreshTicketParent(sess.ID)
+			}
+		},
 		log.Logger)
 
 	// Register DisplayTracker onChange callback to notify plugins of status changes

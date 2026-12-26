@@ -19,6 +19,9 @@ public struct LocalDaemonBackend: BossBackend {
     client = endpoint.client()
   }
 
+  /// A unix socket on this Mac: a change of network cannot strand a read on it.
+  public var crossesNetwork: Bool { false }
+
   public var capabilities: BackendCapabilities {
     [
       .answerQuestions, .stopChats, .localRepositories, .localFiles, .machineContent, .fullMachineContent, .sessionActions,
@@ -32,6 +35,11 @@ public struct LocalDaemonBackend: BossBackend {
     case .success(let m): return m
     case .failure(let e): throw Self.map(e)
     }
+  }
+
+  func scheduleCall<T>(_ r: ResponseMessage<T>) throws -> T {
+    if case .failure(let e) = r.result, let refused = BackendError.refusal(e) { throw refused }
+    return try call(r)
   }
 
   static func map(_ e: ConnectError) -> BackendError {
@@ -144,10 +152,13 @@ public struct LocalDaemonBackend: BossBackend {
     _ = try call(await client.updateSession(request: req, headers: [:]))
   }
 
-  public func archiveSession(id: String) async throws {
+  public func archiveSession(id: String, discardFiles: Bool) async throws {
     var req = Bossanova_V1_ArchiveSessionRequest()
     req.id = id
-    _ = try call(await client.archiveSession(request: req, headers: [:]))
+    req.shouldDiscardFiles = discardFiles
+    let response = await client.archiveSession(request: req, headers: [:])
+    if case .failure(let e) = response.result, let refused = BackendError.archiveRefusal(e) { throw refused }
+    _ = try call(response)
   }
 
   /// Every session here runs on this Mac, so all of its archived sessions are the caller's own.
@@ -220,7 +231,9 @@ public struct LocalDaemonBackend: BossBackend {
     _ = try call(await client.resumeSessionRun(request: req, headers: [:]))
   }
 
-  public func snoozeSession(id: String) async throws { throw BackendError.unsupported("Snooze") }
+  public func snoozeSession(id: String, term: SnoozeTerm) async throws -> SnoozeTerm {
+    throw BackendError.unsupported("Snooze")
+  }
   public func unsnoozeSession(id: String) async throws { throw BackendError.unsupported("Snooze") }
 
   /// Files reach a local agent as paths in the message (`.localFiles`), so no upload is named.
@@ -518,11 +531,21 @@ public struct LocalDaemonBackend: BossBackend {
   }
 
   public func savedViews() async throws -> [SavedView] { LocalSavedViews().list() }
-  public func createSavedView(name: String, description: String, filter: FacetFilter) async throws -> SavedView {
-    LocalSavedViews().add(name: name, description: description, filter: filter)
+  public func createSavedView(
+    name: String, description: String, filter: FacetFilter, display: ViewDisplayOptions
+  ) async throws -> SavedView {
+    LocalSavedViews().add(name: name, description: description, filter: filter, display: display)
   }
   public func updateSavedViewFilter(id: String, filter: FacetFilter) async throws -> SavedView {
     guard let v = LocalSavedViews().update(id: id, filter: filter) else { throw BackendError(.notFound, "View not found") }
+    return v
+  }
+  public func updateSavedViewDisplay(
+    id: String, change: ViewDisplayOptions, fallback: ViewDisplayOptions
+  ) async throws -> SavedView {
+    guard let v = LocalSavedViews().update(id: id, change: change, fallback: fallback) else {
+      throw BackendError(.notFound, "View not found")
+    }
     return v
   }
   public func deleteSavedView(id: String) async throws { LocalSavedViews().remove(id: id) }
@@ -538,13 +561,13 @@ public struct LocalDaemonBackend: BossBackend {
     var req = Bossanova_V1_UpdateCronJobRequest()
     req.id = job.id
     req.isEnabled = enabled
-    _ = try call(await client.updateCronJob(request: req, headers: [:]))
+    _ = try scheduleCall(await client.updateCronJob(request: req, headers: [:]))
   }
 
   public func runJobNow(_ job: ScheduledJob) async throws -> String? {
     var req = Bossanova_V1_RunCronJobNowRequest()
     req.id = job.id
-    let r = try call(await client.runCronJobNow(request: req, headers: [:]))
+    let r = try scheduleCall(await client.runCronJobNow(request: req, headers: [:]))
     return r.skippedReason.isEmpty ? nil : r.skippedReason
   }
 
@@ -565,7 +588,12 @@ public struct LocalDaemonBackend: BossBackend {
       req.schedule = job.schedule
       req.timezone = job.timezone
       req.isEnabled = job.isEnabled
+      req.targetChatID = job.targetChatID
       stored = try call(await client.createCronJob(request: req, headers: [:])).cronJob
+      if stored.targetChatID != job.targetChatID {
+        try await deleteJob(ScheduledJob(stored, machineID: job.machineID, machineName: job.machineName))
+        throw ScheduledJob.targetDropped
+      }
     } else {
       var req = Bossanova_V1_UpdateCronJobRequest()
       req.id = job.id
@@ -574,7 +602,12 @@ public struct LocalDaemonBackend: BossBackend {
       req.schedule = job.schedule
       req.timezone = job.timezone
       req.isEnabled = job.isEnabled
+      if let target = job.changedTargetChatID {
+        req.targetChatID = target
+        if !target.isEmpty && job.cancelsInProgress { req.concurrencyPolicy = .skip }
+      }
       stored = try call(await client.updateCronJob(request: req, headers: [:])).cronJob
+      if let target = job.changedTargetChatID, stored.targetChatID != target { throw ScheduledJob.targetDropped }
     }
     return ScheduledJob(stored, machineID: job.machineID, machineName: job.machineName)
   }
@@ -601,10 +634,14 @@ public struct LocalDaemonBackend: BossBackend {
     req.canAutoRepair = s.canAutoRepair
     req.shouldKeepBranchesCurrent = s.shouldKeepBranchesCurrent
     req.shouldArchiveSessionsAfterMerge = s.shouldArchiveSessionsAfterMerge
+    req.shouldArchiveSessionsAfterPrClose = s.shouldArchiveSessionsAfterPrClose
+    req.shouldArchiveIdleSessions = s.shouldArchiveIdleSessions
     req.canAutoDeleteBranches = s.canAutoDeleteBranches
     req.canAutoRotate = s.canAutoRotate
     req.setupScript = s.setupScript
     req.serveScript = s.serveScript
+    if let color = s.markColor { req.markColor = color }
+    if let icon = s.markIcon { req.markIcon = icon }
     if let u = s.updatedAt { req.expectedUpdatedAt = .init(millisecondsOf: u) }
     _ = try call(await client.updateRepo(request: req, headers: [:]))
   }

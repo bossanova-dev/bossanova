@@ -19,6 +19,27 @@ func RunNowSkipLabel(reason string) string {
 		return "previous run still active"
 	case "disabled":
 		return "job is disabled"
+	case "chat_busy":
+		return "the chat is busy"
+	case "chat_draft_pending":
+		return "the chat has unsent text in its input box"
+	case "target_gone":
+		return "the target chat is gone, so the job is now disabled"
+	default:
+		return reason
+	}
+}
+
+// CronDisabledReasonLabel phrases why bossd disabled a cron job itself.
+// Unknown reasons pass through verbatim.
+func CronDisabledReasonLabel(reason string) string {
+	switch reason {
+	case "target_session_archived":
+		return "the target chat's session was archived"
+	case "target_session_deleted":
+		return "the target chat's session was deleted"
+	case "target_chat_missing":
+		return "the target chat no longer exists"
 	default:
 		return reason
 	}

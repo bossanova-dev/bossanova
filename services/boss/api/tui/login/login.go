@@ -377,6 +377,7 @@ func (m *Model) SetWidth(width int) { m.width = width }
 func (m Model) Width() int                           { return m.width }
 func (m Model) Verification() auth.LoginVerification { return m.verification }
 func (m Model) StartSubscription() (Model, tea.Cmd) {
+	m.subscription.isRequested = true
 	return m.startSubscriptionAttempt()
 }
 func (m Model) SpinnerTick() tea.Cmd { return m.spinner.Tick }

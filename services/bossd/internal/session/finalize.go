@@ -147,14 +147,17 @@ func (l *Lifecycle) finalizeAdvanced(ctx context.Context, sessionID string, trig
 	// CronJobID (BOS-1477). An attended quick chat is not unattended and keeps
 	// its existing path. Tmux-hosted detach runs can also be zero-output.
 	var result *FinalizeResult
-	if isZeroOutputSession(session) {
+	if IsZeroOutputSession(session) {
 		repo, repoErr := l.repos.Get(ctx, session.RepoID)
 		if repoErr != nil {
 			return nil, fmt.Errorf("get repo for zero-output finalize: %w", repoErr)
 		}
-		if deleteErr := l.hardDeleteSession(ctx, session, repo); deleteErr != nil {
+		switch kept, deleteErr := l.hardDeleteSession(ctx, session, repo); {
+		case deleteErr != nil:
 			result = &FinalizeResult{Outcome: domain.CronJobOutcomeCleanupFailed, Err: deleteErr}
-		} else {
+		case kept:
+			result = &FinalizeResult{Outcome: domain.CronJobOutcomeKeptUnsavedWork}
+		default:
 			result = &FinalizeResult{Outcome: domain.CronJobOutcomeZeroOutput, Deleted: true}
 		}
 	} else {
@@ -240,14 +243,17 @@ func (l *Lifecycle) finalizeAdvanced(ctx context.Context, sessionID string, trig
 	// Finalizing before daemon startup recovery can mistake it for an
 	// interrupted finalize.
 	//
-	// pr_skipped_no_github joins pr_created here for the PRESERVED (interactive)
-	// case: finalize genuinely completed — the repo's origin just is not GitHub,
-	// so no PR was possible — and without this move the row would sit in
+	// pr_skipped_no_github joins pr_created here for the PRESERVED case (an
+	// interactive session, or a cron session holding unsaved work): finalize
+	// genuinely completed — the repo's origin just is not GitHub, so no PR was
+	// possible — and without this move the row would sit in
 	// Finalizing until RecoverFinalizingSessions swept it to Blocked with
 	// failed_recovered on the next daemon start, undoing the benign
 	// classification one restart later. A deleted (cron) session has no row to
-	// update, so that path stays byte-identical.
+	// update, so that path stays byte-identical. kept_unsaved_work completed
+	// the same way.
 	if result.Outcome == domain.CronJobOutcomePRCreated ||
+		result.Outcome == domain.CronJobOutcomeKeptUnsavedWork ||
 		(result.Outcome == domain.CronJobOutcomePRSkippedNoGitHub && !result.Deleted) {
 		var nilToken *string
 		readyState := int(machine.ReadyForReview)
@@ -300,6 +306,7 @@ func (l *Lifecycle) finalizeAdvanced(ctx context.Context, sessionID string, trig
 	case domain.CronJobOutcomePRCreated:
 		outcome = "pr_opened"
 	case domain.CronJobOutcomeDeletedNoChanges,
+		domain.CronJobOutcomeKeptUnsavedWork,
 		domain.CronJobOutcomePRNoChanges,
 		domain.CronJobOutcomeZeroOutput,
 		domain.CronJobOutcomeWorktreeGone:
@@ -320,7 +327,11 @@ func (l *Lifecycle) finalizeAdvanced(ctx context.Context, sessionID string, trig
 		// gate_failed, like gated, is recorded by the scheduler before any
 		// session exists, so it never reaches this switch. Listed to keep it
 		// exhaustive against domain.CronJobOutcome.
-		domain.CronJobOutcomeGateFailed:
+		domain.CronJobOutcomeGateFailed,
+		// A run posted into an existing chat has no session either.
+		domain.CronJobOutcomeChatDelivered,
+		domain.CronJobOutcomeChatBusy,
+		domain.CronJobOutcomeChatDraft:
 		outcome = "error"
 	}
 	daemontelemetry.Capture(ctx, l.telemetry, libtelemetry.EventSessionFinalized, map[string]any{
@@ -677,13 +688,14 @@ func (l *Lifecycle) classifyFinalizeOutcome(ctx context.Context, session *models
 				Str("session", session.ID).
 				Str("origin", gitpkg.RedactURLCredentials(repo.OriginURL)).
 				Msg("finalize: cron session has changes but origin is not GitHub; hard-deleting")
-			if err := l.hardDeleteSession(ctx, session, repo); err != nil {
+			kept, err := l.hardDeleteSession(ctx, session, repo)
+			if err != nil {
 				return &FinalizeResult{
 					Outcome: domain.CronJobOutcomeCleanupFailed,
 					Err:     err,
 				}
 			}
-			return &FinalizeResult{Outcome: domain.CronJobOutcomePRSkippedNoGitHub, Deleted: true}
+			return &FinalizeResult{Outcome: domain.CronJobOutcomePRSkippedNoGitHub, Deleted: !kept}
 		}
 		l.logger.Info().
 			Str("session", session.ID).
@@ -881,13 +893,14 @@ func (l *Lifecycle) createPRIfCleanBranchHasCommittedWork(ctx context.Context, s
 				Str("branch", session.BranchName).
 				Str("origin", gitpkg.RedactURLCredentials(originURL)).
 				Msg("finalize: clean branch has committed work but origin is not GitHub; hard-deleting cron session")
-			if err := l.hardDeleteSession(ctx, session, repo); err != nil {
+			kept, err := l.hardDeleteSession(ctx, session, repo)
+			if err != nil {
 				return &FinalizeResult{
 					Outcome: domain.CronJobOutcomeCleanupFailed,
 					Err:     err,
 				}
 			}
-			return &FinalizeResult{Outcome: domain.CronJobOutcomePRSkippedNoGitHub, Deleted: true}
+			return &FinalizeResult{Outcome: domain.CronJobOutcomePRSkippedNoGitHub, Deleted: !kept}
 		}
 		l.logger.Info().
 			Str("session", session.ID).
@@ -997,74 +1010,11 @@ func (l *Lifecycle) originURLIfConfigured(ctx context.Context, repo *models.Repo
 	return repo.OriginURL, nil
 }
 
-// hardDeleteSession performs the MarkArchived → killAllChatTmuxSessions → Delete →
-// notifier sequence shared by the no-changes and no-github-cron paths. It
-// returns nil on success. On failure the caller should demote the outcome to
-// cleanup_failed and preserve the session row for investigation.
-//
-// The worktree guard (WorktreePath != "" && != repo.LocalPath) is applied here
-// so both callers get identical protection. The no-github caller is cron-gated;
-// finalizeNoChanges is not — since the headless-completion path routes non-cron
-// `--detach` runs through FinalizeSession, a clean-worktree interactive session
-// reaches it too (which is why the draft-PR stop above is load-bearing).
-func (l *Lifecycle) hardDeleteSession(ctx context.Context, session *models.Session, repo *models.Repo) error {
-	// Load-bearing, not defensive (BOS-540). Only the second caller (the
-	// no-GitHub-origin branch) is cron-gated; finalizeNoChanges is reached by
-	// ANY clean-worktree session, including a non-cron `--detach` run, which
-	// runs with DeferPR=false and therefore DOES have a background draft-PR step
-	// in flight. Without this the step would go on to push the branch and open a
-	// PR for a session this function has just deleted.
-	l.StopBackgroundDraftPR(ctx, session.ID)
-	// Re-read after the join, as ArchiveSession and RemoveSession do: the step
-	// can correct a drifted BranchName on its way out, and the reap below is
-	// unconditional, so a stale name would delete nothing and leak the real
-	// branch.
-	if fresh, freshErr := l.sessions.Get(ctx, session.ID); freshErr == nil {
-		session = fresh
-	}
-
-	if session.WorktreePath != "" && session.WorktreePath != repo.LocalPath {
-		// Strict on ErrPathOutsideBase too, unlike ArchiveSession. This path
-		// DELETES the session row, which is the only record of a directory
-		// left outside the managed base; tolerating the refusal would orphan
-		// it untracked. Failing keeps the row (cleanup_failed → Blocked) for
-		// the operator, who can still archive it — ArchiveSession tolerates
-		// the refusal because it keeps its row.
-		if err := l.worktrees.Archive(ctx, repo.DisplayName, repo.WorktreeBaseDir, session.WorktreePath); err != nil {
-			return fmt.Errorf("archive worktree: %w", err)
-		}
-
-		// BOS-424: reap the session's LOCAL branch on hard-delete, regardless of
-		// repo.CanAutoDeleteBranches. A no-change cron run is hard-deleted here
-		// (finalizeNoChanges), never through ArchiveSession, so BOS-180's reap
-		// never runs and the orphaned cron-* branch leaks. The session row is
-		// already being deleted — there is nothing to resurrect — so reap it
-		// unconditionally. The BranchSafeToDelete guard inside reapSafeLocalBranch
-		// still protects the shared commits-no-origin caller: an unmerged branch
-		// (commits ahead of base) reads as not-safe and is kept. Best-effort:
-		// the worktree is already gone, so a delete failure must not fail the
-		// hard-delete (outcome stays deleted_no_changes).
-		l.reapSafeLocalBranch(ctx, session.ID, repo, session)
-	}
-
-	// Tear down any per-chat tmux sessions BEFORE deleting the session row.
-	// agent_chats.session_id has ON DELETE CASCADE, so once the row is gone
-	// we lose the tmux_session_name needed to find and kill the tmux session
-	// — leaving a stranded `claude` process with no DB pointer back to it.
-	_ = l.killAllChatTmuxSessions(ctx, session.ID)
-
-	if err := l.sessions.Delete(ctx, session.ID); err != nil {
-		return fmt.Errorf("delete session: %w", err)
-	}
-	if l.sessionDeletedNotifier != nil {
-		l.sessionDeletedNotifier(ctx, session.ID)
-	}
-	return nil
-}
-
 // finalizeNoChanges handles the deleted_no_changes branch: remove the
 // worktree and delete the session row. Any error demotes the outcome to
-// cleanup_failed and preserves the session row so the user can investigate.
+// cleanup_failed and preserves the session row so the user can investigate. A
+// worktree holding work git status does not list, such as an ignored file,
+// stays with its row.
 func (l *Lifecycle) finalizeNoChanges(ctx context.Context, session *models.Session) *FinalizeResult {
 	l.logger.Info().
 		Str("session", session.ID).
@@ -1078,11 +1028,15 @@ func (l *Lifecycle) finalizeNoChanges(ctx context.Context, session *models.Sessi
 		}
 	}
 
-	if err := l.hardDeleteSession(ctx, session, repo); err != nil {
+	kept, err := l.hardDeleteSession(ctx, session, repo)
+	switch {
+	case err != nil:
 		return &FinalizeResult{
 			Outcome: domain.CronJobOutcomeCleanupFailed,
 			Err:     err,
 		}
+	case kept:
+		return &FinalizeResult{Outcome: domain.CronJobOutcomeKeptUnsavedWork}
 	}
 
 	return &FinalizeResult{Outcome: domain.CronJobOutcomeDeletedNoChanges, Deleted: true}
@@ -1229,6 +1183,7 @@ func needsAttention(o domain.CronJobOutcome) bool {
 		domain.CronJobOutcomeRunBlocked:
 		return true
 	case domain.CronJobOutcomeDeletedNoChanges,
+		domain.CronJobOutcomeKeptUnsavedWork,
 		domain.CronJobOutcomeZeroOutput,
 		domain.CronJobOutcomePRCreated,
 		domain.CronJobOutcomeFailedRecovered,
@@ -1238,6 +1193,10 @@ func needsAttention(o domain.CronJobOutcome) bool {
 		// exists, so there is no session to mark attention-needed. Listed to
 		// keep this switch exhaustive.
 		domain.CronJobOutcomeGateFailed,
+		// A run posted into an existing chat: there is no session to finalize.
+		domain.CronJobOutcomeChatDelivered,
+		domain.CronJobOutcomeChatBusy,
+		domain.CronJobOutcomeChatDraft,
 		// worktree_gone: finalize ran against an already-removed worktree
 		// (archived/deleted session). A benign no-op, not a housekeeping
 		// failure — so the session must NOT be routed to Blocked.

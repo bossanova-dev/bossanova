@@ -111,11 +111,11 @@ how to run it.
 
 ### Can I run Bossanova fully local with no cloud?
 
-Yes. Set `cloud.orchestrator_url` to the empty string in your
-[settings file](../reference/settings.md) (or export
-`BOSSD_ORCHESTRATOR_URL=""`) and don't run `boss login`. The TUI, daemon, and
-agent plugins all work without any upstream connection. You give up the web
-app and any future cross-machine features that depend on it.
+Yes. Don't run `boss login`. While you are signed out, `bossd` sends Bossanova
+nothing unless you turn on event tracing or error tracking, and the TUI, daemon
+and agent plugins all work. You give up the web app and the other features that
+need the cloud. To keep a daemon from connecting even while you are signed in,
+set `BOSSD_ORCHESTRATOR_URL=""` in the environment that launches `bossd`.
 
 The full local-only posture, including what the daemon binds to and what it
 won't try to dial out to, is documented in
@@ -141,7 +141,9 @@ sessions. The session itself is the unit of work. When one is done, archive
 it (`a` from the session view, or `boss archive <session-id>`). The session
 lands in Trash (open it from Settings with `t`), where you can restore or
 permanently delete it. Archiving
-keeps the branch and removes the worktree, which is usually what you want.
+keeps the branch and removes the worktree, which is usually what you want. If
+that would delete files that exist nowhere else,
+[you are asked first](../concepts/worktrees.md#archiving-asks-before-it-deletes-files).
 
 ### How do I get back a chat I deleted by mistake?
 

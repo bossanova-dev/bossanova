@@ -65,7 +65,7 @@ type ListSessionWebhookDeliveriesArgs struct {
 // get_session_webhook_delivery.
 type GetSessionWebhookDeliveryArgs struct {
 	OrganizationID string `json:"organization_id,omitempty" jsonschema:"omit: active organization only"`
-	DeliveryID     string `json:"delivery_id" jsonschema:"the delivery id"`
+	DeliveryID     string `json:"delivery_id"`
 }
 
 // TestSessionWebhookArgs is the typed argument struct for test_session_webhook.

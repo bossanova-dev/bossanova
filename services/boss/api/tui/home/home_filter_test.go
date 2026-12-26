@@ -283,8 +283,8 @@ func TestHomeFilterMatchesDisplayedFixStatus(t *testing.T) {
 			}
 			h.Filter.SeedApplied("fix")
 			h.BuildTableRows()
-			if len(h.BoardSessions()) != 0 {
-				t.Fatal("undisplayed FIX label unexpectedly matched")
+			if len(h.BoardSessions()) != 1 {
+				t.Fatal("the drawn kind did not match")
 			}
 		})
 	}

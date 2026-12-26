@@ -302,7 +302,7 @@ struct OnePaneBody: View {
       if let chat = list.chats.first(where: { $0.id == id }) {
         TranscriptView(session: session, chat: chat, model: model).id(chat.id)
       } else {
-        EmptyState(title: "No chats yet", message: "Start a chat to talk to an agent in this session.")
+        NoChatState(isDaemonOffline: list.isDaemonOffline)
       }
     }
   }

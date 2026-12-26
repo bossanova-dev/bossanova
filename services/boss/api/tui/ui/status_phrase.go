@@ -66,15 +66,16 @@ func phraseProgressKey(a *pb.SessionAttention) string {
 }
 
 // ProgressStatusStyle styles an in-progress label the way the display status
-// styles the same state: stopped muted, idle in warning, running checks as a
+// styles the same state: stopped and idle muted, running checks as a
 // warning spinner, a session still starting or a park on an external event as
 // an info spinner, and live work (a repair or rebase included) as a success
 // spinner.
 func ProgressStatusStyle(label string) (style lipgloss.Style, spin bool) {
 	switch {
-	case label == StatusStopped, label == attention.VerifyUnknownLabel:
+	// Idle asks for nothing, so it never takes an ask's colour.
+	case label == StatusIdle, label == StatusStopped, label == attention.VerifyUnknownLabel:
 		return StyleStatusMuted, false
-	case label == StatusIdle, attention.IsVerifyHoldLabel(label):
+	case attention.IsVerifyHoldLabel(label):
 		return StyleStatusWarning, false
 	case strings.HasPrefix(label, "checking "):
 		return StyleStatusWarning, true
@@ -83,6 +84,15 @@ func ProgressStatusStyle(label string) (style lipgloss.Style, spin bool) {
 	default:
 		return StyleStatusSuccess, true
 	}
+}
+
+// displayStyle styles sess's display status. Idle asks for nothing, so it
+// never takes an ask's colour, whatever intent bossd serves with it.
+func displayStyle(sess *pb.Session) lipgloss.Style {
+	if sess.GetDisplayLabel() == StatusIdle {
+		return StyleStatusMuted
+	}
+	return StyleForIntent(sess.GetDisplayIntent())
 }
 
 // SessionStatusDetail is the served status detail on one line. Home draws no

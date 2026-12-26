@@ -87,11 +87,6 @@
       "fingerprint": "89c06aa9cd3a5cf88f77b122ac9bcfc9ed1d86c77285aa2cb0352284b465b705"
     },
     {
-      "file": "services/marketing/tests/cloud-content.test.mjs",
-      "kind": "source-text",
-      "fingerprint": "dc0b59d2371770d4e9f4796a7c935ae82fba296616f90fcd1cfa0ecf88e5e8b3"
-    },
-    {
       "file": "services/marketing/tests/metadata.test.mjs",
       "kind": "source-text",
       "fingerprint": "dd85b62a6b338eebf5764a9d30f3706ed8259d01a617a8f3df779f9294eb75b3"
@@ -100,11 +95,6 @@
       "file": "services/marketing/tests/pricing.test.mjs",
       "kind": "source-text",
       "fingerprint": "e5537effc85a9abb8af2fd865f1a66d7057b8f39d4fc5d0cdf39d4890ca93187"
-    },
-    {
-      "file": "services/marketing/tests/theme.test.mjs",
-      "kind": "source-text",
-      "fingerprint": "27809768c9d7fb31918cef185dc694cebcb6c2ae1c54853d3b6a7acec2019d44"
     },
     {
       "file": "services/web/e2e/routeCoverage.test.ts",
@@ -147,11 +137,6 @@
       "fingerprint": "b49dbd222afbcea2e60489dca5a46c17a6f832f6f9b92dd5b9b167086e080485"
     },
     {
-      "file": "services/web/src/shared/lib/analytics/events.test.ts",
-      "kind": "source-text",
-      "fingerprint": "e21aaa8780707fa0863a35cc3c72d11099ac00aa0af070594eac5cd2f872e9f3"
-    },
-    {
       "file": "services/web/src/theme-tokens.test.ts",
       "kind": "source-text",
       "fingerprint": "fb3043a555ba8b51c1e41a41c27b1f95a541e42f50338469ac48069005df05df"
@@ -160,11 +145,6 @@
       "file": "services/web/tests/e2eFakeApi.test.ts",
       "kind": "source-text",
       "fingerprint": "2bde1c4428b903845bcc8980722f7b411b8a7fa7a4bdeeaeb93968427147a4f5"
-    },
-    {
-      "file": "services/web/tests/productAnalytics.test.ts",
-      "kind": "source-text",
-      "fingerprint": "d742eed7e2923c5f3f6a0d6f9641559b1dc916b8adc627b7e97f0a001c699ee9"
     },
     {
       "file": "skills-toolbox/boss-binary.test.mjs",

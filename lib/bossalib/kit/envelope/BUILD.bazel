@@ -2,6 +2,7 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 exports_files(
     [
+        "testdata/legacy-tracker-issue.json",
         "testdata/sealed-cron-job.json",
         "testdata/sealed-session.json",
         "testdata/sealed-transcript.json",
@@ -13,6 +14,7 @@ go_library(
     name = "envelope",
     srcs = [
         "envelope.go",
+        "legacy.go",
         "marking.go",
     ],
     importpath = "github.com/recurser/bossalib/kit/envelope",
@@ -29,6 +31,7 @@ go_test(
     srcs = [
         "envelope_test.go",
         "fixture_test.go",
+        "legacy_test.go",
         "open_as_test.go",
         "scope_test.go",
         "ts_fixture_test.go",

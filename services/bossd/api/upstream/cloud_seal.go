@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/recurser/bossalib/archiverefusal"
 	"github.com/recurser/bossalib/contract/cloud/contentkey"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/kit/envelope"
@@ -110,6 +111,16 @@ func redactedCommandErrorText(hostname string) string {
 }
 
 func (r *cloudRedactor) sealResultError(ctx context.Context, result *pb.CommandResult) {
+	if refusal := result.GetArchiveRefusal(); refusal != nil {
+		// A refusal's sentence names a file, and may name a session. Whatever
+		// plaintext is left when this returns says the same without the names;
+		// only the sealed error carries them.
+		defer func() {
+			if result.GetError() != "" {
+				result.Error = archiverefusal.Describe(refusal, "", "")
+			}
+		}()
+	}
 	rawErr := result.GetError()
 	if rawErr == "" || r.keepErrorText || preservePlaintextError(result) {
 		return

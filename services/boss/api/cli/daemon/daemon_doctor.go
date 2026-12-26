@@ -21,6 +21,7 @@ import (
 
 	"github.com/recurser/boss/internal/adapter/revisiondrift"
 	daemon "github.com/recurser/boss/internal/daemonlife"
+	"github.com/recurser/bossalib/contract/cloud/freetier"
 	"github.com/recurser/bossalib/contract/daemon/daemonbin"
 	"github.com/recurser/bossalib/daemonstate"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
@@ -962,6 +963,13 @@ func (deps *Group) reportDaemonAuthState(ctx context.Context, out io.Writer, cmd
 		// itself rather than through the Remediation block, which is reserved
 		// for states that set the unhealthy exit status.
 		_, _ = fmt.Fprintln(out, "daemon auth: signed out — run 'boss login' to sign in again")
+		return false, false, state
+	}
+
+	if state.GetIsOverDaemonLimit() {
+		// Not unhealthy: nothing is broken and local work carries on.
+		_, _ = fmt.Fprintf(out, "daemon auth: signed in, not connected to Cloud. %s\n",
+			freetier.RefusedMessage(state.GetMaxDaemonCount()))
 		return false, false, state
 	}
 

@@ -253,6 +253,16 @@ func (l *Lifecycle) cleanUpStrandedBootstrapArtifacts(ctx context.Context, sess 
 		l.logger.Warn().Str("worktree", sess.WorktreePath).Msg("worktree ownership unknown; not purged")
 		return false
 	}
+	if l.strandedMayHoldWork(ctx, sess) {
+		// Ask before stopping anything, and again once nothing can write.
+		if l.keepForUnsavedWork(ctx, repo, sess) {
+			return true
+		}
+		_ = l.killAllChatTmuxSessions(ctx, sess.ID)
+		if l.keepForUnsavedWork(ctx, repo, sess) {
+			return true
+		}
+	}
 	ours := l.strandedBranchIsOurs(ctx, sess, repo)
 	if err := l.worktrees.PurgeWorktree(ctx, repo.LocalPath, repo.DisplayName, repo.WorktreeBaseDir, sess.WorktreePath); err != nil {
 		// A purge that did not run leaves the worktree registered, and

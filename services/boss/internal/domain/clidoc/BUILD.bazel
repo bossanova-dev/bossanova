@@ -6,6 +6,7 @@ go_library(
         "clidoc.go",
         "registry.go",
         "registry_chat.go",
+        "registry_cron.go",
         "registry_pr.go",
         "registry_session.go",
         "registry_show.go",

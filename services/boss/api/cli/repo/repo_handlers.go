@@ -88,7 +88,13 @@ func (g *Group) runRepoRemove(cmd *cobra.Command, id string) error {
 		return err
 	}
 	ctx := context.Background()
-	if err := c.RemoveRepo(ctx, id); err != nil {
+	discardFiles, _ := cmd.Flags().GetBool("discard-files")
+	if err := c.RemoveRepo(ctx, id, discardFiles); err != nil {
+		isAgent := strings.TrimSpace(g.options.Getenv("BOSS_AGENT_SESSION_ID")) != ""
+		if refused, ok := cliutil.DiscardRefusal(err, "repository "+id+" not removed",
+			"To delete it and remove the repository", "boss repo remove "+id, isAgent); ok {
+			return refused
+		}
 		return fmt.Errorf("remove repo: %w", err)
 	}
 	fmt.Printf("Repository %s removed.\n", id)
@@ -227,12 +233,14 @@ func printRepoSettings(w io.Writer, c Client, repo *pb.Repo) {
 		_, _ = fmt.Fprintf(w, "  Serve:    %s\n", *repo.ServeScript)
 	}
 	_, _ = fmt.Fprintf(w, "  Worktree base:          %s\n", repo.WorktreeBaseDir)
+	_, _ = fmt.Fprintf(w, "  Mark:                   %s\n", repoMarkText(c, repo))
 	_, _ = fmt.Fprintf(w, "  Subagent pool:          %s\n", defaultSubagentPoolText(repo.DefaultSubagentPool))
 	_, _ = fmt.Fprintf(w, "  Mark ready on green:    %v\n", repo.CanAutoMerge)
 	_, _ = fmt.Fprintf(w, "  Auto-merge Dependabot:  %v\n", repo.CanAutoMergeDependabot)
 	_, _ = fmt.Fprintf(w, "  Automatic repair:       %v\n", repo.CanAutoRepair)
 	_, _ = fmt.Fprintf(w, "  Delete branches:        %v\n", repo.CanAutoDeleteBranches)
 	_, _ = fmt.Fprintf(w, "  Archive after merge:   %v\n", repo.ShouldArchiveSessionsAfterMerge)
+	_, _ = fmt.Fprintf(w, "  Archive closed PRs:     %v\n  Archive idle sessions:  %v\n", repo.ShouldArchiveSessionsAfterPrClose, repo.ShouldArchiveIdleSessions)
 	_, _ = fmt.Fprintf(w, "  Sentry org:            %s\n  Linear API key:        %s\n  Sentry auth token:     %s\n", repo.SentryOrg, secretPresence(repo.LinearApiKey), secretPresence(repo.SentryApiKey))
 	_, _ = fmt.Fprintf(w, "  Keep branches current:  %v\n", repo.ShouldKeepBranchesCurrent)
 	if _, remote := c.(*cloudrpc.RemoteClient); !remote {
@@ -291,6 +299,12 @@ func buildRepoUpdateRequest(cmd *cobra.Command, repoID string) (*pb.UpdateRepoRe
 		anyChanged = true
 	}
 
+	markChanged, err := setRepoMarkFlags(cmd, req)
+	if err != nil {
+		return nil, err
+	}
+	anyChanged = anyChanged || markChanged
+
 	// Boolean flag pairs.
 	boolPairs := []struct {
 		enable, disable string
@@ -301,6 +315,8 @@ func buildRepoUpdateRequest(cmd *cobra.Command, repoID string) (*pb.UpdateRepoRe
 		{"auto-repair", "no-auto-repair", func(v bool) { req.CanAutoRepair = &v }},
 		{"delete-branches", "no-delete-branches", func(v bool) { req.CanAutoDeleteBranches = &v }},
 		{"keep-branches-current", "no-keep-branches-current", func(v bool) { req.ShouldKeepBranchesCurrent = &v }},
+		{"archive-closed-pr", "no-archive-closed-pr", func(v bool) { req.ShouldArchiveSessionsAfterPrClose = &v }},
+		{"archive-idle", "no-archive-idle", func(v bool) { req.ShouldArchiveIdleSessions = &v }},
 	}
 	for _, bp := range boolPairs {
 		enableChanged := cmd.Flags().Changed(bp.enable)
@@ -322,7 +338,7 @@ func buildRepoUpdateRequest(cmd *cobra.Command, repoID string) (*pb.UpdateRepoRe
 		if refresh, _ := cmd.Flags().GetBool(refreshOriginFlag); refresh || cmd.Flags().Changed(movePathFlag) {
 			return nil, nil
 		}
-		return nil, fmt.Errorf("no flags provided — use --name, --setup-script, --serve-script, --merge-strategy, --worktree-base-dir, --subagent-pool, --trusted, --path, --refresh-origin, or boolean flags; run \"boss repo show %s\" to see the current settings", repoID)
+		return nil, fmt.Errorf("no flags provided — use --name, --setup-script, --serve-script, --merge-strategy, --worktree-base-dir, --subagent-pool, --mark-color, --mark-icon, --trusted, --path, --refresh-origin, or boolean flags; run \"boss repo show %s\" to see the current settings", repoID)
 	}
 	return req, nil
 }

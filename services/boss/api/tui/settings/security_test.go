@@ -28,6 +28,8 @@ func (c securityRepoClient) ListRepoCloudControls(context.Context) ([]*pb.RepoCl
 	return c.repos, nil
 }
 
+func (securityRepoClient) ListRepos(context.Context) ([]*pb.Repo, error) { return nil, nil }
+
 // newSecurityModel saves seed to an isolated settings file and opens Security
 // & access over repos.
 func newSecurityModel(t *testing.T, seed config.Settings, repos ...*pb.RepoCloudControl) SecurityModel {

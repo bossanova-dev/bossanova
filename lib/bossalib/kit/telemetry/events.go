@@ -43,8 +43,6 @@ const (
 	EventBroadcastDelivered             Event = "broadcast_delivered"
 	EventSessionFinalized               Event = "session_finalized"
 	EventAgentSessionCompleted          Event = "agent_session_completed"
-	EventFeatureViewed                  Event = "feature_viewed"
-	EventFeatureInteraction             Event = "feature_interaction"
 	EventTUIAction                      Event = "tui_action"
 )
 
@@ -63,7 +61,7 @@ func FunnelDistinctID(workOSUserID, email string) string {
 // LocalFunnelDistinctID is the one definition of the distinct id a local
 // surface — the TUI and the CLI — emits on. It is FunnelDistinctID("", email)
 // when an email is known and LocalDistinctID(home) when it is not, so a
-// logged-in local event lands on the same PostHog person as the web and bosso
+// logged-in local event lands on the same PostHog person as bosso
 // funnel events for that human, and an anonymous machine still has a stable
 // per-home identity that the login-time alias can bridge forward.
 //
@@ -173,8 +171,6 @@ var Registry = map[Event]EventSpec{
 	EventBroadcastDelivered:             {Surface: "daemon", Description: "A broadcast delivery reached a terminal outcome", Properties: propertySet("status", "attempt_count")},
 	EventSessionFinalized:               {Surface: "daemon", Description: "A session finalize reached an outcome", Properties: propertySet("outcome", "agent", "unattended")},
 	EventAgentSessionCompleted:          {Surface: "cloud", Description: "A cloud-connected session entered green_draft, ready_for_review or merged", Properties: propertySet("session_state", "agent", "organization_id")},
-	EventFeatureViewed:                  {Surface: "web", Description: "A product surface was viewed", Properties: propertySet("feature")},
-	EventFeatureInteraction:             {Surface: "web", Description: "A client-only product interaction occurred", Properties: propertySet("feature", "action")},
 	EventTUIAction:                      {Surface: "tui", Description: "A TUI feature action reached an outcome", Properties: propertySet("feature", "action", "status")},
 }
 

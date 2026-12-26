@@ -102,6 +102,8 @@ const (
 	repoSettingsRowCanAutoMergeDependabot
 	repoSettingsRowCanAutoRepair
 	repoSettingsRowShouldArchiveSessionsAfterMerge
+	repoSettingsRowShouldArchiveSessionsAfterPRClose
+	repoSettingsRowShouldArchiveIdleSessions
 	repoSettingsRowCanAutoDeleteBranches
 	repoSettingsRowLinearHeader
 	repoSettingsRowLinearAPIKey
@@ -415,6 +417,8 @@ func (m RepoSettingsModel) visibleRows() []rowID {
 		repoSettingsRowCanAutoMergeDependabot,
 		repoSettingsRowCanAutoRepair,
 		repoSettingsRowShouldArchiveSessionsAfterMerge,
+		repoSettingsRowShouldArchiveSessionsAfterPRClose,
+		repoSettingsRowShouldArchiveIdleSessions,
 		repoSettingsRowCanAutoDeleteBranches,
 		repoSettingsRowLinearHeader,
 	)
@@ -896,20 +900,8 @@ func (m RepoSettingsModel) activateRow() (tea.Model, tea.Cmd) {
 			Id:            m.repoID,
 			CanAutoRepair: &v,
 		})
-	case repoSettingsRowShouldArchiveSessionsAfterMerge:
-		v := !m.repo.ShouldArchiveSessionsAfterMerge
-		m.repo.ShouldArchiveSessionsAfterMerge = v
-		return m, m.saveSettings(&pb.UpdateRepoRequest{
-			Id:                              m.repoID,
-			ShouldArchiveSessionsAfterMerge: &v,
-		})
-	case repoSettingsRowCanAutoDeleteBranches:
-		v := !m.repo.CanAutoDeleteBranches
-		m.repo.CanAutoDeleteBranches = v
-		return m, m.saveSettings(&pb.UpdateRepoRequest{
-			Id:                    m.repoID,
-			CanAutoDeleteBranches: &v,
-		})
+	case repoSettingsRowShouldArchiveSessionsAfterMerge, repoSettingsRowShouldArchiveSessionsAfterPRClose, repoSettingsRowShouldArchiveIdleSessions, repoSettingsRowCanAutoDeleteBranches:
+		return m.toggleArchiveSetting()
 	case repoSettingsRowLinearHeader:
 		// UI-only expand/collapse toggle; never reads or writes credentials.
 		m.linearExpanded = !m.linearExpanded
@@ -1419,6 +1411,8 @@ func (m RepoSettingsModel) View() tea.View {
 		{"Auto-merge Dependabot PRs", m.repo.CanAutoMergeDependabot, repoSettingsRowCanAutoMergeDependabot},
 		{"Automatic repair (failing checks, conflicts, review feedback)", m.repo.CanAutoRepair, repoSettingsRowCanAutoRepair},
 		{"Archive sessions after merging PRs", m.repo.ShouldArchiveSessionsAfterMerge, repoSettingsRowShouldArchiveSessionsAfterMerge},
+		{"Archive sessions a day after their PR closes unmerged", m.repo.ShouldArchiveSessionsAfterPrClose, repoSettingsRowShouldArchiveSessionsAfterPRClose},
+		{"Archive sessions with no PR after 7 idle days", m.repo.ShouldArchiveIdleSessions, repoSettingsRowShouldArchiveIdleSessions},
 		{"Delete branches after archiving", m.repo.CanAutoDeleteBranches, repoSettingsRowCanAutoDeleteBranches},
 	} {
 		renderCheckbox(cb)
@@ -1430,6 +1424,7 @@ func (m RepoSettingsModel) View() tea.View {
 			b.WriteString(lipgloss.NewStyle().Faint(true).Padding(0, 4).Width(m.width).Render(hint))
 			b.WriteString("\n")
 		}
+		b.WriteString(m.autoArchiveHintAfter(cb.row))
 	}
 
 	b.WriteString("\n")

@@ -1,0 +1,1374 @@
+import BossClient
+import BossCore
+import Dependencies
+import Foundation
+import Observation
+import Sharing
+
+/// What the sidebar has selected: a built-in view, a favorite or the Trash. Quick filters by
+/// organization, machine and repository are toggles beside the selection, as on the web.
+public enum SidebarItem: Hashable, Sendable {
+  case view(BuiltinView)
+  case saved(String)
+  case favorite(String)
+  case trash
+}
+
+public enum DetailTab: String, CaseIterable, Identifiable, Sendable {
+  case chats, terminal, proof
+
+  public var id: String { rawValue }
+  public var title: String {
+    switch self {
+    case .chats: "Chats"
+    case .terminal: "Terminal"
+    case .proof: "Review page"
+    }
+  }
+  public var icon: WebIconName {
+    switch self {
+    case .chats: .chat
+    case .terminal: .terminal
+    case .proof: .proof
+    }
+  }
+}
+
+/// The window's state and the actions screens run. Reads come from shared keys; writes are plain
+/// backend calls whose failures land in `banner`.
+@MainActor
+@Observable
+public final class AppModel {
+  /// The built-in view on screen. Choosing one shows its own filter unedited, as its tab does on
+  /// the web; Needs you and Working are All sessions filtered to that status.
+  public var view: BuiltinView = .all {
+    didSet {
+      savedViewID = nil
+      isTrashShown = false
+      showOwnFilter(view.filter)
+    }
+  }
+  /// The Trash shows in the list's place, as the web's `/trash` route does.
+  public var isTrashShown = false
+  /// The sidebar's organization, machine and repository picks: on All sessions, those the filter
+  /// makes, as the web's `quickSelectionOf` reads them. Picking replaces the filter with the picks
+  /// alone, starting All sessions afresh.
+  public var quick: QuickSelection {
+    get { view == .all && savedViewID == nil ? QuickSelection(filter: filter) : QuickSelection() }
+    set {
+      view = .all
+      filter = newValue.filter
+    }
+  }
+  /// The saved view whose filter the list shows, if one is open, and its name.
+  public var savedViewID: String? { didSet { if savedViewID == nil { savedViewName = nil } } }
+  public var savedViewName: String?
+  /// The current filter is being named as a new view, in the row under the view tabs.
+  public var isNamingView = false
+  /// The session whose label picker is open, from its More actions menu.
+  public var labelPickerSessionID: String?
+  /// Whether the sidebar shows beside the pane. A wide window starts with it, a narrower one without.
+  public var isSidebarShown = true
+  /// Whether the one-pane window shows the sidebar in a popover from its breadcrumb row.
+  public var isSidebarPopoverShown = false
+  /// Whether the breadcrumb row shows Find in view in place of New session.
+  public var isFindShown = false
+  /// Bumped by ⌘F and the command menu's Find in view: the find box takes the keyboard and selects
+  /// its text, so typing replaces it, as on the web.
+  public var findRequest = 0
+
+  /// Bumped by Enter in Find in view: the list takes the keyboard on its first session, so the
+  /// arrows go on through what Find left, as on the web.
+  public var listFocusRequest = 0
+
+  /// The view tab the keyboard is on after v, ringed as a highlighted card is; nil while the
+  /// board or the list has the keyboard (ViewTabKeys.swift).
+  public var focusedViewTab: SidebarItem?
+
+  /// Opens Find in view with the keyboard in it.
+  public func find() {
+    if selectedSessionID != nil { selectedSessionID = nil }
+    isFindShown = true
+    findRequest += 1
+  }
+
+  /// Hands the keyboard from Find in view to the list, at its first session.
+  public func focusList() {
+    listFocusRequest += 1
+  }
+  public var selectedSessionID: String?
+  /// The session the list's keys point at (the web's board selection): the arrows and j and k
+  /// move it, and Enter or → opens it. Distinct from the open session, so moving never opens one.
+  public var highlightedSessionID: String?
+  public var detailTab: DetailTab = .chats { didSet { onePanePage = nil } }
+  public var selectedChatID: String? { didSet { onePanePage = nil } }
+  /// The open session showing its coordinator chat, as the sidebar's Orchestrators rows open it,
+  /// until another session is opened. A chat picked by hand still wins.
+  public private(set) var coordinatorSessionID: String?
+  /// A one-pane window's own screen, Details or the chat list, while it shows; a wider window shows
+  /// them beside the view. Choosing a view or a chat leaves it.
+  public private(set) var onePanePage: SessionPlace?
+  public var isInspectorShown = true
+  /// Whether the open session has a review page, whose replies pane takes the details panel's
+  /// place beside it. The open session's view keeps it current.
+  public var openSessionHasProofPage = false
+  /// Details opened over the review page; as on the web it lasts until closed or the session
+  /// changes, and is not remembered.
+  public var isDetailsOverReviewShown = false
+  /// How the window arranges its panes; the root view sets it from the window's width.
+  public private(set) var windowLayout: WindowLayout = .wide
+  /// Whether narrowing the window hid the inspector, so widening it again brings it back.
+  private var isInspectorFoldedByWidth = false
+  public var search = ""
+  /// What the list is filtered by: the open view's own filter, or the person's edit of it.
+  public var filter = FacetFilter()
+  /// The open view's own filter, which the filter bar's Clear (Reset on a saved view) returns to.
+  public private(set) var viewFilter = FacetFilter()
+  /// A saved view keeps its chips out of sight until it is edited or the Filter menu is opened on
+  /// it, as on the web.
+  public private(set) var showsSavedFilter = false
+  // Preferences, kept between launches.
+  public var ordering: SessionOrdering = .quickest { didSet { prefs.set(ordering.rawValue, forKey: "ordering") } }
+  /// The person's own grouping and sub-sessions, which signed in follow the account to the web. An
+  /// open saved view's stand over them.
+  public var grouping: ListGrouping = .status {
+    didSet {
+      prefs.set(grouping.rawValue, forKey: "grouping")
+      push(PreferencesPatch(grouping: grouping), if: grouping != oldValue)
+    }
+  }
+  public var subSessions: SubSessions = .nested {
+    didSet {
+      prefs.set(subSessions.rawValue, forKey: "subSessions")
+      push(PreferencesPatch(subSessions: subSessions), if: subSessions != oldValue)
+    }
+  }
+  /// Changes to a saved view's display on their way to it, over what the shared list last read.
+  private var viewDisplayEdits: [String: ViewDisplayOptions] = [:]
+  /// The parent rows the person folded, by family key; every other parent is open.
+  public private(set) var foldedFamilies: Set<String> = []
+  /// Writes preferences and saved view displays in the order they were made, since each sends a
+  /// whole stored value and a late one would put back what an earlier one replaced.
+  @ObservationIgnored let displayWrites = SerialWrites()
+  /// The board until chosen otherwise, as the web defaults (services/web/src/features/sessions/lib/displayOptions.ts).
+  public var layout: SessionsLayout = .board {
+    didSet {
+      prefs.set(layout.rawValue, forKey: "layout")
+      push(PreferencesPatch(layout: layout), if: layout != oldValue)
+    }
+  }
+  /// The layout the list draws: the chosen one, or the list when the window shows one pane.
+  public var shownLayout: SessionsLayout { windowLayout.shown(layout) }
+
+  /// Follows the window's width. Leaving the wide layout folds the inspector away, as the web
+  /// folds its side panels; coming back to it restores the inspector if the width hid it.
+  public func setWindowLayout(_ new: WindowLayout) {
+    guard new != windowLayout else { return }
+    if new == .wide {
+      if isInspectorFoldedByWidth { isInspectorShown = true }
+      isInspectorFoldedByWidth = false
+    } else if windowLayout == .wide, isInspectorShown {
+      isInspectorShown = false
+      isInspectorFoldedByWidth = true
+    }
+    windowLayout = new
+  }
+
+  /// The details rows and cards show beside the title and status.
+  public var properties: [RowProperty] = RowProperty.defaults {
+    didSet { prefs.set(properties.map(\.rawValue), forKey: "rowProperties") }
+  }
+  /// Where a session opens: its review page when it has one, or its chats.
+  public var opensOnReviewPage = true {
+    didSet {
+      prefs.set(opensOnReviewPage, forKey: "opensOnReviewPage")
+      push(PreferencesPatch(opensOnReviewPage: opensOnReviewPage), if: opensOnReviewPage != oldValue)
+    }
+  }
+  /// Light, dark or the system's; applied to every window.
+  public var theme: AppTheme = .system {
+    didSet {
+      prefs.set(theme.rawValue, forKey: "theme")
+      applyTheme()
+      push(PreferencesPatch(theme: theme), if: theme != oldValue)
+    }
+  }
+  public var notifyWhenNeeded = true { didSet { prefs.set(notifyWhenNeeded, forKey: "notifyWhenNeeded") } }
+  /// Notify about sessions in every organization; otherwise only the one the list is narrowed to.
+  public var notifyAllOrganizations = true {
+    didSet {
+      prefs.set(notifyAllOrganizations, forKey: "notifyAllOrganizations")
+      push(PreferencesPatch(isNotifyAllOrgs: notifyAllOrganizations), if: notifyAllOrganizations != oldValue)
+    }
+  }
+  public var hasCompletedFirstRun = false { didSet { prefs.set(hasCompletedFirstRun, forKey: "hasCompletedFirstRun") } }
+  /// The session actions pinned beside the More actions menu, as action ids. Signed in they follow
+  /// the account, shared with the web; this Mac keeps the last copy.
+  public var pinnedActions: [String] = SessionAction.defaultPins { didSet { prefs.set(pinnedActions, forKey: "pinnedActions") } }
+  @ObservationIgnored var preferenceSync: Task<Void, Never>?
+  @ObservationIgnored private var sessionsReadSync: Task<Void, Never>?
+  /// Set while adopting the account's preferences, so adopting them does not write them back.
+  @ObservationIgnored var isAdopting = false
+  @ObservationIgnored let prefs: UserDefaults
+  public var isNewSessionShown = false
+  /// A request to open New chat for this session in its own window, answered by the main window.
+  public var newChatSessionID: String?
+  /// The chat list's arrow keys move through chats without taking the keyboard from the list;
+  /// a click, Enter or → puts it in the chat's reply box.
+  public var keepsKeyboardOnChatList = false
+  /// Bumped by Enter or → on the chat list: the open chat's reply box takes the keyboard.
+  public var replyFocusRequest = 0
+  /// Each chat's unsent reply by chat id, as the web's chatDrafts.ts keeps it: a reply outlives a
+  /// chat switch and the chat view's layout change.
+  public var replyDrafts: [String: String] = [:]
+  /// Each chat's sent replies its transcript has not shown yet, by chat id, as the web's outbox.
+  public var outbox: [String: [OutboxEntry]] = [:]
+  /// Settings opens on the Scheduler when the command menu asks for it.
+  public var opensSchedulerInSettings = false
+  /// Settings opens on this page when another view asks for it (for example, Enrol this Mac).
+  public var requestedSettingsPage: SettingsDestination?
+  /// The filter menu, which `f` opens from the list as on the web.
+  public var isFilterMenuShown = false { didSet { if isFilterMenuShown { showsSavedFilter = true } } }
+  public var isCommandMenuShown = false
+  public var isShortcutsShown = false
+  /// Whether the recovery-phrase sheet is open.
+  public var isRecoveryPhraseShown = false
+  /// Set once this launch has offered a recovery phrase, in the first run or the sheet, so Later
+  /// means "not now" and the next launch asks again until the roster has a recovery key.
+  @ObservationIgnored public var hasOfferedRecoveryPhrase = false
+  @ObservationIgnored var recoveryPhraseCheck: Task<Void, Never>?
+  public var renamingSessionID: String?
+  /// The chat whose rename sheet is open, from its row's menu or the session's ⋯.
+  public var renamingChatID: String?
+  public var confirm: Confirmation?
+  public var banner: Banner?
+  /// The mark choices this run's repository settings pages read or wrote, keyed as `RepoMark.key`.
+  /// They reach the sidebar and the lists at once, and name repositories no session speaks for.
+  public private(set) var savedRepoMarks: [String: RepoMarkChoice] = [:]
+
+  public struct Confirmation: Identifiable, Sendable {
+    public let id = UUID()
+    public var title: String
+    public var message: String
+    public var actionTitle: String
+    public var isDestructive: Bool
+    public var cancelTitle = "Cancel"
+    /// Return takes the cancel button, for an action that cannot be undone.
+    public var isCancelDefault = false
+    public var action: @MainActor @Sendable () async -> Void
+
+    public init(
+      title: String, message: String, actionTitle: String, isDestructive: Bool, cancelTitle: String = "Cancel",
+      isCancelDefault: Bool = false, action: @escaping @MainActor @Sendable () async -> Void
+    ) {
+      self.title = title
+      self.message = message
+      self.actionTitle = actionTitle
+      self.isDestructive = isDestructive
+      self.cancelTitle = cancelTitle
+      self.isCancelDefault = isCancelDefault
+      self.action = action
+    }
+  }
+
+  public struct Banner: Identifiable, Equatable, Sendable {
+    public let id = UUID()
+    public var text: String
+    public var isError: Bool
+    /// Shown as an Undo button while the banner is up.
+    public var undo: (@MainActor @Sendable () -> Void)?
+
+    public init(text: String, isError: Bool, undo: (@MainActor @Sendable () -> Void)? = nil) {
+      self.text = text
+      self.isError = isError
+      self.undo = undo
+    }
+
+    public static func == (a: Banner, b: Banner) -> Bool { a.id == b.id }
+  }
+
+  /// The session whose send-back note is being written.
+  public var sendBackSession: Session?
+  /// The session whose history is shown.
+  public var historySession: Session?
+  /// The session whose deleted chats are shown, to restore.
+  public var chatTrashSession: Session?
+  /// The session whose labels are being edited.
+  public var labelSession: Session?
+
+  /// This Mac's bossd, as the app's supervisor sees it: nil where the app does not supervise it.
+  public var daemon: DaemonInfo?
+
+  public struct DaemonInfo: Equatable, Sendable {
+    public var phase: DaemonPhase
+    public var isManagedByApp: Bool
+
+    public init(phase: DaemonPhase, isManagedByApp: Bool) {
+      self.phase = phase
+      self.isManagedByApp = isManagedByApp
+    }
+  }
+
+  /// Sign-in state; nil where the app has no account flow, such as screenshot runs.
+  public var account: AccountModel?
+  public var pendingDeviceJoin: PendingDeviceJoin?
+  public var pendingDeviceJoins: [PendingDeviceJoin] = []
+  @ObservationIgnored private var deferredDeviceJoinIDs: Set<String> = []
+  @ObservationIgnored private var inProgressDeviceJoinID: String?
+  @ObservationIgnored private var inProgressDeviceJoinOwner: UUID?
+  @ObservationIgnored private var queuedDeviceJoinID: String?
+  @ObservationIgnored var deviceJoinPoll: Task<Void, Never>?
+  @ObservationIgnored public var isApplicationActive: @MainActor () -> Bool = { Platform.isActive }
+
+  public var isDeviceJoinInProgress: Bool { inProgressDeviceJoinID != nil }
+
+  public func setDeviceJoinInProgress(_ inProgress: Bool, for requestID: String, owner: UUID? = nil) {
+    if inProgress {
+      guard pendingDeviceJoin?.id == requestID else { return }
+      inProgressDeviceJoinID = requestID
+      inProgressDeviceJoinOwner = owner
+    } else if inProgressDeviceJoinID == requestID,
+      owner == nil || inProgressDeviceJoinOwner == nil || inProgressDeviceJoinOwner == owner
+    {
+      inProgressDeviceJoinID = nil
+      inProgressDeviceJoinOwner = nil
+    }
+  }
+
+  /// This Mac's own bossd, the only place that approves browsers and new devices for it: signed in
+  /// or out, never the cloud, which only relays their requests. The app sets bossd's socket;
+  /// screenshot runs set their fake.
+  @ObservationIgnored public var thisMachine: any ThisMachine = UnconfiguredBackend()
+  /// This Mac's bossd, asked to approve this Mac's own enrolment with no code to compare; nil
+  /// where there is none, such as screenshot runs.
+  @ObservationIgnored public var localDeviceApprover: (any LocalDeviceApprover)?
+  /// This Mac's enrolment for the signed-in account, shared by Settings and the enrolment the app
+  /// starts by itself (DeviceAutoEnrol.swift).
+  @ObservationIgnored var deviceEnrol: DeviceEnrolModel?
+  @ObservationIgnored var deviceEnrolIdentity: String?
+  @ObservationIgnored var autoEnrol: Task<Void, Never>?
+  /// Bumped when enrolment needs the person: the main window opens Settings, on the page
+  /// `requestedSettingsPage` names.
+  public var settingsOpenRequest = 0
+
+  /// Runs a `boss` command on this Mac and throws its output when it fails.
+  public typealias BossRunner = @MainActor ([String]) async throws -> Void
+  /// How the app runs `boss`; nil where it has none to run, such as previews and the fake backend.
+  @ObservationIgnored public var runBoss: BossRunner?
+  @ObservationIgnored @Dependency(\.backend) public var router
+  /// Whether the sessions page says its reads are failing behind the rows.
+  public let sessionsNotice = ReadNotice()
+
+  public init(account: AccountModel? = nil, preferences: UserDefaults = .standard) {
+    self.account = account
+    prefs = preferences
+    ordering = preferences.string(forKey: "ordering").flatMap(SessionOrdering.init) ?? .quickest
+    grouping = preferences.string(forKey: "grouping").flatMap(ListGrouping.init) ?? .status
+    subSessions = preferences.string(forKey: "subSessions").flatMap(SubSessions.init) ?? .nested
+    layout = preferences.string(forKey: "layout").flatMap(SessionsLayout.init) ?? .board
+    properties = preferences.stringArray(forKey: "rowProperties").map(RowProperty.parse) ?? RowProperty.defaults
+    opensOnReviewPage = preferences.object(forKey: "opensOnReviewPage") as? Bool ?? true
+    notifyWhenNeeded = preferences.object(forKey: "notifyWhenNeeded") as? Bool ?? true
+    notifyAllOrganizations = preferences.object(forKey: "notifyAllOrganizations") as? Bool ?? true
+    hasCompletedFirstRun = preferences.bool(forKey: "hasCompletedFirstRun")
+    pinnedActions = preferences.stringArray(forKey: "pinnedActions") ?? SessionAction.defaultPins
+    theme = preferences.string(forKey: "theme").flatMap(AppTheme.init) ?? .system
+    applyTheme()
+  }
+
+  /// Keeps `sessionsNotice` with the sessions read from the first time the page draws, and on
+  /// while the page is away, so a failure is timed from when it began.
+  public func startFollowingSessionsRead() {
+    guard sessionsReadSync == nil else { return }
+    let health = router.health(of: ResourceID("sessions"))
+    sessionsReadSync = Task { [weak self] in
+      for await next in health { self?.sessionsNotice.update(next) }
+    }
+  }
+
+  /// The words and tone of the sessions notice. The supervised bossd explains a failure only
+  /// while the window reads it.
+  public var sessionsConnection: ConnectionState {
+    sessionsNotice.state(daemon: router.current.crossesNetwork ? nil : daemon?.phase)
+  }
+
+  /// Follows the backend: on a change, such as sign-in, closes what the old one opened, and adopts
+  /// the account's preferences once the person has saved any on some device. Signed out, this
+  /// Mac's own choices stand.
+  public func startFollowingBackend() {
+    guard preferenceSync == nil else { return }
+    let router = router
+    preferenceSync = Task { [weak self] in
+      var isFirst = true
+      for await backend in router.values() {
+        // The open session and chat belong to the backend that listed them.
+        if !isFirst { self?.leaveBackend() }
+        isFirst = false
+        guard let p = try? await backend.accountPreferences(), p.isSaved else { continue }
+        self?.adopt(p)
+      }
+    }
+  }
+
+  /// Asks this Mac's bossd whether the person still needs a recovery phrase and offers the sheet
+  /// when they do. bossd may still be starting or signing in, so an unanswered check retries a few
+  /// times; an answer, either way, ends it.
+  public func startRecoveryPhraseCheck(attempts: Int = 6, interval: Duration = .seconds(10)) {
+    guard recoveryPhraseCheck == nil, !hasOfferedRecoveryPhrase, hasCompletedFirstRun else { return }
+    recoveryPhraseCheck = Task { [weak self] in
+      for attempt in 0..<attempts {
+        guard let self, !Task.isCancelled else { return }
+        if let needed = try? await self.thisMachine.recoveryPhraseNeeded() {
+          self.recoveryPhraseCheck = nil
+          if needed { self.offerRecoveryPhrase() }
+          return
+        }
+        if attempt + 1 < attempts { try? await Task.sleep(for: interval) }
+      }
+      self?.recoveryPhraseCheck = nil
+    }
+  }
+
+  /// Opens the recovery-phrase sheet once per launch, never over the first run, which has its own
+  /// recovery step.
+  public func offerRecoveryPhrase() {
+    guard !hasOfferedRecoveryPhrase, hasCompletedFirstRun else { return }
+    hasOfferedRecoveryPhrase = true
+    isRecoveryPhraseShown = true
+  }
+
+  public func startPollingDeviceJoins(interval: Duration = .seconds(5)) {
+    guard deviceJoinPoll == nil else { return }
+    deviceJoinPoll = Task { [weak self] in
+      while !Task.isCancelled {
+        guard let self else { return }
+        await self.refreshDeviceJoins()
+        do {
+          try await Task.sleep(for: interval)
+        } catch {
+          return
+        }
+      }
+    }
+  }
+
+  public func stopPollingDeviceJoins() {
+    deviceJoinPoll?.cancel()
+    deviceJoinPoll = nil
+  }
+
+  public func refreshDeviceJoins() async {
+    guard let listed = try? await thisMachine.pendingDeviceJoins() else { return }
+    // This Mac's own enrolment request is approved by its daemon or another device, never here.
+    let ownIDs = deviceEnrol?.ownRequestIDs ?? []
+    let requests = listed.filter { !ownIDs.contains($0.id) }
+    let ordered = Self.orderedDeviceJoins(requests)
+    pendingDeviceJoins = ordered
+    let liveIDs = Set(ordered.map(\.id))
+    deferredDeviceJoinIDs.formIntersection(liveIDs)
+    if let current = pendingDeviceJoin {
+      if let updated = ordered.first(where: { $0.id == current.id }), updated != current {
+        pendingDeviceJoin = updated
+      }
+      return
+    }
+    guard queuedDeviceJoinID == nil else { return }
+    guard isApplicationActive() else { return }
+    if let next = ordered.first(where: { !$0.isOtherUser && !deferredDeviceJoinIDs.contains($0.id) }) {
+      pendingDeviceJoin = next
+    }
+  }
+
+  public func deferDeviceJoin(_ request: PendingDeviceJoin) {
+    deferredDeviceJoinIDs.insert(request.id)
+    if queuedDeviceJoinID == request.id {
+      queuedDeviceJoinID = nil
+    }
+    setDeviceJoinInProgress(false, for: request.id)
+    if pendingDeviceJoin?.id == request.id {
+      pendingDeviceJoin = nil
+    }
+  }
+
+  public func completeDeviceJoin(_ request: PendingDeviceJoin) {
+    pendingDeviceJoins.removeAll { $0.id == request.id }
+    // A request handled by another device stays live; keep it from auto-reopening until it leaves.
+    deferredDeviceJoinIDs.insert(request.id)
+    if queuedDeviceJoinID == request.id {
+      queuedDeviceJoinID = nil
+    }
+    setDeviceJoinInProgress(false, for: request.id)
+    if pendingDeviceJoin?.id == request.id {
+      pendingDeviceJoin = nil
+    }
+  }
+
+  public func openDeviceJoin(id: String) {
+    deferredDeviceJoinIDs.remove(id)
+    if pendingDeviceJoin?.id == id {
+      return
+    }
+    if let current = pendingDeviceJoin, inProgressDeviceJoinID == current.id {
+      queuedDeviceJoinID = id
+      return
+    }
+    if let match = pendingDeviceJoins.first(where: { $0.id == id }) {
+      if queuedDeviceJoinID == id { queuedDeviceJoinID = nil }
+      pendingDeviceJoin = match
+      return
+    }
+    Task { [weak self] in
+      guard let self else { return }
+      await self.refreshDeviceJoins()
+      self.deferredDeviceJoinIDs.remove(id)
+      if self.pendingDeviceJoin?.id == id {
+        return
+      }
+      if let current = self.pendingDeviceJoin, self.inProgressDeviceJoinID == current.id {
+        self.queuedDeviceJoinID = id
+        return
+      }
+      if let match = self.pendingDeviceJoins.first(where: { $0.id == id }) {
+        if self.queuedDeviceJoinID == id { self.queuedDeviceJoinID = nil }
+        self.pendingDeviceJoin = match
+      }
+    }
+  }
+
+  public func openQueuedDeviceJoinIfNeeded() {
+    guard pendingDeviceJoin == nil, let queued = queuedDeviceJoinID else { return }
+    queuedDeviceJoinID = nil
+    openDeviceJoin(id: queued)
+  }
+
+  private static func orderedDeviceJoins(_ requests: [PendingDeviceJoin]) -> [PendingDeviceJoin] {
+    requests.enumerated().sorted { lhs, rhs in
+      switch (lhs.element.expiresAt, rhs.element.expiresAt) {
+      case let (a?, b?) where a != b:
+        return a < b
+      case (_?, nil):
+        return true
+      case (nil, _?):
+        return false
+      default:
+        return lhs.offset < rhs.offset
+      }
+    }.map(\.element)
+  }
+
+  /// Closes what the previous backend opened: its session and chat, its organization or machine
+  /// pick, and any filter, whose facets may name what only that backend has.
+  func leaveBackend() {
+    selectedSessionID = nil
+    selectedChatID = nil
+    savedViewID = nil
+    viewDisplayEdits = [:]
+    foldedFamilies = []
+    showOwnFilter(view.filter)
+  }
+
+  func adopt(_ p: AccountPreferences) {
+    isAdopting = true
+    defer { isAdopting = false }
+    theme = p.theme
+    opensOnReviewPage = p.opensOnReviewPage
+    layout = p.layout
+    pinnedActions = p.pinnedActions
+    notifyAllOrganizations = p.isNotifyAllOrgs
+    // A value this build cannot read leaves this Mac's choice, and stays stored.
+    if let g = p.grouping { grouping = g }
+    if let s = p.subSessions { subSessions = s }
+  }
+
+  /// Whether a session needing the person should notify, given the organization setting.
+  public func notifies(about s: Session) -> Bool {
+    guard notifyWhenNeeded else { return false }
+    guard !notifyAllOrganizations, let org = quick.organization else { return true }
+    return s.organizationID == org
+  }
+
+  /// Saves a change with the account when the backend keeps preferences; a backend that cannot,
+  /// such as this Mac's bossd, leaves it on this Mac.
+  func push(_ patch: PreferencesPatch, if changed: Bool = true) {
+    guard changed, !isAdopting else { return }
+    let backend = router.current
+    displayWrites.enqueue { [self] in
+      do {
+        try await backend.updateAccountPreferences(patch)
+      } catch let e as BackendError where e.kind == .unsupported {
+      } catch {
+        banner = Banner(text: "Your preference could not be saved to your account. Try again.", isError: true)
+      }
+    }
+  }
+
+  func applyTheme() { Platform.apply(theme) }
+
+  public func setPin(_ action: SessionAction, _ on: Bool) {
+    pinnedActions = SessionAction.toggle(pinnedActions, action, on: on)
+    push(PreferencesPatch(pinnedActions: pinnedActions))
+  }
+
+  /// Whether `action` does anything for `s` here.
+  public func applies(_ action: SessionAction, to s: Session) -> Bool {
+    switch action {
+    case .details:
+      return true
+    case .github, .copy:
+      return s.prLink != nil
+    case .linear:
+      return s.trackerLink != nil
+    case .rename, .orchestrator, .archive, .labels, .resume:
+      return capabilities.contains(.sessionActions)
+    case .pauserepair:
+      return capabilities.contains(.sessionActions) && s.archivedAt == nil
+    case .merge:
+      return capabilities.contains(.sessionActions) && (s.need == .merge || s.need == .review) && s.prNumber != nil
+    case .snooze:
+      return capabilities.contains(.sessionActions) && capabilities.contains(.snooze)
+    case .proof:
+      return hasFullMachineContent && s.reviewPageApplies
+    case .chat, .terminal, .chattrash:
+      return capabilities.contains(.machineContent)
+    case .history:
+      return hasFullMachineContent
+    case .serve:
+      return hasFullMachineContent && s.hasServeCommand
+    case .sendback:
+      return hasFullMachineContent && (s.need == .merge || s.need == .review) && s.prNumber != nil
+    }
+  }
+
+  /// Whether a row's ask action can run against this backend.
+  public func canPerform(_ action: AskAction, on s: Session) -> Bool {
+    switch action {
+    case .merge: return applies(.merge, to: s)
+    case .sendToRepair: return hasFullMachineContent && s.prNumber != nil
+    case .resume: return applies(.resume, to: s)
+    case .openConflict, .openChecks, .github: return s.page(for: action) != nil
+    case .answer, .reply, .openChat, .openProof, .open: return true
+    }
+  }
+
+  /// Runs a row's ask action; the GitHub pages are opened by the view.
+  public func perform(_ action: AskAction, on s: Session) {
+    switch action {
+    case .answer, .reply, .openChat: open(sessionID: s.id, tab: .chats, chatID: s.attention.targetChatID)
+    case .openProof: open(sessionID: s.id, tab: .proof)
+    case .sendToRepair: sendBackSession = s
+    case .resume: askResume(s)
+    case .merge: askMerge(s)
+    case .open: open(sessionID: s.id)
+    case .openConflict, .openChecks, .github: break
+    }
+  }
+
+  public func perform(_ action: SessionAction, on s: Session) {
+    switch action {
+    case .proof: detailTab = .proof
+    case .chat: detailTab = .chats
+    case .terminal: detailTab = .terminal
+    case .details: toggleDetails()
+    case .serve: setServing(s, !s.isServeRunning)
+    case .sendback: sendBackSession = s
+    case .merge: askMerge(s)
+    case .resume: askResume(s)
+    case .pauserepair:
+      if s.isRepairPaused {
+        run("Automatic repair resumed") { try await $0.resumeSession(id: s.id) }
+      } else {
+        run("Automatic repair paused") { try await $0.pauseSession(id: s.id) }
+      }
+    case .github: if let url = s.prLink { openExternal(url) }
+    case .linear: if let url = s.trackerLink { openExternal(url) }
+    case .copy: if let url = s.prLink { copy(url.absoluteString) }
+    case .labels: labelPickerSessionID = s.id
+    case .orchestrator: setOrchestrator(s, !s.isOrchestrator)
+    case .rename:
+      selectedSessionID = s.id
+      renamingSessionID = s.id
+    case .history: historySession = s
+    case .chattrash: chatTrashSession = s
+    case .snooze: snooze(s)
+    case .archive: askArchive(s)
+    }
+  }
+
+  /// Opens `s`'s review page in the browser, through the view link minted for this viewer that the
+  /// review page itself shows, as the web's round link opens it in a new tab. A page this app has
+  /// no key for opens in the web app's review view, which asks the session's machine for the key.
+  public func openReviewPage(_ s: Session) async {
+    do {
+      guard let url = try await router.current.proofViewURL(s) else {
+        banner = Banner(text: "There is no review page for this head yet.", isError: true)
+        return
+      }
+      openExternal(url)
+    } catch is ProofKeyMissing {
+      openExternal(webReviewURL(s))
+    } catch {
+      banner = Banner(text: error.localizedDescription, isError: true)
+    }
+  }
+
+  /// `path` on the web app this app's account signs in to.
+  public func webURL(_ path: String) -> URL {
+    (account?.environment?.webURL ?? CloudEnvironment.production.webURL).appendingPathComponent(path)
+  }
+
+  /// `s`'s review view in the web app.
+  public func webReviewURL(_ s: Session) -> URL { webURL("sessions/\(s.id)/proof") }
+
+  /// How the app opens a link outside itself: in the default browser.
+  @ObservationIgnored public var openExternal: @MainActor (URL) -> Void = { Platform.open($0) }
+
+  /// How the app copies words: onto the general pasteboard.
+  @ObservationIgnored public var copy: @MainActor (String) -> Void = { Platform.copy($0) }
+
+  /// The review page's replies pane is beside the view, so Details opens over it (the web's
+  /// useDetailsPanel) rather than beside it.
+  public var isDetailsOverReview: Bool {
+    hasFullMachineContent && detailTab == .proof && openSessionHasProofPage
+  }
+
+  public var isDetailsShown: Bool { isDetailsOverReview ? isDetailsOverReviewShown : isInspectorShown }
+
+  public func toggleDetails() {
+    if isDetailsOverReview { isDetailsOverReviewShown.toggle() } else { isInspectorShown.toggle() }
+  }
+
+  /// Where the open session is, as the web's address would name it.
+  public var sessionPlace: SessionPlace {
+    if let onePanePage { return onePanePage }
+    switch detailTab {
+    case .proof: return .proof
+    case .terminal: return .terminal(chatID: selectedChatID)
+    case .chats: return selectedChatID.map { .chat($0) } ?? .chats
+    }
+  }
+
+  /// What a one-pane window shows of the open session `s`, whose chats are `chats`.
+  public func onePaneScreen(_ s: Session, chats: [Chat]) -> OnePaneScreen {
+    var place = sessionPlace
+    if coordinatorSessionID == s.id, place == .chats, let chat = ChatList(chats: chats).coordinatorChat {
+      place = .chat(chat.id)
+    }
+    return OnePaneScreen(place, proofApplies: applies(.proof, to: s), chats: chats)
+  }
+
+  /// Goes to a place in the open session, or back to the sessions for nil, as a one-pane window's
+  /// back arrow and round buttons do.
+  public func go(_ place: SessionPlace?) {
+    switch place {
+    case nil: selectedSessionID = nil
+    case .details, .chatList: onePanePage = place
+    case .proof: detailTab = .proof
+    case .chats: (detailTab, selectedChatID) = (.chats, nil)
+    case .chat(let id): (detailTab, selectedChatID) = (.chats, id)
+    case .terminal(let id): (detailTab, selectedChatID) = (.terminal, id)
+    }
+  }
+
+  /// Opens the session working on a PR, as a click on its row would, and says whether there was one.
+  public func openPullRequest(_ pr: PullRequestRef, in sessions: [Session]) -> Bool {
+    guard let s = pr.session(in: SessionGrouping.listed(sessions)) else { return false }
+    sidebarSelection = .view(.all)
+    selectedSessionID = s.id
+    return true
+  }
+
+  /// A tab or chat a caller opened a session on, which the opening defaults leave alone.
+  struct NamedOpening: Equatable {
+    var sessionID: String
+    var tab: DetailTab?
+    var chatID: String?
+  }
+  var namedOpening: NamedOpening?
+
+  /// The chat a session's views show: the one picked, else the coordinator where the sidebar
+  /// opened it, else the list's own default.
+  public func shownChat(in list: ChatList, of sessionID: String) -> Chat? {
+    list.chats.first { $0.id == selectedChatID }
+      ?? (coordinatorSessionID == sessionID ? list.coordinatorChat : nil)
+      ?? list.defaultChat
+  }
+
+  /// Opens a session found by ⌘K, leaving Trash if it is up.
+  public func openFound(_ s: Session) {
+    isTrashShown = false
+    coordinatorSessionID = nil
+    open(sessionID: s.id)
+  }
+
+  /// Opens an orchestrator on its coordinator chat.
+  public func openCoordinator(of s: Session) {
+    isTrashShown = false
+    isSidebarPopoverShown = false
+    coordinatorSessionID = s.id
+    selectedChatID = nil
+    open(sessionID: s.id, tab: .chats)
+  }
+
+  /// Opens a session on `tab` and `chat` where the caller names them; what it leaves out opens
+  /// where the session opens by default, once its row is known.
+  public func open(sessionID: String, tab: DetailTab? = nil, chatID: String? = nil) {
+    namedOpening = NamedOpening(sessionID: sessionID, tab: tab, chatID: chatID)
+    selectedSessionID = sessionID
+    if let tab { detailTab = tab }
+    if let chatID { selectedChatID = chatID }
+  }
+
+  /// Where a newly selected session opens (the web's sessionOpenTarget): a session asking a
+  /// question on the chat that asked it, and on its review page per the setting, except for what
+  /// `open` named.
+  public func sessionSelected(_ s: Session?) {
+    // Back on the list, the keys carry on from the session that was open.
+    if let id = selectedSessionID { highlightedSessionID = id }
+    let named = namedOpening?.sessionID == selectedSessionID ? namedOpening : nil
+    namedOpening = nil
+    isDetailsOverReviewShown = false
+    onePanePage = nil
+    if coordinatorSessionID != selectedSessionID { coordinatorSessionID = nil }
+    if coordinatorSessionID != nil {
+      selectedChatID = nil
+    } else if named?.chatID == nil {
+      selectedChatID = s?.need == .answer && s?.attention.targetChatID.isEmpty == false ? s?.attention.targetChatID : nil
+    }
+    if named?.tab == nil { detailTab = openingTab(for: s) }
+  }
+
+  /// The tab a session opens on: its review page where that applies, unless this Mac opens
+  /// sessions on their chats.
+  public func openingTab(for s: Session?) -> DetailTab {
+    guard opensOnReviewPage, hasFullMachineContent, let s, s.opensOnReviewPage else { return .chats }
+    return .proof
+  }
+
+  public var capabilities: BackendCapabilities { router.current.capabilities }
+
+  /// Whether every machine view works here, not only those an enrolled device's gate admits.
+  public var hasFullMachineContent: Bool { capabilities.isSuperset(of: [.machineContent, .fullMachineContent]) }
+
+  // MARK: Display
+
+  private func openViewDisplay(_ saved: [SavedView]) -> ViewDisplayOptions? {
+    guard let id = savedViewID else { return nil }
+    return viewDisplayEdits[id] ?? saved.first { $0.id == id }?.display
+  }
+
+  /// How the list groups: the open saved view's own, else the person's.
+  public func shownGrouping(_ saved: [SavedView]) -> ListGrouping { openViewDisplay(saved)?.grouping ?? grouping }
+
+  public func shownSubSessions(_ saved: [SavedView]) -> SubSessions { openViewDisplay(saved)?.subSessions ?? subSessions }
+
+  /// Display options' grouping or sub-sessions: saved to the open saved view, which then keeps
+  /// both, else to the person's own, as on the web.
+  public func choose(_ change: ViewDisplayOptions, saved: [SavedView]) {
+    guard let id = savedViewID, let view = saved.first(where: { $0.id == id }) else {
+      if let g = change.grouping { grouping = g }
+      if let s = change.subSessions { subSessions = s }
+      return
+    }
+    let fallback = ViewDisplayOptions(grouping: grouping, subSessions: subSessions)
+    let edit = (viewDisplayEdits[id] ?? view.display ?? ViewDisplayOptions()).applying(change, fallback: fallback)
+    viewDisplayEdits[id] = edit
+    let backend = router.current
+    displayWrites.enqueue { [self] in
+      @SharedReader(.savedViews) var stored
+      do {
+        _ = try await backend.updateSavedViewDisplay(id: id, change: change, fallback: fallback)
+      } catch {
+        banner = Banner(text: error.localizedDescription, isError: true)
+      }
+      try? await $stored.load()
+      // A later choice still on its way keeps the list as chosen.
+      if viewDisplayEdits[id] == edit { viewDisplayEdits[id] = nil }
+    }
+  }
+
+  // MARK: Parent rows
+
+  public func isFamilyOpen(_ key: String) -> Bool { !foldedFamilies.contains(key) }
+
+  /// Folds or unfolds a parent. Folding a row away under the highlight leaves it on the parent.
+  public func setFamily(_ item: FamilyItem, open: Bool) {
+    if open {
+      foldedFamilies.remove(item.family.key)
+    } else {
+      foldedFamilies.insert(item.family.key)
+      if item.rows.contains(where: { $0.session.id == highlightedSessionID && !$0.session.needsPerson }) {
+        highlightedSessionID = item.rowID
+      }
+    }
+  }
+
+  private func highlightedParent(in items: [ListItem]) -> FamilyItem? {
+    for case .family(let item) in items where item.canFold && item.rowID == highlightedSessionID { return item }
+    return nil
+  }
+
+  /// ← folds and → unfolds the highlighted parent; false when the highlight is not on a parent
+  /// that can, leaving the key to what it does otherwise.
+  public func foldHighlighted(open: Bool, in items: [ListItem]) -> Bool {
+    guard let item = highlightedParent(in: items), isFamilyOpen(item.family.key) != open else { return false }
+    setFamily(item, open: open)
+    return true
+  }
+
+  /// Enter on a parent with no session of its own opens or folds it, as there is nothing else to
+  /// open.
+  public func toggleHighlightedParentName(in items: [ListItem]) -> Bool {
+    guard let item = highlightedParent(in: items), item.header == nil else { return false }
+    setFamily(item, open: !isFamilyOpen(item.family.key))
+    return true
+  }
+
+  // MARK: Filtering
+
+  /// Shows a view's own filter, unedited.
+  private func showOwnFilter(_ own: FacetFilter) {
+    viewFilter = own
+    filter = own
+    showsSavedFilter = false
+  }
+
+  /// The filter differs from the open view's own (the web's `dirty`).
+  public var isFilterEdited: Bool { filter != viewFilter }
+
+  /// Something beyond the view's own filter narrows the list, or any filter or Find does (the
+  /// web's `filtersActive`): the board folds emptied columns away and the foot counts what is hidden.
+  public var isFiltered: Bool {
+    isFilterEdited || !filter.isEmpty || !search.trimmingCharacters(in: .whitespaces).isEmpty
+  }
+
+  /// The filter bar shows while there are chips or a view is being named; a saved view's own chips
+  /// only once edited or the Filter menu was opened on it.
+  public var isFilterBarShown: Bool {
+    (!filter.isEmpty || isNamingView) && (savedViewID == nil || isFilterEdited || isNamingView || showsSavedFilter)
+  }
+
+  /// The bar's Clear (Reset on a saved view) and Save, while the filter is edited and no view is
+  /// being named; nil hides them.
+  public var filterResetLabel: String? {
+    guard isFilterEdited, !isNamingView else { return nil }
+    return savedViewID == nil ? "Clear" : "Reset"
+  }
+
+  /// Back to the view's own filter, emptying Find if it is open.
+  public func resetFilter() {
+    filter = viewFilter
+    search = ""
+  }
+
+  /// The foot's Clear filters: All sessions with nothing filtered, Find closed.
+  public func clearFilters() {
+    isNamingView = false
+    view = .all
+    search = ""
+    isFindShown = false
+  }
+
+  /// The sessions the list shows for the view, quick filters, filter and search, before grouping.
+  public func visible(_ sessions: [Session], repositories: [Repository]) -> [Session] {
+    var out = SessionGrouping.listed(sessions).filter(filter.matches)
+    let q = search.trimmingCharacters(in: .whitespaces).lowercased()
+    if !q.isEmpty { out = out.filter { $0.matchesFind(q) } }
+    return out
+  }
+
+  /// Records what `repo`'s settings say its mark is; a sealed reply says nothing.
+  public func noteRepoMark(_ settings: RepoSettings, for repo: Repository) {
+    guard let color = settings.markColor, let icon = settings.markIcon else { return }
+    savedRepoMarks[RepoMark.key(originURL: repo.originURL, displayName: repo.displayName)] =
+      RepoMarkChoice(color: color, icon: icon)
+  }
+
+  public func repoMarks(sessions: [Session], repositories: [Repository]) -> RepoMarks {
+    RepoMarks(sessions: sessions, repositories: repositories, saved: savedRepoMarks)
+  }
+
+  /// The mark heading a group by repository; nil for other groupings and for no repository.
+  public func repoMark(of group: ListGroup, grouping: ListGrouping, repositories: [Repository]) -> RepoMark? {
+    guard grouping == .repository else { return nil }
+    if let session = group.sessions.first { return repoMark(of: session) }
+    let marks = repoMarks(sessions: [], repositories: repositories)
+    return repositories.first { $0.id == group.id }.map { marks.mark($0) }
+  }
+
+  /// The mark before a session's repository name, or nil where it names none.
+  public func repoMark(of session: Session) -> RepoMark? {
+    RepoMarks.mark(for: session, saved: savedRepoMarks)
+  }
+
+  /// Names for the facet values that are ids: repositories, organizations and machines.
+  public func facetNames(repositories: [Repository], machines: [Machine], organizations: [Organization]) -> [String: String] {
+    var n: [String: String] = [:]
+    for r in repositories { n[r.id] = r.displayName }
+    for m in machines { n[m.id] = m.hostname }
+    for o in organizations { n[o.id] = o.name }
+    return n
+  }
+
+  public func title(repositories: [Repository], machines: [Machine], organizations: [Organization]) -> String {
+    if let name = savedViewName, quick.isEmpty { return name }
+    return quick.isEmpty ? view.label : quickName(names: facetNames(repositories: repositories, machines: machines, organizations: organizations))
+  }
+
+  /// "Acme · studio · web": the picks' names, organization first.
+  public func quickName(_ q: QuickSelection? = nil, names: [String: String]) -> String {
+    let q = q ?? quick
+    return [q.organization, q.machine, q.repository].compactMap { $0.map { names[$0] ?? $0 } }.joined(separator: " · ")
+  }
+
+  // MARK: Sidebar
+
+  /// The favorite target for what the list shows now; nil on plain All sessions.
+  public var currentTarget: String? {
+    if let id = savedViewID, quick.isEmpty { return "view:\(id)" }
+    return quick.isEmpty ? (view == .all ? nil : view.target) : quick.target
+  }
+
+  /// Goes to a sidebar item, closing the open session, as following a sidebar link does on the web.
+  /// Code that opens a session itself sets `sidebarSelection` and then the session.
+  public func show(_ item: SidebarItem) {
+    selectedSessionID = nil
+    sidebarSelection = item
+  }
+
+  public var sidebarSelection: SidebarItem? {
+    get {
+      if isTrashShown { return .trash }
+      if let id = savedViewID, quick.isEmpty { return .saved(id) }
+      return quick.isEmpty ? .view(view) : currentTarget.map(SidebarItem.favorite)
+    }
+    set {
+      isTrashShown = newValue == .trash
+      switch newValue {
+      case .view(let v):
+        view = v
+      case .saved(let id):
+        savedViewID = id
+      case .favorite(let t):
+        open(target: t)
+      case .trash, nil:
+        break
+      }
+    }
+  }
+
+  /// Opens a saved view: All sessions through its filter.
+  public func open(_ saved: SavedView) {
+    view = .all
+    savedViewID = saved.id
+    savedViewName = saved.name
+    showOwnFilter(saved.filter)
+  }
+
+  public func open(target: String) {
+    if let v = BuiltinView(target: target) {
+      view = v
+    } else if let q = QuickSelection(target: target) {
+      quick = q
+    }
+  }
+
+  /// Closes the open session onto the list of its repository's sessions alone, as the web's
+  /// breadcrumb reference leads there.
+  public func showRepository(of s: Session) {
+    selectedSessionID = nil
+    quick = QuickSelection(repository: Repository.key(originURL: s.repoOriginURL))
+  }
+
+  public enum QuickKey: Sendable { case organization, machine, repository }
+
+  /// Picks or clears one quick filter. A pick that would leave nothing to show drops the other
+  /// picks, narrowest first: repository, then machine, then organization.
+  public func toggleQuick(_ key: QuickKey, _ value: String, sessions: [Session]) {
+    var q = quick
+    switch key {
+    case .organization: q.organization = q.organization == value ? nil : value
+    case .machine: q.machine = q.machine == value ? nil : value
+    case .repository: q.repository = q.repository == value ? nil : value
+    }
+    let listed = SessionGrouping.listed(sessions)
+    for drop in [QuickKey.repository, .machine, .organization] where drop != key {
+      if listed.contains(where: q.matches) { break }
+      switch drop {
+      case .organization: q.organization = nil
+      case .machine: q.machine = nil
+      case .repository: q.repository = nil
+      }
+    }
+    quick = q
+  }
+
+  /// How many sessions a quick row would show alongside the other picks.
+  public func quickCount(_ key: QuickKey, _ value: String, sessions: [Session]) -> Int {
+    var q = quick
+    switch key {
+    case .organization: q.organization = value
+    case .machine: q.machine = value
+    case .repository: q.repository = value
+    }
+    return SessionGrouping.listed(sessions).filter(q.matches).count
+  }
+
+  /// Stars or unstars what the list shows now, returning once the backend has stored it.
+  public func toggleFavorite(isFavorite: Bool) async {
+    guard let target = currentTarget else { return }
+    do {
+      if isFavorite { try await router.current.removeFavorite(target) } else { try await router.current.setFavorite(target) }
+    } catch {
+      banner = Banner(text: error.localizedDescription, isError: true)
+    }
+  }
+
+  // MARK: Actions
+
+  public func run(_ success: String? = nil, _ body: @escaping @Sendable (any BossBackend) async throws -> Void) {
+    let backend = router.current
+    Task {
+      do {
+        try await body(backend)
+        if let success { banner = Banner(text: success, isError: false) }
+      } catch {
+        banner = Banner(text: error.localizedDescription, isError: true)
+      }
+    }
+  }
+
+  public func rename(_ s: Session, to title: String) {
+    let t = title.trimmingCharacters(in: .whitespaces)
+    guard !t.isEmpty, t != s.title else { return }
+    run { try await $0.renameSession(id: s.id, title: t) }
+  }
+
+  public func setOrchestrator(_ s: Session, _ on: Bool) {
+    run { try await $0.setOrchestrator(id: s.id, on: on) }
+  }
+
+  /// Escape on a confirmation whose cancel button holds Return: closes it, doing nothing else.
+  /// False for any other confirmation, whose own cancel button takes Escape.
+  public func keepOnEscape() -> Bool {
+    guard confirm?.isCancelDefault == true else { return false }
+    confirm = nil
+    return true
+  }
+
+  public func askMerge(_ s: Session) {
+    confirm = Confirmation(
+      title: s.prNumber.map { "Merge PR #\($0)?" } ?? "Merge?",
+      message: "This merges the pull request for this session.", actionTitle: "Merge", isDestructive: false
+    ) { [weak self] in
+      self?.merge(MergeRequest(s))
+    }
+  }
+
+  public func askArchive(_ s: Session) {
+    confirm = Confirmation(
+      title: "Archive “\(s.title)”?", message: "The branch stays; the worktree is removed.",
+      actionTitle: "Archive", isDestructive: true
+    ) { [weak self] in await self?.archive(s, discardFiles: false) }
+  }
+
+  /// Archives, asking once more when the daemon refuses because files would be deleted.
+  private func archive(_ s: Session, discardFiles: Bool) async {
+    let backend = router.current
+    let wasSelected = selectedSessionID == s.id
+    if wasSelected { selectedSessionID = nil }
+    do {
+      try await backend.archiveSession(id: s.id, discardFiles: discardFiles)
+      banner = Banner(text: "Archived", isError: false)
+    } catch let e as BackendError where e.kind == .losesFiles {
+      if wasSelected, selectedSessionID == nil { selectedSessionID = s.id }
+      confirm = Confirmation(
+        title: "Delete files with this session?", message: e.message, actionTitle: "Archive anyway",
+        isDestructive: true, cancelTitle: "Keep session", isCancelDefault: true
+      ) { [weak self] in await self?.archive(s, discardFiles: true) }
+    } catch {
+      banner = Banner(text: error.localizedDescription, isError: true)
+    }
+  }
+
+  public func askResume(_ s: Session) {
+    confirm = Confirmation(
+      title: "Resume the run on “\(s.title)”?", message: "This restarts the run for this session.",
+      actionTitle: "Resume", isDestructive: false
+    ) { [weak self] in self?.run("Resumed") { try await $0.resumeSessionRun(id: s.id) } }
+  }
+
+  /// "Not now": until it changes, or with a preset at most for its term.
+  public func snooze(_ s: Session, for preset: SnoozePreset? = nil) {
+    let backend = router.current
+    let term = preset?.term(now: Date()) ?? SnoozeTerm()
+    Task {
+      do {
+        // What the server stored, which an older one may not have limited as asked.
+        let stored = try await backend.snoozeSession(id: s.id, term: term)
+        banner = Banner(text: "Snoozed \(stored.returnWords(now: Date()))", isError: false) { [weak self] in
+          self?.run { try await $0.unsnoozeSession(id: s.id) }
+        }
+      } catch {
+        banner = Banner(text: error.localizedDescription, isError: true)
+      }
+    }
+  }
+
+  /// The foot's Show them: brings every snoozed session back at once, and says so if any stays.
+  public func unsnooze(_ sessions: [Session]) async {
+    let backend = router.current
+    let failed = await withTaskGroup(of: Bool.self) { group in
+      for s in sessions {
+        group.addTask { (try? await backend.unsnoozeSession(id: s.id)) == nil }
+      }
+      var failed = false
+      for await f in group { failed = failed || f }
+      return failed
+    }
+    if failed { banner = Banner(text: "Could not bring every snoozed session back", isError: true) }
+  }
+
+  /// How long a send-back waits for Undo; the web holds it about five seconds.
+  @ObservationIgnored public var sendBackHold: Duration = .seconds(5)
+
+  /// Sends the session back to repair after `sendBackHold`, so Undo can stop it.
+  public func sendBack(_ s: Session, note: String) {
+    let backend = router.current
+    let hold = sendBackHold
+    let task = Task {
+      try await Task.sleep(for: hold)
+      try await backend.sendBack(s, note: note)
+    }
+    banner = Banner(
+      text: s.prNumber.map { "Sent #\($0) back · Working in a new chat" } ?? "Sent back · Working in a new chat", isError: false
+    ) { task.cancel() }
+    Task {
+      do { try await task.value } catch is CancellationError {} catch {
+        banner = Banner(text: error.localizedDescription, isError: true)
+      }
+    }
+  }
+
+  /// Starts a `verify` chat that runs `/boss-verify` on the session's PR.
+  public func verifyAgain(_ s: Session) {
+    guard capabilities.contains(.machineContent), let pr = s.prNumber else { return }
+    let backend = router.current
+    Task {
+      do {
+        let id = try await backend.newChat(sessionID: s.id, title: "verify", firstMessage: "/boss-verify \(pr)")
+        open(sessionID: s.id, tab: .chats, chatID: id)
+      } catch {
+        banner = Banner(text: error.localizedDescription, isError: true)
+      }
+    }
+  }
+
+  public func merge(_ request: MergeRequest) {
+    let backend = router.current
+    Task {
+      do {
+        let outcome = try await backend.merge(request)
+        banner = Banner(text: outcome.text, isError: !outcome.isMerged)
+      } catch {
+        banner = Banner(text: error.localizedDescription, isError: true)
+      }
+    }
+  }
+
+  public func setServing(_ s: Session, _ on: Bool) {
+    run { try await $0.setServing(sessionID: s.id, on: on) }
+  }
+
+  /// Sends a message and says what happened to it, as the web's reply box does: a notice when the
+  /// agent is not known to have it, an error when it failed. Returns false when the words should
+  /// go back in the composer, which is only on a failure: an unconfirmed send may have gone in.
+  @discardableResult
+  public func send(_ text: String, session: Session, chatID: String, uploadIDs: [String] = []) async -> Bool {
+    do {
+      let outcome = try await router.current.sendMessage(sessionID: session.id, chatID: chatID, text: text, uploadIDs: uploadIDs)
+      if let notice = outcome.notice { banner = Banner(text: notice, isError: false) }
+      return true
+    } catch {
+      banner = Banner(text: error.localizedDescription, isError: true)
+      return false
+    }
+  }
+
+  /// Records the review page's chat on `agent`, before its first message: recording is idempotent
+  /// by id, so a chat another device started is kept. False when it could not, which the banner
+  /// says.
+  public func recordProofChat(_ s: Session, chatID: String, agent: AgentChoice = AgentChoice()) async -> Bool {
+    do {
+      try await router.current.recordChat(
+        sessionID: s.id, chatID: chatID, title: ProofReply.chatTitle(headSHA: s.prProofHeadSHA, prNumber: s.prNumber),
+        agent: agent)
+      return true
+    } catch {
+      banner = Banner(text: error.localizedDescription, isError: true)
+      return false
+    }
+  }
+
+  public func answer(_ q: ChatQuestion, _ answer: QuestionAnswer, session: Session, chatID: String) {
+    run { try await $0.answerQuestion(sessionID: session.id, chatID: chatID, questionID: q.id, answer: answer) }
+  }
+
+  public func newChat(_ s: Session, message: String, agent: AgentChoice = AgentChoice()) {
+    let backend = router.current
+    Task {
+      do {
+        let id = try await backend.newChat(sessionID: s.id, title: "chat", firstMessage: message, agent: agent)
+        selectedChatID = id
+        detailTab = .chats
+      } catch {
+        banner = Banner(text: error.localizedDescription, isError: true)
+      }
+    }
+  }
+
+  public func askStopChat(_ s: Session, _ chat: Chat) {
+    confirm = Confirmation(
+      title: "Stop this chat’s agent?",
+      message: "This stops this chat’s agent. The session’s other chats keep running, the chat and the worktree stay, and a message to this chat starts its agent again.",
+      actionTitle: "Stop agent", isDestructive: true
+    ) { [weak self] in self?.run { try await $0.stopChat(sessionID: s.id, chatID: chat.id) } }
+  }
+
+  public func askDeleteChat(_ s: Session, _ chat: Chat) {
+    confirm = Confirmation(
+      title: "Delete this chat?", message: "Its transcript is removed from the session.",
+      actionTitle: "Delete", isDestructive: true
+    ) { [weak self] in
+      if self?.selectedChatID == chat.id { self?.selectedChatID = nil }
+      self?.run { try await $0.deleteChat(sessionID: s.id, chatID: chat.id) }
+    }
+  }
+
+  public func renameChat(_ s: Session, _ chat: Chat, to title: String) {
+    run { try await $0.renameChat(sessionID: s.id, chatID: chat.id, title: title) }
+  }
+
+  /// Opens the highlighted session, as Enter and → do on the web's list.
+  @discardableResult
+  public func openHighlighted(in ordered: [Session]) -> Bool {
+    guard let id = highlightedSessionID, ordered.contains(where: { $0.id == id }) else { return false }
+    selectedSessionID = id
+    return true
+  }
+
+  /// Highlights the first session `columns` draws; false when nothing is drawn.
+  @discardableResult
+  public func highlightFirst(in columns: [[String]]) -> Bool {
+    guard let id = columns.lazy.flatMap({ $0 }).first else { return false }
+    highlightedSessionID = id
+    return true
+  }
+
+  /// Moves the highlight through `columns`, the drawn sessions' ids column by column.
+  /// A highlighted session a folded parent hides moves on from `standIns`' row for it.
+  public func moveSelection(_ move: GridMove, in columns: [[String]], standIns: [String: String] = [:]) {
+    let from = (highlightedSessionID ?? selectedSessionID).map { standIns[$0] ?? $0 }
+    guard let id = BoardNavigation.step(columns, from: from, move) else { return }
+    highlightedSessionID = id
+  }
+}

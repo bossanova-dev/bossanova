@@ -32,6 +32,7 @@ import (
 	"github.com/recurser/bossalib/displaystatus"
 	"github.com/recurser/bossalib/kit/config"
 
+	"github.com/recurser/bossalib/archiverefusal"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 )
 
@@ -1801,6 +1802,20 @@ func TestArchiveStateTransitionsPreserveInFlightSubset(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// An archive refused after the person left the session still says why.
+func TestHomeShowsARefusedArchive_Sessions_AC309007(t *testing.T) {
+	h := NewModel(nil, context.Background(), nil)
+	h.MarkArchiving("s1")
+	h.ResolveArchive("s1", archiverefusal.NewError(pb.AutoArchiveHold_AUTO_ARCHIVE_HOLD_UNPUSHED_COMMITS, "", errors.New("held")), false)
+	want := "Session not archived. Archiving would permanently delete commits that are not on any branch. Open it and press a to decide."
+	if !h.StatusErr() || h.Status != want {
+		t.Fatalf("status = %q", h.Status)
+	}
+	if h.IsArchiving("s1") {
+		t.Fatal("a refused archive still reads as archiving")
 	}
 }
 

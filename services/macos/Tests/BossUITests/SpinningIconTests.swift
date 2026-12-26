@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import Testing
 
+@testable import BossApp
 @testable import BossUI
 
 /// The spinner turns on its own layer, and stands still when off.

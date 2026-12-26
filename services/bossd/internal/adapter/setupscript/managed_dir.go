@@ -2,6 +2,9 @@ package setupscript
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -50,12 +53,70 @@ func checkManagedFile(dir *os.Root, name string) error {
 	return nil
 }
 
-// WriteManagedFile replaces a regular file atomically without following its links.
+// WrittenRecordFile is the managed file that records what bossd last wrote to
+// each other file under .boss/. TempPrefix starts the name of the file a write
+// goes to before it is renamed into place.
+const (
+	WrittenRecordFile = "written.json"
+	TempPrefix        = ".setup-"
+)
+
+// WriteManagedFile replaces a regular file atomically without following its
+// links, and records what it wrote, so every file written here is known to
+// Unchanged without its writer doing anything more.
 func WriteManagedFile(dir *os.Root, name string, body []byte) error {
+	if err := replaceManagedFile(dir, name, body); err != nil {
+		return err
+	}
+	// Best effort: without a record the file only counts as someone's work.
+	record := readWrittenRecord(dir)
+	record[name] = digestOf(body)
+	if encoded, err := json.Marshal(record); err == nil {
+		_ = replaceManagedFile(dir, WrittenRecordFile, encoded)
+	}
+	return nil
+}
+
+// Unchanged reports whether <worktree>/.boss/name holds exactly what bossd
+// wrote: what it last recorded there, or what it would write for stored, the
+// repository's setting behind that file. The second covers a worktree written
+// before there was a record. An empty stored matches nothing.
+func Unchanged(worktreePath, name, stored string) bool {
+	dir, err := OpenManagedDir(worktreePath, false)
+	if err != nil {
+		return false
+	}
+	defer func() { _ = dir.Close() }()
+	body, err := ReadManagedFile(dir, name)
+	if err != nil {
+		return false
+	}
+	if stored != "" && string(body) == LegacyScriptBody(stored) {
+		return true
+	}
+	return readWrittenRecord(dir)[name] == digestOf(body)
+}
+
+// readWrittenRecord is empty when there is no readable record.
+func readWrittenRecord(dir *os.Root) map[string]string {
+	var record map[string]string
+	body, err := ReadManagedFile(dir, WrittenRecordFile)
+	if err != nil || json.Unmarshal(body, &record) != nil || record == nil {
+		return map[string]string{}
+	}
+	return record
+}
+
+func digestOf(body []byte) string {
+	sum := sha256.Sum256(body)
+	return hex.EncodeToString(sum[:])
+}
+
+func replaceManagedFile(dir *os.Root, name string, body []byte) error {
 	if err := checkManagedFile(dir, name); err != nil {
 		return err
 	}
-	tmp := ".setup-" + rand.Text()
+	tmp := TempPrefix + rand.Text()
 	f, err := dir.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err

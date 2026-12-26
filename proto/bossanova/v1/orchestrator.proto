@@ -14,7 +14,17 @@ import "google/protobuf/timestamp.proto";
 // OrchestratorService is the cloud-hosted service that coordinates multiple
 // daemons, provides remote CLI access, and handles webhook routing.
 service OrchestratorService {
+  // RPCs marked ENTITLEMENT_FREE_RELAY work without paid cloud access. An
+  // organization without it may connect two machines; RegisterDaemon and
+  // DaemonStream enforce that, so the proxy calls can only reach those two.
+  // No API version bump: the change only turns refusals into successes, except
+  // for a third machine, which was already refused. A dated gate would keep the
+  // paywall in front of already-released clients, which is the opposite of the
+  // change; see
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+
   // Daemon registry
+  //
   // No API version bump: moving RegisterDaemon to AUTHZ_LEVEL_DEVICE_ENROLLMENT
   // only turns require-mode refusals into successes for unapproved callers;
   // approved callers and all verify/off callers see no change, and no response
@@ -22,7 +32,7 @@ service OrchestratorService {
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
   rpc RegisterDaemon(RegisterDaemonRequest) returns (RegisterDaemonResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_DEVICE_ENROLLMENT;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "daemons:write";
   }
   // PublishDaemonSnapshot is a unary fallback for networks that proxy normal
@@ -44,7 +54,7 @@ service OrchestratorService {
   rpc DaemonStream(stream DaemonEvent) returns (stream OrchestratorCommand) {
     // Authorization carries the owning user's JWT; the handler also requires X-Daemon-Token.
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_USER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "daemons:write";
   }
   rpc ListDaemons(ListDaemonsRequest) returns (ListDaemonsResponse) {
@@ -61,6 +71,17 @@ service OrchestratorService {
     option (bossanova.v1.entitlement) = ENTITLEMENT_NONE;
     option (bossanova.v1.permission) = "daemons:delete";
   }
+  // RevokeDaemonToken makes bosso refuse the daemon session token the request
+  // carries as its bearer, from then on. bossd calls it at `boss logout`. It
+  // names no daemon, so a daemon can revoke only the token it holds. The machine
+  // stays on its account and keeps its place in the organization's allowance,
+  // and its next login registers it again. A stream opened with the token ends
+  // at the stream's next token re-check.
+  rpc RevokeDaemonToken(RevokeDaemonTokenRequest) returns (RevokeDaemonTokenResponse) {
+    option (bossanova.v1.authz_level) = AUTHZ_LEVEL_DAEMON;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_NONE;
+    option (bossanova.v1.permission) = "none";
+  }
 
   // Session transfer between daemons
   rpc TransferSession(TransferSessionRequest) returns (TransferSessionResponse) {
@@ -72,32 +93,32 @@ service OrchestratorService {
   // Proxied daemon RPCs (remote CLI → orchestrator → daemon)
   rpc ProxyListSessions(ProxyListSessionsRequest) returns (ProxyListSessionsResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_ORG_MEMBER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD_ANY_MEMBER_ORGANIZATION;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "sessions:read";
   }
   // Deprecated: use ProxyListSessions with organization_id unset for the union,
   // or set organization_id to narrow the read.
   rpc ProxyListSessionsAcrossOrganizations(ProxyListSessionsAcrossOrganizationsRequest) returns (ProxyListSessionsAcrossOrganizationsResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_ORG_MEMBER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD_ANY_MEMBER_ORGANIZATION;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "sessions:read";
     option deprecated = true;
   }
   rpc ProxyGetSession(ProxyGetSessionRequest) returns (ProxyGetSessionResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_ORG_MEMBER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "sessions:read";
   }
   // ProxyListReviewQueue lists the PRs of one repository, by origin URL, that
   // verify has parked for a person, with per-level header counts.
   rpc ProxyListReviewQueue(ProxyListReviewQueueRequest) returns (ProxyListReviewQueueResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_ORG_MEMBER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD_ANY_MEMBER_ORGANIZATION;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "sessions:read";
   }
   rpc ProxyAttachSession(ProxyAttachSessionRequest) returns (stream ProxyAttachSessionResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_ORG_MEMBER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "sessions:write";
   }
   // Creates a new session on a chosen daemon, streaming setup output as it
@@ -105,54 +126,54 @@ service OrchestratorService {
   // Routes to the daemon named by daemon_id (no session exists yet).
   rpc ProxyCreateSession(ProxyCreateSessionRequest) returns (stream ProxyCreateSessionResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_USER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "sessions:write";
   }
   rpc ProxyStopSession(ProxyStopSessionRequest) returns (ProxyStopSessionResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_ORG_MEMBER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "sessions:write";
   }
   rpc ProxyPauseSession(ProxyPauseSessionRequest) returns (ProxyPauseSessionResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_ORG_MEMBER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "sessions:write";
   }
   rpc ProxyResumeSession(ProxyResumeSessionRequest) returns (ProxyResumeSessionResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_ORG_MEMBER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "sessions:write";
   }
   // Wakes a stopped chat's tmux+claude. Routes to the owning daemon via the
   // reverse stream and waits for CommandResult{WakeChatResult}.
   rpc ProxyWakeChat(ProxyWakeChatRequest) returns (ProxyWakeChatResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_ORG_MEMBER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "chats:write";
   }
   // Merges a session's PR via the owning daemon's reverse stream.
   rpc ProxyMergeSession(ProxyMergeSessionRequest) returns (ProxyMergeSessionResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_ORG_MEMBER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "sessions:merge";
   }
   // Archives a session via the owning daemon's reverse stream.
   rpc ProxyArchiveSession(ProxyArchiveSessionRequest) returns (ProxyArchiveSessionResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_ORG_MEMBER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "sessions:write";
   }
   // Records or resumes a chat via the owning daemon's reverse stream.
   rpc ProxyRecordChat(ProxyRecordChatRequest) returns (ProxyRecordChatResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_ORG_MEMBER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "chats:write";
   }
   // Deletes a chat via the owning daemon's reverse stream. The daemon moves it
   // to its session's trash; ProxyRestoreChat brings it back.
   rpc ProxyDeleteChat(ProxyDeleteChatRequest) returns (ProxyDeleteChatResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_ORG_MEMBER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "chats:delete";
   }
   // Switches a session's live chat to a different account (stop+swap+resume)
@@ -160,7 +181,7 @@ service OrchestratorService {
   // (FindSessionDaemon) with an optional GetChat authz check, like ProxyWakeChat.
   rpc ProxySwitchSessionAgentAccount(ProxySwitchSessionAgentAccountRequest) returns (ProxySwitchSessionAgentAccountResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_ORG_MEMBER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "sessions:write";
   }
   // Lists the rotation accounts on the daemon owning session_id (web
@@ -169,14 +190,14 @@ service OrchestratorService {
   // credentials. Optional provider filter ("" = all).
   rpc ProxyListAgentAccounts(ProxyListAgentAccountsRequest) returns (ProxyListAgentAccountsResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_ORG_MEMBER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "agent_accounts:read";
   }
   // Reads a chat's transcript via the owning daemon's reverse stream. Routes by
   // session_id (FindSessionDaemon) with a GetChat authz check, like ProxyWakeChat.
   rpc ProxyGetChatTranscript(ProxyGetChatTranscriptRequest) returns (ProxyGetChatTranscriptResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_ORG_MEMBER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "chats:read";
   }
   // Sends a user message into a chat via the owning daemon's reverse stream.
@@ -184,7 +205,7 @@ service OrchestratorService {
   // carries no session_id.
   rpc ProxySendChatMessage(ProxySendChatMessageRequest) returns (ProxySendChatMessageResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_ORG_MEMBER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "chats:write";
   }
   // Answers the question a chat's agent waits on in its terminal menu, with
@@ -198,7 +219,7 @@ service OrchestratorService {
   // Routes by session_id with the chat scoped to that session.
   rpc ProxyAnswerChatQuestion(ProxyAnswerChatQuestionRequest) returns (ProxyAnswerChatQuestionResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_ORG_MEMBER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "chats:write";
   }
   // Stops one chat's agent and leaves the session's other chats running. The
@@ -206,7 +227,7 @@ service OrchestratorService {
   // with the chat scoped to that session.
   rpc ProxyStopChat(ProxyStopChatRequest) returns (ProxyStopChatResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_ORG_MEMBER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "chats:write";
   }
   // Aggregates repos across the caller's live daemons, deduped by origin URL,
@@ -214,20 +235,20 @@ service OrchestratorService {
   // caller belongs to unless the request narrows it to one.
   rpc ProxyListReposAggregated(ProxyListReposAggregatedRequest) returns (ProxyListReposAggregatedResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_ORG_MEMBER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD_ANY_MEMBER_ORGANIZATION;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "repos:read";
   }
   // Lists the installed agents on a single named daemon via its reverse stream.
   rpc ProxyListAgents(ProxyListAgentsRequest) returns (ProxyListAgentsResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_USER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "daemons:read";
   }
   // Lists the models one agent on a daemon offers, for the model and effort
   // pickers. The daemon asks the agent plugin; Bossanova keeps no model list.
   rpc ProxyListAgentModels(ProxyListAgentModelsRequest) returns (ProxyListAgentModelsResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_USER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "daemons:read";
   }
   // Reads and edits the web-editable subset of a daemon's settings.json. The
@@ -235,22 +256,22 @@ service OrchestratorService {
   // local.
   rpc ProxyGetDaemonSettings(ProxyGetDaemonSettingsRequest) returns (ProxyGetDaemonSettingsResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_USER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "daemons:read";
   }
   rpc ProxyUpdateDaemonSettings(ProxyUpdateDaemonSettingsRequest) returns (ProxyUpdateDaemonSettingsResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_USER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "daemons:write";
   }
   rpc ProxyListRepoPRs(ProxyListRepoPRsRequest) returns (ProxyListRepoPRsResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_USER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "repos:read";
   }
   rpc ProxyListTrackerIssues(ProxyListTrackerIssuesRequest) returns (ProxyListTrackerIssuesResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_USER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "repos:read";
   }
   // Per-repo proxies for web repo management. Route to the daemon named by
@@ -258,22 +279,22 @@ service OrchestratorService {
   // (RepoSettings); writes carry tri-state SecretUpdate + expected_updated_at.
   rpc ProxyGetRepo(ProxyGetRepoRequest) returns (ProxyGetRepoResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_USER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "repos:read";
   }
   rpc ProxyGetRepoSetup(ProxyGetRepoSetupRequest) returns (ProxyGetRepoSetupResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_USER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "repos:read";
   }
   rpc ProxyUpdateRepo(ProxyUpdateRepoRequest) returns (ProxyUpdateRepoResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_USER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "repos:write";
   }
   rpc ProxyRemoveRepo(ProxyRemoveRepoRequest) returns (ProxyRemoveRepoResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_USER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "repos:delete";
   }
   // Cron-job proxies for web cron-job management. ProxyListCronJobs aggregates
@@ -281,27 +302,27 @@ service OrchestratorService {
   // daemon named by daemon_id and address the job by id.
   rpc ProxyListCronJobs(ProxyListCronJobsRequest) returns (ProxyListCronJobsResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_ORG_MEMBER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD_ANY_MEMBER_ORGANIZATION;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "cron:read";
   }
   rpc ProxyCreateCronJob(ProxyCreateCronJobRequest) returns (ProxyCreateCronJobResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_USER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "cron:write";
   }
   rpc ProxyUpdateCronJob(ProxyUpdateCronJobRequest) returns (ProxyUpdateCronJobResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_USER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD_ANY_MEMBER_ORGANIZATION;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "cron:write";
   }
   rpc ProxyDeleteCronJob(ProxyDeleteCronJobRequest) returns (ProxyDeleteCronJobResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_USER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD_ANY_MEMBER_ORGANIZATION;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "cron:delete";
   }
   rpc ProxyRunCronJobNow(ProxyRunCronJobNowRequest) returns (ProxyRunCronJobNowResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_USER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD_ANY_MEMBER_ORGANIZATION;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "cron:run";
   }
   // Daemon-scoped account-management proxies for the web Settings > Accounts
@@ -313,32 +334,32 @@ service OrchestratorService {
   // existing daemon account.go handler via a reverse-stream OrchestratorCommand.
   rpc ProxyManageListAgentAccounts(ProxyManageListAgentAccountsRequest) returns (ProxyManageListAgentAccountsResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_USER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "agent_accounts:read";
   }
   rpc ProxyAddAgentAccount(ProxyAddAgentAccountRequest) returns (ProxyAddAgentAccountResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_USER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "agent_accounts:write";
   }
   rpc ProxyRefreshAgentAccount(ProxyRefreshAgentAccountRequest) returns (ProxyRefreshAgentAccountResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_USER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "agent_accounts:write";
   }
   rpc ProxyUpdateAgentAccount(ProxyUpdateAgentAccountRequest) returns (ProxyUpdateAgentAccountResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_USER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "agent_accounts:write";
   }
   rpc ProxyRemoveAgentAccount(ProxyRemoveAgentAccountRequest) returns (ProxyRemoveAgentAccountResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_USER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "agent_accounts:delete";
   }
   rpc ProxyTestAgentAccount(ProxyTestAgentAccountRequest) returns (ProxyTestAgentAccountResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_USER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "agent_accounts:read";
   }
   // Additive registry RPCs preserve existing proxy semantics; see
@@ -376,21 +397,21 @@ service OrchestratorService {
   // ProxyListChats reads a session's chats (routes by session_id).
   rpc ProxyListChats(ProxyListChatsRequest) returns (ProxyListChatsResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_ORG_MEMBER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "chats:read";
   }
   // ProxyListTrashedChats reads a session's trashed chats (routes by
   // session_id, like ProxyListChats).
   rpc ProxyListTrashedChats(ProxyListTrashedChatsRequest) returns (ProxyListTrashedChatsResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_ORG_MEMBER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "chats:read";
   }
   // ProxyRestoreChat takes a chat out of its session's trash (routes by
   // session_id). The daemon refuses a chat that is not in that session's trash.
   rpc ProxyRestoreChat(ProxyRestoreChatRequest) returns (ProxyRestoreChatResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_ORG_MEMBER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "chats:write";
   }
   // ProxyGetChatStatuses reads one session's per-chat statuses (routes by
@@ -399,52 +420,52 @@ service OrchestratorService {
   // cannot say whether one specific chat has settled.
   rpc ProxyGetChatStatuses(ProxyGetChatStatusesRequest) returns (ProxyGetChatStatusesResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_ORG_MEMBER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "chats:read";
   }
   // ProxyGetSessionStatuses fans out per session_id (FindSessionDaemon), skipping
   // unknown ids, and unions the returned SessionStatusEntry values.
   rpc ProxyGetSessionStatuses(ProxyGetSessionStatusesRequest) returns (ProxyGetSessionStatusesResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_ORG_MEMBER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "sessions:read";
   }
   // ProxyListCheckSnapshots reads a session's recent CI check snapshots (routes by session_id).
   rpc ProxyListCheckSnapshots(ProxyListCheckSnapshotsRequest) returns (ProxyListCheckSnapshotsResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_ORG_MEMBER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "sessions:read";
   }
   // ProxyGetSessionTimeline reads a session's dated timeline (routes by session_id).
   // Additive RPC: no existing response changes; see docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
   rpc ProxyGetSessionTimeline(ProxyGetSessionTimelineRequest) returns (ProxyGetSessionTimelineResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_ORG_MEMBER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "sessions:read";
   }
   // ProxyListAgentsAggregated aggregates installed agents across the caller's
   // Ready daemons (session-less; distinct from the daemon-scoped ProxyListAgents).
   rpc ProxyListAgentsAggregated(ProxyListAgentsAggregatedRequest) returns (ProxyListAgentsAggregatedResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_USER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD_ANY_MEMBER_ORGANIZATION;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "daemons:read";
   }
   // ProxyListPlugins aggregates configured plugins across the caller's Ready daemons.
   rpc ProxyListPlugins(ProxyListPluginsRequest) returns (ProxyListPluginsResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_USER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD_ANY_MEMBER_ORGANIZATION;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "daemons:read";
   }
   // ProxyGetCronJob returns the first Ready daemon that owns the id (NotFound if none).
   rpc ProxyGetCronJob(ProxyGetCronJobRequest) returns (ProxyGetCronJobResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_ORG_MEMBER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD_ANY_MEMBER_ORGANIZATION;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "cron:read";
   }
   // ProxyRepairDoctor merges repair-doctor reports across the caller's Ready daemons.
   rpc ProxyRepairDoctor(ProxyRepairDoctorRequest) returns (ProxyRepairDoctorResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_USER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD_ANY_MEMBER_ORGANIZATION;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "daemons:write";
   }
   // Destructive-tier MCP gateway parity (BOS-404). Session-scoped destructive
@@ -454,26 +475,26 @@ service OrchestratorService {
   // ProxyCloseSession closes (abandons) a session, returning the updated Session.
   rpc ProxyCloseSession(ProxyCloseSessionRequest) returns (ProxyCloseSessionResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_ORG_MEMBER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "sessions:write";
   }
   // ProxyResurrectSession restores an archived session, returning the updated Session.
   rpc ProxyResurrectSession(ProxyResurrectSessionRequest) returns (ProxyResurrectSessionResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_ORG_MEMBER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "sessions:write";
   }
   // ProxyRemoveSession permanently removes a session and its worktree (Ok-only).
   rpc ProxyRemoveSession(ProxyRemoveSessionRequest) returns (ProxyRemoveSessionResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_ORG_MEMBER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "sessions:delete";
   }
   // ProxyEmptyTrash permanently deletes archived sessions across the caller's
   // Ready daemons, summing each daemon's deleted_count.
   rpc ProxyEmptyTrash(ProxyEmptyTrashRequest) returns (ProxyEmptyTrashResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_ORG_MEMBER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD_ANY_MEMBER_ORGANIZATION;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "sessions:delete";
   }
   // Mutating MCP gateway parity (BOS-402). Session-scoped mutations route to the
@@ -483,43 +504,43 @@ service OrchestratorService {
   // ProxyRetrySession retries a failed session (routes by session_id).
   rpc ProxyRetrySession(ProxyRetrySessionRequest) returns (ProxyRetrySessionResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_ORG_MEMBER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "sessions:write";
   }
   // ProxyUpdateSession updates a session's title/tracker (routes by session_id).
   rpc ProxyUpdateSession(ProxyUpdateSessionRequest) returns (ProxyUpdateSessionResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_ORG_MEMBER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "sessions:write";
   }
   // ProxyListSessionLabels lists session labels on a daemon (or across connected daemons).
   rpc ProxyListSessionLabels(ProxyListSessionLabelsRequest) returns (ProxyListSessionLabelsResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_ORG_MEMBER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "sessions:read";
   }
   // ProxyCreateSessionLabel creates a session label on a daemon.
   rpc ProxyCreateSessionLabel(ProxyCreateSessionLabelRequest) returns (ProxyCreateSessionLabelResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_ORG_MEMBER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "sessions:write";
   }
   // ProxyUpdateSessionLabel updates a session label on a daemon.
   rpc ProxyUpdateSessionLabel(ProxyUpdateSessionLabelRequest) returns (ProxyUpdateSessionLabelResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_ORG_MEMBER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "sessions:write";
   }
   // ProxyDeleteSessionLabel deletes a session label on a daemon.
   rpc ProxyDeleteSessionLabel(ProxyDeleteSessionLabelRequest) returns (ProxyDeleteSessionLabelResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_ORG_MEMBER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "sessions:write";
   }
   // ProxySetSessionLabels sets the labels on a session (routes by session_id).
   rpc ProxySetSessionLabels(ProxySetSessionLabelsRequest) returns (ProxySetSessionLabelsResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_ORG_MEMBER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "sessions:write";
   }
   // ProxyMoveSession moves a session up or down the rendered list (routes by
@@ -528,62 +549,62 @@ service OrchestratorService {
   // the daemon's answer unchanged.
   rpc ProxyMoveSession(ProxyMoveSessionRequest) returns (ProxyMoveSessionResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_ORG_MEMBER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "sessions:write";
   }
   // ProxyLinkSessionPR attaches an existing PR to a session (routes by session_id).
   rpc ProxyLinkSessionPR(ProxyLinkSessionPRRequest) returns (ProxyLinkSessionPRResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_ORG_MEMBER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "sessions:write";
   }
   // ProxyDismissSessionAlert forwards DaemonService.DismissSessionAlert to the owning daemon.
   rpc ProxyDismissSessionAlert(ProxyDismissSessionAlertRequest) returns (ProxyDismissSessionAlertResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_ORG_MEMBER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "sessions:write";
   }
   // ProxyResumeSessionRun forwards DaemonService.ResumeSessionRun to the owning daemon.
   rpc ProxyResumeSessionRun(ProxyResumeSessionRunRequest) returns (ProxyResumeSessionRunResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_ORG_MEMBER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "sessions:write";
   }
   // ProxyOperatorMergeSession forwards DaemonService.OperatorMergeSession to the owning daemon.
   rpc ProxyOperatorMergeSession(ProxyOperatorMergeSessionRequest) returns (ProxyOperatorMergeSessionResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_ORG_MEMBER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "sessions:merge";
   }
   // ProxySendBackToRepair forwards a pinned send-back to the session's owning daemon.
   rpc ProxySendBackToRepair(ProxySendBackToRepairRequest) returns (ProxySendBackToRepairResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_ORG_MEMBER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "sessions:merge";
   }
   // ProxyStartSessionServe forwards DaemonService.StartSessionServe to the owning daemon.
   rpc ProxyStartSessionServe(ProxyStartSessionServeRequest) returns (ProxyStartSessionServeResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_ORG_MEMBER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "sessions:write";
   }
   // ProxyStopSessionServe forwards DaemonService.StopSessionServe to the owning daemon.
   rpc ProxyStopSessionServe(ProxyStopSessionServeRequest) returns (ProxyStopSessionServeResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_ORG_MEMBER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "sessions:write";
   }
   // ProxyUpdateChatTitle renames a chat (routes by agent_session_id).
   rpc ProxyUpdateChatTitle(ProxyUpdateChatTitleRequest) returns (ProxyUpdateChatTitleResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_ORG_MEMBER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "chats:write";
   }
   // ProxyReportChatStatus forwards chat status heartbeats. All reports must
   // resolve to the caller's own chats on a single daemon.
   rpc ProxyReportChatStatus(ProxyReportChatStatusRequest) returns (ProxyReportChatStatusResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_ORG_MEMBER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "chats:write";
   }
   // GitHub-callback proxies for remote-CLI callback management (BOS-469). All
@@ -593,17 +614,17 @@ service OrchestratorService {
   // by target_chat_id when set, else aggregates across the caller's Ready daemons.
   rpc ProxyCreateGitHubCallback(ProxyCreateGitHubCallbackRequest) returns (ProxyCreateGitHubCallbackResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_ORG_MEMBER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "github_callbacks:write";
   }
   rpc ProxyListGitHubCallbacks(ProxyListGitHubCallbacksRequest) returns (ProxyListGitHubCallbacksResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_ORG_MEMBER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD_ANY_MEMBER_ORGANIZATION;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "github_callbacks:read";
   }
   rpc ProxyDeleteGitHubCallback(ProxyDeleteGitHubCallbackRequest) returns (ProxyDeleteGitHubCallbackResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_ORG_MEMBER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "github_callbacks:delete";
   }
   // Notes proxies for remote-CLI and hosted-gateway note management (BOS-552).
@@ -614,27 +635,27 @@ service OrchestratorService {
   // caller's Ready daemons.
   rpc ProxyCreateNote(ProxyCreateNoteRequest) returns (ProxyCreateNoteResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_ORG_MEMBER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "notes:write";
   }
   rpc ProxyGetNote(ProxyGetNoteRequest) returns (ProxyGetNoteResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_ORG_MEMBER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "notes:read";
   }
   rpc ProxyListNotes(ProxyListNotesRequest) returns (ProxyListNotesResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_ORG_MEMBER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD_ANY_MEMBER_ORGANIZATION;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "notes:read";
   }
   rpc ProxyUpdateNote(ProxyUpdateNoteRequest) returns (ProxyUpdateNoteResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_ORG_MEMBER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "notes:write";
   }
   rpc ProxyDeleteNote(ProxyDeleteNoteRequest) returns (ProxyDeleteNoteResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_ORG_MEMBER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "notes:delete";
   }
   // Organization notes (BOS-1349). Unlike the Proxy*Note RPCs above, which
@@ -1080,7 +1101,7 @@ service OrchestratorService {
   // buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
   rpc ProxyStreamChats(ProxyStreamChatsRequest) returns (stream ProxyChatListEvent) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_ORG_MEMBER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "chats:read";
   }
 
@@ -1089,7 +1110,7 @@ service OrchestratorService {
   // WebSocket handshake. TTL ~5 minutes.
   rpc IssueAttachToken(IssueAttachTokenRequest) returns (IssueAttachTokenResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_ORG_MEMBER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "sessions:write";
   }
 
@@ -1112,7 +1133,7 @@ service OrchestratorService {
   rpc TerminalStream(stream TerminalServerMessage) returns (stream TerminalClientMessage) {
     // Authorization carries the owning user's JWT; the handler also requires X-Daemon-Token.
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_USER;
-    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "daemons:write";
   }
 
@@ -1675,7 +1696,7 @@ service OrchestratorService {
     option (bossanova.v1.permission) = "account:write";
   }
   // SnoozeSession hides a session from the caller ("Not now") until the
-  // session's state changes or expires_at passes. Only the caller's own lists
+  // session changes (see SessionSnooze) or expires_at passes. Only the caller's own lists
   // change; the session itself is untouched. The session must be visible to
   // the caller.
   rpc SnoozeSession(SnoozeSessionRequest) returns (SnoozeSessionResponse) {
@@ -1779,6 +1800,9 @@ message RemoveDaemonRequest {
   string daemon_id = 1;
 }
 message RemoveDaemonResponse {}
+
+message RevokeDaemonTokenRequest {}
+message RevokeDaemonTokenResponse {}
 
 // DaemonRemoved is attached to the FailedPrecondition RegisterDaemon returns
 // for a removed daemon. Only the account that owned the machine when it was
@@ -2156,7 +2180,11 @@ message ProxyMergeSessionRequest {
 }
 message ProxyMergeSessionResponse { Session session = 1; }
 
-message ProxyArchiveSessionRequest { string id = 1; }
+message ProxyArchiveSessionRequest {
+  string id = 1;
+  // As ArchiveSessionRequest.should_discard_files.
+  bool should_discard_files = 2;
+}
 message ProxyArchiveSessionResponse { Session session = 1; }
 
 message ProxyRecordChatRequest {
@@ -2650,10 +2678,26 @@ message ProxyUpdateRepoRequest {
   // older clients omit it and observe no change, so no version transform is
   // needed. See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
   optional string default_subagent_pool = 18;
+  // The repository mark (see Repo.mark_color). Absent leaves it unchanged;
+  // empty returns to the default. Additive: older clients omit it, so no
+  // version transform is needed. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  optional string mark_color = 19;
+  optional string mark_icon = 20;
+  // Absent leaves each rule unchanged. Additive: older clients omit them and
+  // observe no change, so no version transform is needed. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff
+  optional bool should_archive_sessions_after_pr_close = 21;
+  optional bool should_archive_idle_sessions = 22;
 }
 message ProxyUpdateRepoResponse { RepoSettings settings = 1; }
 
-message ProxyRemoveRepoRequest { string daemon_id = 1; string repo_id = 2; }
+message ProxyRemoveRepoRequest {
+  string daemon_id = 1;
+  string repo_id = 2;
+  // As RemoveRepoRequest.should_discard_files.
+  bool should_discard_files = 3;
+}
 message ProxyRemoveRepoResponse {}
 
 // --- Mutating MCP gateway parity (BOS-402) ---
@@ -2789,6 +2833,10 @@ message ProxyCreateCronJobRequest {
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
   SealedBody sealed_body = 16 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   string effort = 17 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // Mirrors CreateCronJobRequest.target_chat_id. Additive: older clients omit
+  // it; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  string target_chat_id = 18 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 message ProxyCreateCronJobResponse { CronJob job = 1; }
 
@@ -2822,6 +2870,8 @@ message ProxyUpdateCronJobRequest {
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
   SealedBody sealed_body = 16 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   optional string effort = 17 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // Mirrors UpdateCronJobRequest.target_chat_id.
+  optional string target_chat_id = 18 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 message ProxyUpdateCronJobResponse { CronJob job = 1; }
 
@@ -3471,7 +3521,12 @@ message NoteSyncResult {
 }
 
 message ProxyRunCronJobNowRequest { string daemon_id = 1; string id = 2; }
-message ProxyRunCronJobNowResponse { Session session = 1; string skipped_reason = 2; }
+message ProxyRunCronJobNowResponse {
+  Session session = 1;
+  string skipped_reason = 2;
+  // The chat the prompt was posted into, for a job with a target chat.
+  string delivered_chat_id = 3;
+}
 
 // ProxyStreamChatsRequest selects the session whose chat list (and per-chat
 // statuses) the caller wants to follow. The orchestrator resolves the owning
@@ -3722,6 +3777,50 @@ message CloudAccessStatus {
 
   // Whether a checkout created now would still include a free trial.
   CloudTrialEligibility trial_eligibility = 9;
+
+  // Fields 10 to 13 need no API version bump: they are new and old clients
+  // ignore them, and `state` keeps its meaning; see
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+
+  // True when the caller has no paid cloud access and the free tier applies:
+  // phone and browser access to up to max_daemon_count machines. Clients
+  // should not paywall the relay when this is true, whatever `state` says.
+  bool is_free_tier = 10;
+
+  // How many machines the caller's organization may connect. Zero means no
+  // limit, and is also what a server without the free tier sends.
+  int32 max_daemon_count = 11;
+
+  // How many machines are registered to the caller's organization, including
+  // parked ones and other members' machines.
+  int32 daemon_count = 12;
+
+  // The caller's own machines among them. Empty for a device still waiting for
+  // roster approval.
+  repeated OrganizationDaemon daemons = 13;
+}
+
+// OrganizationDaemon is one machine holding a place in an organization.
+message OrganizationDaemon {
+  string daemon_id = 1;
+  string hostname = 2;
+  google.protobuf.Timestamp last_active_at = 3;
+  // True when the machine was last refused a connection because the
+  // organization is over its limit. It keeps running locally.
+  bool is_parked = 4;
+}
+
+// DaemonLimitExceeded accompanies ResourceExhausted from RegisterDaemon,
+// DaemonStream and PublishDaemonSnapshot when an organization without paid
+// cloud access already has its allowed machines. Upgrading, or removing a
+// machine with RemoveDaemon, fixes it.
+message DaemonLimitExceeded {
+  int32 max_daemon_count = 1;
+  int32 daemon_count = 2;
+  // The caller's own machines among them.
+  repeated OrganizationDaemon daemons = 3;
+  // App-relative path where the caller can upgrade.
+  string upgrade_path = 4;
 }
 
 message GetCloudAccessStatusRequest {}
@@ -4774,7 +4873,11 @@ message ProxyCloseSessionResponse { Session session = 1; }
 message ProxyResurrectSessionRequest { string id = 1; }
 message ProxyResurrectSessionResponse { Session session = 1; }
 
-message ProxyRemoveSessionRequest { string id = 1; }
+message ProxyRemoveSessionRequest {
+  string id = 1;
+  // As RemoveSessionRequest.should_discard_files.
+  bool should_discard_files = 2;
+}
 message ProxyRemoveSessionResponse {}
 
 // ProxyEmptyTrash is daemon-wide (no session/repo id). older_than mirrors the
@@ -5101,6 +5204,9 @@ message SessionsDisplay {
   ViewGrouping grouping = 1;
   ViewOrdering ordering = 2;
   repeated string properties = 3;
+  // Unspecified reads as nested, so a client that does not send it keeps the
+  // default. Additive: no dated API bump.
+  ViewSubSessions sub_sessions = 4;
 }
 
 // UserPreferences are one person's settings. A person who never saved any
@@ -5207,6 +5313,23 @@ enum ViewGrouping {
   VIEW_GROUPING_STATUS = 1;
   VIEW_GROUPING_NEEDS = 2;
   VIEW_GROUPING_REPOSITORY = 3;
+  // One group per parent session or ticket, then the sessions with no parent.
+  VIEW_GROUPING_PARENT = 4;
+  VIEW_GROUPING_MACHINE = 5;
+  // One list, not grouped.
+  VIEW_GROUPING_NONE = 6;
+}
+
+// How the Sessions page draws sub-sessions. A sub-session that needs the person
+// is drawn whichever is chosen.
+enum ViewSubSessions {
+  VIEW_SUB_SESSIONS_UNSPECIFIED = 0;
+  // Under their parent, which folds.
+  VIEW_SUB_SESSIONS_NESTED = 1;
+  // As rows of their own, each naming its parent.
+  VIEW_SUB_SESSIONS_FLAT = 2;
+  // Only counted, on their parent's row.
+  VIEW_SUB_SESSIONS_HIDDEN = 3;
 }
 
 enum ViewOrdering {
@@ -5250,6 +5373,7 @@ message ViewDisplay {
   // Card properties shown, in order: repository, size, ticket, confidence,
   // chats, updated.
   repeated string properties = 5;
+  ViewSubSessions sub_sessions = 6;
 }
 
 // SavedView is a person's private, named filter and display combination.
@@ -5368,6 +5492,11 @@ message SnoozeSessionRequest {
   string session_id = 1;
   // Optional time limit; must be in the future.
   google.protobuf.Timestamp expires_at = 2;
+  // Hold through changes that are not a push, a new question, a fault or the
+  // PR finishing (see SessionSnooze). A server that does not know the field
+  // holds until any change, which ends sooner, and its response leaves
+  // SessionSnooze.is_until_push false.
+  bool is_until_push = 3;
 }
 message SnoozeSessionResponse {
   SessionSnooze snooze = 1;

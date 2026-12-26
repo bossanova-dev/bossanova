@@ -1,6 +1,7 @@
 import BossClient
 import BossCore
 import Dependencies
+import Sharing
 import SwiftUI
 
 /// The board (services/web/src/features/sessions/components/SessionsBoard.css): 348pt columns,
@@ -9,10 +10,13 @@ import SwiftUI
 /// While filtered, the columns the filters emptied fold into a Hidden columns rail at the right.
 struct SessionBoard: View {
   let columns: BoardColumns
+  let grouping: ListGrouping
+  let subSessions: SubSessions
   let isFiltered: Bool
   @Binding var shownAgain: Set<String>
   @Binding var isHiddenFolded: Bool
   @Bindable var model: AppModel
+  @SharedReader(.repositories) var repositories
 
   var body: some View {
     GeometryReader { g in
@@ -24,7 +28,8 @@ struct SessionBoard: View {
             ForEach(columns.shown) { group in column(group).frame(width: width).id(group.id) }
             if !columns.hidden.isEmpty {
               Spacer(minLength: 0)
-              HiddenColumns(columns: columns.hidden, model: model, isFolded: $isHiddenFolded) { shownAgain.insert($0) }
+              HiddenColumns(
+                columns: columns.hidden, grouping: grouping, model: model, isFolded: $isHiddenFolded) { shownAgain.insert($0) }
             }
           }
           .padding(.horizontal, Scale.sp4)
@@ -33,7 +38,7 @@ struct SessionBoard: View {
         // ← and → can take the highlight to a column out of sight; it scrolls into view.
         .onChange(of: model.highlightedSessionID) {
           guard let id = model.highlightedSessionID,
-            let group = columns.shown.first(where: { $0.sessions.contains { $0.id == id } })
+            let group = columns.shown.first(where: { rowIDs($0).contains(id) })
           else { return }
           withAnimation(.snappy(duration: 0.12)) { proxy.scrollTo(group.id) }
         }
@@ -49,10 +54,13 @@ struct SessionBoard: View {
     VStack(alignment: .leading, spacing: 0) {
       HStack(spacing: Scale.sp8) {
         if let glyph = glyph(group) { StatusGlyph(kind: glyph) }
+        if let mark = model.repoMark(of: group, grouping: grouping, repositories: repositories) {
+          RepoMarkView(mark: mark)
+        }
         Text(group.label).fontWeight(.medium).foregroundStyle(Palette.body).padding(.leading, Scale.sp2)
         Text(SessionGrouping.groupCount(group, filtered: isFiltered)).foregroundStyle(Palette.secondary)
         Spacer(minLength: 0)
-        if isFiltered, shownAgain.contains(group.id), group.sessions.isEmpty {
+        if isFiltered, shownAgain.contains(group.id), group.items.isEmpty {
           Button { shownAgain.remove(group.id) } label: { Label("Hide this column", web: .x, size: Scale.iconMd) }
             .labelStyle(.iconOnly)
             .buttonStyle(AddFilterStyle())
@@ -64,17 +72,13 @@ struct SessionBoard: View {
       .padding(.leading, Scale.sp18)
       .padding(.trailing, Scale.sp12)
       .frame(height: 50)
+      if let rollup = group.family?.rollup.text, !rollup.isEmpty {
+        FamilyText(text: rollup).padding(.leading, Scale.sp18).padding(.top, -Scale.sp8)
+      }
       ScrollViewReader { proxy in
       ScrollView(.vertical) {
         LazyVStack(spacing: Scale.sp8) {
-          ForEach(group.sessions) { s in
-            SessionCard(session: s, model: model, isSelected: model.highlightedSessionID == s.id)
-              .id(s.id)
-              .onTapGesture { model.selectedSessionID = s.id }
-              // VoiceOver's press opens the card as a click does.
-              .accessibilityAction { model.selectedSessionID = s.id }
-              .contextMenu { SessionMenu(session: s, model: model) }
-          }
+          ForEach(lines(group)) { line in self.line(line) }
         }
         .padding(.top, 9)
         .padding(.horizontal, 13)
@@ -83,7 +87,7 @@ struct SessionBoard: View {
       .scrollIndicators(.never)
       // The keys' highlight stays in sight, as the web scrolls it to the nearest edge.
       .onChange(of: model.highlightedSessionID) {
-        if let id = model.highlightedSessionID, group.sessions.contains(where: { $0.id == id }) { proxy.scrollTo(id) }
+        if let id = model.highlightedSessionID, rowIDs(group).contains(id) { proxy.scrollTo(id) }
       }
       }
     }
@@ -98,7 +102,47 @@ struct SessionBoard: View {
     }
   }
 
-  func glyph(_ group: ListGroup) -> StatusGlyph.Kind? { group.glyph(model.grouping) }
+  func glyph(_ group: ListGroup) -> StatusGlyph.Kind? { group.glyph(grouping) }
+
+  func items(_ group: ListGroup) -> [ListItem] {
+    SessionGrouping.drawnItems(group, isFolded: false, subSessions: subSessions)
+  }
+
+  func lines(_ group: ListGroup) -> [ListLine] { SessionGrouping.lines(items(group), isOpen: model.isFamilyOpen) }
+
+  func rowIDs(_ group: ListGroup) -> [String] { SessionGrouping.rowIDs(items(group), isOpen: model.isFamilyOpen) }
+
+  @ViewBuilder func line(_ line: ListLine) -> some View {
+    switch line {
+    case .row(let r, let isIndented):
+      card(r.session, crumb: r.crumb).padding(.leading, isIndented ? Scale.sp20 : 0)
+    case .parent(let item):
+      let isOpen = model.isFamilyOpen(item.family.key)
+      ParentCard(
+        item: item, isOpen: isOpen, isSelected: item.header.map { model.highlightedSessionID == $0.id } ?? false,
+        showsTicketChip: model.properties.contains(.ticket), toggle: { model.setFamily(item, open: !isOpen) }
+      ) {
+        if let s = item.header { card(s, isSurfaced: false, disclosure: item.canFold ? isOpen : nil) }
+      }
+      .id(item.rowID)
+    case .note(let text, _):
+      FamilyText(text: text)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.leading, Scale.sp20 + Scale.sp12)
+    }
+  }
+
+  func card(_ s: Session, crumb: SessionFamily? = nil, isSurfaced: Bool = true, disclosure: Bool? = nil) -> some View {
+    SessionCard(
+      session: s, model: model, isSelected: model.highlightedSessionID == s.id, crumb: crumb, isSurfaced: isSurfaced,
+      disclosure: disclosure
+    )
+    .id(s.id)
+    .onTapGesture { model.selectedSessionID = s.id }
+    // VoiceOver's press opens the card as a click does.
+    .accessibilityAction { model.selectedSessionID = s.id }
+    .contextMenu { SessionMenu(session: s, model: model) }
+  }
 }
 
 /// The board's Hidden columns rail (SessionsBoard.css `.sessions-hidden-cols`): a folding heading,
@@ -106,9 +150,11 @@ struct SessionBoard: View {
 /// its column again.
 struct HiddenColumns: View {
   let columns: [ListGroup]
+  let grouping: ListGrouping
   let model: AppModel
   @Binding var isFolded: Bool
   let show: (String) -> Void
+  @SharedReader(.repositories) var repositories
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
@@ -140,7 +186,10 @@ struct HiddenColumns: View {
   func tile(_ group: ListGroup) -> some View {
     Button { show(group.id) } label: {
       HStack(spacing: Scale.sp14) {
-        if let glyph = group.glyph(model.grouping) { StatusGlyph(kind: glyph) }
+        if let glyph = group.glyph(grouping) { StatusGlyph(kind: glyph) }
+        if let mark = model.repoMark(of: group, grouping: grouping, repositories: repositories) {
+          RepoMarkView(mark: mark)
+        }
         Text(group.label).fontWeight(.medium).foregroundStyle(Token.text)
         Spacer(minLength: 0)
         Text("0 / \(group.total)").foregroundStyle(Palette.secondary)
@@ -166,7 +215,7 @@ extension ListGroup {
     switch grouping {
     case .status: SessionGroup(rawValue: id)?.glyph
     case .needs: SessionNeed(rawValue: id)?.glyph ?? .idle
-    case .repository: nil
+    case .repository, .machine, .parent, .ungrouped: nil
     }
   }
 }
@@ -178,21 +227,36 @@ struct SessionCard: View {
   let session: Session
   let model: AppModel
   let isSelected: Bool
+  /// The parent to name on a sub-session drawn away from its parent's row.
+  var crumb: SessionFamily?
+  /// False on a parent's card, which draws the ground for it and its rollup together.
+  var isSurfaced = true
+  /// On a parent's own card that folds: whether it is open.
+  var disclosure: Bool?
   @Dependency(\.date.now) var now
   @State var isHovered = false
 
   var properties: [RowProperty] { model.properties }
 
   var body: some View {
+    let ask = session.ask
     VStack(alignment: .leading, spacing: 0) {
-      Text(session.reference(showingRepository: properties.contains(.repository)))
-        .font(.system(size: Scale.fsMini))
-        .tracking(Scale.fsMini * -0.02)
-        .foregroundStyle(Palette.secondary)
-        .lineLimit(1)
-        .frame(height: 14.5, alignment: .leading)
-        .padding(.leading, Scale.sp4)
-        .padding(.trailing, 34)
+      HStack(spacing: Scale.sp8) {
+        if let ask { AskTag(kind: ask.kind, isBusy: session.hasActiveChat) }
+        SessionReference(session: session, model: model)
+          .font(.system(size: Scale.fsMini))
+          .tracking(Scale.fsMini * -0.02)
+          .foregroundStyle(Palette.secondary)
+      }
+      .frame(height: 14.5, alignment: .leading)
+      .padding(.leading, Scale.sp4)
+      .padding(.trailing, ask == nil ? 34 : 0)
+      if let crumb {
+        ParentCrumb(family: crumb, model: model)
+          .padding(.top, Scale.sp6)
+          .padding(.leading, Scale.sp4)
+          .padding(.trailing, ask == nil ? 34 : 0)
+      }
       Text(session.displayTitle)
         .font(.system(size: Scale.fsSmall, weight: .medium))
         .foregroundStyle(Palette.title)
@@ -200,7 +264,17 @@ struct SessionCard: View {
         .fixedSize(horizontal: false, vertical: true)
         .padding(.top, Scale.sp6)
         .padding(.leading, Scale.sp4)
-        .padding(.trailing, 34)
+        .padding(.trailing, ask == nil ? 34 : 0)
+      if let reason = ask?.reason, !reason.isEmpty {
+        Text(reason)
+          .font(.system(size: Scale.fsMini))
+          .foregroundStyle(Palette.body)
+          .lineLimit(3)
+          .fixedSize(horizontal: false, vertical: true)
+          .padding(.top, Scale.sp2)
+          .padding(.leading, Scale.sp4)
+          .help(reason)
+      }
       if hasChips {
         FlowLayout(spacing: Scale.sp4) {
           if properties.contains(.confidence), let mark = session.confidence.mark {
@@ -220,23 +294,26 @@ struct SessionCard: View {
           .padding(.top, Scale.sp6)
           .padding(.leading, Scale.sp2)
       }
+      if let ask {
+        AskActions(session: session, ask: ask, model: model)
+          .frame(maxWidth: .infinity, alignment: .trailing)
+          .padding(.top, Scale.sp6)
+      }
     }
     .padding(Scale.sp8)
     .frame(maxWidth: .infinity, alignment: .leading)
     .overlay(alignment: .topTrailing) {
-      StatusPill(status: session.status)
-        .padding(Scale.sp8)
+      if ask == nil {
+        StatusPill(status: session.status)
+          .padding(Scale.sp8)
+      }
     }
-    .background(
-      RoundedRectangle(cornerRadius: Scale.rControl)
-        .fill(isHovered ? Palette.cardHover : Palette.card)
-        .shadow(color: Palette.cardShadow, radius: 1, y: 0.5))
-    .overlay(
-      RoundedRectangle(cornerRadius: Scale.rControl)
-        .strokeBorder(isSelected ? Palette.focusRing : Palette.cardRing, lineWidth: isSelected ? 1 : 0.5))
+    .modifier(CardGround(isSurfaced: isSurfaced, isHovered: isHovered, isSelected: isSelected))
     .contentShape(Rectangle())
     .onHover { isHovered = $0 }
-    .accessibilityElement(children: .combine)
+    // A card with buttons keeps them reachable on their own.
+    .accessibilityElement(children: ask == nil ? .combine : .contain)
+    .accessibilityValue(disclosure.map { $0 ? "Expanded" : "Collapsed" } ?? "")
     .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
     .accessibilityIdentifier("session-card-\(session.id)")
   }
@@ -248,5 +325,16 @@ struct SessionCard: View {
       || (properties.contains(.chats) && (session.chatCount ?? 0) >= 2)
       || (properties.contains(.labels) && !session.labels.isEmpty)
       || session.lacksProofPage
+  }
+}
+
+/// A card's own ground, or none inside a parent's card.
+private struct CardGround: ViewModifier {
+  let isSurfaced: Bool
+  let isHovered: Bool
+  let isSelected: Bool
+
+  func body(content: Content) -> some View {
+    if isSurfaced { content.cardSurface(isHovered: isHovered, isSelected: isSelected) } else { content }
   }
 }

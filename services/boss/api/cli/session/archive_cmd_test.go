@@ -3,10 +3,14 @@ package session
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 
+	"github.com/recurser/bossalib/archiverefusal"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
+
+	"github.com/recurser/boss/api/cli/cliutil"
 )
 
 // archiveTestSessionID is long enough (>= 32 chars) that cliutil.ResolveSessionID
@@ -82,6 +86,52 @@ func TestRunArchive_PendingOnStalledChatSaysForHowLong(t *testing.T) {
 				t.Fatalf("stdout = %q, want %q", out, want)
 			}
 		})
+	}
+}
+
+// A refusal exits non-zero, names what is at risk and what to do about it, and
+// --force is not consent. A person gets the command that deletes; an agent is
+// told to keep the work first and to use the flag only once the user agrees.
+func TestRunArchive_RefusalNamesTheFlag_Sessions_AC309005(t *testing.T) {
+	const hold = pb.AutoArchiveHold_AUTO_ARCHIVE_HOLD_LOCAL_FILES
+	d := newArchiveTestDaemon(t)
+	d.archiveRefusal = archiverefusal.NewError(hold, "notes.txt", errors.New("held"))
+
+	_, err := runArchiveAgainst(t, d, nil)
+	want := "session " + archiveTestSessionID + " not archived. " +
+		"Archiving would permanently delete files that are not in git, including notes.txt. " +
+		"Copy or commit anything you want to keep. To delete it and archive, run: boss archive " + archiveTestSessionID + " --discard-files"
+	if err == nil || err.Error() != want {
+		t.Fatalf("error = %v, want %q", err, want)
+	}
+
+	if _, err := runArchiveAgainst(t, d, nil, "--force"); err == nil || !strings.HasSuffix(err.Error(), " --force --discard-files") {
+		t.Fatalf("error = %v, want the forced command to keep --force", err)
+	}
+
+	_, err = runArchiveAgainst(t, d, map[string]string{"BOSS_AGENT_SESSION_ID": "chat-1"})
+	wantAgent := "session " + archiveTestSessionID + " not archived. " +
+		"Archiving would permanently delete files that are not in git, including notes.txt. " +
+		"Commit or copy anything that matters, then run: boss archive " + archiveTestSessionID +
+		". Use --discard-files only after the user has agreed to delete what is left."
+	if err == nil || err.Error() != wantAgent {
+		t.Fatalf("agent error = %v, want %q", err, wantAgent)
+	}
+
+	out, err := runArchiveAgainst(t, d, nil, "--json")
+	if err == nil {
+		t.Fatal("--json refusal exited 0")
+	}
+	var envelope cliutil.JSONErrorEnvelope
+	if decodeErr := json.Unmarshal([]byte(out[:strings.LastIndex(out, "}")+1]), &envelope); decodeErr != nil {
+		t.Fatalf("decode %q: %v", out, decodeErr)
+	}
+	if envelope.Error.ConnectCode != "failed_precondition" || envelope.Error.Message != want {
+		t.Fatalf("envelope = %+v", envelope.Error)
+	}
+
+	if _, err := runArchiveAgainst(t, d, nil, "--discard-files"); err != nil {
+		t.Fatalf("consented archive: %v", err)
 	}
 }
 

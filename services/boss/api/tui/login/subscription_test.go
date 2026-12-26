@@ -316,6 +316,29 @@ func TestSubscriptionNeedsSubscriptionStatusOpensLandingPage(t *testing.T) {
 	}
 }
 
+func TestSubscriptionFreePlanAsksForNothingUnlessRequested(t *testing.T) {
+	for _, isRequested := range []bool{false, true} {
+		m := newSubscriptionTestLoginModel(&fakeSubscriptionCloudAccess{})
+		m.subscription = subscriptionState{
+			phase:       subscriptionPhaseChecking,
+			attempt:     1,
+			isRequested: isRequested,
+		}
+
+		updated, cmd := m.Update(subscriptionAccessMsg{
+			status: &pb.CloudAccessStatus{
+				State:      pb.CloudAccessState_CLOUD_ACCESS_STATE_NEEDS_SUBSCRIPTION,
+				IsFreeTier: true,
+			},
+			attempt: 1,
+		})
+		m = updated.(Model)
+		if m.done == isRequested || (cmd != nil) != isRequested {
+			t.Errorf("requested=%v: done=%v, opens checkout=%v", isRequested, m.done, cmd != nil)
+		}
+	}
+}
+
 func TestSubscriptionStatusCanCreateCheckoutOpensBrowser(t *testing.T) {
 	fake := &fakeSubscriptionCloudAccess{checkoutURL: "https://billing.example.test/checkout"}
 	m := newSubscriptionTestLoginModel(fake)

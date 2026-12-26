@@ -247,7 +247,7 @@ func LastTurnAbovePrompt(clean []byte) []byte {
 			boundaryIsCommandEcho = markerHasContent(trimmed)
 			break
 		}
-		if bytes.HasPrefix(trimmed, []byte("⏺")) {
+		if responseMarkerRe.Match(lines[j]) {
 			break
 		}
 		start = j

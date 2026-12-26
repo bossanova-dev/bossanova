@@ -67,6 +67,12 @@ type Repo struct {
 	// ShouldArchiveSessionsAfterMerge controls whether the daemon archives a session
 	// once its PR is detected as merged. Defaults true.
 	ShouldArchiveSessionsAfterMerge bool
+	// ShouldArchiveSessionsAfterPRClose archives a session 24 hours after its
+	// pull request closed without merging. ShouldArchiveIdleSessions archives a
+	// session with no pull request after 7 idle days. Both default on for a
+	// repository added after the upgrade that introduced them, off before.
+	ShouldArchiveSessionsAfterPRClose bool
+	ShouldArchiveIdleSessions         bool
 	// CanAutoDeleteBranches controls whether the daemon deletes a session's git
 	// branch once its session is archived. Defaults true.
 	CanAutoDeleteBranches bool
@@ -83,6 +89,11 @@ type Repo struct {
 	// their no-model subagents to when the request does not choose one; empty
 	// means no default (Anthropic never needs one, so it is never stored).
 	DefaultSubagentPool string
+	// MarkColor and MarkIcon name the small mark shown before the repository's
+	// name (package repomark). Empty means the default mark derived from the
+	// repository's identity. They hold names, never a colour value.
+	MarkColor string
+	MarkIcon  string
 	// IsTrusted records that the local user trusts this repo's own
 	// configuration: only a trusted repo's agents get Codex project trust and
 	// the global proof secrets (BOS-1562). Set locally only — the orchestrator
@@ -91,6 +102,29 @@ type Repo struct {
 	CreatedAt time.Time
 	UpdatedAt time.Time
 }
+
+// AutoArchiveReason names the automatic rule that archived a session.
+type AutoArchiveReason string
+
+// The stored values of AutoArchiveReason.
+const (
+	AutoArchiveReasonNone     AutoArchiveReason = ""
+	AutoArchiveReasonPRClosed AutoArchiveReason = "pr_closed"
+	AutoArchiveReasonIdle     AutoArchiveReason = "idle"
+)
+
+// AutoArchiveHold names what stopped an automatic archive.
+type AutoArchiveHold string
+
+// The stored values of AutoArchiveHold.
+const (
+	AutoArchiveHoldNone               AutoArchiveHold = ""
+	AutoArchiveHoldUncommittedChanges AutoArchiveHold = "uncommitted_changes"
+	AutoArchiveHoldUnpushedCommits    AutoArchiveHold = "unpushed_commits"
+	AutoArchiveHoldLocalFiles         AutoArchiveHold = "local_files"
+	AutoArchiveHoldWorktreeState      AutoArchiveHold = "worktree_state"
+	AutoArchiveHoldCheckFailed        AutoArchiveHold = "check_failed"
+)
 
 // Session represents an agent coding session.
 type Session struct {
@@ -151,8 +185,26 @@ type Session struct {
 	// restore (un-archive or cancelling a deferred archive) and cleared by any
 	// landed archive so merge-driven archive paths keep restored sessions live.
 	ResurrectedAt *time.Time
-	CronJobID     *string
-	HookToken     *string
+	// AutoArchiveReason says which automatic rule archived the session. It is
+	// empty for a session that is live or was archived any other way.
+	AutoArchiveReason AutoArchiveReason
+	// AutoArchiveHold says why an automatic archive last left the session
+	// alone; empty when none has.
+	AutoArchiveHold AutoArchiveHold
+	// IsRemovalHeld says an unattended removal, not an archive rule, set
+	// AutoArchiveHold (BOS-3091).
+	IsRemovalHeld bool
+	// LastActiveAt, PersonRepliedAt, ReplyTrackingStartedAt and IsAwaitingAnswer
+	// are the automatic archive rules' own bookkeeping: when the session last
+	// printed or worked, when a person last typed into it, since when replies
+	// have been recorded at all, and whether its last observed state was a
+	// question to the person.
+	LastActiveAt           *time.Time
+	PersonRepliedAt        *time.Time
+	ReplyTrackingStartedAt *time.Time
+	IsAwaitingAnswer       bool
+	CronJobID              *string
+	HookToken              *string
 	// AccountID binds the session to a rotation account; nil/empty = the
 	// system-default account 0 (no injected env, D9).
 	AccountID *string
@@ -188,8 +240,16 @@ type Session struct {
 	// IsOrchestrator marks a session the operator designated an orchestrator;
 	// clients list it first in its own status column. Not exclusive.
 	IsOrchestrator bool
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
+	// The three stored sources of the session's one level of nesting; the
+	// subsession package applies their precedence when the session is read.
+	// ParentSessionID is the orchestrator session it was created from,
+	// EpicTrackerID the epic ticket an epic run named for it, and
+	// ParentTrackerID the parent of its own ticket in the tracker.
+	ParentSessionID *string
+	EpicTrackerID   *string
+	ParentTrackerID *string
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
 
 	// ListRank is the session's optional manual position in the user-facing
 	// session list (BOS-1230). Nil — the default for every existing row and

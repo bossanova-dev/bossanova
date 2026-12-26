@@ -772,6 +772,11 @@ message CommandResult {
   // API bump. See
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
   SealedCommandError sealed_error = 69;
+  // Set with ERROR_CODE_FAILED_PRECONDITION when an archive, or a session or
+  // repository removal, was refused because it would delete files that exist
+  // nowhere else. The sentence naming a file and a session is the error (sealed,
+  // or sent without the names); this carries only the kind and a count.
+  ArchiveRefusal archive_refusal = 70;
 }
 
 // SealedCommandError carries CommandResult.error under a content key.
@@ -980,7 +985,11 @@ message MergeSessionCommand {
 
 // ArchiveSessionCommand asks the daemon to archive a session.
 // Replies with CommandResult carrying the updated Session.
-message ArchiveSessionCommand { string session_id = 1; }
+message ArchiveSessionCommand {
+  string session_id = 1;
+  // As ArchiveSessionRequest.should_discard_files.
+  bool should_discard_files = 2;
+}
 
 // CloseSessionCommand asks the daemon to close (abandon) a session.
 // Replies with CommandResult carrying the updated Session (session = 4).
@@ -992,7 +1001,11 @@ message ResurrectSessionCommand { string session_id = 1; }
 
 // RemoveSessionCommand asks the daemon to permanently remove a session and its
 // worktree. Replies with CommandResult{ok:true} and no payload.
-message RemoveSessionCommand { string session_id = 1; }
+message RemoveSessionCommand {
+  string session_id = 1;
+  // As RemoveSessionRequest.should_discard_files.
+  bool should_discard_files = 2;
+}
 
 // MoveSessionCommand asks the daemon to move a session one position up or down
 // the rendered list. Replies with CommandResult carrying a MoveSessionResponse
@@ -1237,6 +1250,9 @@ message CreateCronJobCommand {
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
   SealedBody sealed_body = 14 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   string effort = 15 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // Mirrors CreateCronJobRequest.target_chat_id. bosso sends it only to a
+  // daemon advertising cron_job.target_chat.
+  string target_chat_id = 16 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 // UpdateCronJobCommand asks the daemon to mutate an existing cron job. Mutable
@@ -1266,6 +1282,8 @@ message UpdateCronJobCommand {
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
   SealedBody sealed_body = 14 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   optional string effort = 15 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // Mirrors UpdateCronJobRequest.target_chat_id.
+  optional string target_chat_id = 16 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 // DeleteCronJobCommand asks the daemon to remove a cron job.
@@ -1383,11 +1401,21 @@ message UpdateRepoCommand {
   // Absent leaves it unchanged; empty or "anthropic" clears it. Additive: an
   // older daemon drops it, so bosso sends it only when set.
   optional string default_subagent_pool = 17;
+  // The repository mark. An older daemon drops these and answers with no mark.
+  optional string mark_color = 18;
+  optional string mark_icon = 19;
+  // An older daemon drops these, so bosso sends each only when set.
+  optional bool should_archive_sessions_after_pr_close = 20;
+  optional bool should_archive_idle_sessions = 21;
 }
 
 // RemoveRepoCommand asks the daemon to remove a repo. Successful responses
 // carry no payload.
-message RemoveRepoCommand { string repo_id = 1; }
+message RemoveRepoCommand {
+  string repo_id = 1;
+  // As RemoveRepoRequest.should_discard_files.
+  bool should_discard_files = 2;
+}
 
 // ListRepoPRsCommand asks the daemon for a repo's open PRs (new-session
 // "existing PR" picker). Reuses daemon.proto's ListRepoPRsResponse.

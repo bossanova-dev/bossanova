@@ -83,6 +83,7 @@ func (deps *Group) daemonCmd() *cobra.Command {
 				return deps.runDaemonRotateToken(cmd)
 			},
 		},
+		deps.removeCmd(),
 	)
 
 	return d

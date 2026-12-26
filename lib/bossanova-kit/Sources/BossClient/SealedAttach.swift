@@ -1,3 +1,4 @@
+import BossCore
 import BossCrypto
 import Connect
 #if canImport(CryptoKit)
@@ -25,7 +26,7 @@ public enum SealedAttachCustodyError: Error, Sendable, Equatable, LocalizedError
     case .daemonNotOnRoster:
       "This computer isn't on your devices yet. Run boss devices request on it, then approve it."
     case .daemonNotTrusted:
-      "Approve this Mac on your Devices page to open this machine's encrypted terminal."
+      "Approve \(ThisDevice.words) on your Devices page to open this machine's encrypted terminal."
     case .rosterUpgradeRequired:
       RosterError.unknownEntryKind.errorDescription
     }

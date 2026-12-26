@@ -18,7 +18,7 @@ const documentedRepoPaths = [
   },
   {
     doc: 'services/marketing/DESIGN.md',
-    paths: ['services/marketing/src/components/ThemeToggle.astro'],
+    paths: ['services/marketing/src/styles/theme.css'],
   },
 ]
 

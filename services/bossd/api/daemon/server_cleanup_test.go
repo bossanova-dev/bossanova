@@ -464,6 +464,9 @@ func (m *cleanupWorktreeManager) ReapLocalBranches(_ context.Context, repoPath s
 	m.branches = append([]string(nil), branches...)
 	return nil
 }
+func (m *cleanupWorktreeManager) BranchHoldsUnsharedCommits(context.Context, string, string, []string) (bool, error) {
+	return false, nil
+}
 func (m *cleanupWorktreeManager) PurgeWorktree(_ context.Context, repoPath, _, _, branch string) error {
 	m.purgeCalls++
 	m.purgeRepoDir = repoPath

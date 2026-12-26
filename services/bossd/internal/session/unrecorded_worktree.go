@@ -190,7 +190,8 @@ func (l *Lifecycle) reconcileWorktreeResidue(ctx context.Context, repo *models.R
 		if !d.IsDir() || path == base {
 			return nil
 		}
-		if !gitpkg.WorktreeWithin(base, path) || sameKeptWorktreePath(path, repo.LocalPath) {
+		// A directory moved aside for a create is for its owner to look through.
+		if gitpkg.IsSetAside(d.Name()) || !gitpkg.WorktreeWithin(base, path) || sameKeptWorktreePath(path, repo.LocalPath) {
 			return filepath.SkipDir
 		}
 		for _, entry := range entries {

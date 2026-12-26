@@ -20,6 +20,7 @@ var (
 	ColorDanger   = lipgloss.Color("#FF6347") // fail, error, destructive confirms
 	ColorInfo     = lipgloss.Color("#4CA7F8") // transitional/progress states
 	ColorMuted    = lipgloss.Color("#626262") // stopped, unknown, default
+	ColorReview   = lipgloss.Color("#A78BFA") // a review ask
 )
 
 // --- Characters ---
@@ -140,6 +141,7 @@ var (
 	StyleStatusWarningFaded = StyleStatusWarning.Faint(true)
 	StyleStatusInfo         = lipgloss.NewStyle().Foreground(ColorInfo)
 	StyleStatusMuted        = lipgloss.NewStyle().Foreground(ColorMuted)
+	StyleStatusReview       = lipgloss.NewStyle().Foreground(ColorReview)
 	// styleToast is the rotation-notice style: the info color, indented to column 2
 	// so the notice lines up with the table caret and with the rest of the TUI
 	// chrome (styleTitle / styleActionBar / styleError are all Padding(0, 2)) rather

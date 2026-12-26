@@ -30,17 +30,17 @@ func (s *Server) RemoveSession(ctx context.Context, req *connect.Request[pb.Remo
 		return connect.NewResponse(&pb.RemoveSessionResponse{}), nil
 	}
 
+	// Refused before anything is stopped (BOS-3091).
+	if !req.Msg.GetShouldDiscardFiles() {
+		if err := s.sessionRemovalRefusal(ctx, sess); err != nil {
+			return nil, err
+		}
+	}
+
 	if s.lifecycle != nil {
 		if err := s.lifecycle.StopServeSession(ctx, sess.ID); err != nil {
 			return nil, connect.NewError(connect.CodeInternal, err)
 		}
-	}
-
-	// Notify the task orchestrator BEFORE deleting, because sessions.Delete
-	// nullifies task_mappings.session_id, making GetBySessionID unable to
-	// find the mapping afterward.
-	if s.completionNotifier != nil {
-		s.completionNotifier.HandleSessionCompleted(ctx, req.Msg.Id, domain.TaskMappingStatusFailed)
 	}
 
 	// Stop any in-flight background draft-PR create before touching the branch
@@ -55,6 +55,20 @@ func (s *Server) RemoveSession(ctx context.Context, req *connect.Request[pb.Remo
 		if fresh, freshErr := s.sessions.Get(ctx, req.Msg.Id); freshErr == nil {
 			sess = fresh
 		}
+	}
+
+	// Asked again at the moment of removal.
+	if !req.Msg.GetShouldDiscardFiles() {
+		if err := s.sessionRemovalRefusal(ctx, sess); err != nil {
+			return nil, err
+		}
+	}
+
+	// Notify the task orchestrator BEFORE deleting, because sessions.Delete
+	// nullifies task_mappings.session_id, making GetBySessionID unable to
+	// find the mapping afterward.
+	if s.completionNotifier != nil {
+		s.completionNotifier.HandleSessionCompleted(ctx, req.Msg.Id, domain.TaskMappingStatusFailed)
 	}
 
 	// The worktree goes before the row (BOS-2228): deleting the row first
@@ -82,13 +96,7 @@ func (s *Server) RemoveSession(ctx context.Context, req *connect.Request[pb.Remo
 	if len(branches) > 0 {
 		repo, err := s.repos.Get(ctx, sess.RepoID)
 		if err == nil && s.sharedStorageCleanupAllowed(ctx, sess.RepoID) {
-			if reapErr := s.worktrees.ReapLocalBranches(ctx, repo.LocalPath, branches); reapErr != nil {
-				s.logger.Warn().Err(reapErr).
-					Str("session", req.Msg.Id).
-					Str("repo", repo.LocalPath).
-					Str("branch", sess.BranchName).
-					Msg("remove session: could not delete the local branch; it is left behind")
-			}
+			s.reapDeletedBranches(ctx, repo, branches, []*models.Session{sess})
 		}
 	}
 
@@ -164,10 +172,18 @@ func (s *Server) UpdateSession(ctx context.Context, req *connect.Request[pb.Upda
 		params.TrackerID = &msg.TrackerId
 	}
 	params.IsOrchestrator = msg.IsOrchestrator
+	if msg.EpicTrackerId != nil {
+		if params.EpicTrackerID = epicTicket(msg.GetEpicTrackerId()); params.EpicTrackerID == nil {
+			return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("epic_tracker_id %q is not a ticket id", msg.GetEpicTrackerId()))
+		}
+	}
 
 	sess, err := s.sessions.Update(ctx, msg.Id, params)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("update session: %w", err))
+	}
+	if msg.TrackerId != nil {
+		s.RefreshTicketParent(sess.ID)
 	}
 
 	// Explicit renames keep the tracker prefix on GitHub: for cron branches the
@@ -190,6 +206,7 @@ func (s *Server) UpdateSession(ctx context.Context, req *connect.Request[pb.Upda
 	if repo, err := s.repos.Get(ctx, sess.RepoID); err == nil {
 		p.RepoDisplayName = repo.DisplayName
 		p.RepoOriginUrl = CanonicalRepoOriginURL(repo.OriginURL)
+		HydrateRepoFields(p, repo)
 	}
 	s.hydrateSessionLabels(ctx, p)
 

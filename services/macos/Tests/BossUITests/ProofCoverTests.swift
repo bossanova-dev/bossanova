@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import Testing
 
+@testable import BossApp
 @testable import BossUI
 
 /// The review page's loading cover pulses without laying its window out again.

@@ -71,6 +71,17 @@ func fixture(t *testing.T, name string) []byte {
 	return body
 }
 
+// openPR answers as an open, mergeable PR with the given latest review state.
+func openPR(review vcs.ReviewState) *vcs.PRStatus {
+	mergeable := true
+	return &vcs.PRStatus{State: vcs.PRStateOpen, Mergeable: &mergeable, LatestReviewState: review}
+}
+
+func failingCheck() []vcs.CheckResult {
+	failure := vcs.CheckConclusionFailure
+	return []vcs.CheckResult{{ID: "ci", Name: "ci", Status: vcs.CheckStatusCompleted, Conclusion: &failure}}
+}
+
 func commentedCodexReviewFixture(t *testing.T) []byte {
 	t.Helper()
 	var payload map[string]any
@@ -94,6 +105,10 @@ func TestE2E_IssueComment_RefreshesDisplay(t *testing.T) {
 	repoURL := "https://github.com/recurser/bossanova"
 	repoID := h.SeedRepo(t, repoURL)
 	sessionID := h.SeedSession(t, repoID, 345, pb.SessionState_SESSION_STATE_GREEN_DRAFT)
+	// Still a draft, so the state poll has nothing to move.
+	draft := openPR(vcs.ReviewStateUnspecified)
+	draft.Draft = true
+	h.Provider.SetPRStatus(345, draft)
 
 	h.PostGitHubWebhook(t, "issue_comment", fixture(t, "issue_comment_pr.json"), 345, repoURL)
 
@@ -106,8 +121,8 @@ func TestE2E_IssueComment_RefreshesDisplay(t *testing.T) {
 		t.Errorf("state = %v, want GREEN_DRAFT (unchanged)", got)
 	}
 
-	if calls := h.Provider.CallCounts(); calls.GetPRStatus != 1 {
-		t.Errorf("provider.GetPRStatus call count = %d, want 1 (refresh ran)", calls.GetPRStatus)
+	if calls := h.Provider.CallCounts(); calls.GetPRStatus != 2 {
+		t.Errorf("provider.GetPRStatus call count = %d, want 2 (display refresh and state poll)", calls.GetPRStatus)
 	}
 }
 
@@ -121,6 +136,8 @@ func TestE2E_PullRequestSynchronize_ConflictDetectedRealtime(t *testing.T) {
 
 	sessionID := h.SeedSession(t, repoID, 345, pb.SessionState_SESSION_STATE_GREEN_DRAFT)
 	payload := fixture(t, "pull_request_synchronize_conflict.json")
+	mergeable := false
+	h.Provider.SetPRStatus(345, &vcs.PRStatus{State: vcs.PRStateOpen, Mergeable: &mergeable})
 
 	start := time.Now()
 	h.PostGitHubWebhook(t, "pull_request", payload, 345, repoURL)
@@ -129,8 +146,8 @@ func TestE2E_PullRequestSynchronize_ConflictDetectedRealtime(t *testing.T) {
 	latency := time.Since(start)
 	t.Logf("pull_request synchronize conflict detected in %s", latency)
 
-	if calls := h.Provider.CallCounts(); calls.GetPRStatus > 1 {
-		t.Errorf("provider.GetPRStatus call count = %d, want <= 1 (refresh only; no polling)", calls.GetPRStatus)
+	if calls := h.Provider.CallCounts(); calls.GetPRStatus > 2 {
+		t.Errorf("provider.GetPRStatus call count = %d, want <= 2 (display refresh and state poll)", calls.GetPRStatus)
 	}
 }
 
@@ -200,6 +217,7 @@ func TestE2E_PullRequestClosed_MergedRealtime(t *testing.T) {
 	repoURL := "https://github.com/recurser/bossanova"
 	repoID := h.SeedRepo(t, repoURL)
 	sessionID := h.SeedSession(t, repoID, 345, pb.SessionState_SESSION_STATE_GREEN_DRAFT)
+	h.Provider.SetPRStatus(345, &vcs.PRStatus{State: vcs.PRStateMerged})
 
 	h.PostGitHubWebhook(t, "pull_request", fixture(t, "pull_request_closed_merged.json"), 345, repoURL)
 
@@ -211,6 +229,7 @@ func TestE2E_PullRequestClosed_UnmergedRealtime(t *testing.T) {
 	repoURL := "https://github.com/recurser/bossanova"
 	repoID := h.SeedRepo(t, repoURL)
 	sessionID := h.SeedSession(t, repoID, 345, pb.SessionState_SESSION_STATE_GREEN_DRAFT)
+	h.Provider.SetPRStatus(345, &vcs.PRStatus{State: vcs.PRStateClosed})
 
 	h.PostGitHubWebhook(t, "pull_request", fixture(t, "pull_request_closed_unmerged.json"), 345, repoURL)
 
@@ -251,12 +270,17 @@ func TestE2E_PullRequestReview_ChangesRequestedRealtime(t *testing.T) {
 	repoURL := "https://github.com/recurser/bossanova"
 	repoID := h.SeedRepo(t, repoURL)
 	sessionID := h.SeedSession(t, repoID, 345, pb.SessionState_SESSION_STATE_READY_FOR_REVIEW)
+	h.Provider.SetPRStatus(345, openPR(vcs.ReviewStateChangesRequested))
 
 	h.PostGitHubWebhook(t, "pull_request_review", fixture(t, "pull_request_review_changes_requested.json"), 345, repoURL)
 
 	h.WaitForSessionState(t, sessionID, pb.SessionState_SESSION_STATE_FIXING_CHECKS, 200*time.Millisecond)
 }
 
+// A bot's COMMENTED review with inline feedback shows as rejected because
+// GitHub's review comments say so (the provider applies the thread-freshness
+// gate), which is what dispatches repair. The session state is the state
+// poller's, and a commented review does not move it.
 func TestE2E_PullRequestReview_CommentedCodexReviewRejectedRealtime(t *testing.T) {
 	h := New(t)
 	repoURL := "https://github.com/recurser/bossanova"
@@ -264,12 +288,7 @@ func TestE2E_PullRequestReview_CommentedCodexReviewRejectedRealtime(t *testing.T
 	sessionID := h.SeedSession(t, repoID, 345, pb.SessionState_SESSION_STATE_READY_FOR_REVIEW)
 
 	success := vcs.CheckConclusionSuccess
-	mergeable := true
-	h.Provider.SetPRStatus(345, &vcs.PRStatus{
-		State:             vcs.PRStateOpen,
-		Mergeable:         &mergeable,
-		LatestReviewState: vcs.ReviewStateCommented,
-	})
+	h.Provider.SetPRStatus(345, openPR(vcs.ReviewStateCommented))
 	h.Provider.SetCheckResults(345, []vcs.CheckResult{{
 		ID:         "ci",
 		Name:       "ci",
@@ -281,80 +300,15 @@ func TestE2E_PullRequestReview_CommentedCodexReviewRejectedRealtime(t *testing.T
 		Body:   "handle the nil case",
 		State:  vcs.ReviewStateChangesRequested,
 	}})
-	// The bot's feedback is still live: it owns a thread that is unresolved and
-	// not outdated. Without this the realtime path suppresses the promotion as
-	// stale (BOS-669), which is what TestE2E_PullRequestReview_-
-	// CommentedCodexReviewStaleThreadsNotRejectedRealtime pins.
-	h.Provider.SetBlockingThreadAuthors(345, []string{"chatgpt-codex-connector[bot]"})
 
 	h.PostGitHubWebhook(t, "pull_request_review", commentedCodexReviewFixture(t), 345, repoURL)
 
-	h.WaitForSessionState(t, sessionID, pb.SessionState_SESSION_STATE_FIXING_CHECKS, 200*time.Millisecond)
-	deadline := time.Now().Add(200 * time.Millisecond)
-	for {
-		entry := h.DisplayTracker.Get(sessionID)
-		if entry != nil && entry.Status == vcs.DisplayStatusRejected {
-			return
-		}
-		if time.Now().After(deadline) {
-			if entry == nil {
-				t.Fatal("timed out waiting for rejected display status; no tracker entry")
-			}
-			t.Fatalf("timed out waiting for rejected display status; got %v", entry.Status)
-		}
-		time.Sleep(5 * time.Millisecond)
+	// The display refresh runs before Dispatch returns.
+	entry := h.DisplayTracker.Get(sessionID)
+	if entry == nil || entry.Status != vcs.DisplayStatusRejected {
+		t.Fatalf("display entry = %+v, want rejected", entry)
 	}
-}
-
-// TestE2E_PullRequestReview_CommentedCodexReviewStaleThreadsNotRejectedRealtime
-// is BOS-669 end to end: byte-for-byte the same webhook, review comments and PR
-// state as the promotion test above, differing only in that the bot no longer
-// owns a blocking thread — its feedback was addressed, or the hunk it was
-// anchored to was rewritten before this (delayed or redelivered) delivery
-// arrived. The session must NOT enter the fix loop.
-func TestE2E_PullRequestReview_CommentedCodexReviewStaleThreadsNotRejectedRealtime(t *testing.T) {
-	h := New(t)
-	repoURL := "https://github.com/recurser/bossanova"
-	repoID := h.SeedRepo(t, repoURL)
-	sessionID := h.SeedSession(t, repoID, 345, pb.SessionState_SESSION_STATE_READY_FOR_REVIEW)
-
-	success := vcs.CheckConclusionSuccess
-	mergeable := true
-	h.Provider.SetPRStatus(345, &vcs.PRStatus{
-		State:             vcs.PRStateOpen,
-		Mergeable:         &mergeable,
-		LatestReviewState: vcs.ReviewStateCommented,
-	})
-	h.Provider.SetCheckResults(345, []vcs.CheckResult{{
-		ID:         "ci",
-		Name:       "ci",
-		Status:     vcs.CheckStatusCompleted,
-		Conclusion: &success,
-	}})
-	h.Provider.SetReviewComments(345, []vcs.ReviewComment{{
-		Author: "chatgpt-codex-connector[bot]",
-		Body:   "handle the nil case",
-		State:  vcs.ReviewStateChangesRequested,
-	}})
-	// No SetBlockingThreadAuthors call: every thread this bot raised is now
-	// resolved or outdated.
-
-	h.PostGitHubWebhook(t, "pull_request_review", commentedCodexReviewFixture(t), 345, repoURL)
-
-	// Give the realtime path the same window the promotion test needs to reach
-	// FIXING_CHECKS, then assert it never got there.
-	deadline := time.Now().Add(200 * time.Millisecond)
-	for time.Now().Before(deadline) {
-		sess, err := h.Sessions.Get(context.Background(), sessionID)
-		if err != nil {
-			t.Fatalf("get session: %v", err)
-		}
-		if pb.SessionState(sess.State) == pb.SessionState_SESSION_STATE_FIXING_CHECKS {
-			t.Fatal("session entered the fix loop on a review whose author owns no blocking thread")
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
-	h.WaitForSessionState(t, sessionID, pb.SessionState_SESSION_STATE_READY_FOR_REVIEW, 50*time.Millisecond)
+	h.WaitForSessionState(t, sessionID, pb.SessionState_SESSION_STATE_READY_FOR_REVIEW, 200*time.Millisecond)
 }
 
 func TestE2E_CheckRunCompleted_FailureRealtime(t *testing.T) {
@@ -362,6 +316,7 @@ func TestE2E_CheckRunCompleted_FailureRealtime(t *testing.T) {
 	repoURL := "https://github.com/recurser/bossanova"
 	repoID := h.SeedRepo(t, repoURL)
 	sessionID := h.SeedSession(t, repoID, 345, pb.SessionState_SESSION_STATE_AWAITING_CHECKS)
+	h.Provider.SetCheckResults(345, failingCheck())
 
 	h.PostGitHubWebhook(t, "check_run", fixture(t, "check_run_completed_failure.json"), 345, repoURL)
 
@@ -380,13 +335,7 @@ func TestE2E_CheckRunCompleted_FailureNotifiesWorkflowPluginRealtime(t *testing.
 	time.Sleep(10 * time.Millisecond)
 
 	sessionID := h.SeedSession(t, repoID, 345, pb.SessionState_SESSION_STATE_AWAITING_CHECKS)
-	failure := vcs.CheckConclusionFailure
-	h.Provider.SetCheckResults(345, []vcs.CheckResult{{
-		ID:         "ci",
-		Name:       "ci",
-		Status:     vcs.CheckStatusCompleted,
-		Conclusion: &failure,
-	}})
+	h.Provider.SetCheckResults(345, failingCheck())
 
 	for {
 		select {
@@ -420,8 +369,8 @@ notified:
 	h.WaitForSessionState(t, sessionID, pb.SessionState_SESSION_STATE_FIXING_CHECKS, 200*time.Millisecond)
 
 	afterCalls := h.Provider.CallCounts()
-	if got, want := afterCalls.GetCheckResults, beforeCalls.GetCheckResults+1; got != want {
-		t.Fatalf("provider.GetCheckResults call count = %d, want %d (webhook refresh only)", got, want)
+	if got, want := afterCalls.GetCheckResults, beforeCalls.GetCheckResults+2; got != want {
+		t.Fatalf("provider.GetCheckResults call count = %d, want %d (display refresh and state poll)", got, want)
 	}
 }
 

@@ -21,7 +21,7 @@ struct ChatsView: View {
   }
 
   var selected: Chat? {
-    list.chats.first { $0.id == model.selectedChatID } ?? list.defaultChat
+    model.shownChat(in: list, of: session.id)
   }
 
   /// Each chat's name as the web's lists give it: a run's chats by stage, numbered.
@@ -64,7 +64,8 @@ struct ChatsView: View {
       .padding(.leading, Scale.sp18)
       .padding(.trailing, Scale.sp10)
       .frame(height: Scale.hBar)
-      if list.chats.isEmpty {
+      // With its machine offline the chats are not known, so none is not said.
+      if list.chats.isEmpty, !list.isDaemonOffline {
         Text($list.isLoading ? "Loading chats…" : "No chats yet")
           .font(Typography.rowSecondary)
           .foregroundStyle(Palette.secondary)
@@ -144,7 +145,7 @@ struct ChatsView: View {
           }
         } label: {
           HStack(spacing: Scale.sp6) {
-            if let chat = selected { ChatRow(chat: chat, title: labels[chat.id] ?? chat.title) } else { Text("No chats yet") }
+            if let chat = selected { ChatRow(chat: chat, title: labels[chat.id] ?? chat.title) } else { Text(list.isDaemonOffline ? "Chats" : "No chats yet") }
             Image(web: .down, size: Scale.icon2xs).foregroundStyle(Palette.secondary)
           }
           .contentShape(Rectangle())
@@ -204,6 +205,19 @@ struct ChatsView: View {
       TerminalPane(session: session, model: model)
     } else if let chat = selected {
       TranscriptView(session: session, chat: chat, model: model) { isChatListFocused = true }.id(chat.id)
+    } else {
+      NoChatState(isDaemonOffline: list.isDaemonOffline)
+    }
+  }
+}
+
+/// The chat pane with no chat chosen.
+struct NoChatState: View {
+  let isDaemonOffline: Bool
+
+  var body: some View {
+    if isDaemonOffline {
+      EmptyState(title: "The machine is offline", message: "Its chats appear here when it reconnects.")
     } else {
       EmptyState(title: "No chats yet", message: "Start a chat to talk to an agent in this session.")
     }

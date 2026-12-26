@@ -81,21 +81,23 @@ export const externalInputRules = [
   {
     // services/bosso/api/orchestrator/seal_marks_test.go (guard proto-field-seal-marked)
     // and services/bossd/api/upstream/cloud_redaction_marks_test.go import kit/envelope;
-    // services/boss/internal/adapter/cloudrpc/sealed_test.go reads testdata/sealed-session.json.
+    // services/boss/internal/adapter/cloudrpc/sealed_test.go reads testdata/sealed-session.json;
+    // services/mcp-gateway/internal/adapter/proxybackend/tracker_issues_content_test.go reads
+    // testdata/legacy-tracker-issue.json.
     match: (f) => f.startsWith('lib/bossalib/kit/envelope/'),
     samplePath: 'lib/bossalib/kit/envelope/marking.go',
     patterns: [
       '//services/bossd/api/upstream/...',
       '//services/bosso/api/orchestrator/...',
       '//services/boss/internal/adapter/cloudrpc/...',
+      '//services/mcp-gateway/internal/adapter/proxybackend/...',
     ],
     ledgerModules: [],
   },
   {
-    // //lib/bossalib/kit/telemetry:telemetry_test `data` deps; client_test.go reads both files
-    // to assert doc/web/Go analytics-event parity.
-    match: (f) =>
-      f.startsWith('docs/analytics/') || f.startsWith('services/web/src/shared/lib/analytics/'),
+    // //lib/bossalib/kit/telemetry:telemetry_test `data` deps; client_test.go reads the
+    // docs to assert doc/Go analytics-event parity.
+    match: (f) => f.startsWith('docs/analytics/'),
     samplePath: 'docs/analytics/events.md',
     patterns: ['//lib/bossalib/...'],
     ledgerModules: [],
@@ -118,8 +120,10 @@ export const externalInputRules = [
   },
   {
     // //services/bosso/internal/productparity:productparity_test `data` deps; trial_test.go reads these
-    // cross-surface sources to keep checkout, web, marketing, and TUI trial copy in sync.
+    // cross-surface sources to keep checkout, web, marketing, and TUI trial copy in sync, and
+    // free_daemon_limit_test.go reads the free machine limit declared in pricing.ts.
     match: (f) =>
+      f === 'lib/web-helpers/src/pricing.ts' ||
       f.startsWith('services/boss/api/tui/settings/') ||
       f.startsWith('services/bosso/api/orchestrator/') ||
       f.startsWith('services/marketing/src/components/pricing/') ||

@@ -181,7 +181,7 @@ func (m *Model) buildTable() {
 	archiveds := make([]string, len(m.filteredSessions))
 	for i, sessionIndex := range m.filteredSessions {
 		sess := m.sessions[sessionIndex]
-		repos[i] = sess.RepoDisplayName
+		repos[i] = ui.SessionRepo(sess, sess.RepoDisplayName)
 		names[i] = trashSessionName(sess)
 		prLabels[i] = trashSessionPRLabel(sess)
 		prs[i] = trashSessionPR(sess)
@@ -193,7 +193,7 @@ func (m *Model) buildTable() {
 		{Col: table.Column{Title: "REPO", Width: display.MaxColWidth("REPO", repos, 20) + ui.TableColumnSep}, Priority: 3, MinWidth: 1},
 		{Col: table.Column{Title: "NAME", Width: display.MaxColWidth("NAME", names, 60) + ui.TableColumnSep}, Priority: 0, MinWidth: 1},
 		{Col: table.Column{Title: "PR", Width: display.MaxColWidth("PR", prLabels, 8) + ui.TableColumnSep}, Priority: 2, MinWidth: 1},
-		{Col: table.Column{Title: "ARCHIVED", Width: display.MaxColWidth("ARCHIVED", archiveds, 12) + ui.TableColumnSep}, Priority: 1, MinWidth: 1},
+		{Col: table.Column{Title: "ARCHIVED", Width: display.MaxColWidth("ARCHIVED", archiveds, 28) + ui.TableColumnSep}, Priority: 1, MinWidth: 1},
 	}
 	fitted := ui.FitColumnsIndexed(cols, ui.FitAvailWidth(m.width, 1))
 	fittedCols := ui.FittedColumns(fitted)
@@ -322,7 +322,11 @@ func trashSessionArchived(sess *pb.Session) string {
 	if sess.ArchivedAt == nil {
 		return "-"
 	}
-	return display.RelativeTime(sess.ArchivedAt.AsTime())
+	when := display.RelativeTime(sess.ArchivedAt.AsTime())
+	if label := display.AutoArchiveLabel(sess.GetAutoArchiveReason()); label != "" {
+		return when + " · auto: " + label
+	}
+	return when
 }
 
 func (m *Model) updateTrashFilterInput(msg tea.Msg) tea.Cmd {

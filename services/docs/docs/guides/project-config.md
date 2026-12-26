@@ -405,19 +405,20 @@ it in the orchestrator, where one organization holds at most one trigger per mar
 | `daemons` | no       | Daemons that run crons, and their checkout paths |
 | `crons`   | no       | Scheduled jobs                                   |
 | `cloud`   | no       | Organization, triggers and session webhooks      |
+| `archive` | no       | The files that archiving a session deletes       |
 
 ### `repo`
 
-| Key                 | Meaning                                                                                                                                                                                           |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `originUrl`         | Required; compared in canonical `https://<host>/<owner>/<repo>` form                                                                                                                              |
-| `isTrusted`         | Boolean; absent leaves live trust alone. A grant needs terminal confirmation or `--yes` and is skipped over MCP; a revoke needs no confirmation. Never exported.                                  |
-| `displayName`       | Display name                                                                                                                                                                                      |
-| `defaultBaseBranch` | Base branch                                                                                                                                                                                       |
-| `setupScript`       | Setup script                                                                                                                                                                                      |
-| `sentryOrg`         | Sentry organization slug                                                                                                                                                                          |
-| `settings`          | `canAutoMerge`, `canAutoMergeDependabot`, `mergeStrategy` (`merge`, `rebase`, `squash`), `canAutoRepair`, `shouldArchiveSessionsAfterMerge`, `canAutoDeleteBranches`, `shouldKeepBranchesCurrent` |
-| `secrets`           | `linearApiKey`, `sentryAuthToken`, each a secret reference                                                                                                                                        |
+| Key                 | Meaning                                                                                                                                                                                                                                                             |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `originUrl`         | Required; compared in canonical `https://<host>/<owner>/<repo>` form                                                                                                                                                                                                |
+| `isTrusted`         | Boolean; absent leaves live trust alone. A grant needs terminal confirmation or `--yes` and is skipped over MCP; a revoke needs no confirmation. Never exported.                                                                                                    |
+| `displayName`       | Display name                                                                                                                                                                                                                                                        |
+| `defaultBaseBranch` | Base branch                                                                                                                                                                                                                                                         |
+| `setupScript`       | Setup script                                                                                                                                                                                                                                                        |
+| `sentryOrg`         | Sentry organization slug                                                                                                                                                                                                                                            |
+| `settings`          | `canAutoMerge`, `canAutoMergeDependabot`, `mergeStrategy` (`merge`, `rebase`, `squash`), `canAutoRepair`, `shouldArchiveSessionsAfterMerge`, `canAutoDeleteBranches`, `shouldKeepBranchesCurrent`, `shouldArchiveSessionsAfterPrClose`, `shouldArchiveIdleSessions` |
+| `secrets`           | `linearApiKey`, `sentryAuthToken`, each a secret reference                                                                                                                                                                                                          |
 
 ### `daemons[]`
 
@@ -505,6 +506,38 @@ raw id otherwise. Apply resolves a named entry through your own daemons (see
 
 A webhook's payload `format` is not part of v1; export warns when a webhook uses a format
 other than `raw`.
+
+### `archive`
+
+| Key              | Meaning                                  |
+| ---------------- | ---------------------------------------- |
+| `deletablePaths` | Paths git ignores that archiving deletes |
+
+An archive that a rule or a merge starts keeps a worktree that holds a file that exists
+nowhere else, even a file that git ignores. An archive that you or an agent start
+[asks first](../concepts/worktrees.md#archiving-asks-before-it-deletes-files). Neither
+counts what Bossanova knows is made again on demand: build output such as `node_modules`,
+`dist`, `target`, `build` and `.terraform`, directories that hold a `CACHEDIR.TAG` or
+`pyvenv.cfg` file, compiled programs in `bin`, and the files `bossd` writes for itself. List
+the other generated files of your project here:
+
+```json
+{
+  "archive": {
+    "deletablePaths": [".verify-evidence", "infra/tfplan*", "public/robots.txt"]
+  }
+}
+```
+
+- Each path is relative to the repository root. `*` matches within one name, `**` matches any
+  number of directories, and a directory covers everything in it, including a clone or
+  worktree inside it.
+- The list applies only to paths git ignores. A change to a tracked file, or an untracked file
+  that git does not ignore, is always kept.
+- Only the file on the default branch of `origin` counts, so the branch of a session cannot add
+  to the list.
+- A path that could match everything, such as `*` or `**`, is refused. If the file cannot be
+  read, or holds a refused path, the list is ignored and the files are kept.
 
 ---
 

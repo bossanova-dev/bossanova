@@ -177,8 +177,6 @@ func buildUpdateRepoCommand(req *pb.ProxyUpdateRepoRequest) *pb.OrchestratorComm
 		SentryOrg:                         req.SentryOrg,
 		LinearKey:                         req.LinearKey,
 		SentryKey:                         req.SentryKey,
-		MarkColor:                         req.MarkColor,
-		MarkIcon:                          req.MarkIcon,
 		ExpectedUpdatedAt:                 req.ExpectedUpdatedAt,
 		ShouldArchiveSessionsAfterPrClose: req.ShouldArchiveSessionsAfterPrClose,
 		ShouldArchiveIdleSessions:         req.ShouldArchiveIdleSessions,

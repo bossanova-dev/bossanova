@@ -214,9 +214,7 @@ private struct RepliesPane: View {
     if let notice = replies.notice {
       HStack(alignment: .top, spacing: Scale.sp8) {
         Text(notice).frame(maxWidth: .infinity, alignment: .leading)
-        Button { replies.notice = nil } label: { Image(web: .x, size: Scale.iconSm).frame(width: 28, height: 28).contentShape(Rectangle()) }
-          .buttonStyle(.plain)
-          .accessibilityLabel("Dismiss")
+        RemoveButton(label: "Dismiss") { replies.notice = nil }
       }
       .font(Face.mini)
       .foregroundStyle(Palette.secondary)
@@ -227,7 +225,7 @@ private struct RepliesPane: View {
       Text("This review page was published before replies to it were possible. Copy text from it and paste it into Other comments.")
         .font(Face.mini).foregroundStyle(Palette.secondary)
     }
-    if !isRecorded { AgentPills(choice: $agent, options: options, fallbackAgent: session.agentName) }
+    if !isRecorded { Flow(spacing: Scale.sp8) { AgentPills(choice: $agent, options: options, fallbackAgent: session.agentName) } }
   }
 
   var quotes: some View {
@@ -268,14 +266,10 @@ private struct QuoteCard: View {
     VStack(alignment: .leading, spacing: Scale.sp8) {
       HStack(alignment: .top, spacing: Scale.sp4) {
         quoteText
-        Button { replies.draft.remove(quote.id) } label: { Image(web: .x, size: Scale.iconMd).frame(width: 32, height: 32).contentShape(Rectangle()) }
-          .buttonStyle(.plain)
-          .foregroundStyle(Palette.tertiary)
-          .accessibilityLabel("Remove quote \(number)")
+        RemoveButton(label: "Remove quote \(number)") { replies.draft.remove(quote.id) }
       }
       if quote.flagged {
-        Text("Markup or hidden characters in this quote were removed or shown as text. Check it is what you highlighted.")
-          .font(Face.mini).foregroundStyle(Token.red)
+        ErrorNote("Markup or hidden characters in this quote were removed or shown as text. Check it is what you highlighted.")
       }
       TextField(
         "Your reply to quote \(number)", text: Binding(get: { quote.reply }, set: { replies.draft.setReply(quote.id, $0) }),
@@ -308,8 +302,7 @@ private struct QuoteCard: View {
     .font(Face.small)
     .foregroundStyle(Palette.secondary)
     .frame(maxWidth: .infinity, alignment: .leading)
-    .padding(.leading, Scale.sp14)
-    .overlay(alignment: .leading) { RoundedRectangle(cornerRadius: Scale.r2xs).fill(Token.quoteBar).frame(width: Scale.sp4) }
+    .quoteBar()
     .contentShape(Rectangle())
     .onTapGesture {
       replies.draft.activate(quote.id)
@@ -417,29 +410,18 @@ private struct StaticPage: UIViewRepresentable {
   }
 }
 
-/// The summary's shape, pulsing, until the page draws.
+/// The summary's shape until the page draws.
 struct ProofCover: View {
-  @State private var isDim = false
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
   var body: some View {
-    VStack(alignment: .leading, spacing: Scale.sp14) {
-      bar(1, 64)
-      ForEach([0.92, 0.7, 0.8, 0.6, 0.45, 0.55, 0.7, 0.5], id: \.self) { bar($0, 14) }
-      Spacer()
+    GeometryReader { geo in
+      let width = geo.size.width - Scale.sp24 * 2
+      VStack(alignment: .leading, spacing: Scale.sp14) {
+        SkeletonBar(width: width, height: 64)
+        ForEach([0.92, 0.7, 0.8, 0.6, 0.45, 0.55, 0.7, 0.5], id: \.self) { SkeletonBar(width: width * $0, height: 14) }
+      }
+      .padding(Scale.sp24)
     }
-    .padding(Scale.sp24)
-    .opacity(isDim ? 0.5 : 1)
-    .animation(reduceMotion ? nil : .easeInOut(duration: 0.8).repeatForever(), value: isDim)
-    .onAppear { isDim = !reduceMotion }
-    .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .pulsing("Loading the review page")
     .background(Palette.content)
-    .accessibilityElement(children: .ignore)
-    .accessibilityLabel("Loading the review page")
-  }
-
-  func bar(_ share: CGFloat, _ height: CGFloat) -> some View {
-    RoundedRectangle(cornerRadius: Scale.rSm).fill(Palette.skeleton).frame(height: height)
-      .containerRelativeFrame(.horizontal) { width, _ in (width - Scale.sp24 * 2) * share }
   }
 }

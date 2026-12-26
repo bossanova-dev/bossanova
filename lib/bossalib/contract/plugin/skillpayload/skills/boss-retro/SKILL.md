@@ -89,6 +89,8 @@ Resolve the notes CLI with `node "$BOSS_RETRO_TOOLBOX/boss-binary.mjs"`; unavail
 with `BLOCKED: needs the notes store`. In write mode, save `tracker/cli.mjs operations` to
 `operations.json` and run `retro-run.mjs storage-route <operations.json>`. A non-zero exit stops
 with its message. Carry its `route` to phase 5.
+Run `tracker/cli.mjs use-team --filing` before `resolve-selection` or `create-issue`: it chooses
+the team new tickets go to when the config lists several. A non-zero exit stops the run.
 When `needsResolution` is true, run `tracker/cli.mjs resolve-selection --stage retro` with only
 `settings.selectionArgs`; pass its result through `retro-run.mjs filing`. Do not silently discard
 unresolved labels or an ambiguous project. Zero supported slots require no resolution request.

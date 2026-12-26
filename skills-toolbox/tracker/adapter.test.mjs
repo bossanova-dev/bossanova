@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { tempDir } from '../../scripts/test-infra/test-tmpdir.mjs'
 
 import * as core from './adapter-core.mjs'
 import {
@@ -107,6 +108,50 @@ test('resolveTrackerAdapter treats a blank LINEAR_API_ENDPOINT as unset', async 
   await adapter.hasWork({ state: 'Unplanned' })
   // Blank endpoint must fall through to Linear's default, never POST to ''.
   assert.equal(calls[0], 'https://api.linear.app/graphql')
+})
+
+function readFromRepoDeclaringApiUrl(t, endpoint) {
+  const cwd = tempDir('adapter-api-url-', t)
+  const config = {
+    trackerConfig: { linear: { apiUrl: 'https://declared.example.invalid/graphql' } },
+  }
+  writeFileSync(join(cwd, '.boss-skills.json'), JSON.stringify(config))
+  const adapterUrl = JSON.stringify(new URL('./adapter.mjs', import.meta.url).href)
+  const script = `
+    import { resolveTrackerAdapter } from ${adapterUrl}
+    const urls = []
+    const fetchImpl = async (url) => {
+      urls.push(url)
+      const data = { issues: { nodes: [], pageInfo: { hasNextPage: false } } }
+      return { ok: true, json: async () => ({ data }) }
+    }
+    let error = null
+    try {
+      await resolveTrackerAdapter({ fetchImpl }).hasWork({ state: 'Unplanned' })
+    } catch (caught) {
+      error = caught.message
+    }
+    process.stdout.write(JSON.stringify({ urls, error }))
+  `
+  const { TRACKER: _ambient, ...env } = process.env
+  return JSON.parse(
+    execFileSync(process.execPath, ['--input-type=module', '-e', script], {
+      cwd,
+      encoding: 'utf8',
+      env: { ...env, LINEAR_API_KEY: 'k', LINEAR_API_ENDPOINT: endpoint },
+    }),
+  )
+}
+
+test('a declared apiUrl with an empty LINEAR_API_ENDPOINT sends no request', (t) => {
+  const { urls, error } = readFromRepoDeclaringApiUrl(t, '')
+  assert.deepEqual(urls, [])
+  assert.match(error, /trackerConfig\.linear\.apiUrl.*LINEAR_API_ENDPOINT/)
+})
+
+test('a declared apiUrl is not the endpoint: LINEAR_API_ENDPOINT is', (t) => {
+  const endpoint = 'https://exported.example.invalid/graphql'
+  assert.deepEqual(readFromRepoDeclaringApiUrl(t, endpoint), { urls: [endpoint], error: null })
 })
 
 test('assertConforms passes for the Linear adapter, with every operation declared', () => {

@@ -284,8 +284,6 @@ extension ViewerCommand {
     if request.hasShouldKeepBranchesCurrent { arm.shouldKeepBranchesCurrent = request.shouldKeepBranchesCurrent }
     if request.hasCanAutoDeleteBranches { arm.canAutoDeleteBranches = request.canAutoDeleteBranches }
     if request.hasCanAutoRotate { arm.canAutoRotate = request.canAutoRotate }
-    if request.hasMarkColor { arm.markColor = request.markColor }
-    if request.hasMarkIcon { arm.markIcon = request.markIcon }
     if request.hasSentryOrg { arm.sentryOrg = request.sentryOrg }
     if request.hasLinearKey { arm.linearKey = request.linearKey }
     if request.hasSentryKey { arm.sentryKey = request.sentryKey }

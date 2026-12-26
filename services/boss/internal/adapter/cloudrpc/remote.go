@@ -143,6 +143,9 @@ func (c *RemoteClient) UpdateRepo(ctx context.Context, req *pb.UpdateRepoRequest
 	if req.ServeScript != nil {
 		return nil, rpcerror.WrapError(errLocalOnly("setting a repo serve command"))
 	}
+	if len(req.GetTrackerKeyUpdates()) > 0 {
+		return nil, rpcerror.WrapError(errLocalOnly("setting a repo's named tracker keys"))
+	}
 	daemonID, err := c.resolveRemoteDaemonForRepo(ctx, req.GetId())
 	if err != nil {
 		return nil, rpcerror.WrapError(err)
@@ -158,8 +161,6 @@ func (c *RemoteClient) UpdateRepo(ctx context.Context, req *pb.UpdateRepoRequest
 		ShouldArchiveSessionsAfterMerge:   req.ShouldArchiveSessionsAfterMerge,
 		SentryOrg:                         req.SentryOrg,
 		DefaultSubagentPool:               req.DefaultSubagentPool,
-		MarkColor:                         req.MarkColor,
-		MarkIcon:                          req.MarkIcon,
 		ExpectedUpdatedAt:                 req.GetExpectedUpdatedAt(),
 		ShouldArchiveSessionsAfterPrClose: req.ShouldArchiveSessionsAfterPrClose,
 		ShouldArchiveIdleSessions:         req.ShouldArchiveIdleSessions,

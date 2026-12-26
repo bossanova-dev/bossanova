@@ -143,8 +143,8 @@ func TestHomeAttentionGolden(t *testing.T) {
 				t.Fatal("height accounting differs from rendered rows")
 			}
 			for _, r := range h.Table.Rows() {
-				if want := len(h.Table.Columns()); len(r) != want {
-					t.Fatalf("expected %d columns, got %d", want, len(r))
+				if len(r) != 5 {
+					t.Fatalf("expected five columns, got %d", len(r))
 				}
 			}
 		})
@@ -180,10 +180,7 @@ func TestHomeAttentionOrderingAndSections(t *testing.T) {
 	}
 }
 
-// TestHomeAttentionRowsKeepTheSentenceInItsCell: the sentence is the row's
-// REASON cell, cut to it, never a sub-row; a legacy warning stays off an
-// attention row.
-func TestHomeAttentionRowsKeepTheSentenceInItsCell(t *testing.T) {
+func TestHomeAttentionRowsHaveNoSentenceOrLegacyHints(t *testing.T) {
 	s := &pb.Session{Attention: &pb.SessionAttention{Kind: pb.AttentionKind_ATTENTION_KIND_FIX, Sentence: strings.Repeat("word ", 100)}, SetupError: "stale warning"}
 
 	h := NewModel(nil, context.Background(), nil)
@@ -192,8 +189,8 @@ func TestHomeAttentionRowsKeepTheSentenceInItsCell(t *testing.T) {
 	h.Sessions = []*pb.Session{s}
 	h.BuildTableRows()
 	screen := ansi.Strip(h.Table.View())
-	if strings.Count(screen, "word word") == 0 || !strings.Contains(screen, "…") || strings.Contains(screen, "stale warning") {
-		t.Fatalf("attention row lost its cut reason or leaked a legacy warning: %s", screen)
+	if strings.Contains(screen, "word") || strings.Contains(screen, "stale warning") {
+		t.Fatalf("attention row leaked sentence or legacy warning: %s", screen)
 	}
 	if len(h.Table.Rows()) != 1 {
 		t.Fatalf("attention session rendered %d rows, want 1", len(h.Table.Rows()))
@@ -331,11 +328,11 @@ func TestHomeAttentionStatus(t *testing.T) {
 		unverified bool
 		want       string
 	}{
-		{pb.AttentionKind_ATTENTION_KIND_QUESTION, false, "? Question"},
-		{pb.AttentionKind_ATTENTION_KIND_REVIEW, false, "✎ Review"},
-		{pb.AttentionKind_ATTENTION_KIND_REVIEW, true, "✎ Review"},
-		{pb.AttentionKind_ATTENTION_KIND_MERGE, false, "✓ Merge"},
-		{pb.AttentionKind_ATTENTION_KIND_MERGE, true, "? Merge"},
+		{pb.AttentionKind_ATTENTION_KIND_QUESTION, false, "? question"},
+		{pb.AttentionKind_ATTENTION_KIND_REVIEW, false, "waiting for you"},
+		{pb.AttentionKind_ATTENTION_KIND_REVIEW, true, "waiting for you"},
+		{pb.AttentionKind_ATTENTION_KIND_MERGE, false, "✓ merge"},
+		{pb.AttentionKind_ATTENTION_KIND_MERGE, true, "✓ ready"},
 		{pb.AttentionKind_ATTENTION_KIND_IN_PROGRESS, false, ansi.Strip(h.Spinner.View()) + "building"},
 	} {
 		s := &pb.Session{DisplayLabel: "passing", DisplaySpinner: true, Attention: &pb.SessionAttention{Kind: tc.kind, ProgressLabel: "building", IsUnverified: tc.unverified}}
@@ -377,27 +374,25 @@ func TestHomeWaitLabelsReadAsInfo(t *testing.T) {
 	}
 }
 
-// TestHomeMergeStatusSpinsWhileAChatIsWorking pins the merge cell's mark. An
-// unverified merge asks in warning, with the spinner while the session's served
-// display label says a chat is working and "?" otherwise. A verified merge
-// always keeps its check mark, in success.
+// TestHomeMergeStatusSpinsWhileAChatIsWorking pins the merge cell's glyph. An
+// unverified "ready" shows the spinner, in the success colour, while the
+// session's served display label says a chat is working, and the check mark
+// otherwise. A verified "merge" always keeps its check mark.
 func TestHomeMergeStatusSpinsWhileAChatIsWorking(t *testing.T) {
 	h := NewModel(nil, context.Background(), nil)
 	spin := ansi.Strip(h.Spinner.View())
-	warn, ok := ui.StyleStatusWarning.Render, ui.StyleStatusSuccess.Render
 	for _, tc := range []struct {
 		name         string
 		unverified   bool
 		displayLabel string
 		want         string
-		style        func(...string) string
 	}{
-		{"unverified with a working chat", true, "working", spin + "Merge", warn},
-		{"verified with a working chat", false, "working", "✓ Merge", ok},
-		{"unverified with no working chat", true, "✓ passing", "? Merge", warn},
-		{"verified with no working chat", false, "✓ passing", "✓ Merge", ok},
-		{"unverified with an idle chat", true, "idle", "? Merge", warn},
-		{"verified with a waiting chat", false, "waiting", "✓ Merge", ok},
+		{"unverified with a working chat", true, "working", spin + "ready"},
+		{"verified with a working chat", false, "working", "✓ merge"},
+		{"unverified with no working chat", true, "✓ passing", "✓ ready"},
+		{"verified with no working chat", false, "✓ passing", "✓ merge"},
+		{"unverified with an idle chat", true, "idle", "✓ ready"},
+		{"verified with a waiting chat", false, "waiting", "✓ merge"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := &pb.Session{DisplayLabel: tc.displayLabel, Attention: &pb.SessionAttention{Kind: pb.AttentionKind_ATTENTION_KIND_MERGE, IsUnverified: tc.unverified}}
@@ -405,17 +400,18 @@ func TestHomeMergeStatusSpinsWhileAChatIsWorking(t *testing.T) {
 			if ansi.Strip(got) != tc.want {
 				t.Fatalf("status = %q, want %q", ansi.Strip(got), tc.want)
 			}
-			if want := tc.style(tc.want); got != want {
-				t.Fatalf("status = %q, want %q", got, want)
+			if want := ui.StyleStatusSuccess.Render(ansi.Strip(got)); got != want {
+				t.Fatalf("status = %q, want the success colour %q", got, want)
 			}
 		})
 	}
 }
 
-// TestHomeFixStatusSpinsInPlaceOfItsMarkWhileAChatIsWorking pins that only a
-// fix gives up its mark to a working chat: a review and a question wait on the
-// operator whatever the agent does.
-func TestHomeFixStatusSpinsInPlaceOfItsMarkWhileAChatIsWorking(t *testing.T) {
+// TestHomeOutcomeStatusSpinsInPlaceOfItsGlyphWhileAChatIsWorking pins the one
+// rule behind every attention cell that names an outcome: while a chat works,
+// the spinner stands where the glyph was (or opens a bare word), in the cell's
+// own colour. A question keeps its "?" because the agent waits on the operator.
+func TestHomeOutcomeStatusSpinsInPlaceOfItsGlyphWhileAChatIsWorking(t *testing.T) {
 	h := NewModel(nil, context.Background(), nil)
 	spin := ansi.Strip(h.Spinner.View())
 	for _, tc := range []struct {
@@ -424,9 +420,9 @@ func TestHomeFixStatusSpinsInPlaceOfItsMarkWhileAChatIsWorking(t *testing.T) {
 		resting string
 		style   func(...string) string
 	}{
-		{pb.AttentionKind_ATTENTION_KIND_FIX, spin + "Fix", "⨯ Fix", ui.StyleStatusDanger.Render},
-		{pb.AttentionKind_ATTENTION_KIND_REVIEW, "✎ Review", "✎ Review", ui.StyleStatusReview.Render},
-		{pb.AttentionKind_ATTENTION_KIND_QUESTION, "? Question", "? Question", ui.StyleStatusInfo.Render},
+		{pb.AttentionKind_ATTENTION_KIND_FIX, spin + "fix", "fix", ui.StyleStatusDanger.Render},
+		{pb.AttentionKind_ATTENTION_KIND_REVIEW, "waiting for you", "waiting for you", ui.StyleStatusWarning.Render},
+		{pb.AttentionKind_ATTENTION_KIND_QUESTION, "? question", "? question", ui.StyleStatusWarning.Render},
 	} {
 		for _, working := range []bool{true, false} {
 			want, label := tc.resting, "passing"
@@ -443,8 +439,8 @@ func TestHomeFixStatusSpinsInPlaceOfItsMarkWhileAChatIsWorking(t *testing.T) {
 }
 
 // TestHomeWorkingMergeRowStaysInNeedsYouAndKeepsItsFilterText keeps the row in
-// NEEDS YOU and matches the filter by the resting text, not a frame of the
-// spinner.
+// NEEDS YOU and matches the filter by the resting "ready" text, not a frame of
+// the spinner.
 func TestHomeWorkingMergeRowStaysInNeedsYouAndKeepsItsFilterText(t *testing.T) {
 	working := &pb.Session{Id: "w", Title: "Still working", DisplayLabel: "working", Attention: &pb.SessionAttention{Kind: pb.AttentionKind_ATTENTION_KIND_MERGE, IsUnverified: true}}
 	other := &pb.Session{Id: "o", Title: "Building", Attention: &pb.SessionAttention{Kind: pb.AttentionKind_ATTENTION_KIND_IN_PROGRESS, ProgressLabel: "building"}}
@@ -459,10 +455,10 @@ func TestHomeWorkingMergeRowStaysInNeedsYouAndKeepsItsFilterText(t *testing.T) {
 	if needs < 0 || progress < 0 || row < needs || row > progress {
 		t.Fatalf("working merge row is not under NEEDS YOU:\n%s", screen)
 	}
-	if !strings.Contains(screen, ansi.Strip(h.Spinner.View())+"Merge") || strings.Contains(screen, "? Merge") {
-		t.Fatalf("working merge row does not show the spinner in place of the mark:\n%s", screen)
+	if !strings.Contains(screen, ansi.Strip(h.Spinner.View())+"ready") || strings.Contains(screen, "✓ ready") {
+		t.Fatalf("working merge row does not show the spinner in place of the check:\n%s", screen)
 	}
-	if hay := homeFilterHaystack(working); !strings.Contains(hay, "? Merge") {
+	if hay := homeFilterHaystack(working); !strings.Contains(hay, "✓ ready") {
 		t.Fatalf("filter haystack %q lost the resting merge text", hay)
 	}
 }
@@ -513,7 +509,7 @@ func TestHomeArchivingAndMergingOverrideTheAttentionStatus(t *testing.T) {
 	if needs < 0 || progress < 0 || row < needs || row > progress {
 		t.Fatalf("archiving ready row left NEEDS YOU:\n%s", screen)
 	}
-	if !strings.Contains(screen, spin+"archiving") || strings.Contains(screen, "Merge") {
+	if !strings.Contains(screen, spin+"archiving") || strings.Contains(screen, "ready") {
 		t.Fatalf("archiving ready row does not read archiving:\n%s", screen)
 	}
 }
@@ -539,7 +535,7 @@ func TestHomeReadyRowReadsMergingThenArchivingThenLeaves(t *testing.T) {
 		mutate func(*pb.Session)
 		want   string
 	}{
-		{"ready", func(*pb.Session) {}, "? Merge"},
+		{"ready", func(*pb.Session) {}, "✓ ready"},
 		{"merging", func(s *pb.Session) {
 			s.DisplayMerging, s.DisplayLabel, s.DisplayIntent, s.DisplaySpinner = true, "merging", pb.DisplayIntent_DISPLAY_INTENT_INFO, true
 		}, spin + "merging"},
@@ -554,7 +550,7 @@ func TestHomeReadyRowReadsMergingThenArchivingThenLeaves(t *testing.T) {
 				line = l
 			}
 		}
-		if !strings.Contains(line, step.want) || (step.name != "ready" && strings.Contains(line, "Merge")) {
+		if !strings.Contains(line, step.want) || (step.name != "ready" && strings.Contains(line, "ready")) {
 			t.Fatalf("%s: row %q, want it to read %q:\n%s", step.name, line, step.want, screen)
 		}
 		if needs, row := strings.Index(screen, "NEEDS YOU"), strings.Index(screen, "Sign releases"); needs < 0 || row < needs || row > strings.Index(screen, "IN PROGRESS") {
@@ -573,9 +569,9 @@ func TestHomeIdleAttentionRowsKeepTheirWords(t *testing.T) {
 	h := NewModel(nil, context.Background(), nil)
 	for _, label := range []string{"✓ passing", "idle", "initializing", "repairing", "waiting", "usage-limited", "? question"} {
 		for want, a := range map[string]*pb.SessionAttention{
-			"? Merge":  {Kind: pb.AttentionKind_ATTENTION_KIND_MERGE, IsUnverified: true},
-			"✎ Review": {Kind: pb.AttentionKind_ATTENTION_KIND_REVIEW},
-			"⨯ Fix":    {Kind: pb.AttentionKind_ATTENTION_KIND_FIX},
+			"✓ ready":         {Kind: pb.AttentionKind_ATTENTION_KIND_MERGE, IsUnverified: true},
+			"waiting for you": {Kind: pb.AttentionKind_ATTENTION_KIND_REVIEW},
+			"fix":             {Kind: pb.AttentionKind_ATTENTION_KIND_FIX},
 		} {
 			s := &pb.Session{DisplayLabel: label, DisplayIntent: pb.DisplayIntent_DISPLAY_INTENT_WARNING, Attention: a}
 			if got := ansi.Strip(h.RenderSessionStatus(s)); got != want {
@@ -609,12 +605,12 @@ func TestHomeAttentionMixedDaemon(t *testing.T) {
 }
 
 // TestHomeReadyRowInARepoWithNoVerifyStage renders an unverified MERGE (a repo
-// with no running verify stage) as one "? Merge" row that says it was not
-// verified, with no subline restating it.
+// with no running verify stage) as a plain "✓ ready" row: no "merge" label, no
+// "Not verified" warning, and no subline restating it.
 func TestHomeReadyRowInARepoWithNoVerifyStage(t *testing.T) {
 	ready := &pb.Session{Id: "ready", Title: "Fresh claim", Attention: &pb.SessionAttention{
 		Kind:         pb.AttentionKind_ATTENTION_KIND_MERGE,
-		Sentence:     "1 check passed, not verified",
+		Sentence:     "Ready to merge",
 		Actions:      []pb.AttentionAction{pb.AttentionAction_ATTENTION_ACTION_MERGE, pb.AttentionAction_ATTENTION_ACTION_GITHUB},
 		IsUnverified: true,
 	}}
@@ -624,15 +620,20 @@ func TestHomeReadyRowInARepoWithNoVerifyStage(t *testing.T) {
 	h.BuildTableRows()
 
 	screen := ansi.Strip(h.Table.View())
-	if !strings.Contains(screen, "? Merge") || strings.Contains(screen, "✓") || !strings.Contains(screen, "not verified") {
-		t.Fatalf("unverified merge row:\n%s", screen)
+	if !strings.Contains(screen, "✓ ready") {
+		t.Fatalf("ready status missing:\n%s", screen)
+	}
+	for _, unwanted := range []string{"✓ merge", "Not verified", "Ready to merge"} {
+		if strings.Contains(screen, unwanted) {
+			t.Fatalf("ready row shows %q:\n%s", unwanted, screen)
+		}
 	}
 	if got := len(h.Table.Rows()); got != 1 {
 		t.Fatalf("rows = %d, want the one primary row and no subline", got)
 	}
 }
 
-func TestHomeMergeAndReviewRowsStayOneLine(t *testing.T) {
+func TestHomeMergeAndReviewRowsHaveNoSentence(t *testing.T) {
 	merge := &pb.Session{Id: "merge", Title: "Merge feature", Attention: &pb.SessionAttention{Kind: pb.AttentionKind_ATTENTION_KIND_MERGE, Sentence: "Ready to merge"}}
 	review := &pb.Session{Id: "review", Title: "Review feature", Attention: &pb.SessionAttention{Kind: pb.AttentionKind_ATTENTION_KIND_REVIEW, Sentence: "Database migration"}}
 	h := NewModel(nil, context.Background(), nil)
@@ -641,8 +642,11 @@ func TestHomeMergeAndReviewRowsStayOneLine(t *testing.T) {
 	h.BuildTableRows()
 
 	screen := ansi.Strip(h.Table.View())
-	if !strings.Contains(screen, "✓ Merge") || !strings.Contains(screen, "✎ Review") {
-		t.Fatalf("kind labels missing:\n%s", screen)
+	if strings.Contains(screen, "Ready to merge") {
+		t.Fatalf("merge row repeats its status as a subline:\n%s", screen)
+	}
+	if strings.Contains(screen, "Database migration") || !strings.Contains(screen, "✓ merge") {
+		t.Fatalf("review sentence leaked or merge status missing:\n%s", screen)
 	}
 	if got := len(h.Table.Rows()); got != 2 {
 		t.Fatalf("rows = %d, want two primary rows without sentence sublines", got)
@@ -661,16 +665,12 @@ func TestHomeMergeAndReviewRowsStayOneLine(t *testing.T) {
 
 }
 
-// TestHomeFixRowNamesItsKindAndReason_Sessions_AC306105: every FIX row reads
-// its kind and says why. A daemon that says nothing leaves the state that needs
-// fixing as the reason, where the row's label names one. A merge in flight ends
-// the fix, so that row reads the merge and asks nothing.
-func TestHomeFixRowNamesItsKindAndReason_Sessions_AC306105(t *testing.T) {
+func TestHomeFixRowShowsTheStateThatNeedsFixing_Sessions_AC306105(t *testing.T) {
 	const (
 		danger  = pb.DisplayIntent_DISPLAY_INTENT_DANGER
 		blocked = pb.SessionState_SESSION_STATE_BLOCKED
 	)
-	fix := ui.StyleStatusDanger.Render("⨯ Fix")
+	fix := ui.StyleStatusDanger.Render("fix")
 	for _, tc := range []struct {
 		name   string
 		label  string
@@ -679,30 +679,29 @@ func TestHomeFixRowNamesItsKindAndReason_Sessions_AC306105(t *testing.T) {
 		pr     pb.DisplayStatus
 		codes  []string
 		want   string
-		silent string // the reason against a daemon that serves no sentence
 	}{
-		{"failing checks", "⨯ failing", danger, 0, pb.DisplayStatus_DISPLAY_STATUS_FAILING, nil, fix, "⨯ failing"},
-		{"blocked verify park", displaystatus.BlockedLabel, danger, 0, pb.DisplayStatus_DISPLAY_STATUS_NEEDS_HUMAN, nil, fix, "blocked"},
-		{"merge conflict", "⨯ conflict", danger, 0, pb.DisplayStatus_DISPLAY_STATUS_CONFLICT, nil, fix, "⨯ conflict"},
-		{"changes requested", "⨯ rejected", danger, 0, pb.DisplayStatus_DISPLAY_STATUS_REJECTED, nil, fix, "⨯ rejected"},
-		{"failing checks on a blocked run", "⨯ failing", danger, blocked, pb.DisplayStatus_DISPLAY_STATUS_FAILING, nil, fix, "⨯ failing"},
-		{"daemon without a display label", "", pb.DisplayIntent_DISPLAY_INTENT_UNSPECIFIED, 0, 0, nil, fix, ""},
-		{"idle", "idle", pb.DisplayIntent_DISPLAY_INTENT_WARNING, 0, 0, nil, fix, ""},
-		{"waiting", displaystatus.WaitingLabel, pb.DisplayIntent_DISPLAY_INTENT_INFO, 0, 0, nil, fix, ""},
-		{"repairing", "repairing", pb.DisplayIntent_DISPLAY_INTENT_WARNING, 0, 0, nil, fix, ""},
+		{"failing checks", "⨯ failing", danger, 0, pb.DisplayStatus_DISPLAY_STATUS_FAILING, nil, ui.StyleStatusDanger.Render("⨯ failing")},
+		{"blocked verify park", displaystatus.BlockedLabel, danger, 0, pb.DisplayStatus_DISPLAY_STATUS_NEEDS_HUMAN, nil, ui.StyleStatusDanger.Render("blocked")},
+		{"merge conflict", "⨯ conflict", danger, 0, pb.DisplayStatus_DISPLAY_STATUS_CONFLICT, nil, ui.StyleStatusDanger.Render("⨯ conflict")},
+		{"changes requested", "⨯ rejected", danger, 0, pb.DisplayStatus_DISPLAY_STATUS_REJECTED, nil, ui.StyleStatusDanger.Render("⨯ rejected")},
+		{"failing checks on a blocked run", "⨯ failing", danger, blocked, pb.DisplayStatus_DISPLAY_STATUS_FAILING, nil, ui.StyleStatusDanger.Render("⨯ failing")},
+		{"daemon without a display label", "", pb.DisplayIntent_DISPLAY_INTENT_UNSPECIFIED, 0, 0, nil, fix},
+		{"idle", "idle", pb.DisplayIntent_DISPLAY_INTENT_WARNING, 0, 0, nil, fix},
+		{"waiting", displaystatus.WaitingLabel, pb.DisplayIntent_DISPLAY_INTENT_INFO, 0, 0, nil, fix},
+		{"repairing", "repairing", pb.DisplayIntent_DISPLAY_INTENT_WARNING, 0, 0, nil, fix},
 		// A merge in flight ends the fix, so the row reads it.
-		{"merging", "merging", pb.DisplayIntent_DISPLAY_INTENT_INFO, 0, 0, nil, ui.StyleStatusInfo.Render("merging"), ""},
+		{"merging", "merging", pb.DisplayIntent_DISPLAY_INTENT_INFO, 0, 0, nil, ui.StyleStatusInfo.Render("merging")},
 		// A rotation-incident FIX on a green PR: the label is not the problem.
-		{"passing checks", "✓ passing", pb.DisplayIntent_DISPLAY_INTENT_SUCCESS, 0, pb.DisplayStatus_DISPLAY_STATUS_PASSING, nil, fix, ""},
-		{"muted draft", "draft", pb.DisplayIntent_DISPLAY_INTENT_MUTED, 0, pb.DisplayStatus_DISPLAY_STATUS_DRAFT, nil, fix, ""},
+		{"passing checks", "✓ passing", pb.DisplayIntent_DISPLAY_INTENT_SUCCESS, 0, pb.DisplayStatus_DISPLAY_STATUS_PASSING, nil, fix},
+		{"muted draft", "draft", pb.DisplayIntent_DISPLAY_INTENT_MUTED, 0, pb.DisplayStatus_DISPLAY_STATUS_DRAFT, nil, fix},
 		// The errored recolor serves a blocked run's every state as DANGER.
-		{"idle blocked run", "idle", danger, blocked, 0, nil, fix, ""},
-		{"passing checks on a blocked run", "✓ passing", danger, blocked, pb.DisplayStatus_DISPLAY_STATUS_PASSING, nil, fix, ""},
-		{"waiting orphaned run", displaystatus.WaitingLabel, danger, pb.SessionState_SESSION_STATE_ORPHANED, 0, nil, fix, ""},
+		{"idle blocked run", "idle", danger, blocked, 0, nil, fix},
+		{"passing checks on a blocked run", "✓ passing", danger, blocked, pb.DisplayStatus_DISPLAY_STATUS_PASSING, nil, fix},
+		{"waiting orphaned run", displaystatus.WaitingLabel, danger, pb.SessionState_SESSION_STATE_ORPHANED, 0, nil, fix},
 		// A park that only asks for a sign-off is not the failure on a blocked
 		// run; a park with a failure code is.
-		{"sign-off verify park on a blocked run", displaystatus.NeedsSignOffLabel, danger, blocked, pb.DisplayStatus_DISPLAY_STATUS_NEEDS_HUMAN, []string{"human-review:ui"}, fix, ""},
-		{"blocked verify park on a blocked run", displaystatus.BlockedLabel, danger, blocked, pb.DisplayStatus_DISPLAY_STATUS_NEEDS_HUMAN, []string{"ledger-open"}, fix, "blocked"},
+		{"sign-off verify park on a blocked run", displaystatus.NeedsSignOffLabel, danger, blocked, pb.DisplayStatus_DISPLAY_STATUS_NEEDS_HUMAN, []string{"human-review:ui"}, fix},
+		{"blocked verify park on a blocked run", displaystatus.BlockedLabel, danger, blocked, pb.DisplayStatus_DISPLAY_STATUS_NEEDS_HUMAN, []string{"ledger-open"}, ui.StyleStatusDanger.Render("blocked")},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := NewModel(nil, context.Background(), nil)
@@ -713,16 +712,8 @@ func TestHomeFixRowNamesItsKindAndReason_Sessions_AC306105(t *testing.T) {
 			}
 			h.Sessions = []*pb.Session{s}
 			h.BuildTableRows()
-			want := "Run stopped"
-			if tc.label == "merging" {
-				want = ""
-			}
-			if got := h.rowReason(s); got != want {
-				t.Fatalf("reason = %q, want %q", got, want)
-			}
-			s.Attention.Sentence = ""
-			if got := h.rowReason(s); got != tc.silent {
-				t.Fatalf("reason with no sentence = %q, want %q", got, tc.silent)
+			if screen := ansi.Strip(h.Table.View()); strings.Contains(screen, "Run stopped") {
+				t.Fatalf("fix row leaked its attention sentence:\n%s", screen)
 			}
 		})
 	}
@@ -732,7 +723,11 @@ func TestHomeSignOffParkReadsWaitingForYou(t *testing.T) {
 	h := NewModel(nil, context.Background(), nil)
 	s := &pb.Session{DisplayLabel: displaystatus.NeedsSignOffLabel, DisplayIntent: pb.DisplayIntent_DISPLAY_INTENT_WARNING}
 	if got, want := h.RenderSessionStatus(s), ui.StyleStatusWarning.Render("waiting for you"); got != want {
-		t.Fatalf("sign-off park = %q, want %q", got, want)
+		t.Fatalf("sign-off park = %q, want the review cell %q", got, want)
+	}
+	review := &pb.Session{Attention: &pb.SessionAttention{Kind: pb.AttentionKind_ATTENTION_KIND_REVIEW}}
+	if got, want := h.RenderSessionStatus(s), h.RenderSessionStatus(review); got != want {
+		t.Fatalf("sign-off park %q differs from the attention review cell %q", got, want)
 	}
 }
 

@@ -52,7 +52,7 @@ func (m *Model) buildRepoTable() {
 	names := make([]string, len(m.repos))
 	paths := make([]string, len(m.repos))
 	for i, r := range m.repos {
-		names[i] = ui.RepoName(r)
+		names[i] = r.DisplayName
 		paths[i] = r.LocalPath
 	}
 
@@ -171,7 +171,7 @@ func (m *Model) buildSessionTypeOptions() []sessionTypeOption {
 	// append-in-place when both options are present.
 	repo := m.selectedRepo()
 	var inserts []sessionTypeOption
-	if repo != nil && repo.LinearApiKey != "" {
+	if repo != nil && (repo.LinearApiKey != "" || len(repo.TrackerKeyNames) > 0) {
 		inserts = append(inserts, sessionTypeOption{"Work on a Linear issue", "Pick an issue from your Linear board", sessionTypeLinearTicket})
 	}
 	if repo != nil && repo.SentryApiKey != "" && repo.SentryOrg != "" {

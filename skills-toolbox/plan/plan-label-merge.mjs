@@ -7,6 +7,7 @@ import { parseArgs } from 'node:util'
 import { labelKey, resolveLabelIdentity } from '../label-identity.mjs'
 import { isMainModule } from '../main-module.mjs'
 import { canonicalContentLabel, labelName, loadSkillConfig } from '../skill-config.mjs'
+import { configForTicket } from '../tracker/linear-teams.mjs'
 import { readLabels } from './plan-epic-phase25.mjs'
 
 const USAGE =
@@ -203,7 +204,8 @@ export function main(
     }
     const current = readJsonFile(values.current, 'current')
     assertCurrentShape(current)
-    const config = loadSkillConfig({ cwd })
+    const issue = /** @type {any} */ (Array.isArray(current) ? {} : current)
+    const config = configForTicket(loadSkillConfig({ cwd }), issue.identifier, issue.id)
     const result = mergePlannedLabels({
       config,
       current,

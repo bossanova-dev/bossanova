@@ -143,7 +143,7 @@ the sub-sessions under it:
 
 ```text
   ─────────────────── NEEDS YOU ───────────────────
-  Add partial refunds        #402  ⨯ Fix
+  Add partial refunds        #402  ⨯ conflict
     in Rework the billing flow
 
   ────────────────── IN PROGRESS ──────────────────

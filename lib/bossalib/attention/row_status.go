@@ -172,12 +172,17 @@ func fixStatus(att *pb.SessionAttention) (phrase, detail string) {
 }
 
 // parkProblem names a blocked park by its category, except that a park verify
-// could not assess says so without the confidence level's words.
+// could not assess says so without the confidence level's words, and a ticket
+// waiting on a person says so in fewer.
 func parkProblem(code string) string {
-	if code == "cannot-assess" {
+	switch code {
+	case "cannot-assess":
 		return "not assessed"
+	case ParkCodeTicketNeedsPerson:
+		return "needs an answer"
+	default:
+		return ParkCodeCategory(code)
 	}
-	return ParkCodeCategory(code)
 }
 
 // blockerNoun names what blocks a head: "failing" when every blocker is a

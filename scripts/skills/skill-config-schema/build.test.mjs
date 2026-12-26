@@ -113,3 +113,15 @@ test('the retired planDefaults block warns and is ignored instead of selecting n
   )
   assert.ok(warnings.some((w) => w.includes('planDefaults is not a known key; ignored')))
 })
+
+test('trackerConfig apiUrl is accepted only as an https URL', () => {
+  const validate = (apiUrl) =>
+    skillConfig.validateConfig(
+      { ...skillConfig.DEFAULT_CONFIG, trackerConfig: { linear: { mcpServer: 'linear', apiUrl } } },
+      'test',
+    )
+  assert.doesNotThrow(() => validate('https://tracker.example.invalid/graphql'))
+  for (const apiUrl of ['http://tracker.example.invalid/graphql', 'https://', '', 42]) {
+    assert.throws(() => validate(apiUrl), /trackerConfig\.linear\.apiUrl/, JSON.stringify(apiUrl))
+  }
+})

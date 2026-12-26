@@ -467,7 +467,7 @@ var knownParkCodes = map[string]parkCodeInfo{
 	// and web render an unknown code as a blocked FIX, which truthfully
 	// describes the failed post. There is no older answer to restore. See
 	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
-	"verify-post-failed": {category: "verify could not post", plain: "verify could not record its verdict on this commit"},
+	"verify-post-failed": {category: "result not saved", plain: "verify could not record its verdict on this commit"},
 	// No dated apiversion bump for ci-absent: a version-skewed TUI or web
 	// renders an unknown code as a blocked FIX, which truthfully says verify
 	// holds the PR. There is no older answer to restore. See
@@ -479,7 +479,7 @@ var knownParkCodes = map[string]parkCodeInfo{
 	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
 	"trial-policy":     {hasDecidingPriority: true, category: "trial policy", plain: "verify judged this commit with an operator's trial policy, so its result can never merge"},
 	"repair-exhausted": {category: "repair exhausted", plain: "automatic repair gave up on this PR"},
-	"extension-failed": {category: "verify extension failed", plain: "a verify extension failed to run"},
+	"extension-failed": {category: "verify error", plain: "one of verify's own checks failed to run"},
 	// No dated apiversion bump: older TUI and web clients render unknown codes
 	// with the generic blocked sentence, which truthfully describes missing
 	// evidence. There is no older answer to restore. See

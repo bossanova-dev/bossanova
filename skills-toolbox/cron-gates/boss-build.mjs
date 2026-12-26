@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 // Cron gate for boss-build.
-// The scan uses the configured tracker team, matching the worker’s list verb.
+// The scan uses the configured tracker team, matching the worker’s list verb. A repository that lists
+// several Linear teams is scanned team by team: work in any of them opens the gate, and a team that
+// cannot be read is named on stderr and decides the outcome (69) only when no other team has work.
 //
 // Exit 0 (run the implementer) iff at least one tracker issue is in the configured
 // planned state (`trackerConfigFor(config).states.planned`), carries the
@@ -50,6 +52,7 @@ import { gateExit, gateFail } from '../linear-gate-lib.mjs'
 import { isMainModule } from '../main-module.mjs'
 import { describeEmptyScan, gateSelectionFlags } from '../selection.mjs'
 import { resolveTrackerAdapter } from '../tracker/adapter.mjs'
+import { gateTeams, teamScopes } from '../tracker/linear-team-scan.mjs'
 import { loadSkillConfig, stageSelectionQuery, trackerConfigFor } from '../skill-config.mjs'
 
 const MAX_REPORTED_REJECTED = 3
@@ -80,7 +83,8 @@ function formatRejectionSuffix(rejected) {
  * Decide the gate from an injected config, tracker and argv, and say what it filtered on.
  *
  * Split out of the entry point below so the decision is reachable from a unit test with a synthetic
- * config: the module-level code exits the process.
+ * config: the module-level code exits the process. `stderr` names a team that could not be read
+ * while another had work.
  *
  * @returns {Promise<{hasWork: boolean, reason: string|null}>} `reason` is null when there IS work.
  */
@@ -90,14 +94,37 @@ export async function evaluateBossBuildGate({
   argv = [],
   prLookup = createPrLookup(),
   listOpenPrs = createOpenPrLister(),
+  stderr = process.stderr,
 }) {
   const { limit, rest } = readOpenPrLimit(argv)
+  const flags = gateSelectionFlags('boss-build', rest)
+  const query = stageSelectionQuery(config, 'build', flags)
+  const openPrs = await checkOpenPrLimit({ limit, listOpenPrs })
+  if (openPrs.blocked) return { hasWork: false, reason: `boss-build gate: ${openPrs.reason}` }
+  const scopes = teamScopes(config, tracker)
+  if (scopes === null) return scanForWork({ config, tracker, query, prLookup })
+  return gateTeams(
+    'boss-build',
+    scopes,
+    (team) =>
+      scanForWork({
+        config: team.config,
+        tracker: team.adapter,
+        query: stageSelectionQuery(team.config, 'build', flags),
+        prLookup,
+      }),
+    { stderr },
+  )
+}
+
+/**
+ * @param {{config: any, tracker: any, query: ReturnType<typeof stageSelectionQuery>, prLookup: any}} scan
+ * @returns {Promise<{hasWork: boolean, reason: string|null}>}
+ */
+async function scanForWork({ config, tracker, query, prLookup }) {
   // The whole query — state, the build label, the needs-human exclusion and the selection — comes
   // from the one helper the worker's `list-planned` verb also reads, so the gate and the worker
   // cannot narrow differently.
-  const query = stageSelectionQuery(config, 'build', gateSelectionFlags('boss-build', rest))
-  const openPrs = await checkOpenPrLimit({ limit, listOpenPrs })
-  if (openPrs.blocked) return { hasWork: false, reason: `boss-build gate: ${openPrs.reason}` }
   /** @type {RejectedCandidate[]} */
   const rejected = []
   /** @type {string[]} */
@@ -155,8 +182,9 @@ export async function runBossBuildGate(argv, { exit, stderr, ...inputs } = {}) {
   try {
     const { hasWork, reason } = await evaluateBossBuildGate({
       ...inputs,
-      config: inputs.config ?? loadSkillConfig(),
-      tracker: inputs.tracker ?? resolveTrackerAdapter(),
+      ...(stderr ? { stderr } : {}),
+      config: inputs.config ?? loadSkillConfig({ bindTeam: false }),
+      tracker: inputs.tracker ?? resolveTrackerAdapter({ bindTeam: false }),
       argv,
     })
     gateExit(hasWork, reason, { exit, stderr })

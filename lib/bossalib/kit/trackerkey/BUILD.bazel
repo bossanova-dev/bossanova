@@ -1,0 +1,20 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "trackerkey",
+    srcs = [
+        "teams.go",
+        "trackerkey.go",
+    ],
+    importpath = "github.com/recurser/bossalib/kit/trackerkey",
+    visibility = ["//visibility:public"],
+)
+
+go_test(
+    name = "trackerkey_test",
+    srcs = [
+        "teams_test.go",
+        "trackerkey_test.go",
+    ],
+    embed = [":trackerkey"],
+)

@@ -721,6 +721,7 @@ test('VENDORED_FILES routes each helper to the right skills', () => {
       // rank-work.mjs orders tracker/linear.mjs and tracker/github.mjs candidates.
       'rank-work.mjs',
       'epic/epic-cli.mjs',
+      'epic/epic-teams.mjs',
       'second-model-order.mjs',
       // selection.mjs (BOS-1378) is imported by skill-config.mjs, linear-gate-lib.mjs and
       // tracker/cli.mjs, so it ships wherever they do or the installed toolbox cannot load.
@@ -748,6 +749,7 @@ test('VENDORED_FILES routes each helper to the right skills', () => {
       'tracker/description-patch.mjs',
       'tracker/detect-tracker.mjs',
       'tracker/github-comment.mjs',
+      'tracker/fetch-candidates.mjs',
       'tracker/github-config.mjs',
       'tracker/github-description.mjs',
       'tracker/github-gh.mjs',
@@ -763,14 +765,22 @@ test('VENDORED_FILES routes each helper to the right skills', () => {
       'tracker/github.mjs',
       'tracker/linear-blocker-graph.mjs',
       'tracker/linear-children.mjs',
+      'tracker/linear-endpoint.mjs',
       'tracker/linear-issue-create.mjs',
       // linear.mjs re-exports applyIssueWrites from linear-issue-writes.mjs.
       'tracker/linear-issue-writes.mjs',
       'tracker/linear-operations.mjs',
       'tracker/linear-planned-query.mjs',
       'tracker/linear-rank-facts.mjs',
+      'tracker/linear-routed.mjs',
       'tracker/linear-settle-reads.mjs',
+      'tracker/linear-team-binding.mjs',
+      'tracker/linear-team-scan.mjs',
+      'tracker/linear-team-scope.mjs',
+      'tracker/linear-teams-preflight.mjs',
+      'tracker/linear-teams.mjs',
       'tracker/linear.mjs',
+      'tracker/list-stage.mjs',
       'tracker/operation-runner.mjs',
       // tracker/outcome.mjs (BOS-1282) is imported by linear-gate-lib.mjs, which this core already
       // vendors. An installed tree carrying the gate without it is an import that cannot RESOLVE.
@@ -785,6 +795,7 @@ test('VENDORED_FILES routes each helper to the right skills', () => {
       'tracker/linear-issue-snapshot.mjs',
       'tracker/settle-read.mjs',
       'tracker/settle-verbs.mjs',
+      'tracker/use-team.mjs',
       'tracker/write-description.mjs',
       'verify/verify-contract.mjs',
       // verify-area-ids.mjs is the one area id verify-describe.mjs exempts from a breaking ask.

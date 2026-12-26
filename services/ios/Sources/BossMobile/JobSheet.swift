@@ -62,28 +62,17 @@ struct JobSheet: View {
   }
 
   var form: some View {
-    Form {
-      Group {
-        if !job.disabledReason.isEmpty { note(ScheduleWords.pausedBecause(job.disabledReason)) }
-        if readOnly {
-          note("This schedule comes from the repository’s .boss-project.json. Change it there; the daemon picks it up on its next sync.")
-        }
-        whatRuns.disabled(readOnly)
-        when.disabled(readOnly)
-        if let error { Text(error).font(Face.small).foregroundStyle(Token.red) }
-        if !isNew, !readOnly { Button("Delete schedule…", role: .destructive) { isDeleteShown = true }.foregroundStyle(Token.red) }
+    TokenForm {
+      if !job.disabledReason.isEmpty { FootNote(ScheduleWords.pausedBecause(job.disabledReason)) }
+      if readOnly {
+        FootNote("This schedule comes from the repository’s .boss-project.json. Change it there; the daemon picks it up on its next sync.")
       }
-      .listRowBackground(Palette.card)
+      whatRuns.disabled(readOnly)
+      when.disabled(readOnly)
+      if let error { ErrorNote(error) }
+      if !isNew, !readOnly { RowButton("Delete schedule…", isDanger: true) { isDeleteShown = true } }
     }
-    .font(Face.body)
-    .tokenForm()
-    .toolbar {
-      if !readOnly {
-        ToolbarItem(placement: .confirmationAction) {
-          Button(isNew ? "Add" : "Save", action: save).disabled(!canSave).buttonStyle(.glassProminent).tint(Token.accent)
-        }
-      }
-    }
+    .toolbar { SaveButton(title: isNew ? "Add" : "Save", isShown: !readOnly, isOff: !canSave, isBusy: isWorking, action: save) }
     .onChange(of: job.machineID) {
       if isNew, !machineRepos.contains(where: { $0.id == job.repoID }) { job.repoID = machineRepos.first?.id ?? "" }
       job.machineName = machines.first { $0.id == job.machineID }?.hostname ?? job.machineName
@@ -98,36 +87,22 @@ struct JobSheet: View {
     }
   }
 
-  func note(_ text: String) -> some View { Text(text).font(Face.small).foregroundStyle(Palette.secondary) }
-
   var whatRuns: some View {
     Section {
-      TextField("Name", text: $job.name, prompt: Text("nightly-report")).accessibilityLabel("Name").autocorrectionDisabled().textInputAutocapitalization(.never)
+      FieldRow(title: "Name", text: $job.name, prompt: "nightly-report")
       if isNew {
-        Picker("Machine", selection: $job.machineID) {
-          if job.machineID.isEmpty { Text("Choose…").tag("") }
-          ForEach(online) { Text($0.hostname).tag($0.id) }
-        }
-        Picker("Repository", selection: $job.repoID) {
-          if job.repoID.isEmpty { Text("Choose…").tag("") }
-          ForEach(machineRepos, id: \.id) { Text($0.name).tag($0.id) }
-        }
-        .disabled(job.machineID.isEmpty)
+        SetPicker("Machine", selection: $job.machineID, options: choose(job.machineID, online.map { ($0.id, $0.hostname) }))
+        SetPicker("Repository", selection: $job.repoID, options: choose(job.repoID, machineRepos.map { ($0.id, $0.name) }))
+          .disabled(job.machineID.isEmpty)
       } else {
-        LabeledContent("Machine", value: job.machineName)
+        SetRow("Machine") { SetValue(text: job.machineName) }
       }
-      Picker(ScheduleWords.runModeTitle, selection: $wakesChat) {
-        Text(ScheduleWords.startSession).tag(false)
-        Text(ScheduleWords.wakeChat).tag(true)
-      }
-      if wakesChat {
-        Picker(ScheduleWords.chatTitle, selection: $job.targetChatID) {
-          ForEach(chatOptions, id: \.value) { Text($0.label).tag($0.value) }
-        }
-      }
-      TextField("Prompt", text: $job.prompt, prompt: Text("/boss-plan, or what the agent should do"), axis: .vertical).accessibilityLabel("Prompt").lineLimit(3...10)
+      SetPicker(
+        ScheduleWords.runModeTitle, selection: $wakesChat, options: [(false, ScheduleWords.startSession), (true, ScheduleWords.wakeChat)])
+      if wakesChat { SetPicker(ScheduleWords.chatTitle, selection: $job.targetChatID, options: chatOptions) }
+      FieldRow(title: "Prompt", text: $job.prompt, isProse: true, prompt: "/boss-plan, or what the agent should do").lineLimit(3...10)
     } header: {
-      Text("What runs")
+      CardTitle("What runs")
     } footer: {
       if wakesChat { FootNote(chatsError ?? ScheduleWords.chatHelp) }
     }
@@ -136,19 +111,23 @@ struct JobSheet: View {
   var when: some View {
     Section {
       HStack {
-        TextField("Schedule", text: $job.schedule, prompt: Text("0 9 * * 1-5")).accessibilityLabel("Schedule").font(Face.mono).autocorrectionDisabled()
-          .keyboardType(.numbersAndPunctuation)
-        Menu("Presets") { ForEach(ScheduledJob.presets, id: \.schedule) { p in Button(p.label) { job.schedule = p.schedule } } }
+        FieldRow(title: "Schedule", text: $job.schedule, isMono: true, prompt: "0 9 * * 1-5").keyboardType(.numbersAndPunctuation)
+        Menu("Presets") { ForEach(ScheduledJob.presets, id: \.schedule) { p in Button(p.label) { job.schedule = p.schedule } } }.buttonStyle(.pill)
       }
-      Picker("Timezone", selection: $job.timezone) {
-        ForEach(ScheduledJob.timezoneChoices(current: job.timezone), id: \.self) { Text($0.isEmpty ? "Daemon’s time zone" : $0).tag($0) }
-      }
-      Toggle("Paused", isOn: Binding(get: { !job.isEnabled }, set: { job.isEnabled = !$0 })).tint(Token.accent)
+      SetPicker(
+        "Time zone", selection: $job.timezone,
+        options: ScheduledJob.timezoneChoices(current: job.timezone).map { ($0, $0.isEmpty ? "Daemon’s time zone" : $0) })
+      SetToggle("Paused", isOn: Binding(get: { !job.isEnabled }, set: { job.isEnabled = !$0 }))
     } header: {
-      Text("When")
+      CardTitle("When")
     } footer: {
       FootNote(ScheduleWords.startingWords(ScheduleDescription.describe(job.schedule)))
     }
+  }
+
+  /// The choices, led by "Choose…" until there is one.
+  func choose(_ current: String, _ options: [(value: String, label: String)]) -> [(value: String, label: String)] {
+    current.isEmpty ? [("", "Choose…")] + options : options
   }
 
   func readChats() async {

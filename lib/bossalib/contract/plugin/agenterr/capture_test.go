@@ -210,6 +210,12 @@ func TestRedact(t *testing.T) {
 			mustHave:    []string{"API_KEY=", redactedSentinel},
 		},
 		{
+			name:        "env secret with a suffixed key name",
+			input:       `APP_LINEAR_API_KEY_WEB_2="hunter2 tail"`,
+			mustNotHave: []string{"hunter2", "tail"},
+			mustHave:    []string{"APP_LINEAR_API_KEY_WEB_2=", redactedSentinel},
+		},
+		{
 			name:        "bare provider api key in prose",
 			input:       "your key sk-ant-api03-abcdefabcdefabcdef1234 is invalid",
 			mustNotHave: []string{"sk-ant-api03-abcdefabcdefabcdef1234"},

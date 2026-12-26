@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/recurser/bossalib/kit/ghlabel"
+	"github.com/recurser/bossalib/kit/trackerkey"
 	"github.com/spf13/cobra"
 )
 
@@ -483,21 +484,19 @@ func (g *Group) resolveInitTrackerFor(out io.Writer, bridge *nodeBridge, repoDir
 		detected.TrackerConfig = &trackerBlock{GitHub: &githubTrackerBlock{Repository: mapping.Repository}}
 		return initTracker{repository: mapping.Repository, viewer: mapping.Viewer}, ov, nil
 	}
-	tracker, err := resolveInitTracker(context.Background(), bridge, *opts)
+	teams := trackerkey.ParseTeams(existing)
+	var tracker initTracker
+	var err error
+	if len(teams) > 0 {
+		err = keepListedTeams(out, teams, *opts)
+	} else {
+		tracker, ov, err = resolveLinearTeam(out, bridge, *opts, ov)
+	}
 	if err != nil {
 		return tracker, ov, err
 	}
-	if opts.mapRoles && tracker.teamID != "" {
-		team := linearTeam{ID: tracker.teamID, Name: tracker.team, Key: tracker.teamKey}
-		ov, err = runLinearMapping(context.Background(), out, opts.linear, team, ov, opts.createLabels, opts.applied)
-		if err != nil {
-			return tracker, ov, fmt.Errorf("%w; nothing written", err)
-		}
-	} else if opts.createLabels {
-		_, _ = fmt.Fprintln(out, "--create-labels: no Linear team was verified with LINEAR_API_KEY, so no labels were looked up or created")
-	}
 	if ov.Tracker == "linear" && opts.command != nil && !opts.command.Flags().Changed("tracker") {
-		if !needsExplicitLinearTracker(bridge, repoDir, existing, opts, tracker.team != "") {
+		if !needsExplicitLinearTracker(bridge, repoDir, existing, opts, tracker.team != "" || len(teams) > 0) {
 			ov.Tracker = ""
 		}
 	}

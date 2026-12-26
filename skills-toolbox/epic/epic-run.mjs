@@ -20,11 +20,12 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
 import { isMainModule } from '../main-module.mjs'
-import { loadSkillConfig, optionalLabelName } from '../skill-config.mjs'
+import { loadSkillConfig, optionalLabelName, stateName } from '../skill-config.mjs'
 import { resolveTrackerAdapter } from '../tracker/adapter.mjs'
 import { buildGraph } from './dag-scheduler.mjs'
 import * as epicDriver from './epic-driver.mjs'
-import { scheduleSnapshot, upsertProgress } from './epic-cli.mjs'
+import { scheduleSnapshot, ticketRows, upsertProgress } from './epic-cli.mjs'
+import { epicStateName, epicTeamConfig } from './epic-teams.mjs'
 import { createEpicIo, defaultExec } from './epic-io.mjs'
 
 // epic-driver.mjs is on the js-types baseline, so its inferred parameter types are wrong; type
@@ -151,11 +152,15 @@ export async function runInit(values, deps = {}) {
       throw new Error(`could not verify base branch "${baseBranch}" on origin`)
   }
   const read = deps.readJson ?? ((file) => JSON.parse(readFileSync(file, 'utf8')))
-  const config = deps.config ?? loadSkillConfig()
+  const tickets = read(values['tickets-file'])
+  const shared = deps.config ?? loadSkillConfig()
+  const config = epicTeamConfig(shared, ticketRows(tickets))
+  const plannedState = epicStateName(shared, config, 'planned', values['planned-state'])
+  const reviewState = epicStateName(shared, config, 'inReview', values['review-state'] ?? '')
   const now = values.now ?? new Date().toISOString()
   const snapshot = scheduleSnapshot({
-    tickets: read(values['tickets-file']),
-    plannedState: values['planned-state'],
+    tickets,
+    plannedState,
     selection: values['selection-file'] ? read(values['selection-file']) : null,
     agentBuildLabel: optionalLabelName(config, 'agentBuild') ?? undefined,
     needsHumanLabel: optionalLabelName(config, 'needsHuman') ?? undefined,
@@ -170,8 +175,8 @@ export async function runInit(values, deps = {}) {
       baseBranch,
       agent: values.agent ?? 'claude',
       parallel: Number(values.parallel ?? 4),
-      plannedState: values['planned-state'],
-      reviewState: values['review-state'] ?? '',
+      plannedState,
+      reviewState,
       childWallClockMinutes: Number(values['wall-clock-minutes'] ?? 360),
       startedAt: now,
       tickets: snapshot.eligible,
@@ -214,7 +219,12 @@ export async function runReconcile(values, deps = {}) {
     }
   }
   const env = deps.env ?? process.env
-  const config = deps.config ?? loadSkillConfig()
+  const shared = deps.config ?? loadSkillConfig()
+  const config = epicTeamConfig(shared, state.tickets)
+  const doneState =
+    config === shared
+      ? (values['done-state'] ?? 'completed')
+      : epicStateName(shared, config, 'done', values['done-state'] ?? stateName(config, 'done'))
   const trackerName = env.TRACKER ?? config?.adapters?.tracker ?? 'linear'
   const now = values.now ?? new Date().toISOString()
   const fallbackWake =
@@ -237,10 +247,11 @@ export async function runReconcile(values, deps = {}) {
     promptSuffix: values['prompt-suffix'] ?? '',
     trackerSource: values['tracker-source'] ?? trackerSourceFor(trackerName),
     trackerAdapter,
-    doneState: values['done-state'] ?? 'completed',
+    doneState,
     blockerStates,
     fallbackWake,
-    upsertProgressImpl: deps.upsertProgress ?? upsertProgress,
+    upsertProgressImpl:
+      deps.upsertProgress ?? ((input, io) => upsertProgress(input, { ...io, config: shared, env })),
     exec: deps.exec,
     runOperationImpl: deps.runOperation,
     now,
@@ -261,7 +272,7 @@ export async function runReconcile(values, deps = {}) {
   current = cycle.state
 
   // Green admission does not move the ticket; the run does, so the board shows review-ready work.
-  const reviewState = current.reviewState
+  const reviewState = epicStateName(shared, config, 'inReview', current.reviewState)
   const reviewMoves = []
   if (reviewState) {
     for (const ticketId of current.greens) {

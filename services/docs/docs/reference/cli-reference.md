@@ -77,6 +77,20 @@ cli="boss repo update <repo-id> ..."
 mcp="update_repo"
 />
 
+Store or remove the Linear key of one team, for a repository that
+[lists several Linear teams](../skills/config.md#several-linear-teams):
+
+<CommandTabs
+cli="boss repo update <repo-id> --tracker-key-stdin ISSUES_LINEAR_API_KEY"
+/>
+
+<CommandTabs
+cli="boss repo update <repo-id> --clear-tracker-key ISSUES_LINEAR_API_KEY"
+/>
+
+The value is read from stdin and kept in the system keyring. `boss repo show`
+lists the stored names, never a value.
+
 Move a repository to a checkout of the same origin at a new local path, keeping
 its ID, settings and sessions:
 
@@ -579,6 +593,9 @@ job. A successful interview ends with a summary and what is left to do.
 | `--cron <stages>`                      | create or converge the pipeline cron jobs for `plan`, `build` and/or `verify`                          |
 | `--agent <claude\|codex\|antigravity>` | agent for the pipeline cron jobs (alias `agy`; default: Claude when more than one qualifies)           |
 | `--update-crons`                       | update an existing pipeline job's prompt, gate and agent when they differ                              |
+
+In a file that lists several Linear teams, `--merge` keeps the list, pins and
+maps no single team, and refuses a `--team` the list does not name.
 
 The file it writes carries what detection produced (in practice a `commands`
 block or an empty object), plus the tracker block when a Linear team is

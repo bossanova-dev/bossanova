@@ -9,6 +9,7 @@ import (
 
 	"connectrpc.com/connect"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
+	"github.com/recurser/bossd/internal/domain"
 	"github.com/recurser/bossd/internal/plugin"
 )
 
@@ -30,6 +31,28 @@ func (s *Server) ListTrackerIssues(ctx context.Context, req *connect.Request[pb.
 		want = "linear"
 	}
 
+	query := strings.TrimSpace(req.Msg.Query)
+	issues, err := s.listIssuesFrom(ctx, repo, want, query)
+	if err != nil {
+		return nil, err
+	}
+
+	keys, err := s.activeSessionKeysForRepo(ctx, req.Msg.RepoId)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("list active sessions: %w", err))
+	}
+	issues = keys.excludeIssues(issues)
+
+	return connect.NewResponse(&pb.ListTrackerIssuesResponse{Issues: issues}), nil
+}
+
+func (s *Server) listIssuesFrom(ctx context.Context, repo *domain.Repo, want, query string) ([]*pb.TrackerIssue, error) {
+	if want == "linear" {
+		if teams := linearTeams(repo); len(teams) > 0 {
+			return listTeamIssues(ctx, s.logger, s.taskSources(), repo, teams, query)
+		}
+	}
+
 	// Validate credentials, build the plugin config map and find the plugin
 	// for the chosen source.
 	source, config, err := trackerSource(ctx, s.taskSources(), repo, want)
@@ -43,19 +66,11 @@ func (s *Server) ListTrackerIssues(ctx context.Context, req *connect.Request[pb.
 	// Call ListAvailableIssues. The query is optional; when set, the plugin pushes
 	// it down to the tracker API as a filter so the search isn't limited to the
 	// first page that the plugin happens to have cached locally.
-	query := strings.TrimSpace(req.Msg.Query)
 	issues, err := source.ListAvailableIssues(ctx, repo.OriginURL, query, config)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("list tracker issues: %w", err))
 	}
-
-	keys, err := s.activeSessionKeysForRepo(ctx, req.Msg.RepoId)
-	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("list active sessions: %w", err))
-	}
-	issues = keys.excludeIssues(issues)
-
-	return connect.NewResponse(&pb.ListTrackerIssuesResponse{Issues: issues}), nil
+	return issues, nil
 }
 
 // taskSources returns the plugin host's task-source lister, or nil when no

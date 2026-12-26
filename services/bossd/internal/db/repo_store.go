@@ -285,7 +285,7 @@ func (s *SQLiteRepoStore) Update(ctx context.Context, id string, params UpdateRe
 // updateRow applies params and returns the updated row unhydrated, reporting
 // whether its keys live in the keyring.
 func (s *SQLiteRepoStore) updateRow(ctx context.Context, id string, params UpdateRepoParams) (*domain.Repo, bool, error) {
-	if params.LinearAPIKey != nil || params.SentryAPIKey != nil {
+	if params.LinearAPIKey != nil || params.SentryAPIKey != nil || len(params.TrackerKeys) > 0 {
 		return s.updateRowWithKeys(ctx, id, params)
 	}
 	// The non-transactional fast path only applies when there is neither a
@@ -405,7 +405,6 @@ func (s *SQLiteRepoStore) update(ctx context.Context, q sqlcgen.DBTX, id string,
 		CanAutoDeleteBranches:           params.CanAutoDeleteBranches, ShouldKeepBranchesCurrent: params.ShouldKeepBranchesCurrent,
 		ShouldArchiveSessionsAfterPrClose: params.ShouldArchiveSessionsAfterPRClose, ShouldArchiveIdleSessions: params.ShouldArchiveIdleSessions,
 		SentryOrg: params.SentryOrg, DefaultSubagentPool: params.DefaultSubagentPool, IsTrusted: params.IsTrusted,
-		MarkColor: params.MarkColor, MarkIcon: params.MarkIcon,
 		SetKeys: keys.setKeys, LinearApiKey: keys.linearAPIKey, SentryApiKey: keys.sentryAPIKey, HasKeyringSecrets: keys.hasKeyringSecrets,
 	}
 	if params.SetupScript != nil {
@@ -513,7 +512,6 @@ func repoFromRow(row sqlcgen.Repo) *domain.Repo {
 		ShouldArchiveSessionsAfterPRClose: row.ShouldArchiveSessionsAfterPrClose, ShouldArchiveIdleSessions: row.ShouldArchiveIdleSessions,
 		ShouldKeepBranchesCurrent: row.ShouldKeepBranchesCurrent, MergeStrategy: models.ParseMergeStrategy(row.MergeStrategy),
 		LinearAPIKey: row.LinearApiKey, SentryAPIKey: row.SentryApiKey, SentryOrg: row.SentryOrg, DefaultSubagentPool: row.DefaultSubagentPool, IsTrusted: row.IsTrusted,
-		MarkColor: row.MarkColor, MarkIcon: row.MarkIcon,
 		CreatedAt: textTime(row.CreatedAt), UpdatedAt: textTime(row.UpdatedAt),
 	}
 }

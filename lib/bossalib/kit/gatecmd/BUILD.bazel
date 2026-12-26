@@ -8,6 +8,7 @@ go_library(
     ],
     importpath = "github.com/recurser/bossalib/kit/gatecmd",
     visibility = ["//visibility:public"],
+    deps = ["//lib/bossalib/kit/trackerkey"],
 )
 
 go_test(

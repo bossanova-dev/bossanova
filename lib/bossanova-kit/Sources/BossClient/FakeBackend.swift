@@ -666,12 +666,7 @@ public final class FakeBackend: BossBackend, Sendable {
 
   public func updateRepoSettings(_ repo: Repository, machineID: String, _ settings: RepoSettings) async throws {
     record("repoSettings \(repo.id)")
-    update {
-      var stored = settings
-      stored.markColor = settings.markColor ?? $0.repoSettings[repo.id]?.markColor ?? ""
-      stored.markIcon = settings.markIcon ?? $0.repoSettings[repo.id]?.markIcon ?? ""
-      $0.repoSettings[repo.id] = stored
-    }
+    update { $0.repoSettings[repo.id] = settings }
   }
 
   public func notes(organizationID: String) async throws -> [OrganizationNote] { try read { $0.notes[organizationID] ?? [] } }

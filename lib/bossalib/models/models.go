@@ -85,15 +85,13 @@ type Repo struct {
 	LinearAPIKey              string
 	SentryAPIKey              string
 	SentryOrg                 string
+	// TrackerKeys are the stored named tracker keys, by the environment variable
+	// each is handed to sessions and gates in. The values are secrets.
+	TrackerKeys map[string]string
 	// DefaultSubagentPool names the vendor pool new sessions of this repo send
 	// their no-model subagents to when the request does not choose one; empty
 	// means no default (Anthropic never needs one, so it is never stored).
 	DefaultSubagentPool string
-	// MarkColor and MarkIcon name the small mark shown before the repository's
-	// name (package repomark). Empty means the default mark derived from the
-	// repository's identity. They hold names, never a colour value.
-	MarkColor string
-	MarkIcon  string
 	// IsTrusted records that the local user trusts this repo's own
 	// configuration: only a trusted repo's agents get Codex project trust and
 	// the global proof secrets (BOS-1562). Set locally only — the orchestrator

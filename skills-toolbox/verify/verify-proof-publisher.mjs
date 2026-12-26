@@ -2,8 +2,8 @@
 //
 // Publisher, first that applies, read only from the trusted base tree: its `proof-publish` hook;
 // no page when its config is unreadable or sets `publishConfig.proof: false`; its configured
-// Access PUT host; the daemon (its own bucket, else the daemon's hosted proof host) when it sets
-// a `publishConfig.proof` block; else the daemon's hosted proof host alone.
+// Access PUT host; the daemon's own bucket when it sets a `publishConfig.proof` block; else the
+// daemon's hosted proof host, which also takes the page whenever one of the others fails.
 //
 // Both daemon publishers send the whole page in one call when it fits, `index.html` last, because
 // the hosted host takes the whole manifest before any byte. A response `pageUrl` is the page.
@@ -20,61 +20,59 @@ export const MAX_OBJECTS_PER_CALL = 64
 
 /** The UploadEvidence destination each daemon publisher sends. */
 export const DAEMON_DESTINATIONS = Object.freeze({
-  daemon: 'EVIDENCE_DESTINATION_LOCAL_OR_HOSTED',
+  daemon: 'EVIDENCE_DESTINATION_LOCAL',
   hosted: 'EVIDENCE_DESTINATION_HOSTED',
 })
 
-export const SETUP_FAILURE_REASONS = Object.freeze([
-  'credentials-missing',
-  'not-configured',
-  'host-unreachable',
-])
-
-/** Whether `reason` is a setup failure. @param {unknown} reason */
-export const isSetupFailure = (reason) =>
-  SETUP_FAILURE_REASONS.includes(/** @type {string} */ (reason))
-
-const HOOK_SETUP_FAILURES = {
-  'hook-failed:script-missing': 'not-configured',
-  'hook-failed:not-configured': 'not-configured',
-  'hook-failed:credentials-missing': 'credentials-missing',
-}
+// Failures the hosted host would meet as well, or that fitting the page answers. Every other
+// failure of a repo's own publisher falls back.
+const NO_FALLBACK_REASONS = [
+  'page-contains-secret',
+  'over-limit',
+  'no-prefix',
+  'no-workspace',
+  'daemon-unsupported',
+]
 
 /**
- * The setup failure an uploadProofPage refusal through `publisher` reports, as
- * `{kind, reason, detail?}`, else null. Only a hook or Access PUT publisher has one.
+ * The failure of a repo's own publisher that an uploadProofPage refusal reports, as
+ * `{kind, reason, detail?}`, else null. The hosted host is the fallback itself, so never has one.
  * @param {{kind?: string} | null | undefined} publisher
  * @param {{ok?: boolean, reason?: string, detail?: string} | null | undefined} failed
  * @returns {{kind: string, reason: string, detail?: string} | null}
  */
-export function setupFailure(publisher, failed) {
-  if (failed?.ok !== false) return null
+export function publisherFailure(publisher, failed) {
   const kind = publisher?.kind
-  const reason =
-    kind === 'hook'
-      ? HOOK_SETUP_FAILURES[/** @type {keyof typeof HOOK_SETUP_FAILURES} */ (failed.reason)]
-      : kind === 'access-put'
-        ? failed.reason
-        : undefined
-  if (!kind || !isSetupFailure(reason)) return null
+  if (failed?.ok !== false || !kind || kind === 'hosted') return null
+  // A hook's own refusal arrives prefixed.
+  const reason = (failed.reason ?? '').replace(/^hook-failed:/, '')
+  if (NO_FALLBACK_REASONS.includes(reason)) return null
   return {
     kind,
-    reason: /** @type {string} */ (reason),
+    reason: reason === 'script-missing' ? 'not-configured' : reason,
     ...(failed.detail ? { detail: failed.detail } : {}),
   }
 }
 
+const PUBLISHER_NAMES = { hook: 'proof-publish hook', daemon: 'proof bucket' }
+
 /**
- * The proof note line for a hosted fallback from `from` (setupFailure), given the `page` result:
- * the failed publisher, its reason and its safe detail, then where the page went. Null without one.
+ * The proof note line for a hosted fallback from `from` (publisherFailure), given the `page` result:
+ * the failed publisher, its reason and its safe detail, then where the page went. Null without one,
+ * and for a daemon with no bucket of its own, where hosted is the ordinary destination.
  * @param {{kind: string, reason: string, detail?: string} | null | undefined} from
  * @param {{published?: boolean, reason?: string}} [page]
  */
 export function fallbackNotice(from, page) {
-  if (!from) return null
+  if (!from || (from.kind === 'daemon' && from.reason === 'not-configured')) return null
   const detail = safeDetail(from.detail ?? '')
-  const label = from.kind === 'hook' ? 'proof-publish hook' : from.kind
-  const failed = `${label}: ${from.reason.replaceAll('-', ' ')}${detail ? ` (${detail})` : ''}`
+  const label =
+    PUBLISHER_NAMES[/** @type {keyof typeof PUBLISHER_NAMES} */ (from.kind)] ?? from.kind
+  const exit = /^exit:(\d+)$/.exec(from.reason)
+  const reason = exit
+    ? `failed with exit code ${exit[1]}`
+    : safeDetail(from.reason).replaceAll('-', ' ')
+  const failed = `${label}: ${reason}${detail ? ` (${detail})` : ''}`
   return page?.published
     ? `${failed}; published to Bossanova hosting instead.`
     : `${failed}; Bossanova hosting did not take the page either (${page?.reason ?? 'unknown'}).`
@@ -88,11 +86,23 @@ function hostedFallbackFor(config) {
   return config.publishConfig?.proof?.hostedFallback === false ? null : { kind: 'hosted' }
 }
 
+// Discovery's skips of a marker that did name this role. A skip without a role may be any
+// extension's, so it says nothing about the publisher.
+const HOOK_FAULTS = ['invalid-publish', 'invalid-modes', 'invalid-leg-timeout']
+
+/**
+ * A publisher that cannot be used at all: `fallback` takes its place, or nothing publishes.
+ * @param {string} kind @param {string} reason @param {{kind: string} | null} fallback
+ */
+const replaced = (kind, reason, fallback) =>
+  fallback ? { publisher: fallback, fallbackFrom: { kind, reason } } : { publisher: null, reason }
+
 /**
  * The publisher for a page on `baseSha` (see the module comment), as `{publisher, fallback?}` or
- * `{publisher: null, reason}`. A hook or Access PUT publisher carries `fallback: {kind: 'hosted'}`
- * unless its config forbids one. Only the base tree is read, so a PR can neither supply a
- * publisher nor switch uploads or the fallback on or off. Never throws.
+ * `{publisher: null, reason}`. A repo's own publisher carries `fallback: {kind: 'hosted'}` unless
+ * its config forbids one; one that cannot even be read is replaced by it, with `fallbackFrom`. Only
+ * the base tree is read, so a PR can neither supply a publisher nor switch uploads or the fallback
+ * on or off. Never throws.
  */
 export function discoverProofPublisher({
   baseSha,
@@ -105,31 +115,27 @@ export function discoverProofPublisher({
   try {
     const trusted = trustedTree({ baseSha, cwd, read })
     if (!trusted?.ok) return { publisher: null, reason: 'trusted-tree-unavailable' }
-    const readConfig = () => {
-      try {
-        return loadConfig(trusted.root) ?? {}
-      } catch {
-        return null
-      }
-    }
-    let extensions
+    // A base hook that cannot be read is a failed publisher, never an absent one.
+    let hookFault = ''
+    let extension
     try {
-      ;({ extensions } = discover({ core: 'boss-verify', role: PUBLISH_ROLE, root: trusted.root }))
+      const found = discover({ core: 'boss-verify', role: PUBLISH_ROLE, root: trusted.root })
+      extension = found.extensions?.[0]
+      if (found.skipped?.some((entry) => HOOK_FAULTS.includes(entry.code)))
+        hookFault = 'invalid-hook-marker'
     } catch {
-      // Discovery reads the same config, so name it when it is what failed.
-      return {
-        publisher: null,
-        reason: readConfig() ? 'publisher-discovery-failed' : 'config-unreadable',
-      }
+      hookFault = 'publisher-discovery-failed'
     }
     // A broken opt-out must never become a hosted upload.
-    const config = readConfig()
+    let config = null
+    try {
+      config = loadConfig(trusted.root) ?? {}
+    } catch {
+      // Stays null: unreadable.
+    }
     const fallback = hostedFallbackFor(config)
-    if (extensions?.[0])
-      return {
-        publisher: { kind: 'hook', extension: extensions[0] },
-        ...(fallback ? { fallback } : {}),
-      }
+    if (extension)
+      return { publisher: { kind: 'hook', extension }, ...(fallback ? { fallback } : {}) }
     if (!config) return { publisher: null, reason: 'config-unreadable' }
     // publishConfigFor maps a non-object block to null, so `false` is read raw.
     if (config.publishConfig?.proof === false) return { publisher: null, reason: 'opted-out' }
@@ -138,7 +144,7 @@ export function discoverProofPublisher({
     )
     if (proof?.kind === 'access-put') {
       if (!isAccessPublishUrl(proof.baseUrl))
-        return { publisher: null, reason: 'invalid-publish-config' }
+        return replaced('access-put', 'invalid-publish-config', fallback)
       return {
         publisher: {
           kind: 'access-put',
@@ -150,7 +156,9 @@ export function discoverProofPublisher({
     }
     // A block holding only `hostedFallback` names no publisher of its own.
     const fallbackOnly = proof && Object.keys(proof).join() === 'hostedFallback'
-    return { publisher: { kind: proof && !fallbackOnly ? 'daemon' : 'hosted' } }
+    if (!proof || fallbackOnly)
+      return hookFault ? replaced('hook', hookFault, fallback) : { publisher: { kind: 'hosted' } }
+    return { publisher: { kind: 'daemon' }, ...(fallback ? { fallback } : {}) }
   } catch {
     return { publisher: null, reason: 'publisher-discovery-failed' }
   }
@@ -198,11 +206,14 @@ const OPAQUE_REASONS = ['upload-failed', 'daemon-unavailable']
 const STAGE_EXPLANATIONS = {
   'server-not-configured': "Hosted review pages aren't set up on this server",
 }
-// The hosted refusals each publisher records verbatim. The daemon publisher's own
-// `not-configured` (no bucket) stays `page-refused`.
-const HOSTED_REASONS = {
-  hosted: ['not-configured', 'quota-exhausted', 'over-limit'],
-  daemon: ['quota-exhausted', 'over-limit'],
+// The refusal headers each publisher records as its page reason.
+const NAMED_REFUSALS = {
+  hosted: {
+    'not-configured': 'not-configured',
+    'quota-exhausted': 'quota-exhausted',
+    'over-limit': 'over-limit',
+  },
+  daemon: { 'not-configured': 'not-configured', 'no-token': 'credentials-missing' },
 }
 
 /**
@@ -211,8 +222,9 @@ const HOSTED_REASONS = {
  */
 export function daemonRefusalReason(publisher, error) {
   const { code, reason } = /** @type {{code?: string, reason?: string}} */ (error ?? {})
-  const passed = HOSTED_REASONS[/** @type {keyof typeof HOSTED_REASONS} */ (publisher?.kind)]
-  if (reason && passed?.includes(reason)) return reason
+  /** @type {Record<string, string> | undefined} */
+  const named = NAMED_REFUSALS[/** @type {keyof typeof NAMED_REFUSALS} */ (publisher?.kind)]
+  if (reason && named && Object.hasOwn(named, reason)) return named[reason]
   return DAEMON_REASONS[/** @type {keyof typeof DAEMON_REASONS} */ (code)] ?? 'daemon-unavailable'
 }
 

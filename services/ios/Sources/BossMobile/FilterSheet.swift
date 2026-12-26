@@ -11,7 +11,6 @@ struct FilterSheet: View {
   let sessions: [Session]
   let names: [String: String]
   @State private var query = ""
-  @Environment(\.dismiss) private var dismiss
 
   var facets: [SessionFacet] { SessionFacet.menuOrder.filter { !$0.options(in: sessions, names: names).isEmpty } }
 
@@ -22,8 +21,8 @@ struct FilterSheet: View {
   }
 
   var body: some View {
-    NavigationStack {
-      List {
+    SheetFrame(title: "Filter") {
+      TokenForm {
         if query.isEmpty {
           ForEach(facets) { f in
             NavigationLink(value: f) {
@@ -31,27 +30,21 @@ struct FilterSheet: View {
                 Text(f.label).foregroundStyle(Palette.title)
                 Spacer()
                 let on = model.filter.selection[f]?.count ?? 0
-                if on > 0 { Text("\(on)").font(Face.small).foregroundStyle(Token.link) }
+                if on > 0 { Text("\(on)").font(Face.small).monospacedDigit().foregroundStyle(Token.link) }
               }
             }
           }
-          .listRowBackground(Palette.card)
         } else {
           ForEach(found, id: \.value) { row in FacetValueRow(model: model, facet: row.facet, value: row.value, sessions: sessions, names: names, showsFacet: true) }
-            .listRowBackground(Palette.card)
+          if found.isEmpty { ListNote(text: "No filter matches “\(query)”.") }
         }
       }
-      .contentMargins(.top, Scale.sp8, for: .scrollContent)
-      .tokenGround()
-      .navigationTitle("Filter")
-      .toolbarTitleDisplayMode(.inline)
       .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Add filter")
       .navigationDestination(for: SessionFacet.self) { FacetValues(model: model, facet: $0, sessions: sessions, names: names) }
       .toolbar {
-        ToolbarItem(placement: .topBarLeading) {
+        ToolbarItem(placement: .topBarTrailing) {
           if !model.filter.isEmpty { Button("Clear") { model.clearFilters() } }
         }
-        ToolbarItem(placement: .topBarTrailing) { Button("Done", role: .confirm) { dismiss() } }
       }
     }
   }
@@ -64,7 +57,7 @@ struct FacetValues: View {
   let names: [String: String]
 
   var body: some View {
-    List {
+    TokenForm {
       if facet.isNegatable, model.filter.selection[facet]?.isEmpty == false {
         Picker("Show sessions that", selection: Binding(
           get: { model.filter.negated.contains(facet) }, set: { model.filter.setNegated(facet, $0) })
@@ -81,9 +74,7 @@ struct FacetValues: View {
           FacetValueRow(model: model, facet: facet, value: v, sessions: sessions, names: names)
         }
       }
-      .listRowBackground(Palette.card)
     }
-    .tokenGround()
     .navigationTitle(facet.label)
     .toolbarTitleDisplayMode(.inline)
   }
@@ -96,7 +87,6 @@ struct FacetValueRow: View {
   let sessions: [Session]
   let names: [String: String]
   var showsFacet = false
-  @SharedReader(.repositories) var repositories
 
   var isOn: Bool { model.filter.selection[facet]?.contains(value) ?? false }
 
@@ -105,11 +95,6 @@ struct FacetValueRow: View {
       HStack(spacing: Scale.sp10) {
         if facet == .status || facet == .needs, let glyph = SessionGroup(rawValue: value)?.glyph ?? SessionNeed(rawValue: value)?.glyph {
           StatusGlyph(kind: glyph)
-        }
-        if facet == .repository {
-          RepoMarkView(
-            mark: model.repoMarks(sessions: sessions, repositories: repositories)
-              .mark(originURL: value, displayName: facet.valueLabel(value, names: names)))
         }
         if showsFacet { Text(facet.label).foregroundStyle(Palette.secondary) }
         Text(facet.valueLabel(value, names: names)).foregroundStyle(Palette.title).lineLimit(1)
@@ -120,6 +105,7 @@ struct FacetValueRow: View {
       }
       .contentShape(Rectangle())
     }
+    .sensoryFeedback(.selection, trigger: isOn)
     .accessibilityAddTraits(isOn ? .isSelected : [])
   }
 }
@@ -159,9 +145,7 @@ struct FilterChips: View {
       Button { model.isFilterMenuShown = true } label: {
         Text(values.count == 1 ? f.valueLabel(values[0], names: names) : "\(values.count) \(f.plural)").fontWeight(.medium).foregroundStyle(Palette.title)
       }
-      Button { model.filter.clear(f) } label: { Image(web: .x, size: Scale.iconSm).frame(width: 28, height: 32).contentShape(Rectangle()) }
-        .foregroundStyle(Palette.secondary)
-        .accessibilityLabel("Remove \(f.label) filter")
+      RemoveButton(label: "Remove \(f.label) filter") { model.filter.clear(f) }
     }
     .font(Face.mini)
     .lineLimit(1)
@@ -190,27 +174,20 @@ struct NewViewSheet: View {
   @SharedReader(.savedViews) var savedViews
   @State private var name = ""
   @State private var detail = ""
+  @State private var isCreating = false
   @FocusState private var isFocused: Bool
-  @Environment(\.dismiss) private var dismiss
 
   var trimmed: String { name.trimmingCharacters(in: .whitespaces) }
 
   var body: some View {
-    NavigationStack {
-      Form {
+    SheetFrame(title: "New view") {
+      TokenForm {
         Section {
-          TextField("View name", text: $name).focused($isFocused)
-          TextField("Description (optional)", text: $detail)
-        } footer: { Text("Saves the current filter and grouping as a tab beside All sessions.") }
-        .listRowBackground(Palette.card)
+          FieldRow(title: "Name", text: $name, isProse: true, prompt: "Ready to merge").focused($isFocused)
+          FieldRow(title: "Description", text: $detail, isProse: true, prompt: "Optional")
+        } footer: { FootNote("Saves the current filter and grouping as a tab beside All sessions.") }
       }
-      .tokenForm()
-      .navigationTitle("New view")
-      .toolbarTitleDisplayMode(.inline)
-      .toolbar {
-        ToolbarItem(placement: .cancellationAction) { Button("Cancel", role: .cancel) { dismiss() } }
-        ToolbarItem(placement: .confirmationAction) { Button("Create", action: create).disabled(trimmed.isEmpty) }
-      }
+      .toolbar { SaveButton(title: "Create", isOff: trimmed.isEmpty, isBusy: isCreating, action: create) }
       .onAppear { isFocused = true }
     }
   }
@@ -218,7 +195,9 @@ struct NewViewSheet: View {
   func create() {
     let (name, detail, filter) = (trimmed, detail, model.filter)
     let display = ViewDisplayOptions(grouping: model.shownGrouping(savedViews), subSessions: model.shownSubSessions(savedViews))
+    isCreating = true
     Task {
+      defer { isCreating = false }
       do {
         let v = try await model.router.current.createSavedView(name: name, description: detail, filter: filter, display: display)
         try? await $savedViews.load()

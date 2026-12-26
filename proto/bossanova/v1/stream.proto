@@ -1401,9 +1401,8 @@ message UpdateRepoCommand {
   // Absent leaves it unchanged; empty or "anthropic" clears it. Additive: an
   // older daemon drops it, so bosso sends it only when set.
   optional string default_subagent_pool = 17;
-  // The repository mark. An older daemon drops these and answers with no mark.
-  optional string mark_color = 18;
-  optional string mark_icon = 19;
+  reserved 18, 19;
+  reserved "mark_color", "mark_icon";
   // An older daemon drops these, so bosso sends each only when set.
   optional bool should_archive_sessions_after_pr_close = 20;
   optional bool should_archive_idle_sessions = 21;

@@ -15,21 +15,17 @@ struct SettingsScreen: View {
 
   var body: some View {
     NavigationStack(path: $path) {
-      List {
-        Group {
-          group("Personal", SettingsPages.personal(model))
-          group("Machines", SettingsPages.machines)
-          if model.capabilities.contains(.organizations) {
-            ForEach(organizations) { org in
-              group(org.isOwner ? org.name : "\(org.name) · member", SettingsPages.organization(org), also: org.name)
-            }
-            if matches("New organization") { group("", [.init(page: .newOrganization, label: "New organization", icon: .plus)]) }
+      TokenForm {
+        group("Personal", SettingsPages.personal(model))
+        group("Machines", SettingsPages.machines)
+        if model.capabilities.contains(.organizations) {
+          ForEach(organizations) { org in
+            group(heading(org), SettingsPages.organization(org), also: org.name)
           }
-          if let account = model.account, search.isEmpty { AccountSection(account: account) { dismiss() } }
+          if matches("New organization") { group("", [.init(page: .newOrganization, label: "New organization", icon: .plus)]) }
         }
-        .listRowBackground(Palette.card)
+        if let account = model.account, search.isEmpty { AccountSection(account: account) { dismiss() } }
       }
-      .tokenGround()
       .searchable(text: $search, prompt: "Search settings")
       .navigationTitle("Settings")
       .toolbarTitleDisplayMode(.inline)
@@ -38,12 +34,18 @@ struct SettingsScreen: View {
     }
     .tint(Token.accent)
     .preferredColorScheme(model.theme.colorScheme)
-    .overlay(alignment: .top) { BannerHost(model: model) }
+    .overlay(alignment: .top) { BannerHost(model: model, isRoot: false) }
     .onChange(of: model.requestedSettingsPage, initial: true) {
       guard let page = model.requestedSettingsPage else { return }
       model.requestedSettingsPage = nil
       path = [page]
     }
+  }
+
+  /// An organization's name; one named as the first group is says it is an organization.
+  func heading(_ org: Organization) -> String {
+    let name = org.name == "Personal" ? "Personal organization" : org.name
+    return org.isOwner ? name : "\(name) · member"
   }
 
   var query: String { search.trimmingCharacters(in: .whitespaces).lowercased() }
@@ -52,14 +54,9 @@ struct SettingsScreen: View {
   @ViewBuilder func group(_ title: String, _ entries: [SettingsPages.Entry], also: String = "") -> some View {
     let shown = entries.filter { matches($0.label, also) }
     if !shown.isEmpty {
-      Section(title) {
+      Section(titled: title) {
         ForEach(shown, id: \.page) { e in
-          NavigationLink(value: e.page) {
-            HStack(spacing: Scale.sp12) {
-              Image(web: e.icon, size: Scale.fs18).foregroundStyle(Palette.secondary).frame(width: 24)
-              Text(e.label).font(Face.body).foregroundStyle(Palette.title)
-            }
-          }
+          NavigationLink(value: e.page) { IconRow(icon: e.icon, title: e.label) }
         }
       }
     }
@@ -121,8 +118,8 @@ private struct SettingsPageView: View {
 
   var body: some View {
     switch page {
-    case .preferences: PreferencesPage(model: model, path: $path)
-    case .profile, .account: ProfilePage(model: model, path: $path)
+    case .preferences: PreferencesPage(model: model)
+    case .profile, .account: ProfilePage(model: model)
     case .security: SecurityPage(model: model)
     case .notifications: NotificationsPage(model: model)
     case .views: FavoritesPage(model: model)
@@ -155,7 +152,7 @@ private struct AccountSection: View {
   var body: some View {
     if case .signedIn(let email) = account.state {
       Section {
-        Button("Sign out", role: .destructive) { isAsking = true }.font(Face.body).foregroundStyle(Token.red)
+        RowButton("Sign out", isDanger: true) { isAsking = true }
       } footer: {
         FootNote("Signed in as \(email)")
       }
@@ -166,209 +163,6 @@ private struct AccountSection: View {
         }
       } message: {
         Text("Your sessions keep running on their machines.")
-      }
-    }
-  }
-}
-
-// MARK: - Parts
-
-/// A settings page: a form on the web's ground under its title.
-struct SettingsForm<Content: View>: View {
-  let title: String
-  var lede: String?
-  @ViewBuilder let content: Content
-
-  init(_ title: String, lede: String? = nil, @ViewBuilder content: () -> Content) {
-    self.title = title
-    self.lede = lede
-    self.content = content()
-  }
-
-  var body: some View {
-    Form {
-      Group {
-        if let lede, !lede.isEmpty {
-          Section {} header: { Text(lede).font(Face.small).foregroundStyle(Palette.secondary) }
-        }
-        content.listRowBackground(Palette.card)
-      }
-    }
-    .font(Face.body)
-    .contentMargins(.top, Scale.sp8, for: .scrollContent)
-    .tokenForm()
-    .navigationTitle(title)
-    .toolbarTitleDisplayMode(.inline)
-  }
-}
-
-/// The words under a group, as quiet as the ones that open a page.
-struct FootNote: View {
-  let words: String
-  init(_ words: String) { self.words = words }
-  var body: some View { Text(words).font(Face.small).foregroundStyle(Palette.secondary) }
-}
-
-/// A row: what it is over a quiet description, then its control.
-struct SetRow<Control: View>: View {
-  let title: String
-  var detail: String?
-  @ViewBuilder let control: Control
-
-  init(_ title: String, _ detail: String? = nil, @ViewBuilder control: () -> Control) {
-    self.title = title
-    self.detail = detail
-    self.control = control()
-  }
-
-  var body: some View {
-    HStack(spacing: Scale.sp12) {
-      RowWords(title: title, detail: detail)
-      Spacer(minLength: Scale.sp8)
-      control
-    }
-  }
-}
-
-struct RowWords: View {
-  let title: String
-  var detail: String?
-
-  var body: some View {
-    VStack(alignment: .leading, spacing: Scale.sp2) {
-      Text(title).foregroundStyle(Palette.title)
-      if let detail, !detail.isEmpty { Text(detail).font(Face.mini).foregroundStyle(Palette.secondary) }
-    }
-    .padding(.vertical, Scale.sp3)
-  }
-}
-
-struct SetToggle: View {
-  let title: String
-  var detail: String?
-  @Binding var isOn: Bool
-
-  init(_ title: String, _ detail: String? = nil, isOn: Binding<Bool>) {
-    self.title = title
-    self.detail = detail
-    _isOn = isOn
-  }
-
-  var body: some View { Toggle(isOn: $isOn) { RowWords(title: title, detail: detail) }.tint(Token.accent) }
-}
-
-struct SetValue: View {
-  let text: String
-  var body: some View { Text(text).foregroundStyle(Palette.secondary).multilineTextAlignment(.trailing).textSelection(.enabled) }
-}
-
-/// A coloured dot and its word.
-struct StatusDot: View {
-  let text: String
-  let intent: DisplayIntent
-
-  var color: Color {
-    switch intent {
-    case .success: Token.green
-    case .warning: Token.orange
-    case .danger: Token.red
-    case .info: Token.accentTint
-    case .muted, .unspecified: Palette.tertiary
-    }
-  }
-
-  var body: some View {
-    HStack(spacing: Scale.sp6) {
-      Circle().fill(color).frame(width: Scale.sp8, height: Scale.sp8)
-      if !text.isEmpty { Text(text).font(Face.small).foregroundStyle(Palette.secondary) }
-    }
-    .fixedSize()
-  }
-}
-
-/// A line where a list has nothing, is loading, or could not be read.
-struct ListNote: View {
-  let text: String
-  var body: some View { if !text.isEmpty { Text(text).font(Face.small).foregroundStyle(Palette.secondary) } }
-}
-
-/// A command to run on a machine: a tap copies it.
-struct CommandRow: View {
-  let title: String
-  let detail: String
-  let command: String
-  let model: AppModel
-
-  var body: some View {
-    VStack(alignment: .leading, spacing: Scale.sp8) {
-      RowWords(title: title, detail: detail)
-      CopyValue(text: command, value: command, model: model)
-        .font(Face.monoMini)
-        .foregroundStyle(Palette.body)
-        .padding(.horizontal, Scale.sp12)
-        .padding(.vertical, Scale.sp4)
-        .background(RoundedRectangle(cornerRadius: Scale.rXl, style: .continuous).fill(Token.codeBg))
-    }
-    .padding(.vertical, Scale.sp4)
-  }
-}
-
-/// A secret shown once, with Copy and Done.
-struct SecretRow: View {
-  let title: String
-  let detail: String
-  let value: String
-  let model: AppModel
-  let done: () -> Void
-
-  var body: some View {
-    VStack(alignment: .leading, spacing: Scale.sp10) {
-      RowWords(title: title, detail: detail)
-      Text(value).font(Face.monoMini).textSelection(.enabled).privacySensitive()
-        .padding(Scale.sp12).frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: Scale.rXl).fill(Token.codeBg))
-      HStack(spacing: Scale.sp8) {
-        Button("Copy") { model.copy(value) }.buttonStyle(.pillPrimary)
-        Button("Done", action: done).buttonStyle(.pill)
-      }
-    }
-    .padding(.vertical, Scale.sp4)
-  }
-}
-
-/// A page with no native screen: it opens on the web, signed in as the same account.
-struct WebPage: View {
-  let title: String
-  let path: String
-  let model: AppModel
-
-  var body: some View {
-    EmptyNote(title: title, message: "This page opens in your browser.", icon: .globe) {
-      Button("Open in browser") { model.openExternal(model.webURL(path)) }.buttonStyle(.pillPrimary)
-    }
-    .background(Palette.content.ignoresSafeArea())
-    .navigationTitle(title)
-    .toolbarTitleDisplayMode(.inline)
-  }
-}
-
-enum Day {
-  /// "Dec 1" this year, "Dec 1, 2025" before.
-  static func short(_ d: Date) -> String {
-    let isThisYear = Calendar.current.isDate(d, equalTo: Date(), toGranularity: .year)
-    return d.formatted(isThisYear ? .dateTime.month(.abbreviated).day() : .dateTime.month(.abbreviated).day().year())
-  }
-}
-
-extension AppModel {
-  /// Runs a settings write, then says so, or says why it failed.
-  func write(_ done: String? = nil, _ body: @escaping @MainActor (any BossBackend) async throws -> Void) {
-    Task {
-      do {
-        try await body(router.current)
-        if let done { banner = Banner(text: done, isError: false) }
-      } catch {
-        banner = Banner(text: error.localizedDescription, isError: true)
       }
     }
   }

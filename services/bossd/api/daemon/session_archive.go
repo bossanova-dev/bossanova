@@ -259,7 +259,7 @@ func (s *Server) sessionProtoWithRepo(ctx context.Context, sess *models.Session)
 		if repo, err := s.repos.Get(ctx, sess.RepoID); err == nil && repo != nil {
 			p.RepoDisplayName = repo.DisplayName
 			p.RepoOriginUrl = CanonicalRepoOriginURL(repo.OriginURL)
-			HydrateRepoFields(p, repo)
+			HydrateRepoServe(p, repo)
 		}
 	}
 	return p

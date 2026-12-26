@@ -482,6 +482,11 @@ const trackerAdapter = object({
         },
       ]),
     ),
+    apiUrl: {
+      type: 'string',
+      pattern: '^https://[^\\s/]\\S*$',
+      'x-msg': 'trackerConfig.{1}.apiUrl must be an https URL when present',
+    },
     states: roleMap('states'),
     labels: roleMap('labels'),
     githubLabels: roleMap('githubLabels'),
@@ -517,6 +522,67 @@ const trackerAdapter = object({
     selection: known,
   },
 })
+
+const trackerTeamField = (field, rule, node) => ({
+  ...node,
+  'x-msg': `trackerConfig.{1}.teams[{3}].${field} ${rule}`,
+})
+const trackerTeamRoleMap = (field) =>
+  object({
+    'x-msg': `trackerConfig.{1}.teams[{3}].${field} must map roles to non-empty strings when present`,
+    additionalProperties: nonEmptyString,
+  })
+const linearAdapter = {
+  ...trackerAdapter,
+  properties: {
+    ...trackerAdapter.properties,
+    teams: {
+      type: 'array',
+      minItems: 1,
+      'x-msg': {
+        type: 'trackerConfig.{1}.teams must be a non-empty array',
+        minItems: 'trackerConfig.{1}.teams must be a non-empty array',
+      },
+      items: object({
+        'x-msg': {
+          type: 'trackerConfig.{1}.teams[{3}] must be an object',
+          additionalProperties:
+            'trackerConfig.{1}.teams[{3}].{extra} is unknown (expected team, teamKey, apiKeyEnv, paths, states, labels, mcpServer)',
+        },
+        required: ['team', 'teamKey', 'apiKeyEnv'],
+        properties: {
+          team: trackerTeamField('team', 'must be a non-empty string', nonBlankString),
+          teamKey: trackerTeamField(
+            'teamKey',
+            'must be the ticket prefix: letters, digits and underscores',
+            { type: 'string', pattern: '^[A-Za-z0-9_]+$' },
+          ),
+          apiKeyEnv: trackerTeamField(
+            'apiKeyEnv',
+            'must be the NAME of an environment variable such as LINEAR_API_KEY or ACME_LINEAR_API_KEY (at most 64 characters), never the key itself',
+            {
+              type: 'string',
+              maxLength: 64,
+              pattern: '^([A-Z][A-Z0-9_]*_)?LINEAR_API_KEY(_[A-Z0-9_]+)?$',
+            },
+          ),
+          paths: trackerTeamField('paths', 'must be an array of non-empty repository folders', {
+            type: 'array',
+            items: nonBlankString,
+          }),
+          states: trackerTeamRoleMap('states'),
+          labels: trackerTeamRoleMap('labels'),
+          mcpServer: trackerTeamField(
+            'mcpServer',
+            'must be a non-empty string when present',
+            nonEmptyString,
+          ),
+        },
+        additionalProperties: false,
+      }),
+    },
+  },
+}
 
 const publishAdapter = object({
   'x-msg': { type: 'publishConfig.{1} must be an object' },
@@ -832,6 +898,7 @@ export const schema = object({
     trackerConfig: object({
       'x-msg': { type: 'trackerConfig must be an object' },
       properties: {
+        linear: linearAdapter,
         github: {
           ...trackerAdapter,
           required: ['repository'],

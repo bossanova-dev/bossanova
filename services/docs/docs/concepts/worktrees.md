@@ -112,7 +112,8 @@ The worktree directory doesn't. When you or an agent archive a session,
 
 Build output that git ignores, the files `bossd` writes while you leave them
 unchanged, [files your setup script left](#files-your-setup-script-leaves),
-copies of files in your main checkout and the paths in
+copies of files in your main checkout, a `.env` file whose every line is also in
+your main checkout's and the paths in
 [`archive.deletablePaths`](../guides/project-config.md#archive) do not count.
 
 It also refuses when it cannot check. Nothing is archived, and you see what
@@ -214,7 +215,8 @@ seconds. Files beyond those limits count as work. The record is in
   that cannot be made again, including ignored files you wrote by hand. Build
   output that git ignores, the files `bossd` writes while you leave them
   unchanged, files your setup script left, copies of files in your main
-  checkout and the paths in
+  checkout, a `.env` file whose every line is also in your main checkout's and
+  the paths in
   [`archive.deletablePaths`](../guides/project-config.md#archive) do not count.
   An archive you or an agent start
   [asks first](#archiving-asks-before-it-deletes-files) about the same files.

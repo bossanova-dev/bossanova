@@ -53,8 +53,6 @@ import Testing
   @Test func repoSettingsAreSignedWithEveryOptionalFieldsPresenceKept() async throws {
     let mac = try SignedMac(admitsEverything: true)
     var settings = RepoSettings(displayName: "Web", mergeStrategy: .squash, canAutoMerge: true, hasSealedScripts: true)
-    settings.markColor = "teal"
-    settings.markIcon = nil
     settings.updatedAt = Date(timeIntervalSince1970: 1_700_000_000)
     try await mac.backend.updateRepoSettings(Self.repository, machineID: "dmn_studio", settings)
 
@@ -68,8 +66,6 @@ import Testing
     #expect(arm.displayName == "Web")
     #expect(arm.mergeStrategy == .squash)
     #expect(arm.canAutoMerge)
-    #expect(arm.markColor == "teal")
-    #expect(!sent.hasMarkIcon && !arm.hasMarkIcon, "an unchanged half stays unsent")
     #expect(arm.hasExpectedUpdatedAt && arm.expectedUpdatedAt == sent.expectedUpdatedAt)
     #expect(!sent.hasSetupScript && !arm.hasSetupScript, "sealed scripts stay unsent and unsigned")
     #expect(!arm.hasLinearKey && !arm.hasSentryKey)

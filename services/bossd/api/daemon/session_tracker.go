@@ -53,6 +53,8 @@ func (s *Server) SetSessionTracker(ctx context.Context, req *connect.Request[pb.
 	switch {
 	case errors.Is(err, session.ErrTrackerNotConfigured):
 		return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("no usable tracker for this repo: %w", err))
+	case errors.Is(err, errTrackerTeam):
+		return nil, connect.NewError(connect.CodeFailedPrecondition, err)
 	case errors.Is(err, session.ErrTrackerIssueNotFound):
 		return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("%s not found among the tracker's open issues", trackerID))
 	case err != nil:

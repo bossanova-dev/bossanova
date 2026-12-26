@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/recurser/boss/api/cli/cliutil"
+	"github.com/recurser/boss/internal/domain/prverdict"
 	"github.com/recurser/boss/internal/domain/rpc"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/spf13/cobra"
@@ -388,8 +389,8 @@ func TestPRSignOffs_Sessions_AC280702(t *testing.T) {
 			})
 		}
 
-		if got := shellQuoteRepo(""); got != "''" {
-			t.Fatalf("shellQuoteRepo(\"\") = %q, want ''", got)
+		if got := prverdict.ShellQuoteRepo(""); got != "''" {
+			t.Fatalf("prverdict.ShellQuoteRepo(\"\") = %q, want ''", got)
 		}
 	})
 

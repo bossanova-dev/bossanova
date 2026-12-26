@@ -41,6 +41,7 @@ go_library(
         "//lib/bossalib/models",
         "//services/boss/api/tui/ui",
         "//services/boss/internal/domain/display",
+        "//services/boss/internal/domain/prverdict",
         "//services/boss/internal/domain/rpc",
         "@com_github_charmbracelet_x_ansi//:ansi",
         "@land_charm_bubbles_v2//spinner",

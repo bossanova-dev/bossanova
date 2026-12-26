@@ -64,7 +64,7 @@ other flags.`,
 	update.Flags().Bool("no-delete-branches", false, "Disable deleting local branches after archiving")
 	update.Flags().Bool("keep-branches-current", false, "Enable proactively rebasing in-flight session branches when the base advances")
 	update.Flags().Bool("no-keep-branches-current", false, "Disable proactively rebasing in-flight session branches when the base advances")
-	addRepoMarkFlags(update)
+	addTrackerKeyFlags(update)
 	update.Flags().Bool("archive-closed-pr", false, "Archive sessions 24 hours after their PR closes unmerged; orchestrators and sessions replied to in the last 30 days are kept")
 	update.Flags().Bool("no-archive-closed-pr", false, "Keep sessions whose PR closed unmerged")
 	update.Flags().Bool("archive-idle", false, "Archive sessions with no PR after 7 idle days; to keep a chat, mark it as an orchestrator or reply to it at least every 30 days")

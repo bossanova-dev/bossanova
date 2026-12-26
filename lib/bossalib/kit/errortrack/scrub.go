@@ -28,7 +28,7 @@ var (
 	reAuthHeaderMulti = regexp.MustCompile(`(?i)(\bAuthorization:\s*(?:Digest|MAC|AWS4-HMAC-SHA256)\s+)[^\r\n]+`)
 	reBearer          = regexp.MustCompile(`(?i)(\bBearer\s+)[A-Za-z0-9._~+/\-]{20,}`)
 	reEmail           = regexp.MustCompile(`[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}`)
-	reEnvSecret       = regexp.MustCompile(`(?i)((?:api[_-]?key|secret|token|password|passwd)\s*[=:]\s*)\S+`)
+	reEnvSecret       = regexp.MustCompile(`(?i)((?:api[_-]?key(?:_[A-Za-z0-9]+)*|secret|token|password|passwd)\s*[=:]\s*)\S+`)
 )
 
 func beforeSend(app string) func(*sentry.Event, *sentry.EventHint) *sentry.Event {

@@ -2804,13 +2804,6 @@ type Repo struct {
 	// it; no dated API bump. See
 	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
 	DefaultSubagentPool string `protobuf:"bytes,32,opt,name=default_subagent_pool,json=defaultSubagentPool,proto3" json:"default_subagent_pool,omitempty"`
-	// The chosen repository mark: a color token name and an icon name, never a
-	// hex value. Empty means the default for the repository's owner/name (see
-	// lib/bossalib/repomark), as does a name the reader does not know. Sealed
-	// with the other settings bosso never reads. Additive fields; no dated API
-	// bump. See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
-	MarkColor string `protobuf:"bytes,33,opt,name=mark_color,json=markColor,proto3" json:"mark_color,omitempty"`
-	MarkIcon  string `protobuf:"bytes,34,opt,name=mark_icon,json=markIcon,proto3" json:"mark_icon,omitempty"`
 	// Whether the daemon archives a session 24 hours after its pull request was
 	// closed without merging. On for repositories added with this field, off for
 	// older ones. Additive: older clients ignore it; no dated API bump. See
@@ -2819,8 +2812,14 @@ type Repo struct {
 	// Whether the daemon archives a session that has no pull request once it has
 	// been idle for 7 days. Same defaults and compatibility as the field above.
 	ShouldArchiveIdleSessions bool `protobuf:"varint,36,opt,name=should_archive_idle_sessions,json=shouldArchiveIdleSessions,proto3" json:"should_archive_idle_sessions,omitempty"`
-	unknownFields             protoimpl.UnknownFields
-	sizeCache                 protoimpl.SizeCache
+	// The names, sorted, of the repository's stored named tracker keys: the
+	// environment variables its sessions and gates receive. Never a value, on
+	// any path. Sealed with the other settings bosso never reads. Additive:
+	// older clients ignore it; no dated API bump. See
+	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff
+	TrackerKeyNames []string `protobuf:"bytes,37,rep,name=tracker_key_names,json=trackerKeyNames,proto3" json:"tracker_key_names,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *Repo) Reset() {
@@ -3042,20 +3041,6 @@ func (x *Repo) GetDefaultSubagentPool() string {
 	return ""
 }
 
-func (x *Repo) GetMarkColor() string {
-	if x != nil {
-		return x.MarkColor
-	}
-	return ""
-}
-
-func (x *Repo) GetMarkIcon() string {
-	if x != nil {
-		return x.MarkIcon
-	}
-	return ""
-}
-
 func (x *Repo) GetShouldArchiveSessionsAfterPrClose() bool {
 	if x != nil {
 		return x.ShouldArchiveSessionsAfterPrClose
@@ -3068,6 +3053,13 @@ func (x *Repo) GetShouldArchiveIdleSessions() bool {
 		return x.ShouldArchiveIdleSessions
 	}
 	return false
+}
+
+func (x *Repo) GetTrackerKeyNames() []string {
+	if x != nil {
+		return x.TrackerKeyNames
+	}
+	return nil
 }
 
 // SecretUpdate carries a secret mutation. value is required iff action == SET
@@ -3169,12 +3161,7 @@ type RepoSettings struct {
 	// sealed body here unchanged. Clients open it as Repo. Additive field; no
 	// dated API bump. See
 	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
-	SealedBody *SealedBody `protobuf:"bytes,18,opt,name=sealed_body,json=sealedBody,proto3" json:"sealed_body,omitempty"`
-	// Projections of Repo.mark_color and Repo.mark_icon; a sealed repository's
-	// ride in sealed_body with its scripts. Additive; no dated API bump. See
-	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
-	MarkColor     string `protobuf:"bytes,20,opt,name=mark_color,json=markColor,proto3" json:"mark_color,omitempty"`
-	MarkIcon      string `protobuf:"bytes,21,opt,name=mark_icon,json=markIcon,proto3" json:"mark_icon,omitempty"`
+	SealedBody    *SealedBody `protobuf:"bytes,18,opt,name=sealed_body,json=sealedBody,proto3" json:"sealed_body,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3354,20 +3341,6 @@ func (x *RepoSettings) GetSealedBody() *SealedBody {
 		return x.SealedBody
 	}
 	return nil
-}
-
-func (x *RepoSettings) GetMarkColor() string {
-	if x != nil {
-		return x.MarkColor
-	}
-	return ""
-}
-
-func (x *RepoSettings) GetMarkIcon() string {
-	if x != nil {
-		return x.MarkIcon
-	}
-	return ""
 }
 
 // RepoSetupField is one entry in the daemon's read-only projection of a
@@ -4045,12 +4018,6 @@ type Session struct {
 	// additive output field older clients ignore. See
 	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
 	ParentTrackerId *string `protobuf:"bytes,117,opt,name=parent_tracker_id,json=parentTrackerId,proto3,oneof" json:"parent_tracker_id,omitempty"`
-	// Projections of the repository's chosen mark, filled by the daemon like
-	// repo_display_name; empty means the default mark (see Repo.mark_color).
-	// Additive output fields; no dated API bump. See
-	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
-	RepoMarkColor string `protobuf:"bytes,118,opt,name=repo_mark_color,json=repoMarkColor,proto3" json:"repo_mark_color,omitempty"`
-	RepoMarkIcon  string `protobuf:"bytes,119,opt,name=repo_mark_icon,json=repoMarkIcon,proto3" json:"repo_mark_icon,omitempty"`
 	// Sub-sessions of this session's parent, or of this session when it is a
 	// parent itself, that are merged and archived on the same daemon. Archived
 	// sessions are not listed, so a parent's rollup adds this to the merged ones
@@ -4917,20 +4884,6 @@ func (x *Session) GetParentSessionId() string {
 func (x *Session) GetParentTrackerId() string {
 	if x != nil && x.ParentTrackerId != nil {
 		return *x.ParentTrackerId
-	}
-	return ""
-}
-
-func (x *Session) GetRepoMarkColor() string {
-	if x != nil {
-		return x.RepoMarkColor
-	}
-	return ""
-}
-
-func (x *Session) GetRepoMarkIcon() string {
-	if x != nil {
-		return x.RepoMarkIcon
 	}
 	return ""
 }
@@ -11958,7 +11911,7 @@ const file_bossanova_v1_models_proto_rawDesc = "" +
 	" \x01(\tR\x06detail\x129\n" +
 	"\n" +
 	"created_at\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAtB\v\n" +
-	"\t_reset_at\"\x86\r\n" +
+	"\t_reset_at\"\x93\r\n" +
 	"\x04Repo\x12\x14\n" +
 	"\x02id\x18\x01 \x01(\tB\x04\x90\xf4\x18\x01R\x02id\x12'\n" +
 	"\fdisplay_name\x18\x02 \x01(\tB\x04\x90\xf4\x18\x01R\vdisplayName\x12#\n" +
@@ -11994,18 +11947,17 @@ const file_bossanova_v1_models_proto_rawDesc = "" +
 	"\x12has_sentry_api_key\x18\x1e \x01(\bB\x04\x90\xf4\x18\x01R\x0fhasSentryApiKey\x12?\n" +
 	"\vsealed_body\x18\x1f \x01(\v2\x18.bossanova.v1.SealedBodyB\x04\x90\xf4\x18\x01R\n" +
 	"sealedBody\x128\n" +
-	"\x15default_subagent_pool\x18  \x01(\tB\x04\x90\xf4\x18\x01R\x13defaultSubagentPool\x12#\n" +
-	"\n" +
-	"mark_color\x18! \x01(\tB\x04\x90\xf4\x18\x02R\tmarkColor\x12!\n" +
-	"\tmark_icon\x18\" \x01(\tB\x04\x90\xf4\x18\x02R\bmarkIcon\x12W\n" +
+	"\x15default_subagent_pool\x18  \x01(\tB\x04\x90\xf4\x18\x01R\x13defaultSubagentPool\x12W\n" +
 	"&should_archive_sessions_after_pr_close\x18# \x01(\bB\x04\x90\xf4\x18\x01R!shouldArchiveSessionsAfterPrClose\x12E\n" +
-	"\x1cshould_archive_idle_sessions\x18$ \x01(\bB\x04\x90\xf4\x18\x01R\x19shouldArchiveIdleSessionsB\x0f\n" +
+	"\x1cshould_archive_idle_sessions\x18$ \x01(\bB\x04\x90\xf4\x18\x01R\x19shouldArchiveIdleSessions\x120\n" +
+	"\x11tracker_key_names\x18% \x03(\tB\x04\x90\xf4\x18\x02R\x0ftrackerKeyNamesB\x0f\n" +
 	"\r_setup_scriptB\x0f\n" +
-	"\r_serve_scriptJ\x04\b\f\x10\rJ\x04\b\r\x10\x0eJ\x04\b\x14\x10\x15J\x04\b\x10\x10\x11J\x04\b\x13\x10\x14\"g\n" +
+	"\r_serve_scriptJ\x04\b\f\x10\rJ\x04\b\r\x10\x0eJ\x04\b\x14\x10\x15J\x04\b\x10\x10\x11J\x04\b\x13\x10\x14J\x04\b!\x10\"J\x04\b\"\x10#R\n" +
+	"mark_colorR\tmark_icon\"g\n" +
 	"\fSecretUpdate\x122\n" +
 	"\x06action\x18\x01 \x01(\x0e2\x1a.bossanova.v1.SecretActionR\x06action\x12\x19\n" +
 	"\x05value\x18\x02 \x01(\tH\x00R\x05value\x88\x01\x01B\b\n" +
-	"\x06_value\"\xfe\t\n" +
+	"\x06_value\"\xd9\t\n" +
 	"\fRepoSettings\x12\x14\n" +
 	"\x02id\x18\x01 \x01(\tB\x04\x90\xf4\x18\x01R\x02id\x12'\n" +
 	"\fdisplay_name\x18\x02 \x01(\tB\x04\x90\xf4\x18\x01R\vdisplayName\x12,\n" +
@@ -12032,12 +11984,10 @@ const file_bossanova_v1_models_proto_rawDesc = "" +
 	"is_trusted\x18\x11 \x01(\bB\x04\x90\xf4\x18\x01R\tisTrusted\x128\n" +
 	"\x15default_subagent_pool\x18\x13 \x01(\tB\x04\x90\xf4\x18\x01R\x13defaultSubagentPool\x12?\n" +
 	"\vsealed_body\x18\x12 \x01(\v2\x18.bossanova.v1.SealedBodyB\x04\x90\xf4\x18\x01R\n" +
-	"sealedBody\x12#\n" +
-	"\n" +
-	"mark_color\x18\x14 \x01(\tB\x04\x90\xf4\x18\x02R\tmarkColor\x12!\n" +
-	"\tmark_icon\x18\x15 \x01(\tB\x04\x90\xf4\x18\x02R\bmarkIconB\x0f\n" +
+	"sealedBodyB\x0f\n" +
 	"\r_setup_scriptB\x0f\n" +
-	"\r_serve_script\"\xed\x01\n" +
+	"\r_serve_scriptJ\x04\b\x14\x10\x15J\x04\b\x15\x10\x16R\n" +
+	"mark_colorR\tmark_icon\"\xed\x01\n" +
 	"\x0eRepoSetupField\x12\x16\n" +
 	"\x03key\x18\x01 \x01(\tB\x04\x90\xf4\x18\x01R\x03key\x12\x1a\n" +
 	"\x05value\x18\x02 \x01(\tB\x04\x90\xf4\x18\x02R\x05value\x12;\n" +
@@ -12051,7 +12001,7 @@ const file_bossanova_v1_models_proto_rawDesc = "" +
 	"\x0eArchiveRefusal\x127\n" +
 	"\x04hold\x18\x01 \x01(\x0e2\x1d.bossanova.v1.AutoArchiveHoldB\x04\x90\xf4\x18\x01R\x04hold\x12<\n" +
 	"\aremoval\x18\x02 \x01(\x0e2\x1c.bossanova.v1.RefusedRemovalB\x04\x90\xf4\x18\x01R\aremoval\x122\n" +
-	"\x12held_session_count\x18\x03 \x01(\x05B\x04\x90\xf4\x18\x01R\x10heldSessionCount\"\xc5;\n" +
+	"\x12held_session_count\x18\x03 \x01(\x05B\x04\x90\xf4\x18\x01R\x10heldSessionCount\"\x98;\n" +
 	"\aSession\x12\x14\n" +
 	"\x02id\x18\x01 \x01(\tB\x04\x90\xf4\x18\x01R\x02id\x12\x1d\n" +
 	"\arepo_id\x18\x02 \x01(\tB\x04\x90\xf4\x18\x01R\x06repoId\x12\x1a\n" +
@@ -12188,9 +12138,7 @@ const file_bossanova_v1_models_proto_rawDesc = "" +
 	"\rsubagent_pool\x18r \x01(\tB\x04\x90\xf4\x18\x02R\fsubagentPool\x12+\n" +
 	"\x0esubagent_model\x18s \x01(\tB\x04\x90\xf4\x18\x02R\rsubagentModel\x125\n" +
 	"\x11parent_session_id\x18t \x01(\tB\x04\x90\xf4\x18\x01H\x19R\x0fparentSessionId\x88\x01\x01\x125\n" +
-	"\x11parent_tracker_id\x18u \x01(\tB\x04\x90\xf4\x18\x02H\x1aR\x0fparentTrackerId\x88\x01\x01\x12,\n" +
-	"\x0frepo_mark_color\x18v \x01(\tB\x04\x90\xf4\x18\x02R\rrepoMarkColor\x12*\n" +
-	"\x0erepo_mark_icon\x18w \x01(\tB\x04\x90\xf4\x18\x02R\frepoMarkIcon\x12E\n" +
+	"\x11parent_tracker_id\x18u \x01(\tB\x04\x90\xf4\x18\x02H\x1aR\x0fparentTrackerId\x88\x01\x01\x12E\n" +
 	"\x1cparent_archived_merged_count\x18x \x01(\rB\x04\x90\xf4\x18\x02R\x19parentArchivedMergedCount\x12U\n" +
 	"\x13auto_archive_reason\x18y \x01(\x0e2\x1f.bossanova.v1.AutoArchiveReasonB\x04\x90\xf4\x18\x01R\x11autoArchiveReason\x12O\n" +
 	"\x11auto_archive_hold\x18z \x01(\x0e2\x1d.bossanova.v1.AutoArchiveHoldB\x04\x90\xf4\x18\x01R\x0fautoArchiveHoldB\x13\n" +
@@ -12222,7 +12170,7 @@ const file_bossanova_v1_models_proto_rawDesc = "" +
 	"\x13_working_chat_countB\x13\n" +
 	"\x11_repair_queued_atB\x14\n" +
 	"\x12_parent_session_idB\x14\n" +
-	"\x12_parent_tracker_id\"B\n" +
+	"\x12_parent_tracker_idJ\x04\bv\x10wJ\x04\bw\x10xR\x0frepo_mark_colorR\x0erepo_mark_icon\"B\n" +
 	"\x10ProofPageProblem\x12\x16\n" +
 	"\x06reason\x18\x01 \x01(\tR\x06reason\x12\x16\n" +
 	"\x06detail\x18\x02 \x01(\tR\x06detail\"\xac\x01\n" +

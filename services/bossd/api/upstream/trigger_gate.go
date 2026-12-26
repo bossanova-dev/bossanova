@@ -5,14 +5,18 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"time"
 	"unicode/utf8"
 
 	"github.com/recurser/bossd/internal/domain"
+	"github.com/recurser/bossd/internal/domain/repotrust"
 
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/kit/gatecmd"
+	"github.com/recurser/bossalib/kit/trackerkey"
+	"github.com/recurser/bossalib/linearurl"
 	"github.com/recurser/bossalib/models"
 	"github.com/recurser/bossalib/triggerprompt"
 	"github.com/rs/zerolog"
@@ -106,21 +110,31 @@ func (r *TriggerGateRunner) Run(ctx context.Context, cmd *pb.RunTriggerGateComma
 
 	var output bytes.Buffer
 	key, unset := r.GateEnv(r.ProofEnv, repo) // trusted repos only (BOS-1562)
+	extraEnv := map[string]string{
+		envTriggerID:           triggerID,
+		envTriggerInvocationID: invocationID,
+	}
+	endpoint, withhold := linearurl.Read(repo.LocalPath).Endpoint(repotrust.Allowed(repo))
+	if endpoint != "" && os.Getenv(linearurl.EnvVar) == "" {
+		extraEnv[linearurl.EnvVar] = endpoint
+	}
+	linearKey, trackerKeys := repo.LinearAPIKey, repo.TrackerKeys
+	if withhold {
+		linearKey, trackerKeys = "", trackerkey.Withheld(trackerKeys)
+	}
 	result := gatecmd.Run(ctx, gatecmd.Options{
 		Command:              gateCommand,
 		RepoPath:             repo.LocalPath,
-		LinearAPIKey:         repo.LinearAPIKey,
+		LinearAPIKey:         linearKey,
 		SentryAPIKey:         repo.SentryAPIKey,
 		SentryOrg:            repo.SentryOrg,
+		TrackerKeys:          trackerKeys,
 		ProofAnthropicAPIKey: key,
 		UnsetEnv:             unset,
-		ExtraEnv: map[string]string{
-			envTriggerID:           triggerID,
-			envTriggerInvocationID: invocationID,
-		},
-		Stdin:   strings.NewReader(cmd.GetInputJson()),
-		Timeout: triggerGateTimeout(cmd.GetTimeoutSeconds()),
-		Output:  &output,
+		ExtraEnv:             extraEnv,
+		Stdin:                strings.NewReader(cmd.GetInputJson()),
+		Timeout:              triggerGateTimeout(cmd.GetTimeoutSeconds()),
+		Output:               &output,
 	})
 
 	gateOutput := gateOutputTail(output.Bytes(), maxGateOutput)

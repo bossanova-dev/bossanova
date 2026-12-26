@@ -6,28 +6,24 @@ import SwiftUI
 
 struct PreferencesPage: View {
   @Bindable var model: AppModel
-  @Binding var path: [SettingsDestination]
 
   var body: some View {
     SettingsForm("Preferences", lede: model.capabilities.contains(.accountSettings) ? "Signed in, these follow your account to the web." : nil) {
-      Section("Sessions") {
-        Picker(selection: $model.opensOnReviewPage) {
-          Text("Review page").tag(true)
-          Text("Chats").tag(false)
-        } label: { RowWords(title: "Open a session on", detail: "What shows first when it has both") }
-        Picker("Ordering", selection: $model.ordering) { ForEach(SessionOrdering.allCases, id: \.self) { Text($0.label).tag($0) } }
-        Picker(selection: $model.grouping) {
-          ForEach(ListGrouping.allCases, id: \.self) { Text($0.label).tag($0) }
-        } label: { RowWords(title: "Grouping", detail: "A saved view keeps its own") }
-        Picker(selection: $model.subSessions) {
-          ForEach(SubSessions.allCases, id: \.self) { Text($0.label).tag($0) }
-        } label: { RowWords(title: "Sub-sessions", detail: "Under their parent, as rows of their own, or only counted") }
+      Section(titled: "Sessions") {
+        SetPicker(
+          "Open a session on", "What shows first when it has both", selection: $model.opensOnReviewPage,
+          options: [(true, "Review page"), (false, "Chats")])
+        SetPicker("Ordering", selection: $model.ordering, options: SessionOrdering.allCases.map { ($0, $0.label) })
+        SetPicker("Grouping", "A saved view keeps its own", selection: $model.grouping, options: ListGrouping.allCases.map { ($0, $0.label) })
+        SetPicker(
+          "Sub-sessions", "Under their parent, as rows of their own, or only counted", selection: $model.subSessions,
+          options: SubSessions.allCases.map { ($0, $0.label) })
       }
-      Section("Interface and theme") {
-        Picker("Theme", selection: $model.theme) { ForEach(AppTheme.allCases, id: \.self) { Text($0.label).tag($0) } }
+      Section(titled: "Interface and theme") {
+        SetPicker("Theme", selection: $model.theme, options: AppTheme.allCases.map { ($0, $0.label) })
         SetRow("Accent") { SetValue(text: "Bossanova blue") }
-        Button { path.append(.sessionActions) } label: {
-          SetRow("Pinned session actions", "The buttons in a session’s header on the web and the Mac app") { Image(web: .right, size: Scale.iconMd).foregroundStyle(Palette.tertiary) }
+        NavigationLink(value: SettingsDestination.sessionActions) {
+          RowWords(title: "Pinned session actions", detail: "The buttons in a session’s header on the web and the Mac app")
         }
       }
     }
@@ -38,7 +34,6 @@ struct PreferencesPage: View {
 /// organizations.
 struct ProfilePage: View {
   let model: AppModel
-  @Binding var path: [SettingsDestination]
   @SharedReader(.organizations) var organizations
   @State private var draft = ""
   @State private var github = "…"
@@ -60,11 +55,9 @@ struct ProfilePage: View {
         FootNote("Your email is the one you sign in with; change it with your sign-in provider.")
       }
       if !organizations.isEmpty {
-        Section("Organizations") {
+        Section(titled: "Organizations") {
           ForEach(organizations) { org in
-            Button { path.append(.org(org.id, "general")) } label: {
-              SetRow(org.name, org.isOwner ? "Owner" : "Member") { Image(web: .right, size: Scale.iconMd).foregroundStyle(Palette.tertiary) }
-            }
+            NavigationLink(value: SettingsDestination.org(org.id, "general")) { RowWords(title: org.name, detail: org.isOwner ? "Owner" : "Member") }
           }
         }
       }
@@ -101,10 +94,7 @@ struct SessionActionsPage: View {
       Section {
         ForEach(SessionAction.allCases) { action in
           Toggle(isOn: Binding(get: { model.pinnedActions.contains(action.id) }, set: { model.setPin(action, $0) })) {
-            HStack(spacing: Scale.sp12) {
-              Image(web: action.webIcon, size: Scale.fs18).foregroundStyle(Palette.secondary).frame(width: 24)
-              RowWords(title: action.label, detail: action.effect)
-            }
+            IconRow(icon: action.webIcon, title: action.label, detail: action.effect)
           }
           .tint(Token.accent)
         }
@@ -130,7 +120,7 @@ struct NotificationsPage: View {
           .disabled(!m.isOnline)
         }
       } header: {
-        Text("Machines")
+        CardTitle("Machines")
       } footer: {
         FootNote("Bossanova doesn’t send notifications to this iPhone yet.")
       }
@@ -168,7 +158,7 @@ struct FavoritesPage: View {
           }
         }
       } header: {
-        Text("Favorites")
+        CardTitle("Favorites")
       } footer: {
         FootNote("Favorites show in the sidebar.")
       }

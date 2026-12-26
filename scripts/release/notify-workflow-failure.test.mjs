@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { test } from 'node:test'
 import { notifyWorkflowFailure } from './notify-workflow-failure.mjs'
 
@@ -169,4 +170,24 @@ test('reports GraphQL errors without exposing the API key', async () => {
 test('rejects an unsuccessful Linear mutation', async () => {
   const f = fixture({ replies: { NotifyCreateIssue: { issueCreate: { success: false } } } })
   await assert.rejects(notifyWorkflowFailure(f.options), /Linear issue creation failed/)
+})
+
+test('requests follow LINEAR_API_ENDPOINT', () => {
+  const module = JSON.stringify(new URL('./notify-workflow-failure.mjs', import.meta.url).href)
+  const script = `
+    import { notifyWorkflowFailure } from ${module}
+    const urls = []
+    const fetch = async (url) => {
+      urls.push(url)
+      throw new Error('stop after the first request')
+    }
+    await notifyWorkflowFailure({ apiKey: 'k', teamKey: 'T', fetch }).catch(() => {})
+    process.stdout.write(JSON.stringify(urls))
+  `
+  const endpoint = 'https://tracker.example.invalid/graphql'
+  const output = execFileSync(process.execPath, ['--input-type=module', '-e', script], {
+    encoding: 'utf8',
+    env: { ...process.env, LINEAR_API_ENDPOINT: endpoint },
+  })
+  assert.deepEqual(JSON.parse(output), [endpoint])
 })

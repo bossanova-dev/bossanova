@@ -784,8 +784,6 @@ func (a *CommandHandlerAdapter) UpdateRepo(ctx context.Context, msg *pb.UpdateRe
 		SentryOrg:                       msg.SentryOrg,
 		LinearKey:                       msg.LinearKey,
 		SentryKey:                       msg.SentryKey,
-		MarkColor:                       msg.MarkColor,
-		MarkIcon:                        msg.MarkIcon,
 		ExpectedUpdatedAt:               msg.ExpectedUpdatedAt,
 
 		ShouldArchiveSessionsAfterPrClose: msg.ShouldArchiveSessionsAfterPrClose,

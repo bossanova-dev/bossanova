@@ -30,12 +30,6 @@ public struct SidebarView: View {
     model.facetNames(repositories: repositories, machines: machines, organizations: organizations)
   }
 
-  /// Each listed repository's mark, keyed by its id.
-  var marks: [String: RepoMark] {
-    let book = model.repoMarks(sessions: list.sessions, repositories: repositories)
-    return Dictionary(repositories.map { ($0.id, book.mark($0)) }, uniquingKeysWith: { a, _ in a })
-  }
-
   var orchestrators: [OrchestratorRow] { OrchestratorRow.list(list.sessions) }
 
   /// Sessions is on while the list shows every session: no view, saved view or pick narrows it, and
@@ -143,7 +137,7 @@ public struct SidebarView: View {
         ForEach(rows, id: \.0.0) { item, count in
           let (id, name) = item
           let picked = current(key) == id
-          SidebarRow(title: name, mark: key == .repository ? marks[id] : nil, count: count, isSelected: picked) {
+          SidebarRow(title: name, count: count, isSelected: picked) {
             model.toggleQuick(key, id, sessions: list.sessions)
           }
           .help(picked ? "Remove this filter" : "Show only these sessions")
@@ -254,8 +248,6 @@ struct SidebarSection<Rows: View>: View {
 struct SidebarRow: View {
   let title: String
   var icon: WebIconName?
-  /// A repository row's mark, drawn where an icon would be.
-  var mark: RepoMark?
   let count: Int?
   /// Spins at the trailing edge while the row's session works.
   var isBusy = false
@@ -269,7 +261,6 @@ struct SidebarRow: View {
         if let icon {
           Image(web: icon, size: Scale.iconMd).foregroundStyle(isSelected ? Palette.title : Palette.secondary)
         }
-        if let mark { RepoMarkView(mark: mark) }
         Text(title)
           .font(.system(size: Scale.fsSmall, weight: .medium))
           .foregroundStyle(isSelected || isHovered ? Palette.title : Palette.secondary)

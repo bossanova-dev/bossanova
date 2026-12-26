@@ -18,13 +18,13 @@ struct NewOrganizationPage: View {
       Section {
         TextField("Name", text: $name, prompt: Text("e.g. Acme")).accessibilityLabel("Name").autocorrectionDisabled().submitLabel(.done).onSubmit(create)
       } header: {
-        Text("Name")
+        CardTitle("Name")
       } footer: {
         FootNote("Shown in the sidebar and on invitations")
       }
-      if let error { Text(error).foregroundStyle(Token.red) }
+      if let error { ErrorNote(error) }
     }
-    .toolbar { SaveButton(title: "Create", isOff: isCreating, action: create) }
+    .toolbar { SaveButton(title: "Create", isBusy: isCreating, action: create) }
   }
 
   func create() {
@@ -60,23 +60,15 @@ struct InviteSheet: View {
 
   var body: some View {
     SheetFrame(title: "Invite to \(orgName)") {
-      Form {
-        Group {
-          Section("Email") {
-            TextField("Email", text: $text, prompt: Text(verbatim: "name@example.com, name2@example.com…"), axis: .vertical).accessibilityLabel("Email").lineLimit(3...8)
-              .keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled()
-          }
-          Picker("Role", selection: $isOwner) {
-            Text("Member").tag(false)
-            Text("Owner").tag(true)
-          }
-          if let error { Text(error).foregroundStyle(Token.red) }
+      TokenForm {
+        Section(titled: "Email") {
+          TextField("Email", text: $text, prompt: Text(verbatim: "name@example.com, name2@example.com…"), axis: .vertical).accessibilityLabel("Email").lineLimit(3...8)
+            .keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled()
         }
-        .listRowBackground(Palette.card)
+        SetPicker("Role", selection: $isOwner, options: [(false, "Member"), (true, "Owner")])
+        if let error { ErrorNote(error) }
       }
-      .font(Face.body)
-      .tokenForm()
-      .toolbar { SaveButton(title: "Send", isOff: isSending, action: invite) }
+      .toolbar { SaveButton(title: "Send", isBusy: isSending, action: invite) }
     }
   }
 
@@ -128,29 +120,24 @@ struct WebhookSheet: View {
 
   var body: some View {
     SheetFrame(title: existing == nil ? "New webhook" : "Edit webhook") {
-      Form {
-        Group {
-          // First, where the keyboard cannot cover it.
-          if let error { Text(error).foregroundStyle(Token.red) }
-          general
-          content
-          Section("Events") {
-            if let events {
-              ForEach(events) { e in
-                SetToggle(
-                  e.label, e.detail,
-                  isOn: Binding(
-                    get: { draft.eventTypes.contains(e.id) },
-                    set: { if $0 { draft.eventTypes.insert(e.id) } else { draft.eventTypes.remove(e.id) } }))
-              }
-            } else { ListNote(text: "Loading events…") }
-          }
+      TokenForm {
+        // First, where the keyboard cannot cover it.
+        if let error { ErrorNote(error) }
+        general
+        content
+        Section(titled: "Events") {
+          if let events {
+            ForEach(events) { e in
+              SetToggle(
+                e.label, e.detail,
+                isOn: Binding(
+                  get: { draft.eventTypes.contains(e.id) },
+                  set: { if $0 { draft.eventTypes.insert(e.id) } else { draft.eventTypes.remove(e.id) } }))
+            }
+          } else { LoadingNote("Loading events…") }
         }
-        .listRowBackground(Palette.card)
       }
-      .font(Face.body)
-      .tokenForm()
-      .toolbar { SaveButton(title: existing == nil ? "Create" : "Save", isOff: isSaving || (needsConfirm && !isFullConfirmed), action: save) }
+      .toolbar { SaveButton(title: existing == nil ? "Create" : "Save", isOff: needsConfirm && !isFullConfirmed, isBusy: isSaving, action: save) }
       .task {
         do { (formats, events) = try await model.router.current.webhookChoices(organizationID: organizationID) } catch {
           events = []
@@ -161,21 +148,17 @@ struct WebhookSheet: View {
   }
 
   var general: some View {
-    Section("General") {
-      TextField("Name", text: $draft.name, prompt: Text("Name, e.g. Slack #builds")).accessibilityLabel("Name")
-      TextField("Endpoint", text: $draft.url, prompt: Text(verbatim: "https://…")).accessibilityLabel("Endpoint").keyboardType(.URL)
-        .textInputAutocapitalization(.never).autocorrectionDisabled()
-      Picker("Format", selection: $draft.format) { ForEach(choices) { Text($0.label).tag($0.id) } }.disabled(formats.isEmpty)
+    Section(titled: "General") {
+      FieldRow(title: "Name", text: $draft.name, isProse: true, prompt: "Slack #builds")
+      FieldRow(title: "Endpoint", text: $draft.url, prompt: "https://…").keyboardType(.URL)
+      SetPicker("Format", selection: $draft.format, options: choices.map { ($0.id, $0.label) }).disabled(formats.isEmpty)
       if existing != nil { SetToggle("Enabled", "A disabled webhook sends nothing", isOn: $draft.isEnabled) }
     }
   }
 
   var content: some View {
     Section {
-      Picker("Content", selection: $draft.isFullContent) {
-        Text("Metadata only").tag(false)
-        Text("Full content").tag(true)
-      }
+      SetPicker("Content", selection: $draft.isFullContent, options: [(false, "Metadata only"), (true, "Full content")])
       .onChange(of: draft.isFullContent) { isFullConfirmed = false }
       if needsConfirm {
         SetToggle("I understand", "Session titles and branch names will leave the encrypted setup", isOn: $isFullConfirmed)
@@ -195,18 +178,6 @@ struct WebhookSheet: View {
         dismiss()
       } catch { self.error = error.localizedDescription }
       isSaving = false
-    }
-  }
-}
-
-/// A form's one action, at the right of its bar.
-struct SaveButton: ToolbarContent {
-  let title: String
-  let isOff: Bool
-  let action: () -> Void
-  var body: some ToolbarContent {
-    ToolbarItem(placement: .confirmationAction) {
-      Button(title, action: action).buttonStyle(.glassProminent).tint(Token.accent).disabled(isOff)
     }
   }
 }

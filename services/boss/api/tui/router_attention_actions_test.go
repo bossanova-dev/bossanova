@@ -493,7 +493,7 @@ func TestBlockedParkDetailsListOpenItems(t *testing.T) {
 	screen := ansi.Strip(m.View().Content)
 	for _, want := range []string{
 		"the PR checklist has 2 open items",
-		"Open in the PR checklist:",
+		"The pull request's checklist is not finished.",
 		"• Open human follow-up: watch the rollout",
 		"• Open question: which region first?",
 	} {
@@ -501,11 +501,11 @@ func TestBlockedParkDetailsListOpenItems(t *testing.T) {
 			t.Errorf("details view lacks %q:\n%s", want, screen)
 		}
 	}
-	if strings.Contains(screen, "boss pr approve") || strings.Contains(screen, "Open a chat") {
-		t.Errorf("details view gives advice:\n%s", screen)
+	if !strings.Contains(screen, "What you can do: Ask a chat to finish it.") {
+		t.Errorf("details view does not say what to do:\n%s", screen)
 	}
 	unread := attentionDetails(&attentionStub{}, parkSession("repair-exhausted"))
-	if screen := ansi.Strip(unread.View().Content); !strings.Contains(screen, "Verify is blocked: repair exhausted.") {
+	if screen := ansi.Strip(unread.View().Content); !strings.Contains(screen, "Automatic repair tried several times and gave up.") {
 		t.Errorf("a park with no open items does not say what blocks it:\n%s", screen)
 	}
 }

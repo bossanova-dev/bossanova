@@ -65,7 +65,7 @@ func TestComputePostFailurePark_Sessions_AC217801(t *testing.T) {
 	if len(got.GetActions()) != 1 || got.GetActions()[0] != pb.AttentionAction_ATTENTION_ACTION_GITHUB {
 		t.Errorf("post failure actions = %v, want only GITHUB", got.GetActions())
 	}
-	if len(got.GetParkCodes()) != 1 || got.GetParkCodes()[0] != code || ParkCodeCategory(code) != "verify could not post" || !IsReportedParkCode(code) || IsSignOffPark([]string{code}) {
+	if len(got.GetParkCodes()) != 1 || got.GetParkCodes()[0] != code || ParkCodeCategory(code) != "result not saved" || !IsReportedParkCode(code) || IsSignOffPark([]string{code}) {
 		t.Errorf("post failure must retain its approvable, non-sign-off park code: %v", got)
 	}
 }

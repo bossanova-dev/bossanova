@@ -32,6 +32,7 @@ package dotenv
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"maps"
@@ -47,6 +48,8 @@ import (
 
 	"github.com/rs/zerolog/log"
 
+	"github.com/recurser/bossalib/kit/trackerkey"
+	"github.com/recurser/bossalib/linearurl"
 	"github.com/recurser/bossalib/models"
 	"github.com/recurser/bossd/internal/adapter/proofenv"
 	"github.com/recurser/bossd/internal/domain/repotrust"
@@ -305,6 +308,10 @@ const (
 // an ambient SENTRY_API_KEY / SENTRY_ORG would otherwise reach a repo with no
 // Sentry configuration (BOS-1562).
 //
+// The repo's named tracker keys (models.Repo.TrackerKeys) follow the same
+// precedence, and a variable that the checkout in dir lists for one of its
+// Linear teams is pinned empty when nothing supplies it (trackerkey.FillEnv).
+//
 // UploadKeys are always pinned empty, overriding base, .env and ambient daemon
 // values. The proof Anthropic key remains available to trusted repos only;
 // untrusted spawns pin any absent proof key to empty (BOS-1562).
@@ -315,13 +322,29 @@ const (
 // sends. Values base supplies (the managed or account env) are unaffected, and
 // a trusted repo keeps a setup-written relative HOME / CODEX_HOME (BOS-1749).
 //
+// The repo's trackerConfig.linear.apiUrl, read from repo.LocalPath and never
+// from dir, applies too (see linearurl). Trusted and valid: it is the
+// LINEAR_API_ENDPOINT unless base, the .env or the daemon's own env has a
+// non-empty one. Declared but untrusted or invalid: every stored Linear key is
+// withheld, leaving LINEAR_API_KEY and each named key empty unless base or the
+// .env set it. An untrusted repo's .env never supplies LINEAR_API_ENDPOINT.
+//
 // repo may be nil (e.g. the repo lookup failed); the guarantee still fires,
 // and a nil repo counts as untrusted.
 // Values are secrets and must never be logged.
 func OverlayWithRepo(base map[string]string, dir string, repo *models.Repo) map[string]string {
 	trusted := repotrust.Allowed(repo)
 	drop := func(key string) bool {
-		return denied(key) || (!trusted && slices.Contains(domain.ConfigHomeKeys(), key))
+		return denied(key) || (!trusted && (key == linearurl.EnvVar || slices.Contains(domain.ConfigHomeKeys(), key)))
+	}
+	var apiURL linearurl.Config
+	if repo != nil {
+		apiURL = linearurl.Read(repo.LocalPath)
+	}
+	endpoint, withhold := apiURL.Endpoint(trusted)
+	if endpoint != "" && base[linearurl.EnvVar] == "" {
+		base = maps.Clone(base)
+		delete(base, linearurl.EnvVar)
 	}
 	// Clone: overlay returns base by reference when the worktree has no .env,
 	// and mutating that would corrupt the caller's freshly-built base map.
@@ -329,9 +352,17 @@ func OverlayWithRepo(base map[string]string, dir string, repo *models.Repo) map[
 	if out == nil {
 		out = make(map[string]string)
 	}
+	// The daemon's own value is written out: agent plugins and tmux servers do
+	// not reliably inherit it.
+	if endpoint != "" && out[linearurl.EnvVar] == "" {
+		out[linearurl.EnvVar] = cmp.Or(os.Getenv(linearurl.EnvVar), endpoint)
+	}
 	var linear, sentryKey, sentryOrg string
 	if repo != nil {
 		linear, sentryKey, sentryOrg = repo.LinearAPIKey, repo.SentryAPIKey, repo.SentryOrg
+	}
+	if withhold {
+		linear = ""
 	}
 	// Fill only keys still absent so base and the worktree .env win; an
 	// unconfigured key is pinned to "" so no ambient value shows through.
@@ -344,6 +375,14 @@ func OverlayWithRepo(base map[string]string, dir string, repo *models.Repo) map[
 			out[key] = value
 		}
 	}
+	var trackerKeys map[string]string
+	if repo != nil {
+		trackerKeys = repo.TrackerKeys
+	}
+	if withhold {
+		trackerKeys = trackerkey.Withheld(trackerKeys)
+	}
+	trackerkey.FillEnv(out, trackerKeys, trackerkey.ReadTeams(dir))
 	// The pin lives here, not beside the grant (proofenv.OverlayFor), because
 	// every spawn env passes through this choke point while the grant is
 	// opt-in: the attach-chat and wake-chat spawns in package server never

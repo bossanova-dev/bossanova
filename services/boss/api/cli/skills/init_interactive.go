@@ -16,6 +16,7 @@ import (
 	"github.com/recurser/boss/internal/accountflow"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/kit/safego"
+	"github.com/recurser/bossalib/kit/trackerkey"
 	"github.com/rs/zerolog/log"
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
@@ -143,8 +144,12 @@ func (g *Group) runInitInteractive(c *cobra.Command, dir string, force bool, opt
 
 func (iv *initInterview) run() error {
 	iv.p.Say("boss init: press Enter to accept the default in brackets. Each question names the flag that answers it in a non-interactive run.")
+	first, second := iv.askRepo, iv.askTracker
+	if requireLinearEndpoint(iv.dir) != nil {
+		first, second = second, first
+	}
 	for _, ask := range []func() error{
-		iv.askRepo, iv.askTracker, iv.askGitHubRepo, iv.askLinearKey, iv.askSentry, iv.storeCredentials,
+		first, second, iv.askGitHubRepo, iv.askLinearKey, iv.askSentry, iv.storeCredentials,
 		iv.askTeam, iv.askRoles, iv.askGitHubRoles, iv.askFilter, iv.askMerge, iv.askCrons,
 	} {
 		if err := ask(); err != nil {
@@ -437,6 +442,10 @@ func (iv *initInterview) storeCredentials() error {
 // askTeam confirms the Linear team: a single visible team is pre-selected,
 // several are listed to choose from, and --team answers the question.
 func (iv *initInterview) askTeam() error {
+	if teams := iv.listedTeams(); len(teams) > 0 {
+		iv.p.Say("%s lists several Linear teams (%s), so there is no single team to choose.", ConfigFilename, trackerkey.TeamKeys(teams))
+		return checkListedTeam(teams, iv.opts.team)
+	}
 	if iv.linearKey == "" {
 		return nil
 	}

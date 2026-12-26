@@ -177,3 +177,70 @@ test('preflight refuses a key that cannot see the configured team', async (t) =>
   assert.equal((await run('Acme')).ok, true)
   await assert.rejects(run('Elsewhere'), /cannot see the configured team "Elsewhere"/)
 })
+
+function repoDeclaringApiUrl(t) {
+  const dir = tempDir('linear-api-url-', t)
+  const config = {
+    trackerConfig: { linear: { apiUrl: 'https://declared.example.invalid/graphql' } },
+  }
+  writeFileSync(path.join(dir, '.boss-skills.json'), JSON.stringify(config))
+  return dir
+}
+
+const EVERY_VERB = {
+  preflight: {},
+  'select-planned': { state: 'Planned' },
+  'get-issue': { id: 'APP-1' },
+  'create-issue': { title: 't', description: 'd', state: 'Planned' },
+  'update-issue': { id: 'APP-1', priority: 2 },
+  'read-labels': { id: 'APP-1' },
+  'append-dependency': { id: 'APP-1', blockedBy: 'APP-2' },
+  'append-related': { id: 'APP-1', relatedTo: 'APP-2' },
+  'read-comments': { issueId: 'APP-1' },
+  'write-comment': { issueId: 'APP-1', body: 'b' },
+  'update-comment': { id: 'c', body: 'b' },
+  'delete-comment': { id: 'c' },
+  'prepare-attachment': { issue: 'APP-1', filename: 'f.md', size: 1 },
+  'finalize-attachment': { issue: 'APP-1', assetUrl: 'https://x.invalid/f', title: 't' },
+  'read-attachment': { id: 'a', outFile: 'unused' },
+  'delete-attachment': { id: 'a' },
+}
+
+test('a declared apiUrl with an empty LINEAR_API_ENDPOINT stops every verb before any request', async (t) => {
+  const cwd = repoDeclaringApiUrl(t)
+  for (const [verb, args] of Object.entries(EVERY_VERB)) {
+    for (const variable of [{}, { LINEAR_API_ENDPOINT: '' }]) {
+      const calls = []
+      const fetchImpl = async (url) => {
+        calls.push(url)
+        throw new Error('no request expected')
+      }
+      await assert.rejects(
+        runLinearOperation(verb, args, { env: { ...env, ...variable }, fetchImpl, cwd }),
+        /trackerConfig\.linear\.apiUrl.*LINEAR_API_ENDPOINT/,
+        verb,
+      )
+      assert.equal(calls.length, 0, verb)
+    }
+  }
+})
+
+test('requests go to LINEAR_API_ENDPOINT, never to the declared apiUrl', async (t) => {
+  const cwd = repoDeclaringApiUrl(t)
+  const endpoint = 'https://exported.example.invalid/graphql'
+  const urls = []
+  const fetchImpl = async (url) => {
+    urls.push(url)
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({ data: { commentDelete: { success: true } } }),
+    }
+  }
+  await runLinearOperation(
+    'delete-comment',
+    { id: 'c' },
+    { env: { ...env, LINEAR_API_ENDPOINT: endpoint }, fetchImpl, cwd },
+  )
+  assert.deepEqual(urls, [endpoint])
+})

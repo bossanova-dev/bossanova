@@ -25,7 +25,8 @@ final class AgentOptions {
   static func machineID(_ s: Session) -> String { s.daemonID.isEmpty ? "local" : s.daemonID }
 }
 
-/// The agent, its model and its effort as pills. The agent shows only where there is a choice.
+/// The agent, its model and its effort as pills, for a `Flow` to lay out beside any others. The agent
+/// shows only where there is a choice.
 struct AgentPills: View {
   @Binding var choice: AgentChoice
   let options: AgentOptions
@@ -36,28 +37,24 @@ struct AgentPills: View {
   var body: some View {
     let models = options.models
     let efforts = AgentChoice.efforts(models, model: choice.model)
-    if options.agents.count > 1 || !models.isEmpty {
-      Flow(spacing: Scale.sp8) {
-        if options.agents.count > 1 {
+      if options.agents.count > 1 {
+        PickPill(
+          title: AgentChoice.agentLabel(agentName), icon: .sparkle, heading: "Agent", selected: agentName,
+          groups: { q in PickGroups.menu(options.agents.map { PickRow(value: $0, label: AgentChoice.agentLabel($0)) }.sortedByName(\.label), query: q) },
+          pick: { choice = AgentChoice(agent: $0) })
+      }
+      if !models.isEmpty {
+        PickPill(
+          title: AgentChoice.modelLabel(models, choice.model), icon: .layers, heading: "Model", prompt: "Search or type a model id…",
+          selected: choice.model, groups: { q in PickGroups.models(agent: agentName, models, query: q) },
+          pick: { choice = choice.with(model: $0, from: models) })
+        if !efforts.efforts.isEmpty {
           PickPill(
-            title: AgentChoice.agentLabel(agentName), icon: .sparkle, heading: "Agent", selected: agentName,
-            groups: { q in PickGroups.menu(options.agents.map { PickRow(value: $0, label: AgentChoice.agentLabel($0)) }.sortedByName(\.label), query: q) },
-            pick: { choice = AgentChoice(agent: $0) })
-        }
-        if !models.isEmpty {
-          PickPill(
-            title: AgentChoice.modelLabel(models, choice.model), icon: .layers, heading: "Model", prompt: "Search or type a model id…",
-            selected: choice.model, groups: { q in PickGroups.models(agent: agentName, models, query: q) },
-            pick: { choice = choice.with(model: $0, from: models) })
-          if !efforts.efforts.isEmpty {
-            PickPill(
-              title: AgentChoice.effortLabel(choice.effort), icon: .bolt, heading: "Reasoning effort", selected: choice.effort,
-              groups: { q in PickGroups.efforts(efforts.efforts, defaultEffort: efforts.defaultEffort, query: q) },
-              pick: { choice.effort = $0 })
-          }
+            title: AgentChoice.effortLabel(choice.effort), icon: .bolt, heading: "Reasoning effort", selected: choice.effort,
+            groups: { q in PickGroups.efforts(efforts.efforts, defaultEffort: efforts.defaultEffort, query: q) },
+            pick: { choice.effort = $0 })
         }
       }
-    }
   }
 }
 
@@ -76,16 +73,25 @@ struct PickPill: View {
 
   var body: some View {
     Button { isShown = true } label: {
-      HStack(spacing: Scale.sp6) {
-        Image(web: icon, size: Scale.iconLg).foregroundStyle(Palette.secondary)
-        Text(title).lineLimit(1)
-        Image(web: .caret, size: Scale.iconMd).foregroundStyle(Palette.tertiary)
-      }
+      PillLabel(title: title, icon: icon)
     }
     .buttonStyle(.pill)
     .accessibilityLabel("\(heading), \(title)")
     .phoneSheet(isPresented: $isShown) {
       PickSheet(heading: heading, prompt: prompt, selected: selected, groups: groups, pick: pick, outer: query)
+    }
+  }
+}
+
+struct PillLabel: View {
+  let title: String
+  let icon: WebIconName
+
+  var body: some View {
+    HStack(spacing: Scale.sp6) {
+      Image(web: icon, size: Scale.iconLg).foregroundStyle(Palette.secondary)
+      Text(title).lineLimit(1)
+      Image(web: .caret, size: Scale.iconMd).foregroundStyle(Palette.tertiary)
     }
   }
 }
@@ -101,20 +107,21 @@ struct PickSheet: View {
   @Environment(\.dismiss) private var dismiss
 
   var query: Binding<String> { outer ?? $words }
+  /// A handful of rows needs no search, unless the search is how a value is typed or looked up.
+  var isSearchable: Bool { outer != nil || prompt != "Search…" || !words.isEmpty || groups("").reduce(0) { $0 + $1.rows.count } > 7 }
 
   var body: some View {
     let shown = groups(query.wrappedValue)
-    NavigationStack {
-      List {
+    SheetFrame(title: heading) {
+      TokenForm {
         ForEach(Array(shown.enumerated()), id: \.offset) { _, g in
-          Section(g.label ?? "") {
+          Section(titled: g.label ?? "") {
             ForEach(g.rows) { r in
               Button {
                 pick(r.value)
                 dismiss()
               } label: {
                 HStack(spacing: Scale.sp10) {
-                  if let mark = r.mark { RepoMarkView(mark: mark) }
                   VStack(alignment: .leading, spacing: Scale.sp2) {
                     Text(r.label).font(Face.body).foregroundStyle(Palette.title).lineLimit(2)
                     if !r.detail.isEmpty { Text(r.detail).font(Face.mini).foregroundStyle(Palette.secondary).lineLimit(2) }
@@ -128,28 +135,30 @@ struct PickSheet: View {
               .accessibilityAddTraits(r.value == selected ? .isSelected : [])
             }
           }
-          .listRowBackground(Palette.card)
         }
         if shown.allSatisfy(\.rows.isEmpty) {
-          Text(query.wrappedValue.isEmpty ? "Nothing to choose here" : "No matches").font(Face.body).foregroundStyle(Palette.secondary)
-            .listRowBackground(Color.clear)
+          ListNote(text: query.wrappedValue.isEmpty ? "Nothing to choose here" : "No matches")
         }
       }
-      .tokenGround()
-      .searchable(text: query, placement: .navigationBarDrawer(displayMode: .always), prompt: prompt)
-      .autocorrectionDisabled()
-      .textInputAutocapitalization(.never)
-      .navigationTitle(heading)
-      .toolbarTitleDisplayMode(.inline)
-      .toolbar { ToolbarItem(placement: .cancellationAction) { CloseButton { dismiss() } } }
+      .modifier(PickSearch(isOn: isSearchable, text: query, prompt: prompt))
     }
   }
 }
 
-/// A sheet's close button in the web's icon.
-struct CloseButton: View {
-  let action: () -> Void
-  var body: some View {
-    Button(action: action) { Image(web: .x, size: Scale.fs18) }.accessibilityLabel("Close")
+/// The search over a sheet of choices, where there is one.
+struct PickSearch: ViewModifier {
+  let isOn: Bool
+  @Binding var text: String
+  let prompt: String
+
+  func body(content: Content) -> some View {
+    if isOn {
+      content
+        .searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always), prompt: prompt)
+        .autocorrectionDisabled()
+        .textInputAutocapitalization(.never)
+    } else {
+      content
+    }
   }
 }

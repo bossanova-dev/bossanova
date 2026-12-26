@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 // Cron gate for boss-plan.
-// The scan uses the configured tracker team, matching the worker’s list verb.
+// The scan uses the configured tracker team, matching the worker’s list verb. A repository that lists
+// several Linear teams is scanned team by team: work in any of them opens the gate, and a team that
+// cannot be read is named on stderr and decides the outcome (69) only when no other team has work.
 //
 // Exit 0 (run the planner) iff at least one tracker issue matches the plan stage's scan:
 // `stageSelectionQuery(config, 'plan', flags)` — the configured unplanned state, AND the
@@ -23,6 +25,7 @@ import { gateExit, gateFail } from '../linear-gate-lib.mjs'
 import { isMainModule } from '../main-module.mjs'
 import { describeEmptyScan, gateSelectionFlags } from '../selection.mjs'
 import { resolveTrackerAdapter } from '../tracker/adapter.mjs'
+import { gateTeams, teamScopes } from '../tracker/linear-team-scan.mjs'
 import { describePlanExclusion, selectPlanCandidates } from '../tracker/plan-candidates.mjs'
 import {
   loadSkillConfig,
@@ -32,11 +35,33 @@ import {
 } from '../skill-config.mjs'
 
 /**
- * Decide the gate from an injected config, tracker and argv, and say what it filtered on.
+ * Decide the gate from an injected config, tracker and argv, and say what it filtered on. `stderr`
+ * names a team that could not be read while another had work.
  * @returns {Promise<{hasWork: boolean, reason: string|null}>} `reason` is null when there IS work.
  */
-export async function evaluateBossPlanGate({ config, tracker, argv = [] }) {
-  const query = stageSelectionQuery(config, 'plan', gateSelectionFlags('boss-plan', argv))
+export async function evaluateBossPlanGate({
+  config,
+  tracker,
+  argv = [],
+  stderr = process.stderr,
+}) {
+  const flags = gateSelectionFlags('boss-plan', argv)
+  const scopes = teamScopes(config, tracker)
+  if (scopes === null) return scanForWork({ config, tracker, flags })
+  return gateTeams(
+    'boss-plan',
+    scopes,
+    (team) => scanForWork({ config: team.config, tracker: team.adapter, flags }),
+    { stderr },
+  )
+}
+
+/**
+ * @param {{config: any, tracker: any, flags: object}} scan
+ * @returns {Promise<{hasWork: boolean, reason: string|null}>}
+ */
+async function scanForWork({ config, tracker, flags }) {
+  const query = stageSelectionQuery(config, 'plan', flags)
   let hasWork = await tracker.hasWork(query)
   const team = trackerConfigFor(config).team
   if (
@@ -78,8 +103,8 @@ export async function evaluateBossPlanGate({ config, tracker, argv = [] }) {
 if (isMainModule(import.meta.url)) {
   try {
     const { hasWork, reason } = await evaluateBossPlanGate({
-      config: loadSkillConfig(),
-      tracker: resolveTrackerAdapter(),
+      config: loadSkillConfig({ bindTeam: false }),
+      tracker: resolveTrackerAdapter({ bindTeam: false }),
       argv: process.argv.slice(2),
     })
     gateExit(hasWork, reason)

@@ -4,6 +4,7 @@ package repotest
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sync"
 	"testing"
 
@@ -67,6 +68,16 @@ func applyArchiveRules(r *pb.Repo, req *pb.UpdateRepoRequest) {
 	}
 }
 
+func applyTrackerKeyNames(r *pb.Repo, req *pb.UpdateRepoRequest) {
+	for _, u := range req.GetTrackerKeyUpdates() {
+		r.TrackerKeyNames = slices.DeleteFunc(r.TrackerKeyNames, func(name string) bool { return name == u.GetName() })
+		if u.GetKey().GetAction() == pb.SecretAction_SECRET_ACTION_SET {
+			r.TrackerKeyNames = append(r.TrackerKeyNames, u.GetName())
+		}
+	}
+	slices.Sort(r.TrackerKeyNames)
+}
+
 // UpdateRepo supports the CLI consumer fixture.
 func (m *RepoFake) UpdateRepo(_ context.Context, req *connect.Request[pb.UpdateRepoRequest]) (*connect.Response[pb.UpdateRepoResponse], error) {
 	m.mu.Lock()
@@ -117,6 +128,7 @@ func (m *RepoFake) UpdateRepo(_ context.Context, req *connect.Request[pb.UpdateR
 		}
 		applySecret(req.Msg.LinearKey, &r.LinearApiKey)
 		applySecret(req.Msg.SentryKey, &r.SentryApiKey)
+		applyTrackerKeyNames(r, req.Msg)
 		if req.Msg.SentryOrg != nil {
 			value := *req.Msg.SentryOrg
 			r.SentryOrg = value

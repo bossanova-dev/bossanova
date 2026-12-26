@@ -76,6 +76,74 @@ of `mcpServer` and `team`:
 }
 ```
 
+## Several Linear teams
+
+List several Linear teams to use them in one repository, in one workspace or in
+several. The ticket prefix picks the team: `ISS-12` belongs to the entry whose `teamKey` is
+`ISS`. With one team, nothing changes and you need no edit.
+
+```json
+{
+  "adapters": { "tracker": "linear" },
+  "trackerConfig": {
+    "linear": {
+      "teams": [
+        {
+          "team": "Uploads",
+          "teamKey": "UPL",
+          "apiKeyEnv": "UPLOADS_LINEAR_API_KEY",
+          "paths": ["apps/uploads"]
+        },
+        {
+          "team": "Issues",
+          "teamKey": "ISS",
+          "apiKeyEnv": "ISSUES_LINEAR_API_KEY",
+          "paths": ["apps/issues"],
+          "states": { "unplanned": "Triage" }
+        }
+      ]
+    }
+  }
+}
+```
+
+- `team`, `teamKey` and `apiKeyEnv` are required. `teamKey` is the ticket prefix,
+  and must differ in every entry.
+- `apiKeyEnv` is the **name** of a variable, never a key. It must contain
+  `LINEAR_API_KEY` as whole words, in upper case, at most 64 characters:
+  `ISSUES_LINEAR_API_KEY` is valid. Two teams of one workspace are free to share it.
+- `paths` lists the folders a team covers. It is used only when a team is chosen
+  by folder (`use-team --path`).
+- Set `states`, `labels` and `mcpServer` once beside `teams` as defaults, and
+  override them in an entry. `selection` is shared by all teams. Do not set
+  `team` or `teamKey` beside `teams`.
+
+Store each key on the repository. The value is read from stdin:
+
+```bash
+boss repo update <repo> --tracker-key-stdin ISSUES_LINEAR_API_KEY
+boss repo update <repo> --clear-tracker-key ISSUES_LINEAR_API_KEY
+```
+
+Values are kept in the system keyring and are never shown; `boss repo show` lists
+the names. A host without a keyring cannot store a named key. A team never uses
+another team's key.
+
+The plan and build stages look in every listed team, starting with the team
+served least recently, so none is left waiting. A ticket whose prefix no entry
+names stops with one line and writes nothing. A team with a missing key or
+missing labels is named, and the other teams carry on. `boss init check` reports
+each team.
+
+An epic has limits: its tickets must belong to teams that share one key and the
+same planned, in-review and done states and pipeline labels. Run one epic for
+each team otherwise.
+
+A Linear MCP server declared to your coding agent authenticates with
+`LINEAR_API_KEY` only. The skills reach each team's workspace through Linear's
+API, but that server, and viewing ticket images through it, reaches one
+workspace.
+
 ## Declaring the tracker MCP server
 
 This is your tracker vendor's own MCP server, not the Bossanova session-control

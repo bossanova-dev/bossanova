@@ -15,6 +15,10 @@ struct BossanovaApp: App {
   /// notifications or daemon, so a later real launch shows only real sessions.
   private let isFake: Bool
 
+  /// The TestFlight app is sandboxed, which keeps it from bossd's socket, `boss` and tmux, so it
+  /// works through Bossanova Cloud alone.
+  static let isSandboxed = ProcessInfo.processInfo.environment["APP_SANDBOX_CONTAINER_ID"] != nil
+
   /// `make macos-dev` relaunches the app behind whatever the person is using: as an accessory it
   /// does not take the front at launch, and it becomes a regular app once its window is up.
   static let launchesInBackground = ProcessInfo.processInfo.environment["BOSS_LAUNCH_IN_BACKGROUND"] == "1"
@@ -26,7 +30,9 @@ struct BossanovaApp: App {
     let fake = ProcessInfo.processInfo.environment["BOSS_FAKE_BACKEND"] != nil
     isFake = fake
     let account = MainActor.assumeIsolated {
-      AccountModel(local: { LocalDaemonBackend() }, localDeviceApprover: fake ? nil : LocalDaemonBackend())
+      Self.isSandboxed
+        ? AccountModel(local: { UnconfiguredBackend() })
+        : AccountModel(local: { LocalDaemonBackend() }, localDeviceApprover: fake ? nil : LocalDaemonBackend())
     }
     let preview = fake ? FakeBackend.preview() : nil
     let backend = preview ?? MainActor.assumeIsolated { account.initialBackend() }
@@ -37,9 +43,10 @@ struct BossanovaApp: App {
     }
     let model = AppModel(account: account)
     // Browsers are approved by this Mac's bossd alone, whichever backend the window reads.
-    model.thisMachine = preview ?? LocalDaemonBackend()
+    if let preview { model.thisMachine = preview } else if !Self.isSandboxed { model.thisMachine = LocalDaemonBackend() }
     // This Mac's bossd approves the app's own enrolment when it is a trusted roster device.
-    if !fake { model.localDeviceApprover = LocalDaemonBackend() }
+    if !fake, !Self.isSandboxed { model.localDeviceApprover = LocalDaemonBackend() }
+    model.isCloudOnly = Self.isSandboxed
     _model = State(initialValue: model)
     _notifier = State(initialValue: NeedsYouNotifier(model: model))
     _deviceJoinNotifier = State(initialValue: DeviceJoinNotifier(model: model))
@@ -56,12 +63,14 @@ struct BossanovaApp: App {
           AppIcon.apply(.current)
           if !isFake {
             notifier.start()
+          }
+          if !isFake, !Self.isSandboxed {
             deviceJoinNotifier.start()
             supervisor.start()
             model.startPollingDeviceJoins()
             model.startRecoveryPhraseCheck()
           }
-          if !isFake, supervisor.boss != nil {
+          if !isFake, !Self.isSandboxed, supervisor.boss != nil {
             model.runBoss = { [supervisor] args in try await supervisor.runBoss(args) }
           }
           model.startFollowingBackend()
@@ -78,10 +87,10 @@ struct BossanovaApp: App {
         // Signing in creates the roster, and finishing the first run ends its own recovery step;
         // either may leave a person who still needs a recovery phrase.
         .onChange(of: model.account?.isSignedIn == true) { _, signedIn in
-          if signedIn, !isFake { model.startRecoveryPhraseCheck() }
+          if signedIn, !isFake, !Self.isSandboxed { model.startRecoveryPhraseCheck() }
         }
         .onChange(of: model.hasCompletedFirstRun) { _, done in
-          if done, !isFake { model.startRecoveryPhraseCheck() }
+          if done, !isFake, !Self.isSandboxed { model.startRecoveryPhraseCheck() }
         }
         .onChange(of: supervisor.state, initial: true) { _, state in
           model.daemon = AppModel.DaemonInfo(state, managed: supervisor.managesDaemon)

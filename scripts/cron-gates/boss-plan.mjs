@@ -16,8 +16,8 @@ import { loadSkillConfig } from '../../skills-toolbox/skill-config.mjs'
 
 try {
   const { hasWork, reason } = await evaluateBossPlanGate({
-    config: loadSkillConfig(),
-    tracker: resolveTrackerAdapter(),
+    config: loadSkillConfig({ bindTeam: false }),
+    tracker: resolveTrackerAdapter({ bindTeam: false }),
     argv: process.argv.slice(2),
   })
   gateExit(hasWork, reason)

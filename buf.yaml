@@ -15,6 +15,8 @@ modules:
         # On every other file it is redundant — FILE's own FIELD_NO_DELETE
         # already subsumes it — so this adds coverage and removes none.
         - FIELD_NO_DELETE_UNLESS_NUMBER_RESERVED
+        # Its companion for JSON clients: a retired field's name stays taken too.
+        - FIELD_NO_DELETE_UNLESS_NAME_RESERVED
       # daemon.proto is the bossd-LOCAL socket API, not the versioned surface.
       # apiversion.Interceptor is installed only on bosso's OrchestratorService
       # handler (services/bosso/cmd/main.go); bossd's DaemonService handler
@@ -34,7 +36,7 @@ modules:
       #
       # Everything that fails SILENTLY on skew — renumbering, retyping, renames
       # — stays enforced here, and orchestrator.proto (the surface with clients
-      # that cannot be upgraded in lockstep) keeps FILE at full strength.
+      # that cannot be upgraded in lockstep) keeps FILE's other rules in full.
       #
       # Scope, not strength: this is deliberately NOT the repo-wide `except:`
       # that BOS-446 refused, which would have disabled a rule for the versioned
@@ -48,8 +50,15 @@ modules:
           # deleted by reserving its number and name. The reserve-aware rule
           # added above still covers this file, so only a deletion that
           # reserves its number passes; renumbering, retyping and renames stay
-          # enforced, and orchestrator.proto keeps FILE at full strength.
+          # enforced.
           - proto/bossanova/v1/models.proto
+          # stream.proto and orchestrator.proto: the repository mark fields are
+          # retired by reserving their numbers and names. A peer that still
+          # sends one has it ignored, except inside a signed command: there the
+          # daemon refuses the whole save as altered. The reserve-aware rules
+          # still cover both files.
+          - proto/bossanova/v1/stream.proto
+          - proto/bossanova/v1/orchestrator.proto
         # stream.proto is the bossd<->bosso stream contract. The CloudControl
         # enum moved to models.proto (same package, same wire numbers) so
         # Session.cloud_control can name it: models.proto cannot import
@@ -69,7 +78,7 @@ modules:
         # ProtocolVersion differs at the handshake. Service/message/RPC deletion fails loudly
         # (unimplemented or a compile error), never by misparsing a message.
         # FIELD_NO_DELETE, renumbering and retyping remain enforced here;
-        # orchestrator.proto retains FILE at full strength.
+        # orchestrator.proto keeps RPC, service and message deletion enforced.
         RPC_NO_DELETE:
           - proto/bossanova/v1/plugin.proto
         SERVICE_NO_DELETE:

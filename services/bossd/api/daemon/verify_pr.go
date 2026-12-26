@@ -14,6 +14,7 @@ import (
 	"github.com/recurser/bossalib/attention"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/kit/config"
+	"github.com/recurser/bossalib/kit/trackerkey"
 	"github.com/recurser/bossalib/kit/vcs"
 	"github.com/recurser/bossd/internal/domain"
 	"github.com/recurser/bossd/internal/session"
@@ -360,7 +361,7 @@ func (s *Server) verifyTargetIn(ctx context.Context, id string, dryRun, orChecko
 	var dropped []string
 	for k, v := range s.environmentOverlay(map[string]string{}, dir, repo) {
 		switch {
-		case slices.Contains(verbTrackerKeys, k):
+		case slices.Contains(verbTrackerKeys, k) || trackerkey.IsVariable(k):
 			env = append(env, k+"="+v)
 		case !slices.Contains(s.verifyProofKeys, k):
 			dropped = append(dropped, k)
@@ -378,8 +379,9 @@ func (s *Server) verifyTargetIn(ctx context.Context, id string, dryRun, orChecko
 	return domain.VerifyTarget{PR: *sess.PRNumber, Repo: slug, Dir: dir, DryRun: dryRun}, env, nil
 }
 
-// verbTrackerKeys are the only .env and stored-secret keys the verbs take: the
-// tracker adapter's (tracker/adapter.mjs) and the repo's stored secrets. The
+// verbTrackerKeys, and the variables of named tracker keys, are the only .env
+// and stored-secret keys the verbs take: the tracker adapter's
+// (tracker/adapter.mjs) and the repo's stored secrets. The
 // verbs run gh, git and boss as the account boss merges with, the daemon's, so
 // anything else a .env sets (a stale GITHUB_TOKEN, HOME, a proxy, GH_HOST)
 // could change who gh acts as or where its traffic goes.

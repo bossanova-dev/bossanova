@@ -180,10 +180,7 @@ private struct NewSessionComposer: View {
       pick: { kind = NewSession.Kind(rawValue: $0) ?? kind })
     PillMenu(
       title: repo?.displayName ?? "Repository", icon: .repo, placeholder: "Repository…", selected: repo?.id,
-      groups: { q in
-        let marks = model.repoMarks(sessions: list.sessions, repositories: repositories)
-        return PickGroups.menu(repositories.map { PickRow(value: $0.id, label: $0.displayName, mark: marks.mark($0)) }, query: q)
-      },
+      groups: { q in PickGroups.menu(repositories.map { PickRow(value: $0.id, label: $0.displayName) }, query: q) },
       pick: { repoID = $0 })
     PillMenu(
       title: onlineMachines.first { $0.id == machine }?.hostname ?? "No daemon online", icon: .device, placeholder: "Daemon…",
@@ -379,10 +376,7 @@ struct CommandPalette: View {
     let more = search.more
     VStack(alignment: .leading, spacing: 0) {
       if let s = session {
-        HStack(spacing: Scale.sp6) {
-          if let mark = model.repoMark(of: s) { RepoMarkView(mark: mark) }
-          Text(s.prNumber.map { "\(s.repoDisplayName) #\($0)" } ?? s.repoDisplayName)
-        }
+        Text(s.prNumber.map { "\(s.repoDisplayName) #\($0)" } ?? s.repoDisplayName)
           .font(.system(size: Scale.fsMini))
           .foregroundStyle(Palette.body)
           .padding(.horizontal, Scale.sp8)
@@ -455,7 +449,6 @@ struct CommandPalette: View {
         StatusGlyph(kind: s.need?.glyph ?? (s.hasActiveChat && !s.snoozedUntilChange ? .working : .idle))
         Text(c.title).foregroundStyle(words).lineLimit(1)
         Spacer(minLength: Scale.sp8)
-        if let mark = model.repoMark(of: s) { RepoMarkView(mark: mark) }
         Text(s.repoDisplayName).foregroundStyle(Palette.secondary).lineLimit(1)
         Text(s.searchState).font(.system(size: Scale.fsMini)).foregroundStyle(Palette.secondary).fixedSize()
       } else {

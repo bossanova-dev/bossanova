@@ -242,9 +242,6 @@ public final class AppModel {
   public var renamingChatID: String?
   public var confirm: Confirmation?
   public var banner: Banner?
-  /// The mark choices this run's repository settings pages read or wrote, keyed as `RepoMark.key`.
-  /// They reach the sidebar and the lists at once, and name repositories no session speaks for.
-  public private(set) var savedRepoMarks: [String: RepoMarkChoice] = [:]
 
   public struct Confirmation: Identifiable, Sendable {
     public let id = UUID()
@@ -350,6 +347,10 @@ public final class AppModel {
   /// Bumped when enrolment needs the person: the main window opens Settings, on the page
   /// `requestedSettingsPage` names.
   public var settingsOpenRequest = 0
+
+  /// Whether this app reaches sessions only through Bossanova Cloud, as the TestFlight Mac app does:
+  /// its sandbox keeps it from this Mac's bossd, so it never offers to work locally.
+  @ObservationIgnored public var isCloudOnly = false
 
   /// Runs a `boss` command on this Mac and throws its output when it fails.
   public typealias BossRunner = @MainActor ([String]) async throws -> Void
@@ -675,9 +676,9 @@ public final class AppModel {
     case .resume: askResume(s)
     case .pauserepair:
       if s.isRepairPaused {
-        run("Automatic repair resumed") { try await $0.resumeSession(id: s.id) }
+        change("Automatic repair resumed") { try await $0.resumeSession(id: s.id) }
       } else {
-        run("Automatic repair paused") { try await $0.pauseSession(id: s.id) }
+        change("Automatic repair paused") { try await $0.pauseSession(id: s.id) }
       }
     case .github: if let url = s.prLink { openExternal(url) }
     case .linear: if let url = s.trackerLink { openExternal(url) }
@@ -976,30 +977,6 @@ public final class AppModel {
     return out
   }
 
-  /// Records what `repo`'s settings say its mark is; a sealed reply says nothing.
-  public func noteRepoMark(_ settings: RepoSettings, for repo: Repository) {
-    guard let color = settings.markColor, let icon = settings.markIcon else { return }
-    savedRepoMarks[RepoMark.key(originURL: repo.originURL, displayName: repo.displayName)] =
-      RepoMarkChoice(color: color, icon: icon)
-  }
-
-  public func repoMarks(sessions: [Session], repositories: [Repository]) -> RepoMarks {
-    RepoMarks(sessions: sessions, repositories: repositories, saved: savedRepoMarks)
-  }
-
-  /// The mark heading a group by repository; nil for other groupings and for no repository.
-  public func repoMark(of group: ListGroup, grouping: ListGrouping, repositories: [Repository]) -> RepoMark? {
-    guard grouping == .repository else { return nil }
-    if let session = group.sessions.first { return repoMark(of: session) }
-    let marks = repoMarks(sessions: [], repositories: repositories)
-    return repositories.first { $0.id == group.id }.map { marks.mark($0) }
-  }
-
-  /// The mark before a session's repository name, or nil where it names none.
-  public func repoMark(of session: Session) -> RepoMark? {
-    RepoMarks.mark(for: session, saved: savedRepoMarks)
-  }
-
   /// Names for the facet values that are ids: repositories, organizations and machines.
   public func facetNames(repositories: [Repository], machines: [Machine], organizations: [Organization]) -> [String: String] {
     var n: [String: String] = [:]
@@ -1137,14 +1114,25 @@ public final class AppModel {
     }
   }
 
+  /// `run`, for a change the sessions list shows.
+  private func change(_ success: String? = nil, _ body: @escaping @Sendable (any BossBackend) async throws -> Void) {
+    run(success) { [weak self] in
+      try await body($0)
+      await self?.refreshSessions()
+    }
+  }
+
+  /// Reads the list again now, so a change made here shows at once and not at the next poll.
+  private func refreshSessions() async { try? await SharedReader(.sessions).load() }
+
   public func rename(_ s: Session, to title: String) {
     let t = title.trimmingCharacters(in: .whitespaces)
     guard !t.isEmpty, t != s.title else { return }
-    run { try await $0.renameSession(id: s.id, title: t) }
+    change { try await $0.renameSession(id: s.id, title: t) }
   }
 
   public func setOrchestrator(_ s: Session, _ on: Bool) {
-    run { try await $0.setOrchestrator(id: s.id, on: on) }
+    change { try await $0.setOrchestrator(id: s.id, on: on) }
   }
 
   /// Escape on a confirmation whose cancel button holds Return: closes it, doing nothing else.
@@ -1179,6 +1167,7 @@ public final class AppModel {
     do {
       try await backend.archiveSession(id: s.id, discardFiles: discardFiles)
       banner = Banner(text: "Archived", isError: false)
+      await refreshSessions()
     } catch let e as BackendError where e.kind == .losesFiles {
       if wasSelected, selectedSessionID == nil { selectedSessionID = s.id }
       confirm = Confirmation(
@@ -1194,7 +1183,7 @@ public final class AppModel {
     confirm = Confirmation(
       title: "Resume the run on “\(s.title)”?", message: "This restarts the run for this session.",
       actionTitle: "Resume", isDestructive: false
-    ) { [weak self] in self?.run("Resumed") { try await $0.resumeSessionRun(id: s.id) } }
+    ) { [weak self] in self?.change("Resumed") { try await $0.resumeSessionRun(id: s.id) } }
   }
 
   /// "Not now": until it changes, or with a preset at most for its term.
@@ -1206,8 +1195,9 @@ public final class AppModel {
         // What the server stored, which an older one may not have limited as asked.
         let stored = try await backend.snoozeSession(id: s.id, term: term)
         banner = Banner(text: "Snoozed \(stored.returnWords(now: Date()))", isError: false) { [weak self] in
-          self?.run { try await $0.unsnoozeSession(id: s.id) }
+          self?.change { try await $0.unsnoozeSession(id: s.id) }
         }
+        await refreshSessions()
       } catch {
         banner = Banner(text: error.localizedDescription, isError: true)
       }
@@ -1225,6 +1215,7 @@ public final class AppModel {
       for await f in group { failed = failed || f }
       return failed
     }
+    await refreshSessions()
     if failed { banner = Banner(text: "Could not bring every snoozed session back", isError: true) }
   }
 
@@ -1269,6 +1260,7 @@ public final class AppModel {
       do {
         let outcome = try await backend.merge(request)
         banner = Banner(text: outcome.text, isError: !outcome.isMerged)
+        await refreshSessions()
       } catch {
         banner = Banner(text: error.localizedDescription, isError: true)
       }
@@ -1276,7 +1268,7 @@ public final class AppModel {
   }
 
   public func setServing(_ s: Session, _ on: Bool) {
-    run { try await $0.setServing(sessionID: s.id, on: on) }
+    change { try await $0.setServing(sessionID: s.id, on: on) }
   }
 
   /// Sends a message and says what happened to it, as the web's reply box does: a notice when the

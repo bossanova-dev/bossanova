@@ -9,7 +9,6 @@ go_library(
         "cloud_access.go",
         "heartbeat.go",
         "home.go",
-        "home_ask.go",
         "home_attention.go",
         "home_board.go",
         "home_cloud.go",

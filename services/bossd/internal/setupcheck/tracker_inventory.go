@@ -18,14 +18,20 @@ type TrackerListing struct {
 	Op, ErrorClass string
 }
 type TrackerInventory struct {
-	States                     map[string]string
-	Labels                     []TrackerLabel
-	HasKey                     bool
+	States map[string]string
+	Labels []TrackerLabel
+	HasKey bool
+	// KeyWithheld says why the stored Linear key may be sent to no host, so
+	// nothing was listed. Empty when it may.
+	KeyWithheld                string
 	TeamError                  string
 	StateListing, LabelListing TrackerListing
 }
 
 func evaluateTrackerInventory(c Check, f Facts) Result {
+	if len(f.Tracker.Teams) > 0 && f.Repo.TrackerReadiness == "ready" {
+		return evaluateTrackerTeams(c, f)
+	}
 	r := baseResult(c)
 	if inventoryPrerequisite(&r, f) {
 		return r
@@ -111,6 +117,13 @@ func inventoryPrerequisite(r *Result, f Facts) bool {
 	case f.Repo.TrackerReadiness == "unconfigured" || (f.Repo.Tracker != "linear" && f.Repo.Tracker != "github"):
 		r.Evidence = "no tracker is configured; see tracker-chosen"
 		r.Fix = commandFix("boss init")
+	case f.Repo.Tracker == "linear" && f.Tracker.Inventory.KeyWithheld != "":
+		r.Evidence = f.Tracker.Inventory.KeyWithheld
+		if !f.Repo.IsTrusted {
+			r.Fix = commandFix("boss repo update " + shellQuotePath(f.RepoID) + " --trusted")
+		} else {
+			r.Fix = agentTaskFix("Set trackerConfig.linear.apiUrl in the registered checkout's .boss-skills.json to an https URL without userinfo, or remove it to use Linear.")
+		}
 	case f.Repo.Tracker == "linear" && (f.Repo.TrackerReadiness == "needs-team" || f.Repo.TrackerTeam == ""):
 		r.Evidence = "no team; see tracker-team"
 		r.Fix = agentTaskFix("Configure the tracker team with boss init --merge --team <name>.")

@@ -10,8 +10,10 @@ import (
 
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/kit/gatecmd"
+	"github.com/recurser/bossalib/linearurl"
 	"github.com/recurser/bossalib/models"
 	"github.com/recurser/bossd/internal/adapter/proofenv"
+	"github.com/recurser/bossd/internal/adapter/reposecrets/reposecretstest"
 	"github.com/recurser/bossd/internal/db"
 	"github.com/recurser/bossd/internal/dbtest"
 	"github.com/rs/zerolog"
@@ -325,6 +327,85 @@ func TestTriggerGateRunner_ProofKeyOnlyForTrustedRepo(t *testing.T) {
 	}
 }
 
+func TestRunTriggerGateLinearEndpoint(t *testing.T) {
+	const (
+		repoURL   = "https://issues.so/graphql"
+		daemonURL = "https://daemon.example/graphql"
+		valid     = `{"trackerConfig":{"linear":{"apiUrl":"` + repoURL + `"}}}`
+		invalid   = `{"trackerConfig":{"linear":{"apiUrl":"http://issues.so/graphql"}}}`
+	)
+	tests := []struct {
+		name      string
+		trusted   bool
+		config    string
+		daemonURL string
+		want      string
+	}{
+		{name: "trusted and valid", trusted: true, config: valid, want: "[" + gateTestLinearKey + "][" + repoURL + "]"},
+		{
+			name: "the daemon's own value wins", trusted: true, config: valid, daemonURL: daemonURL,
+			want: "[" + gateTestLinearKey + "][" + daemonURL + "]",
+		},
+		{name: "untrusted and declared", config: valid, want: "[][]"},
+		{name: "trusted and invalid", trusted: true, config: invalid, want: "[][]"},
+		{name: "undeclared", want: "[" + gateTestLinearKey + "][]"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			fx := newGateFixture(t)
+			t.Setenv(linearurl.EnvVar, tt.daemonURL)
+			t.Setenv("LINEAR_API_KEY", "daemon-key")
+			if tt.config != "" {
+				if err := os.WriteFile(filepath.Join(fx.repoDir, ".boss-skills.json"), []byte(tt.config), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if _, err := fx.repos.Update(context.Background(), fx.repoID, db.UpdateRepoParams{IsTrusted: &tt.trusted}); err != nil {
+				t.Fatalf("set trust: %v", err)
+			}
+
+			res, _, err := fx.runner.Run(context.Background(),
+				gateCmd(`echo "[${LINEAR_API_KEY-unset}][$LINEAR_API_ENDPOINT]"`))
+
+			if err != nil || res.GetVerdict() != pb.TriggerGateVerdict_TRIGGER_GATE_VERDICT_PASSED {
+				t.Fatalf("Run = %+v, %v; want PASSED", res, err)
+			}
+			if got := strings.TrimSpace(res.GetOutput()); got != tt.want {
+				t.Fatalf("gate saw %s, want %s", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestRunTriggerGate_WithholdsNamedKeys(t *testing.T) {
+	t.Setenv("ISSUES_LINEAR_API_KEY", "ambient-issues")
+	f := newGateFixture(t)
+	if err := os.WriteFile(filepath.Join(f.repoDir, ".boss-skills.json"), []byte(`{"trackerConfig":{"linear":{"apiUrl":"https://issues.so/graphql"}}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f.repos = db.NewRepoStore(dbtest.New(t), db.WithRepoSecrets(reposecretstest.NewStore(reposecretstest.NewRing())))
+	f.runner.Repos = f.repos
+	repo, err := f.repos.Create(t.Context(), db.CreateRepoParams{DisplayName: "widgets", LocalPath: f.repoDir, OriginURL: triggerTestOrigin, DefaultBaseBranch: "main", WorktreeBaseDir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		trusted bool
+		want    string
+	}{{false, "[]"}, {true, "[fake-issues]"}} {
+		if _, err := f.repos.Update(t.Context(), repo.ID, db.UpdateRepoParams{IsTrusted: &tc.trusted, TrackerKeys: map[string]string{"ISSUES_LINEAR_API_KEY": "fake-issues"}}); err != nil {
+			t.Fatal(err)
+		}
+		res, _, err := f.runner.Run(t.Context(), gateCmd(`echo "[${ISSUES_LINEAR_API_KEY-unset}]"`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.TrimSpace(res.GetOutput()); got != tc.want {
+			t.Errorf("trusted=%t: gate saw %s, want %s", tc.trusted, got, tc.want)
+		}
+	}
+}
+
 func TestTriggerGateTimeout(t *testing.T) {
 	for _, tc := range []struct {
 		seconds int32
@@ -433,5 +514,29 @@ func TestGateOutputTail(t *testing.T) {
 				t.Fatalf("gateOutputTail(%q, %d) = %q, want %q", tc.out, tc.max, got, tc.want)
 			}
 		})
+	}
+}
+
+func TestRunTriggerGate_PassesTrackerKeys(t *testing.T) {
+	t.Setenv("OTHER_LINEAR_API_KEY", "ambient-other")
+	f := newGateFixture(t)
+	f.repos = db.NewRepoStore(dbtest.New(t), db.WithRepoSecrets(reposecretstest.NewStore(reposecretstest.NewRing())))
+	f.runner.Repos = f.repos
+	repo, err := f.repos.Create(t.Context(), db.CreateRepoParams{DisplayName: "widgets", LocalPath: f.repoDir, OriginURL: triggerTestOrigin, DefaultBaseBranch: "main", WorktreeBaseDir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.repos.Update(t.Context(), repo.ID, db.UpdateRepoParams{TrackerKeys: map[string]string{"ISSUES_LINEAR_API_KEY": "fake-issues"}}); err != nil {
+		t.Fatal(err)
+	}
+	res, _, err := f.runner.Run(t.Context(), &pb.RunTriggerGateCommand{
+		InvocationId: "inv", TriggerId: "trig", RepoOriginUrl: triggerTestOrigin,
+		GateCommand: `[ "$ISSUES_LINEAR_API_KEY" = fake-issues ] && [ "$OTHER_LINEAR_API_KEY" = ambient-other ]`,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.GetVerdict() != pb.TriggerGateVerdict_TRIGGER_GATE_VERDICT_PASSED {
+		t.Fatalf("verdict = %v (exit %d), want passed", res.GetVerdict(), res.GetExitCode())
 	}
 }

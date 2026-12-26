@@ -267,13 +267,10 @@ public struct Repository: Sendable, Equatable, Identifiable, Codable {
   public var organizationID: String
   /// Per-machine repository ids, keyed by machine id. A local daemon has one entry.
   public var machineRepoIDs: [String: String]
-  /// The mark chosen for it, where the source says: a local daemon's repository list does, the
-  /// cloud's does not.
-  public var markChoice: RepoMarkChoice?
 
   public init(
     id: String, displayName: String, originURL: String, defaultBranch: String = "main",
-    organizationID: String = "", machineRepoIDs: [String: String] = [:], markChoice: RepoMarkChoice? = nil
+    organizationID: String = "", machineRepoIDs: [String: String] = [:]
   ) {
     self.id = id
     self.displayName = displayName
@@ -281,7 +278,6 @@ public struct Repository: Sendable, Equatable, Identifiable, Codable {
     self.defaultBranch = defaultBranch
     self.organizationID = organizationID
     self.machineRepoIDs = machineRepoIDs
-    self.markChoice = markChoice
   }
 
   /// A URL git can clone: the origin as recorded, or an https URL when it carries no scheme.
@@ -590,10 +586,6 @@ public struct RepoSettings: Sendable, Equatable, Codable {
   /// The daemon sent the scripts sealed and this client cannot open them, so the empty
   /// `setupScript` and `serveScript` are not their values and a save must leave them alone.
   public var hasSealedScripts: Bool
-  /// The chosen mark colour and icon, "" for the default. Nil leaves it as it is on a save, and
-  /// is what a sealed reply this client cannot open reads as.
-  public var markColor: String?
-  public var markIcon: String?
   /// The version the server holds; a save names it so a concurrent edit is refused, not lost.
   public var updatedAt: Date?
 
@@ -602,7 +594,7 @@ public struct RepoSettings: Sendable, Equatable, Codable {
     canAutoMergeDependabot: Bool = false, canAutoRepair: Bool = false, shouldKeepBranchesCurrent: Bool = false,
     shouldArchiveSessionsAfterMerge: Bool = false, canAutoDeleteBranches: Bool = false, canAutoRotate: Bool = false,
     isTrusted: Bool = false, setupScript: String = "", serveScript: String = "", hasSealedScripts: Bool = false,
-    markColor: String? = "", markIcon: String? = "", updatedAt: Date? = nil
+    updatedAt: Date? = nil
   ) {
     self.displayName = displayName
     self.mergeStrategy = mergeStrategy
@@ -617,8 +609,6 @@ public struct RepoSettings: Sendable, Equatable, Codable {
     self.setupScript = setupScript
     self.serveScript = serveScript
     self.hasSealedScripts = hasSealedScripts
-    self.markColor = markColor
-    self.markIcon = markIcon
     self.updatedAt = updatedAt
   }
 }

@@ -115,7 +115,6 @@ private struct SessionTrashContentView: View {
       .disabled(trash.busy != nil)
       .fixedSize()
     }
-    .descriptionMark(model.repoMark(of: s))
   }
 }
 

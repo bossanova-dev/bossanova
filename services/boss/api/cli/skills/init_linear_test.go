@@ -10,11 +10,14 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
 
 	"github.com/recurser/boss/internal/adapter/linearadmin"
+	"github.com/recurser/boss/internal/adapter/repotest"
+	"github.com/recurser/bossalib/linearurl"
 )
 
 // The fake Linear server speaks just enough of Linear's GraphQL shapes for the
@@ -560,4 +563,191 @@ func TestInitLinearFlagOverridesStaleSeededState(t *testing.T) {
 	if !strings.Contains(string(raw), `"planned": "TODO"`) {
 		t.Fatalf("flag did not replace seeded state: %s", raw)
 	}
+}
+
+func TestInitLinearUsesEndpointEnv_BossInit_AC309801(t *testing.T) {
+	g := newTestGroup()
+
+	const declaredURL = "https://linear.example.test/graphql"
+	declaring := func(url string) string {
+		return `{"trackerConfig":{"linear":{"team":"Example","apiUrl":"` + url + `"}}}`
+	}
+	assertRefused := func(t *testing.T, f *interviewFixture, d *repotest.RepoFake, config, report string, err error) {
+		t.Helper()
+		if err == nil || !strings.Contains(err.Error(), linearurl.EnvVar) {
+			t.Fatalf("err = %v; want one naming %s\n%s", err, linearurl.EnvVar, report)
+		}
+		for _, secret := range []string{fakeLinearKey, "example.test"} {
+			if strings.Contains(err.Error(), secret) {
+				t.Errorf("error echoes %q: %v", secret, err)
+			}
+		}
+		if len(f.linear.queries) != 0 {
+			t.Errorf("%d Linear requests; want none", len(f.linear.queries))
+		}
+		if n, u := len(d.RegisterRepoCalls()), len(d.UpdateRepoCalls()); n != 0 || u != 0 {
+			t.Errorf("%d registrations and %d updates; want none", n, u)
+		}
+		if got := string(f.config()); got != config {
+			t.Errorf("config changed: %s", got)
+		}
+	}
+	flags := []string{"--register", "--store-env-keys"}
+
+	t.Run("variable set: the key goes to that URL", func(t *testing.T) {
+		f := g.newInterviewFixture(t)
+		d := f.daemon()
+		writeFixture(t, f.dir, map[string]string{ConfigFilename: declaring(declaredURL)})
+		g.initNewLinearAdmin = newLinearAdmin
+		t.Setenv(linearurl.EnvVar, f.linear.server(t).URL)
+
+		report, err := f.runFlags(append(flags, "--tracker", "linear", "--merge")...)
+		if err != nil {
+			t.Fatalf("boss init: %v\n%s", err, report)
+		}
+		listed := len(f.linear.auth)
+		if listed == 0 {
+			t.Fatalf("no request reached the endpoint:\n%s", report)
+		}
+		if _, err := g.validateLinearKey(t.Context(), fakeLinearKey); err != nil {
+			t.Fatalf("validateLinearKey: %v", err)
+		}
+		if len(f.linear.auth) != listed+1 {
+			t.Errorf("validateLinearKey did not use the endpoint")
+		}
+		for _, auth := range f.linear.auth {
+			if auth != fakeLinearKey {
+				t.Errorf("Authorization = %q, want the key", auth)
+			}
+		}
+		if len(d.UpdateRepoCalls()) != 1 {
+			t.Errorf("%d key updates, want 1", len(d.UpdateRepoCalls()))
+		}
+	})
+
+	for name, tc := range map[string]struct {
+		config string
+		args   []string
+	}{
+		"declared URL":            {declaring(declaredURL), []string{"--tracker", "linear", "--merge"}},
+		"unusable URL":            {declaring("http://linear.example.test"), []string{"--tracker", "linear"}},
+		"detected linear tracker": {declaring(declaredURL), nil},
+	} {
+		t.Run("flag path stops: "+name, func(t *testing.T) {
+			f := g.newInterviewFixture(t)
+			d := f.daemon()
+			writeFixture(t, f.dir, map[string]string{ConfigFilename: tc.config})
+			t.Setenv(linearurl.EnvVar, "")
+			report, err := f.runFlags(append(tc.args, flags...)...)
+			assertRefused(t, f, d, tc.config, report, err)
+		})
+	}
+
+	for name, tc := range map[string]struct {
+		args   []string
+		script []scriptStep
+	}{
+		"tracker flag":  {args: []string{"--tracker", "linear"}},
+		"tracker asked": {script: []scriptStep{{match: "Tracker: linear or github", answer: "linear"}}},
+	} {
+		t.Run("interview stops: "+name, func(t *testing.T) {
+			f := g.newInterviewFixture(t)
+			d := f.daemon()
+			config := declaring(declaredURL)
+			writeFixture(t, f.dir, map[string]string{ConfigFilename: config})
+			t.Setenv(linearurl.EnvVar, "")
+			_, report, _, err := f.runInterview(tc.script, append(tc.args, flags...)...)
+			assertRefused(t, f, d, config, report, err)
+		})
+	}
+
+	// The declaration need not sit in --dir: it applies from the enclosing
+	// checkout and from the main checkout the registration is matched against.
+	addWorktree := func(t *testing.T, repo string) string {
+		t.Helper()
+		worktree := filepath.Join(t.TempDir(), "worktree")
+		runGit(t, repo, "worktree", "add", "--quiet", "-b", "feature", worktree)
+		return worktree
+	}
+	subdirectory := func(t *testing.T, root string) string {
+		t.Helper()
+		writeFixture(t, root, map[string]string{"sub/dir/keep": ""})
+		return filepath.Join(root, "sub", "dir")
+	}
+	undeclared := `{"trackerConfig":{"linear":{"team":"Example"}}}`
+	for name, tc := range map[string]struct {
+		config string // the main checkout's file
+		target func(*testing.T, *interviewFixture) string
+	}{
+		"subdirectory": {declaring(declaredURL), func(t *testing.T, f *interviewFixture) string {
+			return subdirectory(t, f.dir)
+		}},
+		"linked worktree without apiUrl": {declaring(declaredURL), func(t *testing.T, f *interviewFixture) string {
+			return addWorktree(t, f.dir)
+		}},
+		"subdirectory of a linked worktree with apiUrl": {undeclared, func(t *testing.T, f *interviewFixture) string {
+			worktree := addWorktree(t, f.dir)
+			writeFixture(t, worktree, map[string]string{ConfigFilename: declaring(declaredURL)})
+			return subdirectory(t, worktree)
+		}},
+	} {
+		for mode, run := range map[string]func(*interviewFixture, []string) (string, error){
+			"flag path": func(f *interviewFixture, args []string) (string, error) { return f.runFlags(args...) },
+			"interview": func(f *interviewFixture, args []string) (string, error) {
+				_, report, _, err := f.runInterview(nil, args...)
+				return report, err
+			},
+		} {
+			t.Run(mode+" stops: "+name, func(t *testing.T) {
+				f := g.newInterviewFixture(t)
+				d := f.daemon()
+				writeFixture(t, f.dir, map[string]string{ConfigFilename: tc.config})
+				target := tc.target(t, f)
+				t.Setenv(linearurl.EnvVar, "")
+				report, err := run(f, append([]string{"--dir", target, "--tracker", "linear", "--force"}, flags...))
+				assertRefused(t, f, d, tc.config, report, err)
+			})
+		}
+	}
+
+	t.Run("the working directory is checked without --dir", func(t *testing.T) {
+		dir := t.TempDir()
+		writeFixture(t, dir, map[string]string{ConfigFilename: declaring(declaredURL)})
+		t.Chdir(dir)
+		t.Setenv(linearurl.EnvVar, "")
+		if err := requireLinearEndpoint(""); err == nil {
+			t.Fatal("requireLinearEndpoint(\"\") = nil, want a refusal")
+		}
+	})
+
+	t.Run("a github run is not stopped", func(t *testing.T) {
+		dir := t.TempDir()
+		writeFixture(t, dir, map[string]string{ConfigFilename: declaring(declaredURL)})
+		t.Setenv(linearurl.EnvVar, "")
+		old := g.initNewGitHubAdmin
+		t.Cleanup(func() { g.initNewGitHubAdmin = old })
+		g.initNewGitHubAdmin = func() githubAdmin { return &initGitHubFixture{} }
+		cmd := g.initCmd()
+		var out bytes.Buffer
+		cmd.SetOut(&out)
+		cmd.SetErr(&out)
+		cmd.SetArgs([]string{"--dir", dir, "--tracker", "github", "--github-repo", "octo-org/octo-repo", "--force"})
+		if err := cmd.Execute(); err != nil {
+			t.Fatalf("boss init --tracker github: %v\n%s", err, out.String())
+		}
+	})
+
+	t.Run("undeclared keeps Linear's default", func(t *testing.T) {
+		t.Setenv(linearurl.EnvVar, "")
+		if err := requireLinearEndpoint(t.TempDir()); err != nil {
+			t.Fatalf("undeclared repo refused: %v", err)
+		}
+		if got := newLinearAdmin(fakeLinearKey); !reflect.DeepEqual(got, linearAdmin(linearadmin.New(fakeLinearKey))) {
+			t.Fatalf("newLinearAdmin = %#v, want Linear's default client", got)
+		}
+		t.Setenv(linearurl.EnvVar, "http://127.0.0.1:1")
+		if got := newLinearAdmin("  "); got != nil {
+			t.Fatalf("newLinearAdmin(blank) = %#v, want nil", got)
+		}
+	})
 }

@@ -1,4 +1,4 @@
-.PHONY: clean kill kill-all serve
+.PHONY: clean development-upgrade kill kill-all serve
 
 ## serve: Run bosso, web, marketing, and docs in parallel with hot reload (Tailscale HTTPS when available)
 serve:
@@ -9,6 +9,14 @@ claude:
 
 codex:
 	codex --dangerously-bypass-approvals-and-sandbox
+
+## development-upgrade: Upgrade the released boss on delta and alpha over SSH, both at once, and restart their daemons
+DEVELOPMENT_HOSTS ?= delta alpha
+development-upgrade:
+	@$(MAKE) --no-print-directory -k -j $(DEVELOPMENT_HOSTS:%=development-upgrade-%)
+
+development-upgrade-%:
+	@ssh -o BatchMode=yes -o ConnectTimeout=15 $* bash -l -s -- $* < scripts/dev/upgrade-boss-host.sh
 
 ## clean-cache: Prune the Go build cache at GO_CACHE_MAX_GIB (100 GiB default).
 clean-cache:

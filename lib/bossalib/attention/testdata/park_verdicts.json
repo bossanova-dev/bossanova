@@ -79,9 +79,9 @@
     "openItems": 0,
     "state": "Not verified",
     "wait": "blocked",
-    "reason": "a verify extension failed to run",
+    "reason": "one of verify's own checks failed to run",
     "evidence": "",
-    "sentence": "Not verified · blocked · a verify extension failed to run"
+    "sentence": "Not verified · blocked · one of verify's own checks failed to run"
   },
   {
     "codes": [

@@ -18,6 +18,8 @@ struct ChatScreen: View {
   @Dependency(\.date.now) var now
   @State private var files: ReplyFiles
   @State private var isSending = false
+  /// The reader has scrolled up, so nothing new may move the page under them.
+  @State private var isAway = false
   @FocusState private var isFocused: Bool
 
   init(session: Session, chat: Chat, model: AppModel, compose: ReplyCompose? = nil) {
@@ -83,8 +85,31 @@ struct ChatScreen: View {
         let kept = ChatOutbox.reconcile(pending, with: transcript.messages)
         if kept != pending { model.outbox[chat.id] = kept }
       }
-      .onChange(of: transcript.messages.count) { withAnimation { proxy.scrollTo("end", anchor: .bottom) } }
-      .onChange(of: pending.count) { withAnimation { proxy.scrollTo("end", anchor: .bottom) } }
+      .onChange(of: transcript.messages.count) { if !isAway { withAnimation { proxy.scrollTo("end", anchor: .bottom) } } }
+      // Read as a finger's scroll ends, and not from every change of the page: a lazy stack guesses
+      // the height of what it has not drawn, so a page at its end can look far from it for a moment.
+      .onScrollPhaseChange { old, new, context in
+        guard new == .decelerating || new == .idle else { return }
+        let g = context.geometry
+        // The container's height leaves out the bars over the page, which the offset counts.
+        let isShort = g.contentOffset.y + g.contentInsets.top + g.containerSize.height < g.contentSize.height - 160
+        isAway = isShort && (isAway || old == .interacting || old == .decelerating)
+      }
+      .overlay(alignment: .bottomTrailing) {
+        if isAway {
+          GlassIconButton(icon: .down, label: "Jump to the latest") {
+            isAway = false
+            withAnimation { proxy.scrollTo("end", anchor: .bottom) }
+          }
+            .padding(Scale.sp12)
+            .transition(.scale(scale: 0.6).combined(with: .opacity))
+        }
+      }
+      .animation(.snappy(duration: 0.25), value: isAway)
+      .onChange(of: pending.count) {
+        isAway = false
+        withAnimation { proxy.scrollTo("end", anchor: .bottom) }
+      }
       .onChange(of: isFocused) { if isFocused { Task { try? await Task.sleep(for: .milliseconds(250)); withAnimation { proxy.scrollTo("end", anchor: .bottom) } } } }
       .task(id: chat.id) {
         // Once more after the first layout, when the estimated rows have their real heights.
@@ -216,9 +241,11 @@ struct ReplyBar: View {
       HStack(alignment: .bottom, spacing: Scale.sp6) {
         if allowsFiles, files.canAttach {
           Menu {
-            Button { isPickingPhoto = true } label: { Label(menu: "Photo library", .eye) }
-            Button { isPickingFile = true } label: { Label(menu: "Choose files", .attach) }
+            // The web's icons have none for a photo.
+            Button { isPickingPhoto = true } label: { Label("Photo library", systemImage: "photo.on.rectangle") }
+            Button { isPickingFile = true } label: { Label("Choose files", systemImage: "folder") }
           } label: { Image(web: .attach, size: Scale.iconXl).foregroundStyle(Palette.secondary).frame(width: 40, height: 40).contentShape(Circle()) }
+            .plainMenu()
             .accessibilityLabel("Attach files")
         }
         TextField("Message", text: $text, prompt: Text(placeholder).foregroundStyle(Palette.secondary), axis: .vertical)
@@ -314,10 +341,7 @@ struct AttachmentChip: View {
     HStack(spacing: Scale.sp6) {
       Text(item.name).foregroundStyle(Palette.title).lineLimit(1).truncationMode(.middle).frame(maxWidth: 160)
       Text(state).foregroundStyle(isFailed ? Token.red : Palette.secondary).lineLimit(1)
-      Button(action: remove) { Image(web: .x, size: Scale.iconSm).frame(width: 28, height: 32).contentShape(Rectangle()) }
-        .buttonStyle(.plain)
-        .foregroundStyle(Palette.secondary)
-        .accessibilityLabel("Remove \(item.name)")
+      RemoveButton(label: "Remove \(item.name)", action: remove)
     }
     .font(Face.mini)
     .padding(.leading, Scale.sp12)
@@ -335,6 +359,8 @@ struct QuestionCard: View {
   let openTerminal: () -> Void
   let answer: (QuestionAnswer) -> Void
   @State private var ticked: Set<Int>
+  /// Folded to its first line, so the conversation it is about can be read before answering.
+  @State private var isFolded = false
   @State private var words = ""
 
   init(question: ChatQuestion, agent: String, canAnswer: Bool, openTerminal: @escaping () -> Void, answer: @escaping (QuestionAnswer) -> Void) {
@@ -365,17 +391,33 @@ struct QuestionCard: View {
 
   var parts: some View {
     VStack(alignment: .leading, spacing: Scale.sp10) {
-      if question.isPermission {
+      Button { withAnimation(.snappy) { isFolded.toggle() } } label: {
         HStack(spacing: Scale.sp6) {
           StatusGlyph(kind: .answer)
-          Text("\(agent) needs your permission")
+          Text(question.isPermission ? "\(agent) needs your permission" : "\(agent) has a question")
+          Spacer(minLength: 0)
+          Image(web: .down, size: Scale.iconLg).rotationEffect(.degrees(isFolded ? 180 : 0))
         }
         .font(Face.miniMedium)
         .foregroundStyle(Token.link)
+        .frame(minHeight: Scale.sp28)
+        .contentShape(Rectangle())
       }
+      .buttonStyle(.plain)
+      .accessibilityValue(isFolded ? "Collapsed" : "Expanded")
+      if !isFolded { ask }
+    }
+    .padding(.horizontal, Scale.sp16)
+    .padding(.top, Scale.sp10)
+    .padding(.bottom, isFolded ? Scale.sp10 : Scale.sp16)
+    .frame(maxWidth: .infinity, alignment: .leading)
+  }
+
+  var ask: some View {
+    VStack(alignment: .leading, spacing: Scale.sp10) {
       if !question.title.isEmpty { Text(question.title).font(Face.body.weight(.semibold)).foregroundStyle(Palette.title) }
       if question.isDetailTruncated {
-        warn("The top of this command was cut off in the terminal capture. Read it in full in the terminal before approving.")
+        ErrorNote("The top of this command was cut off in the terminal capture. Read it in full in the terminal before approving.")
       }
       if !question.detail.isEmpty {
         ScrollView {
@@ -384,9 +426,9 @@ struct QuestionCard: View {
         }
         .frame(maxHeight: 160)
         .fixedSize(horizontal: false, vertical: true)
-        .background(RoundedRectangle(cornerRadius: Scale.rXl, style: .continuous).fill(Token.codeBg))
+        .codeBox()
       }
-      if !question.warning.isEmpty { warn(question.warning) }
+      if !question.warning.isEmpty { ErrorNote(question.warning) }
       if !question.text.isEmpty { Text(LocalizedStringKey(question.text)).font(Face.body).foregroundStyle(Palette.title) }
       if question.isMultiSelect { choices } else { options }
       if canAnswer, !question.isAnswerable {
@@ -394,11 +436,8 @@ struct QuestionCard: View {
           .font(Face.small).foregroundStyle(Token.link).multilineTextAlignment(.leading)
       }
     }
-    .padding(Scale.sp16)
     .frame(maxWidth: .infinity, alignment: .leading)
   }
-
-  func warn(_ text: String) -> some View { Text(text).font(Face.small).foregroundStyle(Token.red) }
 
   @ViewBuilder var options: some View {
     VStack(spacing: Scale.sp8) {

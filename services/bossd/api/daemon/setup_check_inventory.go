@@ -8,14 +8,16 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/recurser/bossalib/kit/safego"
+	"github.com/recurser/bossalib/kit/trackerkey"
 	"github.com/recurser/bossd/internal/domain"
 	"github.com/recurser/bossd/internal/setupcheck"
 )
 
 type setupCheckTrackerReader interface {
-	ListTeams(context.Context, string) ([]setupcheck.TrackerTeam, error)
-	ListStates(context.Context, string, string) ([]string, error)
-	FindLabels(context.Context, string, string, []string) ([]string, error)
+	ListTeams(ctx context.Context, endpoint, key string) ([]setupcheck.TrackerTeam, error)
+	ListStates(ctx context.Context, endpoint, key, teamID string) ([]string, error)
+	FindLabels(ctx context.Context, endpoint, key, teamID string, names []string) ([]string, error)
 	GitHubLabels(context.Context, string) ([]string, error)
 }
 
@@ -31,6 +33,10 @@ func (s *Server) setupCheckTrackerStateFacts(ctx context.Context, repo *domain.R
 		return
 	}
 	reader := s.setupProbes.Tracker
+	if teams := fields[domain.RepoSetupKeyTrackerTeams].Value; teams != "" {
+		s.setupCheckTeamFacts(ctx, repo, teams, facts)
+		return
+	}
 	if reader == nil || facts.Repo.TrackerReadiness != "ready" {
 		return
 	}
@@ -48,29 +54,76 @@ func (s *Server) setupCheckTrackerStateFacts(ctx context.Context, repo *domain.R
 	if facts.Repo.Tracker != "linear" || !inv.HasKey {
 		return
 	}
-	teams, err := reader.ListTeams(ctx, repo.LinearAPIKey)
+	endpoint, err := linearEndpoint(repo)
+	if err != nil {
+		inv.KeyWithheld = err.Error()
+		return
+	}
+	readLinearInventory(ctx, reader, endpoint, repo.LinearAPIKey, trackerkey.Team{Name: facts.Repo.TrackerTeam, Key: fields[domain.RepoSetupKeyTrackerTeamKey].Value}, inv)
+}
+
+func (s *Server) setupCheckTeamFacts(ctx context.Context, repo *domain.Repo, value string, facts *setupcheck.Facts) {
+	var entries []struct {
+		Team      string                    `json:"team"`
+		TeamKey   string                    `json:"teamKey"`
+		APIKeyEnv string                    `json:"apiKeyEnv"`
+		States    map[string]string         `json:"states"`
+		Labels    []setupcheck.TrackerLabel `json:"labels"`
+	}
+	if err := json.Unmarshal([]byte(value), &entries); err != nil {
+		facts.Repo.ResolverError = "resolver returned unreadable tracker teams"
+		return
+	}
+	endpoint, err := linearEndpoint(repo)
+	if err != nil && hasTeamKey(repo, func(team trackerkey.Team) string { return storedTeamKey(repo, team) }) {
+		facts.Tracker.Inventory.KeyWithheld = err.Error()
+		return
+	}
+	teams := make([]setupcheck.TeamInventory, len(entries))
+	var running []<-chan struct{}
+	for i, entry := range entries {
+		inv := &teams[i]
+		inv.Team = trackerkey.Team{Name: entry.Team, Key: entry.TeamKey, KeyEnv: entry.APIKeyEnv}
+		key := storedTeamKey(repo, inv.Team)
+		inv.States, inv.Labels, inv.HasKey = entry.States, entry.Labels, key != ""
+		if s.setupProbes.Tracker == nil || !inv.HasKey {
+			continue
+		}
+		wanted := trackerkey.Team{Name: entry.TeamKey, Key: entry.TeamKey}
+		running = append(running, safego.Go(s.logger, func() {
+			readLinearInventory(ctx, s.setupProbes.Tracker, endpoint, key, wanted, &inv.TrackerInventory)
+		}))
+	}
+	for _, done := range running {
+		<-done
+	}
+	facts.Tracker.Teams = teams
+}
+
+func readLinearInventory(ctx context.Context, reader setupCheckTrackerReader, endpoint, key string, team trackerkey.Team, inv *setupcheck.TrackerInventory) {
+	teams, err := reader.ListTeams(ctx, endpoint, key)
 	if err != nil {
 		inv.StateListing = inventoryListing("list Linear teams", nil, err)
 		inv.LabelListing = inv.StateListing
 		return
 	}
-	teamID, ok := inventoryTeamID(teams, facts.Repo.TrackerTeam, fields[domain.RepoSetupKeyTrackerTeamKey].Value)
+	teamID, ok := inventoryTeamID(teams, team.Name, team.Key)
 	if !ok {
 		var names []string
-		for _, team := range teams {
-			names = append(names, team.Name)
+		for _, visible := range teams {
+			names = append(names, visible.Name)
 		}
 		slices.Sort(names)
-		inv.TeamError = fmt.Sprintf("configured team %q is unavailable or ambiguous; visible teams: %s", facts.Repo.TrackerTeam, strings.Join(names, ", "))
+		inv.TeamError = fmt.Sprintf("configured team %q is unavailable or ambiguous; visible teams: %s", team.Name, strings.Join(names, ", "))
 		return
 	}
-	states, err := reader.ListStates(ctx, repo.LinearAPIKey, teamID)
+	states, err := reader.ListStates(ctx, endpoint, key, teamID)
 	inv.StateListing = inventoryListing("list Linear workflow states", states, err)
 	var wanted []string
 	for _, label := range inv.Labels {
 		wanted = append(wanted, label.Name)
 	}
-	labels, err := reader.FindLabels(ctx, repo.LinearAPIKey, teamID, wanted)
+	labels, err := reader.FindLabels(ctx, endpoint, key, teamID, wanted)
 	inv.LabelListing = inventoryListing("find Linear labels", labels, err)
 }
 

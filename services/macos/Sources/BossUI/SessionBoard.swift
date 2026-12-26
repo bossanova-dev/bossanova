@@ -1,7 +1,6 @@
 import BossClient
 import BossCore
 import Dependencies
-import Sharing
 import SwiftUI
 
 /// The board (services/web/src/features/sessions/components/SessionsBoard.css): 348pt columns,
@@ -16,7 +15,6 @@ struct SessionBoard: View {
   @Binding var shownAgain: Set<String>
   @Binding var isHiddenFolded: Bool
   @Bindable var model: AppModel
-  @SharedReader(.repositories) var repositories
 
   var body: some View {
     GeometryReader { g in
@@ -54,9 +52,6 @@ struct SessionBoard: View {
     VStack(alignment: .leading, spacing: 0) {
       HStack(spacing: Scale.sp8) {
         if let glyph = glyph(group) { StatusGlyph(kind: glyph) }
-        if let mark = model.repoMark(of: group, grouping: grouping, repositories: repositories) {
-          RepoMarkView(mark: mark)
-        }
         Text(group.label).fontWeight(.medium).foregroundStyle(Palette.body).padding(.leading, Scale.sp2)
         Text(SessionGrouping.groupCount(group, filtered: isFiltered)).foregroundStyle(Palette.secondary)
         Spacer(minLength: 0)
@@ -154,7 +149,6 @@ struct HiddenColumns: View {
   let model: AppModel
   @Binding var isFolded: Bool
   let show: (String) -> Void
-  @SharedReader(.repositories) var repositories
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
@@ -187,9 +181,6 @@ struct HiddenColumns: View {
     Button { show(group.id) } label: {
       HStack(spacing: Scale.sp14) {
         if let glyph = group.glyph(grouping) { StatusGlyph(kind: glyph) }
-        if let mark = model.repoMark(of: group, grouping: grouping, repositories: repositories) {
-          RepoMarkView(mark: mark)
-        }
         Text(group.label).fontWeight(.medium).foregroundStyle(Token.text)
         Spacer(minLength: 0)
         Text("0 / \(group.total)").foregroundStyle(Palette.secondary)
@@ -243,16 +234,17 @@ struct SessionCard: View {
     VStack(alignment: .leading, spacing: 0) {
       HStack(spacing: Scale.sp8) {
         if let ask { AskTag(kind: ask.kind, isBusy: session.hasActiveChat) }
-        SessionReference(session: session, model: model)
+        Text(session.reference(showingRepository: properties.contains(.repository)))
           .font(.system(size: Scale.fsMini))
           .tracking(Scale.fsMini * -0.02)
           .foregroundStyle(Palette.secondary)
+          .lineLimit(1)
       }
       .frame(height: 14.5, alignment: .leading)
       .padding(.leading, Scale.sp4)
       .padding(.trailing, ask == nil ? 34 : 0)
       if let crumb {
-        ParentCrumb(family: crumb, model: model)
+        ParentCrumb(family: crumb)
           .padding(.top, Scale.sp6)
           .padding(.leading, Scale.sp4)
           .padding(.trailing, ask == nil ? 34 : 0)

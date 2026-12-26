@@ -349,8 +349,6 @@ type Repo struct {
 	HasKeyringSecrets                 bool
 	ServeScript                       *string
 	DefaultSubagentPool               string
-	MarkColor                         string
-	MarkIcon                          string
 	ShouldArchiveSessionsAfterPrClose bool
 	ShouldArchiveIdleSessions         bool
 }

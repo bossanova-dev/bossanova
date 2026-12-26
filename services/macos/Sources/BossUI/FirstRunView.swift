@@ -41,9 +41,10 @@ public struct FirstRunView: View {
 
   /// The steps a run shows: the account step unless it opened signed in, the recovery step only
   /// while the roster has no recovery key, and the skills step only while this Mac's skills need
-  /// installing or updating.
-  static func steps(asksAccount: Bool, skills: SetupFinding?, asksRecovery: Bool = false) -> [Step] {
-    Step.allCases.filter { s in
+  /// installing or updating. A cloud-only app sets nothing up on this Mac.
+  static func steps(asksAccount: Bool, skills: SetupFinding?, asksRecovery: Bool = false, isCloudOnly: Bool = false) -> [Step] {
+    if isCloudOnly { return asksAccount ? [.account, .firstSession] : [.firstSession] }
+    return Step.allCases.filter { s in
       switch s {
       case .account: asksAccount
       case .recovery: asksRecovery
@@ -53,7 +54,7 @@ public struct FirstRunView: View {
     }
   }
 
-  var steps: [Step] { Self.steps(asksAccount: asksAccount, skills: skills, asksRecovery: asksRecovery) }
+  var steps: [Step] { Self.steps(asksAccount: asksAccount, skills: skills, asksRecovery: asksRecovery, isCloudOnly: model.isCloudOnly) }
 
   public var body: some View {
     VStack(spacing: 0) {
@@ -121,7 +122,7 @@ public struct FirstRunView: View {
       if !asksAccount, step == .account {
         await check.value
         await checkRecovery()
-        step = steps.first ?? .agents
+        step = steps.first ?? .firstSession
       }
     }
     // Signing in finishes in the browser; when it lands, the account step has its answer.
@@ -223,18 +224,21 @@ struct AccountStep: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 16) {
-      Text("Where do you want to work?").font(.title.bold())
+      Text(model.isCloudOnly ? "Sign in to Bossanova Cloud" : "Where do you want to work?").font(.title.bold())
       HStack(alignment: .top, spacing: 16) {
-        Choice(
-          icon: .device, title: "On this Mac",
-          detail: "Start right away. Sessions run here, and nothing leaves this Mac.", action: "Use This Mac",
-          prominent: model.account?.isSignedIn != true, action: onLocal)
+        if !model.isCloudOnly {
+          Choice(
+            icon: .device, title: "On this Mac",
+            detail: "Start right away. Sessions run here, and nothing leaves this Mac.", action: "Use This Mac",
+            prominent: model.account?.isSignedIn != true, action: onLocal)
+        }
         Choice(
           icon: .globe, title: "Every machine",
           detail: "Sign in to Bossanova Cloud to see every machine, share with your organization and use hosted review pages.",
-          action: "Sign In…"
+          action: "Sign In…", prominent: model.isCloudOnly && model.account?.isSignedIn != true
         ) { model.account?.signIn() }
       }
+      .frame(maxHeight: model.isCloudOnly ? 180 : nil)
       if let account = model.account {
         switch account.state {
         case .waiting(let code, _):
@@ -421,7 +425,6 @@ struct RepositoriesStep: View {
       // A row this run set up keeps its place, so it does not jump sections when it lands.
       let toSetUp = repositories.filter { !setup.onThisMac.contains($0.id) || setup.progress[$0.id] != nil }
       let here = repositories.filter { setup.onThisMac.contains($0.id) && setup.progress[$0.id] == nil }
-      let marks = RepoMarks(repositories: repositories)
       List {
         if !toSetUp.isEmpty {
           Section("Set up on this Mac") { ForEach(toSetUp) { r in row(r) } }
@@ -430,10 +433,7 @@ struct RepositoriesStep: View {
           Section("Already on this Mac") {
             ForEach(here) { r in
               VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: Scale.sp6) {
-                  RepoMarkView(mark: marks.mark(r))
-                  Text(r.displayName)
-                }
+                Text(r.displayName)
                 Text(r.id).font(Typography.rowSecondary).foregroundStyle(Palette.secondary)
               }
             }
@@ -464,10 +464,7 @@ struct RepositoriesStep: View {
       }
     return Toggle(isOn: Binding(get: { setup.isChosen(r) }, set: { _ in setup.toggle(r) })) {
       VStack(alignment: .leading, spacing: 2) {
-        HStack(spacing: Scale.sp6) {
-          RepoMarkView(mark: RepoMarks(repositories: repositories).mark(r))
-          Text(r.displayName)
-        }
+        Text(r.displayName)
         Text(detail.0).font(Typography.rowSecondary).foregroundStyle(detail.1).lineLimit(2)
       }
     }

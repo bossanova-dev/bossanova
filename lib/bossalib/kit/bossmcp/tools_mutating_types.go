@@ -124,8 +124,6 @@ type UpdateRepoArgs struct {
 	SentryOrg                         *string `json:"sentry_org,omitempty" jsonschema:"organization slug"`
 	WorktreeBaseDir                   *string `json:"worktree_base_dir,omitempty" jsonschema:"absolute parent dir of new worktrees"`
 	DefaultSubagentPool               *string `json:"default_subagent_pool,omitempty" jsonschema:"for new sessions; empty or anthropic clears"`
-	MarkColor                         *string `json:"mark_color,omitempty" jsonschema:"empty is default"`
-	MarkIcon                          *string `json:"mark_icon,omitempty" jsonschema:"empty is default"`
 }
 
 // createSessionOutput is the create_session tool's structured result. The

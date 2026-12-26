@@ -30,8 +30,8 @@
     },
     "extension-failed": {
       "decidingPriority": false,
-      "plain": "a verify extension failed to run",
-      "category": "verify extension failed",
+      "plain": "one of verify's own checks failed to run",
+      "category": "verify error",
       "signOff": false,
       "restates": false
     },
@@ -178,7 +178,7 @@
     "verify-post-failed": {
       "decidingPriority": false,
       "plain": "verify could not record its verdict on this commit",
-      "category": "verify could not post",
+      "category": "result not saved",
       "signOff": false,
       "restates": false
     },

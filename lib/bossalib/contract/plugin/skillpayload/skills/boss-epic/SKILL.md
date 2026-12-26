@@ -214,6 +214,12 @@ assumeCleared, assumeClearedAndMerge, selectionFlags?, baseBranch?}` (`--label`/
    rm -f "$BOSS_WHY"; export BOSS
    ```
 
+**Team binding.** A repository may list several Linear teams. Before the tracker check, run
+`node "$BOSS_EPIC_TOOLBOX/tracker/cli.mjs" use-team <ISSUE-ID>` for the first ref; a non-zero exit
+stops cleanly with its stderr and no writes. One run drives one team's key, state and label names:
+when `epic-run.mjs` or `epic-cli.mjs` refuses tickets of teams that differ in them, report its line
+and stop.
+
 When `tracker/cli.mjs operations` lists a `preflight` operation, run it with
 `tracker/cli.mjs invoke-operation preflight` instead of the MCP preflight and team listing. A
 non-zero exit is the stop reason, verbatim. Pass its `result` to `resolveTrackerTeam` as both

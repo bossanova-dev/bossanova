@@ -59,25 +59,25 @@ func TestLinearReads_BossInit_AC276504_AC276505(t *testing.T) {
 					}
 				}))
 				defer srv.Close()
-				c := &Client{Endpoint: srv.URL, HTTPClient: srv.Client()}
+				c := &Client{HTTPClient: srv.Client()}
 				var err error
 				switch source {
 				case "teams":
 					var gotLen int
-					teams, e := c.ListTeams(t.Context(), key)
+					teams, e := c.ListTeams(t.Context(), srv.URL, key)
 					err = e
 					gotLen = len(teams)
 					if err == nil && gotLen != 1 {
 						t.Errorf("teams=%v", teams)
 					}
 				case "states":
-					states, e := c.ListStates(t.Context(), key, "team")
+					states, e := c.ListStates(t.Context(), srv.URL, key, "team")
 					err = e
 					if err == nil && !reflect.DeepEqual(states, []string{"Todo"}) {
 						t.Errorf("states=%v", states)
 					}
 				case "labels":
-					labels, e := c.FindLabels(t.Context(), key, "team", []string{"team-label", "workspace"})
+					labels, e := c.FindLabels(t.Context(), srv.URL, key, "team", []string{"team-label", "workspace"})
 					err = e
 					if err == nil && !reflect.DeepEqual(labels, []string{"team-label", "workspace"}) {
 						t.Errorf("labels=%v", labels)
@@ -135,5 +135,36 @@ func TestGitHubReads_BossInit_AC276504_AC276505(t *testing.T) {
 				t.Fatalf("err=%v want %s", err, tc.class)
 			}
 		})
+	}
+}
+
+func TestClientUsesPerCallEndpoint(t *testing.T) {
+	server := func(keys *[]string) *httptest.Server {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			*keys = append(*keys, r.Header.Get("Authorization"))
+			_, _ = fmt.Fprint(w, `{"data":{"teams":{"nodes":[]},"team":{"states":{"nodes":[]}},"issueLabels":{"nodes":[]}}}`)
+		}))
+		t.Cleanup(srv.Close)
+		return srv
+	}
+	var first, second []string
+	a, b := server(&first), server(&second)
+	c := &Client{}
+	for _, call := range []struct{ endpoint, key string }{{a.URL, "key-a"}, {b.URL, "key-b"}} {
+		if _, err := c.ListTeams(t.Context(), call.endpoint, call.key); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := c.ListStates(t.Context(), call.endpoint, call.key, "team"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := c.FindLabels(t.Context(), call.endpoint, call.key, "team", []string{"epic"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if want := []string{"key-a", "key-a", "key-a"}; !reflect.DeepEqual(first, want) {
+		t.Errorf("first server got keys %q, want %q", first, want)
+	}
+	if want := []string{"key-b", "key-b", "key-b"}; !reflect.DeepEqual(second, want) {
+		t.Errorf("second server got keys %q, want %q", second, want)
 	}
 }

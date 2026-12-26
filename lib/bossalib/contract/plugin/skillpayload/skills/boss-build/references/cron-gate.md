@@ -34,11 +34,15 @@ descriptions only when confirming soft-cleared candidates, so a ticket with noth
 (no readable plan attachment and no title or description text) can occasionally let a run fire that
 then exits `NO_CHANGE` — a rare false-positive in exchange for cheap filtering, never a
 false-negative. Step 2's filter remains the source of truth. The gate is **fail-closed**: Linear
-uses `LINEAR_API_KEY`, injected by bossd; GitHub uses the host's own `gh` login, with `gh` on the
+uses `LINEAR_API_KEY` (each team's `apiKeyEnv` when several are listed), injected by bossd; GitHub uses the host's own `gh` login, with `gh` on the
 daemon's `PATH`. Missing credentials, an unresolvable selection value, network failure or API error
 exits `69` (`gate_failed`) with a one-line reason on stderr, captured in the scheduler's
 `gate_output` log. The adapter's `hasUnblockedWork` answers whether a candidate's blockers are
 cleared; this entry is a thin I/O wrapper.
+
+Several listed Linear teams are each scanned with their own names and key, and work in any of them
+opens the gate. A team that cannot be read is named on stderr, and exits `69` only when no other
+team has work.
 
 The Linear gate first checks all candidates from state alone; an already-unblocked candidate costs
 no PR reads or confirmation calls. Otherwise it memoizes linked PR lookups, stops at the first

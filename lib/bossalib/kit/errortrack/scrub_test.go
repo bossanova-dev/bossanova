@@ -87,6 +87,11 @@ func TestScrub_TableDriven(t *testing.T) {
 			want: "API_KEY=[REDACTED] failed",
 		},
 		{
+			name: "env secret with a suffixed key name",
+			in:   "APP_LINEAR_API_KEY_WEB_2=hunter2 failed",
+			want: "APP_LINEAR_API_KEY_WEB_2=[REDACTED] failed",
+		},
+		{
 			name: "colon secret",
 			in:   "password: hunter2 was wrong",
 			want: "password: [REDACTED] was wrong",

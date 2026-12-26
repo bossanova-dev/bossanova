@@ -33,6 +33,9 @@ type TrackerFacts struct {
 	BaseBranch string
 	Harnesses  map[string]HarnessFact
 	Inventory  TrackerInventory
+	// Teams holds one inventory for each Linear team the checkout lists. It is
+	// empty for a one-team repository, which Inventory describes.
+	Teams []TeamInventory
 }
 
 // MCPDeclared mirrors the CLI cron preflight's harness-name matching.

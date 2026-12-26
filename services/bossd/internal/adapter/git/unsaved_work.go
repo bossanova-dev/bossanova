@@ -177,8 +177,8 @@ func isBuiltProgram(file, rel string, d fs.DirEntry) (bool, error) {
 }
 
 // sameElsewhere reports whether removing file loses nothing because its content
-// survives: a symlink out of the worktree, an empty file, or a copy of the file
-// at the same path in the main checkout.
+// survives: a symlink out of the worktree, an empty file, a copy of the file at
+// the same path in the main checkout, or a dotenv file cut from that one.
 func sameElsewhere(q domain.UnsavedWorkQuery, file, rel string, d fs.DirEntry) (bool, error) {
 	if d.Type()&fs.ModeSymlink != 0 {
 		target, err := os.Readlink(file)
@@ -211,7 +211,8 @@ func sameElsewhere(q domain.UnsavedWorkQuery, file, rel string, d fs.DirEntry) (
 	if err != nil {
 		return false, err
 	}
-	if originalInfo.Size() != info.Size() {
+	isEnv := isDotenv(d.Name())
+	if !originalInfo.Mode().IsRegular() || originalInfo.Size() != info.Size() && !isEnv {
 		return false, nil
 	}
 	mine, err := os.ReadFile(file) // #nosec G304 -- a path inside a bossd-owned worktree
@@ -222,7 +223,30 @@ func sameElsewhere(q domain.UnsavedWorkQuery, file, rel string, d fs.DirEntry) (
 	if err != nil {
 		return false, err
 	}
-	return bytes.Equal(mine, theirs), nil
+	return bytes.Equal(mine, theirs) || isEnv && linesWithin(mine, theirs), nil
+}
+
+func isDotenv(name string) bool {
+	return name == ".env" || strings.HasPrefix(name, ".env.")
+}
+
+// linesWithin reports whether whole has every line of part, blank ones aside, in
+// the same order. A setup script often gives a worktree a few keys of the main
+// checkout's .env rather than all of them. Order counts because the last of two
+// assignments wins, and a quoted value may span lines.
+func linesWithin(part, whole []byte) bool {
+	rest := bytes.Split(whole, []byte("\n"))
+	for line := range bytes.SplitSeq(part, []byte("\n")) {
+		if len(line) == 0 {
+			continue
+		}
+		at := slices.IndexFunc(rest, func(held []byte) bool { return bytes.Equal(held, line) })
+		if at < 0 {
+			return false
+		}
+		rest = rest[at+1:]
+	}
+	return true
 }
 
 // unpushedCommits looks for a commit on HEAD or the session's branch that no

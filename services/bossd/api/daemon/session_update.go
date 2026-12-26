@@ -206,7 +206,7 @@ func (s *Server) UpdateSession(ctx context.Context, req *connect.Request[pb.Upda
 	if repo, err := s.repos.Get(ctx, sess.RepoID); err == nil {
 		p.RepoDisplayName = repo.DisplayName
 		p.RepoOriginUrl = CanonicalRepoOriginURL(repo.OriginURL)
-		HydrateRepoFields(p, repo)
+		HydrateRepoServe(p, repo)
 	}
 	s.hydrateSessionLabels(ctx, p)
 

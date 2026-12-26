@@ -317,6 +317,10 @@ BOSS_BUILD_PIN="$(git rev-parse --absolute-git-dir)/boss-skill-pins/boss-build/$
 BOSS_BUILD_TOOLBOX="$BOSS_BUILD_PIN/toolbox"
 [ -f "$BOSS_BUILD_PIN/.boss-skill-pin.json" ] || { echo "BLOCKED: boss-build skill pin missing - re-run Preflight"; exit 1; }
 export BOSS_BUILD_PIN BOSS_BUILD_TOOLBOX
+# A fresh run must not inherit the tracker team an earlier run in this chat chose.
+if [ "${BOSS_BUILD_CONTINUE:-}" != 1 ]; then
+  node "$BOSS_BUILD_TOOLBOX/tracker/cli.mjs" use-team --clear || { echo "BLOCKED: tracker team binding"; exit 1; }
+fi
 # BOSSD_MANAGED=1 iff a bossd daemon provisioned this worktree (references/standalone-mode.md):
 if node "$BOSS_BUILD_TOOLBOX/bossd-present.mjs"; then BOSSD_MANAGED=1; else BOSSD_MANAGED=0; fi
 if [ "$BOSSD_MANAGED" = "1" ]; then
@@ -333,6 +337,11 @@ A second reload means a peer install is racing; continue under the body just rea
 
 A stale record warns and the run continues. A blocking drift verdict, including config-validator
 drift or an `absent`, `mode` or `broken-symlink` capability, or no toolbox at all, stops (rule 10).
+
+**Team binding.** A repository may list several Linear teams. For a named ticket, run
+`node "$BOSS_BUILD_TOOLBOX/tracker/cli.mjs" use-team <TICKET-ID>` before the tracker preflight; a
+non-zero exit stops `NO_CHANGE` quoting its stderr, with nothing written. With no named ticket the
+preflight covers every team.
 
 When `tracker/cli.mjs operations` lists a `preflight` operation, run it with
 `tracker/cli.mjs invoke-operation preflight` instead of the MCP preflight and team listing. A
@@ -375,10 +384,13 @@ credentials/network).
 **Team.** `--team <name>` is a skill argument, never a ticket id. Classify with
 `resolveTrackerTeam(config, {preflight, visibleTeams: <raw listTeams result>, teamFlag})`
 (`skill-config.mjs`): unconfigured stops `NO_CHANGE: <message>` with no writes; otherwise use `team`
-for `selectPlanned` and pass `--team <team>` to `list-planned`.
+for `selectPlanned`. Pass `--team <team>` to `list-planned` only when the run has one team or the
+operator passed the flag. With several configured teams and none chosen `team` is null: never pass
+it, and `list-planned` reads them all.
 
 Also require, before any tracker write, that `trackerConfigFor(config).states` resolves all three
-roles to non-empty names; otherwise stop `NO_CHANGE` naming what is missing.
+roles to non-empty names; otherwise stop `NO_CHANGE` naming what is missing. With several teams,
+states and labels are the chosen team's: load the config and check them after `use-team`.
 
 **Boss transport.** This run's own session operations go through the `boss` CLI or the boss MCP
 tools. Read `boss env --json` (`.capabilities.cli`, `.capabilities.mcp`) and compare against:
@@ -447,11 +459,13 @@ and 8).
   `--max-open-prs` are ignored with a one-line warning.
 - **Otherwise**: first run `node "$BOSS_BUILD_TOOLBOX/build/open-pr-limit.mjs" -- <args>`; a
   non-zero exit stops `NO_CHANGE` quoting its `reason`. Then read candidates with
-  `node "$BOSS_BUILD_TOOLBOX/tracker/cli.mjs" list-planned --team <team> <selectionArgs>`.
+  `node "$BOSS_BUILD_TOOLBOX/tracker/cli.mjs" list-planned <selectionArgs>`, with `--team` as
+  **Team** above says.
   On a non-zero exit, when `trackerConfigFor(config).selection` is present or `selectionArgs` is
   non-empty, stop `NO_CHANGE` quoting its stderr; never fall back to the unfiltered call. With no
   selection in effect, fall back to the `selectPlanned` operation descriptor (resolved team,
-  planned state, limit 250); its nodes have no `blockerVerdict` and are treated as `unknown`.
+  planned state, limit 250); it needs a chosen team, so with several teams and none chosen stop
+  `NO_CHANGE` quoting that stderr instead. Its nodes have no `blockerVerdict` and are treated as `unknown`.
   Keep `agent-build` tickets, with or without a plan attachment, and drop `needs-human`.
   `list-planned`'s order is the build order (each node's `rank` says why); never re-rank it, and
   no plan marker, estimate or predicted park changes it. Walk descriptor-fallback nodes by
@@ -484,6 +498,11 @@ current tracker state as the **entry state** (in bossd-managed runs, the state f
 bootstrap payload, before bossd's session-start sync moved it). Standalone (`BOSSD_MANAGED=0`):
 create a `boss-build/<ticket-id>` branch off the base first
 ([`references/standalone-mode.md`](references/standalone-mode.md)).
+
+**Bind the ticket's team** before the lease, the claim or any other tracker write, and again for
+each next candidate taken: `node "$BOSS_BUILD_TOOLBOX/tracker/cli.mjs" use-team <TICKET-ID> --stage build`.
+A non-zero exit stops `NO_CHANGE` quoting its stderr. Read states and labels from the config after
+this call. `--stage` records the team as served, which keeps the next scan fair between teams.
 
 ## Step 2.5: Ours to adopt, or foreign?
 
@@ -1195,6 +1214,7 @@ may change it.
   ```bash
   node "$BOSS_BUILD_TOOLBOX/build/no-change-disposition.mjs" decide \
     --base "$BASE_REF" --claim-verdict <WON|LOST|NO_WINNER|unknown> --current-state <name> \
+    --issue-id <TICKET-ID> \
     --comments "$COMMENTS_FILE" \
     [--acceptance <run-scoped Step 6 certification file>] \
     [--superseded-by <id>] [--superseded-commit <sha>]

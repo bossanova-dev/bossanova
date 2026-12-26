@@ -24,8 +24,6 @@ func remoteSettingsToRepo(s *pb.RepoSettings) *pb.Repo {
 		ShouldArchiveIdleSessions:         s.GetShouldArchiveIdleSessions(),
 		SentryOrg:                         s.GetSentryOrg(),
 		DefaultSubagentPool:               s.GetDefaultSubagentPool(),
-		MarkColor:                         s.GetMarkColor(),
-		MarkIcon:                          s.GetMarkIcon(),
 		UpdatedAt:                         s.GetUpdatedAt(),
 	}
 	if s.SetupScript != nil {

@@ -1,17 +1,17 @@
-   NAME                              PR     STATUS            REASON          
+   REPO    NAME                               PR     STATUS                   
                                                                               
    ──────────────────────────────── NEEDS YOU ────────────────────────────────
-   [BOS-1502] Improve the unattende… #2982  ⨯ Fix             Automatic repai…
- ❯ [BOS-1500] Improve the unattende… #2980  ✎ Review          Security change…
-   [BOS-1503] Improve the unattende… #2983  ? Question        Which deploymen…
-   [BOS-1504] Improve the unattende… #2984  ✎ Review          Security change…
-   [BOS-1505] Improve the unattende… #2985  ✎ Review          Database migrat…
-   [BOS-1506] 権限ルールの見直し     #2986  ✎ Review          Security change…
-   [BOS-1507] Improve the unattende… #2987  ✓ Merge           Ready to merge  
+   my-app  [BOS-1502] Improve the unattended… #2982  ⨯ repair failed          
+ ❯ my-app  [BOS-1500] Improve the unattended… #2980  ✓ review                 
+   my-app  [BOS-1503] Improve the unattended… #2983  ? question               
+   my-app  [BOS-1504] Improve the unattended… #2984  ✓ review                 
+   my-app  [BOS-1505] Improve the unattended… #2985  ✓ review                 
+   my-app  [BOS-1506] 権限ルールの見直し      #2986  ✓ review                 
+   my-app  [BOS-1507] Improve the unattended… #2987  ✓ merge                  
                                                                               
    ─────────────────────────────── IN PROGRESS ───────────────────────────────
-   [BOS-1501] Improve the unattende… #2981  ⣾ building                        
-   [BOS-1508] Improve the unattende… #2988  ⣾ checking 12/14                  
-   [BOS-1509] Improve the unattende… #2989  ✓ merged                          
-   [BOS-1510] Improve the unattende… #2990  ⣾ repairing 1 P2                  
+   my-app  [BOS-1501] Improve the unattended… #2981  ⣾ building               
+   my-app  [BOS-1508] Improve the unattended… #2988  ⣾ checking 12/14         
+   my-app  [BOS-1509] Improve the unattended… #2989  ✓ merged                 
+   my-app  [BOS-1510] Improve the unattended… #2990  ⣾ repairing 1 P2         
 [n]ew session  [enter] select  [p] review page  [m]erge  [/] search · [s]ettings  [w]aiting · [q]uit

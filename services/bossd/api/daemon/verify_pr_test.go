@@ -289,7 +289,8 @@ func TestApproveSessionPR_PassesEachTrackerKeyThrough(t *testing.T) {
 				t.Fatal(err)
 			}
 			verbs := &verifyVerbsFake{approve: verifybridge.ApproveResult{Reason: "no-standing-park"}}
-			srv := newVerifyTestServer(sess, &models.Repo{ID: "r1", OriginURL: "git@github.com:acme/app.git"}, verbs)
+			trusted := key == "LINEAR_API_ENDPOINT"
+			srv := newVerifyTestServer(sess, &models.Repo{ID: "r1", OriginURL: "git@github.com:acme/app.git", IsTrusted: trusted}, verbs)
 			if _, err := srv.ApproveSessionPR(context.Background(), connect.NewRequest(&pb.ApproveSessionPRRequest{Id: "s1"})); err != nil {
 				t.Fatalf("ApproveSessionPR: %v", err)
 			}

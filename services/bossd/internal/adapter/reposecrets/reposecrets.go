@@ -139,15 +139,15 @@ func (s *Store) openRing() (Ring, error) {
 	return ring, nil
 }
 
-// cached returns repoID's cached secrets, if any.
+// cached returns a copy of repoID's cached secrets, if any.
 func (s *Store) cached(repoID string) (domain.RepoSecrets, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	sec, ok := s.cache[repoID]
-	return sec, ok
+	return sec.Clone(), ok
 }
 
-// idleCached returns repoID's cached secrets when the item has no op queued or
+// idleCached returns a copy of repoID's cached secrets when the item has no op queued or
 // running; a busy item's cache may be about to change.
 func (s *Store) idleCached(repoID string) (domain.RepoSecrets, bool) {
 	s.mu.Lock()
@@ -156,7 +156,7 @@ func (s *Store) idleCached(repoID string) (domain.RepoSecrets, bool) {
 		return domain.RepoSecrets{}, false
 	}
 	sec, ok := s.cache[repoID]
-	return sec, ok
+	return sec.Clone(), ok
 }
 
 // setCache records (ok) or drops (!ok) repoID's cached secrets. Only the
@@ -165,7 +165,7 @@ func (s *Store) setCache(repoID string, sec domain.RepoSecrets, ok bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if ok {
-		s.cache[repoID] = sec
+		s.cache[repoID] = sec.Clone()
 	} else {
 		delete(s.cache, repoID)
 	}

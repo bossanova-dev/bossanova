@@ -46,13 +46,12 @@ type UpdateRepoParams struct {
 	LinearAPIKey              *string
 	SentryAPIKey              *string
 	SentryOrg                 *string
+	// TrackerKeys sets named tracker keys by name; "" removes that name. A
+	// stored name the map omits keeps its value.
+	TrackerKeys map[string]string
 	// DefaultSubagentPool sets the repo's default subagent pool (models.Repo.
 	// DefaultSubagentPool); a pointer to "" clears it.
 	DefaultSubagentPool *string
-	// MarkColor and MarkIcon set the repo's mark (models.Repo.MarkColor); a
-	// pointer to "" returns that half to the default.
-	MarkColor *string
-	MarkIcon  *string
 	// IsTrusted toggles local trust (models.Repo.IsTrusted).
 	IsTrusted *bool
 	// ExpectedUpdatedAt, when non-nil, enables an optimistic-concurrency guard:

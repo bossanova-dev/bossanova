@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -49,7 +51,7 @@ func (f *fakeFetcher) FetchIssues(_ context.Context, titleQuery string) ([]linea
 // Linear client factory.
 func newTestServer(host hostClient, fetcher *fakeFetcher) *server {
 	s := newServer(host, zerolog.Nop())
-	s.newFetcher = func(apiKey string) issueFetcher {
+	s.newFetcher = func(apiKey, _ string) issueFetcher {
 		fetcher.gotAPIKey = apiKey
 		return fetcher
 	}
@@ -344,5 +346,40 @@ func TestListAvailableIssues_MapsIssuesAndMatchesPRs(t *testing.T) {
 	}
 	if b := issues[1].GetExistingBranch(); b != "" {
 		t.Errorf("unmatched issue ExistingBranch = %q, want empty", b)
+	}
+}
+
+func TestFetchIssuesUsesConfigEndpoint(t *testing.T) {
+	linear := func(keys *[]string) *httptest.Server {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			*keys = append(*keys, r.Header.Get("Authorization"))
+			_, _ = w.Write([]byte(`{"data":{"issues":{"nodes":[{"identifier":"ENG-1"}]}}}`))
+		}))
+		t.Cleanup(srv.Close)
+		return srv
+	}
+	var requested, ambient []string
+	declared := linear(&requested)
+	t.Setenv("LINEAR_API_ENDPOINT", linear(&ambient).URL)
+
+	resp, err := newServer(&fakeHost{}, zerolog.Nop()).ListAvailableIssues(t.Context(), &bossanovav1.ListAvailableIssuesRequest{
+		RepoOriginUrl: "https://github.com/acme/repo",
+		Config: map[string]string{
+			"linear_api_key":      "lin_test_key",
+			"linear_api_endpoint": declared.URL,
+			"pr_matching":         "skip",
+		},
+	})
+	if err != nil {
+		t.Fatalf("ListAvailableIssues: %v", err)
+	}
+	if len(resp.GetIssues()) != 1 || resp.GetIssues()[0].GetExternalId() != "ENG-1" {
+		t.Errorf("issues = %v, want ENG-1", resp.GetIssues())
+	}
+	if len(requested) != 1 || requested[0] != "lin_test_key" {
+		t.Errorf("declared endpoint got keys %q, want the request's key once", requested)
+	}
+	if len(ambient) != 0 {
+		t.Errorf("env endpoint got %d requests, want 0", len(ambient))
 	}
 }

@@ -33,8 +33,15 @@ func trackerSource(ctx context.Context, sources func() []plugin.TaskSource, repo
 		if repo.LinearAPIKey == "" {
 			return nil, nil, fmt.Errorf("linear_api_key not configured for this repo")
 		}
+		endpoint, err := linearEndpoint(repo)
+		if err != nil {
+			return nil, nil, err
+		}
 		config = map[string]string{
 			"linear_api_key": repo.LinearAPIKey,
+		}
+		if endpoint != "" {
+			config[linearConfigAPIEndpoint] = endpoint
 		}
 	case "sentry":
 		var missing []string
@@ -92,6 +99,8 @@ const (
 	linearPRMatchingSkip   = "skip"
 )
 
+const linearConfigAPIEndpoint = "linear_api_endpoint"
+
 // GitHubIssueReader confirms an open GitHub issue, excluding pull requests.
 type GitHubIssueReader interface {
 	OpenIssueURL(ctx context.Context, host, owner, repo string, number int) (url string, found bool, err error)
@@ -134,44 +143,49 @@ func githubRepository(repository string) (host, owner, repo string, ok bool) {
 
 // CheckCandidate checks configuration and identifier form without contacting a tracker.
 func (r *TrackerResolver) CheckCandidate(repo *models.Repo, id string) error {
-	_, err := r.candidateConfig(repo, id)
+	_, _, err := r.candidateConfig(repo, id)
 	return err
 }
 
-func (r *TrackerResolver) candidateConfig(repo *models.Repo, id string) (session.TrackerConfig, error) {
+func (r *TrackerResolver) candidateConfig(repo *models.Repo, id string) (session.TrackerConfig, *models.Repo, error) {
 	if repo == nil {
-		return session.TrackerConfig{}, trackerConfigError("linear", "repository not available")
+		return session.TrackerConfig{}, nil, trackerConfigError("linear", "repository not available")
 	}
 	config := session.ReadTrackerConfig(repo.LocalPath)
 	switch config.Adapter {
 	case "linear":
+		repo, err := repoForTicket(repo, id)
+		if err != nil {
+			return config, nil, err
+		}
 		if repo.LinearAPIKey == "" {
-			return config, trackerConfigError("linear", "linear_api_key not configured for this repo")
+			return config, nil, trackerConfigError("linear", "linear_api_key not configured for this repo")
 		}
 		if _, ok := trackerref.ParseID(id); !ok {
-			return config, session.ErrTrackerIssueNotFound
+			return config, nil, session.ErrTrackerIssueNotFound
 		}
+		return config, repo, nil
 	case "github":
 		host, owner, name, ok := githubRepository(config.GitHubRepository)
 		if !ok {
-			return config, trackerConfigError("github", "trackerConfig.github.repository must be [HOST/]OWNER/REPO")
+			return config, nil, trackerConfigError("github", "trackerConfig.github.repository must be [HOST/]OWNER/REPO")
 		}
 		if r.github == nil {
-			return config, trackerConfigError("github", "gh provider not available")
+			return config, nil, trackerConfigError("github", "gh provider not available")
 		}
 		ref, ok := trackerref.ParseGitHubIssue(id)
 		if !ok || (ref.Repository != "" && !strings.EqualFold(ref.Repository, host+"/"+owner+"/"+name)) {
-			return config, session.ErrTrackerIssueNotFound
+			return config, nil, session.ErrTrackerIssueNotFound
 		}
 	default:
-		return config, trackerConfigError(config.Adapter, fmt.Sprintf("tracker adapter %q does not support session linking", config.Adapter))
+		return config, nil, trackerConfigError(config.Adapter, fmt.Sprintf("tracker adapter %q does not support session linking", config.Adapter))
 	}
-	return config, nil
+	return config, repo, nil
 }
 
 // ResolveTrackerIssue returns the canonical id and the open issue's own URL.
 func (r *TrackerResolver) ResolveTrackerIssue(ctx context.Context, repo *models.Repo, id string) (string, string, error) {
-	config, err := r.candidateConfig(repo, id)
+	config, repo, err := r.candidateConfig(repo, id)
 	if err != nil {
 		return "", "", err
 	}
@@ -215,7 +229,7 @@ func (r *TrackerResolver) resolveGitHubIssue(ctx context.Context, repository, id
 // ParentTicket returns the id of the ticket that holds id as a sub-issue in the
 // repo's tracker, or "" when it has no parent.
 func (r *TrackerResolver) ParentTicket(ctx context.Context, repo *models.Repo, id string) (string, error) {
-	config, err := r.candidateConfig(repo, id)
+	config, repo, err := r.candidateConfig(repo, id)
 	if err != nil {
 		return "", err
 	}

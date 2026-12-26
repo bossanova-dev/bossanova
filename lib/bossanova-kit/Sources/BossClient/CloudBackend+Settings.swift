@@ -507,8 +507,6 @@ extension CloudBackend {
       req.setupScript = s.setupScript
       req.serveScript = s.serveScript
     }
-    if let color = s.markColor { req.markColor = color }
-    if let icon = s.markIcon { req.markIcon = icon }
     if let u = s.updatedAt { req.expectedUpdatedAt = Google_Protobuf_Timestamp(millisecondsOf: u) }
     let headers = try await signed(ViewerCommand.updateRepo(req), for: .machine(machineID))
     _ = try call(await client.proxyUpdateRepo(request: req, headers: headers))

@@ -16,7 +16,7 @@ import (
 // leveled park without reasons still names its level; a park without a level
 // shows no sentence.
 func TestNeededFromYouStatesTheConfidenceSentence_ChatPicker_AC208901(t *testing.T) {
-	const want = "Moderate: changes Infrastructure. Reviewing this area would raise this."
+	const want = "Confidence is moderate: changes Infrastructure. Reviewing this area would raise this."
 	m := detailFixture(pb.AttentionKind_ATTENTION_KIND_REVIEW, 40)
 	question := m.neededQuestion()
 	plainHeight := m.attentionDetailsHeight()
@@ -26,7 +26,7 @@ func TestNeededFromYouStatesTheConfidenceSentence_ChatPicker_AC208901(t *testing
 		t.Fatalf("needed text = %q, want the question then %q", got, want)
 	}
 	m.buildTableRows()
-	if view := ansi.Strip(m.View().Content); !strings.Contains(view, want) {
+	if view := strings.Join(strings.Fields(ansi.Strip(m.View().Content)), " "); !strings.Contains(view, want) {
 		t.Errorf("details view lacks the confidence sentence:\n%s", view)
 	}
 
@@ -47,12 +47,12 @@ func TestNeededFromYouStatesTheConfidenceSentence_ChatPicker_AC208901(t *testing
 	}
 	m.width = 100
 	m.buildTableRows()
-	if got := m.attentionDetailsHeight(); got != plainHeight+2 {
-		t.Errorf("details height = %d, want %d (blank row and sentence)", got, plainHeight+2)
+	if got := m.attentionDetailsHeight(); got != plainHeight+3 {
+		t.Errorf("details height = %d, want %d (blank row and the sentence on two)", got, plainHeight+3)
 	}
 
 	m.session.Attention.LoweredBy = nil
-	if got := m.neededQuestion(); got != question+"\n\nModerate." {
+	if got := m.neededQuestion(); got != question+"\n\nConfidence is moderate." {
 		t.Errorf("a leveled park without reasons = %q, want its level sentence", got)
 	}
 	m.session.Attention.LoweredBy = []string{"Changes Infrastructure. Reviewing this area would raise this."}
@@ -78,7 +78,7 @@ func TestNeededChecklistNamingItsLevelHasNoBareSentence_ChatPicker_AC208901(t *t
 		t.Errorf("checklist naming its level = %q, want no sentence after %q", got, question)
 	}
 	m.session.Attention.LoweredBy = []string{"Changes UI."}
-	if got := m.neededQuestion(); got != question+"\n\nLow: changes UI." {
+	if got := m.neededQuestion(); got != question+"\n\nConfidence is low: changes UI." {
 		t.Errorf("checklist with a reason = %q, want the reason sentence", got)
 	}
 }
@@ -107,5 +107,23 @@ func TestNeededChecklistWrapsUnderItsText(t *testing.T) {
 	}
 	if got := strings.Join(words, " "); got != m.session.Attention.ParkLabel {
 		t.Errorf("wrapped item reads %q, want %q", got, m.session.Attention.ParkLabel)
+	}
+}
+
+// TestFixShowsNoConfidence_ChatPicker_AC533701: a level beside a fault reads as a contradiction,
+// and a bare "High." says nothing at all.
+func TestFixShowsNoConfidence_ChatPicker_AC533701(t *testing.T) {
+	m := detailFixture(pb.AttentionKind_ATTENTION_KIND_FIX, 40)
+	m.session.Attention.ParkCodes = []string{"extension-failed"}
+	m.session.Attention.ParkLabel = "high: Review evidence"
+	m.session.Attention.ConfidenceLevel = pb.ConfidenceLevel_CONFIDENCE_LEVEL_HIGH
+	pr := int32(5324)
+	m.session.PrNumber = &pr
+	got := strings.ToLower(m.neededQuestion())
+	if strings.Contains(got, "high") || strings.Contains(got, "confidence") {
+		t.Errorf("a fix names a confidence level: %q", got)
+	}
+	if !strings.Contains(got, "boss pr approve 5324") {
+		t.Errorf("a fix the operator can waive does not say how: %q", got)
 	}
 }

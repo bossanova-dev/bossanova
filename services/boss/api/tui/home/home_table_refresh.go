@@ -15,7 +15,7 @@ const spinnerProbe = "\ue000"
 // homeTableLayout is an immutable snapshot, replaced only by BuildTableRows.
 // project closes over ui's private fitted-column projection.
 type homeTableLayout struct {
-	statusVisible, asking               bool
+	statusVisible                       bool
 	statusWidth                         int
 	trackerIDWidth                      int
 	source                              []*pb.Session
@@ -114,7 +114,7 @@ func (h Model) primaryRow(sess *pb.Session, row int, selected bool) table.Row {
 
 func (h Model) sessionRow(e boardEntry, selected bool) table.Row {
 	sess := e.sess
-	repo := ui.SessionRepo(sess, sess.GetRepoDisplayName())
+	repo := sess.GetRepoDisplayName()
 	title := ui.SessionListTitle(sess, h.layout.trackerIDWidth)
 	name, pr := ui.RenderTrackerLink(sess, title), "-"
 	if sess.PrNumber != nil {
@@ -123,10 +123,10 @@ func (h Model) sessionRow(e boardEntry, selected bool) table.Row {
 	prefix := rowPrefix(e)
 	switch {
 	case sess.GetDisplayStatus() == pb.DisplayStatus_DISPLAY_STATUS_MERGED || sess.GetDisplayStatus() == pb.DisplayStatus_DISPLAY_STATUS_CLOSED:
-		repo = ui.MutedSessionRepo(sess, lipgloss.NewStyle().Foreground(ui.ColorMuted).Strikethrough(true).Render(sess.GetRepoDisplayName()))
+		repo = lipgloss.NewStyle().Foreground(ui.ColorMuted).Strikethrough(true).Render(sess.GetRepoDisplayName())
 		name, pr = ui.RenderMutedTrackerLink(sess, title), ui.RenderMutedPRLink(sess)
 	case selected:
-		repo = ui.SessionRepo(sess, ui.RenderSelectedText(sess.GetRepoDisplayName()))
+		repo = ui.RenderSelectedText(sess.GetRepoDisplayName())
 		prefix = ui.RenderSelectedText(prefix)
 		name = ui.RenderSelectedTrackerLink(sess, title)
 		if sess.PrNumber != nil {
@@ -143,15 +143,7 @@ func (h Model) sessionRow(e boardEntry, selected bool) table.Row {
 	if selected {
 		indicator = ui.CursorChevron
 	}
-	row := table.Row{indicator, repo, name, pr, h.RenderSessionStatus(sess)}
-	if h.layout.asking {
-		reason := h.rowReason(sess)
-		if selected && reason != "" {
-			reason = ui.RenderSelectedText(reason)
-		}
-		row = append(row, reason)
-	}
-	return h.layout.project(row)
+	return h.layout.project(table.Row{indicator, repo, name, pr, h.RenderSessionStatus(sess)})
 }
 
 // moveCursor keeps the embedded link colours with the selection, including

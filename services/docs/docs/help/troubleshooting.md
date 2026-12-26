@@ -305,6 +305,30 @@ keys the grant to the installed path, not to the bytes.
 If you must use the GUI route on a headless host, reach it over Screen Sharing
 or push the grant with MDM.
 
+### macOS: asked for permissions again after an update
+
+Bossanova's Mac programs moved to a new signing certificate in December 2026.
+macOS ties privacy permissions and saved logins to the certificate, so the
+first update across that change asks for both again:
+
+- **Keychain prompts** naming `boss` or `bossd`: enter your Mac password and
+  choose **Always Allow**.
+- **Folder access prompts** for `bossd`: choose **Allow**.
+
+Do this update at the Mac's screen. Then restart the daemon and check it:
+
+<CommandTabs
+cli="boss daemon restart"
+/>
+
+<CommandTabs
+cli="boss daemon doctor"
+/>
+
+If `boss` says you are signed out, run `boss login`. Later updates keep what
+you allowed. On a Mac with no display, see
+[On a headless Mac](#on-a-headless-mac-no-display).
+
 ### macOS: bossd keeps running the build you just upgraded away from
 
 The staged daemon copy that keeps macOS privacy grants alive has a

@@ -87,8 +87,7 @@ struct DetailsCard<Content: View>: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: Scale.sp8) {
-      Text(title).font(Face.smallMedium).foregroundStyle(Palette.secondary).padding(.leading, Scale.sp16)
-        .accessibilityAddTraits(.isHeader)
+      CardTitle(title).padding(.leading, Scale.sp16)
       CardRows { content }
     }
   }
@@ -118,9 +117,9 @@ struct DetailsRow<Value: View>: View {
   @ViewBuilder let value: Value
 
   var body: some View {
-    HStack(spacing: Scale.sp12) {
+    Across(gap: Scale.sp32) {
       Text(label).foregroundStyle(Palette.secondary).layoutPriority(1)
-      Spacer(minLength: Scale.sp12)
+    } trailing: {
       HStack(spacing: Scale.sp6) { value }.foregroundStyle(Palette.title).lineLimit(1)
     }
     .font(Face.body)
@@ -267,11 +266,10 @@ private struct SessionSchedule: View {
         .contentShape(Rectangle())
       }
       .buttonStyle(.plain)
-      Menu {
+      MoreMenu("Actions for \(job.name)") {
         Button("Run now") { act { await model.runScheduleNow(job) } }
         Button(job.isEnabled ? "Pause" : "Resume") { act { await model.setScheduleEnabled(job, !job.isEnabled) } }
-      } label: { Image(web: .more, size: Scale.iconXl).foregroundStyle(Palette.secondary).frame(width: Phone.target, height: Phone.target) }
-        .accessibilityLabel("Actions for \(job.name)")
+      }
     }
     .padding(.leading, Scale.sp16)
     .padding(.trailing, Scale.sp4)

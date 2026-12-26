@@ -40,7 +40,7 @@ struct SignInScreen: View {
   @ViewBuilder var panel: some View {
     VStack(spacing: Scale.sp14) {
       if let error = account.error {
-        Text(error).font(Face.body).foregroundStyle(Token.red).multilineTextAlignment(.center)
+        ErrorNote(error)
       }
       Button("Sign in") { account.signIn() }.buttonStyle(.widePrimary)
       Text("With the account you use on the web.").font(Face.small).foregroundStyle(Palette.secondary)

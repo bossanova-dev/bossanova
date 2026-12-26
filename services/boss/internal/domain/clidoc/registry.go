@@ -242,7 +242,6 @@ func newRegistry() map[string]Prose {
 			Examples: []Example{
 				{Command: `boss repo update my-repo --name "My Repo" --merge-strategy squash`},
 				{Command: "boss repo update my-repo --auto-merge-dependabot"},
-				{Command: "boss repo update my-repo --mark-color teal --mark-icon terminal"},
 			},
 		},
 		"boss project export": {

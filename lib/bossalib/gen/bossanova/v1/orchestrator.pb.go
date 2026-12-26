@@ -7170,12 +7170,6 @@ type ProxyUpdateRepoRequest struct {
 	// older clients omit it and observe no change, so no version transform is
 	// needed. See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
 	DefaultSubagentPool *string `protobuf:"bytes,18,opt,name=default_subagent_pool,json=defaultSubagentPool,proto3,oneof" json:"default_subagent_pool,omitempty"`
-	// The repository mark (see Repo.mark_color). Absent leaves it unchanged;
-	// empty returns to the default. Additive: older clients omit it, so no
-	// version transform is needed. See
-	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
-	MarkColor *string `protobuf:"bytes,19,opt,name=mark_color,json=markColor,proto3,oneof" json:"mark_color,omitempty"`
-	MarkIcon  *string `protobuf:"bytes,20,opt,name=mark_icon,json=markIcon,proto3,oneof" json:"mark_icon,omitempty"`
 	// Absent leaves each rule unchanged. Additive: older clients omit them and
 	// observe no change, so no version transform is needed. See
 	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff
@@ -7337,20 +7331,6 @@ func (x *ProxyUpdateRepoRequest) GetCanAutoRotate() bool {
 func (x *ProxyUpdateRepoRequest) GetDefaultSubagentPool() string {
 	if x != nil && x.DefaultSubagentPool != nil {
 		return *x.DefaultSubagentPool
-	}
-	return ""
-}
-
-func (x *ProxyUpdateRepoRequest) GetMarkColor() string {
-	if x != nil && x.MarkColor != nil {
-		return *x.MarkColor
-	}
-	return ""
-}
-
-func (x *ProxyUpdateRepoRequest) GetMarkIcon() string {
-	if x != nil && x.MarkIcon != nil {
-		return *x.MarkIcon
 	}
 	return ""
 }
@@ -32591,7 +32571,7 @@ const file_bossanova_v1_orchestrator_proto_rawDesc = "" +
 	"\tdaemon_id\x18\x01 \x01(\tR\bdaemonId\x12\x17\n" +
 	"\arepo_id\x18\x02 \x01(\tR\x06repoId\"Q\n" +
 	"\x19ProxyGetRepoSetupResponse\x124\n" +
-	"\x06fields\x18\x01 \x03(\v2\x1c.bossanova.v1.RepoSetupFieldR\x06fields\"\xc5\f\n" +
+	"\x06fields\x18\x01 \x03(\v2\x1c.bossanova.v1.RepoSetupFieldR\x06fields\"\x85\f\n" +
 	"\x16ProxyUpdateRepoRequest\x12\x1b\n" +
 	"\tdaemon_id\x18\x01 \x01(\tR\bdaemonId\x12\x17\n" +
 	"\arepo_id\x18\x02 \x01(\tR\x06repoId\x12&\n" +
@@ -32615,12 +32595,9 @@ const file_bossanova_v1_orchestrator_proto_rawDesc = "" +
 	"\x18can_auto_delete_branches\x18\x10 \x01(\bH\n" +
 	"R\x15canAutoDeleteBranches\x88\x01\x01\x12+\n" +
 	"\x0fcan_auto_rotate\x18\x11 \x01(\bH\vR\rcanAutoRotate\x88\x01\x01\x127\n" +
-	"\x15default_subagent_pool\x18\x12 \x01(\tH\fR\x13defaultSubagentPool\x88\x01\x01\x12\"\n" +
-	"\n" +
-	"mark_color\x18\x13 \x01(\tH\rR\tmarkColor\x88\x01\x01\x12 \n" +
-	"\tmark_icon\x18\x14 \x01(\tH\x0eR\bmarkIcon\x88\x01\x01\x12V\n" +
-	"&should_archive_sessions_after_pr_close\x18\x15 \x01(\bH\x0fR!shouldArchiveSessionsAfterPrClose\x88\x01\x01\x12D\n" +
-	"\x1cshould_archive_idle_sessions\x18\x16 \x01(\bH\x10R\x19shouldArchiveIdleSessions\x88\x01\x01B\x0f\n" +
+	"\x15default_subagent_pool\x18\x12 \x01(\tH\fR\x13defaultSubagentPool\x88\x01\x01\x12V\n" +
+	"&should_archive_sessions_after_pr_close\x18\x15 \x01(\bH\rR!shouldArchiveSessionsAfterPrClose\x88\x01\x01\x12D\n" +
+	"\x1cshould_archive_idle_sessions\x18\x16 \x01(\bH\x0eR\x19shouldArchiveIdleSessions\x88\x01\x01B\x0f\n" +
 	"\r_display_nameB\x0f\n" +
 	"\r_setup_scriptB\x11\n" +
 	"\x0f_merge_strategyB\x11\n" +
@@ -32633,12 +32610,10 @@ const file_bossanova_v1_orchestrator_proto_rawDesc = "" +
 	"\x1d_should_keep_branches_currentB\x1b\n" +
 	"\x19_can_auto_delete_branchesB\x12\n" +
 	"\x10_can_auto_rotateB\x18\n" +
-	"\x16_default_subagent_poolB\r\n" +
-	"\v_mark_colorB\f\n" +
-	"\n" +
-	"_mark_iconB)\n" +
+	"\x16_default_subagent_poolB)\n" +
 	"'_should_archive_sessions_after_pr_closeB\x1f\n" +
-	"\x1d_should_archive_idle_sessions\"Q\n" +
+	"\x1d_should_archive_idle_sessionsJ\x04\b\x13\x10\x14J\x04\b\x14\x10\x15R\n" +
+	"mark_colorR\tmark_icon\"Q\n" +
 	"\x17ProxyUpdateRepoResponse\x126\n" +
 	"\bsettings\x18\x01 \x01(\v2\x1a.bossanova.v1.RepoSettingsR\bsettings\"\x80\x01\n" +
 	"\x16ProxyRemoveRepoRequest\x12\x1b\n" +

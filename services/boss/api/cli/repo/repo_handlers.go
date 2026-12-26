@@ -138,6 +138,9 @@ func (g *Group) runRepoUpdate(cmd *cobra.Command, repoID string) error {
 	if err != nil {
 		return fmt.Errorf("update repo: %w", err)
 	}
+	if err := checkTrackerKeysStored(req, repo); err != nil {
+		return err
+	}
 
 	printUpdatedRepo(cmd.OutOrStdout(), c, repo)
 	return nil
@@ -233,7 +236,6 @@ func printRepoSettings(w io.Writer, c Client, repo *pb.Repo) {
 		_, _ = fmt.Fprintf(w, "  Serve:    %s\n", *repo.ServeScript)
 	}
 	_, _ = fmt.Fprintf(w, "  Worktree base:          %s\n", repo.WorktreeBaseDir)
-	_, _ = fmt.Fprintf(w, "  Mark:                   %s\n", repoMarkText(c, repo))
 	_, _ = fmt.Fprintf(w, "  Subagent pool:          %s\n", defaultSubagentPoolText(repo.DefaultSubagentPool))
 	_, _ = fmt.Fprintf(w, "  Mark ready on green:    %v\n", repo.CanAutoMerge)
 	_, _ = fmt.Fprintf(w, "  Auto-merge Dependabot:  %v\n", repo.CanAutoMergeDependabot)
@@ -242,6 +244,7 @@ func printRepoSettings(w io.Writer, c Client, repo *pb.Repo) {
 	_, _ = fmt.Fprintf(w, "  Archive after merge:   %v\n", repo.ShouldArchiveSessionsAfterMerge)
 	_, _ = fmt.Fprintf(w, "  Archive closed PRs:     %v\n  Archive idle sessions:  %v\n", repo.ShouldArchiveSessionsAfterPrClose, repo.ShouldArchiveIdleSessions)
 	_, _ = fmt.Fprintf(w, "  Sentry org:            %s\n  Linear API key:        %s\n  Sentry auth token:     %s\n", repo.SentryOrg, secretPresence(repo.LinearApiKey), secretPresence(repo.SentryApiKey))
+	printTrackerKeyNames(w, c, repo)
 	_, _ = fmt.Fprintf(w, "  Keep branches current:  %v\n", repo.ShouldKeepBranchesCurrent)
 	if _, remote := c.(*cloudrpc.RemoteClient); !remote {
 		_, _ = fmt.Fprintf(w, "  Trusted:                %v\n", repo.IsTrusted)
@@ -299,12 +302,6 @@ func buildRepoUpdateRequest(cmd *cobra.Command, repoID string) (*pb.UpdateRepoRe
 		anyChanged = true
 	}
 
-	markChanged, err := setRepoMarkFlags(cmd, req)
-	if err != nil {
-		return nil, err
-	}
-	anyChanged = anyChanged || markChanged
-
 	// Boolean flag pairs.
 	boolPairs := []struct {
 		enable, disable string
@@ -334,11 +331,15 @@ func buildRepoUpdateRequest(cmd *cobra.Command, repoID string) (*pb.UpdateRepoRe
 		}
 	}
 
-	if !anyChanged {
+	trackerKeysChanged, err := setTrackerKeyFlags(cmd, req)
+	if err != nil {
+		return nil, err
+	}
+	if !anyChanged && !trackerKeysChanged {
 		if refresh, _ := cmd.Flags().GetBool(refreshOriginFlag); refresh || cmd.Flags().Changed(movePathFlag) {
 			return nil, nil
 		}
-		return nil, fmt.Errorf("no flags provided — use --name, --setup-script, --serve-script, --merge-strategy, --worktree-base-dir, --subagent-pool, --mark-color, --mark-icon, --trusted, --path, --refresh-origin, or boolean flags; run \"boss repo show %s\" to see the current settings", repoID)
+		return nil, fmt.Errorf("no flags provided — use --name, --setup-script, --serve-script, --merge-strategy, --worktree-base-dir, --subagent-pool, --tracker-key-stdin, --clear-tracker-key, --trusted, --path, --refresh-origin, or boolean flags; run \"boss repo show %s\" to see the current settings", repoID)
 	}
 	return req, nil
 }

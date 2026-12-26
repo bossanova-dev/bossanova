@@ -17,6 +17,7 @@ import Testing
     var current = missing
     current.status = .ok
     #expect(FirstRunView.steps(asksAccount: true, skills: current) == [.account, .agents, .repositories, .firstSession])
+    #expect(FirstRunView.steps(asksAccount: true, skills: missing, asksRecovery: true, isCloudOnly: true) == [.account, .firstSession])
     #expect(FirstRunView.steps(asksAccount: true, skills: nil) == [.account, .agents, .repositories, .firstSession])
   }
 

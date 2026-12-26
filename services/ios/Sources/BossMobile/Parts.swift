@@ -33,21 +33,55 @@ enum Phone {
   static let drawer: CGFloat = 300
 }
 
-/// An icon that turns while something works. Still under Reduce Motion.
-struct Spinner: View {
+/// An icon that turns while something works. Still under Reduce Motion. The turn is a Core Animation
+/// on the icon's own layer, as the Mac app's is: redrawing it from SwiftUI kept the phone busy with
+/// the list at rest, and a repeating SwiftUI animation also swept up any move of the row around it.
+struct Spinner: UIViewRepresentable {
   var name = WebIconName.spin
   var size: CGFloat = Scale.iconSm
   var color = Palette.secondary
-  @State private var isTurned = false
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-  var body: some View {
-    Image(web: name, size: size)
-      .foregroundStyle(color)
-      .rotationEffect(.degrees(isTurned ? 360 : 0))
-      .animation(reduceMotion ? nil : .linear(duration: 1.1).repeatForever(autoreverses: false), value: isTurned)
-      .onAppear { isTurned = !reduceMotion }
-      .accessibilityHidden(true)
+  func makeUIView(context: Context) -> Icon { Icon() }
+
+  func updateUIView(_ icon: Icon, context: Context) {
+    icon.image = WebIconImage.image(name, size: size).withRenderingMode(.alwaysTemplate)
+    icon.tintColor = UIColor(cgColor: color.resolve(in: context.environment).cgColor)
+    icon.turns = !context.environment.accessibilityReduceMotion
+  }
+
+  func sizeThatFits(_ proposal: ProposedViewSize, uiView: Icon, context: Context) -> CGSize? { CGSize(width: size, height: size) }
+
+  final class Icon: UIImageView {
+    static let turnKey = "turn"
+    var turns = false {
+      didSet { if turns != oldValue { updateTurn() } }
+    }
+
+    init() {
+      super.init(frame: .zero)
+      contentMode = .center
+    }
+
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError("not decoded") }
+
+    /// A layer leaving its window drops its animations, so a return starts the turn again.
+    override func didMoveToWindow() {
+      super.didMoveToWindow()
+      updateTurn()
+    }
+
+    func updateTurn() {
+      guard turns, window != nil else { return layer.removeAnimation(forKey: Self.turnKey) }
+      guard layer.animation(forKey: Self.turnKey) == nil else { return }
+      let turn = CABasicAnimation(keyPath: "transform.rotation.z")
+      turn.fromValue = 0
+      turn.toValue = 2 * Double.pi
+      turn.duration = 1.1
+      turn.repeatCount = .infinity
+      // Kept while the app is in the background, which otherwise drops it for good.
+      turn.isRemovedOnCompletion = false
+      layer.add(turn, forKey: Self.turnKey)
+    }
   }
 }
 
@@ -326,6 +360,9 @@ extension View {
   ) -> some View {
     sheet(isPresented: isPresented) { content().presentationDetents(detents).presentationDragIndicator(.visible) }
   }
+
+  /// A menu whose icons are the colour of its words, as the system's own are, and not the accent.
+  func plainMenu() -> some View { tint(Palette.title) }
 
   /// A form on the web's ground. A picker's value reads as the row's value, not as a link.
   func tokenForm() -> some View { tokenGround().tint(Palette.secondary) }

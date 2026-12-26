@@ -11,6 +11,7 @@ import (
 	"github.com/recurser/bossalib/attention"
 	"github.com/recurser/bossalib/displaystatus"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
+	"github.com/recurser/bossalib/kit/trackerkey"
 	"github.com/recurser/bossalib/kit/vcs"
 	"github.com/recurser/bossalib/machine"
 	"github.com/recurser/bossalib/models"
@@ -74,16 +75,12 @@ func HydrateDisplayEntry(p *pb.Session, e *status.DisplayEntry) {
 	p.MergeBlock = displayEntryToMergeBlock(e)
 }
 
-// HydrateRepoFields stamps what a session carries from its repository besides
-// its name and origin: whether a serve command is configured, and the chosen
-// mark.
-func HydrateRepoFields(p *pb.Session, repo *models.Repo) {
+// HydrateRepoServe stamps whether the session's repository has a serve command configured.
+func HydrateRepoServe(p *pb.Session, repo *models.Repo) {
 	if p == nil || repo == nil {
 		return
 	}
 	p.HasServeCommand = repo.ServeScript != nil && *repo.ServeScript != ""
-	p.RepoMarkColor = repo.MarkColor
-	p.RepoMarkIcon = repo.MarkIcon
 }
 
 // displayEntryToMergeBlock derives the structured MergeBlock proto from a
@@ -154,11 +151,10 @@ func repoToProto(r *models.Repo) *pb.Repo {
 		SentryApiKey:                      protoString(r.SentryAPIKey),
 		HasLinearApiKey:                   r.LinearAPIKey != "",
 		HasSentryApiKey:                   r.SentryAPIKey != "",
+		TrackerKeyNames:                   trackerkey.Names(r.TrackerKeys),
 		SentryOrg:                         protoString(r.SentryOrg),
 		IsTrusted:                         r.IsTrusted,
 		DefaultSubagentPool:               r.DefaultSubagentPool,
-		MarkColor:                         r.MarkColor,
-		MarkIcon:                          r.MarkIcon,
 		CreatedAt:                         timestamppb.New(r.CreatedAt),
 		UpdatedAt:                         timestamppb.New(r.UpdatedAt),
 		ShouldArchiveSessionsAfterPrClose: r.ShouldArchiveSessionsAfterPRClose,
@@ -218,8 +214,6 @@ func repoToRepoSettings(r *models.Repo) *pb.RepoSettings {
 		CanAutoRotate:                   r.CanAutoRotate,
 		IsTrusted:                       r.IsTrusted,
 		DefaultSubagentPool:             r.DefaultSubagentPool,
-		MarkColor:                       r.MarkColor,
-		MarkIcon:                        r.MarkIcon,
 		SentryOrg:                       protoString(r.SentryOrg),
 
 		ShouldArchiveSessionsAfterPrClose: r.ShouldArchiveSessionsAfterPRClose,

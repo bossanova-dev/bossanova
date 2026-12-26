@@ -22,6 +22,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/recurser/bossalib/kit/trackerkey"
 )
 
 // DefaultTimeout is the gate timeout when Options.Timeout <= 0.
@@ -158,6 +160,10 @@ type Options struct {
 	LinearAPIKey string
 	SentryAPIKey string
 	SentryOrg    string
+	// TrackerKeys are the repo's stored named tracker keys by environment
+	// variable. A variable that RepoPath's checkout lists for one of its Linear
+	// teams and that nothing supplies reaches the gate empty.
+	TrackerKeys map[string]string
 	// ProofAnthropicAPIKey is the keyring-resolved proof model credential
 	// exposed to the gate as PROOF_ANTHROPIC_API_KEY; empty means omitted.
 	ProofAnthropicAPIKey string
@@ -314,6 +320,7 @@ func commandEnv(o Options) []string {
 	for key, value := range o.ExtraEnv {
 		overlay[key] = value
 	}
+	trackerkey.FillEnv(overlay, o.TrackerKeys, trackerkey.ReadTeams(o.RepoPath))
 
 	unset := make(map[string]struct{}, len(o.UnsetEnv))
 	for _, key := range o.UnsetEnv {

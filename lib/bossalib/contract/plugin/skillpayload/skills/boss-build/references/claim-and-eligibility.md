@@ -161,7 +161,8 @@ that can filter by team, state and one label, and nothing else: no exclusion, no
 filter, no OR. Its result set is a strict **superset** of what a narrowed cron gate scanned, so a
 worker ranking it would pick a ticket the gate excluded. A selection in effect makes the executable
 route mandatory. Without a selection in effect, a non-zero `list-planned` exit may fall back to
-the descriptor; its missing verdicts take the `unknown` path above.
+the descriptor when one team is resolved (several teams with none chosen stop instead); its missing
+verdicts take the `unknown` path above.
 
 **The rule.** With a selection in effect, the candidate list comes **only** from:
 
@@ -169,8 +170,8 @@ the descriptor; its missing verdicts take the `unknown` path above.
 BOSS_BUILD_PIN="$(git rev-parse --absolute-git-dir)/boss-skill-pins/boss-build/${BOSS_AGENT_SESSION_ID:-local}"
 BOSS_BUILD_TOOLBOX="$BOSS_BUILD_PIN/toolbox"
 [ -f "$BOSS_BUILD_PIN/.boss-skill-pin.json" ] || { echo "BLOCKED: boss-build skill pin missing - re-run Preflight"; exit 1; }
-# Pass --team "<team>" when the Tracker preflight resolved the team (no configured team), then the
-# split-args selectionArgs verbatim.
+# Pass --team "<team>" when the Tracker preflight resolved one team (never a null one) or the
+# operator passed it, then the split-args selectionArgs verbatim.
 if CANDIDATES="$(node "$BOSS_BUILD_TOOLBOX/tracker/cli.mjs" list-planned <selectionArgs>)"; then
   printf '%s\n' "$CANDIDATES"
 else
@@ -193,6 +194,8 @@ worker given the same flags scan identically: the planned state, AND the `agentB
 `needs-human`, AND every non-empty selection slot (labels, assignees, creators, projects; include
 and exclude; flag over `stages.build` over the shared block, per slot), ANDed with the configured
 team (else `--team`); window 250. An exclude keeps a ticket with no assignee, creator or project.
+Several configured teams are each read with their own names and key. Each team's rows stay together,
+the team served least recently first, so the walk reaches another team only past its last row.
 Candidates come in build order, ranked in code (`toolbox/rank-work.mjs`) from tracker facts only:
 tier (the most urgent of the ticket's priority, every ancestor epic's, its project's, and every open
 ticket or project it transitively blocks), then deadline (the earliest of the same sources' due and

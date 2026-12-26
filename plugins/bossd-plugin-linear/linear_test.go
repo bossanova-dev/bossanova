@@ -535,7 +535,7 @@ func TestFetchIssues_UsesCorrectEndpoint(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := newLinearClient("test-key")
+	client := newLinearClient("test-key", "")
 	client.endpoint = server.URL
 
 	_, err := client.FetchIssues(context.Background(), "")
@@ -553,7 +553,7 @@ func TestNewLinearClient_EndpointDefault(t *testing.T) {
 	// where resolveLinearEndpoint honours the env var. A no-op under the
 	// default build.
 	t.Setenv("LINEAR_API_ENDPOINT", "")
-	client := newLinearClient("test-key")
+	client := newLinearClient("test-key", "")
 	if client.endpoint != defaultLinearEndpoint {
 		t.Errorf("endpoint = %q, want %q", client.endpoint, defaultLinearEndpoint)
 	}

@@ -9,6 +9,7 @@ import {
   REQUIRED_TRACKER_OPERATIONS,
   OPTIONAL_TRACKER_OPERATIONS,
 } from './adapter-core.mjs'
+import { childProcessEnv } from './linear-teams.mjs'
 
 export function toolboxRoot() {
   return fileURLToPath(new URL('../', import.meta.url))
@@ -39,7 +40,7 @@ const lastLine = (text) =>
     .at(-1) || 'no stderr diagnostic'
 
 /** @param {{transport: string, tool?: string, command?: {helper: string, verb: string, args?: string[]}}} op @param {object} args
- * @param {{toolboxRoot?: () => string, spawn?: typeof spawnSync, timeoutMs?: number}} [deps] */
+ * @param {{toolboxRoot?: () => string, spawn?: typeof spawnSync, timeoutMs?: number, env?: NodeJS.ProcessEnv}} [deps] */
 export function runOperation(op, args, deps = {}) {
   if (op.transport === 'mcp')
     return { transport: 'mcp', tool: op.tool, args, outcome: 'descriptor-emitted' }
@@ -69,6 +70,7 @@ export function runOperation(op, args, deps = {}) {
         encoding: 'utf8',
         timeout: deps.timeoutMs ?? 120_000,
         maxBuffer: 16 * 1024 * 1024,
+        ...(deps.env && deps.env !== process.env ? { env: childProcessEnv(deps.env) } : {}),
       },
     )
     if (child.error || child.signal || child.status !== 0) {
@@ -94,8 +96,10 @@ export function runOperation(op, args, deps = {}) {
   }
 }
 
-export function emitOperation(op, args, { write }, extra = {}, legacyOutcome = true) {
-  const result = runOperation(op, args)
+/** @param {any} op @param {object} args
+ * @param {{write: (text: string) => void, env?: NodeJS.ProcessEnv}} io */
+export function emitOperation(op, args, { write, env }, extra = {}, legacyOutcome = true) {
+  const result = runOperation(op, args, { env })
   const value =
     result.transport === 'mcp'
       ? {
@@ -140,7 +144,7 @@ export function runInvokeOperation(rest, { write, errWrite, env, resolveAdapter 
     if (!op) return fail(`${key} has no usable tool or command`, 2)
     if (resultOnly && op.transport !== 'command')
       return fail('--result-only requires a command operation with an executed result', 2)
-    const value = runOperation(op, args)
+    const value = runOperation(op, args, { env })
     write(JSON.stringify(resultOnly ? value.result : value) + '\n')
     return 0
   } catch (error) {

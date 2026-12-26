@@ -119,6 +119,14 @@ bash <PIN-DIR>/toolbox/plan/boss-plan-run.sh <step> [--flag value …]
 
 ## Phase 0 — Preflight
 
+A fresh run must not inherit the tracker team an earlier run in this chat chose, so forget it first:
+
+<!-- pre-pin: preflight reads the installed skill before creating its run pin -->
+
+```bash
+bash <skill-dir>/toolbox/plan/boss-plan-run.sh node tracker/cli.mjs use-team --clear
+```
+
 <!-- pre-pin: preflight reads the installed skill before creating its run pin -->
 
 ```bash
@@ -173,6 +181,11 @@ Confirm the tracker answers a cheap read. A failed
 read: classify it with `--operation read` and follow its action line (a retryable edge error is not
 "tracker unreachable").
 
+**Team binding.** A repository may list several Linear teams. For a named ticket, run
+`bash <PIN-DIR>/toolbox/plan/boss-plan-run.sh node tracker/cli.mjs use-team <ISSUE-ID>` before the
+preflight; a non-zero exit prints its stderr, removes this run's scratch and stops with no writes.
+With no named ticket the preflight covers every team.
+
 When `tracker/cli.mjs operations` lists a `preflight` operation, run it with
 `tracker/cli.mjs invoke-operation preflight` instead of the MCP preflight and team listing. A
 non-zero exit is the stop reason, verbatim. Pass its `result` to `resolveTrackerTeam` as both
@@ -188,6 +201,8 @@ and gate on `isConfiguredForPlanning(config, {team})`. Unconfigured ⇒ print `m
 `.linear-plans/run-<RUN-SCRATCH-ID>/`, exit 0 with no tracker writes. Configured ⇒ print a non-empty
 `message` (an overridden `--team`), use `team` for every team-scoped read, and pass
 `--team <team>` to `fetch-candidates`.
+With several configured teams `team` is null until `use-team` binds one. From then on `team` is the
+one it printed: states, labels, team-scoped reads and new tickets are that team's.
 
 ## Phase 1 — Select the issue
 
@@ -202,8 +217,9 @@ First report the phase: `bash <PIN-DIR>/toolbox/plan/boss-plan-run.sh node stage
   `bash <PIN-DIR>/toolbox/plan/boss-plan-run.sh node selection.mjs split-args -- <args>`; with a named ticket they are
   ignored with a one-line warning.
 - **Otherwise**: candidates always come only from
-  `bash <PIN-DIR>/toolbox/plan/boss-plan-run.sh node tracker/cli.mjs list-unplanned --team <team> <selectionArgs>`,
-  whether or not a selection is configured. Selection flags take precedence over the plan-stage
+  `bash <PIN-DIR>/toolbox/plan/boss-plan-run.sh node tracker/cli.mjs list-unplanned <selectionArgs>`,
+  whether or not a selection is configured. Add `--team <team>` only when the run has one team or
+  the operator passed the flag, never a null team; several teams are all listed, even after a bind. Selection flags take precedence over the plan-stage
   entry, then shared keys; another stage's entry (for example `stages.build`) never applies. The
   verb requires `agent-plan`, excludes `needs-human` and live peer plan claims, and names each
   exclusion on stderr. Never inspect peer run scratch or `boss ls` to choose a head. A non-zero exit stops the run quoting its
@@ -213,6 +229,11 @@ First report the phase: `bash <PIN-DIR>/toolbox/plan/boss-plan-run.sh node stage
   another / cancel); headless takes the first. When a headless sweep's unit is refused (claim `held` or
   `LOST`; route `epic-claimed`, `epic-noop` or `abort`), release it and list again with
   `--passed <ID,ID>`, all units refused so far. An empty queue reports and stops.
+
+**Bind the team** before the lease, the claim or any other tracker write:
+`bash <PIN-DIR>/toolbox/plan/boss-plan-run.sh node tracker/cli.mjs use-team <ISSUE-ID> --stage plan`,
+again whenever the selected issue changes. A non-zero exit stops with its stderr and no writes.
+`--stage` records the team as served, which keeps the next list fair between teams.
 
 **Claim before routing.** Run
 `bash <PIN-DIR>/toolbox/plan/boss-plan-run.sh node tracker/cli.mjs read-issue --id <ISSUE-ID> --out-file .linear-plans/run-<RUN-SCRATCH-ID>/<ISSUE-ID>.precheck.json`.
@@ -298,7 +319,7 @@ plan in its own context and returns only a path and bounded metadata.
    `bash <PIN-DIR>/toolbox/plan/boss-plan-run.sh node skill-models.mjs dispatch --role planDrafter --agent <your agent> --self <your model>`
    prints (Claude `model` and `effort`; Codex `model`, `reasoning_effort` and `fork_turns`; omit a null field). Pass
    the **path** `<PIN-DIR>/references/headless-drafting-brief.md`, the ticket id and title, the snapshot path,
-   `PIN_DIR=<PIN-DIR>`, `PLAN_PATH`, `RUN_SCRATCH`, `<RECON-REF>` as `RECON_REF`, Phase 0's resolved tracker `team`,
+   `PIN_DIR=<PIN-DIR>`, `PLAN_PATH`, `RUN_SCRATCH`, `<RECON-REF>` as `RECON_REF`, the run's tracker `team`,
    `RUN_SENTINEL`/`RUN_DIR`/`RUN_ID`, and `allowSiblingSplit: true` when
    the issue has a parent and `tracker/cli.mjs operations --require createIssue,appendDependency`
    exits 0. It returns only `planPath`, `labels`, `agentBuild`, `estimate`, `priority`,

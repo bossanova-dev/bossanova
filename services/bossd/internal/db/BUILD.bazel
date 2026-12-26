@@ -139,6 +139,7 @@ go_test(
         "repo_secrets_test.go",
         "repo_serve_script_test.go",
         "repo_store_test.go",
+        "repo_tracker_keys_test.go",
         "resume_attempt_store_test.go",
         "resume_budget_key_migration_test.go",
         "rotation_event_store_test.go",
@@ -193,5 +194,6 @@ go_test(
         "//services/bossd/internal/domain/agenttelemetry",
         "//services/bossd/migrations",
         "@com_github_rs_zerolog//:zerolog",
+        "@com_github_rs_zerolog//log",
     ],
 )

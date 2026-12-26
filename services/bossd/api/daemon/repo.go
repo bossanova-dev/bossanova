@@ -11,7 +11,6 @@ import (
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/kit/config"
 	"github.com/recurser/bossalib/models"
-	"github.com/recurser/bossalib/repomark"
 	"github.com/recurser/bossd/internal/domain"
 )
 
@@ -310,6 +309,9 @@ func (s *Server) UpdateRepo(ctx context.Context, req *connect.Request[pb.UpdateR
 	// the param nil so the stored key is never blanked on a save-without-retype.
 	params.LinearAPIKey = secretUpdateToParam(msg.LinearKey, msg.LinearApiKey)
 	params.SentryAPIKey = secretUpdateToParam(msg.SentryKey, msg.SentryApiKey)
+	if params.TrackerKeys, err = trackerKeyParams(msg.GetTrackerKeyUpdates()); err != nil {
+		return nil, err
+	}
 	if msg.SentryOrg != nil {
 		params.SentryOrg = msg.SentryOrg
 	}
@@ -329,55 +331,37 @@ func (s *Server) UpdateRepo(ctx context.Context, req *connect.Request[pb.UpdateR
 		}
 		params.DefaultSubagentPool = &pool
 	}
-	if err := setRepoMarkParams(&params, msg); err != nil {
-		return nil, err
-	}
 	if msg.ExpectedUpdatedAt != nil {
 		t := msg.ExpectedUpdatedAt.AsTime()
 		params.ExpectedUpdatedAt = &t
 	}
 	repo, err := s.repos.Update(ctx, msg.Id, params)
 	if err != nil {
-		switch {
-		case errors.Is(err, domain.ErrStaleRepoUpdate):
-			return nil, connect.NewError(connect.CodeAborted, fmt.Errorf("repo changed since last read: %w", err))
-		case errors.Is(err, domain.ErrNotFound):
-			return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("repo not found: %w", err))
-		default:
-			return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("update repo: %w", err))
-		}
+		return nil, updateRepoError(err)
 	}
-	if changesSessionRepoFields(msg) {
+	if msg.ServeScript != nil || msg.DisplayName != nil {
 		s.republishRepoSessions(ctx, repo.ID)
 	}
 
 	return connect.NewResponse(&pb.UpdateRepoResponse{Repo: s.liveRepoToProto(repo)}), nil
 }
 
-// setRepoMarkParams accepts "" (the default mark) or a well-formed name for
-// each half of a repository's mark. It does not check the name against this
-// daemon's own palette, so a newer client's choice survives an older daemon;
-// anything that is not a name, a hex colour included, is refused.
-func setRepoMarkParams(params *domain.UpdateRepoParams, msg *pb.UpdateRepoRequest) error {
-	if msg.MarkColor != nil && !repomark.IsStorable(*msg.MarkColor) {
-		return connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("mark_color %q is not a color name", *msg.MarkColor))
+func updateRepoError(err error) error {
+	switch {
+	case errors.Is(err, domain.ErrStaleRepoUpdate):
+		return connect.NewError(connect.CodeAborted, fmt.Errorf("repo changed since last read: %w", err))
+	case errors.Is(err, domain.ErrNotFound):
+		return connect.NewError(connect.CodeNotFound, fmt.Errorf("repo not found: %w", err))
+	case errors.Is(err, domain.ErrTrackerKeysNeedKeyring):
+		return connect.NewError(connect.CodeFailedPrecondition, err)
+	default:
+		return connect.NewError(connect.CodeInternal, fmt.Errorf("update repo: %w", err))
 	}
-	if msg.MarkIcon != nil && !repomark.IsStorable(*msg.MarkIcon) {
-		return connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("mark_icon %q is not an icon name", *msg.MarkIcon))
-	}
-	params.MarkColor, params.MarkIcon = msg.MarkColor, msg.MarkIcon
-	return nil
-}
-
-// changesSessionRepoFields reports whether an update touches a repo field the
-// session projection carries: display name, serve command or mark.
-func changesSessionRepoFields(msg *pb.UpdateRepoRequest) bool {
-	return msg.ServeScript != nil || msg.DisplayName != nil || msg.MarkColor != nil || msg.MarkIcon != nil
 }
 
 // republishRepoSessions resends a repo's active sessions upstream after a
-// change to a repo field the session projection carries, so the web sees it
-// without waiting for an unrelated session change.
+// change to a repo field the session projection carries (display name, serve
+// command), so the web sees it without waiting for an unrelated session change.
 func (s *Server) republishRepoSessions(ctx context.Context, repoID string) {
 	if s.onSessionUpdated == nil || s.sessions == nil {
 		return

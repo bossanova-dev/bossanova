@@ -92,6 +92,7 @@ public struct SidebarView: View {
       .padding(.bottom, Scale.sp10)
     }
     .scrollIndicators(.never)
+    .safeAreaInset(edge: .bottom, spacing: 0) { UpdateReadyRow() }
     .background(Palette.sidebar)
   }
 

@@ -209,11 +209,11 @@ an agent explicitly.
 
 ## Added agents' `config` keys
 
-An agent added with `boss plugin acp add` has an entry under its own name.
+An agent you added has an entry under its own name.
 
 | Key                            | Type                        | Default   | Description                                                                |
 | ------------------------------ | --------------------------- | --------- | -------------------------------------------------------------------------- |
-| `agent`                        | string (JSON)               |           | How to start the agent. Written by `boss plugin acp add`.                  |
+| `agent`                        | string (JSON)               |           | How to start the agent. Written when you add it.                           |
 | `dangerously_skip_permissions` | string `"true"` / `"false"` | `"false"` | Answer yes to every permission request.                                    |
 | `mode`                         | string                      | `""`      | The mode a chat starts in, by the agent's own name for it.                 |
 | `model`                        | string                      | `""`      | Fallback model for runs without their own. Empty uses the agent's default. |

@@ -121,6 +121,12 @@ func (m Model) sections() []settingsSection {
 			Target:      ui.ViewSecurityAccess,
 		},
 		{
+			Key:         "n",
+			Label:       "Add agent",
+			Description: "Goose, Gemini CLI, GitHub Copilot and more",
+			Target:      ui.ViewAddAgent,
+		},
+		{
 			Key:         "r",
 			Label:       "Repositories",
 			Description: "Registered repos and their per-repo options",
@@ -163,7 +169,7 @@ func (m Model) activate(s settingsSection) (Model, tea.Cmd) {
 	if s.Billing {
 		return m.startBillingPortal()
 	}
-	if s.Target == ui.ViewGeneralSettings || s.Target == ui.ViewSecurityAccess {
+	if s.Target == ui.ViewGeneralSettings || s.Target == ui.ViewSecurityAccess || s.Target == ui.ViewAddAgent {
 		// These sections' parent is statically the Settings hub, so they carry
 		// no returnView slot and app.go ignores the field for them.
 		target := s.Target
@@ -349,7 +355,7 @@ func (m Model) View() tea.View {
 		b.WriteString("\n")
 	}
 
-	actions := []string{"[enter] open", "[g]eneral", "[s]ecurity", "[r]epos", "[c]ron", "[a]ccounts", "[t]rash"}
+	actions := []string{"[enter] open", "[g]eneral", "[s]ecurity", "[n]ew agent", "[r]epos", "[c]ron", "[a]ccounts", "[t]rash"}
 	if m.cloudAccess != nil {
 		actions = append(actions, "[b]illing")
 	}

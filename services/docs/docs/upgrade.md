@@ -10,6 +10,19 @@ import CommandTabs from '@site/src/components/CommandTabs';
 Bossanova checks for new releases automatically and shows an in-app prompt when
 one is available. You can also upgrade at any time from the command line.
 
+## The Mac app
+
+The Mac app you download updates itself, and brings the agents on your Mac along with it. When an
+update has downloaded, **Update ready** shows at the foot of the sidebar: click **Relaunch** to use it.
+If you leave it, the app installs the update once you have been away for 30 minutes, and reopens where
+you were. Your chats keep going while it does, and background runs finish first.
+
+To check for one yourself, choose "Check for Updates…" in the **Bossanova** menu. To have updates wait
+until you click **Relaunch** or quit, open **Settings**, then **Updates**, and change **Install updates**.
+
+A version with no **Updates** page in Settings cannot update itself.
+[Download the app](https://bossanova.dev/download/mac) once more, and it will from then on. A copy from TestFlight is updated by TestFlight instead.
+
 ## Via Homebrew (recommended)
 
 If you installed with Homebrew, upgrade with the fully qualified tap formula:

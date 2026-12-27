@@ -116,7 +116,7 @@ func TestTallyInteractiveAgentRunForServerAsksPlugin_DaemonLifecycle_AC261801(t 
 			},
 		}
 		srv := &Server{
-			agentClients: map[string]agent.RunnerClient{"antigravity": agyFake},
+			agentClients: agent.NewClients(map[string]agent.RunnerClient{"antigravity": agyFake}),
 			agentRuns:    runStore,
 			logger:       zerolog.Nop(),
 		}
@@ -255,7 +255,7 @@ func TestTranscriptTallyForWedge_AntigravityRecoveryAndSharedCache(t *testing.T)
 			LastOutputAt: timestamppb.New(outputAt),
 		},
 	}
-	clients := map[string]agent.RunnerClient{"antigravity": agyFake}
+	clients := agent.NewClients(map[string]agent.RunnerClient{"antigravity": agyFake})
 	cache := clockedWedgeCache(func() time.Time { return at(30) })
 
 	srv := New(Config{

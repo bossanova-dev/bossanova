@@ -29,6 +29,8 @@ public final class FakeBackend: BossBackend, Sendable {
     public var noteQuotas: [String: NoteQuota] = [:]
     public var repoSettings: [String: RepoSettings] = [:]
     public var machineSettings: [String: MachineSettings] = [:]
+    /// The registry's agents, the same on every machine; one being added is ready at the next look.
+    public var addableAgents: [AddableAgent] = AddableAgent.preview
     /// Each machine's rotation accounts, by machine id.
     public var agentAccounts: [String: [AgentAccountInfo]] = [:]
     /// The account registry; nil plays a backend that has none, as bossd has not.
@@ -476,7 +478,9 @@ public final class FakeBackend: BossBackend, Sendable {
 
   public func apiTokens() async throws -> [APIToken] { try read(\.apiTokens) }
 
-  public func agents(machineID: String) async throws -> [String] { ["claude", "codex"] }
+  public func agents(machineID: String) async throws -> [String] {
+    try read { w in ["claude", "codex"] + (w.machineSettings[machineID]?.addedAgents.map(\.name) ?? []) }
+  }
 
   public func agentModels(machineID: String, agent: String) async throws -> [AgentModel] {
     agent == "codex"
@@ -695,7 +699,7 @@ public final class FakeBackend: BossBackend, Sendable {
     return query.isEmpty ? all : all.filter { ($0.id + " " + $0.title).localizedCaseInsensitiveContains(query) }
   }
 
-  private static func defaultMachineSettings(for machineID: String, in world: World) -> MachineSettings {
+  static func defaultMachineSettings(for machineID: String, in world: World) -> MachineSettings {
     let machine = world.machines.first { $0.id == machineID }
     return MachineSettings(
       name: machine?.hostname, worktreeBaseDir: "~/.bossanova/worktrees", pollIntervalSeconds: 60,
@@ -948,6 +952,9 @@ public struct UnconfiguredBackend: BossBackend {
   public func agentAccounts(machineID: String, refresh: Bool) async throws -> [AgentAccountInfo] { throw Self.error }
   public func agents(machineID: String) async throws -> [String] { throw Self.error }
   public func issues(_ repo: Repository, machineID: String, query: String) async throws -> [IssueOption] { throw Self.error }
+  public func addableAgents(machineID: String) async throws -> [AddableAgent] { throw Self.error }
+  public func saveAgent(machineID: String, _ change: AgentChange) async throws -> String { throw Self.error }
+  public func removeAgent(machineID: String, name: String) async throws { throw Self.error }
   public func updateMachineSettings(machineID: String, _ settings: MachineSettings) async throws { throw Self.error }
   public func setEncryptionRequired(machineID: String, _ on: Bool) async throws -> MachineSettings { throw Self.error }
   public func updateRepoSettings(_ repo: Repository, machineID: String, _ settings: RepoSettings) async throws { throw Self.error }

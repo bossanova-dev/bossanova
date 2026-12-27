@@ -62,9 +62,8 @@ func (w *daemonWiring) wireLifecycle() {
 		})
 	})
 	w.lifecycle.SetDisplayTracker(w.displayTracker)
-	if len(w.agentClients) > 0 {
-		w.lifecycle.SetAgents(w.agentClients)
-	}
+	// Even when it holds none yet: a person can add an agent while bossd runs.
+	w.lifecycle.SetAgents(w.agentClients)
 	w.lifecycle.SetBranchResolver(w.worktrees)
 	// Mirror HostServiceServer.SetAgentLogsDir so Lifecycle.StartTmuxChat
 	// can pass a deterministic log path to BuildInteractiveCommand. Without

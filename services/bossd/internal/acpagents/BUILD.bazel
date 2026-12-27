@@ -4,24 +4,32 @@ go_library(
     name = "acpagents",
     srcs = [
         "install.go",
+        "manager.go",
         "registry.go",
         "settings.go",
         "unpack.go",
+        "words.go",
     ],
-    importpath = "github.com/recurser/boss/internal/domain/acpagents",
-    visibility = ["//services/boss:__subpackages__"],
+    importpath = "github.com/recurser/bossd/internal/acpagents",
+    visibility = ["//services/bossd:__subpackages__"],
     deps = [
         "//lib/bossalib/contract/plugin/acpagent",
         "//lib/bossalib/kit/config",
+        "//lib/bossalib/kit/safego",
+        "@com_github_rs_zerolog//:zerolog",
     ],
 )
 
 go_test(
     name = "acpagents_test",
-    srcs = ["acpagents_test.go"],
+    srcs = [
+        "acpagents_test.go",
+        "manager_test.go",
+    ],
     embed = [":acpagents"],
     deps = [
         "//lib/bossalib/contract/plugin/acpagent",
         "//lib/bossalib/kit/config",
+        "@com_github_rs_zerolog//:zerolog",
     ],
 )

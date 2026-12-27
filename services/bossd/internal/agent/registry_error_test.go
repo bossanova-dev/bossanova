@@ -11,7 +11,7 @@ import (
 func TestAgentRunnerNotLoaded_EmptyRegistryIsActionable(t *testing.T) {
 	t.Parallel()
 
-	err := agent.RunnerNotLoaded("claude", map[string]agent.RunnerClient{})
+	err := agent.RunnerNotLoaded("claude", agent.NewClients(map[string]agent.RunnerClient{}))
 	if !errors.Is(err, agent.ErrAgentRunnerNotLoaded) {
 		t.Fatal("must wrap ErrAgentRunnerNotLoaded so callers can errors.Is it")
 	}
@@ -39,7 +39,7 @@ func TestAgentRunnerNotLoaded_NilRegistryIsActionable(t *testing.T) {
 func TestAgentRunnerNotLoaded_NonEmptyListsLoadedAgents(t *testing.T) {
 	t.Parallel()
 
-	err := agent.RunnerNotLoaded("claude", map[string]agent.RunnerClient{"codex": nil})
+	err := agent.RunnerNotLoaded("claude", agent.NewClients(map[string]agent.RunnerClient{"codex": nil}))
 	if !errors.Is(err, agent.ErrAgentRunnerNotLoaded) {
 		t.Fatal("must wrap ErrAgentRunnerNotLoaded")
 	}
@@ -55,10 +55,10 @@ func TestAgentRunnerNotLoaded_NonEmptyListsLoadedAgents(t *testing.T) {
 func TestAgentRunnerNotLoaded_NonEmptyListsSortedAgents(t *testing.T) {
 	t.Parallel()
 
-	err := agent.RunnerNotLoaded("opencode", map[string]agent.RunnerClient{
+	err := agent.RunnerNotLoaded("opencode", agent.NewClients(map[string]agent.RunnerClient{
 		"codex":  nil,
 		"claude": nil,
-	})
+	}))
 	msg := err.Error()
 	if !strings.Contains(msg, "claude, codex") {
 		t.Fatalf("want deterministically sorted loaded agents, got %q", msg)

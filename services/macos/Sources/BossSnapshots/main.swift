@@ -3,6 +3,7 @@ import BossApp
 import BossClient
 import BossCore
 import BossUI
+import BossUpdate
 import Dependencies
 import SwiftUI
 
@@ -172,7 +173,18 @@ func shot(_ screen: NativeScreen) -> Shot {
   case .repositorySettings:
     return Shot(screen: screen, size: Shot.settingsPage) { _, m in AnyView(RepoSettingsPreview(model: m)) }
   case .machineSettings:
-    return Shot(screen: screen, size: Shot.settingsPage) { _, m in AnyView(MachineSettingsPreview(model: m)) }
+    return Shot(screen: screen, size: Shot.settingsPage) { fake, m in
+      fake.update { $0.add(AddedAgent(name: "mistral-vibe", title: "Mistral Vibe"), to: $0.machines[0].id) }
+      return AnyView(MachineSettingsPreview(model: m))
+    }
+  case .addAgent:
+    return Shot(screen: screen, size: CGSize(width: 520, height: 520)) { _, m in AnyView(AddAgentPreview(model: m, step: .list)) }
+  case .addAgentCommand:
+    return Shot(screen: screen, size: CGSize(width: 520, height: 330)) { _, m in AnyView(AddAgentPreview(model: m, step: .command(""))) }
+  case .agentReady:
+    return Shot(screen: screen, size: CGSize(width: 520, height: 260)) { _, m in
+      AnyView(AddAgentPreview(model: m, step: .ready(AddedAgent(name: "goose", title: "Goose"))))
+    }
   case .agentAccounts:
     return Shot(screen: screen, size: Shot.settingsPage) { _, m in AnyView(AgentAccountsPreview(model: m)) }
   case .syncedAccounts:
@@ -265,6 +277,27 @@ func shot(_ screen: NativeScreen) -> Shot {
       m.selectedSessionID = "s12644"
       m.daemon = AppModel.DaemonInfo(phase: .starting, isManagedByApp: true)
       return AnyView(MenuBarKeysPreview(model: m, highlighted: "fc-plans"))
+    }
+  case .updateReady:
+    return Shot(screen: screen) { _, m in
+      AnyView(RootView(model: m, opaqueColumns: true, showsFirstRun: false).environment(AppUpdater.preview(.ready(offered))))
+    }
+  case .updated:
+    return Shot(screen: screen) { _, m in
+      AnyView(RootView(model: m, opaqueColumns: true, showsFirstRun: false).environment(AppUpdater.preview(version: "1.237.0", justUpdatedNotes: offered.notes)))
+    }
+  case .updateMenuBar:
+    return Shot(screen: screen, size: CGSize(width: Metrics.menuBarPanelWidth, height: 656), isBorderless: true) { _, m in
+      m.selectedSessionID = "s12644"
+      return AnyView(MenuBarContent(model: m).environment(AppUpdater.preview(.ready(offered))))
+    }
+  case .updates:
+    return Shot(screen: screen, size: Shot.settingsPage) { _, _ in
+      AnyView(UpdatesPreview().environment(AppUpdater.preview(checkedAt: Date().addingTimeInterval(-720))))
+    }
+  case .updating:
+    return Shot(screen: screen, size: Shot.settingsPage) { _, _ in
+      AnyView(UpdatesPreview().environment(AppUpdater.preview(.ready(offered), agents: .waiting(2))))
     }
   }
 }
@@ -594,4 +627,13 @@ func setMachineEncryptionFixture(_ w: inout FakeBackend.World) {
       w.machines[i].isEncryptionRequired = false
     }
   }
+}
+
+/// The update the updater's shots draw.
+var offered: UpdateOffer {
+  UpdateOffer(
+    version: "1.237.0", url: URL(string: "https://example.com/Bossanova.zip")!, size: 61_800_000, sha256: "",
+    notes: [
+      "Pin chats to the top of a session", "Files you send show as a preview under your message", "Long chats open at once",
+    ])
 }

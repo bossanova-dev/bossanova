@@ -33,6 +33,7 @@ import (
 )
 
 func (w *daemonWiring) wireDaemon() {
+	w.wireACPAgents()
 	// sessionPortsTracker discovers verified machine-local HTTP endpoints for a
 	// session's tmux process tree (BOS-472). It backs the BOS-473 opt-in local
 	// endpoint hydration and is nil-safe on the server side. The tracker owns a
@@ -191,6 +192,7 @@ func (w *daemonWiring) wireDaemon() {
 		Lifecycle:            w.lifecycle,
 		Agent:                w.agentRunner,
 		AgentClients:         w.agentClients,
+		AddedAgents:          w.acpAgents,
 		ModelUsage:           w.modelUsage,
 		Worktrees:            w.worktrees,
 		Provider:             w.ghProvider,
@@ -335,6 +337,7 @@ func (w *daemonWiring) wireDaemon() {
 		w.cmdHandlerStream.Automation = automationToggleAdapter{server: w.srv}
 		w.cmdHandlerStream.AgentModels = w.srv
 		w.cmdHandlerStream.Settings = w.srv
+		w.cmdHandlerStream.AddedAgents = w.srv
 		if w.cmdHandlerStream.Triggers != nil {
 			w.cmdHandlerStream.Triggers.Creator = w.srv
 		}

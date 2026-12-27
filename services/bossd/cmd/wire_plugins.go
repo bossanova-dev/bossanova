@@ -216,48 +216,47 @@ func (w *daemonWiring) wirePlugins() error {
 }
 
 func (w *daemonWiring) wireLoadedAgents(loadedAgents map[string]plugin.AgentRunner) {
-	w.agentClients = map[string]agent.RunnerClient{}
-	pluginRunners := map[string]agent.Runner{}
-
 	if len(loadedAgents) == 0 {
-		// No agent plugin loaded: daemon stays healthy but session creation
-		// will fail. Operators install bossd-plugin-claude (or another
-		// AgentRunner plugin) and restart.
+		// The daemon stays healthy, but no session can start until an agent
+		// plugin is installed beside it, or a person adds an agent.
 		log.Warn().Msg("no AgentRunner plugin loaded; sessions cannot be started until an agent plugin is installed")
-		w.agentRunner = agent.NoopRunner{}
-	} else {
-		// Build per-agent registries: agent.RunnerClient (for
-		// ConfigureFinalizeHook etc.) and agent.Runner (for the
-		// Dispatcher's per-session routing). The dispensed plugin client
-		// satisfies both interfaces — plugin.AgentRunner is a superset of
-		// agent.RunnerClient (it adds GetInfo) — so a type assertion
-		// is enough to bridge the package boundary.
-		tailer := agent.NewTailer(log.Logger)
-		for name, raw := range loadedAgents {
-			client, ok := raw.(agent.RunnerClient)
-			if !ok {
-				log.Warn().Str("plugin", name).Msg("agent plugin does not satisfy AgentRunnerClient; skipping")
-				continue
-			}
-			w.agentClients[name] = client
-			runner := agent.NewPluginRunner(client, tailer, w.agentLogsDir, log.Logger)
-			runner.SetAgentName(name)
-			runner.SetAgentRunStore(w.agentRuns)
-			pluginRunners[name] = runner
-		}
-		if w.hostService != nil {
-			w.hostService.SetAgentClients(w.agentClients)
-			w.hostService.SetAgentLogsDir(w.agentLogsDir)
-		}
-
-		// Dispatcher routes Start/Stop/IsRunning by reading AgentName from
-		// SQLite via the lookup closure built below.
-		lookup := newDispatcherLookup(w.sessions, w.agentChats)
-		w.agentRunner = agent.NewDispatcher(pluginRunners, lookup, w.settings.DefaultAgent, log.Logger)
 	}
+	w.agentClients = agent.NewClients(nil)
+	w.agentTailer = agent.NewTailer(log.Logger)
+	// Build per-agent registries: agent.RunnerClient (for ConfigureFinalizeHook
+	// etc.) and agent.Runner (for the Dispatcher's per-session routing). The
+	// dispensed plugin client satisfies both interfaces — plugin.AgentRunner is
+	// a superset of agent.RunnerClient (it adds GetInfo) — so a type assertion
+	// is enough to bridge the package boundary.
+	pluginRunners := map[string]agent.Runner{}
+	for name, raw := range loadedAgents {
+		client, ok := raw.(agent.RunnerClient)
+		if !ok {
+			log.Warn().Str("plugin", name).Msg("agent plugin does not satisfy AgentRunnerClient; skipping")
+			continue
+		}
+		w.agentClients.Set(name, client)
+		pluginRunners[name] = w.pluginRunner(name, client)
+	}
+	if w.hostService != nil {
+		w.hostService.SetAgentClients(w.agentClients)
+		w.hostService.SetAgentLogsDir(w.agentLogsDir)
+	}
+
+	// Dispatcher routes Start/Stop/IsRunning by reading AgentName from
+	// SQLite via the lookup closure built below.
+	lookup := newDispatcherLookup(w.sessions, w.agentChats)
+	w.agentRunner = agent.NewDispatcher(pluginRunners, lookup, w.settings.DefaultAgent, log.Logger)
 	if w.streamHydrator != nil {
 		w.streamHydrator.wedgeActivity.Tally = server.TranscriptTallyForWedge(w.agentClients)
 	}
+}
+
+func (w *daemonWiring) pluginRunner(name string, client agent.RunnerClient) *agent.PluginRunner {
+	runner := agent.NewPluginRunner(client, w.agentTailer, w.agentLogsDir, log.Logger)
+	runner.SetAgentName(name)
+	runner.SetAgentRunStore(w.agentRuns)
+	return runner
 }
 
 func (w *daemonWiring) hasLiveTmuxPane(ctx context.Context, tmuxSessionName string) bool {

@@ -1,4 +1,5 @@
 import BossProto
+import BossUpdate
 import Connect
 import Foundation
 import Observation
@@ -32,6 +33,18 @@ public final class DaemonSupervisor {
   @ObservationIgnored let isOptedOut: Bool
   @ObservationIgnored var watch: Task<Void, Never>?
   @ObservationIgnored var lastStart: Date?
+  /// How far this Mac's bossd has got with an update of the app; `DaemonUpdate.swift` keeps it.
+  public internal(set) var agents = AgentsUpdate.current { didSet { agentsChanged(agents) } }
+  @ObservationIgnored public var agentsChanged: @MainActor (AgentsUpdate) -> Void = { _ in }
+  @ObservationIgnored var updating: Task<Void, Never>?
+  /// Asked about runs under way in place of the socket's bossd; tests set it.
+  @ObservationIgnored var daemon: Bossanova_V1_DaemonServiceClient?
+  @ObservationIgnored var appData = DaemonEndpoint.defaultAppDataDir
+  /// Where another install of boss would be: Homebrew's, or the install script's.
+  @ObservationIgnored var otherInstalls = [
+    "/opt/homebrew/bin/boss", "/usr/local/bin/boss",
+    FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".local/bin/boss").path,
+  ].map { URL(fileURLWithPath: $0) }
 
   public init(
     endpoint: DaemonEndpoint = .resolve(), bundle: Bundle = .main,
@@ -65,6 +78,8 @@ public final class DaemonSupervisor {
   }
 
   func tick() async {
+    // A restart takes the socket away for a moment, which is no reason to start a second one.
+    guard agents != .updating else { return }
     if await reachable() {
       state = .running
       return

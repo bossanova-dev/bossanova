@@ -131,6 +131,8 @@ func (c *StreamClient) dispatchCommand(
 		return c.dispatchDaemonSettings(ctx, cmdID, outbound, func(h DaemonSettingsHandler) (*pb.DaemonSettingsResult, error) { return h.GetDaemonSettings(ctx) })
 	case *pb.OrchestratorCommand_UpdateDaemonSettings:
 		return c.dispatchUpdateDaemonSettings(ctx, cmdID, cmd, outbound)
+	case *pb.OrchestratorCommand_ListAddableAgents, *pb.OrchestratorCommand_SaveAgent, *pb.OrchestratorCommand_RemoveAgent:
+		return c.dispatchAddedAgents(ctx, cmdID, cmd, outbound)
 	case *pb.OrchestratorCommand_RemoveRepo:
 		return c.dispatchRemoveRepo(ctx, cmdID, cmd.GetRemoveRepo(), outbound)
 	case *pb.OrchestratorCommand_ListRepoPrs:

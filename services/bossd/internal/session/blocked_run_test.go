@@ -67,7 +67,7 @@ func newBlockedRunFixture(t *testing.T) *blockedRunFixture {
 	}}
 	f.lc.agentChats = f.chats
 	f.lc.worktrees = f.worktree
-	f.lc.SetAgents(map[string]agent.RunnerClient{"claude": &fakeAgentForLifecycle{
+	f.lc.SetAgents(agent.NewClients(map[string]agent.RunnerClient{"claude": &fakeAgentForLifecycle{
 		ReadTranscriptFunc: func(req *bossanovav1.ReadTranscriptRequest) (*bossanovav1.ReadTranscriptResponse, error) {
 			ts, ok := f.transcript[req.GetAgentSessionId()]
 			if !ok {
@@ -75,7 +75,7 @@ func newBlockedRunFixture(t *testing.T) *blockedRunFixture {
 			}
 			return &bossanovav1.ReadTranscriptResponse{Exists: true, Messages: []*bossanovav1.ChatMessage{{Role: "assistant", Timestamp: ts}}}, nil
 		},
-	}})
+	}}))
 	f.lc.SetBlockedRunDeps(func(id string) bool { return f.working[id] }, f.progressWait, f.display, func(context.Context, string) { f.marked++ })
 	return f
 }

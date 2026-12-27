@@ -76,6 +76,8 @@ public final class BossAppDelegate: NSObject, NSApplicationDelegate {
   public weak var model: AppModel?
   /// Opens the main window, or brings it forward.
   public var showMain: () -> Void = {}
+  /// The last thing before the app is gone, when a waiting update goes in.
+  public var willTerminate: () -> Void = {}
   /// Read once the app's backend is set.
   private lazy var list = SharedReader(.sessions)
 
@@ -126,6 +128,8 @@ public final class BossAppDelegate: NSObject, NSApplicationDelegate {
     showMain()
     NSApp?.activate()
   }
+
+  public func applicationWillTerminate(_ notification: Notification) { willTerminate() }
 
   /// What waits for Undo goes now, or it would never go.
   public func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {

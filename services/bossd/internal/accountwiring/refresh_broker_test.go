@@ -53,7 +53,7 @@ func TestManagedSpawnAndSmokeShareRefreshBroker(t *testing.T) {
 		t.Fatal(err)
 	}
 	client := &smokeClient{}
-	runner, err := NewSmokeRunner(map[string]agent.RunnerClient{"codex": client}, creds, zerolog.Nop(), WithSmokeBaseDir(t.TempDir()), WithSmokeRefreshBroker(b))
+	runner, err := NewSmokeRunner(agent.NewClients(map[string]agent.RunnerClient{"codex": client}), creds, zerolog.Nop(), WithSmokeBaseDir(t.TempDir()), WithSmokeRefreshBroker(b))
 	if err != nil {
 		t.Fatal(err)
 	}

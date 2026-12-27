@@ -25,7 +25,7 @@ creation, repo setup, PR polling, and plugin dispatch.
 Bossanova also runs any agent that speaks the
 [Agent Client Protocol](https://agentclientprotocol.com): see [Other agents](#other-agents).
 
-`bossd-plugin-opencode` is installed with bossanova but is **not loaded** by
+`bossd-plugin-opencode` is installed with bossanova but is not loaded by
 default; it is still alpha. Opt in by adding it to `experimental_plugins` in
 `settings.json` and restarting the daemon:
 
@@ -152,21 +152,37 @@ skills for Grok install to `~/.grok/skills`.
 
 Bossanova runs any agent that speaks the
 [Agent Client Protocol](https://agentclientprotocol.com) (ACP), such as Goose,
-Gemini CLI, Qwen Code or Mistral Vibe. The protocol's public registry lists
-them:
+Gemini CLI, Qwen Code or Mistral Vibe.
+
+Add one from any Bossanova app:
+
+- On the web, the Mac and the iPhone, open the machine in Settings and choose
+  "Add agent…" in its Agents section.
+- In the terminal app, open Settings, then "Add agent".
+
+Pick an agent from the protocol's public registry, and the machine downloads it.
+It is ready as soon as the download ends, with nothing to restart. From then on
+it is an agent like any other: pick it for a session, make it the default, or
+give it to a schedule. Its chats show its questions, permission prompts and
+plans in the chat view, to answer there.
+
+To use an agent already on the machine, or one the registry lists without a
+checksum, choose "Add one by its command…" and give the command that starts it.
+
+If the agent needs an API key, name the variable it reads and paste the key. The
+key is encrypted on your device for that machine and kept only there, in a file
+that only you have access to. Add one later, or replace it, from the same
+section. Removing an agent ends its open chats and deletes its keys; the chats'
+history stays.
+
+The `boss` command does the same:
 
 ```bash
 boss plugin acp available
 boss plugin acp add goose
-boss daemon restart
 ```
 
-The agent then has a name like any other: pick it for a session, make it the
-`default_agent`, or give it to a schedule. Its chats show its questions,
-permission prompts and plans in the chat view, to answer there.
-
-For an agent the registry does not list, or lists without a checksum, give the
-command that starts it:
+And by its command:
 
 ```bash
 boss plugin acp add --name my-agent -- my-agent acp
@@ -248,7 +264,7 @@ guardrails, so it is the documented default.
 
 OpenCode also exposes `--dangerously-skip-permissions` as an undocumented
 fuller-bypass alternative that removes those guardrails. It is intentionally
-**not** the default and is mentioned here only so operators who explicitly want
+not the default and is mentioned here only so operators who explicitly want
 it know it exists.
 
 ### Debugging session state

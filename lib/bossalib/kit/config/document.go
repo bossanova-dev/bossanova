@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 )
 
 // ErrDocumentChanged reports that settings.json changed between LoadDocument
@@ -126,6 +127,37 @@ func (d *Document) SetPluginConfig(name, key, value string) {
 	d.root["plugins"] = append(plugins, map[string]any{
 		"name": name, "path": "", "enabled": false, "config": map[string]any{key: value},
 	})
+}
+
+// SavePlugin adds p to plugins, or updates the entry of that name. Config keys p
+// does not carry, and keys this build does not know, keep their values.
+func (d *Document) SavePlugin(p PluginConfig) {
+	plugins, _ := d.root["plugins"].([]any)
+	i := slices.IndexFunc(plugins, namesPlugin(p.Name))
+	if i < 0 {
+		i = len(plugins)
+		plugins = append(plugins, map[string]any{"name": p.Name})
+		d.root["plugins"] = plugins
+	}
+	entry, _ := plugins[i].(map[string]any)
+	entry["path"], entry["enabled"] = p.Path, p.Enabled
+	for key, value := range p.Config {
+		d.SetPluginConfig(p.Name, key, value)
+	}
+}
+
+// RemovePlugin takes the entry of that name out of plugins.
+func (d *Document) RemovePlugin(name string) {
+	if plugins, ok := d.root["plugins"].([]any); ok {
+		d.root["plugins"] = slices.DeleteFunc(plugins, namesPlugin(name))
+	}
+}
+
+func namesPlugin(name string) func(any) bool {
+	return func(raw any) bool {
+		plugin, ok := raw.(map[string]any)
+		return ok && plugin["name"] == name
+	}
 }
 
 // Save replaces the file atomically. It returns ErrDocumentChanged, and

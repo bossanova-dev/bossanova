@@ -131,6 +131,30 @@ func TestDocumentSetPluginConfig(t *testing.T) {
 	}
 }
 
+func TestDocumentSaveAndRemovePlugin(t *testing.T) {
+	doc, err := LoadDocument(writeDocumentFixture(t, `{"plugins": [
+  {"name": "claude", "path": "/bin/claude-plugin", "enabled": true},
+  {"name": "goose", "path": "/old", "enabled": false, "config": {"agent": "1", "model": "large"}}
+]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc.SavePlugin(PluginConfig{Name: "goose", Path: "/new", Enabled: true, Config: map[string]string{"agent": "2"}})
+	doc.SavePlugin(PluginConfig{Name: "cline", Path: "/new", Enabled: true, Config: map[string]string{"agent": "3"}})
+	doc.RemovePlugin("claude")
+	settings, err := doc.Settings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []PluginConfig{
+		{Name: "goose", Path: "/new", Enabled: true, Config: map[string]string{"agent": "2", "model": "large"}},
+		{Name: "cline", Path: "/new", Enabled: true, Config: map[string]string{"agent": "3"}},
+	}
+	if !reflect.DeepEqual(settings.Plugins, want) {
+		t.Fatalf("plugins = %+v, want %+v", settings.Plugins, want)
+	}
+}
+
 func TestDocumentSettingsMatchesLoadFrom(t *testing.T) {
 	for name, body := range map[string]string{
 		"empty agent": `{"default_agent": "", "poll_interval_seconds": 30}`,

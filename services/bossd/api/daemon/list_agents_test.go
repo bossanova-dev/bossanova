@@ -92,7 +92,7 @@ func (c *listAgentsFakeClient) MaterializeAgentAccount(context.Context, *bossano
 	return &bossanovav1.MaterializeAgentAccountResponse{}, nil
 }
 
-func newListAgentsServer(clients map[string]agent.RunnerClient) *Server {
+func newListAgentsServer(clients *agent.Clients) *Server {
 	return &Server{
 		agentClients: clients,
 		logger:       zerolog.Nop(),
@@ -105,14 +105,14 @@ func newListAgentsServer(clients map[string]agent.RunnerClient) *Server {
 // see deterministic output.
 func TestListAgents_ReturnsRegisteredAgents(t *testing.T) {
 	t.Parallel()
-	clients := map[string]agent.RunnerClient{
+	clients := agent.NewClients(map[string]agent.RunnerClient{
 		"claude": &listAgentsFakeClient{
 			info: &bossanovav1.PluginInfo{Name: "claude", Version: "1.2.3", UserSettings: []*bossanovav1.UserSetting{{Key: "claude.model"}}},
 		},
 		"codex": &listAgentsFakeClient{
 			info: &bossanovav1.PluginInfo{Name: "codex", Version: "0.4.1", UserSettings: []*bossanovav1.UserSetting{{Key: "codex.sandbox"}}},
 		},
-	}
+	})
 	srv := newListAgentsServer(clients)
 	resp, err := srv.ListAgents(context.Background(), connect.NewRequest(&bossanovav1.ListAgentsRequest{}))
 	if err != nil {
@@ -144,9 +144,9 @@ func TestListAgents_ReturnsRegisteredAgents(t *testing.T) {
 // so the operator can see something broke and pick the plugin anyway.
 func TestListAgents_GetInfoErrorIncludesBareName(t *testing.T) {
 	t.Parallel()
-	clients := map[string]agent.RunnerClient{
+	clients := agent.NewClients(map[string]agent.RunnerClient{
 		"broken": &listAgentsFakeClient{infoErr: errors.New("boom")},
-	}
+	})
 	srv := newListAgentsServer(clients)
 	resp, err := srv.ListAgents(context.Background(), connect.NewRequest(&bossanovav1.ListAgentsRequest{}))
 	if err != nil {

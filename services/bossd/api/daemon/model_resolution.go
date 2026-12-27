@@ -95,7 +95,7 @@ func (c *agentEffortCache) store(agentName string, efforts []string, ttl time.Du
 // agent's order. It is nil, meaning "not checked", when the agent cannot list
 // models, its listing failed, or ctx ends first.
 func (s *Server) agentEfforts(ctx context.Context, agentName string) []string {
-	lister, ok := s.agentClients[agentName].(agentModelLister)
+	lister, ok := s.agentClients.Client(agentName).(agentModelLister)
 	if !ok {
 		return nil
 	}

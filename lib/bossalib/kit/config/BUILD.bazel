@@ -32,7 +32,10 @@ go_library(
     ],
     importpath = "github.com/recurser/bossalib/kit/config",
     visibility = ["//visibility:public"],
-    deps = ["//lib/bossalib/kit/buildinfo"],
+    deps = [
+        "//lib/bossalib/contract/plugin/acpagent",
+        "//lib/bossalib/kit/buildinfo",
+    ],
 )
 
 go_test(

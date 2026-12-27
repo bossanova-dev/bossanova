@@ -498,6 +498,14 @@ const (
 	// DaemonServiceListAgentsProcedure is the fully-qualified name of the DaemonService's ListAgents
 	// RPC.
 	DaemonServiceListAgentsProcedure = "/bossanova.v1.DaemonService/ListAgents"
+	// DaemonServiceListAddableAgentsProcedure is the fully-qualified name of the DaemonService's
+	// ListAddableAgents RPC.
+	DaemonServiceListAddableAgentsProcedure = "/bossanova.v1.DaemonService/ListAddableAgents"
+	// DaemonServiceSaveAgentProcedure is the fully-qualified name of the DaemonService's SaveAgent RPC.
+	DaemonServiceSaveAgentProcedure = "/bossanova.v1.DaemonService/SaveAgent"
+	// DaemonServiceRemoveAgentProcedure is the fully-qualified name of the DaemonService's RemoveAgent
+	// RPC.
+	DaemonServiceRemoveAgentProcedure = "/bossanova.v1.DaemonService/RemoveAgent"
 	// DaemonServiceCheckAgentLoginsProcedure is the fully-qualified name of the DaemonService's
 	// CheckAgentLogins RPC.
 	DaemonServiceCheckAgentLoginsProcedure = "/bossanova.v1.DaemonService/CheckAgentLogins"
@@ -1043,6 +1051,16 @@ type DaemonServiceClient interface {
 	// show the onboarding wizard, (b) populate the new-session agent-select
 	// step, (c) render the settings page's per-plugin sections.
 	ListAgents(context.Context, *connect.Request[v1.ListAgentsRequest]) (*connect.Response[v1.ListAgentsResponse], error)
+	// ListAddableAgents returns the agents of the Agent Client Protocol's public
+	// registry that Bossanova has no plugin for, and how far each is with being
+	// added here.
+	ListAddableAgents(context.Context, *connect.Request[v1.ListAddableAgentsRequest]) (*connect.Response[v1.ListAddableAgentsResponse], error)
+	// SaveAgent adds an agent that speaks the Agent Client Protocol, or saves a
+	// variable for one already added. It takes effect without a restart. A
+	// download runs on after the reply; ListAddableAgents follows it.
+	SaveAgent(context.Context, *connect.Request[v1.SaveAgentRequest]) (*connect.Response[v1.SaveAgentResponse], error)
+	// RemoveAgent takes away an agent that was added. Its chats stay on disk.
+	RemoveAgent(context.Context, *connect.Request[v1.RemoveAgentRequest]) (*connect.Response[v1.RemoveAgentResponse], error)
 	// CheckAgentLogins reports whether each loaded agent runner's CLI is logged in
 	// with its ambient login, the one a session started from this daemon would use.
 	// It shares the per-agent probe with `boss repair doctor`. It fails open: only
@@ -2024,6 +2042,24 @@ func NewDaemonServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(daemonServiceMethods.ByName("ListAgents")),
 			connect.WithClientOptions(opts...),
 		),
+		listAddableAgents: connect.NewClient[v1.ListAddableAgentsRequest, v1.ListAddableAgentsResponse](
+			httpClient,
+			baseURL+DaemonServiceListAddableAgentsProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("ListAddableAgents")),
+			connect.WithClientOptions(opts...),
+		),
+		saveAgent: connect.NewClient[v1.SaveAgentRequest, v1.SaveAgentResponse](
+			httpClient,
+			baseURL+DaemonServiceSaveAgentProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("SaveAgent")),
+			connect.WithClientOptions(opts...),
+		),
+		removeAgent: connect.NewClient[v1.RemoveAgentRequest, v1.RemoveAgentResponse](
+			httpClient,
+			baseURL+DaemonServiceRemoveAgentProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("RemoveAgent")),
+			connect.WithClientOptions(opts...),
+		),
 		checkAgentLogins: connect.NewClient[v1.CheckAgentLoginsRequest, v1.CheckAgentLoginsResponse](
 			httpClient,
 			baseURL+DaemonServiceCheckAgentLoginsProcedure,
@@ -2222,6 +2258,9 @@ type daemonServiceClient struct {
 	getPRState                           *connect.Client[v1.GetPRStateRequest, v1.GetPRStateResponse]
 	waitPRState                          *connect.Client[v1.WaitPRStateRequest, v1.WaitPRStateResponse]
 	listAgents                           *connect.Client[v1.ListAgentsRequest, v1.ListAgentsResponse]
+	listAddableAgents                    *connect.Client[v1.ListAddableAgentsRequest, v1.ListAddableAgentsResponse]
+	saveAgent                            *connect.Client[v1.SaveAgentRequest, v1.SaveAgentResponse]
+	removeAgent                          *connect.Client[v1.RemoveAgentRequest, v1.RemoveAgentResponse]
 	checkAgentLogins                     *connect.Client[v1.CheckAgentLoginsRequest, v1.CheckAgentLoginsResponse]
 	listPlugins                          *connect.Client[v1.ListPluginsRequest, v1.ListPluginsResponse]
 	getDaemonCapabilities                *connect.Client[v1.GetDaemonCapabilitiesRequest, v1.GetDaemonCapabilitiesResponse]
@@ -3016,6 +3055,21 @@ func (c *daemonServiceClient) ListAgents(ctx context.Context, req *connect.Reque
 	return c.listAgents.CallUnary(ctx, req)
 }
 
+// ListAddableAgents calls bossanova.v1.DaemonService.ListAddableAgents.
+func (c *daemonServiceClient) ListAddableAgents(ctx context.Context, req *connect.Request[v1.ListAddableAgentsRequest]) (*connect.Response[v1.ListAddableAgentsResponse], error) {
+	return c.listAddableAgents.CallUnary(ctx, req)
+}
+
+// SaveAgent calls bossanova.v1.DaemonService.SaveAgent.
+func (c *daemonServiceClient) SaveAgent(ctx context.Context, req *connect.Request[v1.SaveAgentRequest]) (*connect.Response[v1.SaveAgentResponse], error) {
+	return c.saveAgent.CallUnary(ctx, req)
+}
+
+// RemoveAgent calls bossanova.v1.DaemonService.RemoveAgent.
+func (c *daemonServiceClient) RemoveAgent(ctx context.Context, req *connect.Request[v1.RemoveAgentRequest]) (*connect.Response[v1.RemoveAgentResponse], error) {
+	return c.removeAgent.CallUnary(ctx, req)
+}
+
 // CheckAgentLogins calls bossanova.v1.DaemonService.CheckAgentLogins.
 func (c *daemonServiceClient) CheckAgentLogins(ctx context.Context, req *connect.Request[v1.CheckAgentLoginsRequest]) (*connect.Response[v1.CheckAgentLoginsResponse], error) {
 	return c.checkAgentLogins.CallUnary(ctx, req)
@@ -3571,6 +3625,16 @@ type DaemonServiceHandler interface {
 	// show the onboarding wizard, (b) populate the new-session agent-select
 	// step, (c) render the settings page's per-plugin sections.
 	ListAgents(context.Context, *connect.Request[v1.ListAgentsRequest]) (*connect.Response[v1.ListAgentsResponse], error)
+	// ListAddableAgents returns the agents of the Agent Client Protocol's public
+	// registry that Bossanova has no plugin for, and how far each is with being
+	// added here.
+	ListAddableAgents(context.Context, *connect.Request[v1.ListAddableAgentsRequest]) (*connect.Response[v1.ListAddableAgentsResponse], error)
+	// SaveAgent adds an agent that speaks the Agent Client Protocol, or saves a
+	// variable for one already added. It takes effect without a restart. A
+	// download runs on after the reply; ListAddableAgents follows it.
+	SaveAgent(context.Context, *connect.Request[v1.SaveAgentRequest]) (*connect.Response[v1.SaveAgentResponse], error)
+	// RemoveAgent takes away an agent that was added. Its chats stay on disk.
+	RemoveAgent(context.Context, *connect.Request[v1.RemoveAgentRequest]) (*connect.Response[v1.RemoveAgentResponse], error)
 	// CheckAgentLogins reports whether each loaded agent runner's CLI is logged in
 	// with its ambient login, the one a session started from this daemon would use.
 	// It shares the per-agent probe with `boss repair doctor`. It fails open: only
@@ -4548,6 +4612,24 @@ func NewDaemonServiceHandler(svc DaemonServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(daemonServiceMethods.ByName("ListAgents")),
 		connect.WithHandlerOptions(opts...),
 	)
+	daemonServiceListAddableAgentsHandler := connect.NewUnaryHandler(
+		DaemonServiceListAddableAgentsProcedure,
+		svc.ListAddableAgents,
+		connect.WithSchema(daemonServiceMethods.ByName("ListAddableAgents")),
+		connect.WithHandlerOptions(opts...),
+	)
+	daemonServiceSaveAgentHandler := connect.NewUnaryHandler(
+		DaemonServiceSaveAgentProcedure,
+		svc.SaveAgent,
+		connect.WithSchema(daemonServiceMethods.ByName("SaveAgent")),
+		connect.WithHandlerOptions(opts...),
+	)
+	daemonServiceRemoveAgentHandler := connect.NewUnaryHandler(
+		DaemonServiceRemoveAgentProcedure,
+		svc.RemoveAgent,
+		connect.WithSchema(daemonServiceMethods.ByName("RemoveAgent")),
+		connect.WithHandlerOptions(opts...),
+	)
 	daemonServiceCheckAgentLoginsHandler := connect.NewUnaryHandler(
 		DaemonServiceCheckAgentLoginsProcedure,
 		svc.CheckAgentLogins,
@@ -4900,6 +4982,12 @@ func NewDaemonServiceHandler(svc DaemonServiceHandler, opts ...connect.HandlerOp
 			daemonServiceWaitPRStateHandler.ServeHTTP(w, r)
 		case DaemonServiceListAgentsProcedure:
 			daemonServiceListAgentsHandler.ServeHTTP(w, r)
+		case DaemonServiceListAddableAgentsProcedure:
+			daemonServiceListAddableAgentsHandler.ServeHTTP(w, r)
+		case DaemonServiceSaveAgentProcedure:
+			daemonServiceSaveAgentHandler.ServeHTTP(w, r)
+		case DaemonServiceRemoveAgentProcedure:
+			daemonServiceRemoveAgentHandler.ServeHTTP(w, r)
 		case DaemonServiceCheckAgentLoginsProcedure:
 			daemonServiceCheckAgentLoginsHandler.ServeHTTP(w, r)
 		case DaemonServiceListPluginsProcedure:
@@ -5547,6 +5635,18 @@ func (UnimplementedDaemonServiceHandler) WaitPRState(context.Context, *connect.R
 
 func (UnimplementedDaemonServiceHandler) ListAgents(context.Context, *connect.Request[v1.ListAgentsRequest]) (*connect.Response[v1.ListAgentsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.ListAgents is not implemented"))
+}
+
+func (UnimplementedDaemonServiceHandler) ListAddableAgents(context.Context, *connect.Request[v1.ListAddableAgentsRequest]) (*connect.Response[v1.ListAddableAgentsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.ListAddableAgents is not implemented"))
+}
+
+func (UnimplementedDaemonServiceHandler) SaveAgent(context.Context, *connect.Request[v1.SaveAgentRequest]) (*connect.Response[v1.SaveAgentResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.SaveAgent is not implemented"))
+}
+
+func (UnimplementedDaemonServiceHandler) RemoveAgent(context.Context, *connect.Request[v1.RemoveAgentRequest]) (*connect.Response[v1.RemoveAgentResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.RemoveAgent is not implemented"))
 }
 
 func (UnimplementedDaemonServiceHandler) CheckAgentLogins(context.Context, *connect.Request[v1.CheckAgentLoginsRequest]) (*connect.Response[v1.CheckAgentLoginsResponse], error) {

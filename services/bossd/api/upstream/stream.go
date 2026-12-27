@@ -742,6 +742,7 @@ type StreamClient struct {
 	tokenProvider      TokenProvider
 	commandHandler     SessionCommandHandler
 	daemonSettings     DaemonSettingsHandler
+	addedAgents        func() AddedAgentServer
 	usageShare         UsageShareState
 	usageRecorder      SharedUsageRecorder
 	transferHandler    TransferHandler
@@ -1034,8 +1035,10 @@ type StreamClientConfig struct {
 	// Command-side collaborators.
 	CommandHandler SessionCommandHandler
 	DaemonSettings DaemonSettingsHandler
-	UsageShare     UsageShareState
-	UsageRecorder  SharedUsageRecorder
+	// AddedAgents returns the server once it is built, which is after the stream.
+	AddedAgents   func() AddedAgentServer
+	UsageShare    UsageShareState
+	UsageRecorder SharedUsageRecorder
 	// TransferHandler is optional. When nil, the dispatcher ACKs
 	// TransferConfirmed and TransferCancel as idempotent no-ops and fails
 	// the initial Transfer command with "not yet implemented" — preserving
@@ -1150,6 +1153,7 @@ func NewStreamClient(cfg StreamClientConfig) *StreamClient {
 		tokenProvider:    cfg.TokenProvider,
 		commandHandler:   cfg.CommandHandler,
 		daemonSettings:   cfg.DaemonSettings,
+		addedAgents:      cfg.AddedAgents,
 		usageShare:       cfg.UsageShare,
 		usageRecorder:    cfg.UsageRecorder,
 		transferHandler:  cfg.TransferHandler,

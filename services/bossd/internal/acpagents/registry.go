@@ -1,5 +1,5 @@
 // Package acpagents adds agents that speak the Agent Client Protocol to
-// Bossanova's settings: from the protocol's public registry, or from a command
+// this machine: from the protocol's public registry, or from a command
 // already on the machine.
 package acpagents
 
@@ -59,8 +59,17 @@ var builtIn = map[string]string{
 	"opencode-v2":     "opencode",
 }
 
-// BuiltIn is the agent Bossanova already offers in place of the entry, or "".
-func (e Entry) BuiltIn() string { return builtIn[e.ID] }
+// installable reports why the entry cannot be installed here, or nil.
+func (e Entry) installable() error {
+	b, hasBinary := e.Distribution.Binary[platform()]
+	switch {
+	case hasBinary && b.SHA256 != "", e.Distribution.NPX != nil, e.Distribution.UVX != nil:
+		return nil
+	case hasBinary:
+		return errNoChecksum
+	}
+	return errNotForPlatform
+}
 
 // Registry reads the protocol's public registry, ordered by name.
 type Registry struct {
@@ -75,7 +84,7 @@ func (r Registry) Entries(ctx context.Context) ([]Entry, error) {
 	if url == "" {
 		url = registryURL
 	}
-	body, err := get(ctx, r.Client, url)
+	body, _, err := get(ctx, r.Client, url)
 	if err != nil {
 		return nil, fmt.Errorf("read the agent registry: %w", err)
 	}
@@ -92,33 +101,21 @@ func (r Registry) Entries(ctx context.Context) ([]Entry, error) {
 	return doc.Agents, nil
 }
 
-// Entry finds one agent by its id.
-func (r Registry) Entry(ctx context.Context, id string) (Entry, error) {
-	entries, err := r.Entries(ctx)
-	if err != nil {
-		return Entry{}, err
-	}
-	i := slices.IndexFunc(entries, func(e Entry) bool { return e.ID == id })
-	if i < 0 {
-		return Entry{}, fmt.Errorf("the agent registry has no agent %q", id)
-	}
-	return entries[i], nil
-}
-
-func get(ctx context.Context, client *http.Client, url string) (io.ReadCloser, error) {
+// get returns what url answers with and its size, or -1 when it doesn't say.
+func get(ctx context.Context, client *http.Client, url string) (io.ReadCloser, int64, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, http.NoBody)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	if resp.StatusCode != http.StatusOK {
 		_ = resp.Body.Close()
-		return nil, fmt.Errorf("%s answered %s", req.URL.Host, resp.Status)
+		return nil, 0, fmt.Errorf("%s answered %s", req.URL.Host, resp.Status)
 	}
-	return resp.Body, nil
+	return resp.Body, resp.ContentLength, nil
 }
 
 // platform is this machine in the registry's words.

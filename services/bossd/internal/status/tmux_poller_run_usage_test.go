@@ -70,7 +70,7 @@ func TestTallyInteractiveAgentRunAsksPlugin_DaemonLifecycle_AC261801(t *testing.
 			&mockChatStore{},
 			sessions,
 			nil,
-			map[string]agent.RunnerClient{"antigravity": agyFake},
+			agent.NewClients(map[string]agent.RunnerClient{"antigravity": agyFake}),
 			zerolog.Nop(),
 		)
 		poller.SetAgentRunStore(runs)

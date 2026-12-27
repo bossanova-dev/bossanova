@@ -48,7 +48,7 @@ func seedBlockedRun(t *testing.T, h *testharness.Harness, ctx context.Context, r
 	h.Git.CommitSubjectsFunc = func(context.Context, string, string) ([]string, error) {
 		return []string{"fix(flows): bump the pin"}, nil
 	}
-	h.Lifecycle.SetAgents(map[string]agent.RunnerClient{"claude": &testharness.MockAgentClient{
+	h.Lifecycle.SetAgents(agent.NewClients(map[string]agent.RunnerClient{"claude": &testharness.MockAgentClient{
 		Name: "claude",
 		ReadTranscriptFunc: func(req *pb.ReadTranscriptRequest) (*pb.ReadTranscriptResponse, error) {
 			if req.GetAgentSessionId() != r.runChat {
@@ -56,7 +56,7 @@ func seedBlockedRun(t *testing.T, h *testharness.Harness, ctx context.Context, r
 			}
 			return &pb.ReadTranscriptResponse{Exists: true, Messages: []*pb.ChatMessage{{Role: "user", Timestamp: r.newest.Format(time.RFC3339Nano)}}}, nil
 		},
-	}})
+	}}))
 	return r
 }
 

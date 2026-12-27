@@ -50,6 +50,8 @@ func (a App) renderActiveView() tea.View {
 		v = a.generalSettings.View()
 	case ui.ViewSecurityAccess:
 		v = a.securityAccess.View()
+	case ui.ViewAddAgent:
+		v = a.addAgent.View()
 	case ui.ViewAttach:
 		v = a.attach.View()
 	case ui.ViewLogin:
@@ -103,6 +105,8 @@ func (a App) bannerOpts() bannerOpts {
 		opts.line1 = "General Settings"
 	case ui.ViewSecurityAccess:
 		opts.line1 = "Security & access"
+	case ui.ViewAddAgent:
+		opts.line1 = "Settings › Add agent"
 	case ui.ViewNewSession:
 		opts.line1 = "New Session"
 	case ui.ViewRepoSetup:
@@ -188,6 +192,7 @@ func (a *App) reserveHeight(n int) {
 	a.accountsList.SetHeight(shrink(a.accountsList.Height()))
 	a.accountEdit.SetHeight(shrink(a.accountEdit.Height()))
 	a.accountRegister.SetHeight(shrink(a.accountRegister.Height()))
+	a.addAgent.SetHeight(shrink(a.addAgent.Height()))
 	a.applyReservedTableHeights()
 }
 

@@ -69,7 +69,7 @@ func (s *HostServiceServer) watchdogCompletedTurn(agentSessionID, providerSessio
 	if err != nil || chat == nil {
 		return false
 	}
-	client := s.agentClients[chat.AgentName]
+	client := s.agentClients.Client(chat.AgentName)
 	if client == nil {
 		return false
 	}

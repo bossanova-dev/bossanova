@@ -77,7 +77,7 @@ func newAnswerTestServer(t *testing.T, planner agent.RunnerClient, pane *fakeCha
 	return &Server{
 		agentChats:   &chatStoreFake{chat: chat},
 		sessions:     &sessionStoreFake{sess: sess},
-		agentClients: map[string]agent.RunnerClient{"claude": planner},
+		agentClients: agent.NewClients(map[string]agent.RunnerClient{"claude": planner}),
 		chatTmux:     pane,
 	}
 }

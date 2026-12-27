@@ -39,7 +39,7 @@ func (e errAgentCannotDescribeMCP) Error() string { return e.reason }
 // empty-name fallback to defaultLegacyAgent for chat rows persisted before
 // AgentName was tracked.
 type liveMCPSurfaceProber struct {
-	clients map[string]agent.RunnerClient
+	clients *agent.Clients
 }
 
 func (p liveMCPSurfaceProber) DescribeMCPSurface(ctx context.Context, agentName string, req *pb.DescribeMCPSurfaceRequest) (*pb.DescribeMCPSurfaceResponse, error) {
@@ -47,7 +47,7 @@ func (p liveMCPSurfaceProber) DescribeMCPSurface(ctx context.Context, agentName 
 	if name == "" {
 		name = defaultLegacyAgent
 	}
-	client, ok := p.clients[name]
+	client, ok := p.clients.Lookup(name)
 	if !ok {
 		return nil, errAgentCannotDescribeMCP{
 			reason: fmt.Sprintf("no agent plugin named %q is loaded, so its MCP surface cannot be read", name),

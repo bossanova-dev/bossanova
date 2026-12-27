@@ -40,7 +40,7 @@ func TestBootstrapDoesNotReArmArchivedSession(t *testing.T) {
 	fa := newFakeAgent()
 	lc := newTestLifecycle(sessions, newMockRepoStore(), chats, &stubCronJobStore{}, &mockWorktreeManager{}, newMockAgentRunner(), nil, newMockVCSProvider(), zerolog.Nop())
 	lc.SetHookPort(45678)
-	lc.SetAgents(map[string]agent.RunnerClient{"claude": fa})
+	lc.SetAgents(agent.NewClients(map[string]agent.RunnerClient{"claude": fa}))
 	lc.SetAgentLogsDir(t.TempDir())
 	lc.SetDaemonCtx(ctx)
 

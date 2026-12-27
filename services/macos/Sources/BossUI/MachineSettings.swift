@@ -1,4 +1,5 @@
 import AppKit
+import BossApp
 import BossClient
 import BossCore
 import Dependencies
@@ -361,6 +362,8 @@ struct MachineSettingsPage: View {
   @State var agents: [String] = []
   @State var error: String?
   @State var isSaving = false
+  @State var adder: AgentAdder?
+  @State var removing: AddedAgent?
 
   var body: some View {
     if model.capabilities.contains(.machineContent) {
@@ -383,7 +386,9 @@ struct MachineSettingsPage: View {
           },
           saved: $saved,
           error: $error,
-          agents: agents
+          agents: agents,
+          adder: adder,
+          removeAgent: { removing = $0 }
         )
         SettingsFormButtons(error: error) {
           Button("Revert") { settings = saved }.pillButton().disabled(settings == saved)
@@ -399,7 +404,43 @@ struct MachineSettingsPage: View {
       }
     }
     .settingsDrill(machine.hostname)
+    .onChange(of: machine.id, initial: true) { makeAdder() }
     .task(id: machine.id) { await load() }
+    .tokenSheet(isPresented: Binding(get: { adder?.step != nil }, set: { if !$0 { adder?.step = nil } })) {
+      if let adder {
+        AddAgentSheet(
+          adder: adder, machine: machine.hostname, isLocal: model.router.current.capabilities.contains(.localSurface), startSession: startSession)
+      }
+    }
+    .tokenSheet(item: $removing) { a in
+      SettingsConfirmSheet(
+        title: "Remove \(a.title)?", message: AgentAdder.removalWarning(a, machine: machine.hostname), confirmLabel: "Remove agent"
+      ) {
+        try await adder?.remove(a)
+      }
+    }
+  }
+
+  func startSession(_ agent: AddedAgent) {
+    adder?.step = nil
+    model.newSessionStart = NewSessionStart(machineID: machine.id, agent: agent.name)
+    model.isNewSessionShown = true
+  }
+
+  /// Made here and not in init, where its callbacks would hold a page not yet on screen.
+  func makeAdder() {
+    guard adder?.machineID != machine.id else { return }
+    adder = AgentAdder(
+      machineID: machine.id, backend: { model.router.current }, changed: { await readAgents() },
+      say: { model.banner = AppModel.Banner(text: $0, isError: $1) })
+  }
+
+  /// The agents alone changed, so what is typed elsewhere on the page stays.
+  func readAgents() async {
+    guard let fresh = try? await model.router.current.machineSettings(machineID: machine.id), adder?.machineID == machine.id else { return }
+    settings?.adoptAgents(of: fresh)
+    saved?.adoptAgents(of: fresh)
+    agents = (try? await model.router.current.agents(machineID: machine.id)) ?? agents
   }
 
   func load() async {
@@ -441,6 +482,8 @@ struct MachineSettingsSections: View {
   @Binding var error: String?
 
   var agents: [String] = []
+  var adder: AgentAdder?
+  var removeAgent: (AddedAgent) -> Void = { _ in }
 
   var body: some View {
     SettingsSection("General") {
@@ -479,6 +522,7 @@ struct MachineSettingsSections: View {
       SettingsRow("Default agent") {
         SettingsSelect(label: "Default agent", selection: $settings.defaultAgent, options: agentOptions)
       }
+      if let adder { AddedAgentRows(adder: adder, agents: settings.addedAgents, remove: removeAgent) }
       if let r = settings.isAccountRotationEnabled {
         optional("Rotate accounts", r) { settings.isAccountRotationEnabled = $0 }
       }
@@ -495,7 +539,7 @@ struct MachineSettingsSections: View {
   }
 
   var agentOptions: [(value: String, label: String)] {
-    AgentChoice.defaults(reported: agents, current: settings.defaultAgent).filter { !$0.isEmpty }.map { ($0, AgentChoice.agentLabel($0)) }
+    AgentChoice.defaults(reported: agents, current: settings.defaultAgent).filter { !$0.isEmpty }.map { ($0, settings.title(ofAgent: $0)) }
   }
 
   func optional(_ title: String, _ on: Bool, set: @escaping (Bool) -> Void) -> some View {

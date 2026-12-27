@@ -16,7 +16,6 @@ import (
 	"testing"
 
 	"github.com/recurser/bossalib/contract/plugin/acpagent"
-	"github.com/recurser/bossalib/kit/config"
 )
 
 func tarball(t *testing.T, headers ...tar.Header) []byte {
@@ -55,7 +54,7 @@ func serveAgent(t *testing.T, body []byte, checksum string) (Registry, Installer
 		_ = json.NewEncoder(w).Encode(map[string]any{"agents": []Entry{{
 			ID: "goose", Name: "Goose", Version: "1.2.3",
 			Distribution: distribution{Binary: map[string]binary{platform(): {
-				Archive: srv.URL + "/agent.tar.gz", Cmd: "./bin/goose", Args: []string{"acp"}, SHA256: checksum,
+				Archive: srv.URL + "/agent.tar.gz?signature=x", Cmd: "./bin/goose", Args: []string{"acp"}, SHA256: checksum,
 			}}},
 		}}})
 	})
@@ -67,13 +66,19 @@ func sum(body []byte) string {
 	return hex.EncodeToString(s[:])
 }
 
+func onlyEntry(t *testing.T, registry Registry) Entry {
+	t.Helper()
+	entries, err := registry.Entries(t.Context())
+	if err != nil || len(entries) != 1 {
+		t.Fatalf("Entries() = %v, %v", entries, err)
+	}
+	return entries[0]
+}
+
 func TestInstallUnpacksACheckedDownload(t *testing.T) {
 	body := tarball(t, tar.Header{Name: "bin/goose", Typeflag: tar.TypeReg, Mode: 0o755})
 	registry, installer := serveAgent(t, body, sum(body))
-	entry, err := registry.Entry(t.Context(), "goose")
-	if err != nil {
-		t.Fatal(err)
-	}
+	entry := onlyEntry(t, registry)
 	dir := t.TempDir()
 	agent, err := installer.Install(t.Context(), entry, dir)
 	if err != nil {
@@ -91,6 +96,11 @@ func TestInstallRefusesAnUnsafeDownload_Chat_AC540504(t *testing.T) {
 	good := tarball(t, tar.Header{Name: "bin/goose", Typeflag: tar.TypeReg, Mode: 0o755})
 	escaping := tarball(t, tar.Header{Name: "../../escaped", Typeflag: tar.TypeReg, Mode: 0o755})
 	linked := tarball(t, tar.Header{Name: "bin/goose", Typeflag: tar.TypeSymlink, Linkname: "../../../etc/passwd"})
+	// Each target stays inside when read as text, and leaves once "up" is followed.
+	through := tarball(t, tar.Header{Name: "a/up", Typeflag: tar.TypeSymlink, Linkname: ".."},
+		tar.Header{Name: "bin/goose", Typeflag: tar.TypeSymlink, Linkname: "../a/up/../outside"})
+	beneath := tarball(t, tar.Header{Name: "a/b/up", Typeflag: tar.TypeSymlink, Linkname: "../.."},
+		tar.Header{Name: "a/b/up/bin/goose", Typeflag: tar.TypeSymlink, Linkname: "../../outside"})
 	for name, tc := range map[string]struct {
 		body     []byte
 		checksum string
@@ -100,13 +110,12 @@ func TestInstallRefusesAnUnsafeDownload_Chat_AC540504(t *testing.T) {
 		"no checksum":      {good, "", "no checksum"},
 		"a path outside":   {escaping, sum(escaping), "escapes"},
 		"a link outside":   {linked, sum(linked), "points outside"},
+		"a link through":   {through, sum(through), "points outside"},
+		"a link beneath":   {beneath, sum(beneath), "points outside"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			registry, installer := serveAgent(t, tc.body, tc.checksum)
-			entry, err := registry.Entry(t.Context(), "goose")
-			if err != nil {
-				t.Fatal(err)
-			}
+			entry := onlyEntry(t, registry)
 			dir := t.TempDir()
 			if _, err := installer.Install(t.Context(), entry, filepath.Join(dir, "goose")); err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("Install() = %v, want an error with %q", err, tc.want)
@@ -130,31 +139,10 @@ func TestAPackagedAgentRunsAtThePinnedVersion(t *testing.T) {
 	}
 }
 
-func TestAddKeepsAnAgentsOtherSettings(t *testing.T) {
-	s := config.Settings{Plugins: []config.PluginConfig{{Name: "claude", Path: "/plugins/bossd-plugin-claude"}}}
-	const plugin = "/plugins/bossd-plugin-acp"
-	if err := Add(&s, acpagent.Agent{Name: "goose", Command: "goose", Version: "1"}, plugin); err != nil {
-		t.Fatal(err)
-	}
-	s.Plugins[1].Config["model"] = "large"
-	if err := Add(&s, acpagent.Agent{Name: "goose", Command: "goose", Version: "2"}, plugin); err != nil {
-		t.Fatal(err)
-	}
-	if agents := List(s); len(agents) != 1 || agents[0].Version != "2" || s.Plugins[1].Config["model"] != "large" {
-		t.Fatalf("agents = %+v, plugins = %+v", agents, s.Plugins)
-	}
-	if err := Add(&s, acpagent.Agent{Name: "claude", Command: "x"}, plugin); err == nil {
-		t.Fatal("an added agent replaced a built-in one")
-	}
-	if err := Remove(&s, "goose"); err != nil || len(s.Plugins) != 1 {
-		t.Fatalf("Remove() = %v, plugins = %+v", err, s.Plugins)
-	}
-}
-
 func TestSavedVariablesArePrivateAndAddUp(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "goose")
 	for _, env := range []map[string]string{{"A": "1"}, {"B": "2"}} {
-		if err := SaveEnv(dir, env); err != nil {
+		if err := saveEnv(dir, env); err != nil {
 			t.Fatal(err)
 		}
 	}

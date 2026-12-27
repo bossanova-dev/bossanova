@@ -146,7 +146,7 @@ func newCodexReceiptServer(t *testing.T, chat *domain.AgentChat, rollout *fakeRo
 		agentChats:   &chatStoreFake{chat: chat},
 		sessions:     &sessionStoreFake{sess: sess},
 		chatTmux:     tmux.NewClient(tmux.WithCommandFactory(factory)),
-		agentClients: map[string]agent.RunnerClient{"codex": rollout},
+		agentClients: agent.NewClients(map[string]agent.RunnerClient{"codex": rollout}),
 	}, sess
 }
 
@@ -314,7 +314,7 @@ func TestSendChatMessage_CodexAgentKeyedRolloutGatesSend(t *testing.T) {
 func TestSendChatMessage_CodexPaneOnlyFallbackIsLogged(t *testing.T) {
 	sess := &models.Session{ID: "s1", RepoID: "r1", WorktreePath: t.TempDir()}
 	s := newSendMessageTestServer(t, agentKeyedCodexChat(), sess, &fakeTmuxClient{available: true, hasSession: true})
-	s.agentClients = map[string]agent.RunnerClient{"codex": &fakeRollout{exists: true, keyedBy: codexReceiptRolloutID}}
+	s.agentClients = agent.NewClients(map[string]agent.RunnerClient{"codex": &fakeRollout{exists: true, keyedBy: codexReceiptRolloutID}})
 	var buf bytes.Buffer
 	s.logger = zerolog.New(&buf)
 
@@ -363,7 +363,7 @@ func TestSendChatMessage_CodexReceiptNeedsAReadableRollout(t *testing.T) {
 			sess := &models.Session{ID: "s1", RepoID: "r1", WorktreePath: t.TempDir()}
 			tmuxer := &fakeTmuxClient{available: true, hasSession: true}
 			s := newSendMessageTestServer(t, tc.chat, sess, tmuxer)
-			s.agentClients = map[string]agent.RunnerClient{"codex": &fakeRollout{exists: tc.exists, wedged: tc.wedged, keyedBy: tc.keyedBy}}
+			s.agentClients = agent.NewClients(map[string]agent.RunnerClient{"codex": &fakeRollout{exists: tc.exists, wedged: tc.wedged, keyedBy: tc.keyedBy}})
 
 			sent := make(chan error, 1)
 			go func() {

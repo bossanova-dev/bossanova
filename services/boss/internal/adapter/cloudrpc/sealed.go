@@ -24,10 +24,6 @@ const (
 	chatOrgMissTTL         = 30 * time.Second
 )
 
-type rotationPendingError struct{}
-
-func (rotationPendingError) Error() string { return rotationPendingMessage }
-
 type sealingKeyStatus int
 
 const (
@@ -110,6 +106,7 @@ var sealedRequestIdentities = map[protoreflect.FullName][]string{
 	"bossanova.v1.UpdateSavedViewRequest":         {"id"},
 	"bossanova.v1.UpdateUserPreferencesRequest":   {},
 	"bossanova.v1.ProxyAddAgentAccountRequest":    {"provider"},
+	"bossanova.v1.ProxySaveAgentRequest":          {"name"},
 	"bossanova.v1.ProxyUpdateAgentAccountRequest": {"id"},
 	"bossanova.v1.CreateOrganizationNoteRequest":  {"organization_id"},
 	"bossanova.v1.UpdateOrganizationNoteRequest":  {"organization_id"},
@@ -154,6 +151,7 @@ var sealedOpenIdentities = map[protoreflect.FullName][]string{
 	"bossanova.v1.UpdateSavedViewRequest":         {"id"},
 	"bossanova.v1.UpdateUserPreferencesRequest":   {},
 	"bossanova.v1.ProxyAddAgentAccountRequest":    {"provider"},
+	"bossanova.v1.ProxySaveAgentRequest":          {"name"},
 	"bossanova.v1.ProxyUpdateAgentAccountRequest": {"id"},
 	"bossanova.v1.CreateOrganizationNoteRequest":  {"organization_id"},
 	"bossanova.v1.UpdateOrganizationNoteRequest":  {"organization_id"},
@@ -440,6 +438,8 @@ func (s *sealedInterceptor) sealRequestProtoWithSealer(ctx context.Context, msg 
 	case *pb.ProxyUpdateNoteRequest:
 		return sealTypedMessage(m, ref, fields, sealer)
 	case *pb.ProxyAddAgentAccountRequest:
+		return sealTypedMessage(m, ref, fields, sealer)
+	case *pb.ProxySaveAgentRequest:
 		return sealTypedMessage(m, ref, fields, sealer)
 	case *pb.ProxyUpdateAgentAccountRequest:
 		return sealTypedMessage(m, ref, fields, sealer)

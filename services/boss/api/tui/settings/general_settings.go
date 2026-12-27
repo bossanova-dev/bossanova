@@ -543,6 +543,10 @@ func cloneGeneralSettings(settings config.Settings) config.Settings {
 }
 
 func (m GeneralSettingsModel) persistSettingsWithRollback(mutate func(*config.Settings) error) GeneralSettingsModel {
+	// Agents can be added from another device while this screen is open.
+	if onDisk, err := config.Load(); err == nil {
+		config.CopyACPAgents(&m.settings, onDisk)
+	}
 	saved := cloneGeneralSettings(m.settings)
 	if err := mutate(&m.settings); err != nil {
 		m.err = err

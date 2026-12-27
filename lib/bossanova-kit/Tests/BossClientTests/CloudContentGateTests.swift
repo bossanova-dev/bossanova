@@ -464,6 +464,8 @@ import Testing
       ("ProxyRemoveSession", { try await backend.deleteSession(id: "s1") }),
       ("ProxyListAgents", { _ = try await backend.agents(machineID: "d1") }),
       ("ProxyListAgentModels", { _ = try await backend.agentModels(machineID: "d1", agent: "claude") }),
+      ("ProxyListAddableAgents", { _ = try await backend.addableAgents(machineID: "d1") }),
+      ("ProxyRemoveAgent", { try await backend.removeAgent(machineID: "d1", name: "goose") }),
       ("ProxyListRepoPRs", { _ = try await backend.pullRequests(repo, machineID: "d1") }),
       ("ProxyListTrackerIssues", { _ = try await backend.issues(repo, machineID: "d1", query: "") }),
       ("ProxyGetDaemonSettings", { _ = try await backend.machineSettings(machineID: "d1") }),
@@ -725,7 +727,7 @@ import Testing
     let enrolment = DeviceEnrolment(deviceID: keys.deviceID, registryID: "11111111-2222-3333-4444-555555555555")
     let enrolled = CloudContentGate.enrolled(enrolment, keys: keys)
 
-    #expect(CloudContentGate.enrolledContentProcedures.count == 43)
+    #expect(CloudContentGate.enrolledContentProcedures.count == 46)
     for procedure in CloudContentGate.enrolledContentProcedures {
       #expect(enrolled.admits(procedure: procedure), "expected enrolled gate to admit \(procedure)")
       #expect(!CloudContentGate.keyless.admits(procedure: procedure), "expected keyless gate to refuse \(procedure)")

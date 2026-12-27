@@ -196,19 +196,13 @@ extension LocalDaemonBackend: DeviceJoinApprovals {
     return false
   }
 
-  public static func rosterUpgradeMessage(for message: String) -> String? {
-    guard !message.isEmpty else { return nil }
+  /// Whether bossd refused because a device or organization roster is from a newer version.
+  public static func needsUpdate(_ message: String) -> Bool {
     let normalized = stripQuotedLiterals(message).replacingOccurrences(of: "\r\n", with: "\n")
-    for rawLine in normalized.split(separator: "\n", omittingEmptySubsequences: false) {
-      let lower = Substring(rawLine.lowercased())
-      if matchesDeviceRosterUpgrade(lower) {
-        return "Upgrade Bossanova on this machine: your device roster uses a newer format. Update Bossanova and restart the daemon."
-      }
-      if matchesOrgRosterUpgrade(lower) {
-        return "Upgrade Bossanova on this machine: your organization roster uses a newer format. Update Bossanova and restart the daemon."
-      }
+    return normalized.split(separator: "\n").contains { line in
+      let lower = Substring(line.lowercased())
+      return matchesDeviceRosterUpgrade(lower) || matchesOrgRosterUpgrade(lower)
     }
-    return nil
   }
 
   public static func mapDeviceJoinError(_ error: ConnectError, duringBegin: Bool = false) -> Error {
@@ -219,9 +213,7 @@ extension LocalDaemonBackend: DeviceJoinApprovals {
       return BackendError(.failed, "The requesting device did not respond in time. Keep it open and try again.")
     case .failedPrecondition:
       let rawMessage = error.message ?? ""
-      if let upgrade = Self.rosterUpgradeMessage(for: rawMessage) {
-        return BackendError(.failed, upgrade)
-      }
+      if Self.needsUpdate(rawMessage) { return BackendError.updateNeeded }
       let message = rawMessage.lowercased()
       if message.contains("compare codes before confirming") {
         return DeviceJoinApprovalError.notBegun

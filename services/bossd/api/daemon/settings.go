@@ -224,7 +224,7 @@ func setAgentEnabled(s *config.Settings, name string, enabled bool) {
 // or GetInfo fails, in which case per-agent config keys fall back to string
 // handling (no enum validation).
 func (s *Server) agentUserSettings(ctx context.Context, name string) map[string]*pb.UserSetting {
-	client, ok := s.agentClients[name]
+	client, ok := s.agentClients.Lookup(name)
 	if !ok || client == nil {
 		return nil
 	}

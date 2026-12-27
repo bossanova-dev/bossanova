@@ -36,14 +36,7 @@ struct CloudDeviceEnrolSection: View {
   var body: some View {
     Group {
       if account.isRosterUpgradeRequired, enrol?.phase != .upgradeRequired {
-        SettingsSection("Upgrade Bossanova") {
-          SettingsRow(
-            DeviceEnrolModel.upgradeTitle,
-            description: DeviceEnrolModel.upgradeMessage
-          ) {
-            StatusDot(text: "Update needed", intent: .warning)
-          }
-        }
+        SettingsSection("Update needed") { UpdateNeededRow() }
       }
       if let pending = account.pendingReset {
         RosterResetNoticeSection(pending: pending, error: account.error) {
@@ -373,13 +366,7 @@ public struct DeviceEnrolSection: View {
         }
 
       case .upgradeRequired:
-        SettingsRow(
-          DeviceEnrolModel.upgradeTitle,
-          description: DeviceEnrolModel.upgradeMessage
-        ) {
-          Button("Start again") { enrol.startAgain() }
-            .pillButton(.accent, small: true)
-        }
+        UpdateNeededRow { Button("Start again") { enrol.startAgain() }.pillButton(small: true) }
 
       case .securityError:
         SettingsRow(

@@ -42,6 +42,9 @@ public enum NativeScreen: String, CaseIterable, Sendable {
   case jobEditor = "job-editor"
   case repositorySettings = "repository-settings"
   case machineSettings = "machine-settings"
+  case addAgent = "add-agent"
+  case addAgentCommand = "add-agent-command"
+  case agentReady = "agent-ready"
   case agentAccounts = "agent-accounts"
   case syncedAccounts = "synced-accounts"
   case newAgentAccount = "new-agent-account"
@@ -69,6 +72,11 @@ public enum NativeScreen: String, CaseIterable, Sendable {
   case firstRunAgents = "first-run-agents"
   case menuBar = "menu-bar"
   case menuBarKeys = "menu-bar-keys"
+  case updateReady = "update-ready"
+  case updateMenuBar = "update-menu-bar"
+  case updated = "updated"
+  case updates = "updates"
+  case updating = "updating"
 
   public var title: String {
     switch self {
@@ -109,6 +117,9 @@ public enum NativeScreen: String, CaseIterable, Sendable {
     case .jobEditor: "Settings: a new scheduled job"
     case .repositorySettings: "Settings: a repository"
     case .machineSettings: "Settings: a machine"
+    case .addAgent: "Settings: the agents a machine can add"
+    case .addAgentCommand: "Settings: adding an agent by its command"
+    case .agentReady: "Settings: a new agent, with its key"
     case .agentAccounts: "Settings: agent accounts and usage"
     case .syncedAccounts: "Settings: synced agent accounts and a suggested link"
     case .newAgentAccount: "Settings: a new agent account"
@@ -136,6 +147,11 @@ public enum NativeScreen: String, CaseIterable, Sendable {
     case .firstRunAgents: "First run: agent CLIs"
     case .menuBar: "The menu bar's panel"
     case .menuBarKeys: "The menu bar's panel, moved through by keys while bossd starts"
+    case .updateReady: "An update ready, at the foot of the sidebar"
+    case .updateMenuBar: "An update ready, on the menu bar's panel"
+    case .updated: "The first launch of a new version"
+    case .updates: "Settings: updates, up to date"
+    case .updating: "Settings: an update ready while background runs finish"
     }
   }
 

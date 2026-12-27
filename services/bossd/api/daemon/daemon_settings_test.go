@@ -72,11 +72,11 @@ func codexDescriptors() *pb.PluginInfo {
 }
 
 func daemonSettingsServer() *Server {
-	return newSettingsServer(map[string]agent.RunnerClient{
+	return newSettingsServer(agent.NewClients(map[string]agent.RunnerClient{
 		"claude":   &listAgentsFakeClient{info: &pb.PluginInfo{Name: "claude"}},
 		"codex":    &listAgentsFakeClient{info: codexDescriptors()},
 		"opencode": &listAgentsFakeClient{info: &pb.PluginInfo{Name: "opencode"}},
-	})
+	}))
 }
 
 func everyAllowedFieldUpdate(t *testing.T) *pb.DaemonSettingsUpdate {
@@ -316,7 +316,7 @@ func (c *editingClient) GetInfo(ctx context.Context) (*pb.PluginInfo, error) {
 func TestUpdateDaemonSettings_KeepsConcurrentLocalEdit(t *testing.T) {
 	path := writeRawSettings(t, `{"cloud_control": "full", "plugins": [{"name": "codex"}]}`)
 	client := &editingClient{listAgentsFakeClient: listAgentsFakeClient{info: codexDescriptors()}, path: path}
-	srv := newSettingsServer(map[string]agent.RunnerClient{"codex": client})
+	srv := newSettingsServer(agent.NewClients(map[string]agent.RunnerClient{"codex": client}))
 
 	if _, err := srv.UpdateDaemonSettings(context.Background(), &pb.DaemonSettingsUpdate{
 		Agents: []*pb.DaemonAgentSettingsUpdate{{Name: "codex", Sandbox: proto.String("read-only")}},

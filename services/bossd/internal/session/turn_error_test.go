@@ -21,7 +21,7 @@ func setTurnErrorRunner(l *Lifecycle, sessionID, agentID string, response *bossa
 	client := &fakeAgentForLifecycle{ReadTranscriptFunc: func(*bossanovav1.ReadTranscriptRequest) (*bossanovav1.ReadTranscriptResponse, error) {
 		return response, rpcErr
 	}}
-	l.SetAgents(map[string]agent.RunnerClient{"codex": client})
+	l.SetAgents(agent.NewClients(map[string]agent.RunnerClient{"codex": client}))
 	l.agentChats = &mockAgentChatStore{chatsBySession: map[string][]*domain.AgentChat{sessionID: {{AgentSessionID: agentID, AgentName: "codex"}}}}
 	return client
 }
@@ -164,7 +164,7 @@ func TestSessionTurnErrorProviderIDFallback(t *testing.T) {
 			chat := &domain.AgentChat{AgentSessionID: *s.AgentSessionID, AgentName: "codex", ProviderSessionID: ptr("provider")}
 			f.lc.agentChats = &mockAgentChatStore{chatsBySession: map[string][]*domain.AgentChat{s.ID: {chat}}}
 			var ids []string
-			f.lc.SetAgents(map[string]agent.RunnerClient{"codex": &fakeAgentForLifecycle{ReadTranscriptFunc: func(req *bossanovav1.ReadTranscriptRequest) (*bossanovav1.ReadTranscriptResponse, error) {
+			f.lc.SetAgents(agent.NewClients(map[string]agent.RunnerClient{"codex": &fakeAgentForLifecycle{ReadTranscriptFunc: func(req *bossanovav1.ReadTranscriptRequest) (*bossanovav1.ReadTranscriptResponse, error) {
 				ids = append(ids, req.AgentSessionId)
 				if req.MaxMessages != 1 {
 					t.Fatal("unbounded message request")
@@ -173,7 +173,7 @@ func TestSessionTurnErrorProviderIDFallback(t *testing.T) {
 					return &bossanovav1.ReadTranscriptResponse{Exists: !missing}, nil
 				}
 				return &bossanovav1.ReadTranscriptResponse{Exists: true, LastTurnErrorMessage: " capacity "}, nil
-			}}})
+			}}}))
 			msg, got := f.lc.sessionTurnErrored(context.Background(), s)
 			if got != missing {
 				t.Fatalf("error=%v want %v ids=%v", got, missing, ids)

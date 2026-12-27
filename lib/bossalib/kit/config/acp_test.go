@@ -25,3 +25,17 @@ func TestAnAddedAgentFollowsTheACPPluginWhenItMoves(t *testing.T) {
 		t.Fatal("only the added agent is an ACP agent")
 	}
 }
+
+func TestCopyACPAgentsKeepsOnlyTheAgentsAddedInSource(t *testing.T) {
+	entry := func(name string) config.PluginConfig {
+		return config.PluginConfig{Name: name, Path: "/plugins/bossd-plugin-acp", Config: map[string]string{config.ACPAgentKey: `{"display_name":"The ` + name + `"}`}}
+	}
+	stale := config.Settings{Plugins: []config.PluginConfig{{Name: "claude", Path: "/plugins/bossd-plugin-claude", Version: "kept"}, entry("removed")}}
+	config.CopyACPAgents(&stale, config.Settings{Plugins: []config.PluginConfig{{Name: "claude", Path: "/plugins/bossd-plugin-claude"}, entry("goose")}})
+	if len(stale.Plugins) != 2 || stale.Plugins[0].Version != "kept" {
+		t.Fatalf("plugins = %+v", stale.Plugins)
+	}
+	if agents := config.ACPAgents(stale); len(agents) != 1 || agents[0].Name != "goose" || agents[0].Title() != "The goose" {
+		t.Fatalf("agents = %+v", agents)
+	}
+}

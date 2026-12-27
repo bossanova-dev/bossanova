@@ -101,7 +101,7 @@ func newModalTestServer(t *testing.T, client agent.RunnerClient, factory tmux.Co
 		chatTmux:   tmux.NewClient(tmux.WithCommandFactory(factory)),
 	}
 	if client != nil {
-		s.agentClients = map[string]agent.RunnerClient{"claude": client}
+		s.agentClients = agent.NewClients(map[string]agent.RunnerClient{"claude": client})
 	}
 	return s
 }
@@ -291,7 +291,7 @@ func TestSendChatMessagePassesDetectorToSpawner(t *testing.T) {
 	s := &Server{environmentOverlay: dotenv.OverlayWithRepo,
 		agentChats:   &chatStoreFake{chat: chat},
 		sessions:     &sessionStoreFake{sess: sess},
-		agentClients: map[string]agent.RunnerClient{"claude": &modalProbeClient{}},
+		agentClients: agent.NewClients(map[string]agent.RunnerClient{"claude": &modalProbeClient{}}),
 		wakeHook: wakeHook{
 			spawner:     spawner,
 			transcripts: &fakeTranscriptOracle{exists: false},

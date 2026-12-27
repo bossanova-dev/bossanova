@@ -251,8 +251,8 @@ func (c *claudeFakeClient) MaterializeAgentAccount(_ context.Context, _ *pb.Mate
 
 // claudeAgentClients is shorthand for the per-name registry expected by
 // NewTmuxStatusPoller. Tests pass this for the common single-agent case.
-func claudeAgentClients() map[string]agent.RunnerClient {
-	return map[string]agent.RunnerClient{"claude": &claudeFakeClient{}}
+func claudeAgentClients() *agent.Clients {
+	return agent.NewClients(map[string]agent.RunnerClient{"claude": &claudeFakeClient{}})
 }
 
 type codexRecordingClient struct {
@@ -1204,7 +1204,7 @@ func TestTmuxStatusPoller_LimitedDetected(t *testing.T) {
 	tmuxClient := tmux.NewClient(tmux.WithCommandFactory(factory.factory))
 
 	fake := &claudeFakeClient{limited: true, limitResetAt: reset}
-	clients := map[string]agent.RunnerClient{"claude": fake}
+	clients := agent.NewClients(map[string]agent.RunnerClient{"claude": fake})
 
 	poller := NewTmuxStatusPoller(tracker, chatStore, nil, tmuxClient, clients, zerolog.Nop())
 	poller.RegisterChat(agentSessionID)
@@ -1245,7 +1245,7 @@ func TestTmuxStatusPoller_LimitedRevertsWhenBannerLeaves(t *testing.T) {
 	}
 
 	fake := &claudeFakeClient{limited: true, limitResetAt: time.Now().Add(time.Hour)}
-	clients := map[string]agent.RunnerClient{"claude": fake}
+	clients := agent.NewClients(map[string]agent.RunnerClient{"claude": fake})
 
 	poller := NewTmuxStatusPoller(tracker, chatStore, nil, tmuxClient, clients, zerolog.Nop())
 	poller.RegisterChat(agentSessionID)
@@ -1329,7 +1329,7 @@ func TestTmuxStatusPoller_Bootstrap_LimitedSeeded(t *testing.T) {
 	tmuxClient := tmux.NewClient(tmux.WithCommandFactory(factory.factory))
 
 	fake := &claudeFakeClient{limited: true, limitResetAt: reset}
-	clients := map[string]agent.RunnerClient{"claude": fake}
+	clients := agent.NewClients(map[string]agent.RunnerClient{"claude": fake})
 
 	poller := NewTmuxStatusPoller(tracker, chatStore, nil, tmuxClient, clients, zerolog.Nop())
 	poller.Bootstrap(context.Background())
@@ -1472,7 +1472,7 @@ func TestTmuxStatusPoller_WorkingIndicatorKeepsWorking(t *testing.T) {
 
 	client := &claudeFakeClient{}
 	poller := NewTmuxStatusPoller(tracker, chatStore, nil, tmuxClient,
-		map[string]agent.RunnerClient{"claude": client}, zerolog.Nop())
+		agent.NewClients(map[string]agent.RunnerClient{"claude": client}), zerolog.Nop())
 
 	// Previous capture with identical content >IdleThreshold ago: the pane is
 	// static and would otherwise be classified IDLE.
@@ -1576,7 +1576,7 @@ func TestTmuxStatusPoller_RefreshesPlaceholderChatTitle(t *testing.T) {
 		chatStore,
 		sessionStore,
 		tmux.NewClient(tmux.WithCommandFactory(factory.factory)),
-		map[string]agent.RunnerClient{"codex": client},
+		agent.NewClients(map[string]agent.RunnerClient{"codex": client}),
 		zerolog.Nop(),
 	)
 
@@ -1694,7 +1694,7 @@ func TestRefreshChatTitle(t *testing.T) {
 				chatStore,
 				sessionStore,
 				nil,
-				map[string]agent.RunnerClient{"claude": client},
+				agent.NewClients(map[string]agent.RunnerClient{"claude": client}),
 				zerolog.Nop(),
 			)
 
@@ -1747,7 +1747,7 @@ func TestTmuxStatusPoller_DoesNotOverwriteCustomChatTitle(t *testing.T) {
 		chatStore,
 		sessionStore,
 		tmux.NewClient(tmux.WithCommandFactory(factory.factory)),
-		map[string]agent.RunnerClient{"codex": client},
+		agent.NewClients(map[string]agent.RunnerClient{"codex": client}),
 		zerolog.Nop(),
 	)
 
@@ -1800,7 +1800,7 @@ func TestTmuxStatusPoller_LeavesTitleWhenPluginReturnsEmpty(t *testing.T) {
 		chatStore,
 		sessionStore,
 		tmux.NewClient(tmux.WithCommandFactory(factory.factory)),
-		map[string]agent.RunnerClient{"codex": client},
+		agent.NewClients(map[string]agent.RunnerClient{"codex": client}),
 		zerolog.Nop(),
 	)
 
@@ -2162,9 +2162,9 @@ func TestTmuxStatusPoller_LastTurnIsUserUsesProviderSessionID(t *testing.T) {
 		sessionID: {ID: sessionID, WorktreePath: worktreePath},
 	}}
 	client := &codexRecordingClient{}
-	poller := NewTmuxStatusPoller(NewTracker(), nil, sessionStore, nil, map[string]agent.RunnerClient{
+	poller := NewTmuxStatusPoller(NewTracker(), nil, sessionStore, nil, agent.NewClients(map[string]agent.RunnerClient{
 		"codex": client,
-	}, zerolog.Nop())
+	}), zerolog.Nop())
 
 	paneShowsQuestion, _ := poller.questionState(context.Background(), chat, "codex question")
 	if !paneShowsQuestion {
@@ -2383,7 +2383,7 @@ func TestTmuxStatusPoller_StructuredSignalYieldsQuestion(t *testing.T) {
 
 	// sessions=nil so questionState surfaces the structured signal unsuppressed.
 	poller := NewTmuxStatusPoller(tracker, chatStore, nil, tmuxClient,
-		map[string]agent.RunnerClient{"claude": fake}, zerolog.Nop())
+		agent.NewClients(map[string]agent.RunnerClient{"claude": fake}), zerolog.Nop())
 	poller.SetQuestionSignals(store)
 	poller.RegisterChat(agentSessionID)
 	poller.pollOnce(context.Background())
@@ -2449,7 +2449,7 @@ func TestTmuxStatusPoller_RegexFallbackWithStoreButNoSignal(t *testing.T) {
 
 	store := questionsignal.NewStore(time.Minute) // empty — no record for this chat
 	poller := NewTmuxStatusPoller(tracker, chatStore, nil, tmuxClient,
-		map[string]agent.RunnerClient{"claude": fake}, zerolog.Nop())
+		agent.NewClients(map[string]agent.RunnerClient{"claude": fake}), zerolog.Nop())
 	poller.SetQuestionSignals(store)
 	poller.RegisterChat(agentSessionID)
 	poller.pollOnce(context.Background())
@@ -2692,10 +2692,10 @@ func TestPollOnceDispatchesQuestionPromptByAgent(t *testing.T) {
 	claudeClient := &recordingAgentClient{name: "claude"}
 	codexClient := &recordingAgentClient{name: "codex"}
 
-	clients := map[string]agent.RunnerClient{
+	clients := agent.NewClients(map[string]agent.RunnerClient{
 		"claude": claudeClient,
 		"codex":  codexClient,
-	}
+	})
 
 	tracker := NewTracker()
 	poller := NewTmuxStatusPoller(tracker, chatStore, nil, tmuxClient, clients, zerolog.Nop())
@@ -3056,7 +3056,7 @@ func newStallPoller(client agent.RunnerClient) (*Tracker, *TmuxStatusPoller, *mo
 		chatStore,
 		sessionStore,
 		tmux.NewClient(tmux.WithCommandFactory(factory.factory)),
-		map[string]agent.RunnerClient{"claude": client},
+		agent.NewClients(map[string]agent.RunnerClient{"claude": client}),
 		zerolog.Nop(),
 	)
 	return tracker, poller, factory
@@ -3416,11 +3416,11 @@ func (c *codexNoWorkingIndicatorClient) HasWorkingIndicator(context.Context, *pb
 
 // spinnerAwareAgentClients registers both agents so a test case can pick either
 // grammar by the chat's AgentName.
-func spinnerAwareAgentClients() map[string]agent.RunnerClient {
-	return map[string]agent.RunnerClient{
+func spinnerAwareAgentClients() *agent.Clients {
+	return agent.NewClients(map[string]agent.RunnerClient{
 		"claude": &claudeFakeClient{},
 		"codex":  &codexNoWorkingIndicatorClient{},
-	}
+	})
 }
 
 // claudeSpinnerPane renders Claude's live working footer (· separator, U+00B7)

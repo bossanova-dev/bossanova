@@ -103,6 +103,11 @@ func (a App) handleSwitchView(msg ui.SwitchViewMsg) (tea.Model, tea.Cmd) {
 		a.generalSettings = settings.NewGeneralSettingsModel(a.client, a.ctx, settingsMCPTokenManager{})
 		a.generalSettings.SetWidth(a.width)
 		return a, a.generalSettings.Init()
+	case ui.ViewAddAgent:
+		agents, _ := a.client.(settings.AddAgentClient)
+		a.addAgent = settings.NewAddAgentModel(agents, a.ctx)
+		a.addAgent.SetSize(a.width, a.height)
+		return a, a.addAgent.Init()
 	case ui.ViewSecurityAccess:
 		repoCloud, _ := a.client.(settings.RepoCloudClient)
 		a.securityAccess = settings.NewSecurityModel(repoCloud, a.ctx)

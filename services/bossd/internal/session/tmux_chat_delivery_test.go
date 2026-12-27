@@ -431,7 +431,7 @@ func TestStartTmuxChat_QueuedTypedClaudeKeepsPane(t *testing.T) {
 func TestStartTmuxChat_TypedCodexOpensNoReceiptSlot(t *testing.T) {
 	h := newStartTmuxChatHarness(t)
 	h.sessions.sessions["sess-1"].AgentName = "codex"
-	h.lc.SetAgents(map[string]agent.RunnerClient{"codex": h.agentFake})
+	h.lc.SetAgents(agent.NewClients(map[string]agent.RunnerClient{"codex": h.agentFake}))
 	h.agentFake.ReadyMarker = "›"
 	h.lc.newTmuxChatAgentSessionID = func() string { return "agent-1" }
 	var awaited bool

@@ -309,6 +309,17 @@ message OrchestratorCommand {
     // API version bump. See
     // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
     WithdrawHeldReplyCommand withdraw_held_reply = 109;
+    // bosso → daemon: the agents that can be added here, and how far each is.
+    // Replies CommandResult{list_addable_agents}. This command and the next two
+    // are additive: bosso answers UNIMPLEMENTED for a daemon that does not
+    // advertise them; no dated API version bump. See
+    // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+    ListAddableAgentsCommand list_addable_agents = 110;
+    // bosso → daemon: add an agent, or save a variable for one. Replies
+    // CommandResult{save_agent}.
+    SaveAgentCommand save_agent = 111;
+    // bosso → daemon: take away an added agent. Replies with a bare ok.
+    RemoveAgentCommand remove_agent = 112;
   }
   // Signed authorization from a locally approved viewer device (BOS-2511).
   ViewerCommandSignature viewer_signature = 103;
@@ -775,6 +786,10 @@ message CommandResult {
     GetRepoSetupResponse get_repo_setup = 68;
     // Reply to withdraw_held_reply (reuses daemon.proto type).
     WithdrawHeldReplyResponse withdraw_held_reply = 71;
+    // Reply to list_addable_agents (reuses daemon.proto type).
+    ListAddableAgentsResponse list_addable_agents = 72;
+    // Reply to save_agent (reuses daemon.proto type). Never the variable.
+    SaveAgentResponse save_agent = 73;
   }
   // Populated when ok == false. Lets bosso map structured failures
   // (CodeNotFound, CodeFailedPrecondition, …) without string-prefix games.
@@ -2196,6 +2211,24 @@ message DaemonSettingsResult {
 // ListAgentModelsCommand asks the daemon for one agent plugin's models.
 message ListAgentModelsCommand {
   string agent_name = 1;
+}
+
+message ListAddableAgentsCommand {}
+
+// SaveAgentCommand mirrors daemon.proto's SaveAgentRequest.
+message SaveAgentCommand {
+  option (bossanova.v1.seal_scope) = SEAL_SCOPE_USER;
+
+  string name = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  bool is_from_registry = 2 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string command = 3 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  string variable_name = 4 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  string variable_value = 5 [(bossanova.v1.seal) = SEAL_PART_BODY];  // inbound only; never echoed
+  SealedBody sealed_body = 6 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+}
+
+message RemoveAgentCommand {
+  string name = 1;
 }
 
 message AgentModelsResult {

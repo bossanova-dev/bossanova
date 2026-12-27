@@ -4,6 +4,18 @@ import Foundation
 
 /// A chat's reply box and the replies its transcript does not show yet, for both apps.
 extension AppModel {
+  /// A reply that lives only in memory: files not sent yet, or words nobody can say arrived. An app
+  /// that quits by itself would lose it, as drafts on disk hold neither.
+  public var holdsUnsavedReply: Bool {
+    replyFiles.values.contains { !$0.files.items.isEmpty }
+      || outbox.values.joined().contains {
+        switch $0.stage {
+        case .sending, .takingBack, .unaccounted, .left: true
+        case .sent, .held, .released, .gone: false
+        }
+      }
+  }
+
   /// The files in the chat's reply box, the same ones each time it opens.
   public func replyFiles(for session: Session, chatID: String) -> ReplyFiles {
     let kept = replyFiles[chatID]

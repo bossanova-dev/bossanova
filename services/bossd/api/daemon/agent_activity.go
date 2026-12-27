@@ -573,13 +573,13 @@ func AgentRunsForWedge(store agentRunReader) func(ctx context.Context, sessionID
 }
 
 // TranscriptTallyForWedge returns a TranscriptTallier that reads Claude and
-// Codex transcripts directly and asks clients[chat.AgentName] for other
+// Codex transcripts directly and asks clients.Client(chat.AgentName) for other
 // agents, matching Server.wedgeActivity.
-func TranscriptTallyForWedge(clients map[string]agent.RunnerClient) TranscriptTallier {
+func TranscriptTallyForWedge(clients *agent.Clients) TranscriptTallier {
 	return func(ctx context.Context, worktreePath string, chat *domain.AgentChat, since, until time.Time) (agenttelemetry.Counts, error) {
 		var client agent.RunnerClient
 		if chat != nil {
-			client = clients[chat.AgentName]
+			client = clients.Client(chat.AgentName)
 		}
 		return tallyInteractiveAgentRunForServer(ctx, client, worktreePath, chat, since, until)
 	}

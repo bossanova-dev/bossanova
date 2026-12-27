@@ -285,7 +285,9 @@ import Testing
   func filesTakenBackStayWithTheChat() async throws {
     try await chat(.held(id: "h1")) { chat in
       chat.files.add([URL(fileURLWithPath: "/tmp/a.txt")])
+      #expect(chat.model.holdsUnsavedReply)
       try await chat.send("see this")
+      #expect(!chat.model.holdsUnsavedReply, "the daemon has it now")
       chat.files.leave()
 
       try await chat.perform(.takeBack)

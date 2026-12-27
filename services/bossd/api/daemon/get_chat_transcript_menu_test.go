@@ -45,7 +45,7 @@ func readTranscriptWith(t *testing.T, client agent.RunnerClient, pane *fakeChatP
 	s := &Server{
 		agentChats:   &chatStoreFake{chat: &domain.AgentChat{ID: "c1", AgentSessionID: "agent-1", SessionID: "s1", AgentName: "claude"}},
 		sessions:     &sessionStoreFake{sess: &models.Session{ID: "s1", RepoID: "r1", WorktreePath: t.TempDir()}},
-		agentClients: map[string]agent.RunnerClient{"claude": client},
+		agentClients: agent.NewClients(map[string]agent.RunnerClient{"claude": client}),
 		chatTmux:     pane,
 	}
 	resp, err := s.GetChatTranscript(t.Context(), connect.NewRequest(&pb.GetChatTranscriptRequest{AgentSessionId: "agent-1", ShouldIncludeActivity: activity}))

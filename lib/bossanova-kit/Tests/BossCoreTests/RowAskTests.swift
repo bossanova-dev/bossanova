@@ -94,6 +94,14 @@ import Testing
     let repeats = Self.session(Attention(kind: .question, statusPhrase: "? question")).ask
     #expect(repeats?.reason == "")
   }
+
+  @Test func aReasonThatOnlyQuotesTheMessageAboveItIsLeftOut() {
+    let said = "**Backup finished.** I rechecked [every job](https://example.com/jobs).\n\n1. **Renew** the account"
+    func beside(_ reason: String) -> String { RowAsk(kind: .question, reason: reason, primary: .reply, secondary: []).reason(beside: said) }
+    #expect(beside("“**Backup finished.** I rechecked every job. 1. **Renew …”") == "")
+    #expect(beside("“Backup finished. I rechecked every job. 1. Ren…”") == "")
+    #expect(beside("“Allow this command?”") == "“Allow this command?”")
+  }
 }
 
 /// Idle asks for nothing, so it never takes an ask's colour (BOS-3061).

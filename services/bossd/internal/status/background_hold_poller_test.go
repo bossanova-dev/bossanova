@@ -23,7 +23,7 @@ func newBackgroundHoldPoller(t *testing.T, pane string) (*TmuxStatusPoller, *Tra
 	tracker := NewTracker()
 	store := &mockChatStore{chats: map[string]*domain.AgentChat{id: {AgentSessionID: id, AgentName: "claude", TmuxSessionName: &tmuxName}}}
 	factory := &mockTmuxFactory{sessions: map[string]bool{tmuxName: true}, captures: map[string]string{tmuxName: pane}}
-	poller := NewTmuxStatusPoller(tracker, store, nil, tmux.NewClient(tmux.WithCommandFactory(factory.factory)), map[string]agent.RunnerClient{"claude": &claudeFakeClient{}}, zerolog.Nop())
+	poller := NewTmuxStatusPoller(tracker, store, nil, tmux.NewClient(tmux.WithCommandFactory(factory.factory)), agent.NewClients(map[string]agent.RunnerClient{"claude": &claudeFakeClient{}}), zerolog.Nop())
 	return poller, tracker
 }
 

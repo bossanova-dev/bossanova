@@ -120,7 +120,8 @@ private struct SettingsPageView: View {
 
   var body: some View {
     switch page {
-    case .preferences: PreferencesPage(model: model)
+    // The App Store updates this app, so it has no Updates page.
+    case .preferences, .updates: PreferencesPage(model: model)
     case .profile, .account: ProfilePage(model: model)
     case .devices: DevicesPage(model: model)
     case .security: SecurityPage(model: model)

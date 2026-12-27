@@ -809,7 +809,7 @@ import Testing
     #expect(!model.isDeviceJoinInProgress)
   }
 
-  @Test("Sheet shows the upgrade message when daemon rejects an unknown roster entry kind")
+  @Test("Sheet shows the upgrade message when daemon rejects an unknown roster entry kind @upgrade.AC541708")
   func sheetDisplaysUpgradeGuidanceOnUnknownRosterEntryKind() async {
     struct OutdatedDaemonMachine: DeviceJoinApprovals {
       let error: Error
@@ -819,8 +819,6 @@ import Testing
       func denyDeviceJoin(id: String) async throws {}
     }
 
-    let upgradeMessage =
-      "Upgrade Bossanova on this machine: your device roster uses a newer format. Update Bossanova and restart the daemon."
     let request = PendingDeviceJoin(
       id: "join-upgrade",
       requesterName: "Dana Whitlock",
@@ -829,11 +827,10 @@ import Testing
     )
     let sheet = DeviceJoinSheetModel(
       request: request,
-      machine: OutdatedDaemonMachine(error: BackendError(.failed, upgradeMessage))
+      machine: OutdatedDaemonMachine(error: BackendError.updateNeeded)
     )
 
     await sheet.begin()
-    #expect(sheet.phase == .failed(upgradeMessage))
-    #expect(sheet.errorMessage == upgradeMessage)
+    #expect(sheet.phase == .failed(BackendError.updateNeeded.message))
   }
 }

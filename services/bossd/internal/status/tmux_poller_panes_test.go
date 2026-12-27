@@ -105,7 +105,7 @@ func newPollFixture(t *testing.T, content string, names ...string) *pollFixture 
 	tracker := NewTracker()
 	poller := NewTmuxStatusPoller(tracker, &mockChatStore{chats: chats}, nil,
 		tmux.NewClient(tmux.WithCommandFactory(counter.factory)),
-		map[string]agent.RunnerClient{"claude": client}, zerolog.Nop())
+		agent.NewClients(map[string]agent.RunnerClient{"claude": client}), zerolog.Nop())
 	for _, name := range names {
 		poller.RegisterChat(name)
 	}

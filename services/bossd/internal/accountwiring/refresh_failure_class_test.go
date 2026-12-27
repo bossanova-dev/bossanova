@@ -31,7 +31,7 @@ func (f *fakeRefreshFailures) RefreshFailureSince(accountID string, since time.T
 func brokerFailureSmokeRunner(t *testing.T, exitError string, failures refreshFailureSource) *SmokeRunner {
 	t.Helper()
 	blob := []byte(`{"access":"access-token","refresh":"refresh-token","id_token":"id-token"}`)
-	runner, err := NewSmokeRunner(map[string]agent.RunnerClient{"codex": &smokeClient{exitError: exitError}}, &smokeCreds{
+	runner, err := NewSmokeRunner(agent.NewClients(map[string]agent.RunnerClient{"codex": &smokeClient{exitError: exitError}}), &smokeCreds{
 		blobs: map[string][]byte{"acct-1": blob},
 	}, zerolog.Nop(), WithSmokeBaseDir(t.TempDir()))
 	if err != nil {

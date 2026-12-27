@@ -1521,6 +1521,19 @@ func (c *RemoteClient) AddAgentAccount(_ context.Context, _ *pb.AddAgentAccountR
 	return nil, rpcerror.WrapError(errLocalOnly("AddAgentAccount"))
 }
 
+// ListAddableAgents refuses: agents are added to this computer's own daemon.
+func (c *RemoteClient) ListAddableAgents(context.Context) ([]*pb.AddableAgent, error) {
+	return nil, rpcerror.WrapError(errLocalOnly("ListAddableAgents"))
+}
+
+func (c *RemoteClient) SaveAgent(context.Context, *pb.SaveAgentRequest) (*pb.SaveAgentResponse, error) {
+	return nil, rpcerror.WrapError(errLocalOnly("SaveAgent"))
+}
+
+func (c *RemoteClient) RemoveAgent(context.Context, string) error {
+	return rpcerror.WrapError(errLocalOnly("RemoveAgent"))
+}
+
 // SupportsUpstreamPool refuses: a vendor key goes straight to a local daemon,
 // never through the cloud orchestrator.
 func (c *RemoteClient) SupportsUpstreamPool(context.Context) (bool, error) {

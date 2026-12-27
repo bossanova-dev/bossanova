@@ -197,7 +197,7 @@ func notAttempted(err error) error {
 //   - nil registry ⇒ SwitchAgentAccount errors (it cannot validate the target).
 //   - nil status reader ⇒ mid-turn is treated as not-working (no guard).
 //   - nil transcript probe ⇒ a present resume id is assumed resumable.
-func (l *Lifecycle) SetAgentAccountSwitchDeps(accounts db.AgentAccountStore, clients map[string]agent.RunnerClient, working ChatWorkingFunc) {
+func (l *Lifecycle) SetAgentAccountSwitchDeps(accounts db.AgentAccountStore, clients *agent.Clients, working ChatWorkingFunc) {
 	l.accountSwitchRegistry = agentAccountRegistryAdapter{store: accounts}
 	l.accountSwitchTranscripts = transcriptProbeAdapter{clients: clients}
 	if working != nil {
@@ -830,7 +830,7 @@ func (l *Lifecycle) resolveAccountLabel(ctx context.Context, accountID string) s
 // matching agentName, mirroring the server's liveTranscriptOracle: an unknown
 // agent or a missing client returns false (spawn fresh rather than guess).
 type transcriptProbeAdapter struct {
-	clients map[string]agent.RunnerClient
+	clients *agent.Clients
 }
 
 func (o transcriptProbeAdapter) TranscriptExists(ctx context.Context, agentName, workDir, agentSessionID string) bool {
@@ -841,7 +841,7 @@ func (o transcriptProbeAdapter) TranscriptExists(ctx context.Context, agentName,
 	if o.clients == nil {
 		return false
 	}
-	client, ok := o.clients[name]
+	client, ok := o.clients.Lookup(name)
 	if !ok || client == nil {
 		return false
 	}

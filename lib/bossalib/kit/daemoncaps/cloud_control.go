@@ -36,6 +36,7 @@ var commandContent = contentTable(commandOneof, map[protoreflect.Name]bool{
 	"list_notes":            true,
 	"get_chat_statuses":     false,
 	"list_agent_models":     false,
+	"list_addable_agents":   false,
 	"list_session_labels":   false,
 	// The page key leaves the daemon only sealed to a viewer device approved
 	// on this machine, so even private mode lets it out.

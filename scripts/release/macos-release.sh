@@ -7,7 +7,11 @@
 # .github/workflows/sign-macos-app.yml, on a Linux runner, adds the release's own boss, bossd and
 # plugins, signs it and returns it. The result goes to two places on the public repository:
 #   the version's release       Bossanova-<version>-macos.zip
-#   the fixed "mac" release     Bossanova.zip, the download link that never changes
+#   the fixed "mac" release     Bossanova.zip, the download link that never changes, and latest.json,
+#                               which tells installed apps there is an update (services/macos/Sources/BossUpdate)
+#
+# What's new in the app comes from services/macos/whats-new.md, when that changed since the last
+# version published.
 #
 # Like the other release scripts it works in the checkout that runs it: it stashes tracked changes,
 # fetches production, checks out its latest release tag, builds it, and always switches back and
@@ -32,7 +36,7 @@ cd "$repo"
 
 # --- Preflight: everything that can be checked before the checkout is touched. ---
 [ "$(uname -s)" = Darwin ] || fail "the app builds only on macOS"
-for tool in xcodebuild xcrun gh ditto shasum codesign spctl; do
+for tool in xcodebuild xcrun gh ditto shasum codesign spctl jq; do
   command -v "$tool" >/dev/null || fail "$tool is not installed"
 done
 gh auth status >/dev/null 2>&1 || fail "gh is not signed in (gh auth login)"
@@ -129,7 +133,24 @@ cp "$zip" "$work/Bossanova-$version-macos.zip"
 gh release upload "$version" "$work/Bossanova-$version-macos.zip" --repo "$PUBLIC_REPO" --clobber
 gh release view "$DOWNLOAD_TAG" --repo "$PUBLIC_REPO" >/dev/null 2>&1 ||
   gh release create "$DOWNLOAD_TAG" --repo "$PUBLIC_REPO" --latest=false --title "Bossanova for Mac" --notes ""
+# What installed apps read. It names the version's own zip, whose bytes never change, and goes up last,
+# so an app never hears of a download that is not there yet.
+gh release download "$DOWNLOAD_TAG" --repo "$PUBLIC_REPO" --pattern latest.json --dir "$work/last" 2>/dev/null || true
+last=$(jq -r '.version // empty' "$work/last/latest.json" 2>/dev/null || true)
+notes=services/macos/whats-new.md
+if [ -n "$last" ] && [ "v$last" != "$version" ] && git diff --quiet "v$last" "$version" -- "$notes" 2>/dev/null; then
+  echo "macos-release: $notes has not changed since $last, so the app shows no notes" >&2
+  notes=/dev/null
+fi
+sed -n 's/^- //p' "$notes" | jq -R . | jq -s \
+  --arg version "${version#v}" \
+  --arg url "https://github.com/$PUBLIC_REPO/releases/download/$version/Bossanova-$version-macos.zip" \
+  --argjson size "$(stat -f %z "$zip")" \
+  --arg sha256 "$(shasum -a 256 "$zip" | cut -d' ' -f1)" \
+  --arg system "$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$app/Contents/Info.plist")" \
+  '{version: $version, url: $url, size: $size, sha256: $sha256, minimumSystem: $system, notes: .}' >"$work/latest.json"
 gh release upload "$DOWNLOAD_TAG" "$zip" --repo "$PUBLIC_REPO" --clobber
+gh release upload "$DOWNLOAD_TAG" "$work/latest.json" --repo "$PUBLIC_REPO" --clobber
 gh release edit "$DOWNLOAD_TAG" --repo "$PUBLIC_REPO" --latest=false \
   --notes "The newest Bossanova for Mac, now $version. Needs macOS 26 or later." >/dev/null
 echo "macos-release: published $version at https://github.com/$PUBLIC_REPO/releases/download/$DOWNLOAD_TAG/Bossanova.zip"

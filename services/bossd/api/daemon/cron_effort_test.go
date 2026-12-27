@@ -21,10 +21,10 @@ import (
 
 func TestCronJobEffortRoundTripsAndIsCheckedAgainstTheAgent(t *testing.T) {
 	srv, repoID, ctx := newCronTestServer(t)
-	srv.agentClients["claude"] = &modelListingAgent{models: []*pb.AgentModel{
+	srv.agentClients.Set("claude", &modelListingAgent{models: []*pb.AgentModel{
 		{Id: "opus", SupportedEfforts: []string{"low", "high"}},
 		{Id: "sonnet", SupportedEfforts: []string{"medium"}},
-	}}
+	}})
 
 	_, err := srv.CreateCronJob(ctx, connect.NewRequest(&pb.CreateCronJobRequest{
 		RepoId: repoID, Name: "typo", Prompt: "p", Schedule: "@daily", AgentName: "claude", Effort: "turbo",
@@ -73,7 +73,7 @@ func TestCronJobEffortRoundTripsAndIsCheckedAgainstTheAgent(t *testing.T) {
 
 func TestCronJobEffortIsOpaqueForAnAgentThatListsNone(t *testing.T) {
 	srv, repoID, ctx := newCronTestServer(t)
-	srv.agentClients["antigravity"] = &struct{ agent.RunnerClient }{}
+	srv.agentClients.Set("antigravity", &struct{ agent.RunnerClient }{})
 
 	created, err := srv.CreateCronJob(ctx, connect.NewRequest(&pb.CreateCronJobRequest{
 		RepoId: repoID, Name: "opaque", Prompt: "p", Schedule: "@daily", AgentName: "antigravity", Effort: "whatever",
@@ -93,8 +93,8 @@ func TestCronJobAgentChangeRechecksTheStoredEffort(t *testing.T) {
 		t.Fatalf("seed settings: %v", err)
 	}
 	srv, repoID, ctx := newCronTestServer(t)
-	srv.agentClients["claude"] = &modelListingAgent{models: []*pb.AgentModel{{Id: "opus", SupportedEfforts: []string{"low", "high", "max"}}}}
-	srv.agentClients["codex"] = &modelListingAgent{models: []*pb.AgentModel{{Id: "gpt", SupportedEfforts: []string{"low", "medium"}}}}
+	srv.agentClients.Set("claude", &modelListingAgent{models: []*pb.AgentModel{{Id: "opus", SupportedEfforts: []string{"low", "high", "max"}}}})
+	srv.agentClients.Set("codex", &modelListingAgent{models: []*pb.AgentModel{{Id: "gpt", SupportedEfforts: []string{"low", "medium"}}}})
 
 	created, err := srv.CreateCronJob(ctx, connect.NewRequest(&pb.CreateCronJobRequest{
 		RepoId: repoID, Name: "max", Prompt: "p", Schedule: "@daily", AgentName: "claude", Effort: "max",
@@ -148,7 +148,7 @@ func (c *countingModelLister) ListModels(context.Context, *pb.ListModelsRequest)
 func TestAgentEffortsReuseOneListingPerAgentUntilItExpires(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		codex := &countingModelLister{efforts: []string{"low", "medium"}}
-		srv := &Server{agentClients: map[string]agent.RunnerClient{"codex": codex}, logger: zerolog.Nop()}
+		srv := &Server{agentClients: agent.NewClients(map[string]agent.RunnerClient{"codex": codex}), logger: zerolog.Nop()}
 		ctx := t.Context()
 
 		for range 3 {
@@ -177,7 +177,7 @@ func TestAgentEffortsReuseOneListingPerAgentUntilItExpires(t *testing.T) {
 func TestAgentEffortsTreatAnUnimplementedListerAsListingNone(t *testing.T) {
 	var logs bytes.Buffer
 	lister := &countingModelLister{err: status.Error(codes.Unimplemented, "no models")}
-	srv := &Server{agentClients: map[string]agent.RunnerClient{"opencode": lister}, logger: zerolog.New(&logs)}
+	srv := &Server{agentClients: agent.NewClients(map[string]agent.RunnerClient{"opencode": lister}), logger: zerolog.New(&logs)}
 
 	if err := srv.validateEffort(t.Context(), "opencode", "anything"); err != nil {
 		t.Fatalf("validateEffort: %v", err)
@@ -196,7 +196,7 @@ func TestAgentEffortsTreatAnUnimplementedListerAsListingNone(t *testing.T) {
 func TestAgentEffortsReuseAFailedListingBriefly(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		codex := &countingModelLister{err: errors.New("app-server timed out")}
-		srv := &Server{agentClients: map[string]agent.RunnerClient{"codex": codex}, logger: zerolog.Nop()}
+		srv := &Server{agentClients: agent.NewClients(map[string]agent.RunnerClient{"codex": codex}), logger: zerolog.Nop()}
 		ctx := t.Context()
 
 		for range 3 {
@@ -235,7 +235,7 @@ func TestAgentEffortsDoNotWaitOnAHungListing(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		codex := &hungModelLister{entered: make(chan struct{}), release: make(chan struct{})}
 		claude := &countingModelLister{efforts: []string{"high"}}
-		srv := &Server{agentClients: map[string]agent.RunnerClient{"codex": codex, "claude": claude}, logger: zerolog.Nop()}
+		srv := &Server{agentClients: agent.NewClients(map[string]agent.RunnerClient{"codex": codex, "claude": claude}), logger: zerolog.Nop()}
 
 		first := make(chan error, 1)
 		go func() { first <- srv.validateEffort(t.Context(), "codex", "low") }()

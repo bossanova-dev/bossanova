@@ -62,6 +62,8 @@ targets:
         product: BossUI
       - package: BossanovaMac
         product: BossDaemon
+      - package: BossanovaMac
+        product: BossUpdate
   # The app TestFlight carries. Apple takes only sandboxed Mac apps there, so it bundles no daemon
   # and works through Bossanova Cloud. It shares the iPhone app's bundle ID, which puts both on one
   # App Store Connect record and keeps it apart from the downloaded dev.bossanova.mac.
@@ -84,6 +86,8 @@ targets:
         product: BossUI
       - package: BossanovaMac
         product: BossDaemon
+      - package: BossanovaMac
+        product: BossUpdate
   BossanovaUITests:
     type: bundle.ui-testing
     platform: macOS

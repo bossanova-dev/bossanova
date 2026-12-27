@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
+	"sync"
 
 	"github.com/rs/zerolog"
 
@@ -31,8 +33,8 @@ var (
 // lookup errors) fall back to defaultAgent. Pure routing — no caching, no
 // metrics.
 type Dispatcher struct {
-	// runners is read-only after construction; do not mutate.
-	runners      map[string]Runner
+	mu           sync.RWMutex
+	runners      map[string]Runner // guarded by mu
 	lookup       func(sessionID string) (string, error)
 	defaultAgent string
 	logger       zerolog.Logger
@@ -58,8 +60,12 @@ func NewDispatcher(runners map[string]Runner, lookup func(sessionID string) (str
 		panic("agent.NewDispatcher: lookup must not be nil")
 	}
 	warnUnboundedStoppers(runners, logger)
+	own := maps.Clone(runners)
+	if own == nil {
+		own = map[string]Runner{}
+	}
 	return &Dispatcher{
-		runners:      runners,
+		runners:      own,
 		lookup:       lookup,
 		defaultAgent: defaultAgent,
 		logger:       logger,
@@ -81,9 +87,8 @@ func NewDispatcher(runners map[string]Runner, lookup func(sessionID string) (str
 // It fires zero times in production today, which is the intended state rather
 // than dead code: every entry of the map cmd/main.go builds is a *PluginRunner,
 // and plugin_runner.go asserts that type against ContextualStopper at compile
-// time. NoopRunner is not a counterexample — the no-plugin path installs it as
-// the whole AgentDispatcher and never reaches NewDispatcher at all. So the only
-// things this can warn about are test fakes and the next runner someone adds.
+// time. So the only things this can warn about are test fakes and the next
+// runner someone adds.
 func warnUnboundedStoppers(runners map[string]Runner, logger zerolog.Logger) {
 	for name, runner := range runners {
 		if runner == nil {
@@ -118,16 +123,21 @@ func (d *Dispatcher) resolve(sessionID string) (Runner, string) {
 			Msg("agent lookup failed; falling back to default agent")
 		name = ""
 	}
-	if name == "" {
-		if len(d.runners) == 1 {
-			for k := range d.runners {
-				name = k
-			}
-		} else {
-			name = d.defaultAgent
-		}
-	}
-	return d.runners[name], name
+	return d.resolveByName(name)
+}
+
+// SetRunner adds the named agent's runner, or replaces it, while the daemon runs.
+func (d *Dispatcher) SetRunner(name string, runner Runner) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.runners[name] = runner
+}
+
+// DeleteRunner takes the named agent's runner away.
+func (d *Dispatcher) DeleteRunner(name string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	delete(d.runners, name)
 }
 
 // Start routes to the resolved agent's Start.
@@ -201,6 +211,8 @@ func (d *Dispatcher) History(sessionID string) []OutputLine {
 // Empty agentName + single loaded runner → that runner; otherwise empty →
 // defaultAgent. Returns a nil runner when the resolved name is unknown.
 func (d *Dispatcher) resolveByName(agentName string) (Runner, string) {
+	d.mu.RLock()
+	defer d.mu.RUnlock()
 	if agentName == "" {
 		if len(d.runners) == 1 {
 			for k := range d.runners {
@@ -283,8 +295,7 @@ func (d *Dispatcher) PreflightByAgentWithHeadlessCapabilityProfile(ctx context.C
 // A runner that can honor the deadline (ContextualStopper — PluginRunner, i.e.
 // every production agent) gets it. Anything else falls back to the unbounded
 // Stop, which is sound only because the remaining implementations are local and
-// synchronous: NoopRunner returns an error immediately, and the test fakes
-// return immediately. A future runner that talks to something remote must
+// synchronous: NoopRunner and the test fakes return immediately. A future runner that talks to something remote must
 // implement ContextualStopper rather than rely on this fallback.
 func (d *Dispatcher) StopByAgent(ctx context.Context, agentName, agentSessionID string) error {
 	runner, name := d.resolveByName(agentName)

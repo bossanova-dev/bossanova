@@ -25,7 +25,7 @@ type TmuxStatusPoller struct {
 	chats        db.AgentChatStore
 	sessions     db.SessionStore
 	tmux         *tmux.Client
-	agentClients map[string]agent.RunnerClient
+	agentClients *agent.Clients
 	logger       zerolog.Logger
 
 	// questionSignals is the structured "a question is pending" store (BOS-485).
@@ -113,12 +113,9 @@ type captureEntry struct {
 // don't exercise the transcript-aware question-suppression path. agentClients
 // is the per-name registry of AgentRunnerClient gRPC clients used to dispatch
 // HasQuestionPrompt / LastTurnIsUser to the right plugin based on each chat's
-// AgentName. A nil or empty map disables prompt detection — every poll lands
+// AgentName. A nil or empty agentClients disables prompt detection — every poll lands
 // in the "no client" branch and the chat goes IDLE.
-func NewTmuxStatusPoller(tracker *Tracker, chats db.AgentChatStore, sessions db.SessionStore, tmux *tmux.Client, agentClients map[string]agent.RunnerClient, logger zerolog.Logger) *TmuxStatusPoller {
-	if agentClients == nil {
-		agentClients = map[string]agent.RunnerClient{}
-	}
+func NewTmuxStatusPoller(tracker *Tracker, chats db.AgentChatStore, sessions db.SessionStore, tmux *tmux.Client, agentClients *agent.Clients, logger zerolog.Logger) *TmuxStatusPoller {
 	defaults := config.StallDetectionConfig{}
 	return &TmuxStatusPoller{
 		tracker:            tracker,
@@ -490,7 +487,7 @@ func (p *TmuxStatusPoller) refreshChatTitleFor(ctx context.Context, chat *domain
 	if chat == nil || p.sessions == nil {
 		return
 	}
-	client, ok := p.agentClients[chat.AgentName]
+	client, ok := p.agentClients.Lookup(chat.AgentName)
 	if !ok {
 		p.logMissingAgentOnce(chat.AgentName)
 		return
@@ -710,7 +707,7 @@ func (p *TmuxStatusPoller) questionStateFor(ctx context.Context, chat *domain.Ag
 		}
 	}
 
-	client, ok := p.agentClients[chat.AgentName]
+	client, ok := p.agentClients.Lookup(chat.AgentName)
 	if !ok {
 		p.logMissingAgentOnce(chat.AgentName)
 		// No client: can't run the regex path or reconcile via LastTurnIsUser.
@@ -762,7 +759,7 @@ func (p *TmuxStatusPoller) paneShowsWorkingMemo(ctx context.Context, chat *domai
 	if chat == nil {
 		return false
 	}
-	client, ok := p.agentClients[chat.AgentName]
+	client, ok := p.agentClients.Lookup(chat.AgentName)
 	if !ok {
 		p.logMissingAgentOnce(chat.AgentName)
 		return false
@@ -796,7 +793,7 @@ func (p *TmuxStatusPoller) limitStateMemo(ctx context.Context, chat *domain.Agen
 	if chat == nil {
 		return false, time.Time{}
 	}
-	client, ok := p.agentClients[chat.AgentName]
+	client, ok := p.agentClients.Lookup(chat.AgentName)
 	if !ok {
 		p.logMissingAgentOnce(chat.AgentName)
 		return false, time.Time{}
@@ -830,7 +827,7 @@ func (p *TmuxStatusPoller) progressStalled(ctx context.Context, chat *domain.Age
 	if chat == nil || p.sessions == nil {
 		return false
 	}
-	client, ok := p.agentClients[chat.AgentName]
+	client, ok := p.agentClients.Lookup(chat.AgentName)
 	if !ok {
 		p.logMissingAgentOnce(chat.AgentName)
 		return false

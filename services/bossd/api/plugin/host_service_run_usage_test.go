@@ -51,7 +51,7 @@ func TestTallyChatRunAsksPlugin_DaemonLifecycle_AC261801(t *testing.T) {
 		srv := newTestHostServiceServer(&mockVCSProvider{})
 		srv.agentLogsDir = t.TempDir()
 		srv.SetAgentRunStore(store)
-		srv.SetAgentClients(map[string]agent.RunnerClient{"antigravity": agyFake})
+		srv.SetAgentClients(agent.NewClients(map[string]agent.RunnerClient{"antigravity": agyFake}))
 		srv.sessionStore = &fakeSessionStore{
 			sessions: map[string]*models.Session{
 				"sess-1": {ID: "sess-1", AgentName: "claude", WorktreePath: "/work/agy"},
@@ -121,7 +121,7 @@ func TestTallyChatRunAsksPlugin_DaemonLifecycle_AC261801(t *testing.T) {
 		srv := newTestHostServiceServer(&mockVCSProvider{})
 		srv.agentLogsDir = t.TempDir()
 		srv.SetAgentRunStore(store)
-		srv.SetAgentClients(map[string]agent.RunnerClient{"antigravity": agyFake})
+		srv.SetAgentClients(agent.NewClients(map[string]agent.RunnerClient{"antigravity": agyFake}))
 		srv.sessionStore = &fakeSessionStore{
 			sessions: map[string]*models.Session{
 				"sess-2": {ID: "sess-2", AgentName: "antigravity", WorktreePath: "/work/agy-2"},
@@ -160,7 +160,7 @@ func TestTallyChatRunAsksPlugin_DaemonLifecycle_AC261801(t *testing.T) {
 		srv := newTestHostServiceServer(&mockVCSProvider{})
 		srv.agentLogsDir = logsDir
 		srv.SetAgentRunStore(store)
-		srv.SetAgentClients(map[string]agent.RunnerClient{"codex": codexFake})
+		srv.SetAgentClients(agent.NewClients(map[string]agent.RunnerClient{"codex": codexFake}))
 		srv.agentChats = &fakeAgentChatStore{
 			chatsByAgent: map[string]*domain.AgentChat{
 				"codex-chat-1": {

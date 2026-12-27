@@ -281,7 +281,7 @@ func toMeta(a *domain.AgentAccount) account.Meta {
 // --- Materializer adapter -------------------------------------------------
 
 type materializerAdapter struct {
-	clients map[string]agent.RunnerClient
+	clients *agent.Clients
 	store   AgentAccountStore
 	creds   CredentialStore
 	codex   *credmaterialize.Materializer
@@ -294,7 +294,7 @@ type materializerAdapter struct {
 // nil; the adapter then degrades to no-rotation (nil env), never erroring on a
 // spawn.
 func NewMaterializer(
-	clients map[string]agent.RunnerClient,
+	clients *agent.Clients,
 	store AgentAccountStore,
 	creds CredentialStore,
 	log zerolog.Logger,
@@ -339,7 +339,7 @@ func (s contextCredentialStore) WithCredentialLock(accountID string, fn func() e
 }
 
 func (m *materializerAdapter) client(provider string) (agent.RunnerClient, bool) {
-	c, ok := m.clients[provider]
+	c, ok := m.clients.Lookup(provider)
 	return c, ok && c != nil
 }
 

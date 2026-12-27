@@ -5,6 +5,7 @@
 package attention
 
 import (
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -12,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
+	"github.com/recurser/bossalib/plainmd"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -24,6 +26,9 @@ const (
 
 // questionMaxRunes caps the quoted question text.
 const questionMaxRunes = 200
+
+// markdownLink is a link to the web, whose address a one-line quote has no room for.
+var markdownLink = regexp.MustCompile(`\[([^\[\]]+)\]\(https?://[^()\s]+\)`)
 
 // knownPhases are the ProgressPhase values used as a progress label. Any
 // other value is ignored, so a label can never read "ready" or "passing".
@@ -418,7 +423,12 @@ func computeFix(in Input) *pb.SessionAttention {
 
 func computeQuestion(in Input) *pb.SessionAttention {
 	sentence := genericQuestion
-	if text := singleLine(in.QuestionText); text != "" {
+	// No dated apiversion bump for quoting the question without its markdown,
+	// and why: Session.attention reaches the version-skewed boss TUI and web,
+	// and both render the sentence verbatim, so a down-convert could only
+	// restore the raw asterisks. See
+	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+	if text := singleLine(plainmd.Words(markdownLink.ReplaceAllString(in.QuestionText, "$1"))); text != "" {
 		sentence = "“" + capRunes(text, questionMaxRunes) + "”"
 	}
 	// No dated apiversion bump for dating a question from QuestionAt, and why:

@@ -44,6 +44,7 @@ var allViewConstants = []struct {
 	{ViewSecurityAccess, "ViewSecurityAccess"},
 	{ViewDeviceJoinPrompt, "ViewDeviceJoinPrompt"},
 	{ViewRecoveryPrompt, "ViewRecoveryPrompt"},
+	{ViewAddAgent, "ViewAddAgent"},
 }
 
 // TestAllViewConstantsAreListed makes allViewConstants a trustworthy stand-in

@@ -87,9 +87,9 @@ func newStageCronTestServer(t *testing.T, host stageCronHost, agents []string, l
 	if logBuf != nil {
 		logger = zerolog.New(logBuf)
 	}
-	agentClients := make(map[string]agent.RunnerClient, len(agents))
+	agentClients := agent.NewClients(nil)
 	for _, name := range agents {
-		agentClients[name] = nil
+		agentClients.Set(name, nil)
 	}
 
 	srv := New(Config{

@@ -32,7 +32,7 @@ func seedSettings(t *testing.T, seed config.Settings) string {
 
 // newSettingsServer builds a bare Server with the given agent clients, matching
 // the direct-construction pattern used by the ListAgents tests.
-func newSettingsServer(clients map[string]agent.RunnerClient) *Server {
+func newSettingsServer(clients *agent.Clients) *Server {
 	return &Server{agentClients: clients, logger: zerolog.Nop()}
 }
 
@@ -260,9 +260,9 @@ func TestUpdateSettings_DefaultAgentMustBeLoadedRunner(t *testing.T) {
 			{Name: "sentry", Enabled: true}, // enabled, but NOT an agent runner
 		},
 	})
-	clients := map[string]agent.RunnerClient{
+	clients := agent.NewClients(map[string]agent.RunnerClient{
 		"claude": &listAgentsFakeClient{info: &pb.PluginInfo{Name: "claude"}},
-	}
+	})
 	srv := newSettingsServer(clients)
 
 	// Rejected: an enabled non-runner plugin is not a valid default agent.
@@ -288,7 +288,7 @@ func TestUpdateSettings_EnumValidatedAgainstDescriptor(t *testing.T) {
 		DefaultAgent:    "claude",
 		Plugins:         []config.PluginConfig{{Name: "codex", Enabled: true}},
 	})
-	clients := map[string]agent.RunnerClient{
+	clients := agent.NewClients(map[string]agent.RunnerClient{
 		"codex": &listAgentsFakeClient{info: &pb.PluginInfo{
 			Name: "codex",
 			UserSettings: []*pb.UserSetting{{
@@ -297,7 +297,7 @@ func TestUpdateSettings_EnumValidatedAgainstDescriptor(t *testing.T) {
 				AllowedValues: []string{"", "read-only", "workspace-write"},
 			}},
 		}},
-	}
+	})
 	srv := newSettingsServer(clients)
 
 	// Rejected: value outside AllowedValues.
@@ -326,7 +326,7 @@ func TestUpdateSettings_PerAgentConfigRoundTrip(t *testing.T) {
 		DefaultAgent:    "claude",
 		Plugins:         []config.PluginConfig{{Name: "claude", Enabled: true}},
 	})
-	clients := map[string]agent.RunnerClient{
+	clients := agent.NewClients(map[string]agent.RunnerClient{
 		"claude": &listAgentsFakeClient{info: &pb.PluginInfo{
 			Name: "claude",
 			UserSettings: []*pb.UserSetting{
@@ -334,7 +334,7 @@ func TestUpdateSettings_PerAgentConfigRoundTrip(t *testing.T) {
 				{Key: "extra", Type: pb.UserSettingType_USER_SETTING_TYPE_STRING},
 			},
 		}},
-	}
+	})
 	srv := newSettingsServer(clients)
 
 	// bool true is stored as "true".
@@ -494,10 +494,10 @@ func TestUpdateSettings_OptedInExperimentalDefaultAgent(t *testing.T) {
 			{Name: "opencode", Enabled: false},
 		},
 	})
-	clients := map[string]agent.RunnerClient{
+	clients := agent.NewClients(map[string]agent.RunnerClient{
 		"claude":   &listAgentsFakeClient{info: &pb.PluginInfo{Name: "claude"}},
 		"opencode": &listAgentsFakeClient{info: &pb.PluginInfo{Name: "opencode"}},
-	}
+	})
 	srv := newSettingsServer(clients)
 
 	got := mustUpdateSettings(t, srv, &pb.UpdateSettingsRequest{DefaultAgent: strptr("opencode")})
@@ -520,10 +520,10 @@ func TestUpdateSettings_LegacyEnabledExperimentalDefaultAgentRejected(t *testing
 			{Name: "opencode", Enabled: true},
 		},
 	})
-	clients := map[string]agent.RunnerClient{
+	clients := agent.NewClients(map[string]agent.RunnerClient{
 		"claude":   &listAgentsFakeClient{info: &pb.PluginInfo{Name: "claude"}},
 		"opencode": &listAgentsFakeClient{info: &pb.PluginInfo{Name: "opencode"}},
-	}
+	})
 	srv := newSettingsServer(clients)
 
 	_, err := srv.UpdateSettings(context.Background(), connect.NewRequest(&pb.UpdateSettingsRequest{

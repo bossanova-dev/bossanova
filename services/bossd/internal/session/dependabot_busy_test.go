@@ -14,7 +14,7 @@ func TestDependabotOrphanResumePerRepo_Sessions_AC248002_AC248004(t *testing.T) 
 	for _, sameRepo := range []bool{true, false} {
 		t.Run(map[bool]string{true: "same repo", false: "different repos"}[sameRepo], func(t *testing.T) {
 			f := newOrphanResumeFixture(t)
-			f.lc.SetAgents(map[string]agent.RunnerClient{"claude": newFakeAgent()})
+			f.lc.SetAgents(agent.NewClients(map[string]agent.RunnerClient{"claude": newFakeAgent()}))
 			first := f.sessions.sessions[f.sessionID]
 			first.BranchName = "dependabot/npm/a"
 			second := *first
@@ -52,7 +52,7 @@ func TestDependabotOrphanResumePerRepo_Sessions_AC248002_AC248004(t *testing.T) 
 
 func TestDependabotBusySkipsOrphan(t *testing.T) {
 	f := newOrphanResumeFixture(t)
-	f.lc.SetAgents(map[string]agent.RunnerClient{"claude": newFakeAgent()})
+	f.lc.SetAgents(agent.NewClients(map[string]agent.RunnerClient{"claude": newFakeAgent()}))
 	s := f.sessions.sessions[f.sessionID]
 	s.BranchName = "dependabot/npm/a"
 	f.sessions.sessions["holder"] = &models.Session{ID: "holder", RepoID: s.RepoID, BranchName: "dependabot/npm/b", State: machine.ImplementingPlan}

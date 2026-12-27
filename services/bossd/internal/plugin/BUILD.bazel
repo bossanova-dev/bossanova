@@ -10,6 +10,7 @@ go_library(
         "host.go",
         "host_agent_proxy.go",
         "host_displace.go",
+        "host_live.go",
         "intconv.go",
         "shared.go",
     ],
@@ -46,6 +47,8 @@ go_test(
         "host_displace_test.go",
         "host_env_policy_test.go",
         "host_errortrack_test.go",
+        "host_live_restart_test.go",
+        "host_live_test.go",
         "host_orphan_integration_test.go",
         "host_restart_integration_test.go",
         "host_restart_test.go",
@@ -80,6 +83,7 @@ go_test(
         # keep: prebuilt plugin binaries + migrations staged into runfiles; the
         # harness resolves them via the BOSS_PLUGIN_BIN_* env vars below
         # (rundir="." makes the runfiles-relative $(rootpath) values absolute).
+        "//plugins/bossd-plugin-acp",  # keep
         "//plugins/bossd-plugin-claude",  # keep
         "//plugins/bossd-plugin-dependabot",  # keep
         "//plugins/bossd-plugin-linear",  # keep
@@ -94,6 +98,7 @@ go_test(
         # keep: per-plugin runfiles paths handed to pluginharness.PluginBinary;
         # $(rootpath) expands to a runfiles-root-relative path, made absolute by
         # rundir="." (cwd == runfiles root).
+        "BOSS_PLUGIN_BIN_BOSSD_PLUGIN_ACP": "$(rootpath //plugins/bossd-plugin-acp)",  # keep
         "BOSS_PLUGIN_BIN_BOSSD_PLUGIN_CLAUDE": "$(rootpath //plugins/bossd-plugin-claude)",  # keep
         "BOSS_PLUGIN_BIN_BOSSD_PLUGIN_DEPENDABOT": "$(rootpath //plugins/bossd-plugin-dependabot)",  # keep
         "BOSS_PLUGIN_BIN_BOSSD_PLUGIN_LINEAR": "$(rootpath //plugins/bossd-plugin-linear)",  # keep

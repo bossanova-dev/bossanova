@@ -30,7 +30,7 @@ func titleCronSession(title string) *models.Session {
 func newTitleLifecycle(wt *mockWorktreeManager, ag *fakeAgentForLifecycle) *Lifecycle {
 	return &Lifecycle{
 		worktrees: wt,
-		agents:    map[string]agent.RunnerClient{"fake": ag},
+		agents:    agent.NewClients(map[string]agent.RunnerClient{"fake": ag}),
 		logger:    zerolog.Nop(),
 	}
 }
@@ -285,7 +285,7 @@ func TestAttachOpenPRForBranch_TrackerSuggestion_Sessions_AC133(t *testing.T) {
 		return &bossanovav1.SuggestPRTitleResponse{Supported: true, Title: "Better title"}, nil
 	}
 	sess.AgentName = "fake"
-	lc.agents = map[string]agent.RunnerClient{"fake": ag}
+	lc.agents = agent.NewClients(map[string]agent.RunnerClient{"fake": ag})
 	vp.nextOpenPRs = []vcs.PRSummary{{Number: 77, HeadBranch: sess.BranchName, State: vcs.PRStateOpen, Title: "[BOS-1] X"}}
 	found, err := lc.attachOpenPRForBranch(context.Background(), sess.ID, sess, &models.Repo{OriginURL: "git@github.com:owner/repo.git"})
 	if err != nil || !found {

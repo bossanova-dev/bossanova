@@ -13,9 +13,9 @@ func (l *Lifecycle) tallyAgentRunUsage(ctx context.Context, sessionID, agentSess
 	if err := ctx.Err(); err != nil {
 		return agenttelemetry.Counts{}, err
 	}
-	if agentSessionID != "" && len(l.agents) > 0 {
+	if agentSessionID != "" && l.agents.Len() > 0 {
 		agentName, workDir, usageSessionID := l.agentRunUsageTarget(ctx, sessionID, agentSessionID)
-		if client := l.agents[agentName]; client != nil {
+		if client := l.agents.Client(agentName); client != nil {
 			if counts, ok := agent.TallyRunUsage(ctx, client, workDir, usageSessionID, since, time.Time{}); ok {
 				return counts, nil
 			}

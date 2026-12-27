@@ -545,7 +545,8 @@ extension CloudBackend {
       defaultAgent: d.defaultAgent, isNotificationsEnabled: d.isNotificationsEnabled,
       isAccountRotationEnabled: d.isAccountRotationEnabled, isProofPagesEnabled: d.isProofPagesEnabled,
       isErrorTrackingEnabled: d.isErrorTrackingEnabled, isEventTracingEnabled: d.isEventTracingEnabled,
-      cloudControl: control, hasOwnProofBucket: d.hasOwnProofBucket_p, isEncryptionRequired: d.isEncryptionRequired)
+      cloudControl: control, hasOwnProofBucket: d.hasOwnProofBucket_p, isEncryptionRequired: d.isEncryptionRequired,
+      addedAgents: d.agents.filter(\.isAdded).map { AddedAgent(name: $0.name, title: $0.displayName) })
   }
 
   public func machineSettings(machineID: String) async throws -> MachineSettings {

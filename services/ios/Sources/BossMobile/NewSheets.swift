@@ -52,10 +52,12 @@ struct NewChatSheet: View {
 /// settings as two rows of pills that scroll sideways, so the keyboard hides none of them.
 struct NewSessionSheet: View {
   let model: AppModel
+  /// The machine and agent it was opened for.
+  var start: NewSessionStart?
 
   var body: some View {
     SheetFrame(title: "New session") {
-      if model.capabilities.contains(.machineContent) { NewSessionComposer(model: model) } else { NotVerifiedNote(model: model) }
+      if model.capabilities.contains(.machineContent) { NewSessionComposer(model: model, start: start) } else { NotVerifiedNote(model: model) }
     }
   }
 }
@@ -88,6 +90,15 @@ private struct NewSessionComposer: View {
   @State private var error: String?
   @State private var createMore = false
   @State private var isBranchShown = false
+  /// What the composer was opened for, whose machine picks the repository until one is chosen.
+  private let start: NewSessionStart?
+
+  init(model: AppModel, start: NewSessionStart?) {
+    self.model = model
+    self.start = start
+    _machineID = State(initialValue: start?.machineID)
+    _agent = State(initialValue: AgentChoice(agent: start?.agent ?? ""))
+  }
 
   enum Field { case message, name }
 
@@ -101,7 +112,7 @@ private struct NewSessionComposer: View {
 
   var repo: Repository? {
     repositories.first { $0.id == repoID }
-      ?? NewSessionDefaults.repository(repositories, sessions: list.sessions, filteredTo: model.quick.repository, lastUsed: lastRepository)
+      ?? NewSessionDefaults.repository(NewSessionDefaults.offered(repositories, on: start), sessions: list.sessions, filteredTo: model.quick.repository, lastUsed: lastRepository)
   }
   var onlineMachines: [Machine] {
     machines.filter { m in m.isOnline && (repo?.machineRepoIDs[m.id] != nil || repo?.machineRepoIDs.isEmpty == true) }

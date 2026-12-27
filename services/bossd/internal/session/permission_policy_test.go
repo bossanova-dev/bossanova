@@ -443,7 +443,7 @@ func TestHeadlessRunsForwardPolicy_Lifecycle(t *testing.T) {
 				BaseBranch: "main", PRNumber: ptr(42), AgentName: "claude", State: machine.CreatingWorktree,
 			}
 			lc := newTestLifecycle(sessions, repos, chats, nil, wt, runner, tx, provider, zerolog.Nop())
-			lc.SetAgents(map[string]agent.RunnerClient{"claude": newFakeAgent()})
+			lc.SetAgents(agent.NewClients(map[string]agent.RunnerClient{"claude": newFakeAgent()}))
 			lc.SetAgentLogsDir(t.TempDir())
 
 			if err := lc.StartSession(context.Background(), "sess-1", StartSessionOpts{
@@ -532,7 +532,7 @@ func TestSwitchAccount_RepairChatOnInteractiveSessionPreservesUnattendedPolicy(t
 			h.sessions.sessions["sess-1"].WorktreePath = wt
 			h.chats.chatsBySession["sess-1"][0].Role = tc.role
 			h.chats.chatsBySession["sess-1"][0].AgentName = tc.agentName
-			h.lc.SetAgents(map[string]agent.RunnerClient{"claude": h.agentFake, "codex": h.agentFake})
+			h.lc.SetAgents(agent.NewClients(map[string]agent.RunnerClient{"claude": h.agentFake, "codex": h.agentFake}))
 			h.lc.accountSwitchRegistry = stubSwitchRegistry{acct: switchAccount{
 				ID: "acct-2", Provider: tc.agentName, Label: "Backup", Status: AgentAccountActive,
 			}}

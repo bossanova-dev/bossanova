@@ -2,6 +2,7 @@ import BossClient
 import Carbon.HIToolbox
 import CoreSpotlight
 import BossCore
+import BossUpdate
 import Sharing
 import SwiftUI
 
@@ -149,6 +150,7 @@ public struct RootView: View {
     .modifier(CatchUpLayer(model: model))
     .modifier(DeleteStaysInText())
     .modifier(BannerHost(model: model))
+    .modifier(UpdateAnnouncement(model: model))
     .onChange(of: model.banner?.id) {
       if let banner = model.banner { ActionUndo.shared.offer(banner, in: undoManager, of: model) }
     }
@@ -200,6 +202,12 @@ struct BannerView: View {
           close()
         }
         .linkButton()
+      } else if let link = banner.link {
+        Button(link.title) {
+          link.open()
+          close()
+        }
+        .linkButton()
       }
       Button(action: close) { Image(web: .x, size: Scale.iconSm).foregroundStyle(Token.menuText3) }
         .buttonStyle(.plain)
@@ -216,7 +224,7 @@ struct BannerView: View {
     .shadow(color: Palette.cardShadow, radius: 8, y: 2)
     .task(id: banner.id) {
       // A replaced banner cancels its timer; that must not dismiss the banner replacing it.
-      do { try await Task.sleep(for: .seconds(banner.isError || banner.undo != nil ? 6 : 3)) } catch { return }
+      do { try await Task.sleep(for: .seconds(banner.isError || banner.undo != nil || banner.link != nil ? 6 : 3)) } catch { return }
       close()
     }
   }
@@ -236,10 +244,19 @@ extension FocusedValues {
 /// The menu bar's commands, which act on the focused window's model.
 public struct BossCommands: Commands {
   @FocusedValue(\.appModel) var model
+  /// The app's own model and updater, there when no window is.
+  let app: AppModel?
+  let updater: AppUpdater?
 
-  public init() {}
+  public init(app: AppModel? = nil, updater: AppUpdater? = nil) {
+    self.app = app
+    self.updater = updater
+  }
 
   public var body: some Commands {
+    CommandGroup(after: .appInfo) {
+      if let app, let updater, updater.isRelease { CheckForUpdatesCommand(model: app, updater: updater) }
+    }
     CommandGroup(replacing: .newItem) {
       Button("New Session") { model?.isNewSessionShown = true }
         .keyboardShortcut("n")

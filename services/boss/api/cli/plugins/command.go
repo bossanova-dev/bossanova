@@ -14,6 +14,9 @@ import (
 type Client interface {
 	ListPlugins(context.Context) ([]*pb.InstalledPlugin, error)
 	ListAgents(context.Context) ([]rpc.AgentInfo, error)
+	ListAddableAgents(context.Context) ([]*pb.AddableAgent, error)
+	SaveAgent(context.Context, *pb.SaveAgentRequest) (*pb.SaveAgentResponse, error)
+	RemoveAgent(context.Context, string) error
 }
 
 // Group owns the dependencies for plugin and agent inventory commands.

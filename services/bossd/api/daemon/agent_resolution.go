@@ -13,13 +13,8 @@ import (
 // through (and what ListAgents advertises), so it is the source of truth; the
 // plugin host is consulted only when no registry was injected.
 func (s *Server) loadedAgentNames() []string {
-	if len(s.agentClients) > 0 {
-		names := make([]string, 0, len(s.agentClients))
-		for name := range s.agentClients {
-			names = append(names, name)
-		}
-		slices.Sort(names)
-		return names
+	if s.agentClients.Len() > 0 {
+		return s.agentClients.Names()
 	}
 	if s.pluginHost != nil {
 		return s.pluginHost.AgentClientNames()
@@ -72,8 +67,8 @@ func (s *Server) validateExplicitAgentName(name string) error {
 	if name == "" {
 		return nil
 	}
-	if len(s.agentClients) > 0 {
-		if _, ok := s.agentClients[name]; ok {
+	if s.agentClients.Len() > 0 {
+		if _, ok := s.agentClients.Lookup(name); ok {
 			return nil
 		}
 		return fmt.Errorf("agent %q is not loaded", name)

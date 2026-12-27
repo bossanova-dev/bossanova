@@ -118,12 +118,12 @@ type TranscriptOracle interface {
 // AgentRunner plugin registry. A nil or empty registry, an unknown agent name,
 // or an RPC error all answer false — which on this path means "keep", so the
 // unreachable-plugin case under-reaps rather than reaping blind.
-func NewAgentTranscriptOracle(clients map[string]agent.RunnerClient) TranscriptOracle {
+func NewAgentTranscriptOracle(clients *agent.Clients) TranscriptOracle {
 	return agentTranscriptOracle{clients: clients}
 }
 
 type agentTranscriptOracle struct {
-	clients map[string]agent.RunnerClient
+	clients *agent.Clients
 }
 
 func (o agentTranscriptOracle) TranscriptExists(ctx context.Context, agentName, workDir, agentSessionID string) bool {
@@ -134,7 +134,7 @@ func (o agentTranscriptOracle) TranscriptExists(ctx context.Context, agentName, 
 	if name == "" {
 		name = idleReapDefaultAgent
 	}
-	client, ok := o.clients[name]
+	client, ok := o.clients.Lookup(name)
 	if !ok {
 		return false
 	}

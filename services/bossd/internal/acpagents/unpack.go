@@ -6,8 +6,10 @@ import (
 	"compress/bzip2"
 	"compress/gzip"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
+	"net/url"
 	"os"
 	"path"
 	"path/filepath"
@@ -18,17 +20,40 @@ const maxUnpackedBytes = 2 << 30
 
 var errTooLarge = errors.New("the download is too large")
 
-// unpack puts what the archive holds under dir. Everything goes through an
-// os.Root, so no entry can land outside it. A download that is no archive is
-// the program itself, saved as command.
-func unpack(archive, url, dir, command string) error {
+// unpack puts what the archive holds under dir and makes command executable.
+// Everything goes through an os.Root, so nothing outside dir is written, linked
+// to or changed.
+func unpack(archive, address, dir, command string) error {
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = root.Close() }()
 	u := unpacker{root: root, left: maxUnpackedBytes}
-	name := strings.ToLower(url)
+	if err := u.unpack(archive, address, command); err != nil {
+		return fmt.Errorf("unpack: %w", err)
+	}
+	if err := u.checkLinks(); err != nil {
+		return err
+	}
+	info, err := root.Stat(command)
+	if err != nil {
+		return fmt.Errorf("the download has no %s: %w", command, err)
+	}
+	if !info.Mode().IsRegular() {
+		return fmt.Errorf("the download's %s is not a program", command)
+	}
+	return root.Chmod(command, 0o700)
+}
+
+// unpack reads the archive as what its address says it is. A download that is
+// no archive is the program itself, saved as command.
+func (u *unpacker) unpack(archive, address, command string) error {
+	parsed, err := url.Parse(address)
+	if err != nil {
+		return err
+	}
+	name := strings.ToLower(parsed.Path)
 	if strings.HasSuffix(name, ".zip") {
 		return u.zip(archive)
 	}
@@ -51,8 +76,9 @@ func unpack(archive, url, dir, command string) error {
 }
 
 type unpacker struct {
-	root *os.Root
-	left int64
+	root  *os.Root
+	left  int64
+	links []string
 }
 
 func (u *unpacker) tar(r io.Reader) error {
@@ -72,7 +98,7 @@ func (u *unpacker) tar(r io.Reader) error {
 		case tar.TypeSymlink:
 			err = u.link(h.Name, h.Linkname)
 		case tar.TypeLink:
-			err = u.root.Link(path.Clean(h.Linkname), path.Clean(h.Name))
+			err = u.hardLink(h.Name, h.Linkname)
 		}
 		if err != nil {
 			return err
@@ -113,17 +139,33 @@ func (u *unpacker) zipped(f *zip.File) error {
 	return u.link(f.Name, string(target))
 }
 
-// link makes a link that stays inside the root. os.Root checks where a link is
-// put and not where it points.
 func (u *unpacker) link(name, target string) error {
 	name = path.Clean(name)
-	if path.IsAbs(target) || !filepath.IsLocal(path.Join(path.Dir(name), target)) {
-		return errors.New("a link in the download points outside it: " + name)
-	}
 	if err := u.root.MkdirAll(path.Dir(name), 0o700); err != nil {
 		return err
 	}
+	u.links = append(u.links, name)
 	return u.root.Symlink(target, name)
+}
+
+func (u *unpacker) hardLink(name, target string) error {
+	name = path.Clean(name)
+	if err := u.root.MkdirAll(path.Dir(name), 0o700); err != nil {
+		return err
+	}
+	return u.root.Link(path.Clean(target), name)
+}
+
+// checkLinks refuses a link that points outside the root. os.Root checks where
+// a link is put and not where it points. It is checked by following it, once
+// everything is unpacked, because its target can pass through other links.
+func (u *unpacker) checkLinks() error {
+	for _, name := range u.links {
+		if _, err := u.root.Stat(name); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("a link in the download points outside it: %w", err)
+		}
+	}
+	return nil
 }
 
 func (u *unpacker) file(name string, mode fs.FileMode, r io.Reader) error {

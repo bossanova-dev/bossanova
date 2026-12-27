@@ -1265,13 +1265,14 @@ func TestAppSettingsRestoresSelectedSectionAfterReturn(t *testing.T) {
 		{name: "Trash hotkey", key: keyPress('t'), view: ui.ViewTrash},
 		{name: "Cron jobs hotkey", key: keyPress('c'), view: ui.ViewCron},
 		{name: "Accounts hotkey", key: keyPress('a'), view: ui.ViewAgentAccounts},
+		{name: "Add agent hotkey", key: keyPress('n'), view: ui.ViewAddAgent},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			a := NewApp(nil, nil)
 			a.activeView = ui.ViewSettings
 			a.settings = settings.NewModel(a.ctx)
 			if tc.key.Code == tea.KeyEnter {
-				for range 5 {
+				for range 6 {
 					updated, _ := a.settings.Update(tea.KeyPressMsg{Code: tea.KeyDown})
 					a.settings = updated.(settings.Model)
 				}

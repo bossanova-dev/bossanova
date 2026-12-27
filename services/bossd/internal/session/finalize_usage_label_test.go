@@ -58,7 +58,7 @@ func TestFinalizeAttributesGitHubCallsToFinalize(t *testing.T) {
 	tmuxClient := tmux.NewClient(tmux.WithPasteSettleWait(testPasteSettleWait), tmux.WithCommandFactory(tmuxFake.factory))
 	sessions.sessions["sess-1"].AgentName = "claude"
 	lc := newTestLifecycle(sessions, repos, &recordingAgentChatStore{}, &recordingCronJobStore{}, wt, newMockAgentRunner(), tmuxClient, labelled, zerolog.Nop())
-	lc.SetAgents(map[string]agent.RunnerClient{"claude": runner})
+	lc.SetAgents(agent.NewClients(map[string]agent.RunnerClient{"claude": runner}))
 	lc.SetAgentLogsDir(t.TempDir())
 
 	if ghusage.LabelFrom(context.Background()) != ghusage.LabelUnattributed {

@@ -144,7 +144,7 @@ type HostServiceServer struct {
 	// a direct broker channel into each agent plugin's process. An empty
 	// map means no AgentRunner plugins are loaded; per-handler nil guards
 	// surface that as FailedPrecondition.
-	agentClients map[string]agent.RunnerClient
+	agentClients *agent.Clients
 	// panePIDResolver reports the live pane pid of a tmux session, wired to
 	// tmux.Client.PanePID at daemon start. It lets the pre-response codex
 	// provider-id discovery pass the chat's real pane so the plugin can run
@@ -426,7 +426,7 @@ type Config struct {
 	DisplayTracker  *status.DisplayTracker
 	ChatTracker     *status.Tracker
 	RepairLease     *status.RepairLeaseManager
-	AgentClients    map[string]agent.RunnerClient
+	AgentClients    *agent.Clients
 	AgentLogsDir    string
 	PanePIDResolver func(context.Context, string) (int, error)
 	LivePaneChecker func(context.Context, string) bool
@@ -437,9 +437,6 @@ type Config struct {
 }
 
 func NewHostServiceServer(cfg Config) *HostServiceServer {
-	if cfg.AgentClients == nil {
-		cfg.AgentClients = map[string]agent.RunnerClient{}
-	}
 	if cfg.EnvOverlay == nil {
 		cfg.EnvOverlay = func(base map[string]string, _ string, _ *models.Repo) map[string]string { return base }
 	}
@@ -682,17 +679,13 @@ func (s *HostServiceServer) SetRepairLease(m *status.RepairLeaseManager) {
 // matching session.AgentName). The repair plugin's StartAgentRun /
 // WaitAgentRun host RPCs look up the right client based on the session
 // record's AgentName so non-agent plugins don't need a direct broker
-// channel into each agent plugin. A nil or empty map disables the agent
+// channel into each agent plugin. A nil or empty m disables the agent
 // path entirely; per-handler nil guards surface that as FailedPrecondition
 // when a plugin actually tries to use it.
 //
 // Concurrency: called exactly once during daemon startup, before plugins
 // begin issuing host RPCs. Not safe for concurrent re-injection.
-func (s *HostServiceServer) SetAgentClients(m map[string]agent.RunnerClient) {
-	if m == nil {
-		s.agentClients = map[string]agent.RunnerClient{}
-		return
-	}
+func (s *HostServiceServer) SetAgentClients(m *agent.Clients) {
 	s.agentClients = m
 }
 
@@ -718,11 +711,7 @@ func (s *HostServiceServer) SetLifecycle(lc ChatLifecycle) {
 // agentClients). Read-only; used by RepairDoctor to verify a "claude" entry
 // is wired without exposing the underlying clients.
 func (s *HostServiceServer) AgentClientNames() []string {
-	out := make([]string, 0, len(s.agentClients))
-	for name := range s.agentClients {
-		out = append(out, name)
-	}
-	return out
+	return s.agentClients.Names()
 }
 
 // AgentLogsDir returns the directory where per-session NDJSON log files
@@ -1212,7 +1201,7 @@ func (s *HostServiceServer) SetRepairStatus(_ context.Context, req *bossanovav1.
 // is the daemon-side source of truth for that invariant; the repair
 // plugin's in-memory dedup map sits in front of this as a courtesy.
 func (s *HostServiceServer) StartAgentRun(ctx context.Context, req *bossanovav1.StartAgentRunHostRequest) (*bossanovav1.StartAgentRunHostResponse, error) {
-	if len(s.agentClients) == 0 {
+	if s.agentClients.Len() == 0 {
 		return nil, grpcstatus.Error(codes.FailedPrecondition, "agent client not configured")
 	}
 	if s.agentLogsDir == "" {
@@ -1253,7 +1242,7 @@ func (s *HostServiceServer) StartAgentRun(ctx context.Context, req *bossanovav1.
 	// Sessions persisted before the multi-agent migration may have an empty
 	// AgentName here; the SQLite store's ""→"claude" fallback (Task 1)
 	// keeps that case working as long as bossd-plugin-claude is loaded.
-	client, ok := s.agentClients[sess.AgentName]
+	client, ok := s.agentClients.Lookup(sess.AgentName)
 	if !ok || client == nil {
 		return nil, grpcstatus.Errorf(codes.FailedPrecondition, "agent %q not configured", sess.AgentName)
 	}
@@ -1327,7 +1316,7 @@ func (s *HostServiceServer) StartAgentRun(ctx context.Context, req *bossanovav1.
 // plugin doesn't permanently wedge a session behind a stale activeRuns
 // entry.
 func (s *HostServiceServer) isAgentRunning(agentName, agentSessionID string) bool {
-	client, ok := s.agentClients[agentName]
+	client, ok := s.agentClients.Lookup(agentName)
 	if !ok || client == nil {
 		return false
 	}
@@ -1350,7 +1339,7 @@ func (s *HostServiceServer) isAgentRunning(agentName, agentSessionID string) boo
 // dropped in-memory state — we fall back to "agent client not configured"
 // rather than guessing.
 func (s *HostServiceServer) WaitAgentRun(ctx context.Context, req *bossanovav1.WaitAgentRunHostRequest) (*bossanovav1.WaitAgentRunHostResponse, error) {
-	if len(s.agentClients) == 0 {
+	if s.agentClients.Len() == 0 {
 		return nil, grpcstatus.Error(codes.FailedPrecondition, "agent client not configured")
 	}
 	agentSessionID := req.GetAgentSessionId()
@@ -1364,7 +1353,7 @@ func (s *HostServiceServer) WaitAgentRun(ctx context.Context, req *bossanovav1.W
 	if !ok {
 		return nil, grpcstatus.Errorf(codes.FailedPrecondition, "no agent client recorded for agent session %s", agentSessionID)
 	}
-	client, ok := s.agentClients[agentName]
+	client, ok := s.agentClients.Lookup(agentName)
 	if !ok || client == nil {
 		return nil, grpcstatus.Errorf(codes.FailedPrecondition, "agent %q not configured", agentName)
 	}
@@ -1881,7 +1870,7 @@ func newRunHookToken() (string, error) {
 // branch returns the existing agent_session_id), which is the same
 // invariant the activeRuns short-circuit enforces here.
 func (s *HostServiceServer) StartChatRun(ctx context.Context, req *bossanovav1.StartChatRunHostRequest) (*bossanovav1.StartChatRunHostResponse, error) {
-	if len(s.agentClients) == 0 {
+	if s.agentClients.Len() == 0 {
 		return nil, grpcstatus.Error(codes.FailedPrecondition, "agent client not configured")
 	}
 	if s.agentLogsDir == "" {
@@ -1914,7 +1903,7 @@ func (s *HostServiceServer) StartChatRun(ctx context.Context, req *bossanovav1.S
 	if err != nil {
 		return nil, grpcstatus.Errorf(codes.NotFound, "session %s: %v", sessionID, err)
 	}
-	if _, ok := s.agentClients[sess.AgentName]; !ok {
+	if _, ok := s.agentClients.Lookup(sess.AgentName); !ok {
 		return nil, grpcstatus.Errorf(codes.FailedPrecondition, "agent %q not configured", sess.AgentName)
 	}
 
@@ -2541,7 +2530,7 @@ func (s *HostServiceServer) providerSessionIDForAgentSession(ctx context.Context
 	if chat == nil || chat.AgentName != "codex" || chat.CreatedAt.IsZero() || s.sessionStore == nil {
 		return ""
 	}
-	client, ok := s.agentClients[chat.AgentName]
+	client, ok := s.agentClients.Lookup(chat.AgentName)
 	if !ok || client == nil {
 		return ""
 	}
@@ -2690,7 +2679,7 @@ func (s *HostServiceServer) removeRunHookBestEffort(agentSessionID string) {
 	if err != nil || sess == nil || sess.WorktreePath == "" || sess.AgentName == "" {
 		return
 	}
-	client, ok := s.agentClients[sess.AgentName]
+	client, ok := s.agentClients.Lookup(sess.AgentName)
 	if !ok || client == nil {
 		return
 	}

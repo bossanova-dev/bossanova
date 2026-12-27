@@ -210,9 +210,9 @@ func TestRecordChat_OverrideWinsEvenWhenSessionDiffers(t *testing.T) {
 func TestRecordChat_TmuxSpawnFailureReturnsInternal(t *testing.T) {
 	sess := &models.Session{ID: "s1", RepoID: "r1", WorktreePath: t.TempDir(), AgentName: "claude"}
 	srv, _ := newRecordChatTestServer(sess)
-	srv.agentClients = map[string]agent.RunnerClient{
+	srv.agentClients = agent.NewClients(map[string]agent.RunnerClient{
 		"claude": &recordChatAgentClient{listAgentsFakeClient: &listAgentsFakeClient{}},
-	}
+	})
 	srv.chatTmux = tmux.NewClient(tmux.WithCommandFactory(func(ctx context.Context, _ string, args ...string) *exec.Cmd {
 		if len(args) > 0 && args[0] == "-V" {
 			return exec.CommandContext(ctx, "true")

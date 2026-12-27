@@ -69,7 +69,7 @@ func (launchableModelLister) ResolveInteractiveSessionID(context.Context, *pb.Re
 func TestRecordChat_NewChatTrimsAndChecksItsModelAndEffort(t *testing.T) {
 	sess := &models.Session{ID: "s1", RepoID: "r1", WorktreePath: t.TempDir(), AgentName: "claude", EffectiveEffort: "high"}
 	srv, chats, builder := newRecordChatLaunchServer(sess)
-	srv.agentClients = map[string]agent.RunnerClient{"claude": launchableModelLister{&modelListingAgent{models: []*pb.AgentModel{{Id: "sonnet", SupportedEfforts: []string{"low", "high"}}}}}}
+	srv.agentClients = agent.NewClients(map[string]agent.RunnerClient{"claude": launchableModelLister{&modelListingAgent{models: []*pb.AgentModel{{Id: "sonnet", SupportedEfforts: []string{"low", "high"}}}}}})
 	record := func(model, effort string) error {
 		_, err := srv.RecordChat(context.Background(), connect.NewRequest(&pb.RecordChatRequest{
 			SessionId: sess.ID, AgentSessionId: "0199a3c1-7b2e-7d40-9c55-1a2b3c4d5e70", Title: "New chat", Model: &model, Effort: &effort,

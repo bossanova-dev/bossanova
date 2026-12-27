@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"sort"
 	"sync"
 	"time"
 
@@ -22,6 +21,7 @@ import (
 	"github.com/recurser/bossalib/kit/vcs"
 	"github.com/recurser/bossalib/models"
 	"github.com/recurser/bossd/internal/account"
+	"github.com/recurser/bossd/internal/acpagents"
 	"github.com/recurser/bossd/internal/agent"
 	bcastsvc "github.com/recurser/bossd/internal/broadcast"
 	"github.com/recurser/bossd/internal/credsync"
@@ -244,7 +244,8 @@ type Server struct {
 	// resolves the budget from the tmux readiness setting below.
 	switchRespawnBudgetOverride time.Duration
 	agent                       agent.Runner
-	agentClients                map[string]agent.RunnerClient
+	agentClients                *agent.Clients
+	addedAgents                 *acpagents.Manager
 	modelUsage                  ModelUsageReader
 	effortLists                 agentEffortCache
 	worktrees                   worktreeManager
@@ -602,7 +603,8 @@ type Config struct {
 	// supply one built on the context Shutdown cancels, or bootstraps outlive it.
 	BootstrapRunner    *session.BootstrapRunner
 	Agent              agent.Runner
-	AgentClients       map[string]agent.RunnerClient
+	AgentClients       *agent.Clients
+	AddedAgents        *acpagents.Manager
 	ModelUsage         ModelUsageReader
 	Worktrees          worktreeManager
 	Provider           vcs.Provider
@@ -790,6 +792,7 @@ func New(cfg Config) *Server {
 
 		agent:        cfg.Agent,
 		agentClients: cfg.AgentClients,
+		addedAgents:  cfg.AddedAgents,
 		modelUsage:   cfg.ModelUsage,
 		worktrees:    cfg.Worktrees,
 		provider:     cfg.Provider,
@@ -1057,16 +1060,11 @@ func (s *Server) Shutdown(ctx context.Context) error {
 // agents in lexicographic order so callers don't see jitter run-to-run.
 func (s *Server) ListAgents(ctx context.Context, _ *connect.Request[pb.ListAgentsRequest]) (*connect.Response[pb.ListAgentsResponse], error) {
 	out := &pb.ListAgentsResponse{}
-	if len(s.agentClients) == 0 {
-		return connect.NewResponse(out), nil
-	}
-	names := make([]string, 0, len(s.agentClients))
-	for name := range s.agentClients {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-	for _, name := range names {
-		client := s.agentClients[name]
+	for _, name := range s.agentClients.Names() {
+		client, ok := s.agentClients.Lookup(name)
+		if !ok {
+			continue // removed since Names
+		}
 		info, err := client.GetInfo(ctx)
 		if err != nil || info == nil {
 			s.logger.Warn().Err(err).Str("agent", name).Msg("ListAgents: GetInfo failed; including bare name only")

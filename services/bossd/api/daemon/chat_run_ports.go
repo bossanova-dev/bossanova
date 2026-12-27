@@ -56,3 +56,32 @@ type pendingTrackerMergeStore interface {
 	ListByDueAt(context.Context, time.Time) ([]domain.PendingTrackerMerge, error)
 	Delete(context.Context, string) error
 }
+
+// heldReplyStore keeps the replies the daemon holds for chats whose terminal
+// cannot take them.
+type heldReplyStore interface {
+	heldReplyOutcomes
+	Create(context.Context, domain.HeldReply) (id string, err error)
+	Get(ctx context.Context, id string) (domain.HeldReply, error)
+	ListWaitingChats(context.Context) ([]string, error)
+	ListTurns(ctx context.Context, agentSessionID string) ([]domain.HeldReplyTurn, error)
+	ListByAgentSessionID(context.Context, string) ([]domain.HeldReply, error)
+	CountUnsettled(ctx context.Context, agentSessionID string) (int, error)
+	MarkDelivering(ctx context.Context, id string) (bool, error)
+	DeleteWithdrawn(ctx context.Context, sessionID, id string) (domain.HeldReply, error)
+}
+
+// heldReplyOutcomes records what became of a try at delivering a held reply.
+type heldReplyOutcomes interface {
+	UpdateWaitingReason(ctx context.Context, id, reason string) error
+	MarkUndelivered(ctx context.Context, id string, state domain.HeldReplyState, reason string) error
+	MarkInterrupted(ctx context.Context, reason string) error
+	Delete(ctx context.Context, id string) error
+}
+
+// heldAttachmentKeeper keeps the files of a held reply until it is delivered.
+type heldAttachmentKeeper interface {
+	AttachmentsToHold(chatID, uploaderID string, uploadIDs []string) ([]domain.HeldAttachment, error)
+	RefreshHeld(files []domain.HeldAttachment) error
+	RestoreHeld(chatID, uploaderID string, files []domain.HeldAttachment) []domain.HeldAttachment
+}

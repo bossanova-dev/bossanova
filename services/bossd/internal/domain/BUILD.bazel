@@ -24,6 +24,7 @@ go_library(
         "git_errors.go",
         "git_url.go",
         "github_callback.go",
+        "held_reply.go",
         "note.go",
         "organization_roster.go",
         "pending_tracker_merge.go",

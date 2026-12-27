@@ -290,6 +290,9 @@ const (
 	// DaemonServiceSendChatMessageProcedure is the fully-qualified name of the DaemonService's
 	// SendChatMessage RPC.
 	DaemonServiceSendChatMessageProcedure = "/bossanova.v1.DaemonService/SendChatMessage"
+	// DaemonServiceWithdrawHeldReplyProcedure is the fully-qualified name of the DaemonService's
+	// WithdrawHeldReply RPC.
+	DaemonServiceWithdrawHeldReplyProcedure = "/bossanova.v1.DaemonService/WithdrawHeldReply"
 	// DaemonServiceReportChatStatusProcedure is the fully-qualified name of the DaemonService's
 	// ReportChatStatus RPC.
 	DaemonServiceReportChatStatusProcedure = "/bossanova.v1.DaemonService/ReportChatStatus"
@@ -785,6 +788,12 @@ type DaemonServiceClient interface {
 	// first if asleep) by bracketed-paste, then returns. Drives follow-up turns
 	// and cross-agent "second opinion" prompts without an interactive attach.
 	SendChatMessage(context.Context, *connect.Request[v1.SendChatMessageRequest]) (*connect.Response[v1.SendChatMessageResponse], error)
+	// WithdrawHeldReply takes back a reply the daemon is holding, or clears one
+	// it could not deliver, and returns it so the person can edit and send it
+	// again. Idempotent: a reply that is already gone answers is_withdrawn=false.
+	// Fails with FailedPrecondition while the reply is being typed into the
+	// agent.
+	WithdrawHeldReply(context.Context, *connect.Request[v1.WithdrawHeldReplyRequest]) (*connect.Response[v1.WithdrawHeldReplyResponse], error)
 	// Chat status (cross-client heartbeat sharing)
 	ReportChatStatus(context.Context, *connect.Request[v1.ReportChatStatusRequest]) (*connect.Response[v1.ReportChatStatusResponse], error)
 	SetChatPhase(context.Context, *connect.Request[v1.SetChatPhaseRequest]) (*connect.Response[v1.SetChatPhaseResponse], error)
@@ -1595,6 +1604,12 @@ func NewDaemonServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(daemonServiceMethods.ByName("SendChatMessage")),
 			connect.WithClientOptions(opts...),
 		),
+		withdrawHeldReply: connect.NewClient[v1.WithdrawHeldReplyRequest, v1.WithdrawHeldReplyResponse](
+			httpClient,
+			baseURL+DaemonServiceWithdrawHeldReplyProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("WithdrawHeldReply")),
+			connect.WithClientOptions(opts...),
+		),
 		reportChatStatus: connect.NewClient[v1.ReportChatStatusRequest, v1.ReportChatStatusResponse](
 			httpClient,
 			baseURL+DaemonServiceReportChatStatusProcedure,
@@ -2137,6 +2152,7 @@ type daemonServiceClient struct {
 	describeChatMCP                      *connect.Client[v1.DescribeChatMCPRequest, v1.DescribeChatMCPResponse]
 	getChatTranscript                    *connect.Client[v1.GetChatTranscriptRequest, v1.GetChatTranscriptResponse]
 	sendChatMessage                      *connect.Client[v1.SendChatMessageRequest, v1.SendChatMessageResponse]
+	withdrawHeldReply                    *connect.Client[v1.WithdrawHeldReplyRequest, v1.WithdrawHeldReplyResponse]
 	reportChatStatus                     *connect.Client[v1.ReportChatStatusRequest, v1.ReportChatStatusResponse]
 	setChatPhase                         *connect.Client[v1.SetChatPhaseRequest, v1.SetChatPhaseResponse]
 	getChatStatuses                      *connect.Client[v1.GetChatStatusesRequest, v1.GetChatStatusesResponse]
@@ -2647,6 +2663,11 @@ func (c *daemonServiceClient) GetChatTranscript(ctx context.Context, req *connec
 // SendChatMessage calls bossanova.v1.DaemonService.SendChatMessage.
 func (c *daemonServiceClient) SendChatMessage(ctx context.Context, req *connect.Request[v1.SendChatMessageRequest]) (*connect.Response[v1.SendChatMessageResponse], error) {
 	return c.sendChatMessage.CallUnary(ctx, req)
+}
+
+// WithdrawHeldReply calls bossanova.v1.DaemonService.WithdrawHeldReply.
+func (c *daemonServiceClient) WithdrawHeldReply(ctx context.Context, req *connect.Request[v1.WithdrawHeldReplyRequest]) (*connect.Response[v1.WithdrawHeldReplyResponse], error) {
+	return c.withdrawHeldReply.CallUnary(ctx, req)
 }
 
 // ReportChatStatus calls bossanova.v1.DaemonService.ReportChatStatus.
@@ -3295,6 +3316,12 @@ type DaemonServiceHandler interface {
 	// first if asleep) by bracketed-paste, then returns. Drives follow-up turns
 	// and cross-agent "second opinion" prompts without an interactive attach.
 	SendChatMessage(context.Context, *connect.Request[v1.SendChatMessageRequest]) (*connect.Response[v1.SendChatMessageResponse], error)
+	// WithdrawHeldReply takes back a reply the daemon is holding, or clears one
+	// it could not deliver, and returns it so the person can edit and send it
+	// again. Idempotent: a reply that is already gone answers is_withdrawn=false.
+	// Fails with FailedPrecondition while the reply is being typed into the
+	// agent.
+	WithdrawHeldReply(context.Context, *connect.Request[v1.WithdrawHeldReplyRequest]) (*connect.Response[v1.WithdrawHeldReplyResponse], error)
 	// Chat status (cross-client heartbeat sharing)
 	ReportChatStatus(context.Context, *connect.Request[v1.ReportChatStatusRequest]) (*connect.Response[v1.ReportChatStatusResponse], error)
 	SetChatPhase(context.Context, *connect.Request[v1.SetChatPhaseRequest]) (*connect.Response[v1.SetChatPhaseResponse], error)
@@ -4101,6 +4128,12 @@ func NewDaemonServiceHandler(svc DaemonServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(daemonServiceMethods.ByName("SendChatMessage")),
 		connect.WithHandlerOptions(opts...),
 	)
+	daemonServiceWithdrawHeldReplyHandler := connect.NewUnaryHandler(
+		DaemonServiceWithdrawHeldReplyProcedure,
+		svc.WithdrawHeldReply,
+		connect.WithSchema(daemonServiceMethods.ByName("WithdrawHeldReply")),
+		connect.WithHandlerOptions(opts...),
+	)
 	daemonServiceReportChatStatusHandler := connect.NewUnaryHandler(
 		DaemonServiceReportChatStatusProcedure,
 		svc.ReportChatStatus,
@@ -4727,6 +4760,8 @@ func NewDaemonServiceHandler(svc DaemonServiceHandler, opts ...connect.HandlerOp
 			daemonServiceGetChatTranscriptHandler.ServeHTTP(w, r)
 		case DaemonServiceSendChatMessageProcedure:
 			daemonServiceSendChatMessageHandler.ServeHTTP(w, r)
+		case DaemonServiceWithdrawHeldReplyProcedure:
+			daemonServiceWithdrawHeldReplyHandler.ServeHTTP(w, r)
 		case DaemonServiceReportChatStatusProcedure:
 			daemonServiceReportChatStatusHandler.ServeHTTP(w, r)
 		case DaemonServiceSetChatPhaseProcedure:
@@ -5232,6 +5267,10 @@ func (UnimplementedDaemonServiceHandler) GetChatTranscript(context.Context, *con
 
 func (UnimplementedDaemonServiceHandler) SendChatMessage(context.Context, *connect.Request[v1.SendChatMessageRequest]) (*connect.Response[v1.SendChatMessageResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.SendChatMessage is not implemented"))
+}
+
+func (UnimplementedDaemonServiceHandler) WithdrawHeldReply(context.Context, *connect.Request[v1.WithdrawHeldReplyRequest]) (*connect.Response[v1.WithdrawHeldReplyResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.WithdrawHeldReply is not implemented"))
 }
 
 func (UnimplementedDaemonServiceHandler) ReportChatStatus(context.Context, *connect.Request[v1.ReportChatStatusRequest]) (*connect.Response[v1.ReportChatStatusResponse], error) {

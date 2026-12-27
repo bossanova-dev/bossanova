@@ -204,6 +204,11 @@ func TestFindUnsavedWorkAllowsToolchainOutput_Sessions_AC306324(t *testing.T) {
 		unsavedCase{"vendor kept by hand", marked("vendor", "", ""), "vendor/lib/data"},
 		unsavedCase{"nuget obj", marked("obj", "project.assets.json", "{}"), ""},
 		unsavedCase{"obj kept by hand", marked("obj", "", ""), "obj/lib/data"},
+		unsavedCase{"terraform data under another name", func(t *testing.T, q *domain.UnsavedWorkQuery) {
+			marked("infra/.check-tfdata", "modules/modules.json", `{"Modules":[]}`)(t, q)
+			writeFixture(t, q.WorktreePath, "infra/.check-tfdata/providers/registry.terraform.io/LICENSE", "x\n")
+		}, ""},
+		unsavedCase{"modules kept by hand", marked("mine", "modules/modules.json", "{}"), "mine/lib/data"},
 		unsavedCase{"a marker at the worktree root covers nothing", func(t *testing.T, q *domain.UnsavedWorkQuery) {
 			ignore(t, q, "pyvenv.cfg")
 			writeFixture(t, q.WorktreePath, "pyvenv.cfg", "home = /usr/bin\n")

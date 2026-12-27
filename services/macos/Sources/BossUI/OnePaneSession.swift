@@ -11,10 +11,11 @@ import SwiftUI
 struct OnePaneSession: View {
   let session: Session
   @Bindable var model: AppModel
+  var hasMerged = false
 
   var body: some View {
     if model.capabilities.contains(.machineContent) {
-      OnePaneSessionWithChats(session: session, model: model)
+      OnePaneSessionWithChats(session: session, model: model, hasMerged: hasMerged)
     } else {
       OnePaneSessionKeyless(session: session, model: model)
     }
@@ -24,15 +25,19 @@ struct OnePaneSession: View {
 private struct OnePaneSessionWithChats: View {
   let session: Session
   @Bindable var model: AppModel
-  @SharedReader var list: ChatList
+  let hasMerged: Bool
+  @SharedReader var stored: ChatList
 
-  init(session: Session, model: AppModel) {
+  init(session: Session, model: AppModel, hasMerged: Bool) {
     self.session = session
     self.model = model
-    _list = SharedReader(.chats(session.id))
+    self.hasMerged = hasMerged
+    _stored = SharedReader(.chats(session.id))
   }
 
   var screen: OnePaneScreen { model.onePaneScreen(session, chats: list.chats) }
+  /// The chats, but for one deleted that Undo can still bring back.
+  var list: ChatList { model.staying(stored) }
   var labels: [String: String] { list.labels(sessionTitle: session.title) }
 
   var body: some View {
@@ -40,8 +45,9 @@ private struct OnePaneSessionWithChats: View {
     VStack(spacing: 0) {
       OnePaneHeader(session: session, model: model, screen: screen, list: list, labels: labels)
       OnePaneButtons(session: session, model: model, screen: screen, chatCount: list.chats.count)
-      OnePaneBody(session: session, model: model, screen: screen, list: list, isLoading: $list.isLoading, labels: labels)
+      OnePaneBody(session: session, model: model, screen: screen, list: list, isLoading: $stored.isLoading, labels: labels)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .modifier(MergeFinish(model: model, hasMerged: hasMerged))
     }
     .background(Palette.content)
   }
@@ -186,6 +192,8 @@ struct OnePaneButtons: View {
   /// The review page's link is being minted, on the way to the browser.
   @State var isOpeningReviewPage = false
 
+  var isMerging: Bool { session.isMerging || model.merges[session.id] == .merging }
+
   var body: some View {
     let tab = screen.tab
     HStack(spacing: Scale.sp6) {
@@ -216,8 +224,8 @@ struct OnePaneButtons: View {
       }
       Spacer(minLength: 0)
       if model.applies(.merge, to: session) {
-        OnePaneButton(icon: .merge, label: session.isMerging ? "Merging" : "Merge", isAccent: true) { model.askMerge(session) }
-          .disabled(session.isMerging)
+        OnePaneButton(icon: .merge, label: isMerging ? "Merging" : "Merge", isAccent: true) { model.askMerge(session) }
+          .disabled(isMerging)
       }
     }
     .padding(.vertical, Scale.sp6)
@@ -312,7 +320,7 @@ struct OnePaneBody: View {
     ScrollView {
       VStack(spacing: 0) {
         if list.isDaemonOffline {
-          note("Daemon offline — waiting to reconnect")
+          note("The computer is offline. Waiting for it to come back.")
         }
         if list.chats.isEmpty, isLoading {
           note("Loading chats…")

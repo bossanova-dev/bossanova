@@ -18,6 +18,7 @@ struct SecurityPage: View {
   @State var isNewShown = false
   @State var created: (name: String, plaintext: String)?
   @State var revoking: APIToken?
+  @State var comparing: DeviceList.Device?
 
   static let credentialCommands: [(title: String, detail: String, command: String)] = [
     ("See every machine and its state", "Approved, waiting for approval or revoked", "boss account devices ls"),
@@ -31,7 +32,7 @@ struct SecurityPage: View {
   var body: some View {
     SettingsPage("Security & access") {
       if let cloud = router.current as? CloudBackend, let account = model.account {
-        CloudDeviceEnrolSection(model: model, account: account, cloud: cloud)
+        CloudDeviceEnrolSection(model: model, account: account, cloud: cloud) { comparing = $0 }
           .id(CloudDeviceEnrolSection.Identity(account: account, cloud: cloud))
       }
       ViewerDevicesSection(model: model, pairURL: webURL("settings/security"))
@@ -57,6 +58,7 @@ struct SecurityPage: View {
       }
     }
     .task { await reload() }
+    .tokenSheet(item: $comparing) { ConfirmComputerView(device: $0, list: model.devices) }
     .tokenSheet(isPresented: $isNewShown) {
       NewTokenView(model: model) { name, plaintext in
         created = (name, plaintext)

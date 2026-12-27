@@ -85,13 +85,13 @@ extension Token {
   /// `--text-3`
   public static let text3 = web(light: 0x5B5C5E, dark: 0x979BA2)
   /// `--text-4`
-  public static let text4 = web(light: 0x9C9D9F, dark: 0x5B5F66)
+  public static let text4 = web(light: 0x6D6E70, dark: 0x858990)
   /// `--menu-text-2`
   public static let menuText2 = web(light: 0x303032, dark: 0xE3E8F0)
   /// `--menu-text-3`
   public static let menuText3 = web(light: 0x5D5E60, dark: 0x9FA4AB)
   /// `--menu-text-4`
-  public static let menuText4 = web(light: 0x9FA0A2, dark: 0x686C73)
+  public static let menuText4 = web(light: 0x6D6E70, dark: 0x8C9198)
   /// `--side-text-2`
   public static let sideText2 = web(light: 0x2D2E30, dark: 0xE0E5EC)
   /// `--side-text-3`
@@ -101,7 +101,7 @@ extension Token {
   /// `--chat-text-3`
   public static let chatText3 = web(light: 0x5D5E60, dark: 0x9B9FA7)
   /// `--chat-text-4`
-  public static let chatText4 = web(light: 0x9FA0A2, dark: 0x62666D)
+  public static let chatText4 = web(light: 0x6D6E70, dark: 0x898D94)
   /// `--accent`
   public static let accent = web(light: 0x4B9DF8, dark: 0x4B9DF8)
   /// `--accent-hover`

@@ -313,6 +313,26 @@ test('resolveBuildPlan reads attachments from a GraphQL connection payload', () 
   assert.equal(plan.attachment, canonical)
 })
 
+test('resolveBuildPlan reads a nameless upload on the host derived from LINEAR_API_ENDPOINT', (t) => {
+  const before = process.env.LINEAR_API_ENDPOINT
+  t.after(() => {
+    if (before === undefined) delete process.env.LINEAR_API_ENDPOINT
+    else process.env.LINEAR_API_ENDPOINT = before
+  })
+  const source = (url) =>
+    resolveBuildPlan({
+      issueID: 'ACME-1',
+      title: 'Stream the export',
+      attachments: [{ id: 'att', title: 'Implementation plan (ACME-1)', url }],
+    }).source
+  const derived = 'https://uploads-staging.issues.so/org/file'
+  delete process.env.LINEAR_API_ENDPOINT
+  assert.equal(source(derived), 'description')
+  process.env.LINEAR_API_ENDPOINT = 'https://api-staging.issues.so/graphql'
+  assert.equal(source(derived), 'attachment')
+  assert.equal(source(UPLOAD), 'attachment')
+})
+
 test('resolveBuildPlan builds a terse, title-only or non-Latin ticket', () => {
   const cases = [
     [{ title: 'Bump goose' }, '# Bump goose\n'],

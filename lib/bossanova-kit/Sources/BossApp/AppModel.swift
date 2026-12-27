@@ -108,6 +108,18 @@ public final class AppModel {
   /// A one-pane window's own screen, Details or the chat list, while it shows; a wider window shows
   /// them beside the view. Choosing a view or a chat leaves it.
   public private(set) var onePanePage: SessionPlace?
+  /// The session `sessionSelected` last placed. Until it is the selected one, the place is still the
+  /// session's before it.
+  public private(set) var placedSessionID: String?
+  /// The open session with its chats, once a phone's session screen has read them.
+  public var openChats: OpenChats?
+
+  public struct OpenChats: Equatable {
+    public let session: Session
+    public let chats: [Chat]
+
+    public init(session: Session, chats: [Chat]) { (self.session, self.chats) = (session, chats) }
+  }
   public var isInspectorShown = true
   /// Whether the open session has a review page, whose replies pane takes the details panel's
   /// place beside it. The open session's view keeps it current.
@@ -174,6 +186,16 @@ public final class AppModel {
     windowLayout = new
   }
 
+  /// Each working session's last step, for its row.
+  public internal(set) var lastSteps: [String: AgentStep] = [:]
+  public let proofThumbnails = ProofThumbnails()
+  /// The files sent from this device, which its chats show under their messages.
+  public let sentFiles = SentFiles()
+  /// Files another app handed over, until the person picks the chat they are for.
+  public var incomingFiles: [URL] = []
+  /// Files picked for a chat, by its id, until its reply box takes them.
+  public var filesForChat: [String: [URL]] = [:]
+
   /// The details rows and cards show beside the title and status.
   public var properties: [RowProperty] = RowProperty.defaults {
     didSet { prefs.set(properties.map(\.rawValue), forKey: "rowProperties") }
@@ -194,6 +216,10 @@ public final class AppModel {
     }
   }
   public var notifyWhenNeeded = true { didSet { prefs.set(notifyWhenNeeded, forKey: "notifyWhenNeeded") } }
+  /// The iPhone's notifications show a session's question and its answers.
+  public var answersFromNotification = true { didSet { prefs.set(answersFromNotification, forKey: "answersFromNotification") } }
+  /// The iPhone keeps a card on the Lock Screen while an agent works or needs the person.
+  public var showsLiveStatus = true { didSet { prefs.set(showsLiveStatus, forKey: "showsLiveStatus") } }
   /// Notify about sessions in every organization; otherwise only the one the list is narrowed to.
   public var notifyAllOrganizations = true {
     didSet {
@@ -219,10 +245,25 @@ public final class AppModel {
   /// Bumped by Enter or → on the chat list: the open chat's reply box takes the keyboard.
   public var replyFocusRequest = 0
   /// Each chat's unsent reply by chat id, as the web's chatDrafts.ts keeps it: a reply outlives a
-  /// chat switch and the chat view's layout change.
-  public var replyDrafts: [String: String] = [:]
+  /// chat switch and the chat view's layout change. `subscript(draft:)` keeps the other sheets' words here.
+  public var replyDrafts: [String: String] = [:] { didSet { if replyDrafts != oldValue { saveDraftsSoon() } } }
+  /// Where drafts outlive the app. Setting it brings back those already there.
+  @ObservationIgnored public var draftStore: DraftStore? { didSet { readDraftStore() } }
+  /// Until the drafts on disk are read, saving would lose them.
+  @ObservationIgnored var isDraftStoreRead = false
+  @ObservationIgnored var draftSave: Task<Void, Never>?
   /// Each chat's sent replies its transcript has not shown yet, by chat id, as the web's outbox.
   public var outbox: [String: [OutboxEntry]] = [:]
+  /// Messages that could not go yet, oldest first, in every chat.
+  public var held: [HeldMessage] = [] { didSet { if isHeldStoreRead { heldStore?.save(held) } } }
+  @ObservationIgnored var heldTries: [String: Date] = [:]
+  /// Where held messages outlive the app. Setting it brings back those already there.
+  @ObservationIgnored public var heldStore: HeldMessageStore? { didSet { readHeldStore() } }
+  /// Until the messages on disk are read, saving would lose them.
+  @ObservationIgnored var isHeldStoreRead = false
+  /// The files in each chat's reply box, by chat id, kept beside its words. `replyFiles(for:chatID:)`
+  /// reads it.
+  @ObservationIgnored var replyFiles: [String: (generation: Int, daemonID: String, files: ReplyFiles)] = [:]
   /// Settings opens on the Scheduler when the command menu asks for it.
   public var opensSchedulerInSettings = false
   /// Settings opens on this page when another view asks for it (for example, Enrol this Mac).
@@ -242,6 +283,23 @@ public final class AppModel {
   public var renamingChatID: String?
   public var confirm: Confirmation?
   public var banner: Banner?
+  /// The sessions and chats a swipe took off their lists, hidden there while Undo can still bring
+  /// them back and until they are gone.
+  public internal(set) var leaving: Set<String> = []
+  @ObservationIgnored var leavings: [String: Leaving] = [:]
+  /// How long a swiped row waits for Undo.
+  @ObservationIgnored public var undoHold: Duration = .seconds(5)
+  /// Where the open session last stood among those that need the person, from 0, so the next one
+  /// is still the next once it no longer needs them.
+  @ObservationIgnored public var queuePlace = 0
+  /// The merges started here, by session: running, then done for `mergedShown`.
+  public internal(set) var merges: [String: MergeStage] = [:]
+  @ObservationIgnored public var mergedShown: Duration = .seconds(2)
+  /// The screens open now on which a person compares a computer's fingerprint.
+  public var comparisons: Set<UUID> = []
+  /// The banner, unless a person compares a fingerprint. Its words can be the cloud's, which can
+  /// write another fingerprint in them, so it waits until the comparison is over.
+  public var visibleBanner: Banner? { comparisons.isEmpty ? banner : nil }
 
   public struct Confirmation: Identifiable, Sendable {
     public let id = UUID()
@@ -274,16 +332,32 @@ public final class AppModel {
     public var isError: Bool
     /// Shown as an Undo button while the banner is up.
     public var undo: (@MainActor @Sendable () -> Void)?
+    /// What the Mac's Edit menu calls the thing Undo takes back, as in "Undo Archive".
+    public var undoName = ""
+    /// Does it again, once undone.
+    public var redo: (@MainActor @Sendable () -> Void)?
+    /// What the phone does in the hand as the banner shows.
+    public enum Feel: Sendable { case success, error, light, none }
+    private var ownFeel: Feel?
+    /// Its own, else light for something Undo takes back, which is no more than a tap.
+    public var feel: Feel { ownFeel ?? (isError ? .error : undo != nil ? .light : .success) }
 
-    public init(text: String, isError: Bool, undo: (@MainActor @Sendable () -> Void)? = nil) {
+    public init(text: String, isError: Bool, feel: Feel? = nil, undo: (@MainActor @Sendable () -> Void)? = nil) {
       self.text = text
       self.isError = isError
+      self.ownFeel = feel
       self.undo = undo
     }
 
     public static func == (a: Banner, b: Banner) -> Bool { a.id == b.id }
   }
 
+  /// The phone's pass through the sessions that need the person, while it is open.
+  public var catchUp: CatchUp?
+  /// Out of the way while a session is open, and back where it was on the return to the list.
+  public var isCatchUpShown: Bool { catchUp != nil && selectedSessionID == nil }
+  /// The session whose question is being answered over the list.
+  public var answeringSession: Session?
   /// The session whose send-back note is being written.
   public var sendBackSession: Session?
   /// The session whose history is shown.
@@ -308,6 +382,11 @@ public final class AppModel {
 
   /// Sign-in state; nil where the app has no account flow, such as screenshot runs.
   public var account: AccountModel?
+  /// The account's devices; the preview world, which has no account, sets its own.
+  public var devices: DeviceList? { account?.devices ?? previewDevices }
+  public var previewDevices: DeviceList?
+  /// The computer whose fingerprint is being compared.
+  public var confirmingComputer: DeviceList.Device?
   public var pendingDeviceJoin: PendingDeviceJoin?
   public var pendingDeviceJoins: [PendingDeviceJoin] = []
   @ObservationIgnored private var deferredDeviceJoinIDs: Set<String> = []
@@ -370,6 +449,8 @@ public final class AppModel {
     properties = preferences.stringArray(forKey: "rowProperties").map(RowProperty.parse) ?? RowProperty.defaults
     opensOnReviewPage = preferences.object(forKey: "opensOnReviewPage") as? Bool ?? true
     notifyWhenNeeded = preferences.object(forKey: "notifyWhenNeeded") as? Bool ?? true
+    answersFromNotification = preferences.object(forKey: "answersFromNotification") as? Bool ?? true
+    showsLiveStatus = preferences.object(forKey: "showsLiveStatus") as? Bool ?? true
     notifyAllOrganizations = preferences.object(forKey: "notifyAllOrganizations") as? Bool ?? true
     hasCompletedFirstRun = preferences.bool(forKey: "hasCompletedFirstRun")
     pinnedActions = preferences.stringArray(forKey: "pinnedActions") ?? SessionAction.defaultPins
@@ -400,11 +481,12 @@ public final class AppModel {
     guard preferenceSync == nil else { return }
     let router = router
     preferenceSync = Task { [weak self] in
-      var isFirst = true
-      for await backend in router.values() {
-        // The open session and chat belong to the backend that listed them.
-        if !isFirst { self?.leaveBackend() }
-        isFirst = false
+      var followed: Int?
+      for await (backend, generation) in router.backends() {
+        // The open session and chat belong to the backend that listed them. Coming back to the app
+        // sends the same one again, and must leave the person where they were.
+        if let followed, followed != generation { self?.leaveBackend() }
+        followed = generation
         guard let p = try? await backend.accountPreferences(), p.isSaved else { continue }
         self?.adopt(p)
       }
@@ -628,15 +710,13 @@ public final class AppModel {
     case .snooze:
       return capabilities.contains(.sessionActions) && capabilities.contains(.snooze)
     case .proof:
-      return hasFullMachineContent && s.reviewPageApplies
-    case .chat, .terminal, .chattrash:
+      return showsReviewPages && s.reviewPageApplies
+    case .chat, .terminal, .chattrash, .history:
       return capabilities.contains(.machineContent)
-    case .history:
-      return hasFullMachineContent
     case .serve:
-      return hasFullMachineContent && s.hasServeCommand
+      return capabilities.contains(.machineContent) && s.hasServeCommand
     case .sendback:
-      return hasFullMachineContent && (s.need == .merge || s.need == .review) && s.prNumber != nil
+      return capabilities.contains(.machineContent) && (s.need == .merge || s.need == .review) && s.prNumber != nil
     }
   }
 
@@ -644,7 +724,7 @@ public final class AppModel {
   public func canPerform(_ action: AskAction, on s: Session) -> Bool {
     switch action {
     case .merge: return applies(.merge, to: s)
-    case .sendToRepair: return hasFullMachineContent && s.prNumber != nil
+    case .sendToRepair: return capabilities.contains(.machineContent) && s.prNumber != nil
     case .resume: return applies(.resume, to: s)
     case .openConflict, .openChecks, .github: return s.page(for: action) != nil
     case .answer, .reply, .openChat, .openProof, .open: return true
@@ -707,6 +787,8 @@ public final class AppModel {
       openExternal(url)
     } catch is ProofKeyMissing {
       openExternal(webReviewURL(s))
+    } catch is SealedAttachCustodyError {
+      openExternal(webReviewURL(s))
     } catch {
       banner = Banner(text: error.localizedDescription, isError: true)
     }
@@ -729,7 +811,7 @@ public final class AppModel {
   /// The review page's replies pane is beside the view, so Details opens over it (the web's
   /// useDetailsPanel) rather than beside it.
   public var isDetailsOverReview: Bool {
-    hasFullMachineContent && detailTab == .proof && openSessionHasProofPage
+    showsReviewPages && detailTab == .proof && openSessionHasProofPage
   }
 
   public var isDetailsShown: Bool { isDetailsOverReview ? isDetailsOverReviewShown : isInspectorShown }
@@ -825,6 +907,7 @@ public final class AppModel {
   public func sessionSelected(_ s: Session?) {
     // Back on the list, the keys carry on from the session that was open.
     if let id = selectedSessionID { highlightedSessionID = id }
+    placedSessionID = selectedSessionID
     let named = namedOpening?.sessionID == selectedSessionID ? namedOpening : nil
     namedOpening = nil
     isDetailsOverReviewShown = false
@@ -841,14 +924,13 @@ public final class AppModel {
   /// The tab a session opens on: its review page where that applies, unless this Mac opens
   /// sessions on their chats.
   public func openingTab(for s: Session?) -> DetailTab {
-    guard opensOnReviewPage, hasFullMachineContent, let s, s.opensOnReviewPage else { return .chats }
+    guard opensOnReviewPage, showsReviewPages, let s, s.opensOnReviewPage else { return .chats }
     return .proof
   }
 
   public var capabilities: BackendCapabilities { router.current.capabilities }
 
-  /// Whether every machine view works here, not only those an enrolled device's gate admits.
-  public var hasFullMachineContent: Bool { capabilities.isSuperset(of: [.machineContent, .fullMachineContent]) }
+  public var showsReviewPages: Bool { capabilities.isSuperset(of: [.machineContent, .proofLinks]) }
 
   // MARK: Display
 
@@ -1125,10 +1207,25 @@ public final class AppModel {
   /// Reads the list again now, so a change made here shows at once and not at the next poll.
   private func refreshSessions() async { try? await SharedReader(.sessions).load() }
 
+  /// Renames the session, with Undo to its old title while the banner shows.
   public func rename(_ s: Session, to title: String) {
     let t = title.trimmingCharacters(in: .whitespaces)
     guard !t.isEmpty, t != s.title else { return }
-    change { try await $0.renameSession(id: s.id, title: t) }
+    change { [weak self] in
+      try await $0.renameSession(id: s.id, title: t)
+      await self?.sayRenamed(from: s, to: t)
+    }
+  }
+
+  private func sayRenamed(from old: Session, to new: String) {
+    var said = Banner(text: "Session renamed", isError: false)
+    let (id, title) = (old.id, old.title)
+    if !title.isEmpty {
+      said.undo = { [weak self] in self?.change { try await $0.renameSession(id: id, title: title) } }
+      said.undoName = "Rename"
+      said.redo = { [weak self] in self?.rename(old, to: new) }
+    }
+    banner = said
   }
 
   public func setOrchestrator(_ s: Session, _ on: Bool) {
@@ -1160,13 +1257,13 @@ public final class AppModel {
   }
 
   /// Archives, asking once more when the daemon refuses because files would be deleted.
-  private func archive(_ s: Session, discardFiles: Bool) async {
+  func archive(_ s: Session, discardFiles: Bool, isAnnounced: Bool = true) async {
     let backend = router.current
     let wasSelected = selectedSessionID == s.id
     if wasSelected { selectedSessionID = nil }
     do {
       try await backend.archiveSession(id: s.id, discardFiles: discardFiles)
-      banner = Banner(text: "Archived", isError: false)
+      if isAnnounced { banner = Banner(text: "Archived", isError: false) }
       await refreshSessions()
     } catch let e as BackendError where e.kind == .losesFiles {
       if wasSelected, selectedSessionID == nil { selectedSessionID = s.id }
@@ -1194,9 +1291,12 @@ public final class AppModel {
       do {
         // What the server stored, which an older one may not have limited as asked.
         let stored = try await backend.snoozeSession(id: s.id, term: term)
-        banner = Banner(text: "Snoozed \(stored.returnWords(now: Date()))", isError: false) { [weak self] in
+        var said = Banner(text: "Snoozed \(stored.returnWords(now: Date()))", isError: false) { [weak self] in
           self?.change { try await $0.unsnoozeSession(id: s.id) }
         }
+        said.undoName = "Not Now"
+        said.redo = { [weak self] in self?.snooze(s, for: preset) }
+        banner = said
         await refreshSessions()
       } catch {
         banner = Banner(text: error.localizedDescription, isError: true)
@@ -1226,15 +1326,27 @@ public final class AppModel {
   public func sendBack(_ s: Session, note: String) {
     let backend = router.current
     let hold = sendBackHold
+    var sent = Banner(
+      text: s.prNumber.map { "Sent #\($0) back · Working in a new chat" } ?? "Sent back · Working in a new chat", isError: false)
+    let sentID = sent.id
     let task = Task {
       try await Task.sleep(for: hold)
+      // A banner held back can show after this, when there is nothing left to undo.
+      if banner?.id == sentID { banner?.undo = nil }
       try await backend.sendBack(s, note: note)
+      self[draft: .sendBack(s.id)] = ""
     }
-    banner = Banner(
-      text: s.prNumber.map { "Sent #\($0) back · Working in a new chat" } ?? "Sent back · Working in a new chat", isError: false
-    ) { task.cancel() }
+    sent.undo = { [weak self] in
+      task.cancel()
+      self?.catchUp?.undo(s.id)
+    }
+    sent.undoName = "Send Back"
+    sent.redo = { [weak self] in self?.sendBack(s, note: note) }
+    banner = sent
+    catchUp?.finish(s.id, .sentBack)
     Task {
       do { try await task.value } catch is CancellationError {} catch {
+        catchUp?.undo(s.id)
         banner = Banner(text: error.localizedDescription, isError: true)
       }
     }
@@ -1256,15 +1368,28 @@ public final class AppModel {
 
   public func merge(_ request: MergeRequest) {
     let backend = router.current
+    let id = request.sessionID
+    merges[id] = .merging
     Task {
       do {
         let outcome = try await backend.merge(request)
+        merges[id] = outcome.isMerged ? .merged : nil
         banner = Banner(text: outcome.text, isError: !outcome.isMerged)
+        if outcome.isMerged { Task { await leaveMerged(id) } }
         await refreshSessions()
       } catch {
+        merges[id] = nil
         banner = Banner(text: error.localizedDescription, isError: true)
       }
     }
+  }
+
+  /// Leaves the button on Merged long enough to be seen. Catch up moves on a little sooner.
+  private func leaveMerged(_ id: String) async {
+    try? await Task.sleep(for: mergedShown * 0.6)
+    catchUp?.finish(id, .merged)
+    try? await Task.sleep(for: mergedShown * 0.4)
+    merges[id] = nil
   }
 
   public func setServing(_ s: Session, _ on: Bool) {
@@ -1277,13 +1402,20 @@ public final class AppModel {
   @discardableResult
   public func send(_ text: String, session: Session, chatID: String, uploadIDs: [String] = []) async -> Bool {
     do {
-      let outcome = try await router.current.sendMessage(sessionID: session.id, chatID: chatID, text: text, uploadIDs: uploadIDs)
-      if let notice = outcome.notice { banner = Banner(text: notice, isError: false) }
+      try await post(text, sessionID: session.id, chatID: chatID, uploadIDs: uploadIDs)
       return true
     } catch {
-      banner = Banner(text: error.localizedDescription, isError: true)
+      sayNotSent(error)
       return false
     }
+  }
+
+  func sayNotSent(_ error: any Error) {
+    banner = Banner(text: UndeliveredReason.text(error.localizedDescription), isError: true)
+  }
+
+  func say(_ outcome: SendOutcome) {
+    if let notice = outcome.notice { banner = Banner(text: notice, isError: false) }
   }
 
   /// Records the review page's chat on `agent`, before its first message: recording is idempotent
@@ -1302,7 +1434,30 @@ public final class AppModel {
   }
 
   public func answer(_ q: ChatQuestion, _ answer: QuestionAnswer, session: Session, chatID: String) {
-    run { try await $0.answerQuestion(sessionID: session.id, chatID: chatID, questionID: q.id, answer: answer) }
+    Task { await submit(answer, to: q, session: session, chatID: chatID) }
+  }
+
+  /// Answers the agent's question; false when it could not, which the banner says.
+  @discardableResult
+  public func submit(_ answer: QuestionAnswer, to q: ChatQuestion, session: Session, chatID: String) async -> Bool {
+    do {
+      try await router.current.answerQuestion(sessionID: session.id, chatID: chatID, questionID: q.id, answer: answer)
+    } catch {
+      banner = Banner(text: error.localizedDescription, isError: true)
+      return false
+    }
+    self[draft: .answer(chatID: chatID, questionID: q.id)] = ""
+    catchUp?.finish(session.id, .answered)
+    Task { await refreshSessions() }
+    return true
+  }
+
+  /// Replies to a question asked only in words, as Catch up and the answer sheet do.
+  public func reply(_ text: String, session: Session, chatID: String) async -> Bool {
+    guard await send(text, session: session, chatID: chatID) else { return false }
+    catchUp?.finish(session.id, .answered)
+    Task { await refreshSessions() }
+    return true
   }
 
   public func newChat(_ s: Session, message: String, agent: AgentChoice = AgentChoice()) {
@@ -1310,6 +1465,7 @@ public final class AppModel {
     Task {
       do {
         let id = try await backend.newChat(sessionID: s.id, title: "chat", firstMessage: message, agent: agent)
+        self[draft: .newChat(s.id)] = ""
         selectedChatID = id
         detailTab = .chats
       } catch {

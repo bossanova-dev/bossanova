@@ -5,7 +5,8 @@ import Foundation
 public enum UploadResult: Sendable, Equatable {
   /// The daemon holds the file until a send names this id.
   case uploaded(id: String)
-  case failed(String)
+  /// Why not, and whether sending the same file again can end differently.
+  case failed(String, canRetry: Bool = true)
 }
 
 /// Where a chat's reply box sends its files before a message names them.
@@ -183,7 +184,7 @@ final class URLSessionAttachSocket: AttachSocket {
 /// A chat's upload channel (useChatAttachments' AttachmentQueue over wsAttach's upload loop): one
 /// socket opened on the first upload, at most four chunks unacknowledged per file, and a transfer
 /// that hears nothing for a minute abandoned. A socket that closes fails every file still on it;
-/// the next upload opens a fresh one, unless the machine refused uploads outright. When built with
+/// the next upload opens a fresh one, so a machine that refused is asked again. When built with
 /// `seal`, every connection generates a fresh lowercase nonce, verifies `attach_context` and the
 /// daemon-signed key box, seals each chunk on direction 3, and fails closed on any error.
 public actor AttachUploadChannel: ChatUploadChannel {
@@ -193,17 +194,16 @@ public actor AttachUploadChannel: ChatUploadChannel {
   }
 
   private enum OpenError: Error {
-    case failed(String)
+    case failed(String, canRetry: Bool = true)
   }
 
   private static let encryptionFailedMessage =
     "The upload's encryption check failed, so it was stopped."
   private static let keyTimeoutMessage =
     "The encryption key did not arrive in time. Try again."
-  private static let approvalRequiredMessage =
-    "Approve \(ThisDevice.words) on your Devices page to attach files on this machine."
-  private static let daemonNotOnRosterMessage =
-    "This computer isn't on your devices yet. Run boss devices request on it, then approve it."
+  /// This device is not approved: the one failure that approving it puts right.
+  public static let approvalRequiredMessage =
+    "Approve \(ThisDevice.words) under Settings › Security & access to attach files on this computer."
   private static let cloudUnreachableMessage =
     "Could not reach Bossanova Cloud to upload."
   private static let oldDaemonMessage =
@@ -216,10 +216,6 @@ public actor AttachUploadChannel: ChatUploadChannel {
     "terminal sealing is not supported on this machine"
   private static let sealUnavailableExitReason =
     "terminal encryption is unavailable on this daemon"
-  private static let approvalRefusals: Set<String> = [
-    "viewer device is not approved on this daemon",
-    "cloud terminals are limited to approved devices on this machine",
-  ]
   private static let policyRefusals: Set<String> = [
     "cloud control is read-only on this machine",
     "cloud control is private on this machine",
@@ -262,13 +258,11 @@ public actor AttachUploadChannel: ChatUploadChannel {
   let makeSeal: (@Sendable (_ nonce: String) async throws -> SealedAttach)?
   var socket: (any AttachSocket)?
   var activeSeal: SealedAttach?
-  private var lastTeardown: (socketID: ObjectIdentifier, message: String)?
+  private var lastTeardown: (socketID: ObjectIdentifier, message: String, canRetry: Bool)?
   private var opening: OpenAttempt?
   var isSendingSealed = false
   var sealedSendWaiters: [CheckedContinuation<Void, Never>] = []
   var transfers: [String: Transfer] = [:]
-  /// Set when the machine refused uploads for good; every later upload fails with it.
-  var refusal: String?
 
   init(
     stallTimeout: Duration = .seconds(60),
@@ -309,29 +303,24 @@ public actor AttachUploadChannel: ChatUploadChannel {
   }
 
   public func upload(_ file: URL, progress: @escaping @Sendable (Double) -> Void) async -> UploadResult {
-    if let refusal { return .failed(refusal) }
     let name = file.lastPathComponent
     let size = (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-    if let why = AttachFrame.refusal(name: name, size: size) { return .failed(why) }
-    guard let handle = try? FileHandle(forReadingFrom: file) else { return .failed("The file could not be read.") }
+    if let why = AttachFrame.refusal(name: name, size: size) { return .failed(why, canRetry: false) }
+    guard let handle = try? FileHandle(forReadingFrom: file) else { return .failed("The file could not be read.", canRetry: false) }
     defer { try? handle.close() }
     let socket: any AttachSocket
     do {
       socket = try await open()
     } catch let error as OpenError {
       switch error {
-      case .failed(let message): return .failed(message)
+      case .failed(let message, let canRetry): return .failed(message, canRetry: canRetry)
       }
     } catch {
       return .failed(Self.cloudUnreachableMessage)
     }
 
     if makeSeal != nil, self.socket !== socket || activeSeal?.isKeyOpen != true {
-      let reason =
-        refusal
-        ?? (lastTeardown?.socketID == ObjectIdentifier(socket) ? lastTeardown?.message : nil)
-        ?? Self.connectionClosedMessage
-      return .failed(reason)
+      return failure(on: socket) ?? .failed(Self.connectionClosedMessage)
     }
 
     let id = "u-\(UUID().uuidString.lowercased())"
@@ -372,11 +361,17 @@ public actor AttachUploadChannel: ChatUploadChannel {
     } catch let error as OpenError {
       if let done = transfers[id]?.result { return done }
       switch error {
-      case .failed(let message): return .failed(message)
+      case .failed(let message, let canRetry): return .failed(message, canRetry: canRetry)
       }
     } catch {
       return transfers[id]?.result ?? .failed(Self.connectionClosedMessage)
     }
+  }
+
+  /// Why `s` was dropped, when it was the last to be.
+  private func failure(on s: any AttachSocket) -> UploadResult? {
+    guard let lastTeardown, lastTeardown.socketID == ObjectIdentifier(s) else { return nil }
+    return .failed(lastTeardown.message, canRetry: lastTeardown.canRetry)
   }
 
   public func close() {
@@ -384,7 +379,7 @@ public actor AttachUploadChannel: ChatUploadChannel {
     socket = nil
     activeSeal = nil
     if let currentSocket {
-      lastTeardown = (ObjectIdentifier(currentSocket), "Upload canceled.")
+      lastTeardown = (ObjectIdentifier(currentSocket), "Upload canceled.", true)
     }
     failAllOpenWaiters(message: "Upload canceled.")
     settleAll("Upload canceled.")
@@ -392,7 +387,6 @@ public actor AttachUploadChannel: ChatUploadChannel {
   }
 
   func open() async throws -> any AttachSocket {
-    if let refusal { throw OpenError.failed(refusal) }
     guard let makeSeal else {
       if let socket { return socket }
       let opened = try await connect(nil)
@@ -432,17 +426,12 @@ public actor AttachUploadChannel: ChatUploadChannel {
     let preparedSeal: SealedAttach
     do {
       preparedSeal = try await makeSeal(nonce)
-    } catch let error as SealedAttachCustodyError where error == .daemonNotOnRoster {
-      failOpen(attemptID: attemptID, message: Self.daemonNotOnRosterMessage)
-      return
-    } catch let error as SealedAttachCustodyError where error == .rosterUpgradeRequired {
-      failOpen(attemptID: attemptID, message: error.localizedDescription)
-      return
     } catch let error where EnrolledDeviceCustody.isTransientTransportError(error) {
       failOpen(attemptID: attemptID, message: Self.cloudUnreachableMessage)
       return
     } catch {
-      failOpen(attemptID: attemptID, message: Self.approvalRequiredMessage)
+      let why = SealedAttachCustodyError(error)
+      failOpen(attemptID: attemptID, message: Self.words(for: why), canRetry: why != .daemonRemoved && why != .rosterUpgradeRequired)
       return
     }
 
@@ -451,7 +440,8 @@ public actor AttachUploadChannel: ChatUploadChannel {
     do {
       opened = try await connect(nonce)
     } catch {
-      failOpen(attemptID: attemptID, message: Self.cloudUnreachableMessage)
+      let why = SealedAttachCustodyError(error)
+      failOpen(attemptID: attemptID, message: why.refusesToken ? Self.words(for: why) : Self.cloudUnreachableMessage)
       return
     }
 
@@ -470,6 +460,10 @@ public actor AttachUploadChannel: ChatUploadChannel {
     Task { await read(opened) }
   }
 
+  private static func words(for why: SealedAttachCustodyError) -> String {
+    why == .deviceNotApproved ? approvalRequiredMessage : why.localizedDescription
+  }
+
   private func waitForOpen(attemptID: UUID) async throws -> any AttachSocket {
     let waiterID = UUID()
     let result: Result<any AttachSocket, OpenError> = await withTaskCancellationHandler {
@@ -479,9 +473,7 @@ public actor AttachUploadChannel: ChatUploadChannel {
           return
         }
         guard opening?.id == attemptID else {
-          if let refusal {
-            continuation.resume(returning: .failure(.failed(refusal)))
-          } else if let socket, activeSeal?.isKeyOpen == true {
+          if let socket, activeSeal?.isKeyOpen == true {
             continuation.resume(returning: .success(socket))
           } else {
             continuation.resume(returning: .failure(.failed(Self.connectionClosedMessage)))
@@ -518,17 +510,17 @@ public actor AttachUploadChannel: ChatUploadChannel {
     }
   }
 
-  private func failOpen(attemptID: UUID, message: String) {
+  private func failOpen(attemptID: UUID, message: String, canRetry: Bool = true) {
     guard opening?.id == attemptID else { return }
-    failAllOpenWaiters(message: message)
+    failAllOpenWaiters(message: message, canRetry: canRetry)
   }
 
-  private func failAllOpenWaiters(message: String) {
+  private func failAllOpenWaiters(message: String, canRetry: Bool = true) {
     guard let attempt = opening else { return }
     opening = nil
     attempt.timeoutTask?.cancel()
     for waiter in attempt.waiters {
-      waiter.continuation.resume(returning: .failure(.failed(message)))
+      waiter.continuation.resume(returning: .failure(.failed(message, canRetry: canRetry)))
     }
   }
 
@@ -536,7 +528,7 @@ public actor AttachUploadChannel: ChatUploadChannel {
     if socket === s {
       socket = nil
       activeSeal = nil
-      lastTeardown = (ObjectIdentifier(s), message)
+      lastTeardown = (ObjectIdentifier(s), message, true)
     }
     failAllOpenWaiters(message: message)
     settleAll(message)
@@ -566,7 +558,7 @@ public actor AttachUploadChannel: ChatUploadChannel {
     }
     if transfers[id]?.result != nil { return }
     guard socket === targetSocket, var seal = activeSeal, seal.isKeyOpen else {
-      throw OpenError.failed(refusal ?? Self.encryptionFailedMessage)
+      throw OpenError.failed(Self.encryptionFailedMessage)
     }
     let sealed: Data
     do {
@@ -603,17 +595,18 @@ public actor AttachUploadChannel: ChatUploadChannel {
     let hadContext = activeSeal?.hasContext ?? false
     socket = nil
     activeSeal = nil
-    switch s.closeCode {
-    case 4005: refusal = Self.oldDaemonMessage
-    case 4004: refusal = "This machine keeps its content local, so files cannot be attached."
-    case 4003: refusal = "This chat is no longer available."
-    case 1011 where makeSeal != nil && !hadContext && s.closeReason == Self.oldDaemonCloseReason:
-      refusal = Self.oldDaemonMessage
-    default: break
-    }
-    let message = refusal ?? Self.connectionClosedMessage
-    failAllOpenWaiters(message: message)
-    settleAll(message)
+    let message =
+      switch s.closeCode {
+      case 4005: Self.oldDaemonMessage
+      case 4004: "This machine keeps its content local, so files cannot be attached."
+      case 4003: "This chat is no longer available."
+      case 1011 where makeSeal != nil && !hadContext && s.closeReason == Self.oldDaemonCloseReason: Self.oldDaemonMessage
+      default: Self.connectionClosedMessage
+      }
+    let canRetry = s.closeCode != 4003
+    lastTeardown = (ObjectIdentifier(s), message, canRetry)
+    failAllOpenWaiters(message: message, canRetry: canRetry)
+    settleAll(message, canRetry: canRetry)
   }
 
   private func handleSealed(_ message: AttachMessage, on s: any AttachSocket) -> Bool {
@@ -678,10 +671,9 @@ public actor AttachUploadChannel: ChatUploadChannel {
 
   private func handleSealedExit(_ reason: String, on s: any AttachSocket) -> Bool {
     if reason == Self.oldDaemonExitReason {
-      refusal = Self.oldDaemonMessage
       teardownSocket(s, message: Self.oldDaemonMessage)
-    } else if Self.approvalRefusals.contains(reason) {
-      teardownSocket(s, message: Self.approvalRequiredMessage)
+    } else if UnknownDeviceRefusal.reasons.contains(reason) {
+      teardownSocket(s, message: UnknownDeviceRefusal.message)
     } else if Self.policyRefusals.contains(reason) {
       teardownSocket(s, message: reason)
     } else if reason == Self.sealUnavailableExitReason {
@@ -710,9 +702,9 @@ public actor AttachUploadChannel: ChatUploadChannel {
     }
   }
 
-  func settleAll(_ message: String) {
+  func settleAll(_ message: String, canRetry: Bool = true) {
     for id in transfers.keys where transfers[id]?.result == nil {
-      transfers[id]?.result = .failed(message)
+      transfers[id]?.result = .failed(message, canRetry: canRetry)
       wake(id)
     }
   }

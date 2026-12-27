@@ -89,7 +89,11 @@ func TestTerminalRepoReadOnlyDoesNotWake(t *testing.T) {
 	h.client.closeAllAttaches()
 	h.chats.rows["claude-1"] = chatRow{}
 	h.client.handleAttach(t.Context(), &pb.TerminalAttachCommand{AttachId: "sleep", ChatId: "claude-1"}, out)
-	if msg := <-out; msg.GetExited().GetReason() != "cloud control is read-only; cannot wake chat" {
+	msg := <-out
+	for msg.GetExited().GetAttachId() == "view" { // the first attach reports its own close
+		msg = <-out
+	}
+	if msg.GetExited().GetReason() != "cloud control is read-only; cannot wake chat" {
 		t.Fatalf("wake refusal = %v", msg)
 	}
 }

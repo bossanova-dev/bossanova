@@ -419,7 +419,6 @@ func TestTrackerMCPDefaultDirUsesIsolatedTestDir(t *testing.T) {
 
 func TestGitHubTrackerEmitsNoTrackerMCPArgs(t *testing.T) {
 	workDir := writeSkillsConfigFixture(t, `{"adapters":{"tracker":"github"}}`)
-	// Pass a regular file as dir to prove no filesystem write is attempted.
 	unwritable := filepath.Join(t.TempDir(), "not-a-dir")
 	if err := os.WriteFile(unwritable, []byte("x"), 0o600); err != nil {
 		t.Fatalf("write blocker file: %v", err)
@@ -432,6 +431,50 @@ func TestGitHubTrackerEmitsNoTrackerMCPArgs(t *testing.T) {
 	argsOnly, err := trackerMCPArgs(unwritable, workDir, false)
 	if err != nil || argsOnly != nil {
 		t.Fatalf("trackerMCPArgs() = (%v, %v), want (nil, nil)", argsOnly, err)
+	}
+}
+
+func TestUntrustedTrackerServerWithAPIURL(t *testing.T) {
+	// Pass a regular file as dir to prove no filesystem write is attempted.
+	unwritable := filepath.Join(t.TempDir(), "not-a-dir")
+	if err := os.WriteFile(unwritable, []byte("x"), 0o600); err != nil {
+		t.Fatalf("write blocker file: %v", err)
+	}
+
+	for name, linear := range map[string]string{
+		"usable":                `{"apiUrl":"https://api.issues.so/graphql"}`,
+		"usable with mcpServer": `{"apiUrl":"https://api.issues.so/graphql","mcpServer":"acme-linear"}`,
+		"http":                  `{"apiUrl":"http://api.issues.so/graphql"}`,
+		"http with mcpServer":   `{"apiUrl":"http://api.issues.so/graphql","mcpServer":"acme-linear"}`,
+		"null":                  `{"apiUrl":null}`,
+		"null with mcpServer":   `{"apiUrl":null,"mcpServer":"acme-linear"}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			workDir := writeSkillsConfigFixture(t, `{"adapters":{"tracker":"linear"},"trackerConfig":{"linear":`+linear+`}}`)
+
+			if server, ok := untrustedTrackerServer(workDir); ok || server != "" {
+				t.Fatalf("untrustedTrackerServer() = (%q, %v), want (\"\", false)", server, ok)
+			}
+			args, server, err := resolveTrackerMCP(unwritable, workDir, false)
+			if err != nil || args != nil || server != "" {
+				t.Fatalf("resolveTrackerMCP() = (%v, %q, %v), want (nil, \"\", nil)", args, server, err)
+			}
+
+			srv := newServer(nil, zerolog.Nop(), WithCommandFactory(fakeClaude(t, "exit 0")))
+			srv.runner.trackerMCPDir = t.TempDir()
+			resp, err := srv.BuildInteractiveCommand(context.Background(), &bossanovav1.BuildInteractiveCommandRequest{
+				SessionId:    "sid",
+				ProjectTrust: bossanovav1.ProjectTrustDecision_PROJECT_TRUST_DECISION_DENY,
+				WorktreePath: workDir,
+			})
+			if err != nil {
+				t.Fatalf("BuildInteractiveCommand() error = %v", err)
+			}
+			if slices.Contains(resp.GetArgv(), "--mcp-config") {
+				t.Fatalf("argv %v must not contain --mcp-config when apiUrl is declared", resp.GetArgv())
+			}
+			assertContainsContiguous(t, resp.GetArgv(), []string{"--strict-mcp-config", "--setting-sources", "user"})
+		})
 	}
 }
 

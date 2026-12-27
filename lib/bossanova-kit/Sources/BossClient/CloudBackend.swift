@@ -117,33 +117,13 @@ public struct CloudBackend: BossBackend {
     return organizationID.isEmpty ? nil : organizationID
   }
 
-  /// The procedures behind `.fullMachineContent`'s views, which the enrolled gate still refuses.
-  static let fullMachineContentProcedures: Set<String> = [
-    "ProxyGetSessionTimeline",
-    "ProxySendBackToRepair",
-    "ProxyStartSessionServe",
-    "ProxyStopSessionServe",
-    "ProxyEmptyTrash",
-    "ProxyResurrectSession",
-    "ProxyRemoveSession",
-    "MintProofViewLink",
-    "ProxyListAgents",
-    "ProxyListAgentModels",
-    "ProxyListRepoPrs",
-    "ProxyListTrackerIssues",
-    "ProxyGetDaemonSettings",
-    "ProxyUpdateDaemonSettings",
-    "ProxyGetRepo",
-    "ProxyUpdateRepo",
-  ]
-
   public var capabilities: BackendCapabilities {
     var caps = BackendCapabilities.all.subtracting(.localRepositories)
     if !contentGate.admits(procedure: "ProxySendChatMessage") {
       caps.remove(.machineContent)
     }
-    if !Self.fullMachineContentProcedures.allSatisfy(contentGate.admits(procedure:)) {
-      caps.remove(.fullMachineContent)
+    if !contentGate.admits(procedure: "MintProofViewLink") {
+      caps.remove(.proofLinks)
     }
     if activeSealedAttachCustody == nil {
       caps.remove(.chatUploads)
@@ -180,10 +160,13 @@ public struct CloudBackend: BossBackend {
     let message = e.message ?? e.localizedDescription
     if let exception = e.exception {
       if EnrolledDeviceCustody.isTransientTransportError(exception) {
-        return BackendError(.offline, message.isEmpty ? "Bossanova Cloud is unreachable" : message)
+        let noNetwork: [URLError.Code] = [.notConnectedToInternet, .dataNotAllowed, .cannotFindHost, .dnsLookupFailed]
+        let neverLeft = (exception as? URLError).map { noNetwork.contains($0.code) } ?? (exception as? BackendError)?.neverLeft
+        return BackendError(
+          .offline, message.isEmpty ? "Bossanova Cloud is unreachable" : message, neverLeft: neverLeft ?? false)
       }
       if EnrolledDeviceCustody.isURLError(exception) {
-        return BackendError(.failed, message)
+        return BackendError(.indefinite, message)
       }
     }
     switch e.code {
@@ -193,7 +176,7 @@ public struct CloudBackend: BossBackend {
       return isDeviceNotApproved(e) ? .deviceNotApproved : BackendError(.forbidden, message)
     case .unavailable, .deadlineExceeded:
       return BackendError(.offline, message.isEmpty ? "Bossanova Cloud is unreachable" : message)
-    default: return BackendError(.failed, message)
+    default: return .other(e.code, message)
     }
   }
 
@@ -310,10 +293,14 @@ public struct CloudBackend: BossBackend {
   }
 
   public func transcript(sessionID: String, chatID: String) async throws -> Transcript {
+    try await transcript(sessionID: sessionID, chatID: chatID, limit: Transcript.readLimit)
+  }
+
+  public func transcript(sessionID: String, chatID: String, limit: Int) async throws -> Transcript {
     var req = Bossanova_V1_ProxyGetChatTranscriptRequest()
     req.sessionID = sessionID
     req.agentSessionID = chatID
-    req.maxMessages = Int32(Transcript.readLimit)
+    req.maxMessages = Int32(limit)
     req.shouldIncludeActivity = true
     let headers = try await signed(ViewerCommand.getChatTranscript(req), for: .session(sessionID))
     let r = try call(await client.proxyGetChatTranscript(request: req, headers: headers))
@@ -328,7 +315,7 @@ public struct CloudBackend: BossBackend {
     }
     return Transcript(
       messages: r.messages.enumerated().map { ChatMessage(index: $0.offset, $0.element) }, exists: r.exists,
-      reason: r.reason)
+      reason: r.reason, heldReplies: r.heldReplies.map { HeldReply($0) }, canHoldReplies: r.canHoldReplies)
   }
 
   public func machines() async throws -> [Machine] {
@@ -461,6 +448,20 @@ public struct CloudBackend: BossBackend {
     }
     guard let keys = contentGate.deviceKeys else { return (request, [:]) }
     return (request, try Self.viewerCommandHeaders(daemonIDs: resolved.daemonIDs, command: arm(request), keys: keys))
+  }
+
+  /// Runs what a call needs before it leaves this device. A failure here proves the machine was
+  /// asked for nothing, so it must not have a kind that leaves that open.
+  private static func beforeLeaving<T>(_ prepare: () async throws -> T) async throws -> T {
+    do {
+      return try await prepare()
+    } catch {
+      guard var refusal = backendError(error) as? BackendError else {
+        throw BackendError(.failed, error.localizedDescription)
+      }
+      if refusal.kind == .offline || refusal.kind == .indefinite { refusal.kind = .failed }
+      throw refusal
+    }
   }
 
   private static func viewerCommandHeaders(
@@ -599,7 +600,9 @@ public struct CloudBackend: BossBackend {
   /// The message the web's reply box sends; one naming attachments also names their uploader, so
   /// the signed arm matches the one bosso relays (`attachmentUploader` in
   /// `services/bosso/api/orchestrator/chats/proxy.go`).
-  public func sendMessage(sessionID: String, chatID: String, text: String, uploadIDs: [String]) async throws -> SendOutcome {
+  public func sendMessage(
+    sessionID: String, chatID: String, text: String, uploadIDs: [String], shouldHoldIfBlocked: Bool
+  ) async throws -> SendOutcome {
     var req = Bossanova_V1_ProxySendChatMessageRequest()
     req.sessionID = sessionID
     req.agentSessionID = chatID
@@ -607,6 +610,7 @@ public struct CloudBackend: BossBackend {
     req.attachmentUploadIds = uploadIDs
     req.wakeIfAsleep = true
     req.submit = true
+    req.shouldHoldIfBlocked = shouldHoldIfBlocked
     if !uploadIDs.isEmpty {
       if let owner = attachmentOwner.userID {
         req.actingUserID = owner
@@ -614,8 +618,22 @@ public struct CloudBackend: BossBackend {
         throw BackendError(.failed, Self.attachmentOwnerUnknownMessage)
       }
     }
-    let (sealed, headers) = try await sealedAndSigned(req, for: .session(sessionID), arm: ViewerCommand.sendChatMessage)
+    let (sealed, headers) = try await Self.beforeLeaving {
+      try await sealedAndSigned(req, for: .session(sessionID), arm: ViewerCommand.sendChatMessage)
+    }
     return SendOutcome(try call(await client.proxySendChatMessage(request: sealed, headers: headers)))
+  }
+
+  public func withdrawHeldReply(sessionID: String, chatID: String, replyID: String) async throws -> HeldReply? {
+    var req = Bossanova_V1_ProxyWithdrawHeldReplyRequest()
+    req.sessionID = sessionID
+    req.agentSessionID = chatID
+    req.heldReplyID = replyID
+    let headers = try await Self.beforeLeaving {
+      try await signed(ViewerCommand.withdrawHeldReply(req), for: .session(sessionID))
+    }
+    let r = try call(await client.proxyWithdrawHeldReply(request: req, headers: headers))
+    return r.isWithdrawn ? HeldReply(r.reply) : nil
   }
 
   /// The web's `AttachmentOwnerUnknown` (`services/web/src/features/terminal-encryption/lib/signedCall.ts`).
@@ -784,6 +802,7 @@ public struct CloudBackend: BossBackend {
         if !request.agent.agent.isEmpty { req.agentName = request.agent.agent }
         if !request.agent.model.isEmpty { req.model = request.agent.model }
         if !request.agent.effort.isEmpty { req.effort = request.agent.effort }
+        if let account = request.accountID { req.accountID = account }
         if let pr = request.pullRequest { req.prNumber = Int32(pr) }
         if let issue = request.issue {
           req.trackerIssue = issue.proto
@@ -912,17 +931,54 @@ public struct CloudBackend: BossBackend {
 
   /// The review page as the web frames it: a page the session names in its own bucket opens as it
   /// is; the session's own hosted review address opens through a view link minted for this
-  /// viewer, carrying the page key from the session's address. An address without that key
-  /// throws ProofKeyMissing, since the page would open only to say its key is missing.
+  /// viewer, carrying the page key from the session's address, or from the session's machine when
+  /// the address has none. Without a key it throws ProofKeyMissing, since the page would open only
+  /// to say its key is missing.
   public func proofViewURL(_ session: Session) async throws -> URL? {
     guard let href = ProofLink.href(session) else { return nil }
     guard ProofLink.isHostedReview(href, of: session), let req = Self.mintRequest(session) else { return httpsURL(href) }
-    if ProofLink.isMissingKey(session) { throw ProofKeyMissing() }
+    let own = ProofLink.keyFragment(href)
+    let key = own.isEmpty ? try await proofPageKey(session) : own
     do {
       let r = try call(await client.mintProofViewLink(request: req, headers: [:]))
-      return httpsURL(r.viewURL).map { ProofLink.with(fragment: ProofLink.keyFragment(href), $0) }
+      return httpsURL(r.viewURL).map { ProofLink.with(fragment: key, $0) }
     } catch let e as BackendError where e.kind == .notFound {
       return nil
+    }
+  }
+
+  /// Asks the session's machine for its review page's key, as the web's proofPageKeyRequest does.
+  /// The request is signed by this device, and the answer is sealed to it and signed by the
+  /// machine's pinned identity, so bosso never sees the key.
+  private func proofPageKey(_ s: Session) async throws -> String {
+    guard let custody = activeSealedAttachCustody, let keys = contentGate.deviceKeys, let pr = s.prNumber,
+      !s.prProofHeadSHA.isEmpty
+    else { throw ProofKeyMissing() }
+    var arm = Bossanova_V1_GetProofPageKeyCommand()
+    arm.sessionID = s.id
+    arm.headSha = s.prProofHeadSHA
+    var command = Bossanova_V1_OrchestratorCommand()
+    command.getProofPageKey = arm
+    var req = Bossanova_V1_GetProofPageKeyRequest()
+    req.sessionID = s.id
+    req.headSha = s.prProofHeadSHA
+    do {
+      let identity = try await custody.daemonIdentity(daemonID: s.daemonID)
+      let nonce = try ViewerCommand.generateNonce()
+      req.viewerSignature = try ViewerCommand.envelope(daemonID: s.daemonID, command: command, keys: keys, nonce: nonce)
+      let r = try call(await client.getProofPageKey(request: req, headers: [:]))
+      return try ProofPageKey.open(
+        box: r.box, signature: r.signature, viewer: try custody.viewerKey(), daemonIdentity: identity,
+        context: ProofPageKeyContext(
+          daemonID: s.daemonID, viewerDeviceID: keys.deviceID, sessionID: s.id, prNumber: pr, headSHA: s.prProofHeadSHA,
+          requestNonce: nonce))
+    } catch is CancellationError {
+      throw CancellationError()
+    } catch let e as SealedAttachCustodyError where e == .daemonUnconfirmed || e == .daemonKeyChanged {
+      throw e
+    } catch {
+      if let e = Self.backendError(error) as? BackendError, e.kind == .offline { throw e }
+      throw ProofKeyMissing()
     }
   }
 
@@ -1040,5 +1096,15 @@ final class AttachmentOwner: Sendable {
   func record(_ userID: String) {
     guard !userID.isEmpty else { return }
     state.withLock { $0 = userID }
+  }
+}
+
+extension BackendError {
+  /// A Connect error no more particular kind fits.
+  public static func other(_ code: Code, _ message: String) -> BackendError {
+    switch code {
+    case .canceled, .unknown, .aborted, .internalError, .dataLoss: BackendError(.indefinite, message)
+    default: BackendError(.failed, message)
+    }
   }
 }

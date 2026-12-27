@@ -123,6 +123,7 @@ var commandAccess = accessTable(commandOneof, map[protoreflect.Name]CommandAcces
 	"list_agent_models":                AccessObserve,
 	"answer_chat_question":             AccessControl,
 	"stop_chat":                        AccessControl,
+	"withdraw_held_reply":              AccessControl,
 	"start_session_serve":              AccessControl,
 	"stop_session_serve":               AccessControl,
 	"list_session_labels":              AccessObserve,

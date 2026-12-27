@@ -5,9 +5,11 @@ go_library(
     srcs = [
         "chatupload.go",
         "chunk_sealed.go",
+        "deferred.go",
     ],
     importpath = "github.com/recurser/bossd/internal/chatupload",
     visibility = ["//services/bossd:__subpackages__"],
+    deps = ["//services/bossd/internal/domain"],
 )
 
 go_test(
@@ -15,6 +17,8 @@ go_test(
     srcs = [
         "chatupload_test.go",
         "deferred_test.go",
+        "held_test.go",
     ],
     embed = [":chatupload"],
+    deps = ["//services/bossd/internal/domain"],
 )

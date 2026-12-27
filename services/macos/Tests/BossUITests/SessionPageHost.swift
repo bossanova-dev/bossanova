@@ -77,6 +77,28 @@ struct SessionPageHost {
     }
   }
 
+  /// Presses the button VoiceOver reads as `label`; false when none appears. SwiftUI builds the
+  /// elements only while an assistive app is on, and they answer without declaring the protocol.
+  func pressButton(_ label: String) async throws -> Bool {
+    let enhanced = NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface")
+    NSApplication.shared.accessibilitySetValue(true, forAttribute: enhanced)
+    defer { NSApplication.shared.accessibilitySetValue(false, forAttribute: enhanced) }
+    for _ in 0..<200 {
+      if let button = window.contentView.flatMap({ Self.element(label, in: $0) }) {
+        return button.perform(#selector(NSView.accessibilityPerformPress)) != nil
+      }
+      try await Task.sleep(for: .milliseconds(25))
+    }
+    return false
+  }
+
+  private static func element(_ label: String, in node: NSObject) -> NSObject? {
+    func ask(_ selector: Selector) -> Any? { node.responds(to: selector) ? node.perform(selector)?.takeUnretainedValue() : nil }
+    if ask(#selector(NSView.accessibilityLabel)) as? String == label { return node }
+    let children = ask(#selector(NSView.accessibilityChildren)) as? [NSObject] ?? []
+    return children.lazy.compactMap { element(label, in: $0) }.first
+  }
+
   static func editableFields(in view: NSView) -> [NSTextField] {
     ((view as? NSTextField).map { $0.isEditable ? [$0] : [] } ?? []) + view.subviews.flatMap(editableFields)
   }

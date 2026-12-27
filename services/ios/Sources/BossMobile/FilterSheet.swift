@@ -180,7 +180,7 @@ struct NewViewSheet: View {
   var trimmed: String { name.trimmingCharacters(in: .whitespaces) }
 
   var body: some View {
-    SheetFrame(title: "New view") {
+    SheetFrame(title: "New view", isUnsaved: !(name + detail).isEmpty) {
       TokenForm {
         Section {
           FieldRow(title: "Name", text: $name, isProse: true, prompt: "Ready to merge").focused($isFocused)

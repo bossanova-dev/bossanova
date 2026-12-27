@@ -9,6 +9,7 @@ import (
 
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossd/internal/domain"
+	"github.com/recurser/bossd/internal/session"
 )
 
 // StopChat stops one chat's agent and leaves the session's other chats
@@ -46,6 +47,9 @@ func (s *Server) StopChat(ctx context.Context, cmd *pb.StopChatCommand) error {
 	if err := stop(ctx, cmd.GetSessionId(), cmd.GetAgentSessionId()); err != nil {
 		if errors.Is(err, domain.ErrNotFound) {
 			return connect.NewError(connect.CodeNotFound, err)
+		}
+		if errors.Is(err, session.ErrChatReplaced) {
+			return connect.NewError(connect.CodeFailedPrecondition, err)
 		}
 		return connect.NewError(connect.CodeInternal, fmt.Errorf("stop chat: %w", err))
 	}

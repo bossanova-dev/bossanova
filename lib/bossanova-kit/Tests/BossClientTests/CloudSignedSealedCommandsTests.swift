@@ -125,8 +125,9 @@ import Testing
     let repository = Repository(
       id: "r1", displayName: "repo", originURL: "git@example.com:repo.git", organizationID: "org-1",
       machineRepoIDs: ["d1": "repo-on-d1"])
-    let request = NewSession(
+    var request = NewSession(
       repository: repository, machineID: "d1", baseBranch: "main", title: "marker-title", firstMessage: "marker-plan")
+    request.accountID = "acct-1"
 
     for try await _ in mac.backend.startSession(request) {}
 
@@ -143,6 +144,7 @@ import Testing
       plaintext: ["marker-title", "marker-plan"])
     #expect(arm.repoID == "repo-on-d1")
     #expect(arm.baseBranch == "main")
+    #expect(arm.accountID == "acct-1")
     #expect(arm.title.isEmpty && arm.plan.isEmpty)
   }
 

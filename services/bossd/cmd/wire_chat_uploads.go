@@ -1,6 +1,9 @@
 package main
 
 import (
+	"context"
+	"time"
+
 	"github.com/rs/zerolog/log"
 
 	"github.com/recurser/bossd/internal/chatupload"
@@ -33,7 +36,7 @@ func (w *daemonWiring) wireChatUploads() {
 		// a partial removal that never happened.
 		log.Warn().Err(legacyErr).Msg("legacy chat upload directory not reclaimed")
 	}
-	w.chatUploadMgr, chatUploadErr = chatupload.NewManager(chatUploadDir(), w.chatUploads)
+	w.chatUploadMgr, chatUploadErr = chatupload.NewManager(chatUploadDir(), w.chatUploads, chatupload.WithHeldFiles(w.heldReplyFiles))
 	if chatUploadErr != nil {
 		log.Warn().Err(chatUploadErr).Msg("chat file uploads disabled: upload directory unavailable")
 		w.chatUploadMgr = nil
@@ -47,4 +50,21 @@ func (w *daemonWiring) wireChatUploads() {
 		w.chatUploadManager = w.chatUploadMgr
 	}
 
+}
+
+// undeliveredFilesTTL is how long a reply that failed or could not be confirmed
+// keeps its files, for a person to take back and send again.
+const undeliveredFilesTTL = 7 * 24 * time.Hour
+
+const undeliveredFilesNotice = ". Its files were removed after 7 days"
+
+// heldReplyFiles lists the files of every reply the daemon still holds, less
+// those it holds no longer for a reply that was never delivered.
+func (w *daemonWiring) heldReplyFiles() ([]string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := w.heldReplies.MarkFilesExpired(ctx, time.Now().Add(-undeliveredFilesTTL), undeliveredFilesNotice); err != nil {
+		return nil, err
+	}
+	return w.heldReplies.ListFilePaths(ctx)
 }

@@ -30,7 +30,7 @@ public struct SidebarView: View {
     model.facetNames(repositories: repositories, machines: machines, organizations: organizations)
   }
 
-  var orchestrators: [OrchestratorRow] { OrchestratorRow.list(list.sessions) }
+  var orchestrators: [OrchestratorRow] { OrchestratorRow.list(model.staying(list.sessions)) }
 
   /// Sessions is on while the list shows every session: no view, saved view or pick narrows it, and
   /// the open session is not one with a row of its own.
@@ -45,7 +45,7 @@ public struct SidebarView: View {
         WorkspaceMenu(model: model)
           .frame(height: Scale.hBar)
           .padding(.bottom, Scale.sp8)
-        SidebarRow(title: "Sessions", icon: .sessions, count: SessionGrouping.needsYouCount(list.sessions), isSelected: allOn) {
+        SidebarRow(title: "Sessions", icon: .sessions, count: SessionGrouping.needsYouCount(model.staying(list.sessions)), isSelected: allOn) {
           select(.view(.all))
         }
         .help("Every session; the count is how many need you")

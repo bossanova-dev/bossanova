@@ -1,0 +1,11 @@
+# Installed with bossanova-disk-guard.service.example, which has the steps.
+
+[Unit]
+Description=Bossanova disk guard every 30 minutes
+
+[Timer]
+OnActiveSec=1min
+OnUnitInactiveSec=30min
+
+[Install]
+WantedBy=timers.target

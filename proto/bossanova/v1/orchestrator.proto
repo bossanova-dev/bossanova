@@ -222,6 +222,14 @@ service OrchestratorService {
     option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "chats:write";
   }
+  // Takes back a reply the daemon holds for a chat; see
+  // DaemonService.WithdrawHeldReply. Routes by session_id with the chat scoped
+  // to that session. A daemon too old to hold replies fails Unimplemented.
+  rpc ProxyWithdrawHeldReply(ProxyWithdrawHeldReplyRequest) returns (ProxyWithdrawHeldReplyResponse) {
+    option (bossanova.v1.authz_level) = AUTHZ_LEVEL_ORG_MEMBER;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
+    option (bossanova.v1.permission) = "chats:write";
+  }
   // Stops one chat's agent and leaves the session's other chats running. The
   // chat stays, asleep, and a later message wakes it. Routes by session_id
   // with the chat scoped to that session.
@@ -724,6 +732,21 @@ service OrchestratorService {
   }
   // Forgets a registry entry; this does not revoke any daemon-local approval.
   rpc DeleteViewerDevice(DeleteViewerDeviceRequest) returns (DeleteViewerDeviceResponse) {
+    option (bossanova.v1.authz_level) = AUTHZ_LEVEL_USER;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_NONE;
+    option (bossanova.v1.permission) = "account:write";
+  }
+  // Registers one installation of a phone app to receive a push notification
+  // when a session on one of the caller's machines starts needing them. Safe to
+  // repeat; a token another account registered moves to the caller, because the
+  // phone it names is now signed in as them.
+  rpc RegisterPushDevice(RegisterPushDeviceRequest) returns (RegisterPushDeviceResponse) {
+    option (bossanova.v1.authz_level) = AUTHZ_LEVEL_USER;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_NONE;
+    option (bossanova.v1.permission) = "account:write";
+  }
+  // Stops push notifications to one installation. An unknown token succeeds.
+  rpc UnregisterPushDevice(UnregisterPushDeviceRequest) returns (UnregisterPushDeviceResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_USER;
     option (bossanova.v1.entitlement) = ENTITLEMENT_NONE;
     option (bossanova.v1.permission) = "account:write";
@@ -2250,6 +2273,19 @@ message ProxyStopChatRequest {
 }
 message ProxyStopChatResponse {}
 
+// ProxyWithdrawHeldReplyRequest mirrors WithdrawHeldReplyRequest. Every field
+// is required.
+message ProxyWithdrawHeldReplyRequest {
+  string session_id = 1;
+  string agent_session_id = 2;
+  string held_reply_id = 3;
+}
+// ProxyWithdrawHeldReplyResponse mirrors WithdrawHeldReplyResponse.
+message ProxyWithdrawHeldReplyResponse {
+  bool is_withdrawn = 1;
+  HeldReply reply = 2;
+}
+
 // ProxySwitchSessionAgentAccountRequest switches a session's live chat to a
 // different account. session_id is required for authz scoping (mirror
 // ProxyWakeChat). agent_session_id is optional; empty => the session's
@@ -2291,6 +2327,16 @@ message ProxyGetChatTranscriptResponse {
   // no dated API bump. See
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
   SealedBody sealed_body = 5 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // held_replies mirrors GetChatTranscriptResponse.held_replies. Additive
+  // field: older clients ignore it; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  repeated HeldReply held_replies = 6 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  // can_hold_replies mirrors GetChatTranscriptResponse.can_hold_replies. Copied
+  // field by field, never relayed as part of a sealed body, so it is false
+  // unless both the daemon and bosso know should_hold_if_blocked. Additive
+  // field: older clients ignore it; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  bool can_hold_replies = 7 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 // ProxySendChatMessageRequest carries only agent_session_id (the MCP send tool
@@ -2327,6 +2373,12 @@ message ProxySendChatMessageRequest {
   // Additive field: older clients ignore it; no dated API bump. See
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
   SealedBody sealed_body = 9 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // should_hold_if_blocked mirrors SendChatMessageRequest.should_hold_if_blocked.
+  // A signing client sets it on the signed SendChatMessageCommand too; the
+  // daemon reads the signed copy. Additive field: unset keeps the refusal; no
+  // dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  bool should_hold_if_blocked = 10 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 // ProxySendChatMessageResponse mirrors daemon.proto's SendChatMessageResponse.
 message ProxySendChatMessageResponse {
@@ -2342,6 +2394,9 @@ message ProxySendChatMessageResponse {
   // backward-compatible response field; older bosso builds leave it
   // UNSPECIFIED, so callers still fall back to notice_text guidance.
   SendChatMessageResponse.DeliveryState delivery_state = 4;
+  // held_reply_id mirrors SendChatMessageResponse.held_reply_id. Additive,
+  // backward-compatible response field.
+  string held_reply_id = 5;
 }
 
 // AggregatedRepo is one logical repo (deduped by origin URL) plus a ref for
@@ -5175,6 +5230,31 @@ message DeleteViewerDeviceRequest { string id = 1; }
 message DeleteViewerDeviceResponse {}
 message ListViewerDeviceRequestsRequest {}
 message ListViewerDeviceRequestsResponse { repeated ViewerDevice viewer_devices = 1; }
+
+// The Apple push service that issued a token. A build signed for development
+// gets sandbox tokens; TestFlight and App Store builds get production ones.
+enum PushEnvironment {
+  PUSH_ENVIRONMENT_UNSPECIFIED = 0;
+  PUSH_ENVIRONMENT_PRODUCTION = 1;
+  PUSH_ENVIRONMENT_SANDBOX = 2;
+}
+// What a push token is for. Apple issues a separate one for each Live Activity.
+enum PushPurpose {
+  // Notifications about sessions that need the person.
+  PUSH_PURPOSE_UNSPECIFIED = 0;
+  // The Lock Screen card that counts the person's sessions.
+  PUSH_PURPOSE_LIVE_STATUS = 1;
+}
+message RegisterPushDeviceRequest {
+  // The device token Apple gave this installation, as lowercase hex.
+  string token = 1;
+  PushEnvironment environment = 2;
+  // No dated API bump: additive input field; absent means notifications.
+  PushPurpose purpose = 3;
+}
+message RegisterPushDeviceResponse {}
+message UnregisterPushDeviceRequest { string token = 1; }
+message UnregisterPushDeviceResponse {}
 
 // --- Personal settings ---
 

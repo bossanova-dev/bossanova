@@ -15,8 +15,12 @@ public struct LocalDaemonBackend: BossBackend {
   let client: Bossanova_V1_DaemonServiceClient
 
   public init(endpoint: DaemonEndpoint = .resolve()) {
+    self.init(endpoint: endpoint, client: endpoint.client())
+  }
+
+  init(endpoint: DaemonEndpoint, client: Bossanova_V1_DaemonServiceClient) {
     self.endpoint = endpoint
-    client = endpoint.client()
+    self.client = client
   }
 
   /// A unix socket on this Mac: a change of network cannot strand a read on it.
@@ -24,8 +28,8 @@ public struct LocalDaemonBackend: BossBackend {
 
   public var capabilities: BackendCapabilities {
     [
-      .answerQuestions, .stopChats, .localRepositories, .localFiles, .machineContent, .fullMachineContent, .sessionActions,
-      .localSurface,
+      .answerQuestions, .stopChats, .localRepositories, .localFiles, .machineContent, .sessionActions,
+      .proofLinks, .localSurface,
     ]
   }
 
@@ -50,12 +54,12 @@ public struct LocalDaemonBackend: BossBackend {
     case .unimplemented:
       return BackendError(.unsupported, "This version of bossd can't do that yet. Update Bossanova to use it.")
     case .unavailable, .deadlineExceeded:
-      return BackendError(.offline, "bossd is not responding. Is the daemon running?")
+      return BackendError(.offline, "bossd is not responding. Is the daemon running?", neverLeft: e.exception is DialFailure)
     default:
       if let upgrade = Self.rosterUpgradeMessage(for: message) {
         return BackendError(.failed, upgrade)
       }
-      return BackendError(.failed, message)
+      return .other(e.code, message)
     }
   }
 
@@ -237,13 +241,25 @@ public struct LocalDaemonBackend: BossBackend {
   public func unsnoozeSession(id: String) async throws { throw BackendError.unsupported("Snooze") }
 
   /// Files reach a local agent as paths in the message (`.localFiles`), so no upload is named.
-  public func sendMessage(sessionID: String, chatID: String, text: String, uploadIDs: [String]) async throws -> SendOutcome {
+  public func sendMessage(
+    sessionID: String, chatID: String, text: String, uploadIDs: [String], shouldHoldIfBlocked: Bool
+  ) async throws -> SendOutcome {
     var req = Bossanova_V1_SendChatMessageRequest()
     req.agentSessionID = chatID
     req.message = text
     req.wakeIfAsleep = true
     req.submit = true
+    req.shouldHoldIfBlocked = shouldHoldIfBlocked
     return SendOutcome(try call(await client.sendChatMessage(request: req, headers: [:])))
+  }
+
+  public func withdrawHeldReply(sessionID: String, chatID: String, replyID: String) async throws -> HeldReply? {
+    var req = Bossanova_V1_WithdrawHeldReplyRequest()
+    req.sessionID = sessionID
+    req.agentSessionID = chatID
+    req.heldReplyID = replyID
+    let r = try call(await client.withdrawHeldReply(request: req, headers: [:]))
+    return r.isWithdrawn ? HeldReply(r.reply) : nil
   }
 
   public func uploadChannel(sessionID: String, chatID: String, daemonID: String) -> (any ChatUploadChannel)? { nil }
@@ -344,6 +360,7 @@ public struct LocalDaemonBackend: BossBackend {
         if !request.agent.agent.isEmpty { req.agentName = request.agent.agent }
         if !request.agent.model.isEmpty { req.model = request.agent.model }
         if !request.agent.effort.isEmpty { req.effort = request.agent.effort }
+        if let account = request.accountID { req.accountID = account }
         if let pr = request.pullRequest { req.prNumber = Int32(pr) }
         if let issue = request.issue {
           req.trackerIssue = issue.proto

@@ -169,6 +169,63 @@ public nonisolated enum Bossanova_V1_MoveDirection: SwiftProtobuf.Enum, Swift.Ca
 
 }
 
+/// HeldReplyState is where a held reply stands. Only WAITING replies are sent
+/// by the daemon; FAILED and UNCONFIRMED stay until someone withdraws them.
+public nonisolated enum Bossanova_V1_HeldReplyState: SwiftProtobuf.Enum, Swift.CaseIterable {
+  public typealias RawValue = Int
+  case unspecified // = 0
+
+  /// Kept until the agent's terminal can take it. Can be withdrawn.
+  case waiting // = 1
+
+  /// Being typed into the agent now. Cannot be withdrawn.
+  case delivering // = 2
+
+  /// Confirmed not sent, and not retried. reason says why.
+  case failed // = 3
+
+  /// The agent may have received it, so sending it again may repeat it. Not
+  /// retried.
+  case unconfirmed // = 4
+  case UNRECOGNIZED(Int)
+
+  public init() {
+    self = .unspecified
+  }
+
+  public init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .unspecified
+    case 1: self = .waiting
+    case 2: self = .delivering
+    case 3: self = .failed
+    case 4: self = .unconfirmed
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  public var rawValue: Int {
+    switch self {
+    case .unspecified: return 0
+    case .waiting: return 1
+    case .delivering: return 2
+    case .failed: return 3
+    case .unconfirmed: return 4
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  public static let allCases: [Bossanova_V1_HeldReplyState] = [
+    .unspecified,
+    .waiting,
+    .delivering,
+    .failed,
+    .unconfirmed,
+  ]
+
+}
+
 /// GitHubCredentialIdentity is which GitHub identity a repo's calls use.
 public nonisolated enum Bossanova_V1_GitHubCredentialIdentity: SwiftProtobuf.Enum, Swift.CaseIterable {
   public typealias RawValue = Int
@@ -4336,11 +4393,141 @@ public nonisolated struct Bossanova_V1_GetChatTranscriptResponse: Sendable {
   /// Clears the value of `sealedBody`. Subsequent reads from it will return its default value.
   public mutating func clearSealedBody() {self._sealedBody = nil}
 
+  /// held_replies are the replies the daemon has accepted for this chat and not
+  /// handed to the agent, oldest first. Set whether or not exists is true, and
+  /// not limited by max_messages. Additive field: older clients ignore it; no
+  /// dated API bump. See
+  /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  public var heldReplies: [Bossanova_V1_HeldReply] = []
+
+  /// can_hold_replies says a send to this chat may set should_hold_if_blocked.
+  /// Set whether or not exists is true. A signing client sets that field only
+  /// when this is true: a bosso that does not know it drops it from the command,
+  /// and the daemon then refuses the signature. Such a bosso drops this field as
+  /// well, so it reads false. Additive field: older clients ignore it; no dated
+  /// API bump. See
+  /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  public var canHoldReplies: Bool = false
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
 
   fileprivate var _sealedBody: Bossanova_V1_SealedBody? = nil
+}
+
+/// HeldReplyAttachment is one file a held reply carries.
+public nonisolated struct Bossanova_V1_HeldReplyAttachment: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// The upload id the reply was sent with. After a withdrawal the same sender
+  /// can name it again in SendChatMessageRequest.attachment_upload_ids.
+  public var uploadID: String = String()
+
+  /// The file name the sender uploaded, for display.
+  public var name: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// HeldReply is one reply the daemon accepted while the agent's terminal could
+/// not take it.
+public nonisolated struct Bossanova_V1_HeldReply: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var id: String = String()
+
+  public var agentSessionID: String = String()
+
+  public var state: Bossanova_V1_HeldReplyState = .unspecified
+
+  public var createdAt: SwiftProtobuf.Google_Protobuf_Timestamp {
+    get {_createdAt ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+    set {_createdAt = newValue}
+  }
+  /// Returns true if `createdAt` has been explicitly set.
+  public var hasCreatedAt: Bool {self._createdAt != nil}
+  /// Clears the value of `createdAt`. Subsequent reads from it will return its default value.
+  public mutating func clearCreatedAt() {self._createdAt = nil}
+
+  /// The reply as the person typed it, without the attached files' paths.
+  public var text: String = String()
+
+  public var attachments: [Bossanova_V1_HeldReplyAttachment] = []
+
+  /// A sentence for the person: what the reply waits for, or why it was not
+  /// sent.
+  public var reason: String = String()
+
+  /// Set when bossd sealed the body fields under the content key of the
+  /// organization that owns the chat.
+  public var sealedBody: Bossanova_V1_SealedBody {
+    get {_sealedBody ?? Bossanova_V1_SealedBody()}
+    set {_sealedBody = newValue}
+  }
+  /// Returns true if `sealedBody` has been explicitly set.
+  public var hasSealedBody: Bool {self._sealedBody != nil}
+  /// Clears the value of `sealedBody`. Subsequent reads from it will return its default value.
+  public mutating func clearSealedBody() {self._sealedBody = nil}
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _createdAt: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
+  fileprivate var _sealedBody: Bossanova_V1_SealedBody? = nil
+}
+
+public nonisolated struct Bossanova_V1_WithdrawHeldReplyRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var agentSessionID: String = String()
+
+  public var heldReplyID: String = String()
+
+  /// session_id, when set, scopes the call: the daemon answers NotFound if the
+  /// chat does not belong to this session. Empty skips the check, like
+  /// GetChatTranscriptRequest.
+  public var sessionID: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Bossanova_V1_WithdrawHeldReplyResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// True when this call took the reply back. False when no such reply is held,
+  /// because it was delivered or already withdrawn.
+  public var isWithdrawn: Bool = false
+
+  /// The reply as it stood when it was withdrawn. Unset when is_withdrawn is
+  /// false.
+  public var reply: Bossanova_V1_HeldReply {
+    get {_reply ?? Bossanova_V1_HeldReply()}
+    set {_reply = newValue}
+  }
+  /// Returns true if `reply` has been explicitly set.
+  public var hasReply: Bool {self._reply != nil}
+  /// Clears the value of `reply`. Subsequent reads from it will return its default value.
+  public mutating func clearReply() {self._reply = nil}
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _reply: Bossanova_V1_HeldReply? = nil
 }
 
 public nonisolated struct Bossanova_V1_SendChatMessageRequest: Sendable {
@@ -4383,6 +4570,14 @@ public nonisolated struct Bossanova_V1_SendChatMessageRequest: Sendable {
   /// and is treated as a person, the side that keeps the session.
   public var requesterAgentSessionID: String = String()
 
+  /// should_hold_if_blocked asks the daemon to keep a submitted message, and
+  /// deliver it later, when the agent's terminal cannot take it now: it shows a
+  /// menu, holds an unsent draft, or earlier replies are still held. The answer
+  /// is then DELIVERY_STATE_HELD instead of an error. Ignored when submit is
+  /// false. Additive: a caller that leaves it unset keeps the refusal, and a
+  /// daemon older than the field ignores it and refuses.
+  public var shouldHoldIfBlocked: Bool = false
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -4418,6 +4613,10 @@ public nonisolated struct Bossanova_V1_SendChatMessageResponse: Sendable {
   /// requested, every response path sets a non-UNSPECIFIED value.
   public var turnStartState: Bossanova_V1_SendChatMessageResponse.TurnStartState = .unspecified
 
+  /// The HeldReply.id the message was kept under. Set only with
+  /// DELIVERY_STATE_HELD.
+  public var heldReplyID: String = String()
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   /// DeliveryState reports what the submit verifier actually observed, so a caller
@@ -4448,6 +4647,12 @@ public nonisolated struct Bossanova_V1_SendChatMessageResponse: Sendable {
     /// a caller MUST NOT retry it, because the message is not lost and a resend
     /// would queue a second copy.
     case queued // = 4
+
+    /// The daemon kept the message and will deliver it when the agent's
+    /// terminal can take it; nothing was typed. delivered is false. Answered
+    /// only to a request that set should_hold_if_blocked. A caller MUST NOT
+    /// retry it.
+    case held // = 5
     case UNRECOGNIZED(Int)
 
     public init() {
@@ -4461,6 +4666,7 @@ public nonisolated struct Bossanova_V1_SendChatMessageResponse: Sendable {
       case 2: self = .notSubmitted
       case 3: self = .unconfirmed
       case 4: self = .queued
+      case 5: self = .held
       default: self = .UNRECOGNIZED(rawValue)
       }
     }
@@ -4472,6 +4678,7 @@ public nonisolated struct Bossanova_V1_SendChatMessageResponse: Sendable {
       case .notSubmitted: return 2
       case .unconfirmed: return 3
       case .queued: return 4
+      case .held: return 5
       case .UNRECOGNIZED(let i): return i
       }
     }
@@ -4483,6 +4690,7 @@ public nonisolated struct Bossanova_V1_SendChatMessageResponse: Sendable {
       .notSubmitted,
       .unconfirmed,
       .queued,
+      .held,
     ]
 
   }
@@ -10564,6 +10772,15 @@ public nonisolated struct Bossanova_V1_ListRosterDevicesResponse: @unchecked Sen
     set {_uniqueStorage()._pendingResetDeviceKind = newValue}
   }
 
+  /// Additive; no dated bump (docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff).
+  /// This daemon's own fingerprint, computed from the keys it holds and never
+  /// read from a roster row. A person confirming this computer elsewhere
+  /// compares with this value only: a hostile relay can add any row to devices.
+  public var ownFingerprint: String {
+    get {_storage._ownFingerprint}
+    set {_uniqueStorage()._ownFingerprint = newValue}
+  }
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -11338,6 +11555,10 @@ nonisolated extension Bossanova_V1_CreateSessionConflictReason: SwiftProtobuf._P
 
 nonisolated extension Bossanova_V1_MoveDirection: SwiftProtobuf._ProtoNameProviding {
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0MOVE_DIRECTION_UNSPECIFIED\0\u{1}MOVE_DIRECTION_UP\0\u{1}MOVE_DIRECTION_DOWN\0")
+}
+
+nonisolated extension Bossanova_V1_HeldReplyState: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0HELD_REPLY_STATE_UNSPECIFIED\0\u{1}HELD_REPLY_STATE_WAITING\0\u{1}HELD_REPLY_STATE_DELIVERING\0\u{1}HELD_REPLY_STATE_FAILED\0\u{1}HELD_REPLY_STATE_UNCONFIRMED\0")
 }
 
 nonisolated extension Bossanova_V1_GitHubCredentialIdentity: SwiftProtobuf._ProtoNameProviding {
@@ -16682,7 +16903,7 @@ nonisolated extension Bossanova_V1_GetChatTranscriptRequest: SwiftProtobuf.Messa
 
 nonisolated extension Bossanova_V1_GetChatTranscriptResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".GetChatTranscriptResponse"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}messages\0\u{3}final_assistant_text\0\u{1}exists\0\u{1}reason\0\u{3}sealed_body\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}messages\0\u{3}final_assistant_text\0\u{1}exists\0\u{1}reason\0\u{3}sealed_body\0\u{3}held_replies\0\u{3}can_hold_replies\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -16695,6 +16916,8 @@ nonisolated extension Bossanova_V1_GetChatTranscriptResponse: SwiftProtobuf.Mess
       case 3: try { try decoder.decodeSingularBoolField(value: &self.exists) }()
       case 4: try { try decoder.decodeSingularStringField(value: &self.reason) }()
       case 5: try { try decoder.decodeSingularMessageField(value: &self._sealedBody) }()
+      case 6: try { try decoder.decodeRepeatedMessageField(value: &self.heldReplies) }()
+      case 7: try { try decoder.decodeSingularBoolField(value: &self.canHoldReplies) }()
       default: break
       }
     }
@@ -16720,6 +16943,12 @@ nonisolated extension Bossanova_V1_GetChatTranscriptResponse: SwiftProtobuf.Mess
     try { if let v = self._sealedBody {
       try visitor.visitSingularMessageField(value: v, fieldNumber: 5)
     } }()
+    if !self.heldReplies.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.heldReplies, fieldNumber: 6)
+    }
+    if self.canHoldReplies != false {
+      try visitor.visitSingularBoolField(value: self.canHoldReplies, fieldNumber: 7)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -16729,6 +16958,191 @@ nonisolated extension Bossanova_V1_GetChatTranscriptResponse: SwiftProtobuf.Mess
     if lhs.exists != rhs.exists {return false}
     if lhs.reason != rhs.reason {return false}
     if lhs._sealedBody != rhs._sealedBody {return false}
+    if lhs.heldReplies != rhs.heldReplies {return false}
+    if lhs.canHoldReplies != rhs.canHoldReplies {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Bossanova_V1_HeldReplyAttachment: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".HeldReplyAttachment"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}upload_id\0\u{1}name\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.uploadID) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.name) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.uploadID.isEmpty {
+      try visitor.visitSingularStringField(value: self.uploadID, fieldNumber: 1)
+    }
+    if !self.name.isEmpty {
+      try visitor.visitSingularStringField(value: self.name, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Bossanova_V1_HeldReplyAttachment, rhs: Bossanova_V1_HeldReplyAttachment) -> Bool {
+    if lhs.uploadID != rhs.uploadID {return false}
+    if lhs.name != rhs.name {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Bossanova_V1_HeldReply: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".HeldReply"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}agent_session_id\0\u{1}state\0\u{3}created_at\0\u{1}text\0\u{1}attachments\0\u{1}reason\0\u{3}sealed_body\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.id) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.agentSessionID) }()
+      case 3: try { try decoder.decodeSingularEnumField(value: &self.state) }()
+      case 4: try { try decoder.decodeSingularMessageField(value: &self._createdAt) }()
+      case 5: try { try decoder.decodeSingularStringField(value: &self.text) }()
+      case 6: try { try decoder.decodeRepeatedMessageField(value: &self.attachments) }()
+      case 7: try { try decoder.decodeSingularStringField(value: &self.reason) }()
+      case 8: try { try decoder.decodeSingularMessageField(value: &self._sealedBody) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if !self.id.isEmpty {
+      try visitor.visitSingularStringField(value: self.id, fieldNumber: 1)
+    }
+    if !self.agentSessionID.isEmpty {
+      try visitor.visitSingularStringField(value: self.agentSessionID, fieldNumber: 2)
+    }
+    if self.state != .unspecified {
+      try visitor.visitSingularEnumField(value: self.state, fieldNumber: 3)
+    }
+    try { if let v = self._createdAt {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 4)
+    } }()
+    if !self.text.isEmpty {
+      try visitor.visitSingularStringField(value: self.text, fieldNumber: 5)
+    }
+    if !self.attachments.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.attachments, fieldNumber: 6)
+    }
+    if !self.reason.isEmpty {
+      try visitor.visitSingularStringField(value: self.reason, fieldNumber: 7)
+    }
+    try { if let v = self._sealedBody {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 8)
+    } }()
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Bossanova_V1_HeldReply, rhs: Bossanova_V1_HeldReply) -> Bool {
+    if lhs.id != rhs.id {return false}
+    if lhs.agentSessionID != rhs.agentSessionID {return false}
+    if lhs.state != rhs.state {return false}
+    if lhs._createdAt != rhs._createdAt {return false}
+    if lhs.text != rhs.text {return false}
+    if lhs.attachments != rhs.attachments {return false}
+    if lhs.reason != rhs.reason {return false}
+    if lhs._sealedBody != rhs._sealedBody {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Bossanova_V1_WithdrawHeldReplyRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".WithdrawHeldReplyRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}agent_session_id\0\u{3}held_reply_id\0\u{3}session_id\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.agentSessionID) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.heldReplyID) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.sessionID) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.agentSessionID.isEmpty {
+      try visitor.visitSingularStringField(value: self.agentSessionID, fieldNumber: 1)
+    }
+    if !self.heldReplyID.isEmpty {
+      try visitor.visitSingularStringField(value: self.heldReplyID, fieldNumber: 2)
+    }
+    if !self.sessionID.isEmpty {
+      try visitor.visitSingularStringField(value: self.sessionID, fieldNumber: 3)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Bossanova_V1_WithdrawHeldReplyRequest, rhs: Bossanova_V1_WithdrawHeldReplyRequest) -> Bool {
+    if lhs.agentSessionID != rhs.agentSessionID {return false}
+    if lhs.heldReplyID != rhs.heldReplyID {return false}
+    if lhs.sessionID != rhs.sessionID {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Bossanova_V1_WithdrawHeldReplyResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".WithdrawHeldReplyResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}is_withdrawn\0\u{1}reply\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularBoolField(value: &self.isWithdrawn) }()
+      case 2: try { try decoder.decodeSingularMessageField(value: &self._reply) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if self.isWithdrawn != false {
+      try visitor.visitSingularBoolField(value: self.isWithdrawn, fieldNumber: 1)
+    }
+    try { if let v = self._reply {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 2)
+    } }()
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Bossanova_V1_WithdrawHeldReplyResponse, rhs: Bossanova_V1_WithdrawHeldReplyResponse) -> Bool {
+    if lhs.isWithdrawn != rhs.isWithdrawn {return false}
+    if lhs._reply != rhs._reply {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -16736,7 +17150,7 @@ nonisolated extension Bossanova_V1_GetChatTranscriptResponse: SwiftProtobuf.Mess
 
 nonisolated extension Bossanova_V1_SendChatMessageRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".SendChatMessageRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}agent_session_id\0\u{1}message\0\u{3}wake_if_asleep\0\u{1}submit\0\u{3}should_observe_turn_start\0\u{3}attachment_upload_ids\0\u{3}acting_user_id\0\u{3}requester_agent_session_id\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}agent_session_id\0\u{1}message\0\u{3}wake_if_asleep\0\u{1}submit\0\u{3}should_observe_turn_start\0\u{3}attachment_upload_ids\0\u{3}acting_user_id\0\u{3}requester_agent_session_id\0\u{3}should_hold_if_blocked\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -16752,6 +17166,7 @@ nonisolated extension Bossanova_V1_SendChatMessageRequest: SwiftProtobuf.Message
       case 6: try { try decoder.decodeRepeatedStringField(value: &self.attachmentUploadIds) }()
       case 7: try { try decoder.decodeSingularStringField(value: &self.actingUserID) }()
       case 8: try { try decoder.decodeSingularStringField(value: &self.requesterAgentSessionID) }()
+      case 9: try { try decoder.decodeSingularBoolField(value: &self.shouldHoldIfBlocked) }()
       default: break
       }
     }
@@ -16782,6 +17197,9 @@ nonisolated extension Bossanova_V1_SendChatMessageRequest: SwiftProtobuf.Message
     if !self.requesterAgentSessionID.isEmpty {
       try visitor.visitSingularStringField(value: self.requesterAgentSessionID, fieldNumber: 8)
     }
+    if self.shouldHoldIfBlocked != false {
+      try visitor.visitSingularBoolField(value: self.shouldHoldIfBlocked, fieldNumber: 9)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -16794,6 +17212,7 @@ nonisolated extension Bossanova_V1_SendChatMessageRequest: SwiftProtobuf.Message
     if lhs.attachmentUploadIds != rhs.attachmentUploadIds {return false}
     if lhs.actingUserID != rhs.actingUserID {return false}
     if lhs.requesterAgentSessionID != rhs.requesterAgentSessionID {return false}
+    if lhs.shouldHoldIfBlocked != rhs.shouldHoldIfBlocked {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -16801,7 +17220,7 @@ nonisolated extension Bossanova_V1_SendChatMessageRequest: SwiftProtobuf.Message
 
 nonisolated extension Bossanova_V1_SendChatMessageResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".SendChatMessageResponse"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}tmux_session_name\0\u{1}delivered\0\u{3}notice_text\0\u{3}delivery_state\0\u{3}turn_start_state\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}tmux_session_name\0\u{1}delivered\0\u{3}notice_text\0\u{3}delivery_state\0\u{3}turn_start_state\0\u{3}held_reply_id\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -16814,6 +17233,7 @@ nonisolated extension Bossanova_V1_SendChatMessageResponse: SwiftProtobuf.Messag
       case 3: try { try decoder.decodeSingularStringField(value: &self.noticeText) }()
       case 4: try { try decoder.decodeSingularEnumField(value: &self.deliveryState) }()
       case 5: try { try decoder.decodeSingularEnumField(value: &self.turnStartState) }()
+      case 6: try { try decoder.decodeSingularStringField(value: &self.heldReplyID) }()
       default: break
       }
     }
@@ -16835,6 +17255,9 @@ nonisolated extension Bossanova_V1_SendChatMessageResponse: SwiftProtobuf.Messag
     if self.turnStartState != .unspecified {
       try visitor.visitSingularEnumField(value: self.turnStartState, fieldNumber: 5)
     }
+    if !self.heldReplyID.isEmpty {
+      try visitor.visitSingularStringField(value: self.heldReplyID, fieldNumber: 6)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -16844,13 +17267,14 @@ nonisolated extension Bossanova_V1_SendChatMessageResponse: SwiftProtobuf.Messag
     if lhs.noticeText != rhs.noticeText {return false}
     if lhs.deliveryState != rhs.deliveryState {return false}
     if lhs.turnStartState != rhs.turnStartState {return false}
+    if lhs.heldReplyID != rhs.heldReplyID {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
 }
 
 nonisolated extension Bossanova_V1_SendChatMessageResponse.DeliveryState: SwiftProtobuf._ProtoNameProviding {
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0DELIVERY_STATE_UNSPECIFIED\0\u{1}DELIVERY_STATE_SUBMITTED\0\u{1}DELIVERY_STATE_NOT_SUBMITTED\0\u{1}DELIVERY_STATE_UNCONFIRMED\0\u{1}DELIVERY_STATE_QUEUED\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0DELIVERY_STATE_UNSPECIFIED\0\u{1}DELIVERY_STATE_SUBMITTED\0\u{1}DELIVERY_STATE_NOT_SUBMITTED\0\u{1}DELIVERY_STATE_UNCONFIRMED\0\u{1}DELIVERY_STATE_QUEUED\0\u{1}DELIVERY_STATE_HELD\0")
 }
 
 nonisolated extension Bossanova_V1_SendChatMessageResponse.TurnStartState: SwiftProtobuf._ProtoNameProviding {
@@ -26048,7 +26472,7 @@ nonisolated extension Bossanova_V1_ListRosterDevicesRequest: SwiftProtobuf.Messa
 
 nonisolated extension Bossanova_V1_ListRosterDevicesResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".ListRosterDevicesResponse"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}devices\0\u{3}own_device_id\0\u{3}membership_status\0\u{3}head_seq\0\u{3}head_hash\0\u{3}has_recovery_key\0\u{3}recovery_public_key\0\u{3}approval_wait\0\u{3}pending_reset_at\0\u{3}pending_reset_seq\0\u{3}pending_reset_fingerprint\0\u{3}pending_reset_device_kind\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}devices\0\u{3}own_device_id\0\u{3}membership_status\0\u{3}head_seq\0\u{3}head_hash\0\u{3}has_recovery_key\0\u{3}recovery_public_key\0\u{3}approval_wait\0\u{3}pending_reset_at\0\u{3}pending_reset_seq\0\u{3}pending_reset_fingerprint\0\u{3}pending_reset_device_kind\0\u{3}own_fingerprint\0")
 
   fileprivate class _StorageClass {
     var _devices: [Bossanova_V1_RosterDevice] = []
@@ -26063,6 +26487,7 @@ nonisolated extension Bossanova_V1_ListRosterDevicesResponse: SwiftProtobuf.Mess
     var _pendingResetSeq: UInt64 = 0
     var _pendingResetFingerprint: String = String()
     var _pendingResetDeviceKind: String = String()
+    var _ownFingerprint: String = String()
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -26085,6 +26510,7 @@ nonisolated extension Bossanova_V1_ListRosterDevicesResponse: SwiftProtobuf.Mess
       _pendingResetSeq = source._pendingResetSeq
       _pendingResetFingerprint = source._pendingResetFingerprint
       _pendingResetDeviceKind = source._pendingResetDeviceKind
+      _ownFingerprint = source._ownFingerprint
     }
   }
 
@@ -26115,6 +26541,7 @@ nonisolated extension Bossanova_V1_ListRosterDevicesResponse: SwiftProtobuf.Mess
         case 10: try { try decoder.decodeSingularUInt64Field(value: &_storage._pendingResetSeq) }()
         case 11: try { try decoder.decodeSingularStringField(value: &_storage._pendingResetFingerprint) }()
         case 12: try { try decoder.decodeSingularStringField(value: &_storage._pendingResetDeviceKind) }()
+        case 13: try { try decoder.decodeSingularStringField(value: &_storage._ownFingerprint) }()
         default: break
         }
       }
@@ -26163,6 +26590,9 @@ nonisolated extension Bossanova_V1_ListRosterDevicesResponse: SwiftProtobuf.Mess
       if !_storage._pendingResetDeviceKind.isEmpty {
         try visitor.visitSingularStringField(value: _storage._pendingResetDeviceKind, fieldNumber: 12)
       }
+      if !_storage._ownFingerprint.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._ownFingerprint, fieldNumber: 13)
+      }
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -26184,6 +26614,7 @@ nonisolated extension Bossanova_V1_ListRosterDevicesResponse: SwiftProtobuf.Mess
         if _storage._pendingResetSeq != rhs_storage._pendingResetSeq {return false}
         if _storage._pendingResetFingerprint != rhs_storage._pendingResetFingerprint {return false}
         if _storage._pendingResetDeviceKind != rhs_storage._pendingResetDeviceKind {return false}
+        if _storage._ownFingerprint != rhs_storage._ownFingerprint {return false}
         return true
       }
       if !storagesAreEqual {return false}

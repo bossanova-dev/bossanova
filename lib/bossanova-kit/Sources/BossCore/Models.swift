@@ -117,6 +117,18 @@ public struct ChatQuestion: Sendable, Equatable, Codable {
   }
 
   public var isPermission: Bool { kind == "permission" }
+
+  /// The last answer a digit can pick.
+  public static let maxDigit = 9
+
+  /// The answer `typed` picks when it is one digit and nothing else, as "2" for the second. Any
+  /// other words are an answer of their own, even when they start with a number.
+  public func option(forDigit typed: String) -> Int? {
+    let words = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard isAnswerable, !isMultiSelect, words.count == 1, let digit = Int(words), options.indices.contains(digit - 1)
+    else { return nil }
+    return digit - 1
+  }
 }
 
 /// What answers a chat's question: one option, the menu's own typed answer, or several ticked
@@ -136,14 +148,18 @@ public enum SendOutcome: Sendable, Equatable {
   case unconfirmed
   /// bossd acted on it itself (a `/boss switch`) and never passed it on.
   case handled(String)
+  /// The daemon keeps it and will type it when the terminal can take it; never resend it.
+  case held(id: String)
 
   public static let unconfirmedText =
     "Bossanova could not confirm the agent got the message. Check the chat before resending."
 
-  /// `deliveryState` is the wire enum's raw value; 3 is UNCONFIRMED.
-  public init(delivered: Bool, deliveryState: Int, noticeText: String) {
+  /// `deliveryState` is the wire enum's raw value; 3 is UNCONFIRMED, 5 HELD.
+  public init(delivered: Bool, deliveryState: Int, noticeText: String, heldReplyID: String = "") {
     if delivered {
       self = .delivered
+    } else if deliveryState == 5 {
+      self = .held(id: heldReplyID)
     } else if deliveryState == 3 {
       self = .unconfirmed
     } else {
@@ -154,7 +170,7 @@ public enum SendOutcome: Sendable, Equatable {
   /// What to tell the person, or nil when there is nothing to say.
   public var notice: String? {
     switch self {
-    case .delivered: nil
+    case .delivered, .held: nil
     case .unconfirmed: Self.unconfirmedText
     case .handled(let text): text
     }
@@ -216,16 +232,40 @@ public struct Transcript: Sendable, Equatable, Codable {
   public var reason: String
   /// True until a read answers, so a chat still loading is not mistaken for one with nothing said.
   public var isAwaitingAnswer = false
+  /// Replies the daemon keeps for this chat, oldest first. Live only, so never stored.
+  public var heldReplies: [HeldReply] = []
+  /// A send to this chat may ask to be held. False from a daemon or relay that cannot, which would
+  /// refuse the signed request that asked. Live only, so never stored.
+  public var canHoldReplies = false
+
+  /// The replies the daemon holds, or nil when it could not read them: it then lists none and does not
+  /// say that it can hold.
+  var queue: [HeldReply]? { canHoldReplies || !heldReplies.isEmpty ? heldReplies : nil }
 
   private enum CodingKeys: String, CodingKey {
     case messages, exists, reason
   }
 
-  public init(messages: [ChatMessage] = [], exists: Bool = true, reason: String = "", isAwaitingAnswer: Bool = false) {
+  public init(
+    messages: [ChatMessage] = [], exists: Bool = true, reason: String = "", isAwaitingAnswer: Bool = false,
+    heldReplies: [HeldReply] = [], canHoldReplies: Bool = false
+  ) {
+    self.canHoldReplies = canHoldReplies
+    self.heldReplies = heldReplies
     self.messages = messages
     self.exists = exists
     self.reason = reason
     self.isAwaitingAnswer = isAwaitingAnswer
+  }
+
+  /// The question the agent last asked, open while its chat waits on one.
+  public var lastQuestion: ChatQuestion? { messages.last { $0.question != nil }?.question }
+
+  /// The agent's last words, leaving out the question itself, for whoever answers without
+  /// opening the chat; empty where it said none since the person last spoke.
+  public var lastSaid: String {
+    let turn = messages.reversed().prefix { $0.role != .user }
+    return turn.first { $0.role == .assistant && $0.question == nil && !$0.text.isEmpty }?.text ?? ""
   }
 
   /// The value a chat's transcript holds before its first read answers.

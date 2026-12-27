@@ -17,7 +17,6 @@ import (
 	sharedplugin "github.com/recurser/bossalib/contract/plugin/plugin"
 	bossanovav1 "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/kit/vcs"
-	"github.com/recurser/bossalib/sessionreason"
 )
 
 // repairCommand is the boss command the repair plugin asks the active coding
@@ -824,9 +823,7 @@ func (m *repairMonitor) runRepairAttempt(
 		m.cooldowns[sessionID] = time.Now()
 		m.mu.Unlock()
 		log.Info().Err(err).Msg("repair start refused; recorded as blocked")
-		if streak, escalate := m.noteRefusal(sessionID, headSHA, time.Now()); escalate {
-			m.blockSession(ctx, sessionID, sessionreason.RepairCouldNotStart(streak.count, time.Since(streak.first), headSHA, baseSHA, outcomeBlockedReason))
-		}
+		m.blockIfAlwaysRefused(ctx, err, sessionID, headSHA, baseSHA)
 	}
 
 	log.Info().
@@ -870,7 +867,7 @@ func (m *repairMonitor) runRepairAttempt(
 					log.Info().Err(err).Msg("another repair run is active after reclaim, skipping repair")
 					return "", false
 				}
-				if grpcstatus.Code(err) == codes.FailedPrecondition {
+				if isStartRefusal(err) {
 					markStartRefused(err)
 					return "", false
 				}
@@ -879,7 +876,7 @@ func (m *repairMonitor) runRepairAttempt(
 				log.Error().Err(err).Msg("failed to start repair chat run after reclaim")
 				return "", false
 			}
-		} else if grpcstatus.Code(err) == codes.FailedPrecondition {
+		} else if isStartRefusal(err) {
 			// Daemon-side StartChatRun refusal (eg. the chat is still working,
 			// or the agent is not configured). This is a "blocked" outcome, not
 			// a failed repair attempt: record the reason for operator

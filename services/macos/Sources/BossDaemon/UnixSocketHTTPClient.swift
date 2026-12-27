@@ -93,6 +93,12 @@ public final class UnixSocketHTTPClient: HTTPClientInterface, Sendable {
   }
 }
 
+/// Nothing listens on bossd's socket, so none of the request was written.
+struct DialFailure: LocalizedError {
+  let cause: any Error
+  var errorDescription: String? { cause.localizedDescription }
+}
+
 /// One HTTP/1.1 request and response on its own socket connection.
 final class Exchange: @unchecked Sendable {
   private let socketPath: String
@@ -135,7 +141,7 @@ final class Exchange: @unchecked Sendable {
       queue.asyncAfter(deadline: .now() + .milliseconds(25 << retries)) { self.connect(payload) }
       return
     } catch {
-      return finish(error)
+      return finish(DialFailure(cause: error))
     }
     let io = DispatchIO(type: .stream, fileDescriptor: fd, queue: queue) { _ in close(fd) }
     io.setLimit(lowWater: 1)

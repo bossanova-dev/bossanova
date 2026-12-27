@@ -527,7 +527,7 @@ type SessionCommandHandler interface {
 	// SendChatMessage delivers a user message into a chat's live agent, optionally
 	// waking it first. submit routes verified-submit vs. prefill delivery (BOS-242
 	// Gap 1). Network/tmux-bound — dispatched async.
-	SendChatMessage(ctx context.Context, agentSessionID, message string, wakeIfAsleep, submit bool, attachments ChatAttachmentRef) (*pb.SendChatMessageResponse, error)
+	SendChatMessage(ctx context.Context, agentSessionID, message string, wakeIfAsleep, submit bool, options ChatSendOptions) (*pb.SendChatMessageResponse, error)
 	// ListCronJobs returns the daemon's cron jobs for the web cron-management
 	// surface. Not session-scoped. Store-bound — dispatched async.
 	ListCronJobs(ctx context.Context) (*pb.ListCronJobsResponse, error)

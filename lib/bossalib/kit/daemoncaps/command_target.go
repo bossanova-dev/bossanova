@@ -48,6 +48,7 @@ var commandTargets = targetTable(map[protoreflect.Name]CommandTargets{
 	"send_chat_message":                {Fields: []CommandTargetField{{Field: "agent_session_id", Kind: "chat", Optional: false}}},
 	"answer_chat_question":             {Fields: []CommandTargetField{{Field: "agent_session_id", Kind: "chat", Optional: false}}},
 	"stop_chat":                        {Fields: []CommandTargetField{{Field: "session_id", Kind: "session", Optional: false}, {Field: "agent_session_id", Kind: "chat", Optional: false}}},
+	"withdraw_held_reply":              {Fields: []CommandTargetField{{Field: "session_id", Kind: "session", Optional: false}, {Field: "agent_session_id", Kind: "chat", Optional: false}}},
 	"switch_account":                   {Fields: []CommandTargetField{{Field: "session_id", Kind: "session", Optional: false}, {Field: "agent_session_id", Kind: "chat", Optional: true}, {Field: "account_id", Kind: "account", Optional: true}}, Machine: true},
 	"list_accounts":                    {Machine: true},
 	"get_repo":                         {Fields: []CommandTargetField{{Field: "repo_id", Kind: "repo", Optional: false}}},

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"connectrpc.com/connect"
 
@@ -14,6 +15,8 @@ import (
 	"github.com/recurser/bossd/internal/adapter/tmux"
 	"github.com/recurser/bossd/internal/callback"
 	"github.com/recurser/bossd/internal/cron"
+	"github.com/recurser/bossd/internal/resume"
+	"github.com/recurser/bossd/internal/session"
 	"github.com/recurser/bossd/internal/status"
 )
 
@@ -68,13 +71,34 @@ func deliverChatMessage(ctx context.Context, sender chatMessageSender, agentSess
 	return nil
 }
 
+const (
+	// callbackPaneWait lets a send that is just finishing finish.
+	callbackPaneWait = 250 * time.Millisecond
+	// cronPaneWait is long because a scheduled run that is refused is lost.
+	cronPaneWait = 2 * time.Minute
+)
+
 // deliverCallbackMessage is deliverChatMessage for the callback worker, with a
-// refusal for an occupied composer marked callback.ErrComposerOccupied so the
-// worker waits for the box instead of spending a delivery attempt.
+// refusal for an occupied composer marked callback.ErrComposerOccupied, and one
+// for a busy chat marked callback.ErrChatBusy, so the worker waits instead of
+// spending a delivery attempt.
 func deliverCallbackMessage(ctx context.Context, sender chatMessageSender, agentSessionID, message string) error {
 	err := deliverChatMessage(ctx, sender, agentSessionID, message)
-	if errors.Is(err, tmux.ErrComposerOccupied) {
+	switch {
+	case errors.Is(err, tmux.ErrComposerOccupied):
 		return fmt.Errorf("%w: %w", callback.ErrComposerOccupied, err)
+	case errors.Is(err, session.ErrChatBusy):
+		return fmt.Errorf("%w: %w", callback.ErrChatBusy, err)
+	}
+	return err
+}
+
+// deliverResumeMessage is deliverChatMessage for the auto-resume worker, which
+// waits for a busy chat instead of spending one of its attempts.
+func deliverResumeMessage(ctx context.Context, sender chatMessageSender, agentSessionID, message string) error {
+	err := deliverChatMessage(ctx, sender, agentSessionID, message)
+	if errors.Is(err, session.ErrChatBusy) {
+		return fmt.Errorf("%w: %w", resume.ErrChatBusy, err)
 	}
 	return err
 }
@@ -100,6 +124,8 @@ func undeliveredReason(msg *bossanovav1.SendChatMessageResponse) string {
 		guidance = chatdelivery.ResendGuidance
 	case bossanovav1.SendChatMessageResponse_DELIVERY_STATE_NOT_SUBMITTED:
 		reason = "not submitted (payload still at the prompt)"
+	case bossanovav1.SendChatMessageResponse_DELIVERY_STATE_HELD:
+		// These workers keep their own retries and never ask the daemon to hold.
 	case bossanovav1.SendChatMessageResponse_DELIVERY_STATE_SUBMITTED,
 		bossanovav1.SendChatMessageResponse_DELIVERY_STATE_QUEUED,
 		bossanovav1.SendChatMessageResponse_DELIVERY_STATE_UNSPECIFIED:

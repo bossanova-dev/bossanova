@@ -865,7 +865,7 @@ func (a *CommandHandlerAdapter) GetChatTranscript(ctx context.Context, sessionID
 }
 
 // SendChatMessage delegates SessionCommandHandler.SendChatMessage to the daemon's connect handler.
-func (a *CommandHandlerAdapter) SendChatMessage(ctx context.Context, agentSessionID, message string, wakeIfAsleep, submit bool, attachments ChatAttachmentRef) (*pb.SendChatMessageResponse, error) {
+func (a *CommandHandlerAdapter) SendChatMessage(ctx context.Context, agentSessionID, message string, wakeIfAsleep, submit bool, options ChatSendOptions) (*pb.SendChatMessageResponse, error) {
 	if a.Commands == nil {
 		return nil, errors.New("send_chat_message: command server not wired")
 	}
@@ -874,7 +874,7 @@ func (a *CommandHandlerAdapter) SendChatMessage(ctx context.Context, agentSessio
 		Message:             message,
 		WakeIfAsleep:        wakeIfAsleep,
 		Submit:              submit,
-		AttachmentUploadIds: attachments.UploadIDs, ActingUserId: attachments.ActingUserID,
+		AttachmentUploadIds: options.UploadIDs, ActingUserId: options.ActingUserID, ShouldHoldIfBlocked: options.ShouldHoldIfBlocked,
 	}))
 	if err != nil {
 		return nil, fmt.Errorf("send chat message: %w", err)

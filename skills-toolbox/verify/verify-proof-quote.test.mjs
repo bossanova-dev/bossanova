@@ -65,6 +65,7 @@ function fakePage({ framed = true } = {}) {
       fire('doc', 'pointerdown', { pointerType: 'mouse' })
       fire('doc', 'pointerup', { pointerType: 'mouse' })
     },
+    press: (event) => fire('win', 'keydown', { target: {}, preventDefault: () => {}, ...event }),
     fromApp: (data, source = app) => fire('win', 'message', { source, origin: APP_ORIGIN, data }),
   }
 }
@@ -123,5 +124,25 @@ test('@sessions.AC277206 an app that loads the page itself talks to the helper t
   assert.deepEqual(plain(sent), [
     { type: 'proof:quote', v: 1, id: 'q1', text: 'the lock is held', anchor: 'Riskiest path' },
     { type: 'proof:quote:ready', v: 1 },
+  ])
+})
+
+test('passes on the keys the page has no use for, once the app has spoken', () => {
+  const page = fakePage()
+  vm.runInNewContext(`(${proofQuote})(doc)`, { doc: page.doc })
+  page.press({ key: 'm' })
+  page.fromApp({ type: 'proof:theme', theme: null })
+  assert.deepEqual(page.sent, [], 'a key pressed before the app spoke is not played back')
+
+  page.press({ key: 'm' })
+  page.press({ key: 'k', metaKey: true })
+  page.press({ key: 'c', metaKey: true })
+  page.press({ key: 'ArrowDown' })
+  page.press({ key: 'Escape', defaultPrevented: true })
+  page.press({ key: 'm', repeat: true })
+  page.press({ key: 'm', target: { closest: () => ({}) } })
+  assert.deepEqual(plain(page.sent.map((s) => [s.message.type, s.message.key, s.message.mod])), [
+    ['proof:key', 'm', false],
+    ['proof:key', 'k', true],
   ])
 })

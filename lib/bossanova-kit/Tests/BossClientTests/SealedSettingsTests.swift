@@ -54,6 +54,8 @@ private final class SettingsKeys: ContentKeyProvider {
 
   func prepare() async {}
 
+  func all() async throws -> [KeyRef: Data] { [:] }
+
   func key(for ref: KeyRef) async -> Data? {
     state.withLock { state in
       state.lookups.append(ref)

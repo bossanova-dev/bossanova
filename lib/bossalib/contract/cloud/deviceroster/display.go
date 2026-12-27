@@ -18,18 +18,38 @@ const (
 // DisplayText makes a requester-supplied label safe to print on a terminal.
 // Control and format characters, line and paragraph separators and invalid
 // bytes are removed, so an escape sequence or a line break in a label cannot
-// restyle or forge the lines around it, and the result is cut to
-// DisplayTextMaxRunes runes.
+// restyle or forge the lines around it. A run of blanks becomes one space, so
+// blanks cannot carry a label's words to the start of a wrapped line. The
+// result has no blank at either end and is cut to DisplayTextMaxRunes runes.
 func DisplayText(value string) string {
 	out := make([]rune, 0, min(len(value), DisplayTextMaxRunes))
+	isAfterBlank := false
 	for _, r := range value {
 		if r == utf8.RuneError || unicode.IsControl(r) || unicode.In(r, unicode.Cf, unicode.Zl, unicode.Zp) {
 			continue
 		}
-		if len(out) == DisplayTextMaxRunes {
+		if isBlank(r) {
+			isAfterBlank = len(out) > 0
+			continue
+		}
+		next := []rune{' ', r}
+		if !isAfterBlank {
+			next = next[1:]
+		}
+		if len(out)+len(next) > DisplayTextMaxRunes {
 			break
 		}
-		out = append(out, r)
+		out, isAfterBlank = append(out, next...), false
 	}
 	return string(out)
+}
+
+// isBlank also names the letters and symbols that draw nothing but take up a
+// column: the Hangul fillers and the empty braille pattern.
+func isBlank(r rune) bool {
+	switch r {
+	case '\u115f', '\u1160', '\u2800', '\u3164', '\uffa0':
+		return true
+	}
+	return unicode.IsSpace(r)
 }

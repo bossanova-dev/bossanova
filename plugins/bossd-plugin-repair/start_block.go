@@ -4,7 +4,11 @@ import (
 	"context"
 	"time"
 
+	"google.golang.org/grpc/codes"
+	grpcstatus "google.golang.org/grpc/status"
+
 	bossanovav1 "github.com/recurser/bossalib/gen/bossanova/v1"
+	"github.com/recurser/bossalib/sessionreason"
 )
 
 const repairStartBlockReprobeAfter = 15 * time.Minute
@@ -63,6 +67,23 @@ func (m *repairMonitor) clearReleasedStartBlock(sessionID string) {
 	if m.refusals[sessionID].blocked {
 		delete(m.refusals, sessionID)
 	}
+}
+
+// blockIfAlwaysRefused blocks the session once its start refusals persist. An
+// Aborted start found the chat taking a message or moving to a new chat: it is
+// in use, so however often that happens it blocks nothing.
+func (m *repairMonitor) blockIfAlwaysRefused(ctx context.Context, refusal error, sessionID, headSHA, baseSHA string) {
+	if grpcstatus.Code(refusal) == codes.Aborted {
+		return
+	}
+	if streak, escalate := m.noteRefusal(sessionID, headSHA, time.Now()); escalate {
+		m.blockSession(ctx, sessionID, sessionreason.RepairCouldNotStart(streak.count, time.Since(streak.first), headSHA, baseSHA, grpcstatus.Convert(refusal).Message()))
+	}
+}
+
+func isStartRefusal(err error) bool {
+	code := grpcstatus.Code(err)
+	return code == codes.FailedPrecondition || code == codes.Aborted
 }
 
 func (m *repairMonitor) markRefusalBlocked(sessionID string) {

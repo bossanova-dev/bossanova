@@ -47,6 +47,7 @@ var trackerIssueIdentityFields = []string{"external_id"}
 var repoIdentityFields = []string{"id"}
 var repoSetupFieldIdentityFields = []string{"key"}
 var transcriptIdentityFields []string
+var heldReplyIdentityFields = []string{"id", "agent_session_id"}
 var timelineStepIdentityFields []string
 var sessionServeIdentityFields []string
 var checkSnapshotIdentityFields = []string{"head_sha"}
@@ -148,6 +149,18 @@ func (r *cloudRedactor) sealResultError(ctx context.Context, result *pb.CommandR
 func sealResultContent[T any, M envelope.Message[T]](ctx context.Context, r *cloudRedactor, msg M, fields []string) {
 	scope, known := r.resultScope(ctx)
 	sealContent(r, msg, scope, known, fields)
+}
+
+// sealTranscript seals a transcript. One whose body had to be left out, for want
+// of a key, does not say that replies can be held: with no held replies on it,
+// that would read as "none are waiting".
+func (r *cloudRedactor) sealTranscript(ctx context.Context, value *pb.GetChatTranscriptResponse) {
+	scope, known := r.resultScope(ctx)
+	_, _, _, isPlaintextRefused := r.sealingKey(scope, known)
+	sealContent(r, value, scope, known, transcriptIdentityFields)
+	if isPlaintextRefused && value.GetSealedBody() == nil {
+		value.CanHoldReplies = false
+	}
 }
 
 func (r *cloudRedactor) userScope() (contentkeys.Scope, bool) {

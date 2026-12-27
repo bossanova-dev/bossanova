@@ -7,15 +7,18 @@ import SwiftUI
 
 /// An open session, one screen at a time as the web's phone shows it (SessionPhone.tsx): its name
 /// over where it is, the round Review page, Chats and Details buttons with Merge at the right, then
-/// the screen itself. BossCore's `OnePaneScreen` decides which screen shows and where back goes.
+/// the screen itself. BossCore's `OnePaneScreen` decides which screen shows and the steps back.
 struct SessionScreen: View {
+  let step: OnePaneStep
   let sessionID: String
   @Bindable var model: AppModel
   @SharedReader(.sessions) var list
   /// The list is polled, so a session just created, or outside the list, is only here at first.
   @SharedReader var alone: Session?
 
-  init(sessionID: String, model: AppModel) {
+  init(step: OnePaneStep, model: AppModel) {
+    let sessionID = step.sessionID
+    self.step = step
     self.sessionID = sessionID
     self.model = model
     _alone = SharedReader(.session(sessionID))
@@ -24,9 +27,9 @@ struct SessionScreen: View {
   var body: some View {
     if let s = list.sessions.first(where: { $0.id == sessionID }) ?? alone {
       if model.capabilities.contains(.machineContent) {
-        SessionWithChats(session: s, model: model)
+        SessionWithChats(step: step, session: s, model: model)
       } else {
-        SessionBody(session: s, model: model, list: ChatList(), isLoading: false)
+        SessionBody(step: step, session: s, model: model, list: ChatList(), isLoading: false) {}
       }
     } else if $alone.loadError == nil {
       PageLoading()
@@ -38,34 +41,53 @@ struct SessionScreen: View {
 }
 
 private struct SessionWithChats: View {
+  let step: OnePaneStep
   let session: Session
   let model: AppModel
   @SharedReader var list: ChatList
 
-  init(session: Session, model: AppModel) {
+  init(step: OnePaneStep, session: Session, model: AppModel) {
+    self.step = step
     self.session = session
     self.model = model
     _list = SharedReader(.chats(session.id))
   }
 
-  var body: some View { SessionBody(session: session, model: model, list: list, isLoading: $list.isLoading) }
+  var body: some View { 
+    SessionBody(step: step, session: session, model: model, list: list, isLoading: $list.isLoading) { try? await $list.load() }
+      .onChange(of: list.chats, initial: true) { note() }
+      .onChange(of: session, initial: true) { note() }
+      .onChange(of: $list.isLoading) { note() }
+      .onChange(of: model.selectedSessionID) { note() }
+  }
+
+  /// An empty list still on its way says nothing about how many chats there are.
+  func note() { if !list.chats.isEmpty || !$list.isLoading { model.note(list.chats, of: session) } }
 }
 
 private struct SessionBody: View {
+  let step: OnePaneStep
   let session: Session
   @Bindable var model: AppModel
   let list: ChatList
   let isLoading: Bool
+  let reload: () async -> Void
   @Dependency(\.date.now) var now
   @State private var title = ""
+  /// The page as it was while its session was open: it slides away showing that, not the place the
+  /// next session starts from.
+  @State private var last: OnePaneScreen?
 
   var canReadChats: Bool { model.capabilities.contains(.machineContent) }
   var labels: [String: String] { list.labels(sessionTitle: session.title) }
 
-  /// Without the machine's content only Details has anything to show, so Chats says why it doesn't.
+  var steps: [OnePaneStep] { model.steps(of: session) }
+  /// Whether this is the step on top, which alone shows the alerts.
+  var isTop: Bool { model.selectedSessionID == session.id && steps.last == step }
+  var isOpen: Bool { model.placedSessionID == session.id && model.selectedSessionID == session.id }
   var screen: OnePaneScreen {
-    if canReadChats { return model.onePaneScreen(session, chats: list.chats) }
-    return model.sessionPlace == .details ? .details : .chatList
+    let now = model.screen(of: session).shown(at: step, of: steps)
+    return isOpen ? now : last ?? now
   }
 
   var shownChat: Chat? {
@@ -89,23 +111,18 @@ private struct SessionBody: View {
 
   var body: some View {
     let screen = screen
-    let back = screen.back(chatCount: list.chats.count)
     content(screen)
       .frame(maxWidth: .infinity, maxHeight: .infinity)
       .background(Palette.content.ignoresSafeArea())
       .safeAreaBar(edge: .top, spacing: 0) {
         // The terminal keeps the room, as the web's phone gives it.
-        if screen.tab != nil { SessionButtons(session: session, model: model, screen: screen, chatCount: list.chats.count) }
+        if screen.tab != nil { SessionButtons(session: session, model: model, screen: screen, chatCount: list.chats.count { !model.leaving.contains($0.id) }) }
       }
-      .navigationBarBackButtonHidden(back != nil || isTerminal)
+      // Named for the back button's own menu; the two lines stand in its place.
+      .navigationTitle(titles.title)
+      .onChange(of: screen, initial: true) { if isOpen { last = screen } }
       .toolbarTitleDisplayMode(.inline)
       .toolbar {
-        if back != nil || isTerminal {
-          ToolbarItem(placement: .topBarLeading) {
-            Button { withAnimation(.snappy) { model.go(isTerminal ? screen.chatsButton : back) } } label: { Image(systemName: "chevron.backward") }
-              .accessibilityLabel("Back")
-          }
-        }
         ToolbarItem(placement: .principal) {
           VStack(spacing: 0) {
             Text(titles.title).font(Face.body.weight(.semibold)).foregroundStyle(Palette.title)
@@ -120,47 +137,58 @@ private struct SessionBody: View {
       .onChange(of: session.hasProofPage, initial: true) { _, has in model.openSessionHasProofPage = has }
       .alert("Rename session", isPresented: renaming($model.renamingSessionID, session.id)) {
         TextField("Session title", text: $title)
-        Button("Save") { model.rename(session, to: title) }
+        Button("Save") { model.rename(session, to: title) }.keyboardShortcut(.defaultAction)
         Button("Cancel", role: .cancel) {}
       }
       .onChange(of: model.renamingSessionID) { if model.renamingSessionID == session.id { title = session.title } }
-      .alert("Rename chat", isPresented: Binding(get: { renamingChat != nil }, set: { if !$0 { model.renamingChatID = nil } }), presenting: renamingChat) { chat in
+      .alert("Rename chat", isPresented: Binding(get: { isTop && renamingChat != nil }, set: { if !$0 { model.renamingChatID = nil } }), presenting: renamingChat) { chat in
         TextField("Chat title", text: $title)
         Button("Save") {
           let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
           if !name.isEmpty, name != chat.title { model.renameChat(session, chat, to: name) }
         }
+        .keyboardShortcut(.defaultAction)
         Button("Cancel", role: .cancel) {}
       }
       .onChange(of: model.renamingChatID) { if let c = renamingChat { title = c.title } }
   }
 
-  var isTerminal: Bool { if case .terminal = screen { true } else { false } }
   var renamingChat: Chat? { model.renamingChatID.flatMap { id in list.chats.first { $0.id == id } } }
 
   func renaming(_ id: Binding<String?>, _ mine: String) -> Binding<Bool> {
-    Binding(get: { id.wrappedValue == mine }, set: { if !$0 { id.wrappedValue = nil } })
+    Binding(get: { isTop && id.wrappedValue == mine }, set: { if !$0 { id.wrappedValue = nil } })
   }
 
   @ViewBuilder func content(_ screen: OnePaneScreen) -> some View {
     switch screen {
     case .details: DetailsScreen(session: session, model: model, chats: list)
     case .chatList where !canReadChats: NotVerifiedNote(model: model, session: session)
-    case .chatList: ChatListScreen(session: session, model: model, list: list, labels: labels, isLoading: isLoading)
+    case .chatList: ChatListScreen(session: session, model: model, list: list, labels: labels, isLoading: isLoading, reload: reload)
     case .proof: ReviewScreen(session: session, model: model)
     case .terminal: TerminalScreen(session: session, model: model, chat: shownChat ?? model.shownChat(in: list, of: session.id))
     case .chat(let id):
       if let chat = list.chats.first(where: { $0.id == id }) {
         ChatScreen(session: session, chat: chat, model: model).id(chat.id)
       } else {
-        ChatListScreen(session: session, model: model, list: list, labels: labels, isLoading: isLoading)
+        ChatListScreen(session: session, model: model, list: list, labels: labels, isLoading: isLoading, reload: reload)
       }
     }
   }
 }
 
-/// The row of round buttons: Review page where it applies, Chats with how many, Details, Serve and
-/// the page in the browser where the session has them; Merge at the right.
+extension SessionAction {
+  /// Merge is always shown where it applies, so pinning it changes nothing here.
+  static let fixedOnPhone: Set<SessionAction> = [.merge]
+
+  /// The web's details are a panel beside the chat; here they are a page, as its button shows.
+  @MainActor func phoneLabel(for s: Session) -> some View {
+    self == .details ? Label(menu: "Details", .info) : Label(menu: label(for: s), webIcon(for: s))
+  }
+}
+
+/// The row of round buttons: the person's pinned pages, Chats with how many, then their other pinned
+/// actions, and the page in the browser; Merge at the right, except in a chat, which has it over the
+/// reply box. Without its button a page is still in ⋯.
 struct SessionButtons: View {
   let session: Session
   let model: AppModel
@@ -168,49 +196,84 @@ struct SessionButtons: View {
   let chatCount: Int
   @State private var isOpeningPage = false
 
-  var body: some View {
-    HStack(spacing: Scale.sp6) {
-      if model.applies(.proof, to: session) {
-        GlassIconButton(icon: .proof, label: "Review page", isOn: screen.tab == .proof, dot: session.lacksProofPage) { model.go(.proof) }
-      }
-      GlassIconButton(icon: .chat, label: "Chats", isOn: screen.tab == .chats, badge: chatCount > 1 ? chatCount : nil) {
-        model.go(screen.chatsButton)
-      }
-      GlassIconButton(icon: .info, label: "Details", isOn: screen.tab == .details) { model.go(.details) }
-      if model.applies(.serve, to: session) {
-        GlassIconButton(icon: SessionAction.serve.webIcon(for: session), label: SessionAction.serve.label(for: session)) {
-          model.perform(.serve, on: session)
-        }
-      }
-      if screen.tab == .proof, model.applies(.proof, to: session), ProofLink.href(session) != nil {
-        GlassIconButton(icon: .ext, label: "Open the review page in your browser") {
-          isOpeningPage = true
-          Task {
-            await model.openReviewPage(session)
-            isOpeningPage = false
-          }
-        }
-        .disabled(isOpeningPage)
-      }
-      Spacer(minLength: 0)
-      if model.applies(.merge, to: session) {
-        // Its words give way when every other button is up.
-        ViewThatFits(in: .horizontal) {
-          merge(isShort: false)
-          merge(isShort: true)
-        }
-      }
+  static let pages: [SessionAction] = [.proof, .chat, .details]
+
+  /// Running services keep their button whether or not it is pinned, as on the web.
+  var pinned: [SessionAction] {
+    SessionAction.allCases.filter {
+      !SessionAction.fixedOnPhone.contains($0) && model.applies($0, to: session)
+        && (model.pinnedActions.contains($0.id) || ($0 == .serve && session.isServeRunning))
     }
-    .padding(.horizontal, Phone.gutter)
-    .padding(.vertical, Scale.sp6)
-    .animation(.snappy, value: screen.tab)
+  }
+  var isMergeShown: Bool {
+    if case .chat = screen { return false }
+    return model.applies(.merge, to: session) || model.merges[session.id] != nil
   }
 
-  func merge(isShort: Bool) -> some View {
+  var body: some View {
+    let pinned = pinned
+    let others = pinned.filter { !Self.pages.contains($0) }
+    HStack(spacing: Scale.sp6) {
+      // As many as are pinned: they scroll under Merge when they outgrow the row.
+      ScrollView(.horizontal) {
+        HStack(spacing: Scale.sp6) {
+          if pinned.contains(.proof) {
+            GlassIconButton(icon: .proof, label: "Review page", isOn: screen.tab == .proof, dot: session.lacksProofPage) { model.turn(to: .proof) }
+          }
+          if pinned.contains(.chat) {
+            GlassIconButton(icon: .chat, label: "Chats", isOn: screen.tab == .chats, badge: chatCount > 1 ? chatCount : nil) {
+              model.go(screen.chatsButton)
+            }
+          }
+          if pinned.contains(.details) {
+            GlassIconButton(icon: .info, label: "Details", isOn: screen.tab == .details) { model.turn(to: .details) }
+          }
+          ForEach(others) { a in
+            GlassIconButton(icon: a.webIcon(for: session), label: a.label(for: session)) { model.performHere(a, on: session) }
+          }
+          if screen.tab == .proof, model.applies(.proof, to: session), ProofLink.href(session) != nil {
+            GlassIconButton(icon: .ext, label: "Open the review page in your browser") {
+              isOpeningPage = true
+              Task {
+                await model.openReviewPage(session)
+                isOpeningPage = false
+              }
+            }
+            .disabled(isOpeningPage)
+          }
+        }
+        .padding(.leading, Phone.gutter)
+        .padding(.vertical, Scale.sp6)
+      }
+      .scrollIndicators(.hidden)
+      .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+      .keepsShadows()
+      .moves(value: pinned)
+      if isMergeShown {
+        // Its word gives way once other buttons need the room.
+        MergeButton(session: session, model: model, isShort: others.count > 1)
+      }
+    }
+    .padding(.trailing, Phone.gutter)
+    .moves(value: screen.tab)
+    .moves(value: isMergeShown)
+  }
+}
+
+/// Merge, filled: at the top of a session's pages, and over a chat's reply box. It turns while the
+/// merge runs, and is a green tick for a moment once it is through.
+struct MergeButton: View {
+  let session: Session
+  let model: AppModel
+  var isShort = false
+
+  var body: some View {
+    let stage = model.mergeStage(of: session)
+    let word = stage.word
     Button { model.askMerge(session) } label: {
       HStack(spacing: Scale.sp6) {
-        if session.isMerging { Spinner(size: Scale.fs18, color: Token.onAccent) } else { Image(web: .merge, size: Scale.fs18) }
-        if !isShort { Text(session.isMerging ? "Merging" : "Merge").font(Face.body.weight(.semibold)).fixedSize() }
+        MergeIcon(stage: stage)
+        if !isShort { Text(word).font(Face.body.weight(.semibold)).fixedSize() }
       }
       .foregroundStyle(Token.onAccent)
       .padding(.horizontal, isShort ? 0 : Scale.sp16)
@@ -218,10 +281,38 @@ struct SessionButtons: View {
       .contentShape(Capsule())
     }
     .buttonStyle(.plain)
-    .glassEffect(.regular.tint(Token.accent).interactive(), in: .capsule)
-    .disabled(session.isMerging)
-    .accessibilityLabel(session.isMerging ? "Merging" : "Merge")
+    .glassEffect(.regular.tint(stage == .merged ? Token.green : Token.accent).interactive(), in: .capsule)
+    .allowsHitTesting(stage == nil)
+    .moves(value: stage)
+    .accessibilityLabel(word)
   }
+}
+
+struct MergeIcon: View {
+  let stage: MergeStage?
+
+  var body: some View {
+    switch stage {
+    case nil: Image(web: .merge, size: Scale.fs18)
+    case .merging: Spinner(size: Scale.fs18, color: Token.onAccent)
+    case .merged: Image(web: .check, size: Scale.fs18).transition(.scale(scale: 0.4).combined(with: .opacity))
+    }
+  }
+}
+
+extension MergeStage? {
+  var word: String {
+    switch self {
+    case nil: "Merge"
+    case .merging: "Merging"
+    case .merged: "Merged"
+    }
+  }
+}
+
+extension AppModel {
+  /// How far `s`'s merge has come, started here or anywhere else.
+  func mergeStage(of s: Session) -> MergeStage? { merges[s.id] ?? (s.isMerging ? .merging : nil) }
 }
 
 /// ⋯ on the open session: the views, the actions, the shown chat's own, then Archive.
@@ -236,6 +327,8 @@ struct SessionMoreMenu: View {
     let actions = SessionAction.allCases.filter { model.applies($0, to: session) }
     Menu {
       Section { ForEach(actions.filter { $0.kind != .act }) { row($0) } }
+      // High up: the menu is longer than the screen, and its end is out of sight.
+      Section { PinMenu(actions: actions.filter { !SessionAction.fixedOnPhone.contains($0) }, session: session, model: model) }
       Section {
         ForEach(actions.filter { $0.kind == .act && $0 != .archive }) { a in
           row(a)
@@ -248,7 +341,7 @@ struct SessionMoreMenu: View {
       if let chat {
         Section("Chat “\(list.labels(sessionTitle: session.title)[chat.id] ?? chat.title)”") { ChatMenu(session: session, chat: chat, model: model) }
       }
-      if actions.contains(.archive) { Section { row(.archive) } }
+      if actions.contains(.archive) { Section { row(.archive).tint(Token.red) } }
     } label: { Image(web: .more, size: Scale.iconXl) }
       .plainMenu()
       .accessibilityLabel("More actions")
@@ -258,10 +351,31 @@ struct SessionMoreMenu: View {
     Button(role: a == .archive ? .destructive : nil) {
       switch a {
       case .chat: model.go(screen.chats(list.chats))
-      case .details: model.go(.details)
-      default: model.perform(a, on: session)
+      case .details: model.turn(to: .details)
+      case .proof: model.turn(to: .proof)
+      default: model.performHere(a, on: session)
       }
-    } label: { Label(menu: a.label(for: session), a.webIcon(for: session)) }
+    } label: { a.phoneLabel(for: session) }
+  }
+}
+
+/// ⋯'s list of what can sit beside the round buttons, ticked where pinned. A system menu's row
+/// takes one tap, so the pins have a menu of their own rather than the web's pin on every row. It
+/// stays open, for pinning several.
+struct PinMenu: View {
+  let actions: [SessionAction]
+  let session: Session
+  let model: AppModel
+
+  var body: some View {
+    Menu {
+      ForEach(actions) { a in
+        Toggle(isOn: Binding(get: { model.pinnedActions.contains(a.id) }, set: { model.setPin(a, $0) })) {
+          a.phoneLabel(for: session)
+        }
+      }
+      .menuActionDismissBehavior(.disabled)
+    } label: { Label(menu: "Pin commands", .pin) }
   }
 }
 
@@ -280,29 +394,43 @@ struct ChatMenu: View {
   }
 }
 
-/// Every chat as a full-width row, then New chat (`.session-phone-chats`).
+/// Every chat as a line like a session's, then New chat.
 struct ChatListScreen: View {
   let session: Session
   let model: AppModel
   let list: ChatList
   let labels: [String: String]
   let isLoading: Bool
+  let reload: () async -> Void
 
   var body: some View {
-    ScrollView {
-      LazyVStack(spacing: Scale.sp8) {
+    let chats = list.newestFirst.filter { !model.leaving.contains($0.id) }
+    List {
+      Group {
         if list.isDaemonOffline {
           Text("The daemon is offline. Waiting for it to come back…").font(Face.small).foregroundStyle(Color.bossWarning)
             .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Scale.sp4)
         }
         // With its machine offline the chats are not known, so none is not said.
-        if list.chats.isEmpty, !list.isDaemonOffline {
-          Group { if isLoading { LoadingNote("Loading chats…") } else { ListNote(text: "No chats yet") } }.padding(.vertical, Scale.sp32)
+        if chats.isEmpty, !list.isDaemonOffline {
+          Group { if isLoading { LoadingNote("Loading chats…") } else { ListNote(text: "No chats yet") } }
+            .padding(.vertical, Scale.sp32).frame(maxWidth: .infinity)
         }
-        ForEach(list.newestFirst) { chat in
-          Button { withAnimation(.snappy) { model.go(.chat(chat.id)) } } label: { ChatRow(chat: chat, title: labels[chat.id] ?? chat.title) }
-            .buttonStyle(.plain)
+        ForEach(chats) { chat in
+          Button { model.go(.chat(chat.id)) } label: {
+            ChatRow(chat: chat, title: labels[chat.id] ?? chat.title, isAged: model.properties.contains(.updated))
+          }
+            .buttonStyle(.row)
+            .contentShape(.contextMenuPreview, .rect(cornerRadius: Phone.card, style: .continuous))
             .contextMenu { ChatMenu(session: session, chat: chat, model: model).plainMenu() }
+            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+              // One that asks first stays in its place, so it does not take the role that removes it.
+              Button(role: chat.status == .working ? nil : .destructive) { model.deleteChatWithUndo(session, chat) } label: { Label(menu: "Delete", .trash) }
+                .tint(Token.redFill)
+            }
+            .swipeActions(edge: .leading) {
+              Button { model.renamingChatID = chat.id } label: { Label(menu: "Rename", .pencil) }.tint(Token.accent)
+            }
         }
         Button { model.newChatSessionID = session.id } label: {
           HStack(spacing: Scale.sp10) {
@@ -311,16 +439,18 @@ struct ChatListScreen: View {
             Spacer()
           }
           .foregroundStyle(Palette.secondary)
-          .padding(.horizontal, Scale.sp16)
-          .frame(minHeight: 56)
-          .overlay(RoundedRectangle(cornerRadius: Phone.card, style: .continuous).strokeBorder(Token.border3, style: StrokeStyle(lineWidth: 1, dash: [4, 4])))
-          .contentShape(Rectangle())
+          .lineItem()
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.row)
       }
-      .padding(.horizontal, Phone.gutter)
-      .padding(.vertical, Scale.sp8)
+      .listLine()
     }
+    .listStyle(.plain)
+    .environment(\.defaultMinListRowHeight, 0)
+    .contentMargins(.vertical, Scale.sp8, for: .scrollContent)
+    .tokenGround()
+    .moves(value: chats.map(\.id))
+    .refreshable { await reload() }
   }
 }
 
@@ -328,6 +458,9 @@ struct ChatListScreen: View {
 struct ChatRow: View {
   let chat: Chat
   let title: String
+  /// Whether to say how long ago it last did something, as the sessions list is set to.
+  let isAged: Bool
+  @Dependency(\.date.now) var now
 
   var pill: StatusPill {
     switch chat.status {
@@ -341,19 +474,10 @@ struct ChatRow: View {
   }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: Scale.sp4) {
-      HStack(spacing: Scale.sp8) {
-        Text(title).font(Face.body.weight(.semibold)).foregroundStyle(Palette.title).lineLimit(1)
-        Spacer(minLength: Scale.sp8)
-        pill
-      }
-      if !chat.preview.isEmpty { Text(chat.preview).font(Face.small).foregroundStyle(Palette.secondary).lineLimit(2).multilineTextAlignment(.leading) }
+    LineItem(title: title, pill: pill, age: isAged ? RelativeTime.rowAge(chat.lastOutputAt ?? chat.updatedAt, now: now) : "") {
+    } detail: {
+      if !chat.preview.isEmpty { Text(chat.preview).font(Face.small).foregroundStyle(Palette.secondary).lineLimit(1) }
     }
-    .padding(Scale.sp16)
-    .frame(maxWidth: .infinity, alignment: .leading)
-    .card()
-    .contentShape(Rectangle())
-    .accessibilityElement(children: .combine)
   }
 }
 

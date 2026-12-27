@@ -35,6 +35,9 @@ func (c *Client) sendMessageWithDeliveryHooks(ctx context.Context, name, text st
 		ctx, cancel = context.WithDeadline(ctx, opts.freshPaneDeadline)
 		defer cancel()
 	}
+	opts.typingBudget = messageTypingBudget
+	opts.beforeTyping = hooks.BeforeTyping
+	opts.requiresFreeComposer = hooks.RequiresFreeComposer
 	opts.beforeSubmit = hooks.BeforeSubmit
 	opts.submitted = hooks.Submitted
 	opts.receiptRequired = hooks.ReceiptRequired && hooks.Submitted != nil

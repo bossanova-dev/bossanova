@@ -1,0 +1,8 @@
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Trust this repository?
+ /private/var/folders/51/xwb_1fmx3_j526snzrksdqmr0000gp/T/control-boss/20261226T101511-96f10d/fixture
+ Opened from /private/var/folders/51/xwb_1fmx3_j526snzrksdqmr0000gp/T/control-boss/20261226T101511-96f10d/worktrees/e2e-app/live-held-replies
+ Files here can run code without asking. Learn more
+ ❯ No, exit
+   Yes, I trust this repository
+ enter to confirm · esc to cancel

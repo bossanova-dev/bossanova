@@ -1,4 +1,5 @@
 import BossCore
+import BossCrypto
 import BossProto
 import Connect
 import Foundation
@@ -315,6 +316,25 @@ extension CloudBackend {
         grouping: patch.grouping, subSessions: patch.subSessions, hadStored: p.hasSessionsDisplay)
     }
     _ = try call(await client.updateUserPreferences(request: req, headers: [:]))
+  }
+
+  public func registerPushDevice(token: String, isSandbox: Bool, purpose: PushPurpose) async throws {
+    var req = Bossanova_V1_RegisterPushDeviceRequest()
+    req.token = token
+    req.environment = isSandbox ? .sandbox : .production
+    if purpose == .liveStatus { req.purpose = .liveStatus }
+    _ = try call(await client.registerPushDevice(request: req, headers: [:]))
+  }
+
+  public func unregisterPushDevice(token: String) async throws {
+    var req = Bossanova_V1_UnregisterPushDeviceRequest()
+    req.token = token
+    _ = try call(await client.unregisterPushDevice(request: req, headers: [:]))
+  }
+
+  public func contentKeys() async throws -> [KeyRef: Data] {
+    guard let sealer else { return [:] }
+    return try await sealer.keys.all()
   }
 
   public func scheduledJobs() async throws -> [ScheduledJob] {

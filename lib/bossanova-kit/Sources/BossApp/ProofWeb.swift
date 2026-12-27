@@ -60,12 +60,16 @@ public enum ProofWeb {
   }
 
   /// A web view on `page` with the helper in its own world, reporting to `coordinator`. Every one
-  /// keeps its cookies in the default store, so one sign-in covers them all.
+  /// keeps its cookies in the default store, so one sign-in covers them all. With `marksPictures`
+  /// each picture on the page has a Mark up button.
   @MainActor
-  public static func makeView(_ coordinator: ProofPageCoordinator) -> WKWebView {
+  public static func makeView(_ coordinator: ProofPageCoordinator, marksPictures: Bool = false) -> WKWebView {
     let configuration = WKWebViewConfiguration()
     let controller = configuration.userContentController
     controller.addUserScript(WKUserScript(source: helper, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: world))
+    if marksPictures {
+      controller.addUserScript(WKUserScript(source: ProofPictures.helper, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: world))
+    }
     controller.add(coordinator, contentWorld: world, name: "proofQuote")
     let view = WKWebView(frame: .zero, configuration: configuration)
     view.uiDelegate = coordinator

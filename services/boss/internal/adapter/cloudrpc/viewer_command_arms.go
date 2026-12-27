@@ -82,6 +82,7 @@ var viewerCommandDecisions = map[string]viewerCommandDecision{
 	bossanovav1connect.OrchestratorServiceProxyRecordChatProcedure:           {arm: "record_chat", unsignedReason: unsignedNotSentByCLI},
 	bossanovav1connect.OrchestratorServiceProxyAnswerChatQuestionProcedure:   {arm: "answer_chat_question", unsignedReason: unsignedNotSentByCLI},
 	bossanovav1connect.OrchestratorServiceProxyStopChatProcedure:             {arm: "stop_chat", unsignedReason: unsignedNotSentByCLI},
+	bossanovav1connect.OrchestratorServiceProxyWithdrawHeldReplyProcedure:    {arm: "withdraw_held_reply", unsignedReason: unsignedNotSentByCLI},
 	bossanovav1connect.OrchestratorServiceProxyUpdateDaemonSettingsProcedure: {arm: "update_daemon_settings", unsignedReason: unsignedNotSentByCLI},
 	bossanovav1connect.OrchestratorServiceProxyAddAgentAccountProcedure:      {arm: "add_account", unsignedReason: unsignedNotSentByCLI},
 	bossanovav1connect.OrchestratorServiceProxyRefreshAgentAccountProcedure:  {arm: "refresh_account", unsignedReason: unsignedNotSentByCLI},
@@ -141,6 +142,7 @@ func buildSendChatMessageCommand(msg proto.Message) (*pb.OrchestratorCommand, bo
 		AttachmentUploadIds: req.GetAttachmentUploadIds(),
 		ActingUserId:        actingUserID,
 		SealedBody:          req.GetSealedBody(),
+		ShouldHoldIfBlocked: req.GetShouldHoldIfBlocked(),
 	}}}, true
 }
 

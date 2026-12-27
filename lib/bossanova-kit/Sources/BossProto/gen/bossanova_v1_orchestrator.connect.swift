@@ -156,6 +156,12 @@ public protocol Bossanova_V1_OrchestratorServiceClientInterface: Sendable {
     @available(iOS 13, *)
     func `proxyAnswerChatQuestion`(request: Bossanova_V1_ProxyAnswerChatQuestionRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_ProxyAnswerChatQuestionResponse>
 
+    /// Takes back a reply the daemon holds for a chat; see
+    /// DaemonService.WithdrawHeldReply. Routes by session_id with the chat scoped
+    /// to that session. A daemon too old to hold replies fails Unimplemented.
+    @available(iOS 13, *)
+    func `proxyWithdrawHeldReply`(request: Bossanova_V1_ProxyWithdrawHeldReplyRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_ProxyWithdrawHeldReplyResponse>
+
     /// Stops one chat's agent and leaves the session's other chats running. The
     /// chat stays, asleep, and a later message wakes it. Routes by session_id
     /// with the chat scoped to that session.
@@ -507,6 +513,17 @@ public protocol Bossanova_V1_OrchestratorServiceClientInterface: Sendable {
     /// Forgets a registry entry; this does not revoke any daemon-local approval.
     @available(iOS 13, *)
     func `deleteViewerDevice`(request: Bossanova_V1_DeleteViewerDeviceRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_DeleteViewerDeviceResponse>
+
+    /// Registers one installation of a phone app to receive a push notification
+    /// when a session on one of the caller's machines starts needing them. Safe to
+    /// repeat; a token another account registered moves to the caller, because the
+    /// phone it names is now signed in as them.
+    @available(iOS 13, *)
+    func `registerPushDevice`(request: Bossanova_V1_RegisterPushDeviceRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_RegisterPushDeviceResponse>
+
+    /// Stops push notifications to one installation. An unknown token succeeds.
+    @available(iOS 13, *)
+    func `unregisterPushDevice`(request: Bossanova_V1_UnregisterPushDeviceRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_UnregisterPushDeviceResponse>
 
     /// Lists viewer requests for the authenticated daemon's owner.
     @available(iOS 13, *)
@@ -1400,6 +1417,11 @@ public final class Bossanova_V1_OrchestratorServiceClient: Bossanova_V1_Orchestr
     }
 
     @available(iOS 13, *)
+    public func `proxyWithdrawHeldReply`(request: Bossanova_V1_ProxyWithdrawHeldReplyRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_ProxyWithdrawHeldReplyResponse> {
+        return await self.client.unary(path: "/bossanova.v1.OrchestratorService/ProxyWithdrawHeldReply", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
     public func `proxyStopChat`(request: Bossanova_V1_ProxyStopChatRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_ProxyStopChatResponse> {
         return await self.client.unary(path: "/bossanova.v1.OrchestratorService/ProxyStopChat", idempotencyLevel: .unknown, request: request, headers: headers)
     }
@@ -1782,6 +1804,16 @@ public final class Bossanova_V1_OrchestratorServiceClient: Bossanova_V1_Orchestr
     @available(iOS 13, *)
     public func `deleteViewerDevice`(request: Bossanova_V1_DeleteViewerDeviceRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_DeleteViewerDeviceResponse> {
         return await self.client.unary(path: "/bossanova.v1.OrchestratorService/DeleteViewerDevice", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
+    public func `registerPushDevice`(request: Bossanova_V1_RegisterPushDeviceRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_RegisterPushDeviceResponse> {
+        return await self.client.unary(path: "/bossanova.v1.OrchestratorService/RegisterPushDevice", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
+    public func `unregisterPushDevice`(request: Bossanova_V1_UnregisterPushDeviceRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_UnregisterPushDeviceResponse> {
+        return await self.client.unary(path: "/bossanova.v1.OrchestratorService/UnregisterPushDevice", idempotencyLevel: .unknown, request: request, headers: headers)
     }
 
     @available(iOS 13, *)
@@ -2422,6 +2454,7 @@ public final class Bossanova_V1_OrchestratorServiceClient: Bossanova_V1_Orchestr
             public static let proxyGetChatTranscript = Connect.MethodSpec(name: "ProxyGetChatTranscript", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let proxySendChatMessage = Connect.MethodSpec(name: "ProxySendChatMessage", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let proxyAnswerChatQuestion = Connect.MethodSpec(name: "ProxyAnswerChatQuestion", service: "bossanova.v1.OrchestratorService", type: .unary)
+            public static let proxyWithdrawHeldReply = Connect.MethodSpec(name: "ProxyWithdrawHeldReply", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let proxyStopChat = Connect.MethodSpec(name: "ProxyStopChat", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let proxyListReposAggregated = Connect.MethodSpec(name: "ProxyListReposAggregated", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let proxyListAgents = Connect.MethodSpec(name: "ProxyListAgents", service: "bossanova.v1.OrchestratorService", type: .unary)
@@ -2499,6 +2532,8 @@ public final class Bossanova_V1_OrchestratorServiceClient: Bossanova_V1_Orchestr
             public static let registerViewerDevice = Connect.MethodSpec(name: "RegisterViewerDevice", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let listViewerDevices = Connect.MethodSpec(name: "ListViewerDevices", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let deleteViewerDevice = Connect.MethodSpec(name: "DeleteViewerDevice", service: "bossanova.v1.OrchestratorService", type: .unary)
+            public static let registerPushDevice = Connect.MethodSpec(name: "RegisterPushDevice", service: "bossanova.v1.OrchestratorService", type: .unary)
+            public static let unregisterPushDevice = Connect.MethodSpec(name: "UnregisterPushDevice", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let listViewerDeviceRequests = Connect.MethodSpec(name: "ListViewerDeviceRequests", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let appendOrganizationRosterEntry = Connect.MethodSpec(name: "AppendOrganizationRosterEntry", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let listOrganizationRosterEntries = Connect.MethodSpec(name: "ListOrganizationRosterEntries", service: "bossanova.v1.OrchestratorService", type: .unary)

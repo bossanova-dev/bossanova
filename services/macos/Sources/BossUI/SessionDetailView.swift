@@ -11,6 +11,8 @@ public struct SessionDetailView: View {
   let sessionID: String
   @SharedReader var session: Session?
   @AppStorage("detailsWidth") var detailsWidth = ColumnRange.details.initial
+  /// Its merge landed while it was open.
+  @State var hasMerged = false
 
   public init(model: AppModel, sessionID: String) {
     self.model = model
@@ -22,7 +24,7 @@ public struct SessionDetailView: View {
   /// details panel beside it when shown.
   func content(_ s: Session) -> some View {
     VStack(spacing: 0) {
-      SessionHeader(session: s, model: model)
+      SessionHeader(session: s, model: model, hasMerged: hasMerged)
       HStack(spacing: 0) {
         Group {
           if model.capabilities.contains(.machineContent) {
@@ -30,7 +32,7 @@ public struct SessionDetailView: View {
             case .chats: ChatsView(session: s, model: model)
             case .terminal: ChatsView(session: s, model: model)
             case .proof:
-              if model.hasFullMachineContent {
+              if model.showsReviewPages {
                 ProofPane(session: s, model: model)
               } else {
                 DeviceNotVerifiedNotice(model: model, session: s)
@@ -57,6 +59,7 @@ public struct SessionDetailView: View {
             .shadow(color: Palette.cardShadow, radius: 12, x: -2)
         }
       }
+      .modifier(MergeFinish(model: model, hasMerged: hasMerged))
       .onChange(of: s.hasProofPage, initial: true) { _, has in model.openSessionHasProofPage = has }
     }
   }
@@ -64,7 +67,7 @@ public struct SessionDetailView: View {
   public var body: some View {
     Group {
       if let s = session, model.windowLayout == .compact {
-        OnePaneSession(session: s, model: model)
+        OnePaneSession(session: s, model: model, hasMerged: hasMerged)
           .onChange(of: s.hasProofPage, initial: true) { _, has in model.openSessionHasProofPage = has }
       } else if let s = session {
         content(s)
@@ -74,6 +77,7 @@ public struct SessionDetailView: View {
         ProgressView("Loading session").controlSize(.small)
       }
     }
+    .onChange(of: model.merges[sessionID]) { _, stage in if stage == .merged { hasMerged = true } }
   }
 }
 
@@ -84,6 +88,7 @@ public struct SessionDetailView: View {
 struct SessionHeader: View {
   let session: Session
   @Bindable var model: AppModel
+  var hasMerged = false
 
   var body: some View {
     FrameHeader {
@@ -113,7 +118,7 @@ struct SessionHeader: View {
 
   @ViewBuilder var title: some View {
     if model.applies(.rename, to: session), model.renamingSessionID == session.id {
-      RenameField(initial: session.title) { t in
+      RenameField(initial: session.title, leave: { model.replyFocusRequest += 1 }) { t in
         model.rename(session, to: t)
         model.renamingSessionID = nil
       }
@@ -130,10 +135,11 @@ struct SessionHeader: View {
 
   var tools: some View {
     HStack(spacing: 4) {
+      SessionPager(model: model).padding(.trailing, Scale.sp4)
       // Merge has its own button whenever it applies.
       ForEach(SessionAction.pinned(model.pinnedActions).filter { $0 != .merge && model.applies($0, to: session) }) { action in
         Button {
-          model.perform(action, on: session)
+          model.act(action, on: session)
         } label: {
           Label(action.label(for: session), web: action.webIcon(for: session))
         }
@@ -145,23 +151,28 @@ struct SessionHeader: View {
             Circle().fill(Color.bossWarning).frame(width: 6, height: 6).offset(x: -4, y: 4)
           }
         }
-        .help(action.label(for: session))
+        .help(model.tip(action, on: session))
         .accessibilityAddTraits(isOn(action) ? .isSelected : [])
       }
-      if model.applies(.merge, to: session) {
+      if hasMerged {
+        MergedMark().padding(.leading, 4).transition(.opacity.combined(with: .scale(scale: 0.92)))
+      } else if model.applies(.merge, to: session) || isMerging {
         Button { model.askMerge(session) } label: {
           Image(web: .merge, size: Scale.iconMd)
-          Text(session.isMerging ? "Merging" : "Merge")
+          Text(isMerging ? "Merging" : "Merge")
         }
           .primaryButton()
-          .disabled(session.isMerging)
-          .keyboardShortcut("m", modifiers: [.command, .shift])
+          .disabled(isMerging)
+          .help("Merge (⇧⌘M)")
           .fixedSize()
           .padding(.leading, 4)
       }
       SessionMoreButton(session: session, model: model)
     }
+    .animation(.snappy(duration: 0.2), value: hasMerged)
   }
+
+  var isMerging: Bool { session.isMerging || model.merges[session.id] == .merging }
 
   /// Whether a pinned view or toggle is the one showing, as the web marks its round buttons.
   func isOn(_ action: SessionAction) -> Bool {
@@ -270,7 +281,7 @@ private struct SessionMoreMenuWithChats: View {
   }
 
   var body: some View {
-    SessionMoreMenuContent(session: session, model: model, chats: chats, close: close)
+    SessionMoreMenuContent(session: session, model: model, chats: model.staying(chats), close: close)
   }
 }
 
@@ -304,7 +315,7 @@ private struct SessionMoreMenuContent: View {
     switch (onePaneScreen, action) {
     case (let screen?, .chat): model.go(screen.chats(chats.chats))
     case (.some, .details): model.go(.details)
-    default: model.perform(action, on: session)
+    default: model.act(action, on: session)
     }
   }
 
@@ -343,7 +354,7 @@ private struct SessionMoreMenuContent: View {
     if model.capabilities.contains(.stopChats), chat.status == .working {
       MenuRow(icon: .stop, title: "Stop agent…") { run { model.askStopChat(session, chat) } }
     }
-    MenuRow(icon: .trash, title: "Delete chat…", isDanger: true) { run { model.askDeleteChat(session, chat) } }
+    MenuRow(icon: .trash, title: model.deleteChatTitle(chat), isDanger: true) { run { model.deleteChat(session, chat) } }
   }
 
   func run(_ body: @escaping () -> Void) {
@@ -485,8 +496,8 @@ struct SessionMenu: View {
     if let url = s.trackerLink { links.append(Item(title: SessionAction.linear.label(for: s)) { NSWorkspace.shared.open(url) }) }
     if let link = s.prLink?.absoluteString {
       links.append(Item(title: "Copy link") {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(link, forType: .string)
+        m.copy(link)
+        m.banner = AppModel.Banner(text: "Link copied", isError: false)
       })
     }
     var actions: [Item] = []
@@ -531,7 +542,7 @@ struct SessionMenu: View {
     if !actions.isEmpty { sections.append(actions) }
     sections.append(links)
     if m.applies(.archive, to: s) {
-      let archive = shown("Archive session…", role: .destructive, disabled: s.archivePending) { m.askArchive(s) }
+      let archive = Item(title: "Archive", role: .destructive, isDisabled: s.archivePending) { m.archive(s) }
       sections.append([archive])
     }
     return sections

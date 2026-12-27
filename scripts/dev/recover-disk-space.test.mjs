@@ -9,7 +9,6 @@ import test from 'node:test'
 
 import {
   bazelOutputUserRoots,
-  copiedTerraformProviders,
   expireLogs,
   expiredFiles,
   findIdleOutputBases,
@@ -32,6 +31,8 @@ import {
   trimGoCache,
   trimGoModCache,
 } from './recover-disk-space.mjs'
+import { forgottenMktempDirs, idleSessionFolders, unusedNpxPackages } from './session-leftovers.mjs'
+import { copiedTerraformProviders } from './terraform-provider-copies.mjs'
 import { reapWorktrees } from './worktree-reaper.mjs'
 
 const NOW = Date.UTC(2026, 9, 20)
@@ -593,7 +594,14 @@ test('finds Terraform provider copies but not cache links, and keeps the rest of
   })
   fs.writeFileSync(join(root, 'app', 'node_modules', 'pkg', '.terraform', 'providers', 'x'), 'bin')
 
-  assert.deepEqual(copiedTerraformProviders([root]), [join(copied, 'providers')])
+  const renamed = join(root, 'app', 'other', '.check-tfdata', 'providers')
+  fs.mkdirSync(join(renamed, 'registry.terraform.io'), { recursive: true })
+  fs.writeFileSync(join(renamed, 'registry.terraform.io', 'terraform-provider-aws'), 'bin')
+  const source = join(root, 'app', 'src', 'providers', 'registry.terraform.io')
+  fs.mkdirSync(source, { recursive: true })
+  fs.writeFileSync(join(source, 'index.ts'), '')
+
+  assert.deepEqual(copiedTerraformProviders([root]).sort(), [join(copied, 'providers'), renamed])
 })
 
 test('keeps the newest two Playwright builds of each browser', (t) => {
@@ -694,4 +702,60 @@ test('worktrees are left alone when the Bazel servers using them are unknown', (
   })
   assert.equal(reaped, false)
   assert.deepEqual(failed, ['bazel output roots', 'worktrees'])
+})
+
+test('keeps an npx package that a process runs from, by open file or by command line', (t) => {
+  const root = fixture(t)
+  const [idle, held, serving] = ['idle', 'held', 'serving'].map((name) => join(root, name))
+  for (const dir of [idle, held, serving]) fs.mkdirSync(dir)
+  const usage = {
+    open: [join(held, 'node_modules', 'native.node')],
+    commands: [`node ${serving}/node_modules/.bin/mcp-remote https://example.com`],
+  }
+  assert.deepEqual(unusedNpxPackages(root, usage), [idle])
+  assert.deepEqual(unusedNpxPackages(root, { ...usage, open: null }), [], 'open files are unknown')
+  assert.deepEqual(unusedNpxPackages(root, { ...usage, commands: null }), [], 'ps failed')
+})
+
+test('finds forgotten mktemp folders in ~/.cache, and nothing else there', (t) => {
+  const home = fixture(t)
+  const forgotten = join(home, '.cache', 'tmp.Rf8MRBnsPx')
+  for (const dir of [forgotten, join(home, '.cache', 'uv')]) {
+    fs.mkdirSync(dir, { recursive: true })
+    fs.writeFileSync(join(dir, 'file'), 'x')
+  }
+  assert.deepEqual(forgottenMktempDirs(home, { now: Date.now() + 3 * DAY, open: [] }), [forgotten])
+})
+
+test('session folders go after three idle days, unless one holds a checkout or an open file', (t) => {
+  const root = fixture(t)
+  const add = (...parts) => {
+    const file = join(root, ...parts)
+    fs.mkdirSync(join(file, '..'), { recursive: true })
+    fs.writeFileSync(file, 'x')
+    return file
+  }
+  add('review-12', 'logs', 'out.log')
+  add('clone', 'repo', '.git', 'HEAD')
+  add('loose-report.md')
+  const open = [add('serving', 'bin', 'server')]
+  const at = (days) => idleSessionFolders(root, { now: Date.now() + days * DAY, open })
+  assert.deepEqual(at(2.5), [])
+  assert.deepEqual(at(3.5), [join(root, 'review-12')])
+})
+
+test('a run evicts old entries from a Go cache kept in a session temp folder', (t) => {
+  const { home, env, system } = host(t)
+  const cache = join(home, 'builds', 'app', 'tmp', 'review', 'cache')
+  const entry = join(cache, 'ab', `${'ab'.repeat(32)}-d`)
+  fs.mkdirSync(join(entry, '..'), { recursive: true })
+  fs.writeFileSync(entry, 'x')
+  fs.writeFileSync(
+    join(cache, 'README'),
+    'This directory holds cached build artifacts from the Go build system.\n',
+  )
+  const old = new Date(Date.now() - 5 * DAY)
+  fs.utimesSync(entry, old, old)
+  run({ env, home, os: 'linux', exec: noTools, write: () => {}, reap, system })
+  assert.equal(fs.existsSync(entry), false)
 })

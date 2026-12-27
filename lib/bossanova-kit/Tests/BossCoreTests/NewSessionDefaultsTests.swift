@@ -30,6 +30,10 @@ import Testing
     #expect(NewSessionDefaults.repository(repositories, sessions: sessions, filteredTo: filtered)?.id == "web")
     #expect(NewSessionDefaults.repository(repositories, sessions: sessions, filteredTo: nil)?.id == "studio")
     #expect(NewSessionDefaults.repository(repositories, sessions: [], filteredTo: nil)?.id == "api")
+    // The one last used here wins over a newer session, such as a schedule's, until it is gone.
+    let last = Repository.key(originURL: repositories.first { $0.id == "api" }!.originURL)
+    #expect(NewSessionDefaults.repository(repositories, sessions: sessions, filteredTo: nil, lastUsed: last)?.id == "api")
+    #expect(NewSessionDefaults.repository(repositories, sessions: sessions, filteredTo: nil, lastUsed: "gone")?.id == "studio")
   }
 
   @Test func theDaemonAndAgentAreTheRepositorysNewestWhileOfferedElseTheFirst() {

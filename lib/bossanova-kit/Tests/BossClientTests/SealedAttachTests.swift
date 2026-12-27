@@ -21,8 +21,10 @@ import Testing
     "The terminal's encryption check failed, so it was closed."
   private static let oldDaemonMessage =
     "This machine's boss is too old to open an encrypted terminal. Update boss on that machine."
+  private static let unknownDeviceMessage =
+    "This Mac is approved, but this computer doesn’t know it yet, or is signed in to another account. Run boss devices list on the computer, then try again."
   private static let approvalRequiredMessage =
-    "Approve this Mac on your Devices page to open this machine's encrypted terminal."
+    "Approve this Mac under Settings › Security & access to open this computer's encrypted content."
   private static let daemonNotOnRosterMessage =
     "This computer isn't on your devices yet. Run boss devices request on it, then approve it."
 
@@ -119,7 +121,7 @@ import Testing
     }
   }
 
-  private struct RosterChainBuilder {
+  struct RosterChainBuilder {
     let userScope: String
     private(set) var records: [RosterRecord] = []
 
@@ -1215,11 +1217,11 @@ import Testing
     #expect(seen[0] != seen[1])
   }
 
-  @Test func approvalRefusalExitsMapToApprovalSentenceWhileOtherExitsKeepSentence() async throws {
+  @Test func aComputerThatDoesNotKnowThisDeviceIsNamedWhileOtherExitsKeepTheirSentence() async throws {
     let daemon = FakeDaemon()
     let cases: [(reason: String, expected: String)] = [
-      ("viewer device is not approved on this daemon", Self.approvalRequiredMessage),
-      ("cloud terminals are limited to approved devices on this machine", Self.approvalRequiredMessage),
+      ("viewer device is not approved on this daemon", Self.unknownDeviceMessage),
+      ("cloud terminals are limited to approved devices on this machine", Self.unknownDeviceMessage),
       ("cloud control is read-only; cannot wake chat", "Cloud control is read-only; cannot wake chat."),
       ("", "The terminal ended."),
     ]
@@ -1248,7 +1250,8 @@ import Testing
   @Test func custodyErrorsEndStreamBeforeConnectIsCalled() async {
     let cases: [(error: SealedAttachCustodyError, expected: String)] = [
       (.daemonNotOnRoster, Self.daemonNotOnRosterMessage),
-      (.daemonNotTrusted, Self.approvalRequiredMessage),
+      (.deviceNotApproved, Self.approvalRequiredMessage),
+      (.daemonUnconfirmed, SealedAttachCustodyError.daemonUnconfirmed.localizedDescription),
       (
         .rosterUpgradeRequired,
         RosterError.unknownEntryKind.errorDescription ?? ""
@@ -1401,12 +1404,37 @@ import Testing
     let vouchedIdentity = try await baseCustody.daemonIdentity(daemonID: "daemon-vouched")
     #expect(vouchedIdentity.rawRepresentation == vouchedDaemonKey.publicKey.rawRepresentation)
 
-    await #expect(throws: SealedAttachCustodyError.daemonNotTrusted) {
+    await #expect(throws: SealedAttachCustodyError.daemonRemoved) {
       _ = try await baseCustody.daemonIdentity(daemonID: "daemon-revoked")
     }
 
-    await #expect(throws: SealedAttachCustodyError.daemonNotTrusted) {
+    await #expect(throws: SealedAttachCustodyError.daemonUnconfirmed) {
       _ = try await baseCustody.daemonIdentity(daemonID: "daemon-unvouched")
+    }
+
+    // Comparing its fingerprint once makes a computer nobody vouches for trusted, and only while
+    // the roster still names the key compared.
+    let pins = MemoryComputerPinStore()
+    func pinned(_ store: MemoryDeviceJoinAnchorStore) -> EnrolledDeviceCustody {
+      EnrolledDeviceCustody(
+        enrolment: enrolment, keyStore: validKeyStore, joinAnchorStore: store, pinStore: pins, environment: .production,
+        accountScope: "user_1", readRoster: { .verified(roster) })
+    }
+    try pins.save(genesisDaemonKey.publicKey.rawRepresentation, computer: "daemon-unvouched", environment: .production, accountScope: "user_1")
+    for store in [validAnchorStore, MemoryDeviceJoinAnchorStore()] {
+      let confirmed = try await pinned(store).daemonIdentity(daemonID: "daemon-unvouched")
+      #expect(confirmed.rawRepresentation == genesisDaemonKey.publicKey.rawRepresentation)
+    }
+    #expect(throws: ComputerPinError.changed) {
+      try pins.save(cliKey.publicKey.rawRepresentation, computer: "daemon-unvouched", environment: .production, accountScope: "user_1")
+    }
+    try pins.save(cliKey.publicKey.rawRepresentation, computer: "daemon-vouched", environment: .production, accountScope: "user_1")
+    await #expect(throws: SealedAttachCustodyError.daemonKeyChanged) {
+      _ = try await pinned(validAnchorStore).daemonIdentity(daemonID: "daemon-vouched")
+    }
+    try pins.save(revokedDaemonKey.publicKey.rawRepresentation, computer: "daemon-revoked", environment: .production, accountScope: "user_1")
+    await #expect(throws: SealedAttachCustodyError.daemonRemoved) {
+      _ = try await pinned(validAnchorStore).daemonIdentity(daemonID: "daemon-revoked")
     }
 
     let missingAnchorCustody = EnrolledDeviceCustody(
@@ -1417,7 +1445,7 @@ import Testing
       accountScope: "user_1",
       readRoster: { .verified(roster) }
     )
-    await #expect(throws: SealedAttachCustodyError.daemonNotTrusted) {
+    await #expect(throws: SealedAttachCustodyError.daemonUnconfirmed) {
       _ = try await missingAnchorCustody.daemonIdentity(daemonID: "daemon-vouched")
     }
 
@@ -1435,7 +1463,7 @@ import Testing
       accountScope: "user_1",
       readRoster: { .verified(roster) }
     )
-    await #expect(throws: SealedAttachCustodyError.daemonNotTrusted) {
+    await #expect(throws: SealedAttachCustodyError.daemonUnconfirmed) {
       _ = try await wrongAnchorCustody.daemonIdentity(daemonID: "daemon-vouched")
     }
 
@@ -1447,17 +1475,17 @@ import Testing
       accountScope: "user_1",
       readRoster: { .empty }
     )
-    await #expect(throws: SealedAttachCustodyError.daemonNotTrusted) {
+    await #expect(throws: SealedAttachCustodyError.deviceNotApproved) {
       _ = try await emptyRosterCustody.daemonIdentity(daemonID: "daemon-vouched")
     }
 
-    let nonTransientRosterErrors: [any Error] = [
-      RosterError.badSignature,
-      BackendError(.unauthenticated, "session expired"),
-      BackendError(.forbidden, "not allowed"),
-      URLError(.serverCertificateUntrusted),
+    let nonTransientRosterErrors: [(any Error, SealedAttachCustodyError)] = [
+      (RosterError.badSignature, .rosterUnverified),
+      (BackendError(.unauthenticated, "session expired"), .signInExpired),
+      (BackendError(.forbidden, "not allowed"), .checkFailed),
+      (URLError(.serverCertificateUntrusted), .checkFailed),
     ]
-    for rosterError in nonTransientRosterErrors {
+    for (rosterError, expected) in nonTransientRosterErrors {
       let failingRosterCustody = EnrolledDeviceCustody(
         enrolment: enrolment,
         keyStore: validKeyStore,
@@ -1466,7 +1494,7 @@ import Testing
         accountScope: "user_1",
         readRoster: { throw rosterError }
       )
-      await #expect(throws: SealedAttachCustodyError.daemonNotTrusted) {
+      await #expect(throws: expected) {
         _ = try await failingRosterCustody.daemonIdentity(daemonID: "daemon-vouched")
       }
     }
@@ -1517,10 +1545,10 @@ import Testing
       accountScope: "user_1",
       readRoster: { .verified(roster) }
     )
-    #expect(throws: SealedAttachCustodyError.daemonNotTrusted) {
+    #expect(throws: SealedAttachCustodyError.deviceNotApproved) {
       _ = try missingKeysCustody.viewerKey()
     }
-    await #expect(throws: SealedAttachCustodyError.daemonNotTrusted) {
+    await #expect(throws: SealedAttachCustodyError.deviceNotApproved) {
       _ = try await missingKeysCustody.daemonIdentity(daemonID: "daemon-vouched")
     }
 
@@ -1533,10 +1561,10 @@ import Testing
       accountScope: "user_1",
       readRoster: { .verified(roster) }
     )
-    #expect(throws: SealedAttachCustodyError.daemonNotTrusted) {
+    #expect(throws: SealedAttachCustodyError.deviceNotApproved) {
       _ = try mismatchedKeysCustody.viewerKey()
     }
-    await #expect(throws: SealedAttachCustodyError.daemonNotTrusted) {
+    await #expect(throws: SealedAttachCustodyError.deviceNotApproved) {
       _ = try await mismatchedKeysCustody.daemonIdentity(daemonID: "daemon-vouched")
     }
   }
@@ -1665,7 +1693,7 @@ import Testing
     #expect(backoffAttempts.withLock { $0 } == [1, 1, 2])
   }
 
-  @Test func nonTransientRosterFailuresEndStreamWithApprovalErrorWithoutReconnect() async throws {
+  @Test func nonTransientRosterFailuresEndTheStreamSayingWhyWithoutReconnect() async throws {
     let macKeys = try DeviceKeys.generate()
     let daemonKey = Curve25519.Signing.PrivateKey()
     let keyStore = MemoryDeviceKeyStore(macKeys)
@@ -1676,14 +1704,15 @@ import Testing
       accountScope: "user_1"
     )
 
-    let cases: [any Error] = [
-      RosterError.rollback,
-      BackendError(.unauthenticated, "expired"),
-      BackendError(.forbidden, "denied"),
-      URLError(.serverCertificateUntrusted),
+    let cases: [(any Error, SealedAttachCustodyError)] = [
+      (RosterError.badSignature, .rosterUnverified),
+      (RosterError.rollback, .rosterRolledBack),
+      (BackendError(.unauthenticated, "expired"), .signInExpired),
+      (BackendError(.forbidden, "denied"), .checkFailed),
+      (URLError(.serverCertificateUntrusted), .checkFailed),
     ]
 
-    for failure in cases {
+    for (failure, why) in cases {
       let custody = EnrolledDeviceCustody(
         enrolment: DeviceEnrolment(deviceID: macKeys.deviceID, registryID: "reg-1"),
         keyStore: keyStore,
@@ -1713,7 +1742,7 @@ import Testing
       }
 
       let events = await Self.take(10, from: channel)
-      #expect(events == [.ended(Self.approvalRequiredMessage)])
+      #expect(events == [.ended(why.localizedDescription)])
       #expect(connects.withLock { $0 } == 0)
     }
   }
@@ -2181,7 +2210,7 @@ import Testing
     #expect(http.calls == 4)
   }
 
-  @Test func productionTokenRefreshTransportErrorRetriesAndConnects() async throws {
+  @Test func aTokenRefreshThatGotNoAnswerRetriesAndConnects() async throws {
     let setup = try Self.makeProductionRosterSetup()
     defer { try? FileManager.default.removeItem(at: setup.tempDir) }
 
@@ -2192,6 +2221,7 @@ import Testing
     StubRefreshURLProtocol.replies.withLock {
       $0 = [
         .error(URLError(.notConnectedToInternet)),
+        .json(503, Data(#"{"message":"Service unavailable"}"#.utf8)),
         .json(200, refreshedJSON),
       ]
     }
@@ -2240,9 +2270,9 @@ import Testing
       custody: custody,
       daemon: daemon,
       outputText: "after-refresh",
-      takeCount: 3
+      takeCount: 4
     )
-    #expect(result.events == [.reconnecting, .connected, .output(Data("after-refresh".utf8))])
+    #expect(result.events == [.reconnecting, .reconnecting, .connected, .output(Data("after-refresh".utf8))])
     #expect(result.connects == 1)
     #expect(http.calls == 1)
   }
@@ -2271,14 +2301,14 @@ import Testing
       daemonKey: setup.daemonKey
     )
 
-    let failSteps: [ScriptedRosterHTTPClient.Step] = [
-      .ok(tamperedData),
-      .fail(.unavailable, "TLS handshake failed", URLError(.secureConnectionFailed)),
-      .fail(.unknown, "untrusted cert", URLError(.serverCertificateUntrusted)),
-      .fail(.unauthenticated, "token expired", nil),
+    let failSteps: [(ScriptedRosterHTTPClient.Step, SealedAttachCustodyError)] = [
+      (.ok(tamperedData), .rosterUnverified),
+      (.fail(.unavailable, "TLS handshake failed", URLError(.secureConnectionFailed)), .checkFailed),
+      (.fail(.unknown, "untrusted cert", URLError(.serverCertificateUntrusted)), .checkFailed),
+      (.fail(.unauthenticated, "token expired", nil), .signInExpired),
     ]
 
-    for step in failSteps {
+    for (step, why) in failSteps {
       let caseDir = setup.tempDir.appendingPathComponent(UUID().uuidString, isDirectory: true)
       let store = RosterStore(directory: caseDir, environment: .production)
       let http = ScriptedRosterHTTPClient([step])
@@ -2305,7 +2335,7 @@ import Testing
         outputText: "never",
         takeCount: 10
       )
-      #expect(result.events == [.ended(Self.approvalRequiredMessage)])
+      #expect(result.events == [.ended(why.localizedDescription)])
       #expect(result.connects == 0)
       #expect(http.calls == 1)
     }
@@ -2341,7 +2371,7 @@ import Testing
       outputText: "never",
       takeCount: 10
     )
-    #expect(unanchoredResult.events == [.ended(Self.approvalRequiredMessage)])
+    #expect(unanchoredResult.events == [.ended(SealedAttachCustodyError.daemonUnconfirmed.localizedDescription)])
     #expect(unanchoredResult.connects == 0)
     #expect(unanchoredHTTP.calls == 1)
   }

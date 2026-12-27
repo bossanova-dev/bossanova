@@ -4,8 +4,9 @@
 // Runs recover-disk-space when free space drops below DISK_GUARD_MIN_FREE_GIB (75) and six hours
 // have passed since its last run, or a day has passed with space to spare, and raises a macOS
 // notification when the run leaves space still low.
-// launchd starts it every 30 minutes (scripts/dev/launchd/com.bossanova.disk-guard.plist.example)
-// and never overlaps two runs of one job, so a slow cleanup is not started twice.
+// launchd starts it every 30 minutes (scripts/dev/launchd/com.bossanova.disk-guard.plist.example), as
+// a systemd timer does on Linux (scripts/dev/systemd/bossanova-disk-guard.service.example). Neither
+// overlaps two runs of one job, so a slow cleanup is not started twice.
 
 import { execFileSync } from 'node:child_process'
 import * as fs from 'node:fs'

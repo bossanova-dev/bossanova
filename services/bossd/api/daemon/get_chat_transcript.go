@@ -26,10 +26,13 @@ import (
 // menu waits the pane is the only record of it (withMenuQuestion).
 func (s *Server) GetChatTranscript(ctx context.Context, req *connect.Request[pb.GetChatTranscriptRequest]) (*connect.Response[pb.GetChatTranscriptResponse], error) {
 	resp, source, err := s.readChatTranscript(ctx, req)
-	if err != nil || !req.Msg.GetShouldIncludeActivity() {
-		return resp, err
+	if err != nil {
+		return nil, err
 	}
-	s.withMenuQuestion(ctx, resp.Msg, source)
+	if req.Msg.GetShouldIncludeActivity() {
+		s.withMenuQuestion(ctx, resp.Msg, source)
+	}
+	s.withHeldReplies(ctx, resp.Msg, req.Msg.GetAgentSessionId())
 	return resp, nil
 }
 

@@ -12,6 +12,15 @@ type ModalDetector func(context.Context, []byte) (bool, error)
 type SendHooks struct {
 	// FreshPane marks the first submit into a pane the daemon just launched.
 	FreshPane bool
+	// BeforeTyping runs once the pane has been found ready and its composer
+	// empty, immediately before the first keystroke. An error ends the send
+	// with nothing typed.
+	BeforeTyping func() error
+	// RequiresFreeComposer is for a send nobody is watching. It types only
+	// into a pane that certainly shows no menu and an empty composer; a check
+	// that cannot be made refuses it. Without it such a check lets the send
+	// through.
+	RequiresFreeComposer bool
 	// BeforeSubmit runs after the payload is staged and immediately before the
 	// first Enter, for external observation baselines.
 	BeforeSubmit func()

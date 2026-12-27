@@ -226,7 +226,7 @@ struct RepoSettingsPage: View {
   var currentMachine: String? { machineID ?? machines.first?.id ?? repo.machineRepoIDs.keys.sorted().first }
 
   var body: some View {
-    if model.hasFullMachineContent {
+    if model.capabilities.contains(.machineContent) {
       contentBody
     } else {
       DeviceNotVerifiedNotice(
@@ -362,7 +362,7 @@ struct MachineSettingsPage: View {
   @State var isSaving = false
 
   var body: some View {
-    if model.hasFullMachineContent {
+    if model.capabilities.contains(.machineContent) {
       contentBody
     } else {
       DeviceNotVerifiedNotice(model: model, webPath: "settings/daemons")

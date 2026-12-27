@@ -105,6 +105,24 @@ func TestRunRepairAttempt_PersistentStartRefusalBlocksTheSession(t *testing.T) {
 	assert.Contains(t, reason, "is at a question")
 }
 
+func TestMaybeRepair_ABusyChatNeverBlocksTheSession_Chat_AC534614(t *testing.T) {
+	mock := newTestMock()
+	rm := newTestMonitor(mock)
+	seedWarmUpRefusals(t, rm, "head-a")
+	setSessions(mock, &bossanovav1.Session{Id: "s1", State: bossanovav1.SessionState_SESSION_STATE_FIXING_CHECKS, PrDisplayHeadSha: "head-a"})
+	const busy = "a message to this chat is still being sent"
+	mock.startErr = grpcstatus.Error(codes.Aborted, busy)
+
+	rm.maybeRepair("s1", bossanovav1.DisplayStatus_DISPLAY_STATUS_FAILING, true)
+	waitFor(t, func() bool { return len(mock.recordOutcomeSnapshot()) == 1 }, "refused start recorded")
+	waitRepairDone(t, rm)
+
+	outcome := mock.recordOutcomeSnapshot()[0]
+	assert.Equal(t, busy, outcome.GetBlockedReason())
+	assert.Empty(t, outcome.GetRunnerError(), "a busy chat is not a failed repair")
+	assert.Empty(t, blockRequests(mock))
+}
+
 // seedWarmUpRefusals records the refusals a cold chat tracker produces after a
 // daemon restart (one a minute for about five minutes), started long enough ago
 // that one more refusal on the same head would complete an escalating streak.

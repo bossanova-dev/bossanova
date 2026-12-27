@@ -11,7 +11,8 @@ import (
 )
 
 // MarkArchived archives the session and, in the same transaction, disables any
-// cron job that wakes one of its chats, recording why.
+// cron job that wakes one of its chats, recording why, and deletes the replies
+// held for its chats, which a restore must not send.
 func (s *SQLiteSessionStore) MarkArchived(ctx context.Context, id string) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -30,6 +31,9 @@ func (s *SQLiteSessionStore) MarkArchived(ctx context.Context, id string) error 
 	}
 	if err := disableCronJobsTargetingSession(ctx, queries, id, domain.CronDisabledSessionArchived); err != nil {
 		return err
+	}
+	if err := queries.DeleteHeldRepliesBySessionID(ctx, id); err != nil {
+		return fmt.Errorf("delete held_replies of archived session: %w", err)
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit transaction: %w", err)

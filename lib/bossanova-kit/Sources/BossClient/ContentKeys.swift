@@ -364,6 +364,8 @@ public actor ContentKeyStore {
     keys[ref]
   }
 
+  func allKeys() -> [KeyRef: SymmetricKey] { keys }
+
   /// Updates the verified user roster.
   ///
   /// Throws `ContentKeyError.accountChanged`, erases all cached state, and permanently invalidates

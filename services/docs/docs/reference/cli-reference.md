@@ -546,6 +546,18 @@ Manage the local MCP server that exposes Bossanova to AI agents.
 
 See the [MCP guide](/guides/mcp) for agent wiring and the tool catalog.
 
+### `boss devices fingerprint`
+
+Print this computer's own fingerprint, made from its own keys. Compare it when another device asks you
+to confirm this computer. The command prints nothing that comes from Bossanova Cloud.
+
+| Flag     | Description               |
+| -------- | ------------------------- |
+| `--json` | Emit JSON instead of text |
+
+Run it on the computer you want to confirm; it refuses `--host` and `--remote`. If boss does not know
+the command, or says that the daemon sent no fingerprint, run `boss upgrade` first.
+
 ### `boss upgrade`
 
 Check for and install Bossanova upgrades.

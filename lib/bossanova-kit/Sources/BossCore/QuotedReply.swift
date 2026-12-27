@@ -25,6 +25,9 @@ public struct QuotedReply: Sendable, Equatable {
     self.comments = comments
   }
 
+  /// The person's own words alone, without what they answer.
+  public var plain: String { (items.map(\.reply) + [comments]).filter { !$0.isEmpty }.joined(separator: "\n\n") }
+
   static let notePrefix = "Text inside <proof-quote-"
   static let noteRest = "> tags is copied from the proof page"
   static let section = "Section: "

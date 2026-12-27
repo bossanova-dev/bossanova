@@ -36,13 +36,11 @@ public struct ViewerDevice: Identifiable, Sendable, Hashable {
   }
 }
 
-/// Whether this machine's daemon can approve browsers, and the fingerprint they confirm it by.
+/// Whether this machine's daemon can approve browsers.
 public struct ViewerDeviceStatus: Sendable, Hashable {
-  public var daemonFingerprint: String
   public var isAvailable: Bool
 
-  public init(daemonFingerprint: String = "", isAvailable: Bool = false) {
-    self.daemonFingerprint = daemonFingerprint
+  public init(isAvailable: Bool = false) {
     self.isAvailable = isAvailable
   }
 }

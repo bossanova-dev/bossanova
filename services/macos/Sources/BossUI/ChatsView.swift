@@ -8,7 +8,7 @@ import SwiftUI
 struct ChatsView: View {
   let session: Session
   @Bindable var model: AppModel
-  @SharedReader var list: ChatList
+  @SharedReader var stored: ChatList
   @Environment(\.openWindow) var openWindow
   @AppStorage("chatListWidth") var chatListWidth = ColumnRange.chatList.initial
   /// The chat list has the keyboard, where Escape in the reply box puts it so ↑ and ↓ move at once.
@@ -17,7 +17,7 @@ struct ChatsView: View {
   init(session: Session, model: AppModel) {
     self.session = session
     self.model = model
-    _list = SharedReader(.chats(session.id))
+    _stored = SharedReader(.chats(session.id))
   }
 
   var selected: Chat? {
@@ -25,6 +25,8 @@ struct ChatsView: View {
   }
 
   /// Each chat's name as the web's lists give it: a run's chats by stage, numbered.
+  /// The chats, but for one deleted that Undo can still bring back.
+  var list: ChatList { model.staying(stored) }
   var labels: [String: String] { list.labels(sessionTitle: session.title) }
 
   /// The narrowest transcript beside the chat list; with less room the list folds into a menu
@@ -66,7 +68,7 @@ struct ChatsView: View {
       .frame(height: Scale.hBar)
       // With its machine offline the chats are not known, so none is not said.
       if list.chats.isEmpty, !list.isDaemonOffline {
-        Text($list.isLoading ? "Loading chats…" : "No chats yet")
+        Text($stored.isLoading ? "Loading chats…" : "No chats yet")
           .font(Typography.rowSecondary)
           .foregroundStyle(Palette.secondary)
           .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -177,12 +179,12 @@ struct ChatsView: View {
     if model.capabilities.contains(.stopChats) {
       Button("Stop agent…") { model.askStopChat(session, chat) }
     }
-    Button("Delete chat…", role: .destructive) { model.askDeleteChat(session, chat) }
+    Button(model.deleteChatTitle(chat), role: .destructive) { model.deleteChat(session, chat) }
   }
 
   @ViewBuilder var offlineNotice: some View {
     if list.isDaemonOffline {
-      Label("Daemon offline — waiting to reconnect", web: .info)
+      Label("The computer is offline. Waiting for it to come back.", web: .info)
         .font(Typography.rowSecondary)
         .foregroundStyle(Color.bossWarning)
         .padding(8)
@@ -338,7 +340,8 @@ struct TranscriptView: View {
     get { model.replyDrafts[chat.id, default: ""] }
     nonmutating set { model.replyDrafts[chat.id] = newValue.isEmpty ? nil : newValue }
   }
-  @State var files: ReplyFiles
+  /// The files beside the draft, kept on the model with it.
+  let files: ReplyFiles
   @State var isSending = false
   @FocusState var isInputFocused: Bool
   /// Where Escape in the reply box sends the keyboard: the chat list, where there is one.
@@ -354,7 +357,7 @@ struct TranscriptView: View {
     _transcript =
       compose?.start == nil
       ? SharedReader(.transcript(session.id, chat.id)) : SharedReader(value: Transcript(messages: [], exists: false))
-    _files = State(initialValue: ReplyFiles(model: model, sessionID: session.id, chatID: chat.id, daemonID: session.daemonID))
+    files = model.replyFiles(for: session, chatID: chat.id)
   }
 
   var isOnePane: Bool { model.windowLayout == .compact }
@@ -378,9 +381,14 @@ struct TranscriptView: View {
 
   var isCutToNewest: Bool { transcript.messages.count >= Transcript.readLimit }
 
-  /// Replies sent from here that the transcript has not shown yet: the agent records one only when
-  /// it takes it up, so each shows from the moment it is sent.
-  var pending: [OutboxEntry] { model.outbox[chat.id] ?? [] }
+  /// Replies the transcript has not shown yet: those sent from here, from the moment each is sent,
+  /// and those the daemon holds.
+  var pending: [OutboxEntry] { model.shownReplies(chat.id) }
+
+  /// The chat shows the prompt held replies wait behind, with answers that work from here.
+  var isAnswerableHere: Bool {
+    openQuestion?.isAnswerable == true && model.capabilities.contains(.answerQuestions)
+  }
 
   /// The columns' padding: a pane's own, else the web's, narrower in a one-pane window.
   var inset: (top: CGFloat, side: CGFloat, bottom: CGFloat, reply: CGFloat) {
@@ -388,9 +396,11 @@ struct TranscriptView: View {
     return isOnePane ? (Scale.sp18, Scale.sp16, Scale.sp10, Scale.sp12) : (Scale.sp24, Scale.sp32, Scale.sp16, Scale.sp32)
   }
 
+  /// "Answer" only where the typed words are the answer.
   var placeholder: String {
     // A question waiting asks for an answer, as the web's box does.
-    chat.status == .question ? "Answer \(AgentChoice.agentLabel(chat.agentName))…" : compose?.placeholder ?? "Reply…"
+    chat.status == .question && !transcript.queuesReply(behind: openQuestion, agentName: chat.agentName, replies: pending)
+      ? "Answer \(AgentChoice.agentLabel(chat.agentName))…" : compose?.placeholder ?? "Reply…"
   }
 
   var openQuestion: ChatQuestion? {
@@ -450,7 +460,16 @@ struct TranscriptView: View {
             ForEach(shown) { block in
               TranscriptBlockView(block: block, isLive: block.id == liveWork, now: now) { quoteInReply($0) }.id(block.id)
             }
-            ForEach(pending) { UserBubble(text: $0.text) }
+            // At work before its next step shows, where that step will show.
+            if running, liveWork == nil { WorkingRow(since: transcript.messages.last.flatMap { TranscriptFolding.time($0.timestamp) }) }
+            ForEach(pending) { entry in
+              PendingReplyRow(entry: entry, isAnswerableHere: isAnswerableHere, isAgentWorking: running) { action in
+                Task {
+                  await model.perform(action, on: entry.id, session: session, chatID: chat.id)
+                  isInputFocused = true
+                }
+              }
+            }
             if let compose { compose.trailing(send) }
             Color.clear.frame(height: 1).id("end")
           }
@@ -468,10 +487,8 @@ struct TranscriptView: View {
         .defaultScrollAnchor(.bottom, for: .initialOffset)
         .onChange(of: transcript.messages.count) { proxy.scrollTo("end", anchor: .bottom) }
         .onChange(of: pending.count) { proxy.scrollTo("end", anchor: .bottom) }
-        .onChange(of: transcript.messages) {
-          let kept = ChatOutbox.reconcile(pending, with: transcript.messages)
-          if kept != pending { model.outbox[chat.id] = kept }
-        }
+        .tracksReplies(
+          transcript, sessionID: session.id, chatID: chat.id, status: chat.status, model: model)
         .task(id: chat.id) {
           proxy.scrollTo("end", anchor: .bottom)
           // Once more after the first layout, when the estimated rows above have their real heights.
@@ -481,12 +498,13 @@ struct TranscriptView: View {
       }
       // The reply column: what the chat is doing, a docked question, then the reply box.
       VStack(alignment: .leading, spacing: Scale.sp10) {
-        if let activity = ChatActivity.of(status: chat.status, isSending: isSending, isRecorded: isRecorded) {
+        // The conversation's own last line says that the agent is working.
+        if let activity = ChatActivity.of(status: chat.status, isSending: isSending, isRecorded: isRecorded), activity != .working {
           ActivityLine(text: activity.text(agent: AgentChoice.agentLabel(chat.agentName)), isSpinning: activity != .asleep)
         }
         if let q = openQuestion {
           QuestionDock(
-            question: q, agent: AgentChoice.agentLabel(chat.agentName), canAnswer: model.capabilities.contains(.answerQuestions),
+            question: q, armed: armedAnswer, agent: AgentChoice.agentLabel(chat.agentName), canAnswer: model.capabilities.contains(.answerQuestions),
             openTerminal: { model.detailTab = .terminal }
           ) { answer in model.answer(q, answer, session: session, chatID: chat.id) }
           .id(q.id)
@@ -496,7 +514,7 @@ struct TranscriptView: View {
           ReplyBox(
             text: Binding(get: { draft }, set: { draft = $0 }), placeholder: placeholder, files: files, isSending: isSending,
             focus: $isInputFocused, bar: compose?.bar, showsSend: compose == nil, allowsFiles: compose?.start == nil,
-            minHeight: compose == nil ? 128 : Scale.hComposeDesc, leave: leave, send: send)
+            minHeight: compose == nil ? 128 : Scale.hComposeDesc, leave: leave, takesStrayTyping: compose == nil, send: send)
           if let compose { composeSend(compose) }
         }
       }
@@ -505,7 +523,7 @@ struct TranscriptView: View {
       .padding(.horizontal, inset.reply)
       .padding(.bottom, Scale.sp12)
     }
-    .onDisappear { files.close() }
+    .onDisappear { files.leave() }
   }
 
   /// Recorded as the activity line counts it: the review page's chat once it has a row, a chat in
@@ -540,34 +558,28 @@ struct TranscriptView: View {
     isInputFocused = true
   }
 
+  /// The answer a lone digit in the box names, which Return sends.
+  var armedAnswer: Int? {
+    guard compose == nil, model.capabilities.contains(.answerQuestions), files.items.isEmpty, let q = openQuestion else { return nil }
+    return q.option(forDigit: draft)
+  }
+
   /// Sends the words with the finished files: paths typed ahead of the words for an agent on this
   /// Mac, upload ids for one elsewhere. With `compose`, the message is what it composes from the
   /// words, and a chat with no row yet is recorded first.
   func send() {
-    let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !files.isUploading, !isSending else { return }
-    let taken = files.take()
-    let ready = taken.compactMap { if case .ready(let v) = $0.phase { v } else { nil } }
-    let composed = compose?.take(text) ?? (message: text, giveBack: {})
-    guard !composed.message.isEmpty || !ready.isEmpty else { return }
-    draft = ""
+    if let q = openQuestion, let picked = armedAnswer {
+      draft = ""
+      return model.answer(q, .option(picked), session: session, chatID: chat.id)
+    }
+    guard !isSending,
+      let sending = model.sendReply(
+        session: session, chatID: chat.id, transcript: transcript,
+        compose: compose.map { compose in { compose.take($0) } }, record: compose?.start?.record)
+    else { return }
     isSending = true
-    let message = files.sendsPaths ? LocalAttachments.message(paths: ready, text: composed.message) : composed.message
-    let uploads = files.sendsPaths ? [] : ready
-    let record = compose?.start?.record
-    let entry = OutboxEntry(text: message, hasFiles: !uploads.isEmpty, messages: transcript.messages)
-    let chatID = chat.id
-    model.outbox[chatID, default: []].append(entry)
     Task {
-      // A failed send gives the words and files back, unless new words were typed meanwhile.
-      var isSent = await record?() ?? true
-      if isSent { isSent = await model.send(message, session: session, chatID: chat.id, uploadIDs: uploads) }
-      if !isSent {
-        model.outbox[chatID]?.removeAll { $0.id == entry.id }
-        if draft.isEmpty { draft = text }
-        files.putBack(taken)
-        composed.giveBack()
-      }
+      await sending.value
       isSending = false
     }
   }
@@ -590,11 +602,49 @@ struct ActivityLine: View {
   }
 }
 
+/// "Working for 12s", counting, before the agent's next step shows.
+struct WorkingRow: View {
+  let since: Date?
+  @Dependency(\.date) var date
+
+  var body: some View {
+    TimelineView(.periodic(from: .now, by: 1)) { _ in
+      HStack(spacing: Scale.sp3) {
+        SpinningIcon(name: .sparkle, size: Scale.iconSm, color: Token.chatText3).padding(Scale.sp3)
+        Text(TranscriptFolding.workLabel(startedAt: since, endedAt: nil, live: true, now: date.now)).monospacedDigit()
+      }
+      .font(.system(size: Scale.fsRegular))
+      .foregroundStyle(Token.chatText3)
+      .padding(.vertical, Scale.sp2)
+      .accessibilityElement(children: .combine)
+    }
+    .padding(.bottom, Scale.sp16)
+  }
+}
+
+/// The key that picks an answer, on its button.
+struct DigitChip: View {
+  let key: String
+  let isArmed: Bool
+
+  var body: some View {
+    Text(verbatim: key)
+      .font(.system(size: Scale.fsMicro))
+      .monospacedDigit()
+      .foregroundStyle(isArmed ? Token.onAccent : Palette.secondary)
+      .padding(.horizontal, Scale.sp5)
+      .overlay(RoundedRectangle(cornerRadius: Scale.rXs).strokeBorder(isArmed ? Token.onAccent.opacity(0.5) : Token.menuBorder, lineWidth: 1))
+      .accessibilityHidden(true)
+  }
+}
+
 /// A question the agent waits on, docked over the reply box (QuestionDock.tsx `.chat-qbox`): the
 /// accent's soft fill under a border mixed from it, who is waiting and why, the question, then its
 /// answers as outlined buttons.
 struct QuestionDock: View {
   let question: ChatQuestion
+  /// The answer the digit in the reply box names, which Return sends.
+  var armed: Int?
   /// The agent's name, as the dock's first line gives it.
   var agent = "The agent"
   let canAnswer: Bool
@@ -605,10 +655,11 @@ struct QuestionDock: View {
   @State var words = ""
 
   init(
-    question: ChatQuestion, agent: String = "The agent", canAnswer: Bool, openTerminal: (() -> Void)? = nil,
+    question: ChatQuestion, armed: Int? = nil, agent: String = "The agent", canAnswer: Bool, openTerminal: (() -> Void)? = nil,
     answer: @escaping (QuestionAnswer) -> Void
   ) {
     self.question = question
+    self.armed = armed
     self.agent = agent
     self.canAnswer = canAnswer
     self.openTerminal = openTerminal
@@ -705,7 +756,12 @@ struct QuestionDock: View {
 
   var optionButtons: some View {
     ForEach(Array(question.options.enumerated()), id: \.offset) { i, option in
-      Button(option) { answer(.option(i)) }.secondaryButton(.page, dims: false).disabled(!pickable)
+      let button = Button { answer(.option(i)) } label: {
+        if pickable, i < ChatQuestion.maxDigit { DigitChip(key: armed == i ? "↩" : "\(i + 1)", isArmed: armed == i) }
+        Text(option)
+      }
+      .disabled(!pickable)
+      if armed == i { button.primaryButton(.page) } else { button.secondaryButton(.page, dims: false) }
     }
   }
 
@@ -898,14 +954,7 @@ struct MarkdownText: View {
         .padding(.leading, 10)
         .overlay(alignment: .leading) { Rectangle().fill(Palette.tertiary).frame(width: 3) }
     case .code(_, let code):
-      ScrollView(.horizontal) {
-        Text(verbatim: code)
-          .font(Typography.chatMono)
-          .textSelection(.enabled)
-          .padding(10)
-      }
-      .frame(maxWidth: .infinity, alignment: .leading)
-      .background(RoundedRectangle(cornerRadius: Scale.rControl).fill(Token.codeBg))
+      CodeBlock(code: code)
     case .table(let header, let alignments, let rows):
       table(header: header, alignments: alignments, rows: rows)
     }

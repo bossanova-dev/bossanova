@@ -220,8 +220,13 @@ public actor CloudAuth {
     let (status, j) = try await post("authenticate", [
       "client_id": t.environment.workOSClientID, "grant_type": "refresh_token", "refresh_token": t.refreshToken,
     ])
-    guard status == 200, let access = j["access_token"] as? String, let refresh = j["refresh_token"] as? String else {
+    // Only WorkOS itself refuses a sign-in, and it answers in JSON. A page from something on the way,
+    // an outage or a rate limit passes, and the stored sign-in still counts.
+    if [400, 401, 403].contains(status), !j.isEmpty {
       throw BackendError(.unauthenticated, "Your session could not be renewed. Sign in again to continue.")
+    }
+    guard status == 200, let access = j["access_token"] as? String, let refresh = j["refresh_token"] as? String else {
+      throw BackendError(.offline, "Your sign-in could not be renewed just now. Try again.")
     }
     let n = CloudTokens(
       accessToken: access, refreshToken: refresh, email: t.email, environment: t.environment, name: t.name)

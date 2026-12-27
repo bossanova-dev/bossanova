@@ -282,7 +282,8 @@ struct IDValue: View {
   var action: (() -> Void)?
   var actionHelp = ""
   @State var isHovered = false
-  @State var isCopied = false
+  @State private var tick = CopyTick()
+  var isCopied: Bool { tick.isCopied }
 
   /// The button takes no room until it shows, so the value widens under the pointer.
   var isButtonShown: Bool { isHovered || isCopied }
@@ -321,13 +322,5 @@ struct IDValue: View {
     if usesSurroundingFont { text } else { text.font(.system(size: Scale.fsMicro, design: .monospaced)) }
   }
 
-  func copy() {
-    NSPasteboard.general.clearContents()
-    NSPasteboard.general.setString(value, forType: .string)
-    isCopied = true
-    Task {
-      try? await Task.sleep(for: .seconds(1.5))
-      isCopied = false
-    }
-  }
+  func copy() { tick.copy(value) }
 }

@@ -629,7 +629,7 @@ func (c *RemoteClient) GetChatTranscript(ctx context.Context, req *pb.GetChatTra
 		Messages:           resp.Msg.GetMessages(),
 		FinalAssistantText: resp.Msg.GetFinalAssistantText(),
 		Exists:             resp.Msg.GetExists(),
-		Reason:             resp.Msg.GetReason(),
+		Reason:             resp.Msg.GetReason(), HeldReplies: resp.Msg.GetHeldReplies(), CanHoldReplies: resp.Msg.GetCanHoldReplies(),
 	}, nil
 }
 
@@ -643,7 +643,7 @@ func (c *RemoteClient) SendChatMessage(ctx context.Context, req *pb.SendChatMess
 		// Carry the BOS-242 submit intent through the proxy; always set it
 		// (present) so an explicit --submit=false (prefill) survives rather than
 		// being defaulted to submit=true server-side.
-		Submit: proto.Bool(req.GetSubmit()),
+		Submit: proto.Bool(req.GetSubmit()), ShouldHoldIfBlocked: req.GetShouldHoldIfBlocked(),
 	}))
 	if err != nil {
 		return nil, rpcerror.WrapError(err)
@@ -659,7 +659,7 @@ func (c *RemoteClient) SendChatMessage(ctx context.Context, req *pb.SendChatMess
 	return &pb.SendChatMessageResponse{
 		TmuxSessionName: resp.Msg.GetTmuxSessionName(),
 		Delivered:       resp.Msg.GetDelivered(),
-		DeliveryState:   resp.Msg.GetDeliveryState(),
+		DeliveryState:   resp.Msg.GetDeliveryState(), HeldReplyId: resp.Msg.GetHeldReplyId(),
 		// Thread the mechanical-outcome notice (e.g. an intercepted
 		// "/boss switch") from the proxy response back to the local caller.
 		NoticeText: resp.Msg.GetNoticeText(),

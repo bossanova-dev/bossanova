@@ -1696,6 +1696,10 @@ func (c *Client) refuseOccupiedComposer(ctx context.Context, sessionName string,
 	if err != nil || !composerHoldsDraft(styled) {
 		return nil
 	}
+	return composerOccupiedErr(sessionName)
+}
+
+func composerOccupiedErr(sessionName string) error {
 	return classifySubmit(OutcomeComposerOccupied, fmt.Errorf(
 		"refused to type into tmux session %q: the live composer already holds text this send did not type, so the payload would be appended to it; nothing was typed and no Enter was sent; clear the composer and resend: %w",
 		sessionName, ErrComposerOccupied))

@@ -55,6 +55,18 @@ public enum ViewerCommand {
     now: Date = Date(),
     nonce: Data? = nil
   ) throws -> String {
+    DeviceSignature.base64URLEncode(
+      try envelope(daemonID: daemonID, command: command, keys: keys, now: now, nonce: nonce).serializedData())
+  }
+
+  /// The signature `header` encodes, for a request that carries it in its body.
+  static func envelope(
+    daemonID: String,
+    command: Bossanova_V1_OrchestratorCommand,
+    keys: DeviceKeys,
+    now: Date = Date(),
+    nonce: Data? = nil
+  ) throws -> Bossanova_V1_ViewerCommandSignature {
     guard !daemonID.isEmpty else {
       throw ViewerCommandError.missingDaemonID
     }
@@ -75,8 +87,7 @@ public enum ViewerCommand {
     var envelope = Bossanova_V1_ViewerCommandSignature()
     envelope.statement = statementBytes
     envelope.signature = signature
-
-    return DeviceSignature.base64URLEncode(try envelope.serializedData())
+    return envelope
   }
 
   /// The serialized `ViewerCommandStatement` a device signs: the command reduced to its `cmd` arm
@@ -223,6 +234,19 @@ public enum ViewerCommand {
     return command
   }
 
+  /// Mirrors `ProxyWithdrawHeldReply` in `services/bosso/api/orchestrator/chats/proxy_chat_agent.go`.
+  public static func withdrawHeldReply(
+    _ request: Bossanova_V1_ProxyWithdrawHeldReplyRequest
+  ) -> Bossanova_V1_OrchestratorCommand {
+    var arm = Bossanova_V1_WithdrawHeldReplyCommand()
+    arm.sessionID = request.sessionID
+    arm.agentSessionID = request.agentSessionID
+    arm.heldReplyID = request.heldReplyID
+    var command = Bossanova_V1_OrchestratorCommand()
+    command.withdrawHeldReply = arm
+    return command
+  }
+
   /// Mirrors `ProxyRecordChat` in `services/bosso/api/orchestrator/chats/proxy.go`.
   public static func recordChat(_ request: Bossanova_V1_ProxyRecordChatRequest) -> Bossanova_V1_OrchestratorCommand {
     var arm = Bossanova_V1_RecordChatCommand()
@@ -258,7 +282,7 @@ public enum ViewerCommand {
     return command
   }
 
-  private static func generateNonce() throws -> Data {
+  static func generateNonce() throws -> Data {
     #if canImport(Security)
     var bytes = Data(count: Self.nonceSize)
     let status = bytes.withUnsafeMutableBytes { ptr in

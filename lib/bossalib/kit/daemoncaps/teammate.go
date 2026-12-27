@@ -30,6 +30,7 @@ func TeammateMayRun(cmd *pb.OrchestratorCommand) bool {
 		*pb.OrchestratorCommand_SendChatMessage,
 		*pb.OrchestratorCommand_AnswerChatQuestion,
 		*pb.OrchestratorCommand_StopChat,
+		*pb.OrchestratorCommand_WithdrawHeldReply,
 		*pb.OrchestratorCommand_ListChats,
 		*pb.OrchestratorCommand_ListTrashedChats,
 		*pb.OrchestratorCommand_GetSessionStatuses,

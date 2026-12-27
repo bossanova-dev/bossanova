@@ -173,6 +173,7 @@ struct AddFilterBody: View {
       .frame(width: Scale.hCtlSm, height: Scale.hCtlSm)
       .background(Circle().fill(lit ? Token.hover : Color.clear))
       .contentShape(Circle())
+      .modifier(Pressed(isPressed: configuration.isPressed))
       .onHover { isHovered = $0 }
   }
 }
@@ -206,6 +207,7 @@ struct FilterBarActionBody: View {
         }
       }
       .contentShape(Capsule())
+      .modifier(Pressed(isPressed: configuration.isPressed))
       .onHover { isHovered = $0 }
   }
 }

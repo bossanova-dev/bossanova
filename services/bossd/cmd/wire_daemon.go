@@ -256,7 +256,7 @@ func (w *daemonWiring) wireDaemon() {
 	// Cron chat runs use the callback worker's delivery path, which is the
 	// server's; the scheduler is started after this.
 	w.cronScheduler.SetChatDeliverer(func(ctx context.Context, agentSessionID, message string) error {
-		return deliverCallbackMessage(ctx, w.srv, agentSessionID, message)
+		return deliverCallbackMessage(server.WithChatPaneWait(ctx, cronPaneWait), w.srv, agentSessionID, message)
 	})
 	w.srv.SetRequiredChecks(w.checkPolicy)
 	if w.opts.onVerifyJobSeamsWired != nil {
@@ -267,6 +267,8 @@ func (w *daemonWiring) wireDaemon() {
 	w.lifecycle.SetRunResumeStore(w.resumeAttempts)
 	w.streamAttentionServer.Store(w.srv)
 
+	w.srv.SetHeldReplies(w.heldReplies, w.chatCloudContext())
+	w.lifecycle.SetHeldReplies(w.heldReplies)
 	w.archiveSeam.Store(w.srv)
 	w.subagentPoolServer.Store(w.srv)
 

@@ -1141,11 +1141,13 @@ type sendPlanOpts struct {
 	// prose is SendHooks.Prose: a leading '/' does not make it a command.
 	prose             bool
 	freshPaneDeadline time.Time
-	deadline          time.Duration
-	pollInterval      time.Duration
-	readyMarker       string
-	submitVerifyWait  time.Duration
-	submitVerifyTick  time.Duration
+	// typingBudget makes a send finish what it began to type (beginTyping).
+	typingBudget     time.Duration
+	deadline         time.Duration
+	pollInterval     time.Duration
+	readyMarker      string
+	submitVerifyWait time.Duration
+	submitVerifyTick time.Duration
 
 	// readyAttempts is how many times the READINESS WAIT — and nothing else —
 	// may run before the delivery fails. It bounds only waitForReadyMarker,
@@ -1185,6 +1187,8 @@ type sendPlanOpts struct {
 	// submit and verify as before.
 	prefillOnly bool
 
+	beforeTyping         func() error // SendHooks.BeforeTyping
+	requiresFreeComposer bool         // SendHooks.RequiresFreeComposer
 	// beforeSubmit runs after the payload is in the composer and immediately
 	// before the first Enter is sent. It lets callers capture a baseline for
 	// post-submit observation without moving that observation concern into tmux.
@@ -1675,9 +1679,11 @@ func (c *Client) sendPlan(ctx context.Context, sessionName, plan string, opts se
 		}
 		return nil
 	}
-	if err := c.refuseOccupiedComposer(ctx, sessionName, opts); err != nil {
+	ctx, cancel, err := c.beginTyping(ctx, sessionName, opts)
+	if err != nil {
 		return err
 	}
+	defer cancel()
 	if err := deliver(ctx); err != nil {
 		return err
 	}

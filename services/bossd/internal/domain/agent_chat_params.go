@@ -23,6 +23,10 @@ type CreateAgentChatParams struct {
 	// Role is the purpose the chat is created for; the unknown role is
 	// stored as NULL.
 	Role AgentChatRole
+	// ReplacesAgentSessionID is the chat the new one takes the place of; the
+	// replies held for it move to the new chat in the same write. It is not
+	// stored.
+	ReplacesAgentSessionID string
 }
 
 type UpdateResumedChatParams struct {

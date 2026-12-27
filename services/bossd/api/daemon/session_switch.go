@@ -234,6 +234,8 @@ func (s *Server) executeSwitch(ctx context.Context, params session.SwitchAgentAc
 		case errors.Is(err, session.ErrChatMidTurn):
 			return session.SwitchAgentAccountResult{}, connect.NewError(connect.CodeFailedPrecondition,
 				fmt.Errorf("chat is mid-turn; confirm the switch (force) to interrupt it: %w", err))
+		case errors.Is(err, session.ErrChatBusy), errors.Is(err, session.ErrChatReplaced):
+			return session.SwitchAgentAccountResult{}, connect.NewError(connect.CodeFailedPrecondition, err)
 		// ErrAgentAccountAuthInvalid belongs here with the other target-eligibility
 		// refusals, not on the default arm. The Lifecycle reloads the target
 		// after resolveSessionAccount already prechecked it, so credential

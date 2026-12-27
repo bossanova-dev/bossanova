@@ -1,0 +1,5 @@
+Captured: 2026-12-26T10:16:39Z
+2.1.358 (Claude Code)
+Geometry: 200x50; linked worktree of an untrusted repository; private home and tmux server.
+Plain: the non-blank rows bossd logged when it stopped the chat.
+No keys sent; tmux session killed without answering the dialog.

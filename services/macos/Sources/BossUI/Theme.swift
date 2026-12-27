@@ -32,7 +32,7 @@ public enum Metrics {
   /// the chat list, the transcript and the inspector side by side.
   public static let listWidth: CGFloat = 440
   /// The column a row's kind of ask takes, so titles line up (`--col-ask-kind`).
-  public static let askKindWidth: CGFloat = 84
+  public static let askKindWidth: CGFloat = 96
   /// The narrowest the list goes: a row keeps its title, status and age.
   public static let listMinWidth: CGFloat = 300
   /// The narrowest the window goes, showing one pane.
@@ -219,6 +219,7 @@ struct SecondaryWebButtonBody: View {
       .overlay(shape.strokeBorder(Token.border2, lineWidth: 1))
       .contentShape(shape)
       .opacity(isEnabled || !dims ? 1 : 0.55)
+      .modifier(Pressed(isPressed: configuration.isPressed))
       .onHover { isHovered = $0 }
   }
 }
@@ -243,6 +244,7 @@ struct PlainWebButtonBody: View {
       .background(RoundedRectangle(cornerRadius: Scale.rControl).fill(lit ? Token.hover : Color.clear))
       .contentShape(Rectangle())
       .opacity(isEnabled ? 1 : 0.55)
+      .modifier(Pressed(isPressed: configuration.isPressed))
       .onHover { isHovered = $0 }
   }
 }
@@ -292,6 +294,7 @@ struct WebButtonBody: View {
       .background(shape.fill(ground).shadow(color: isDanger ? .clear : Palette.cardShadow, radius: 1, y: 0.5))
       .contentShape(shape)
       .opacity(isEnabled ? 1 : 0.55)
+      .modifier(Pressed(isPressed: configuration.isPressed))
       .onHover { isHovered = $0 }
   }
 }

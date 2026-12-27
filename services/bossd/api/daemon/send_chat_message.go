@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"github.com/rs/zerolog"
 
 	"github.com/recurser/bossalib/contract/daemon/chatdelivery"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
@@ -247,6 +248,17 @@ func (s *Server) modalDetectorFor(agentName string) domain.ModalDetector {
 	return agent.NewModalPaneChecker(client, agentName, s.logger)
 }
 
+// heldModalDetectorFor is modalDetectorFor for a held reply, which waits while
+// the check fails. The checker's warning says that a message was delivered
+// without the check, so it is not logged here.
+func (s *Server) heldModalDetectorFor(agentName string) domain.ModalDetector {
+	client, ok := s.agentClients[accountAgentName(agentName)]
+	if !ok {
+		return nil
+	}
+	return agent.NewModalPaneChecker(client, agentName, zerolog.Nop())
+}
+
 // SendChatMessage delivers a user message into a chat's live agent, optionally
 // waking an asleep session first.
 //
@@ -300,8 +312,7 @@ func (s *Server) modalDetectorFor(agentName string) domain.ModalDetector {
 // agent's composer, i.e. the bug this change exists to remove. Adding
 // delivery_state to ProxySendChatMessageResponse WOULD put a new value on that
 // wire and would need a bump; that is the deferral recorded above.
-func (s *Server) SendChatMessage(ctx context.Context, req *connect.Request[pb.SendChatMessageRequest]) (_ *connect.Response[pb.SendChatMessageResponse], err error) {
-	defer s.spendAttachments(req.Msg, &err)
+func (s *Server) SendChatMessage(ctx context.Context, req *connect.Request[pb.SendChatMessageRequest]) (*connect.Response[pb.SendChatMessageResponse], error) {
 	chat, sess, attachmentPaths, err := s.sendTarget(ctx, req.Msg)
 	if err != nil {
 		return nil, err
@@ -339,40 +350,82 @@ func (s *Server) SendChatMessage(ctx context.Context, req *connect.Request[pb.Se
 		return resp, nil
 	}
 
+	return s.sendOrHold(ctx, req.Msg, paneSend{
+		chat: chat, sess: sess, attachmentPaths: attachmentPaths,
+		text: req.Msg.GetMessage(), submit: req.Msg.GetSubmit(),
+		shouldWakeIfAsleep: req.Msg.GetWakeIfAsleep(), shouldObserveTurnStart: req.Msg.GetShouldObserveTurnStart(),
+	})
+}
+
+// paneSend is one message on its way to a chat's pane, from a caller waiting
+// for the answer or from the queue of held replies.
+type paneSend struct {
+	chat *domain.AgentChat
+	sess *models.Session
+	// turn is the message's place at the chat's pane; a held reply's delivery has
+	// the pane already.
+	turn            session.ChatTurn
+	attachmentPaths []string
+	// text is the message as the person typed it.
+	text                   string
+	submit                 bool
+	shouldWakeIfAsleep     bool
+	shouldObserveTurnStart bool
+	// claim is set on a held reply's delivery, which nobody is watching: it runs
+	// just before the first keystroke. Such a send leaves every menu alone and
+	// types only into a composer that is certainly empty.
+	claim func() error
+}
+
+func (p paneSend) willSubmit() bool {
+	return domain.WillSubmit(p.submit, withAttachmentPaths(p.attachmentPaths, p.text))
+}
+
+// paneDelivery is what became of a send that reached the pane.
+type paneDelivery struct {
+	tmuxName string
+	// hasWoken says the send had to wake the chat first.
+	hasWoken          bool
+	willSubmit        bool
+	turnStartBaseline status.TurnStartBaseline
+	// err is the send's outcome (domain.OutcomeOf), nil once submitted.
+	err error
+}
+
+// chatAsleepError refuses a send to the chat it names, which is asleep, from a
+// caller that did not ask to wake it.
+type chatAsleepError string
+
+func (e chatAsleepError) Error() string {
+	return fmt.Sprintf("chat %s is not live and wake_if_asleep is false", string(e))
+}
+
+// livePane names the tmux session send goes to, waking the chat first when it is
+// asleep and send may wake it. An error is the refusal to give the caller.
+func (s *Server) livePane(ctx context.Context, tmuxer tmuxSpawner, send paneSend) (tmuxName string, wasLive bool, err error) {
+	chat := send.chat
 	// Prefer the tmux session name persisted on the chat row: a legacy or
 	// relocated chat may be live under a name that differs from the deterministic
 	// one, and checking/sending to the recomputed name would miss the running
 	// session (and, on the wake path, spawn a duplicate). Fall back to the
 	// deterministic name when none has been persisted yet. This mirrors the kill
 	// and liveness paths (killChatTmuxSession, tmux_poller, liveness).
-	tmuxName := domain.ChatSessionName(sess.RepoID, chat.AgentSessionID)
-	if chat.TmuxSessionName != nil && *chat.TmuxSessionName != "" {
-		tmuxName = *chat.TmuxSessionName
-	}
+	tmuxName = chatTmuxName(chat, send.sess.RepoID)
 
-	// Resolve the tmux interface: prefer the test hook, fall back to the live client.
-	var spawner tmuxSpawner
-	if s.wakeHook.spawner != nil {
-		spawner = s.wakeHook.spawner
-	} else {
-		spawner = s.chatTmux
-	}
-
-	isLive := spawner != nil && spawner.HasSession(ctx, tmuxName)
-
-	if !isLive {
-		if !req.Msg.GetWakeIfAsleep() {
-			return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("chat %s is not live and wake_if_asleep is false", req.Msg.GetAgentSessionId()))
+	wasLive = tmuxer != nil && tmuxer.HasSession(ctx, tmuxName)
+	if !wasLive {
+		if !send.shouldWakeIfAsleep {
+			return "", false, connect.NewError(connect.CodeFailedPrecondition, chatAsleepError(chat.AgentSessionID))
 		}
-		_, wokenName, _, wakeErr := s.WakeChatInternal(ctx, req.Msg.GetAgentSessionId(), false)
+		_, wokenName, _, wakeErr := s.WakeChatInternal(ctx, chat.AgentSessionID, false)
 		if wakeErr != nil {
 			if errors.Is(wakeErr, ErrWorktreeMissing) || errors.Is(wakeErr, ErrHeadlessRunActive) {
-				return nil, connect.NewError(connect.CodeFailedPrecondition, wakeErr)
+				return "", false, connect.NewError(connect.CodeFailedPrecondition, wakeErr)
 			}
 			if refusal, ok := injectionRefusalConnectError(wakeErr, "wake chat"); ok {
-				return nil, refusal
+				return "", false, refusal
 			}
-			return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("wake chat: %w", wakeErr))
+			return "", false, connect.NewError(connect.CodeInternal, fmt.Errorf("wake chat: %w", wakeErr))
 		}
 		// Wake spawns under (and persists) the canonical name; send there rather
 		// than to a stale persisted name we may have just superseded.
@@ -381,8 +434,22 @@ func (s *Server) SendChatMessage(ctx context.Context, req *connect.Request[pb.Se
 		}
 	}
 
-	if spawner == nil {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("tmux not available"))
+	if tmuxer == nil {
+		return "", false, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("tmux not available"))
+	}
+	return tmuxName, wasLive, nil
+}
+
+// deliverToPane types send into the chat's pane, waking the chat first when it
+// may. An error means the send was refused before it reached the pane; the
+// outcome of one that did is in the paneDelivery. The caller holds the chat's
+// pane (acquireChatPane).
+func (s *Server) deliverToPane(ctx context.Context, send paneSend) (paneDelivery, error) {
+	chat, sess, attachmentPaths := send.chat, send.sess, send.attachmentPaths
+	spawner := s.chatSpawnDeps().Tmux
+	tmuxName, isLive, err := s.livePane(ctx, spawner, send)
+	if err != nil {
+		return paneDelivery{}, err
 	}
 
 	// Rewrite an installed custom skill command ("/boss-repair watch",
@@ -392,7 +459,7 @@ func (s *Server) SendChatMessage(ctx context.Context, req *connect.Request[pb.Se
 	// "$"). The rewrite is scoped to installed skill names on the first line, so
 	// a multi-line message's leading "/boss-repair N" is rewritten while a codex user's
 	// native built-in ("/model", "/status") and free text pass through unchanged.
-	text := session.RenderBossCommandPrefix(req.Msg.GetMessage(), chatCommandPrefix(chat.AgentName), sess.WorktreePath)
+	text := session.RenderBossCommandPrefix(send.text, chatCommandPrefix(chat.AgentName), sess.WorktreePath)
 	message := withAttachmentPaths(attachmentPaths, text)
 
 	// submit routes the delivery: true submits the message (Enter + BOS-228
@@ -406,13 +473,12 @@ func (s *Server) SendChatMessage(ctx context.Context, req *connect.Request[pb.Se
 	// The modal detector is resolved from the same agent, so the readiness gate
 	// can tell that agent's approval menu / question picker from its composer and
 	// refuse rather than fire an Enter into it (BOS-600).
-	shouldObserveTurnStart := req.Msg.GetShouldObserveTurnStart()
-	willSubmit := domain.WillSubmit(req.Msg.GetSubmit(), message)
-	baseline := status.TurnStartBaseline{}
+	willSubmit := domain.WillSubmit(send.submit, message)
+	delivery := paneDelivery{tmuxName: tmuxName, hasWoken: !isLive, willSubmit: willSubmit}
 	var beforeSubmit func()
-	if shouldObserveTurnStart && willSubmit {
+	if send.shouldObserveTurnStart && willSubmit {
 		beforeSubmit = func() {
-			baseline = status.CaptureTurnStartBaseline(s.chatStatus, chat.AgentSessionID)
+			delivery.turnStartBaseline = status.CaptureTurnStartBaseline(s.chatStatus, chat.AgentSessionID)
 		}
 	}
 	// A Claude send is confirmed by the agent's UserPromptSubmit receipt
@@ -444,16 +510,19 @@ func (s *Server) SendChatMessage(ctx context.Context, req *connect.Request[pb.Se
 		}
 	}
 	if err := s.assertCloudChatMessage(ctx, chat, sess); err != nil {
-		return nil, err
+		return paneDelivery{}, err
 	}
-	// A question menu would refuse the message; decline it so the message
-	// reaches the agent as its next prompt.
-	if willSubmit && isLive {
+	detector, isHeld := s.modalDetectorFor(chat.AgentName), send.claim != nil
+	if isHeld {
+		detector = s.heldModalDetectorFor(chat.AgentName)
+	} else if willSubmit && isLive {
+		// A question menu would refuse the message; decline it so the message
+		// reaches the agent as its next prompt.
 		s.dismissQuestionMenu(ctx, chat, tmuxName)
 	}
 	sentAt := time.Now()
-	sendErr := spawner.SendMessageWithHooks(ctx, tmuxName, message, req.Msg.GetSubmit(), chatReadyMarker(chat.AgentName), s.modalDetectorFor(chat.AgentName),
-		domain.SendHooks{FreshPane: s.isFreshChatSubmit(chat.AgentSessionID, willSubmit, isLive), BeforeSubmit: beforeSubmit, Submitted: submitted, ReceiptRequired: receiptRequired, Prose: len(attachmentPaths) > 0})
+	sendErr := spawner.SendMessageWithHooks(ctx, tmuxName, message, send.submit, chatReadyMarker(chat.AgentName), detector,
+		domain.SendHooks{BeforeTyping: send.claim, RequiresFreeComposer: isHeld, FreshPane: s.isFreshChatSubmit(chat.AgentSessionID, willSubmit, isLive), BeforeSubmit: beforeSubmit, Submitted: submitted, ReceiptRequired: receiptRequired, Prose: len(attachmentPaths) > 0})
 	if receiptOverridesOutcome(sendErr, submitted) {
 		sendErr = nil
 	}
@@ -463,7 +532,12 @@ func (s *Server) SendChatMessage(ctx context.Context, req *connect.Request[pb.Se
 	if sendErr == nil && !willSubmit {
 		deliveryOutcome = "prefilled"
 	}
-	s.logger.Info().
+	event := s.logger.Info()
+	if isHeld {
+		// The queue logs a reply once, when it is settled.
+		event = s.logger.Debug()
+	}
+	event.
 		Str("chat_id", chat.ID).
 		Str("agent_session_id", chat.AgentSessionID).
 		Str("session_id", chat.SessionID).
@@ -480,7 +554,14 @@ func (s *Server) SendChatMessage(ctx context.Context, req *connect.Request[pb.Se
 			// Nothing reached the agent, so it started no turn to write a rollout for.
 		}
 	}
-	if err := sendErr; err != nil {
+	delivery.err = sendErr
+	return delivery, nil
+}
+
+// chatMessageResponse answers the caller of a send that reached the pane.
+func (s *Server) chatMessageResponse(ctx context.Context, req *pb.SendChatMessageRequest, agentSessionID string, delivery paneDelivery) (*connect.Response[pb.SendChatMessageResponse], error) {
+	tmuxName, willSubmit := delivery.tmuxName, delivery.willSubmit
+	if err := delivery.err; err != nil {
 		// Three outcomes, three answers (BOS-598). Only the verifier classifies an
 		// error; everything else (ready-marker timeout, a tmux command that failed
 		// to run) stays OutcomeUnclassified and keeps the pre-existing CodeInternal.
@@ -513,7 +594,7 @@ func (s *Server) SendChatMessage(ctx context.Context, req *connect.Request[pb.Se
 				// observation and the guidance, once each.
 				NoticeText: fmt.Sprintf("%v; %s", err, unconfirmedResendGuidance),
 			}
-			s.applyTurnStartVerdict(req.Msg, resp, status.TurnStartUnobservable)
+			s.applyTurnStartVerdict(req, resp, status.TurnStartUnobservable)
 			return connect.NewResponse(resp), nil
 		case domain.OutcomeQueued:
 			// The payload left the composer into the agent's own visible message
@@ -534,7 +615,7 @@ func (s *Server) SendChatMessage(ctx context.Context, req *connect.Request[pb.Se
 				DeliveryState:   pb.SendChatMessageResponse_DELIVERY_STATE_QUEUED,
 				NoticeText:      fmt.Sprintf("%v; %s", err, queuedGuidance),
 			}
-			s.applyTurnStartVerdict(req.Msg, resp, status.TurnStartUnobservable)
+			s.applyTurnStartVerdict(req, resp, status.TurnStartUnobservable)
 			return connect.NewResponse(resp), nil
 		case domain.OutcomeBlockedByModal:
 			// The pane was showing a modal, so nothing was typed and no Enter was
@@ -583,12 +664,12 @@ func (s *Server) SendChatMessage(ctx context.Context, req *connect.Request[pb.Se
 		Delivered:       true,
 		DeliveryState:   deliveryState,
 	}
-	if shouldObserveTurnStart {
+	if req.GetShouldObserveTurnStart() {
 		verdict := status.TurnStartUnobservable
 		if willSubmit {
-			verdict = status.AwaitTurnStart(ctx, s.chatStatus, chat.AgentSessionID, baseline)
+			verdict = status.AwaitTurnStart(ctx, s.chatStatus, agentSessionID, delivery.turnStartBaseline)
 		}
-		s.applyTurnStartVerdict(req.Msg, resp, verdict)
+		s.applyTurnStartVerdict(req, resp, verdict)
 	}
 	return connect.NewResponse(resp), nil
 }
@@ -707,6 +788,7 @@ func (s *Server) handleBossSwitchInterception(ctx context.Context, chat *domain.
 type ChatAttachmentResolver interface {
 	Attachments(chatID, uploaderID string, uploadIDs []string) ([]string, error)
 	ReleaseAttachments(chatID, uploaderID string, uploadIDs []string)
+	heldAttachmentKeeper
 }
 
 // attachmentPaths resolves the attachment ids a user's send names in chatID.
@@ -742,14 +824,6 @@ func (s *Server) sendTarget(ctx context.Context, req *pb.SendChatMessageRequest)
 		return nil, nil, nil, err
 	}
 	return chat, sess, paths, nil
-}
-
-// spendAttachments forgets a send's attachment ids once it answered: it may
-// have typed their paths. A send that failed keeps them for the retry.
-func (s *Server) spendAttachments(req *pb.SendChatMessageRequest, err *error) {
-	if ids := req.GetAttachmentUploadIds(); *err == nil && len(ids) > 0 && s.chatAttachments != nil {
-		s.chatAttachments.ReleaseAttachments(req.GetAgentSessionId(), req.GetActingUserId(), ids)
-	}
 }
 
 // bossControlCommand is the "/boss switch" a submitted message carries. A

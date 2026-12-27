@@ -246,6 +246,21 @@ type GithubCallback struct {
 	IsMergeOnly               bool
 }
 
+type HeldReply struct {
+	ID                 string
+	AgentChatID        string
+	Position           int64
+	State              string
+	Reason             string
+	Message            string
+	AttachmentsJson    string
+	UploaderID         string
+	ShouldWakeIfAsleep bool
+	IsFromCloud        bool
+	CreatedAt          string
+	UpdatedAt          string
+}
+
 type Note struct {
 	ID             string
 	RepoID         string

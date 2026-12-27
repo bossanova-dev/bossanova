@@ -12,6 +12,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/recurser/bossalib/linearurl"
 )
 
 const (
@@ -54,9 +56,14 @@ type trackerMCPConfigDoc struct {
 
 // untrustedTrackerServer determines whether an untrusted worktree should
 // receive the boss-owned Linear MCP server and what server name to register it
-// under. Absent, non-regular, oversized, or unparseable .boss-skills.json files
-// fall back to the default Linear server name.
+// under. A repo that declares trackerConfig.linear.apiUrl, usable or not, gets
+// none, so its key never goes to Linear's MCP host. Otherwise absent,
+// non-regular, oversized, or unparseable .boss-skills.json files fall back to
+// the default Linear server name.
 func untrustedTrackerServer(workDir string) (name string, ok bool) {
+	if linearurl.Read(workDir).Declared {
+		return "", false
+	}
 	if strings.TrimSpace(workDir) == "" {
 		return defaultLinearTrackerServer, true
 	}
@@ -227,7 +234,8 @@ func writeTrackerMCPConfig(dir string, doc []byte) (string, error) {
 
 // resolveTrackerMCP resolves the tracker MCP server for a launch, writes its
 // content-addressed config file when needed, and returns the CLI flags and
-// server name. Trusted launches and non-Linear repos return nil, "", nil.
+// server name. Trusted launches and repos that get no server (see
+// untrustedTrackerServer) return nil, "", nil.
 func resolveTrackerMCP(dir, workDir string, trusted bool) (args []string, serverName string, err error) {
 	if trusted {
 		return nil, "", nil

@@ -9,12 +9,12 @@ struct NewChatSheet: View {
   let session: Session
   let model: AppModel
   @SharedReader(.machines) var machines
-  @State private var message = ""
   @State private var agent = AgentChoice()
   @State private var options = AgentOptions()
   @FocusState private var isFocused: Bool
   @Environment(\.dismiss) private var dismiss
 
+  var message: String { model[draft: .newChat(session.id)] }
   var machineName: String { machines.first { $0.id == session.daemonID }?.hostname ?? "its machine" }
   var agentName: String {
     AgentChoice.agentLabel(agent.agent.isEmpty ? (session.agentName.isEmpty ? (options.agents.first ?? "") : session.agentName) : agent.agent)
@@ -24,7 +24,7 @@ struct NewChatSheet: View {
     SheetFrame(title: "New chat") {
       ScrollView {
         VStack(alignment: .leading, spacing: Scale.sp16) {
-          MessageField(title: "First message to the agent", prompt: "Ask \(agentName) to…", text: $message, focus: $isFocused)
+          MessageField(title: "First message to the agent", prompt: "Ask \(agentName) to…", text: model.draft(.newChat(session.id)), focus: $isFocused)
           Flow(spacing: Scale.sp8) { AgentPills(choice: $agent, options: options, fallbackAgent: session.agentName) }
           Text("Runs in this session’s worktree on \(machineName), on its branch.").font(Face.small).foregroundStyle(Palette.secondary)
         }
@@ -48,8 +48,8 @@ struct NewChatSheet: View {
   }
 }
 
-/// The new-session composer: the name and first message, then the session's settings as pills, as
-/// the web's lays them out.
+/// The new-session composer: the first message, which names the session, then the session's
+/// settings as two rows of pills that scroll sideways, so the keyboard hides none of them.
 struct NewSessionSheet: View {
   let model: AppModel
 
@@ -68,10 +68,12 @@ private struct NewSessionComposer: View {
   @Environment(\.dismiss) private var dismiss
   @State private var kind: NewSession.Kind = .quickChat
   @State private var repoID: String?
+  @AppStorage(LastRepository.key) private var lastRepository = ""
   @State private var machineID: String?
   @State private var baseBranch = ""
-  @State private var title = ""
-  @State private var message = ""
+  /// The name as typed; nil while it follows the message.
+  @State private var typedName: String?
+  @FocusState private var focus: Field?
   @State private var pullRequests: [PullRequestOption] = []
   @State private var pullRequest: Int?
   @State private var issueQuery = ""
@@ -79,15 +81,27 @@ private struct NewSessionComposer: View {
   @State private var issue: IssueOption?
   @State private var agent = AgentChoice()
   @State private var options = AgentOptions()
+  /// The agent account to run on; nil leaves it to the machine.
+  @State private var accountID: String?
   @State private var output: [String] = []
   @State private var isCreating = false
   @State private var error: String?
   @State private var createMore = false
   @State private var isBranchShown = false
 
+  enum Field { case message, name }
+
+  /// A draft, as the typed name is: both outlive the sheet until the session starts.
+  var message: String { model[draft: .newSession] }
+
+  /// A pull request or an issue brings its own name, so only a typed one replaces it.
+  var bringsName: Bool { kind == .existingPullRequest || kind == .issue }
+  var name: String { typedName ?? (bringsName ? "" : SessionName.from(message)) }
+  var accounts: [AgentAccountInfo] { AgentAccountInfo.choices(options.accounts, agent: agentName) }
+
   var repo: Repository? {
     repositories.first { $0.id == repoID }
-      ?? NewSessionDefaults.repository(repositories, sessions: list.sessions, filteredTo: model.quick.repository)
+      ?? NewSessionDefaults.repository(repositories, sessions: list.sessions, filteredTo: model.quick.repository, lastUsed: lastRepository)
   }
   var onlineMachines: [Machine] {
     machines.filter { m in m.isOnline && (repo?.machineRepoIDs[m.id] != nil || repo?.machineRepoIDs.isEmpty == true) }
@@ -100,30 +114,49 @@ private struct NewSessionComposer: View {
   var defaultAgent: String { NewSessionDefaults.agent(options.agents, repository: repo, sessions: list.sessions) ?? "" }
   var agentName: String { agent.agent.isEmpty ? defaultAgent : agent.agent }
   var missingPick: Bool { (kind == .existingPullRequest && pullRequest == nil) || (kind == .issue && issue == nil) }
-  /// A pull request or issue needs its picker's list.
-  var kinds: [NewSession.Kind] {
-    NewSession.Kind.allCases.filter { model.hasFullMachineContent || ($0 != .existingPullRequest && $0 != .issue) }
-  }
 
   var body: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: Scale.sp16) {
-        VStack(alignment: .leading, spacing: Scale.sp12) {
-          TextField("Session name", text: $title, prompt: Text("Session name").foregroundStyle(Palette.tertiary)).accessibilityLabel("Session name")
-            .font(.title3.weight(.semibold)).foregroundStyle(Palette.title)
-          Rectangle().fill(Palette.hairline).frame(height: 1)
+        VStack(alignment: .leading, spacing: 0) {
           TextField(
-            "First message to the agent", text: $message,
-            prompt: Text("First message to the agent (optional)").foregroundStyle(Palette.tertiary), axis: .vertical
+            "First message to the agent", text: model.draft(.newSession), prompt: Text("What should the agent do?").foregroundStyle(Palette.tertiary), axis: .vertical
           )
-          .font(.body).foregroundStyle(Palette.body).lineLimit(5...14)
+          .font(.body).foregroundStyle(Palette.title).lineLimit(4...12)
+          .focused($focus, equals: .message)
+          .padding(.vertical, Scale.sp16)
+          Rectangle().fill(Palette.hairline).frame(height: 1)
+          HStack(spacing: Scale.sp8) {
+            Image(web: .tag, size: Scale.iconLg)
+            Text("Name")
+            TextField(
+              "Session name", text: Binding(get: { name }, set: { typedName = $0 }),
+              prompt: Text(bringsName ? "Keeps its own title" : "Taken from your message").foregroundStyle(Palette.tertiary)
+            )
+            .foregroundStyle(Palette.title)
+            .focused($focus, equals: .name)
+            .submitLabel(.done)
+            .accessibilityLabel("Session name")
+          }
+          .font(Face.body)
+          .foregroundStyle(Palette.secondary)
+          .frame(minHeight: Phone.target + Scale.sp4)
         }
-        .padding(Scale.sp16)
+        .padding(.horizontal, Scale.sp16)
         .card()
-        Flow(spacing: Scale.sp8) {
-          pills
-          AgentPills(choice: $agent, options: options, fallbackAgent: defaultAgent)
+        // A name emptied by hand follows the message again.
+        .onChange(of: focus) { if focus != .name, typedName?.trimmingCharacters(in: .whitespaces).isEmpty == true { typedName = nil } }
+        VStack(spacing: Scale.sp8) {
+          PillRow { pills }
+          PillRow {
+            AgentPills(choice: $agent, options: options, fallbackAgent: defaultAgent) {
+              if !accounts.isEmpty, let on = onlineMachines.first(where: { $0.id == machine }) {
+                AccountPill(accountID: $accountID, accounts: accounts, machine: on)
+              }
+            }
+          }
         }
+        .padding(.horizontal, -Phone.gutter)
         if !output.isEmpty {
           Text(output.suffix(40).joined(separator: "\n")).font(Face.monoMini).foregroundStyle(Palette.secondary)
             .frame(maxWidth: .infinity, alignment: .leading).padding(Scale.sp12)
@@ -153,8 +186,13 @@ private struct NewSessionComposer: View {
     .interactiveDismissDisabled(isCreating)
     .task(id: "\(kind.rawValue)|\(repo?.id ?? "")|\(machine ?? "")|\(issueQuery)") { await loadOptions() }
     .task(id: machine) {
+      // Account ids are each machine's own.
+      (accountID, options.accounts) = (nil, [])
       guard let machine else { return }
-      options.agents = (try? await model.router.current.agents(machineID: machine)) ?? []
+      let backend = model.router.current
+      async let accounts = backend.agentAccounts(machineID: machine, refresh: false)
+      options.agents = (try? await backend.agents(machineID: machine)) ?? []
+      options.accounts = (try? await accounts) ?? []
       if !agent.agent.isEmpty, !options.agents.contains(agent.agent) { agent = AgentChoice() }
     }
     // With no agent picked, the models are those of the agent the session starts on.
@@ -162,20 +200,27 @@ private struct NewSessionComposer: View {
       guard let machine, !agentName.isEmpty else { return options.models = [] }
       options.models = (try? await model.router.current.agentModels(machineID: machine, agent: agentName)) ?? []
     }
+    .onChange(of: agentName) { if !accounts.contains(where: { $0.id == accountID }) { accountID = nil } }
+    .onAppear {
+      focus = .message
+      let kept = model[draft: .newSessionName]
+      if !kept.isEmpty { typedName = kept }
+    }
+    .onChange(of: typedName) { model[draft: .newSessionName] = typedName ?? "" }
     .onChange(of: repo?.id) {
       // A PR or issue belongs to the repository it was picked from.
       (pullRequest, pullRequests, issue, issues) = (nil, [], nil, [])
     }
     .alert("Base branch", isPresented: $isBranchShown) {
       TextField(repo?.defaultBranch ?? "main", text: $baseBranch).autocorrectionDisabled().textInputAutocapitalization(.never)
-      Button("Done") {}
+      Button("Done") {}.keyboardShortcut(.defaultAction)
     }
   }
 
   @ViewBuilder var pills: some View {
     PickPill(
       title: kind.label, icon: kind.icon, heading: "Session type", selected: kind.rawValue,
-      groups: { q in PickGroups.menu(kinds.map { PickRow(value: $0.rawValue, label: $0.label) }, query: q) },
+      groups: { q in PickGroups.menu(NewSession.Kind.allCases.map { PickRow(value: $0.rawValue, label: $0.label) }, query: q) },
       pick: { kind = NewSession.Kind(rawValue: $0) ?? kind })
     PickPill(
       title: repo?.displayName ?? "Repository", icon: .repo, heading: "Repository", selected: repo?.id,
@@ -229,10 +274,11 @@ private struct NewSessionComposer: View {
     guard let repo, let machine else { return }
     var request = NewSession(
       kind: kind, repository: repo, machineID: machine, baseBranch: baseBranch.isEmpty ? repo.defaultBranch : baseBranch,
-      title: title, firstMessage: message, pullRequest: kind == .existingPullRequest ? pullRequest : nil,
+      title: name.trimmingCharacters(in: .whitespacesAndNewlines), firstMessage: message, pullRequest: kind == .existingPullRequest ? pullRequest : nil,
       issue: kind == .issue ? issue : nil)
     // The agent the pills show is the one the session starts on, never the daemon's guess.
     request.agent = agent.resolved(in: [defaultAgent])
+    request.accountID = accountID
     isCreating = true
     error = nil
     let backend = model.router.current
@@ -245,6 +291,10 @@ private struct NewSessionComposer: View {
           case .created(let s): created = s
           }
         }
+        lastRepository = Repository.key(originURL: repo.originURL)
+        // The session has these words now; one that failed to start leaves them to send again.
+        model[draft: .newSession] = ""
+        typedName = nil
         // The stream's end, not its first `created`, means the session is ready for its chat.
         if let created {
           do {
@@ -257,13 +307,24 @@ private struct NewSessionComposer: View {
             model.banner = AppModel.Banner(text: "The session started, but its first chat did not: \(error.localizedDescription)", isError: true)
           }
         }
-        if createMore { (title, message, output) = ("", "", []) } else { dismiss() }
+        if createMore {
+          output = []
+          focus = .message
+        } else {
+          dismiss()
+        }
       } catch {
         self.error = error.localizedDescription
       }
       isCreating = false
     }
   }
+}
+
+/// The repository the last session started here was in.
+enum LastRepository {
+  static let key = "newSession.repository"
+  static func clear() { UserDefaults.standard.removeObject(forKey: key) }
 }
 
 extension NewSession.Kind {
@@ -273,5 +334,18 @@ extension NewSession.Kind {
     case .quickChat: .chat
     case .newPullRequest, .existingPullRequest: .pr
     }
+  }
+}
+
+/// One row of pills, scrolling sideways past both edges of the page.
+struct PillRow<Pills: View>: View {
+  @ViewBuilder let pills: Pills
+
+  var body: some View {
+    ScrollView(.horizontal) {
+      HStack(spacing: Scale.sp8) { pills }.padding(.horizontal, Phone.gutter)
+    }
+    .scrollIndicators(.hidden)
+    .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
   }
 }

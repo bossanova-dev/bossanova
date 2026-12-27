@@ -10,16 +10,14 @@ import Testing
 /// `update_daemon_settings`, `remove_account` and `test_account` only with a viewer signature,
 /// and `list_cron_jobs` and `empty_trash` fan out to every machine of the caller
 /// (`lib/bossalib/kit/daemoncaps/admission.go`). The Mac names the machine in these requests, so
-/// each must leave signed for that machine, with no session read, over the arm bosso relays. The
-/// enrolled gate still holds the repository, settings, issue and trash procedures back
-/// (`CloudBackend.fullMachineContentProcedures`), so those tests lift it to watch them leave.
+/// each must leave signed for that machine, with no session read, over the arm bosso relays.
 @Suite struct CloudSignedMachineCommandsTests {
   private static let repository = Repository(
     id: "r1", displayName: "web", originURL: "git@example.com:web.git", organizationID: "org-1",
     machineRepoIDs: ["dmn_studio": "repo-on-studio"])
 
   @Test func trackerIssuesAreSignedForTheNamedMachineWithoutASessionRead() async throws {
-    let mac = try SignedMac(admitsEverything: true)
+    let mac = try SignedMac()
     _ = try await mac.backend.issues(Self.repository, machineID: "dmn_studio", query: "login")
 
     #expect(mac.procedures == ["ProxyListTrackerIssues"])
@@ -51,7 +49,7 @@ import Testing
   }
 
   @Test func repoSettingsAreSignedWithEveryOptionalFieldsPresenceKept() async throws {
-    let mac = try SignedMac(admitsEverything: true)
+    let mac = try SignedMac()
     var settings = RepoSettings(displayName: "Web", mergeStrategy: .squash, canAutoMerge: true, hasSealedScripts: true)
     settings.updatedAt = Date(timeIntervalSince1970: 1_700_000_000)
     try await mac.backend.updateRepoSettings(Self.repository, machineID: "dmn_studio", settings)
@@ -72,7 +70,7 @@ import Testing
   }
 
   @Test func machineSettingsAreSignedOverTheUpdateBossoRelays() async throws {
-    let mac = try SignedMac(admitsEverything: true)
+    let mac = try SignedMac()
     try await mac.backend.updateMachineSettings(
       machineID: "dmn_studio", MachineSettings(name: "studio", pollIntervalSeconds: 30, defaultAgent: "claude"))
     _ = try await mac.backend.setEncryptionRequired(machineID: "dmn_studio", true)
@@ -112,7 +110,7 @@ import Testing
   /// signature per machine of the caller.
   @Test func fleetReadsAndEmptyTrashCarryOneSignaturePerMachine() async throws {
     let mac = try SignedMac(
-      daemons: [SignedMac.daemon("dmn_studio"), SignedMac.daemon("dmn_laptop")], admitsEverything: true)
+      daemons: [SignedMac.daemon("dmn_studio"), SignedMac.daemon("dmn_laptop")])
     _ = try await mac.backend.scheduledJobs()
     _ = try await mac.backend.emptyTrash()
 

@@ -389,7 +389,8 @@ func executableDigest(path string) ([sha256.Size]byte, error) {
 // ErrSwitchNotAttempted, additionally carrying ErrSwitchAgentAccountIneligible when the cause
 // was the target account being disabled / health-failed / auth-invalid / cooling — on the
 // respawn-in-place path the "target" IS the bound account, and that is the case the
-// rotator resolves by rotating to an eligible account instead. (BOS-981)
+// rotator resolves by rotating to an eligible account instead. (BOS-981) A chat that is
+// being typed into carries ErrSwitchBusy, which the rotator tries again.
 func mapRotationSwitchError(err error) error {
 	if err == nil {
 		return nil
@@ -408,6 +409,9 @@ func mapRotationSwitchError(err error) error {
 		errors.Is(err, session.ErrAgentAccountAuthInvalid) ||
 		errors.Is(err, session.ErrAgentAccountCooling) {
 		return fmt.Errorf("%w: %w: %w", rotation.ErrSwitchNotAttempted, rotation.ErrSwitchAgentAccountIneligible, err)
+	}
+	if errors.Is(err, session.ErrChatBusy) {
+		return fmt.Errorf("%w: %w: %w", rotation.ErrSwitchNotAttempted, rotation.ErrSwitchBusy, err)
 	}
 	return fmt.Errorf("%w: %w", rotation.ErrSwitchNotAttempted, err)
 }

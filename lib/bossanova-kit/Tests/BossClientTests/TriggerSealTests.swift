@@ -38,6 +38,8 @@ private final class TriggerContentKeys: ContentKeyProvider {
 
   func prepare() async {}
 
+  func all() async throws -> [KeyRef: Data] { [:] }
+
   func key(for ref: KeyRef) async -> Data? { lookup(ref) }
 
   func sealingKey(organizationID: String) async throws -> SealingKey {

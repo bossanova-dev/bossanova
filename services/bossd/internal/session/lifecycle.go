@@ -138,6 +138,8 @@ type questionSignalReader interface {
 type Lifecycle struct {
 	serveStopper   ServeStopper
 	runResumeGates keyedgate.Registry
+	chatPanes      ChatPanes
+	heldReplies    heldReplyQueue
 	runResumeStore db.ResumeAttemptStore
 	sessions       db.SessionStore
 	repos          db.RepoStore
@@ -1814,6 +1816,7 @@ func NewLifecycle(
 ) *Lifecycle {
 	return &Lifecycle{
 		runResumeGates:             keyedgate.Registry{Name: "run-resume"},
+		chatPanes:                  ChatPanes{gates: keyedgate.Registry{Name: "chat-pane"}},
 		sessions:                   sessions,
 		repos:                      repos,
 		agentChats:                 agentChats,
@@ -3051,7 +3054,7 @@ func (l *Lifecycle) SubmitPR(ctx context.Context, sessionID string) error {
 		Str("session", sessionID).
 		Msg("creating draft PR")
 
-	if err := l.openDraftPRForBranch(ctx, sessionID, session, repo, bootstrapPRBody(session)); err != nil {
+	if err := l.openDraftPRForBranch(ctx, sessionID, session, repo, bootstrapPRBody(session, repo)); err != nil {
 		l.logDraftPRBranchDebugSnapshot(ctx, sessionID, session.WorktreePath, session.BranchName, session.BaseBranch, err)
 		return err
 	}
@@ -3259,7 +3262,7 @@ func (l *Lifecycle) createDraftPR(ctx context.Context, sessionID, worktreePath, 
 
 	session.WorktreePath = worktreePath
 	session.BranchName = branchName
-	if err := l.openDraftPRForBranch(ctx, sessionID, session, repo, bootstrapPRBody(session)); err != nil {
+	if err := l.openDraftPRForBranch(ctx, sessionID, session, repo, bootstrapPRBody(session, repo)); err != nil {
 		if strings.Contains(err.Error(), "No commits between") && verification != nil {
 			err = fmt.Errorf(
 				"head branch %s has no commits over base origin/%s (base SHA %s, head SHA %s): %w",
@@ -3418,14 +3421,14 @@ var issueKeyPattern = regexp.MustCompile(`\b[A-Z][A-Z0-9]{1,9}-[0-9]{1,7}\b`)
 // since the title and branch carry the intended ticket anyway. Text without a
 // key comes back byte-identical.
 //
-// Fenced code blocks (``` or ~~~), inline code spans and non-Linear URLs are
+// Fenced code blocks (``` or ~~~), inline code spans and non-tracker URLs are
 // left intact: rewriting a key-shaped token there (SHA-256 in a command,
 // docs/ABC-12.md in a GitHub link) would break copy-paste and links. Two kinds
-// of span are still defused: a linear.app URL (which then no longer resolves),
+// of span are still defused: a tracker URL (which then no longer resolves),
 // and an inline code span holding one key only after a linking magic word
 // ("Fixes `ABC-12`"). Without that context, key-shaped literals like `UTF-8`
 // stay intact so copying code preserves the original bytes.
-func draftPRBody(plan string, trackerID *string) string {
+func draftPRBody(plan string, trackerID *string, webHost string) string {
 	own := ""
 	if trackerID != nil {
 		own = strings.TrimSpace(*trackerID)
@@ -3443,7 +3446,7 @@ func draftPRBody(plan string, trackerID *string) string {
 	for _, loc := range protectedSpanPattern.FindAllStringIndex(plan, -1) {
 		b.WriteString(defuse(plan[last:loc[0]]))
 		span := plan[loc[0]:loc[1]]
-		if isLinearURL(span) || (isKeyOnlyCodeSpan(span) && followsLinkingWord(plan[:loc[0]])) {
+		if isTrackerURL(span, webHost) || (isKeyOnlyCodeSpan(span) && followsLinkingWord(plan[:loc[0]])) {
 			span = defuse(span)
 		}
 		b.WriteString(span)
@@ -3484,20 +3487,6 @@ func isKeyOnlyCodeSpan(span string) bool {
 		return false
 	}
 	return keyOnlyPattern.MatchString(strings.TrimSpace(strings.Trim(span, "`")))
-}
-
-// isLinearURL reports whether span is an http(s) URL whose host is linear.app
-// or a subdomain of it. Code spans never qualify, even when they contain one.
-func isLinearURL(span string) bool {
-	if !strings.HasPrefix(span, "http://") && !strings.HasPrefix(span, "https://") {
-		return false
-	}
-	_, rest, _ := strings.Cut(span, "://")
-	host := strings.ToLower(rest)
-	if i := strings.IndexAny(host, "/?#:"); i >= 0 {
-		host = host[:i]
-	}
-	return host == "linear.app" || strings.HasSuffix(host, ".linear.app")
 }
 
 func (l *Lifecycle) draftPRTitle(ctx context.Context, session *models.Session) string {
@@ -4119,6 +4108,11 @@ func (l *Lifecycle) StopSession(ctx context.Context, sessionID string) error {
 	if err != nil {
 		return fmt.Errorf("get session: %w", err)
 	}
+	release, err := l.sleepSessionHeldReplies(ctx, sessionID)
+	if err != nil {
+		return err
+	}
+	defer release()
 
 	// Stop Claude process if running. The primary chat's provider (BOS-381) keys
 	// the runner: a primary chat switched to another agent runs under the chat's

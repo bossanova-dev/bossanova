@@ -79,6 +79,7 @@ func TestDraftPRBody(t *testing.T) {
 
 	cases := []struct {
 		name      string
+		webHost   string
 		plan      string
 		trackerID *string
 		want      string
@@ -258,6 +259,40 @@ func TestDraftPRBody(t *testing.T) {
 			want:      strings.Repeat("界", 200) + " Fixes `XYZ" + nbh + "12`",
 		},
 		{
+			name:      "sibling URL on the configured tracker host is defused",
+			webHost:   "issues.so",
+			plan:      "Part of https://issues.so/acme/issue/XYZ-865/slug and https://api.issues.so/acme/issue/XYZ-866",
+			trackerID: &own,
+			want:      "Part of https://issues.so/acme/issue/XYZ" + nbh + "865/slug and https://api.issues.so/acme/issue/XYZ" + nbh + "866",
+		},
+		{
+			name:      "own ticket URL on the configured tracker host stays linkable",
+			webHost:   "issues.so",
+			plan:      "Fixes https://Issues.SO:443/acme/issue/ABC-1/slug",
+			trackerID: &own,
+			want:      "Fixes https://Issues.SO:443/acme/issue/ABC-1/slug",
+		},
+		{
+			name:      "other hosts and lookalikes are preserved",
+			webHost:   "issues.so",
+			plan:      "https://other.so/acme/issue/XYZ-865 https://notissues.so/acme/issue/XYZ-866 https://issues.so.example.com/XYZ-867",
+			trackerID: &own,
+			want:      "https://other.so/acme/issue/XYZ-865 https://notissues.so/acme/issue/XYZ-866 https://issues.so.example.com/XYZ-867",
+		},
+		{
+			name:      "no configured host preserves an issue-shaped URL",
+			plan:      "Fixes https://issues.so/acme/issue/XYZ-865",
+			trackerID: &own,
+			want:      "Fixes https://issues.so/acme/issue/XYZ-865",
+		},
+		{
+			name:      "linear.app is still defused beside a configured host",
+			webHost:   "issues.so",
+			plan:      "Fixes https://linear.app/t/issue/XYZ-865",
+			trackerID: &own,
+			want:      "Fixes https://linear.app/t/issue/XYZ" + nbh + "865",
+		},
+		{
 			name:      "empty plan",
 			plan:      "",
 			trackerID: &own,
@@ -269,7 +304,7 @@ func TestDraftPRBody(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			if got := draftPRBody(tc.plan, tc.trackerID); got != tc.want {
+			if got := draftPRBody(tc.plan, tc.trackerID, tc.webHost); got != tc.want {
 				t.Fatalf("draftPRBody(%q) = %q, want %q", tc.plan, got, tc.want)
 			}
 		})

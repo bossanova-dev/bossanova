@@ -356,10 +356,11 @@ func (g *group) runCallbackListWithClient(cmd *cobra.Command, c Client) error {
 }
 
 // callbackListState returns the STATE cell for a callback row, and the reason
-// when it is waiting. A triggered callback whose delivery waits for the chat's
-// input box to empty reads "waiting"; the worker records why in last_error.
+// when it is waiting. A triggered callback whose delivery waits for the chat to
+// take it reads "waiting"; the worker records why in last_error.
 func callbackListState(cb *pb.GitHubCallback) (state, reason string) {
-	if cb.GetState() == string(models.GitHubCallbackStateTriggered) && cb.GetLastError() == models.GitHubCallbackComposerOccupiedWait {
+	isWaiting := cb.GetLastError() == models.GitHubCallbackComposerOccupiedWait || cb.GetLastError() == models.GitHubCallbackChatBusyWait
+	if cb.GetState() == string(models.GitHubCallbackStateTriggered) && isWaiting {
 		return "waiting", cb.GetLastError()
 	}
 	return cb.GetState(), ""

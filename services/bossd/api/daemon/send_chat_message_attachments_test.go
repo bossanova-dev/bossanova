@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"connectrpc.com/connect"
@@ -17,12 +19,15 @@ import (
 )
 
 // fakeChatAttachments is a ChatAttachmentResolver holding one uploader's
-// finished uploads in one chat.
+// finished uploads in one chat. Like the real one, a send that is held takes
+// its ids and only a withdrawal gives them back.
 type fakeChatAttachments struct {
 	chatID   string
 	uploader string
 	paths    map[string]string
 	released []string
+	// missing says the files are gone from the disk.
+	missing atomic.Bool
 }
 
 func (f *fakeChatAttachments) Attachments(chatID, uploaderID string, uploadIDs []string) ([]string, error) {
@@ -39,6 +44,33 @@ func (f *fakeChatAttachments) Attachments(chatID, uploaderID string, uploadIDs [
 
 func (f *fakeChatAttachments) ReleaseAttachments(_, _ string, uploadIDs []string) {
 	f.released = append(f.released, uploadIDs...)
+	for _, id := range uploadIDs {
+		delete(f.paths, id)
+	}
+}
+
+func (f *fakeChatAttachments) AttachmentsToHold(chatID, uploaderID string, uploadIDs []string) ([]domain.HeldAttachment, error) {
+	paths, err := f.Attachments(chatID, uploaderID, uploadIDs)
+	var out []domain.HeldAttachment
+	for i, path := range paths {
+		out = append(out, domain.HeldAttachment{UploadID: uploadIDs[i], Name: filepath.Base(path), Path: path})
+		delete(f.paths, uploadIDs[i])
+	}
+	return out, err
+}
+
+func (f *fakeChatAttachments) RefreshHeld([]domain.HeldAttachment) error {
+	if f.missing.Load() {
+		return errors.New("attachment is no longer on this computer")
+	}
+	return nil
+}
+
+func (f *fakeChatAttachments) RestoreHeld(_, _ string, files []domain.HeldAttachment) []domain.HeldAttachment {
+	for _, file := range files {
+		f.paths[file.UploadID] = file.Path
+	}
+	return files
 }
 
 const (

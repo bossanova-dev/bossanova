@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/recurser/bossalib/kit/vcs"
+	"github.com/recurser/bossalib/linearurl"
 	"github.com/recurser/bossalib/models"
 	"github.com/recurser/bossd/internal/db"
 )
@@ -36,8 +37,27 @@ func withTrackerLine(url *string, body string) string {
 	return trackerIssueLine(*url) + "\n\n" + body
 }
 
-func bootstrapPRBody(sess *models.Session) string {
-	return withTrackerLine(sess.TrackerURL, draftPRBody(sess.Plan, sess.TrackerID))
+func bootstrapPRBody(sess *models.Session, repo *models.Repo) string {
+	webHost := ""
+	if repo != nil {
+		webHost = linearurl.Read(repo.LocalPath).WebHost()
+	}
+	return withTrackerLine(sess.TrackerURL, draftPRBody(sess.Plan, sess.TrackerID, webHost))
+}
+
+func isTrackerURL(span, webHost string) bool {
+	if !strings.HasPrefix(span, "http://") && !strings.HasPrefix(span, "https://") {
+		return false
+	}
+	_, rest, _ := strings.Cut(span, "://")
+	host := strings.ToLower(rest)
+	if i := strings.IndexAny(host, "/?#:"); i >= 0 {
+		host = host[:i]
+	}
+	on := func(domain string) bool {
+		return domain != "" && (host == domain || strings.HasSuffix(host, "."+domain))
+	}
+	return on("linear.app") || on(webHost)
 }
 
 // EnsureTicketTags adds missing ticket tags independently of linking, so an

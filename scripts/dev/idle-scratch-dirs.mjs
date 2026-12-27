@@ -55,11 +55,17 @@ function isForgotten(dir, cutoff) {
 
 /**
  * @param {string} root
- * @param {{ now?: number, minIdleMs?: number, uid?: number, open?: string[] | null }} [options]
+ * @param {{ now?: number, minIdleMs?: number, uid?: number, open?: string[] | null, names?: RegExp }} [options]
  */
 export function idleScratchDirs(
   root,
-  { now = Date.now(), minIdleMs = 2 * DAY, uid = process.getuid?.(), open = openPaths(uid) } = {},
+  {
+    now = Date.now(),
+    minIdleMs = 2 * DAY,
+    uid = process.getuid?.(),
+    open = openPaths(uid),
+    names = /^/,
+  } = {},
 ) {
   if (open === null) return []
   let real
@@ -70,6 +76,7 @@ export function idleScratchDirs(
   }
   const idle = []
   for (const name of fs.readdirSync(real)) {
+    if (!names.test(name)) continue
     const path = join(real, name)
     try {
       const stat = fs.lstatSync(path)

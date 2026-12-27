@@ -7,6 +7,8 @@ import SwiftUI
 
 @main
 struct BossanovaApp: App {
+  @NSApplicationDelegateAdaptor private var delegate: BossAppDelegate
+  @Environment(\.openWindow) private var openWindow
   @State private var model: AppModel
   @State private var notifier: NeedsYouNotifier
   @State private var deviceJoinNotifier: DeviceJoinNotifier
@@ -59,6 +61,7 @@ struct BossanovaApp: App {
     Window("Bossanova", id: "main") {
       RootView(model: model)
         .task {
+          (delegate.model, delegate.showMain) = (model, { openWindow(id: "main") })
           if Self.launchesInBackground { NSApp.setActivationPolicy(.regular) }
           AppIcon.apply(.current)
           if !isFake {

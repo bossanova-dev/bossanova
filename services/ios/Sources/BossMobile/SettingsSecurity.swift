@@ -44,6 +44,7 @@ struct SecurityPage: View {
           SetRow(t.name, t.summary(now: now)) {
             Button("Revoke") { revoking = t }.buttonStyle(.pill).accessibilityLabel("Revoke \(t.name)")
           }
+          .swipeActions(allowsFullSwipe: false) { Button { revoking = t } label: { Label(menu: "Revoke…", .x) }.tint(Token.redFill) }
         }
         ListState(error: error, count: tokens?.count { !$0.isRevoked }, loading: "Loading tokens…", empty: "No API tokens yet.")
         RowButton("New token") { isNewShown = true }
@@ -189,7 +190,7 @@ private struct NewTokenSheet: View {
   var org: Organization? { organizations.first { $0.id == organizationID } ?? organizations.first }
 
   var body: some View {
-    SheetFrame(title: "New API token") {
+    SheetFrame(title: "New API token", isUnsaved: !name.isEmpty) {
       TokenForm {
         FieldRow(title: "Name", text: $name, prompt: "ci-deploy")
         SetPicker(

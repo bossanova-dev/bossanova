@@ -29,6 +29,11 @@ const ResendGuidance = "the message may already have been submitted; check the p
 // other tell.
 const QueuedGuidance = "the agent already holds the message and will run it when the current turn ends; do not resend"
 
+// HeldGuidance is the one action a HELD delivery calls for: none. The daemon
+// kept the message because the agent's terminal cannot take it yet, nothing was
+// typed, and a resend queues a second copy.
+const HeldGuidance = "it is waiting and will be sent when the terminal is free; there is no need to send it again"
+
 // SplitGuidance separates a notice into its detail and whichever trailing
 // delivery guidance it carries, so a renderer can place the two independently —
 // the guidance reads as an instruction on its own line rather than trailing a
@@ -41,7 +46,7 @@ const QueuedGuidance = "the agent already holds the message and will run it when
 // account switch, say), not a delivery whose outcome needs qualifying, and the
 // empty guidance is how a caller tells the two apart.
 func SplitGuidance(notice string) (detail, guidance string) {
-	for _, candidate := range []string{QueuedGuidance, ResendGuidance} {
+	for _, candidate := range []string{QueuedGuidance, ResendGuidance, HeldGuidance} {
 		if detail, found := splitOn(notice, candidate); found {
 			return detail, candidate
 		}

@@ -105,6 +105,7 @@ func TestMapRotationSwitchError(t *testing.T) {
 		wantAborted    bool
 		wantNotAttempt bool
 		wantIneligible bool
+		wantBusy       bool
 	}{
 		{name: "nil stays nil"},
 		{
@@ -141,6 +142,12 @@ func TestMapRotationSwitchError(t *testing.T) {
 			wantIneligible: true,
 		},
 		{
+			name:           "a chat that is being typed into is not-attempted AND busy",
+			err:            fmt.Errorf("%w: %w", session.ErrSwitchNotAttempted, session.ErrChatBusy),
+			wantNotAttempt: true,
+			wantBusy:       true,
+		},
+		{
 			name:           "other pre-pane-touch refusal is not-attempted only",
 			err:            fmt.Errorf("%w: get agent chat agent-1: boom", session.ErrSwitchNotAttempted),
 			wantNotAttempt: true,
@@ -168,6 +175,9 @@ func TestMapRotationSwitchError(t *testing.T) {
 			}
 			if ie := errors.Is(got, rotation.ErrSwitchAgentAccountIneligible); ie != tc.wantIneligible {
 				t.Errorf("ErrSwitchAgentAccountIneligible = %v, want %v (got %v)", ie, tc.wantIneligible, got)
+			}
+			if busy := errors.Is(got, rotation.ErrSwitchBusy); busy != tc.wantBusy {
+				t.Errorf("ErrSwitchBusy = %v, want %v (got %v)", busy, tc.wantBusy, got)
 			}
 			if tc.wantNotAttempt {
 				// The original cause must survive so the audit detail can name it.

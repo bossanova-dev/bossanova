@@ -2,6 +2,7 @@ package agentrunnertest
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -366,20 +367,22 @@ func relativeClean(path string) bool {
 	return path != "" && !filepath.IsAbs(path) && filepath.Clean(path) == path && !strings.HasPrefix(path, "..")
 }
 
-func filesIn(root string) (map[string]bool, error) {
+func filesIn(root string) (map[string]bool, error) { return listFiles(os.DirFS(root)) }
+
+// listFiles skips a directory that vanishes mid-walk: a stopped run removes its
+// hook files after StopRun returns, while the next check is already listing.
+func listFiles(work fs.FS) (map[string]bool, error) {
 	out := make(map[string]bool)
-	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if entry.IsDir() {
+	err := fs.WalkDir(work, ".", func(path string, entry fs.DirEntry, err error) error {
+		if errors.Is(err, fs.ErrNotExist) && path != "." {
 			return nil
 		}
-		relative, err := filepath.Rel(root, path)
 		if err != nil {
 			return err
 		}
-		out[relative] = true
+		if !entry.IsDir() {
+			out[path] = true
+		}
 		return nil
 	})
 	return out, err

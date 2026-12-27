@@ -200,7 +200,10 @@ import Testing
     #expect(backend.contentGate == enrolled)
     #expect(backend.capabilities.contains(.sessionActions))
     #expect(backend.capabilities.contains(.machineContent))
+    #expect(backend.capabilities.contains(.proofLinks))
     #expect(!backend.capabilities.contains(.chatUploads))
+    // The preview world claims `.all`, so it must not show what a real phone hides.
+    #expect(backend.capabilities.union(.chatUploads) == BackendCapabilities.all)
     #expect(backend.terminalChannel(sessionID: "s1", chatID: "c1", daemonID: "d1") == nil)
     #expect(backend.uploadChannel(sessionID: "s1", chatID: "c1", daemonID: "d1") == nil)
 
@@ -243,14 +246,11 @@ import Testing
 
     let stillRefused = [
       "IssueAttachToken",
-      "MintProofViewLink",
-      "GetProofPageKey",
-      "ListSyncedAgentAccounts",
-      "UpdateSyncedAgentAccount",
-      "LinkSyncedAgentAccounts",
-      "SeparateSyncedAgentAccounts",
       "ProxySomethingNew",
     ]
+    for procedure in ["MintProofViewLink", "GetProofPageKey"] {
+      #expect(enrolled.admits(procedure: procedure), "expected enrolled gate to admit \(procedure)")
+    }
     for procedure in stillRefused {
       #expect(!enrolled.admits(procedure: procedure), "expected enrolled gate to refuse \(procedure)")
     }
@@ -445,48 +445,44 @@ import Testing
     #expect(backend.capabilities.contains(.sessionActions))
     #expect(backend.capabilities.contains(.machineContent))
     #expect(!backend.capabilities.contains(.chatUploads))
-    #expect(!backend.capabilities.contains(.fullMachineContent))
   }
 
-  /// `.fullMachineContent` hides the views whose calls the enrolled gate refuses, so every call
-  /// behind those views is refused before any bytes leave, and an open gate shows them.
-  @Test func enrolledBackendRefusesEveryCallBehindTheFullMachineContentViews() async throws {
-    let keys = try MemoryDeviceKeyStore().loadOrCreate()
-    let enrolment = DeviceEnrolment(deviceID: keys.deviceID, registryID: "11111111-2222-3333-4444-555555555555")
-    let recorder = RecordingHTTPClient()
-    let backend = CloudBackend(
-      environment: .production, auth: CloudAuth(store: MemoryTokenStore(validTokens())),
-      contentGate: .enrolled(enrolment, keys: keys), httpClient: recorder)
+  /// An approved device shows every machine view, so every call behind them leaves it. The gate
+  /// knows a call only by its exact name, which each real call checks here.
+  @Test func everyMachineViewsCallsLeaveAnEnrolledDevice() async throws {
+    let mac = try SignedMac(daemons: [SignedMac.daemon("d1")])
+    let backend = mac.backend
     let session = Session(id: "s1", title: "t", daemonID: "d1")
     let repo = Repository(
       id: "r1", displayName: "repo", originURL: "git@example.com:repo.git", machineRepoIDs: ["d1": "rd1"])
     let calls: [(String, () async throws -> Void)] = [
-      ("timeline", { _ = try await backend.timeline(sessionID: "s1") }),
-      ("sendBack", { try await backend.sendBack(session, note: "n") }),
-      ("setServing", { try await backend.setServing(sessionID: "s1", on: true) }),
-      ("emptyTrash", { _ = try await backend.emptyTrash() }),
-      ("restoreSession", { _ = try await backend.restoreSession(id: "s1") }),
-      ("deleteSession", { try await backend.deleteSession(id: "s1") }),
-      ("agents", { _ = try await backend.agents(machineID: "d1") }),
-      ("agentModels", { _ = try await backend.agentModels(machineID: "d1", agent: "claude") }),
-      ("pullRequests", { _ = try await backend.pullRequests(repo, machineID: "d1") }),
-      ("issues", { _ = try await backend.issues(repo, machineID: "d1", query: "") }),
-      ("machineSettings", { _ = try await backend.machineSettings(machineID: "d1") }),
-      ("repoSettings", { _ = try await backend.repoSettings(repo, machineID: "d1") }),
+      ("ProxyGetSessionTimeline", { _ = try await backend.timeline(sessionID: "s1") }),
+      ("ProxySendBackToRepair", { try await backend.sendBack(session, note: "n") }),
+      ("ProxyStartSessionServe", { try await backend.setServing(sessionID: "s1", on: true) }),
+      ("ProxyEmptyTrash", { _ = try await backend.emptyTrash() }),
+      ("ProxyResurrectSession", { _ = try await backend.restoreSession(id: "s1") }),
+      ("ProxyRemoveSession", { try await backend.deleteSession(id: "s1") }),
+      ("ProxyListAgents", { _ = try await backend.agents(machineID: "d1") }),
+      ("ProxyListAgentModels", { _ = try await backend.agentModels(machineID: "d1", agent: "claude") }),
+      ("ProxyListRepoPRs", { _ = try await backend.pullRequests(repo, machineID: "d1") }),
+      ("ProxyListTrackerIssues", { _ = try await backend.issues(repo, machineID: "d1", query: "") }),
+      ("ProxyGetDaemonSettings", { _ = try await backend.machineSettings(machineID: "d1") }),
+      ("ProxyGetRepo", { _ = try await backend.repoSettings(repo, machineID: "d1") }),
+      ("ListSyncedAgentAccounts", { _ = try await backend.syncedAgentAccounts() }),
+      (
+        "UpdateSyncedAgentAccount",
+        {
+          _ = try await backend.updateSyncedAgentAccount(
+            SyncedAgentAccount(id: "sa1", provider: "claude", label: "work"),
+            SyncedAccountEdit(status: "active", priority: 1, scope: SyncedAgentAccount.allDaemons, selected: []))
+        }
+      ),
+      ("LinkSyncedAgentAccounts", { try await backend.linkSyncedAgentAccounts(keepID: "sa1", mergeID: "sa2") }),
+      ("SeparateSyncedAgentAccounts", { try await backend.separateSyncedAgentAccounts(firstID: "sa1", secondID: "sa2") }),
     ]
-    for (name, call) in calls {
-      await #expect(throws: BackendError.self, "\(name) reached the network") { try await call() }
-    }
-    let sent = Set(recorder.paths.map { String($0.split(separator: "/").last ?? "") })
-    #expect(sent.isDisjoint(with: CloudBackend.fullMachineContentProcedures))
-    for procedure in CloudBackend.fullMachineContentProcedures {
-      #expect(!backend.contentGate.admits(procedure: procedure), "expected \(procedure) to be refused")
-    }
-
-    let open = CloudBackend(
-      environment: .production, auth: CloudAuth(store: MemoryTokenStore(nil)), contentGate: .admitsAll,
-      httpClient: recorder)
-    #expect(open.capabilities.contains(.fullMachineContent))
+    for (_, call) in calls { try? await call() }
+    let sent = Set(mac.recorder.paths.map { String($0.split(separator: "/").last ?? "") })
+    for procedure in calls.map(\.0) { #expect(sent.contains(procedure), "\(procedure) never left") }
   }
 
   @Test func enrolledGateWithMismatchedDeviceKeysFallsBackToKeyless() throws {
@@ -729,12 +725,12 @@ import Testing
     let enrolment = DeviceEnrolment(deviceID: keys.deviceID, registryID: "11111111-2222-3333-4444-555555555555")
     let enrolled = CloudContentGate.enrolled(enrolment, keys: keys)
 
-    #expect(CloudContentGate.enrolledContentProcedures.count == 21)
+    #expect(CloudContentGate.enrolledContentProcedures.count == 43)
     for procedure in CloudContentGate.enrolledContentProcedures {
       #expect(enrolled.admits(procedure: procedure), "expected enrolled gate to admit \(procedure)")
       #expect(!CloudContentGate.keyless.admits(procedure: procedure), "expected keyless gate to refuse \(procedure)")
     }
-    for procedure in ["IssueAttachToken", "ListSyncedAgentAccounts", "ProxySomethingNew"] {
+    for procedure in ["IssueAttachToken", "ProxySomethingNew"] {
       #expect(!enrolled.admits(procedure: procedure), "expected enrolled gate to refuse \(procedure)")
     }
   }

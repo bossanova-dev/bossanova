@@ -237,7 +237,7 @@ extension Transcript {
   public init(_ r: Bossanova_V1_GetChatTranscriptResponse) {
     self.init(
       messages: r.messages.enumerated().map { ChatMessage(index: $0.offset, $0.element) }, exists: r.exists,
-      reason: r.reason)
+      reason: r.reason, heldReplies: r.heldReplies.map { HeldReply($0) }, canHoldReplies: r.canHoldReplies)
   }
 }
 
@@ -439,11 +439,29 @@ extension SyncedAccounts {
 
 extension SendOutcome {
   public init(_ r: Bossanova_V1_SendChatMessageResponse) {
-    self.init(delivered: r.delivered, deliveryState: r.deliveryState.rawValue, noticeText: r.noticeText)
+    self.init(
+      delivered: r.delivered, deliveryState: r.deliveryState.rawValue, noticeText: r.noticeText, heldReplyID: r.heldReplyID)
   }
 
   public init(_ r: Bossanova_V1_ProxySendChatMessageResponse) {
-    self.init(delivered: r.delivered, deliveryState: r.deliveryState.rawValue, noticeText: r.noticeText)
+    self.init(
+      delivered: r.delivered, deliveryState: r.deliveryState.rawValue, noticeText: r.noticeText, heldReplyID: r.heldReplyID)
+  }
+}
+
+extension HeldReply {
+  public init(_ r: Bossanova_V1_HeldReply) {
+    let state: State =
+      switch r.state {
+      case .delivering: .delivering
+      case .failed: .failed
+      case .unconfirmed: .unconfirmed
+      case .waiting, .unspecified, .UNRECOGNIZED: .waiting
+      }
+    self.init(
+      id: r.id, state: state, text: r.text,
+      attachments: r.attachments.map { Attachment(uploadID: $0.uploadID, name: $0.name) }, reason: r.reason,
+      createdAt: r.hasCreatedAt ? r.createdAt.dateValue : nil, isSealed: r.hasSealedBody)
   }
 }
 

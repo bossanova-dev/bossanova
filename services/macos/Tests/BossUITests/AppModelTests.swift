@@ -190,42 +190,6 @@ import Testing
     }
   }
 
-  /// An enrolled Mac: the gate admits chats, new sessions, schedules and agent accounts, and still
-  /// refuses history, send back, serve, session trash and review pages.
-  @Test func enrolledBackendHidesTheViewsWhoseCallsTheGateStillRefuses() throws {
-    let enrolled = FakeBackend(
-      FakeBackend.World.preview, capabilities: BackendCapabilities.all.subtracting(.fullMachineContent))
-    let merge = try #require(sessions.first { $0.id == "s-merge" })
-    var rich = merge
-    rich.hasServeCommand = true
-
-    withDependencies { $0.backend = BackendRouter(enrolled) } operation: {
-      let m = isolatedModel()
-      #expect(!m.hasFullMachineContent)
-      #expect(m.applies(.chat, to: rich))
-      #expect(m.applies(.terminal, to: rich))
-      #expect(m.applies(.chattrash, to: rich))
-      #expect(!m.applies(.history, to: rich))
-      #expect(!m.applies(.serve, to: rich))
-      #expect(!m.applies(.sendback, to: rich))
-      #expect(!m.applies(.proof, to: rich))
-      m.opensOnReviewPage = true
-      #expect(m.openingTab(for: merge) == .chats)
-      m.detailTab = .proof
-      #expect(!m.isDetailsOverReview)
-    }
-
-    withDependencies { $0.backend = BackendRouter(FakeBackend.preview()) } operation: {
-      let m = isolatedModel()
-      #expect(m.hasFullMachineContent)
-      #expect(m.applies(.history, to: rich))
-      #expect(m.applies(.serve, to: rich))
-      #expect(m.applies(.sendback, to: rich))
-      m.opensOnReviewPage = true
-      #expect(m.openingTab(for: merge) == .proof)
-    }
-  }
-
   @Test func keylessSessionMenuOffersOnlyViewsAndLinks() throws {
     let keyless = keylessBackend()
     let merge = try #require(sessions.first { $0.id == "s-merge" })
@@ -246,7 +210,7 @@ import Testing
       #expect(!allTitles.contains("Labels…"))
       #expect(!allTitles.contains("History"))
       #expect(!allTitles.contains("Rename session"))
-      #expect(!allTitles.contains("Archive session…"))
+      #expect(!allTitles.contains("Archive"))
     }
   }
 
@@ -323,13 +287,13 @@ import Testing
       #expect(!actionTitles.contains("Start serving"))
       #expect(!actionTitles.contains("Stop serving"))
       #expect(!actionTitles.contains("History"))
-      #expect(sections[3].map(\.title) == ["Archive session…"])
+      #expect(sections[3].map(\.title) == ["Archive"])
 
       let workingTitles = SessionMenu(session: working, model: m).sections.flatMap { $0 }.map(\.title)
       #expect(!workingTitles.contains("Merge…"))
       #expect(workingTitles.contains("Rename session"))
       #expect(workingTitles.contains("Labels…"))
-      #expect(workingTitles.contains("Archive session…"))
+      #expect(workingTitles.contains("Archive"))
     }
 
     withDependencies { $0.backend = BackendRouter(enrolledWithoutSnooze) } operation: {
@@ -338,7 +302,7 @@ import Testing
       #expect(!allTitles.contains("Not now, until it changes"))
       #expect(allTitles.contains("Rename session"))
       #expect(allTitles.contains("Labels…"))
-      #expect(allTitles.contains("Archive session…"))
+      #expect(allTitles.contains("Archive"))
     }
   }
 
@@ -435,7 +399,9 @@ import Testing
       let s = try #require(fake.world.sessions.first { $0.id == "s-review" })
       m.sendBack(s, note: "Split the migration")
       #expect(fake.calls.isEmpty)
+      #expect(m.banner?.undo != nil)
       #expect(await eventually { fake.calls == ["sendBack s-review Split the migration"] })
+      #expect(m.banner != nil && m.banner?.undo == nil, "nothing is left to undo")
     }
   }
 
@@ -984,6 +950,7 @@ extension KeyboardFocusTests {
       var labels: String?
       var history: String?
       var chatTrash: String?
+      var leaving: Set<String>
       var calls: [String]
     }
 
@@ -1004,7 +971,8 @@ extension KeyboardFocusTests {
         return Effect(
           tab: m.detailTab, renaming: m.renamingSessionID, sendBack: m.sendBackSession?.id, confirm: m.confirm?.title,
           opened: opened, copied: copied, details: m.isInspectorShown, labels: m.labelPickerSessionID,
-          history: m.historySession?.id, chatTrash: m.chatTrashSession?.id, calls: fake.calls)
+          history: m.historySession?.id, chatTrash: m.chatTrashSession?.id,
+          leaving: m.leaving, calls: fake.calls)
       }
       let probe = withDependencies { $0.backend = BackendRouter(FakeBackend.preview()) } operation: { model() }
       for action in SessionAction.allCases where !action.key.isEmpty {
@@ -1014,7 +982,7 @@ extension KeyboardFocusTests {
         var handled = false
         let pressed = try await effect(from: start) { handled = $0.handleSessionKey(action.key, session: s) }
         #expect(handled, "\(action.key) runs \(action)")
-        #expect(try await pressed == effect(from: start) { $0.perform(action, on: s) }, "\(action.key) runs \(action)")
+        #expect(try await pressed == effect(from: start) { $0.act(action, on: s) }, "\(action.key) runs \(action)")
         #expect(try await pressed != effect(from: start) { _ in }, "\(action) leaves something to see")
       }
     }

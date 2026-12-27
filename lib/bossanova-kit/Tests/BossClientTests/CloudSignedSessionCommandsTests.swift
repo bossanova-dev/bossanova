@@ -12,10 +12,8 @@ import Testing
 /// must leave with `Bossanova-Viewer-Command` naming the session's machine over the arm bosso
 /// relays.
 @Suite struct CloudSignedSessionCommandsTests {
-  /// The enrolled gate still holds these back (`CloudBackend.fullMachineContentProcedures`), so
-  /// the gate is lifted to watch them leave.
   @Test func trashActionsAreSignedForTheSessionsMachine() async throws {
-    let mac = try SignedMac(admitsEverything: true)
+    let mac = try SignedMac()
     _ = try await mac.backend.restoreSession(id: "sess_1")
     try await mac.backend.deleteSession(id: "sess_1")
 
@@ -38,7 +36,7 @@ import Testing
   @Test func servingTimelineAndSendBackAreSignedForTheSessionsMachine() async throws {
     var sentBack = Bossanova_V1_ProxySendBackToRepairResponse()
     sentBack.isSentBack = true
-    let mac = try SignedMac(responses: ["ProxySendBackToRepair": try sentBack.serializedData()], admitsEverything: true)
+    let mac = try SignedMac(responses: ["ProxySendBackToRepair": try sentBack.serializedData()])
     try await mac.backend.setServing(sessionID: "sess_1", on: true)
     try await mac.backend.setServing(sessionID: "sess_1", on: false)
     _ = try await mac.backend.timeline(sessionID: "sess_1")

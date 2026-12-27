@@ -113,7 +113,7 @@ func (c *StreamClient) dispatchCommand(
 		return c.dispatchListAgents(ctx, cmdID, outbound)
 	case *pb.OrchestratorCommand_ListAgentModels:
 		return c.dispatchListAgentModels(ctx, cmdID, cmd.GetListAgentModels(), outbound)
-	case *pb.OrchestratorCommand_AnswerChatQuestion, *pb.OrchestratorCommand_StopChat:
+	case *pb.OrchestratorCommand_AnswerChatQuestion, *pb.OrchestratorCommand_StopChat, *pb.OrchestratorCommand_WithdrawHeldReply:
 		return c.dispatchChatAgent(ctx, cmdID, cmd, outbound)
 	case *pb.OrchestratorCommand_StartSessionServe, *pb.OrchestratorCommand_StopSessionServe:
 		return c.dispatchSessionServe(ctx, cmdID, cmd, outbound)
@@ -1299,6 +1299,13 @@ func (c *StreamClient) dispatchRepairDoctor(ctx context.Context, cmdID string, o
 	})
 }
 
+// sendChatMessageBudget is how long a relayed send may wait for its chat, wake
+// it and type. bosso gives up on the daemon after 30 seconds
+// (services/bosso/internal/daemonproxy/proxy.go). A send that has begun to type
+// may finish later than this, but before bosso gives up
+// (services/bossd/internal/adapter/tmux/tmux_begin_typing.go).
+const sendChatMessageBudget = 25 * time.Second
+
 // dispatchSendChatMessage routes a SendChatMessageCommand to the handler and
 // wraps the delivery outcome in a CommandResult{send_chat_message}. Dispatched
 // asynchronously: delivering a message (and optionally waking the chat) is
@@ -1308,8 +1315,10 @@ func (c *StreamClient) dispatchSendChatMessage(ctx context.Context, cmdID string
 		return commandErr(cmdID, "command handler not wired")
 	}
 	return c.runAsyncCommand(ctx, outbound, func() *pb.DaemonEvent {
+		ctx, cancel := context.WithTimeout(ctx, sendChatMessageBudget)
+		defer cancel()
 		out, err := c.commandHandler.SendChatMessage(ctx, req.GetAgentSessionId(), req.GetMessage(), req.GetWakeIfAsleep(), req.GetSubmit(),
-			ChatAttachmentRef{UploadIDs: req.GetAttachmentUploadIds(), ActingUserID: req.GetActingUserId()})
+			ChatSendOptions{UploadIDs: req.GetAttachmentUploadIds(), ActingUserID: req.GetActingUserId(), ShouldHoldIfBlocked: req.GetShouldHoldIfBlocked()})
 		if err != nil {
 			return commandErrCode(cmdID, err.Error(), classifyCommandError(err))
 		}

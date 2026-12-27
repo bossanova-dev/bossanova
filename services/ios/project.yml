@@ -16,6 +16,8 @@ settings:
 packages:
   BossanovaPhone:
     path: .
+  bossanova-kit:
+    path: ../../lib/bossanova-kit
 targets:
   BossanovaPhone:
     type: application
@@ -27,6 +29,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: dev.bossanova.ios
         PRODUCT_NAME: Bossanova
         INFOPLIST_FILE: App/Info.plist
+        CODE_SIGN_ENTITLEMENTS: App/Bossanova.entitlements
         GENERATE_INFOPLIST_FILE: NO
         TARGETED_DEVICE_FAMILY: "1"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
@@ -34,6 +37,44 @@ targets:
     dependencies:
       - package: BossanovaPhone
         product: BossMobile
+      - target: BossanovaNotifications
+      - target: BossanovaLiveCard
+  # Puts a session's title, and its question, in each push notification, on the phone.
+  BossanovaNotifications:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Notifications
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.bossanova.ios.notifications
+        INFOPLIST_FILE: Notifications/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_ENTITLEMENTS: Notifications/Notifications.entitlements
+        TARGETED_DEVICE_FAMILY: "1"
+    dependencies:
+      - package: bossanova-kit
+        product: BossCore
+      - package: bossanova-kit
+        product: BossNotice
+  # Draws the live card on the Lock Screen and in the Dynamic Island.
+  BossanovaLiveCard:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: LiveCard
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.bossanova.ios.live
+        INFOPLIST_FILE: LiveCard/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_ENTITLEMENTS: LiveCard/LiveCard.entitlements
+        TARGETED_DEVICE_FAMILY: "1"
+    dependencies:
+      - package: bossanova-kit
+        product: BossApp
+      - package: bossanova-kit
+        product: BossCore
 schemes:
   BossanovaPhone:
     build:

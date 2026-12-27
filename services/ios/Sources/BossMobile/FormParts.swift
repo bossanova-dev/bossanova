@@ -49,7 +49,12 @@ struct TokenForm<Content: View>: View {
 /// over it, since the one under the sheet is out of sight.
 struct SheetFrame<Content: View>: View {
   let title: String
+  var subtitle = ""
+  /// Whether closing would lose something typed, so it asks first. Nil on a sheet that never asks,
+  /// which may have its own rule for closing.
+  var isUnsaved: Bool?
   @ViewBuilder let content: Content
+  @State private var isAsking = false
   @Environment(\.dismiss) private var dismiss
   @Environment(AppModel.self) private var model: AppModel?
 
@@ -59,8 +64,15 @@ struct SheetFrame<Content: View>: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Palette.content.ignoresSafeArea())
         .navigationTitle(title)
+        .navigationSubtitle(subtitle)
         .toolbarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .cancellationAction) { CloseButton { dismiss() } } }
+        .toolbar {
+          ToolbarItem(placement: .cancellationAction) {
+            CloseButton { if isUnsaved == true { isAsking = true } else { dismiss() } }
+              .discardDialog(isAsking: $isAsking, title: "Discard what you typed?") { dismiss() }
+          }
+        }
+        .asksBeforeClosing(isUnsaved, isAsking: $isAsking)
     }
     .tint(Token.accent)
     .overlay(alignment: .top) { if let model { BannerHost(model: model, isRoot: false) } }
@@ -379,6 +391,39 @@ struct StatusDot: View {
   }
 }
 
+// MARK: - Swipes
+
+/// A swiped row's way to turn something off for a while, or on again.
+struct TurnButton: View {
+  let isOn: Bool
+  var on = "Turn on"
+  var off = "Turn off"
+  let turn: (Bool) -> Void
+
+  var body: some View {
+    Button { turn(!isOn) } label: {
+      // The web's icons have none for a pause.
+      if isOn { Label(off, systemImage: "pause") } else { Label(menu: on, .play) }
+    }
+    .tint(isOn ? Token.orange : Token.green)
+  }
+}
+
+extension View {
+  /// The question before a swiped row is deleted for good.
+  func asksToDelete<Item>(
+    _ item: Binding<Item?>, name: @escaping (Item) -> String, says: @escaping (Item) -> String, delete: @escaping (Item) -> Void
+  ) -> some View {
+    confirmationDialog(
+      "Delete “\(item.wrappedValue.map(name) ?? "")”?",
+      isPresented: Binding(get: { item.wrappedValue != nil }, set: { if !$0 { item.wrappedValue = nil } }), titleVisibility: .visible,
+      presenting: item.wrappedValue
+    ) { i in
+      Button("Delete", role: .destructive) { delete(i) }
+    } message: { Text(says($0)) }
+  }
+}
+
 // MARK: - Notes
 
 /// A line where a list has nothing.
@@ -469,6 +514,13 @@ extension View {
 
 // MARK: - Writing
 
+@MainActor enum Keyboard {
+  /// Puts the keyboard away, whichever field holds it. Every send does this, so the chat is in view.
+  static func close() {
+    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+  }
+}
+
 /// The box a message to an agent is written in, on every sheet that sends one.
 struct MessageField: View {
   let title: String
@@ -497,7 +549,7 @@ struct RemoveButton: View {
   let action: () -> Void
 
   var body: some View {
-    Button(action: action) { Image(web: .x, size: Scale.iconSm).frame(width: 32, height: 32).contentShape(Rectangle()) }
+    Button(action: action) { Image(web: .x, size: Scale.iconSm).frame(width: 32, height: 32).reach(6, 6) }
       .buttonStyle(.plain)
       .foregroundStyle(Palette.secondary)
       .accessibilityLabel(label)
@@ -554,7 +606,7 @@ struct SecretRow: View {
         .padding(Scale.sp12).frame(maxWidth: .infinity, alignment: .leading)
         .codeBox()
       HStack(spacing: Scale.sp8) {
-        Button("Copy") { model.copy(value) }.buttonStyle(.pillPrimary)
+        CopyButton { model.copy(value) } label: { Text($0 ? "Copied" : "Copy") }.buttonStyle(.pillPrimary)
         Button("Done", action: done).buttonStyle(.pill)
       }
     }

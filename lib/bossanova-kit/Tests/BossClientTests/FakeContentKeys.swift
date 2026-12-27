@@ -55,6 +55,10 @@ final class FakeContentKeys: ContentKeyProvider {
     hasKeys ? Self.lookup(ref) : nil
   }
 
+  func all() async throws -> [KeyRef: Data] {
+    hasKeys ? [Self.organizationRef: Self.organizationKey, Self.userRef: Self.userKey] : [:]
+  }
+
   func sealingKey(organizationID: String) async throws -> SealingKey {
     switch organization {
     case .throwing: throw Failure()

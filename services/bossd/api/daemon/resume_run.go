@@ -34,7 +34,7 @@ func (s *Server) ResumeSessionRun(ctx context.Context, req *connect.Request[pb.R
 			// A lock wait times out with DeadlineExceeded, never Canceled, so
 			// Canceled is the caller giving up.
 			code = connect.CodeCanceled
-		} else if errors.Is(err, session.ErrStartPathBusy) || errors.Is(err, session.ErrRunResumeBusy) {
+		} else if errors.Is(err, session.ErrStartPathBusy) || errors.Is(err, session.ErrRunResumeBusy) || errors.Is(err, session.ErrChatBusy) || errors.Is(err, session.ErrChatReplaced) {
 			code = connect.CodeUnavailable
 		}
 		return nil, connect.NewError(code, fmt.Errorf("resume session run: %w", err))

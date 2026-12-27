@@ -28,7 +28,7 @@ public struct MenuBarContent: View {
   /// The list's groups by status, whatever the window groups by, so Needs you comes first: in the
   /// list's ordering, idle ones included, unfiltered, as the Dock badge counts.
   static func groups(_ sessions: [Session], model: AppModel) -> [ListGroup] {
-    SessionGrouping.listGroups(sessions, grouping: .status, ordering: model.ordering)
+    SessionGrouping.listGroups(model.staying(sessions), grouping: .status, ordering: model.ordering)
   }
 
   var groups: [ListGroup] { Self.groups(list.sessions, model: model) }

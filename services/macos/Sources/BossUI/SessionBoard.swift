@@ -133,9 +133,7 @@ struct SessionBoard: View {
       disclosure: disclosure
     )
     .id(s.id)
-    .onTapGesture { model.selectedSessionID = s.id }
-    // VoiceOver's press opens the card as a click does.
-    .accessibilityAction { model.selectedSessionID = s.id }
+    .pressable { model.selectedSessionID = s.id }
     .contextMenu { SessionMenu(session: s, model: model) }
   }
 }

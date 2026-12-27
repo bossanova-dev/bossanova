@@ -115,7 +115,7 @@ type fakeCommandHandler struct {
 	sendAgentID       string // last agentSessionID passed to SendChatMessage
 	sendMessage       string // last message passed to SendChatMessage
 	sendSubmit        bool   // last submit flag passed to SendChatMessage
-	sendAttachments   ChatAttachmentRef
+	sendOptions       ChatSendOptions
 	// Cron knobs.
 	listCronResult   *pb.ListCronJobsResponse
 	createCronResult *pb.CreateCronJobResponse
@@ -313,11 +313,11 @@ func (f *fakeCommandHandler) GetChatTranscript(_ context.Context, sessionID, _ s
 	f.transcriptSession = sessionID
 	return f.transcript, f.returnErr
 }
-func (f *fakeCommandHandler) SendChatMessage(_ context.Context, agentSessionID, message string, _, submit bool, attachments ChatAttachmentRef) (*pb.SendChatMessageResponse, error) {
+func (f *fakeCommandHandler) SendChatMessage(_ context.Context, agentSessionID, message string, _, submit bool, options ChatSendOptions) (*pb.SendChatMessageResponse, error) {
 	f.sendAgentID = agentSessionID
 	f.sendMessage = message
 	f.sendSubmit = submit
-	f.sendAttachments = attachments
+	f.sendOptions = options
 	return f.sendResult, f.returnErr
 }
 
@@ -920,7 +920,7 @@ func TestDispatch_SendChatMessage(t *testing.T) {
 		CommandId: "sm1",
 		Cmd: &pb.OrchestratorCommand_SendChatMessage{SendChatMessage: &pb.SendChatMessageCommand{
 			AgentSessionId: "agent-1", Message: "hello", WakeIfAsleep: true, Submit: true,
-			AttachmentUploadIds: []string{"up-1"}, ActingUserId: "user-1",
+			AttachmentUploadIds: []string{"up-1"}, ActingUserId: "user-1", ShouldHoldIfBlocked: true,
 		}},
 	}, out); ev != nil {
 		t.Fatalf("expected nil synchronous result for async command, got %+v", ev)
@@ -935,8 +935,8 @@ func TestDispatch_SendChatMessage(t *testing.T) {
 	if sm == nil || !sm.GetDelivered() || sm.GetTmuxSessionName() != "boss-x" {
 		t.Fatalf("unexpected send payload: %+v", sm)
 	}
-	if fake.sendAgentID != "agent-1" || fake.sendMessage != "hello" || !fake.sendSubmit || len(fake.sendAttachments.UploadIDs) != 1 || fake.sendAttachments.UploadIDs[0] != "up-1" || fake.sendAttachments.ActingUserID != "user-1" {
-		t.Fatalf("send fields not forwarded: agent=%q msg=%q submit=%v attachments=%q", fake.sendAgentID, fake.sendMessage, fake.sendSubmit, fake.sendAttachments)
+	if fake.sendAgentID != "agent-1" || fake.sendMessage != "hello" || !fake.sendSubmit || len(fake.sendOptions.UploadIDs) != 1 || fake.sendOptions.UploadIDs[0] != "up-1" || fake.sendOptions.ActingUserID != "user-1" || !fake.sendOptions.ShouldHoldIfBlocked {
+		t.Fatalf("send fields not forwarded: agent=%q msg=%q submit=%v options=%+v", fake.sendAgentID, fake.sendMessage, fake.sendSubmit, fake.sendOptions)
 	}
 }
 

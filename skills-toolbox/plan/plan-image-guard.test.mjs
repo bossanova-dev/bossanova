@@ -170,6 +170,18 @@ test('extractImageRefs: resolves a reference definition inside a block quote', (
   assert.deepEqual([...extractImageRefs(markdown)], [url])
 })
 
+test('findDroppedImages: reports a dropped bare upload URL on the derived host', (t) => {
+  const before = process.env.LINEAR_API_ENDPOINT
+  t.after(() => {
+    if (before === undefined) delete process.env.LINEAR_API_ENDPOINT
+    else process.env.LINEAR_API_ENDPOINT = before
+  })
+  process.env.LINEAR_API_ENDPOINT = 'https://api-staging.issues.so/graphql'
+  const url = 'https://uploads-staging.issues.so/abc-123/screenshot.png'
+  const original = `See ${url}. Also ${UPLOAD_B}.`
+  assert.deepEqual(findDroppedImages(original, 'See the screenshots.'), [url, UPLOAD_B])
+})
+
 test('extractImageRefs: resolves a reference definition in an indented list continuation', () => {
   assert.deepEqual(
     [

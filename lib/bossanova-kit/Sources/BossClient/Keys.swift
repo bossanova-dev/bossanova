@@ -41,11 +41,11 @@ public final class BackendRouter: Observable, Sendable {
   /// afresh. Bounded, and emptied whenever the backend changes.
   private struct Recent {
     static let capacity = 32
-    var values: [ResourceID: any Sendable] = [:]
+    var values: [ResourceID: (value: any Sendable, askedAt: ContinuousClock.Instant)] = [:]
     var order: [ResourceID] = []
 
-    mutating func set(_ id: ResourceID, _ value: any Sendable) {
-      if values.updateValue(value, forKey: id) != nil { order.removeAll { $0 == id } }
+    mutating func set(_ id: ResourceID, _ value: any Sendable, askedAt: ContinuousClock.Instant) {
+      if values.updateValue((value, askedAt), forKey: id) != nil { order.removeAll { $0 == id } }
       order.append(id)
       if order.count > Self.capacity { values[order.removeFirst()] = nil }
     }
@@ -131,9 +131,12 @@ public final class BackendRouter: Observable, Sendable {
     return stream
   }
 
-  func answered(_ id: ResourceID, generation: Int) {
+  /// Records a read's value, changed or not, then says the resource was answered.
+  func answered(_ id: ResourceID, _ value: some Sendable, askedAt: ContinuousClock.Instant, generation: Int) {
     state.withLock { s in
-      if s.generation == generation { s.setHealth(ReadHealth(lastAnswer: Date()), of: id) }
+      guard s.generation == generation else { return }
+      s.recent.set(id, value, askedAt: askedAt)
+      s.setHealth(ReadHealth(lastAnswer: Date()), of: id)
     }
   }
 
@@ -147,7 +150,7 @@ public final class BackendRouter: Observable, Sendable {
 
   /// Each backend with the generation it serves, so a late answer from a replaced backend is
   /// never remembered as the new one's. A restart sends the same generation again.
-  func backends() -> AsyncStream<(any BossBackend, Int)> {
+  public func backends() -> AsyncStream<(any BossBackend, Int)> {
     let (stream, continuation) = AsyncStream<(any BossBackend, Int)>.makeStream(bufferingPolicy: .bufferingNewest(1))
     let id = UUID()
     let first = state.withLock { s in
@@ -161,15 +164,17 @@ public final class BackendRouter: Observable, Sendable {
     return stream
   }
 
-  func recent<Value>(_ id: ResourceID, as: Value.Type) -> Value? {
-    state.withLock { $0.recent.values[id] as? Value }
-  }
-
-  func remember(_ id: ResourceID, _ value: some Sendable, generation: Int) {
+  /// The resource's latest answer and when it was asked for. Readers of a resource are told only of
+  /// answers that differ, so this with `health` is how one learns that nothing changed.
+  public func latest<Value>(_ id: ResourceID, as: Value.Type) -> (value: Value, askedAt: ContinuousClock.Instant)? {
     state.withLock { s in
-      if s.generation == generation { s.recent.set(id, value) }
+      guard let answer = s.recent.values[id], let value = answer.value as? Value else { return nil }
+      return (value, answer.askedAt)
     }
   }
+
+  /// Counts the backends there have been, so something made for one is not used with the next.
+  public var generation: Int { state.withLock { $0.generation } }
 }
 
 extension DependencyValues {
@@ -287,12 +292,16 @@ func withDeadline<Value: Sendable>(
 /// stream does) and starts again; a failure is reported too. n goes back to zero when a value
 /// shows progress.
 public struct RemoteKey<Value: Sendable & Equatable>: SharedReaderKey {
+  /// Told of each answer to a read and when the read was asked for.
+  typealias Answered = @Sendable (Value, ContinuousClock.Instant) async -> Void
   /// A source that calls `answered` each time a read is answered, changed or not.
-  typealias Source = @Sendable (any BossBackend, _ answered: @escaping @Sendable () async -> Void) ->
-    AsyncThrowingStream<Value, Error>
+  typealias Source = @Sendable (any BossBackend, _ answered: @escaping Answered) -> AsyncThrowingStream<Value, Error>
 
   public let id: ResourceID
   let source: Source
+  /// What a reader opens on when this run has read nothing yet, and where each new value is kept.
+  private var saved: (@Sendable () -> Value?)?
+  private var save: (@Sendable (Value) -> Void)?
   /// Whether `source` calls `answered` itself; a stream's values are its answers.
   private var reportsAnswers = false
   /// Whether a value shows the source is working, which starts the backoff over.
@@ -347,8 +356,9 @@ public struct RemoteKey<Value: Sendable & Equatable>: SharedReaderKey {
     }
     let source: Source = { b, answered in
       Poll.every(interval, clock: clock) {
+        let askedAt = ContinuousClock.now
         let value = try await limited(b)
-        await answered()
+        await answered(value, askedAt)
         return value
       }
     }
@@ -358,11 +368,20 @@ public struct RemoteKey<Value: Sendable & Equatable>: SharedReaderKey {
     return key
   }
 
+  /// The same resource, kept between launches.
+  func kept(read: @escaping @Sendable () -> Value?, save: @escaping @Sendable (Value) -> Void) -> Self {
+    var key = self
+    (key.saved, key.save) = (read, save)
+    return key
+  }
+
   /// Opening a reader shows the resource's last value, if this backend served one, and leaves
   /// the fresh read to the subscription that always follows; only an explicit `load()` reads.
   public func load(context: LoadContext<Value>, continuation: LoadContinuation<Value>) {
     guard let once, case .userInitiated = context else {
-      if let last = router.recent(id, as: Value.self) {
+      if let last = router.latest(id, as: Value.self) {
+        continuation.resume(returning: last.value)
+      } else if let last = saved?() {
         continuation.resume(returning: last)
       } else {
         continuation.resumeReturningInitialValue()
@@ -387,8 +406,9 @@ public struct RemoteKey<Value: Sendable & Equatable>: SharedReaderKey {
     let isProgress = self.isProgress
     let clock = self.clock
     let cleared = self.cleared ?? context.initialValue
+    let save = self.save
     // The opening load did not read, so the reader is loading until this subscription answers.
-    if once != nil, router.recent(id, as: Value.self) == nil { subscriber.yieldLoading() }
+    if once != nil, router.latest(id, as: Value.self) == nil { subscriber.yieldLoading() }
     let task = Task {
       let turns = ReadTurns()
       var inner: Task<Void, Never>?
@@ -402,19 +422,17 @@ public struct RemoteKey<Value: Sendable & Equatable>: SharedReaderKey {
         shown = generation
         inner = Task {
           var failures = 0
-          let answered: @Sendable () async -> Void = {
-            await turns.deliver(turn) { router.answered(id, generation: generation) }
+          let answered: Answered = { value, askedAt in
+            await turns.deliver(turn) { router.answered(id, value, askedAt: askedAt, generation: generation) }
           }
           let wait: @Sendable (Int) -> Duration = { .milliseconds(min(8000, 250 * (1 << min($0, 5)))) }
           while !Task.isCancelled {
             do {
               for try await v in source(backend, answered) {
                 if isProgress(v) { failures = 0 }
-                if !reportsAnswers { await answered() }
-                await turns.deliver(turn) {
-                  router.remember(id, v, generation: generation)
-                  subscriber.yield(v)
-                }
+                if !reportsAnswers { await answered(v, .now) }
+                await turns.deliver(turn) { subscriber.yield(v) }
+                if let save, router.generation == generation { save(v) }
               }
               // A stream the server closed cleanly reconnects too, and backs off like a failed one: an
               // offline machine's stream closes as soon as it has said so.
@@ -466,18 +484,28 @@ extension SharedReaderKey where Self == RemoteKey<ChatList>.Default {
     // Only a change the stream sends counts as progress, as on the web (`useChatList`): an offline
     // machine's stream answers with its snapshot and marker every time it is opened.
     Self[
-      RemoteKey(ResourceID("chats", sessionID), isProgress: \.hasStreamedChange) { b in b.chats(sessionID: sessionID) },
+      RemoteKey(.chats(sessionID), isProgress: \.hasStreamedChange) { b in b.chats(sessionID: sessionID) },
       default: ChatList()]
+  }
+}
+
+extension ResourceID {
+  public static func chats(_ sessionID: String) -> ResourceID { ResourceID("chats", sessionID) }
+
+  public static func transcript(_ sessionID: String, _ chatID: String) -> ResourceID {
+    ResourceID("transcript", sessionID, chatID)
   }
 }
 
 extension SharedReaderKey where Self == RemoteKey<Transcript>.Default {
   /// A chat's transcript, polled every 4 seconds. Until a read answers it is awaiting one.
   public static func transcript(_ sessionID: String, _ chatID: String) -> Self {
-    Self[
-      .polled(ResourceID("transcript", sessionID, chatID), every: .seconds(4)) {
-        try await $0.transcript(sessionID: sessionID, chatID: chatID)
-      }, default: .awaitingAnswer]
+    @Dependency(\.transcriptStore) var store
+    let key = RemoteKey<Transcript>.polled(.transcript(sessionID, chatID), every: .seconds(4)) {
+      try await $0.transcript(sessionID: sessionID, chatID: chatID)
+    }
+    return Self[
+      store.map { s in key.kept(read: { s.read(chatID) }, save: { s.save($0, chatID: chatID) }) } ?? key, default: .awaitingAnswer]
   }
 }
 

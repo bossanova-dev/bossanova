@@ -21,6 +21,7 @@ export const SCAN = [
   'services/macos/App',
   'services/ios/Sources/BossMobile',
   'services/ios/App',
+  'services/ios/LiveCard',
   'lib/bossanova-kit/Sources/BossApp',
 ]
 /** Where colours are made from tokens; nothing else may make one. */

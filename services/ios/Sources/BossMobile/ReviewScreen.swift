@@ -17,6 +17,10 @@ struct ReviewScreen: View {
   @State private var attempt = 0
   /// The page is the session's hosted review page, whose key this app has no way to get.
   @State private var isKeyless = false
+  @SharedReader(.machines) private var machines
+
+  /// The session's computer, when not confirming it is why there is no page.
+  var untrusted: DeviceList.Device? { error == nil ? nil : model.devices?.untrusted(session.daemonID) }
 
   var body: some View {
     Group {
@@ -31,11 +35,18 @@ struct ReviewScreen: View {
         EmptyNote(
           title: "No review page", message: error ?? "There is no review page for this head yet.", icon: .proof, isDanger: error != nil
         ) {
-          if error != nil { Button("Try again") { attempt += 1 }.buttonStyle(.pillPrimary) }
+          if let untrusted {
+            Button("Confirm \(untrusted.quotedName(machines))…") { model.confirmingComputer = untrusted }.buttonStyle(.pillPrimary)
+            Button("Open in browser") { model.openExternal(model.webReviewURL(session)) }.buttonStyle(.pill)
+          } else if error != nil {
+            Button("Try again") { attempt += 1 }.buttonStyle(.pillPrimary)
+          }
           if session.prNumber != nil { Button("Verify again") { model.verifyAgain(session) }.buttonStyle(error == nil ? .pillPrimary : .pill) }
         }
       }
     }
+    .findsUntrustedComputer(model, when: error != nil)
+    .onChange(of: model.devices?.untrusted(session.daemonID)) { old, new in if old != nil, new == nil, error != nil { attempt += 1 } }
     // Looked up again whenever anything naming the page changes: verify can replace a page at an
     // unchanged head. A failed lookup takes the old page down, so no reply names a page not shown.
     .task(id: [session.id, session.prHeadSHA, session.prProofHeadSHA, session.prProofDigest, session.prProofURL, session.attention.proofURL, String(attempt)]) {
@@ -69,6 +80,9 @@ private struct ReviewWithReplies: View {
 
   static let handle: CGFloat = 48
 
+  /// The replies wait for the review page itself, so they never cover its host's sign-in form.
+  var hasPane: Bool { replies.helper != .waiting || isOpen || replies.draftCount > 0 }
+
   var body: some View {
     GeometryReader { geo in
       ZStack(alignment: .bottom) {
@@ -81,13 +95,14 @@ private struct ReviewWithReplies: View {
             if pageState == .loading { pageState = .shown }
           }
           .ignoresSafeArea(edges: .bottom)
-        pane(height: geo.size.height)
+        if hasPane { pane(height: geo.size.height) }
       }
     }
     .onChange(of: replies.draft) { replies.sendMarks() }
     // A highlight opens the replies, as on the web's narrow layout.
-    .onChange(of: replies.draft.quotes.count) { old, new in if new > old { isOpen = true } }
-    .animation(.snappy(duration: 0.3), value: isOpen)
+    .onChange(of: replies.draftCount) { old, new in if new > old { isOpen = true } }
+    .fullScreenCover(item: $replies.marking) { MarkupScreen(marked: $0, done: replies.add) }
+    .moves(.snappy(duration: 0.3), value: isOpen)
   }
 
   @ViewBuilder var cover: some View {
@@ -120,7 +135,7 @@ private struct ReviewWithReplies: View {
   }
 
   func pane(height: CGFloat) -> some View {
-    let count = replies.draft.quotes.count
+    let count = replies.draftCount
     return VStack(spacing: 0) {
       Button { isOpen.toggle() } label: {
         HStack(spacing: Scale.sp8) {
@@ -197,15 +212,15 @@ private struct RepliesPane: View {
   }
 
   func compose(isRecorded: Bool) -> ReplyCompose {
-    let isBlank = !isRecorded && replies.draft.quotes.isEmpty && replies.helper != .missing
+    let isBlank = !isRecorded && replies.draftCount == 0 && replies.helper != .missing
     var start: (() async -> Bool)?
     if !isRecorded { start = { await record() } }
     return ReplyCompose(
       trailing: { _ in AnyView(quotes) },
       notice: AnyView(notices(isRecorded: isRecorded)),
       placeholder: "Other comments…",
-      empty: isBlank ? "Highlight text in the report to reply to it" : "",
-      hasReplies: !replies.draft.replied.isEmpty,
+      empty: isBlank ? "Highlight text or mark up a picture to reply to it" : "",
+      hasReplies: !replies.draft.replied.isEmpty || !replies.pictures.isEmpty,
       take: { typed in take(typed) },
       record: start)
   }
@@ -221,7 +236,7 @@ private struct RepliesPane: View {
       .padding(Scale.sp12)
       .card(Scale.rXl)
     }
-    if replies.helper == .missing, replies.draft.quotes.isEmpty {
+    if replies.helper == .missing, replies.draftCount == 0 {
       Text("This review page was published before replies to it were possible. Copy text from it and paste it into Other comments.")
         .font(Face.mini).foregroundStyle(Palette.secondary)
     }
@@ -231,20 +246,31 @@ private struct RepliesPane: View {
   var quotes: some View {
     VStack(alignment: .leading, spacing: Scale.sp10) {
       ForEach(Array(replies.draft.quotes.enumerated()), id: \.element.id) { i, q in QuoteCard(number: i + 1, quote: q, replies: replies) }
+      ForEach(replies.pictures) { p in
+        MarkedPictureCard(marked: p) { replies.marking = p } remove: { replies.pictures.removeAll { $0.id == p.id } }
+      }
     }
     .padding(.top, Scale.sp10)
   }
 
   /// One send's message. The quotes it carries leave the draft as sent, and come back when the send
   /// does not reach the agent.
-  func take(_ typed: String) -> (message: String, giveBack: () -> Void) {
+  func take(_ typed: String) -> (message: String, files: [URL], giveBack: () -> Void) {
     let carried = replies.draft.replied
+    let pictures = replies.pictures
     let message = ProofReply.compose(
-      quotes: replies.draft.quotes, comments: typed, prNumber: session.prNumber ?? 0, headSHA: session.prProofHeadSHA,
+      quotes: replies.draft.quotes + pictures.map(\.quote), comments: typed, prNumber: session.prNumber ?? 0, headSHA: session.prProofHeadSHA,
       nonce: ProofReply.nonce())
-    guard !message.isEmpty else { return (message, {}) }
+    guard !message.isEmpty else { return (message, [], {}) }
     replies.draft.markSent(carried)
-    return (message, { [replies] in replies.draft.markReturned(carried) })
+    replies.pictures = []
+    return (
+      message, pictures.map(\.file),
+      { [replies] in
+        replies.draft.markReturned(carried)
+        replies.pictures = pictures + replies.pictures
+      }
+    )
   }
 
   func record() async -> Bool {
@@ -324,7 +350,7 @@ private struct ProofFrame: UIViewRepresentable {
 
   func makeUIView(context: Context) -> WKWebView {
     let coordinator = context.coordinator
-    let view = ProofWeb.makeView(coordinator)
+    let view = ProofWeb.makeView(coordinator, marksPictures: true)
     view.isOpaque = false
     view.backgroundColor = .clear
     view.scrollView.contentInset.bottom = 64

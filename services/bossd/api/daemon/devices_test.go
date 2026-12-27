@@ -146,7 +146,7 @@ type waitingRosterDevices struct {
 }
 
 func (r waitingRosterDevices) Devices(context.Context) (deviceroster.RosterDetails, error) {
-	return deviceroster.RosterDetails{Status: deviceroster.Status{State: deviceroster.NotMember, HasHead: true}, ApprovalWait: r.wait}, nil
+	return deviceroster.RosterDetails{OwnFingerprint: "OWNF-INGE-RPRI-NTOW", Status: deviceroster.Status{State: deviceroster.NotMember, HasHead: true}, ApprovalWait: r.wait}, nil
 }
 
 func TestListRosterDevicesReportsOwnApprovalWait(t *testing.T) {
@@ -159,6 +159,10 @@ func TestListRosterDevicesReportsOwnApprovalWait(t *testing.T) {
 	got := res.Msg.GetApprovalWait()
 	if got.GetState() != "waiting" || got.GetRequestId() != "jr-1" || got.GetCode() != "654321" || got.GetMessage() != wait.Message() {
 		t.Fatalf("approval wait = %+v", got)
+	}
+
+	if fp := res.Msg.GetOwnFingerprint(); fp != "OWNF-INGE-RPRI-NTOW" {
+		t.Fatalf("own fingerprint outside the roster = %q", fp)
 	}
 
 	s.rosterDevices = waitingRosterDevices{}

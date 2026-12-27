@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	"connectrpc.com/connect"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/kit/envelope"
 	"google.golang.org/protobuf/proto"
@@ -20,6 +21,10 @@ func (h answeringHandler) AnswerChatQuestion(_ context.Context, cmd *pb.AnswerCh
 }
 
 func (h answeringHandler) StopChat(context.Context, *pb.StopChatCommand) error { return nil }
+
+func (h answeringHandler) WithdrawHeldReply(context.Context, *connect.Request[pb.WithdrawHeldReplyRequest]) (*connect.Response[pb.WithdrawHeldReplyResponse], error) {
+	return connect.NewResponse(&pb.WithdrawHeldReplyResponse{}), nil
+}
 
 func TestOpensSealedSessionCreate_Sessions_AC287501(t *testing.T) {
 	c, _, _ := sealingClient()

@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"google.golang.org/grpc/codes"
+
 	"github.com/recurser/bossd/internal/domain"
 
 	bossanovav1 "github.com/recurser/bossalib/gen/bossanova/v1"
@@ -131,4 +133,9 @@ func TestStartChatRun_RepeatedRepairStartFailuresLeaveOneFailedChat(t *testing.T
 	if !slices.Equal(remaining, want) {
 		t.Fatalf("remaining chats = %v, want %v: only the newest of the 3 failed starts, plus the operator chat, the repair chat that ran and the reopened one", remaining, want)
 	}
+}
+
+func TestStartChatRun_ABusyChatHasOnlyToBeTriedAgain_Chat_AC534614(t *testing.T) {
+	testFailedResumeKeepsLiveRegistration(t, "", session.ErrChatBusy, codes.Aborted)
+	testFailedResumeKeepsLiveRegistration(t, "", session.ErrChatReplaced, codes.Aborted)
 }

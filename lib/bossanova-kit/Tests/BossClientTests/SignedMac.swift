@@ -14,9 +14,7 @@ import Testing
 /// A Mac enrolled with fresh device keys, whose requests a recorder keeps, for checking which
 /// commands leave signed and for which machine. bosso answers `ProxyGetSession` with `session`,
 /// `ListDaemons` with `daemons`, any procedure in `failures` with that error, and any in
-/// `responses` with that body. `admitsEverything`
-/// lifts the enrolled gate's refusals (`CloudBackend.fullMachineContentProcedures`) while keeping
-/// its keys, for the procedures an enrolled Mac does not send yet.
+/// `responses` with that body.
 struct SignedMac {
   var backend: CloudBackend
   var keys: DeviceKeys
@@ -27,8 +25,7 @@ struct SignedMac {
     daemons: [Bossanova_V1_DaemonInfo] = [],
     responses: [String: Data] = [:],
     failures: [String: ConnectError] = [:],
-    contentKeys: FakeContentKeys? = nil,
-    admitsEverything: Bool = false
+    contentKeys: FakeContentKeys? = nil
   ) throws {
     var sessionResponse = Bossanova_V1_ProxyGetSessionResponse()
     sessionResponse.session = session
@@ -54,7 +51,7 @@ struct SignedMac {
     backend = CloudBackend(
       environment: env,
       auth: CloudAuth(store: MemoryTokenStore(tokens)),
-      contentGate: admitsEverything ? .admittingAll(keys: keys) : .enrolled(enrolment, keys: keys),
+      contentGate: .enrolled(enrolment, keys: keys),
       httpClient: recorder,
       contentKeys: contentKeys)
     self.keys = keys

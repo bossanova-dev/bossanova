@@ -103,6 +103,32 @@ struct FootButtonBody: View {
   }
 }
 
+extension AppModel {
+  /// The Needs you view with nothing else narrowing it.
+  var showsPlainNeedsYou: Bool {
+    view == .needs && savedViewID == nil && quick.isEmpty && !isFilterEdited
+      && search.trimmingCharacters(in: .whitespaces).isEmpty
+  }
+}
+
+/// The Needs you view with nothing in it, which is good news and not a filter's miss.
+struct NothingNeedsYou: View {
+  let sessions: [Session]
+
+  static let smallNumbers = ["One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"]
+
+  static func message(working: Int) -> String {
+    let next = "The next question, review or merge shows up here."
+    guard working > 0 else { return next }
+    let count = smallNumbers.indices.contains(working - 1) ? smallNumbers[working - 1] : "\(working)"
+    return "\(count) \(working == 1 ? "agent is" : "agents are") working. \(next)"
+  }
+
+  var body: some View {
+    EmptyState(title: "Nothing needs you", message: Self.message(working: sessions.count(where: \.hasActiveChat)))
+  }
+}
+
 /// Filters that leave nothing (the web's NoSessions in SessionsContent.tsx): the title, then the
 /// foot boxed under it.
 struct NoSessions: View {

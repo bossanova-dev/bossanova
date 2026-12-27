@@ -1,4 +1,5 @@
 import BossCore
+import BossCrypto
 import Foundation
 
 /// What a backend can do. Signed out, the local daemon has no organizations, saved views or
@@ -10,6 +11,7 @@ public struct BackendCapabilities: OptionSet, Sendable, Hashable {
   public static let organizations = BackendCapabilities(rawValue: 1 << 0)
   public static let multipleMachines = BackendCapabilities(rawValue: 1 << 1)
   public static let snooze = BackendCapabilities(rawValue: 1 << 2)
+  /// Showing sessions' review pages.
   public static let proofLinks = BackendCapabilities(rawValue: 1 << 3)
   public static let accountSettings = BackendCapabilities(rawValue: 1 << 4)
   public static let answerQuestions = BackendCapabilities(rawValue: 1 << 5)
@@ -26,15 +28,10 @@ public struct BackendCapabilities: OptionSet, Sendable, Hashable {
   public static let sessionActions = BackendCapabilities(rawValue: 1 << 11)
   /// This backend is the machine's own bossd over its local socket.
   public static let localSurface = BackendCapabilities(rawValue: 1 << 12)
-  /// Machine reads and actions beyond the chats, new sessions, schedules and agent accounts an
-  /// enrolled device's content gate admits: session history, send back, serve, session trash,
-  /// review pages, agent and model lists, pull request and issue pickers, and daemon and
-  /// repository settings.
-  public static let fullMachineContent = BackendCapabilities(rawValue: 1 << 13)
 
   public static let all: BackendCapabilities = [
     .organizations, .multipleMachines, .snooze, .proofLinks, .accountSettings, .answerQuestions, .stopChats, .chatUploads,
-    .machineContent, .fullMachineContent, .sessionActions,
+    .machineContent, .sessionActions,
   ]
 }
 
@@ -63,6 +60,8 @@ public struct NewSession: Sendable, Equatable {
   public var issue: IssueOption?
   /// The agent, model and effort; empty fields are the daemon's defaults.
   public var agent = AgentChoice()
+  /// The machine's agent account to run on; nil lets the machine choose.
+  public var accountID: String?
 
   public init(
     kind: Kind = .newPullRequest, repository: Repository, machineID: String, baseBranch: String,
@@ -100,6 +99,8 @@ public protocol BossBackend: Sendable {
   /// The session's chats, live: a new value whenever a chat or its status changes.
   func chats(sessionID: String) -> AsyncThrowingStream<ChatList, Error>
   func transcript(sessionID: String, chatID: String) async throws -> Transcript
+  /// The newest `limit` messages, for a caller that needs no more.
+  func transcript(sessionID: String, chatID: String, limit: Int) async throws -> Transcript
   func machines() async throws -> [Machine]
   /// The caller's registered machines that are not connected, which only a cloud records.
   func offlineMachines() async throws -> [Machine]
@@ -128,8 +129,13 @@ public protocol BossBackend: Sendable {
   func snoozeSession(id: String, term: SnoozeTerm) async throws -> SnoozeTerm
   func unsnoozeSession(id: String) async throws
   /// Sends a message, and the uploaded files it names, and says whether the agent is known to have
-  /// it.
-  func sendMessage(sessionID: String, chatID: String, text: String, uploadIDs: [String]) async throws -> SendOutcome
+  /// it. With `shouldHoldIfBlocked` the daemon keeps it when the terminal cannot take it, so only a
+  /// screen that draws held replies asks.
+  func sendMessage(
+    sessionID: String, chatID: String, text: String, uploadIDs: [String], shouldHoldIfBlocked: Bool
+  ) async throws -> SendOutcome
+  /// Takes back a held reply, or clears one not sent; nil when the daemon no longer holds it.
+  func withdrawHeldReply(sessionID: String, chatID: String, replyID: String) async throws -> HeldReply?
   /// Where the chat's reply box uploads files, when the backend has `.chatUploads`.
   func uploadChannel(sessionID: String, chatID: String, daemonID: String) -> (any ChatUploadChannel)?
   /// The chat's terminal through the cloud, for a chat on another machine; nil where a terminal
@@ -299,6 +305,14 @@ public protocol BossBackend: Sendable {
   func renameUser(_ name: String) async throws -> String
   /// Saves the fields the patch sets.
   func updateAccountPreferences(_ patch: PreferencesPatch) async throws
+  /// Sends this phone a notification when a session starts needing the person, or, for
+  /// `.liveStatus`, keeps one Lock Screen card up to date. `token` is the one Apple gave the app for
+  /// it, and `isSandbox` says a development build asked.
+  func registerPushDevice(token: String, isSandbox: Bool, purpose: PushPurpose) async throws
+  func unregisterPushDevice(token: String) async throws
+  /// The keys this phone opens encrypted sessions with, to leave for its notification extension.
+  /// Empty when it holds none, and an error when that could not be learned.
+  func contentKeys() async throws -> [KeyRef: Data]
 
   func savedViews() async throws -> [SavedView]
   func createSavedView(
@@ -347,15 +361,21 @@ public struct BackendError: Error, Sendable, Equatable, LocalizedError {
     /// refused: a schedule write turned down for a failed precondition, an invalid argument or a
     /// spent allowance; its message says what to do.
     /// losesFiles: an archive that would delete files; the message says what would go.
-    case unsupported, notFound, unauthenticated, forbidden, offline, refused, losesFiles, failed
+    /// indefinite: it failed in a way that does not say whether the machine acted on it, as an
+    /// internal error or a canceled call does.
+    case unsupported, notFound, unauthenticated, forbidden, offline, refused, losesFiles, indefinite, failed
   }
 
   public var kind: Kind
   public var message: String
+  /// The request never left this device: it had no network, or no bossd here to connect to. Nothing
+  /// it asked for has happened.
+  public var neverLeft: Bool
 
-  public init(_ kind: Kind, _ message: String) {
+  public init(_ kind: Kind, _ message: String, neverLeft: Bool = false) {
     self.kind = kind
     self.message = message
+    self.neverLeft = neverLeft
   }
 
   public var errorDescription: String? { message }
@@ -392,6 +412,10 @@ extension BossBackend {
   public func removeMachine(id: String) async throws { throw BackendError.unsupported("Removing a machine") }
 
   public func wakeChat(sessionID: String, chatID: String) async throws -> String? { nil }
+
+  public func sendMessage(sessionID: String, chatID: String, text: String, uploadIDs: [String]) async throws -> SendOutcome {
+    try await sendMessage(sessionID: sessionID, chatID: chatID, text: text, uploadIDs: uploadIDs, shouldHoldIfBlocked: false)
+  }
 
   public func sendMessage(sessionID: String, chatID: String, text: String) async throws -> SendOutcome {
     try await sendMessage(sessionID: sessionID, chatID: chatID, text: text, uploadIDs: [])
@@ -581,11 +605,22 @@ extension BossBackend {
   public func renameUser(_ name: String) async throws -> String { throw BackendError.unsupported("Profile") }
   public func accountPreferences() async throws -> AccountPreferences { throw BackendError.unsupported("Synced preferences") }
   public func updateAccountPreferences(_ patch: PreferencesPatch) async throws { throw BackendError.unsupported("Synced preferences") }
+  public func registerPushDevice(token: String, isSandbox: Bool, purpose: PushPurpose) async throws { throw BackendError.unsupported("Notifications") }
+  public func unregisterPushDevice(token: String) async throws { throw BackendError.unsupported("Notifications") }
+  public func contentKeys() async throws -> [KeyRef: Data] { [:] }
 }
 
 extension BossBackend {
   /// "Not now, until it changes".
   public func snoozeSession(id: String) async throws {
     try await snoozeSession(id: id, term: SnoozeTerm())
+  }
+}
+
+extension BossBackend {
+  public func transcript(sessionID: String, chatID: String, limit: Int) async throws -> Transcript {
+    var t = try await transcript(sessionID: sessionID, chatID: chatID)
+    t.messages = t.messages.suffix(limit)
+    return t
   }
 }

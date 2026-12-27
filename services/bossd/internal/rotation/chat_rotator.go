@@ -1121,17 +1121,9 @@ func (r *ChatRotator) rotate(agentSessionID string, resetAt time.Time) {
 			PreviousResetAt: probedReset,
 		})
 		if err != nil {
-			// A failed switch is fail-safe: leave the chat as-is. This also covers
-			// the benign race where the chat recovered to WORKING before the switch
-			// executed (SwitchAgentAccount aborts with ErrChatMidTurn rather than kill a
-			// live turn), so the message avoids asserting the chat is still limited.
-			log.Warn().Err(err).Str("account_id", decision.AccountID).
-				Msg("auto-rotate: switch did not complete; leaving chat as-is")
-			failed := auditBase
-			failed.ToAccount = decision.Label
-			failed.Outcome = "ROTATION_OUTCOME_FAILED"
-			failed.Detail = "switch did not complete"
-			r.deps.Recorder.Record(ctx, failed)
+			r.leaveLimited(ctx, log, auditBase, decision, err, func() {
+				r.OnChatStatus(agentSessionID, bossanovav1.ChatStatus_CHAT_STATUS_LIMITED, resetAt)
+			})
 			return
 		}
 		log.Info().Str("account", res.SwitchedToLabel).Bool("fresh", res.Fresh).
@@ -1306,7 +1298,9 @@ func (r *ChatRotator) rotateAuth(agentSessionID string) {
 		FromAccount: cc.FromLabel,
 	}
 
-	r.rotateToEligibleAccount(ctx, log, cc, agentSessionID, auditBase, rotateOptions{})
+	if r.rotateToEligibleAccount(ctx, log, cc, agentSessionID, auditBase, rotateOptions{}) == rotateAborted {
+		r.scheduleReprobeIn(agentSessionID, busySwitchRetry)
+	}
 }
 
 // rotateOptions lets a caller of rotateToEligibleAccount tune the two audit Details
@@ -1352,9 +1346,10 @@ const (
 	// A caller that armed respawn state should clear it.
 	rotateEnded
 	// rotateAborted: the switch to the NEW target was refused because the chat is
-	// mid-turn, under AbortIsBenign. The pane was deliberately not interrupted and
-	// nothing was consumed, so this is neither a fault nor an end state: no failure
-	// audit is written and the caller must NOT spend retry budget on it.
+	// mid-turn, under AbortIsBenign, or is being typed into (ErrSwitchBusy). The pane
+	// was deliberately not interrupted and nothing was consumed, so this is neither a
+	// fault nor an end state: no failure audit is written and the caller must NOT
+	// spend retry budget on it.
 	rotateAborted
 )
 
@@ -1366,9 +1361,9 @@ const (
 //
 // It never schedules a re-probe. The returned rotateResult says which of the three
 // shapes the branch it took had — a real end state, a transient fault, or (under
-// opts.AbortIsBenign) a mid-turn abort that consumed nothing; see rotateResult for
-// what a caller owes each. rotateAuth ignores it: the confirmed-401 path has no
-// retry budget of its own and keeps its original leave-as-is behaviour.
+// opts.AbortIsBenign, or for a busy chat) an abort that consumed nothing; see
+// rotateResult for what a caller owes each. rotateAuth re-probes after an abort and
+// ignores the rest: the confirmed-401 path has no retry budget of its own.
 func (r *ChatRotator) rotateToEligibleAccount(
 	ctx context.Context,
 	log zerolog.Logger,
@@ -1404,14 +1399,14 @@ func (r *ChatRotator) rotateToEligibleAccount(
 			Auto:           true,
 		})
 		if err != nil {
-			if opts.AbortIsBenign && errors.Is(err, ErrSwitchAborted) {
+			if errors.Is(err, ErrSwitchBusy) || opts.AbortIsBenign && errors.Is(err, ErrSwitchAborted) {
 				// The chat recovered to WORKING before this switch could run, so the pane
 				// was deliberately not interrupted and nothing was consumed. Recording it
 				// as FAILED and reporting a fault would make the caller spend a life of its
 				// bounded retry budget on a chat that is now healthy, and enough of those
 				// park it as RESPAWN_CAP_EXHAUSTED. Write no audit row and say so. (BOS-981)
-				log.Info().Str("account_id", decision.AccountID).
-					Msg("auto-rotate(auth): rotation aborted (chat mid-turn); leaving chat as-is")
+				log.Info().Err(err).Str("account_id", decision.AccountID).
+					Msg("auto-rotate(auth): rotation aborted; leaving chat as-is")
 				return rotateAborted
 			}
 			// Fail-safe: leave the chat as-is (also covers the benign race where the

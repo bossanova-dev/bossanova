@@ -90,11 +90,15 @@ struct SessionActionsPage: View {
   @Bindable var model: AppModel
 
   var body: some View {
-    SettingsForm("Session actions", lede: "Pinned actions show in a session’s header on the web and the Mac app. This app keeps them all under More.") {
+    SettingsForm("Session actions", lede: "Pinned actions show at the top of a session here, on the web and in the Mac app. On this iPhone Merge is always there, and a page you don’t pin is still in the ⋯ menu.") {
       Section {
         ForEach(SessionAction.allCases) { action in
           Toggle(isOn: Binding(get: { model.pinnedActions.contains(action.id) }, set: { model.setPin(action, $0) })) {
-            IconRow(icon: action.webIcon, title: action.label, detail: action.effect)
+            if action == .details {
+              IconRow(icon: .info, title: "Details", detail: SessionAction.chat.effect)
+            } else {
+              IconRow(icon: action.webIcon, title: action.label, detail: action.effect)
+            }
           }
           .tint(Token.accent)
         }
@@ -103,14 +107,32 @@ struct SessionActionsPage: View {
   }
 }
 
-/// Each machine's desktop notifications. This app sends none of its own yet.
+/// Whether this iPhone is notified, and each machine's desktop notifications.
 struct NotificationsPage: View {
-  let model: AppModel
+  @Bindable var model: AppModel
+  @Environment(PushRegistration.self) private var push: PushRegistration?
+  @Environment(\.openURL) private var openURL
   @SharedReader(.machines) var machines
   @State private var notifying: [String: Bool] = [:]
 
   var body: some View {
     SettingsForm("Notifications") {
+      Section(titled: "This iPhone") {
+        SetToggle(
+          "Notify me when a session needs me", "Questions, fixes, reviews and merges on your own machines",
+          isOn: $model.notifyWhenNeeded)
+        if model.notifyWhenNeeded, push?.isRefused == true {
+          FootNote("Notifications for Bossanova are turned off in iOS Settings.")
+          RowButton("Open iOS Settings") {
+            if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) }
+          }
+        } else if model.notifyWhenNeeded {
+          SetToggle(
+            "Answer from the notification", "Shows the question and its answers on the Lock Screen",
+            isOn: $model.answersFromNotification)
+          SetToggle("Live status on the Lock Screen", "While an agent works or needs you", isOn: $model.showsLiveStatus)
+        }
+      }
       Section {
         if machines.isEmpty { ListNote(text: "No machines yet.") }
         ForEach(machines) { m in
@@ -121,8 +143,6 @@ struct NotificationsPage: View {
         }
       } header: {
         CardTitle("Machines")
-      } footer: {
-        FootNote("Bossanova doesn’t send notifications to this iPhone yet.")
       }
     }
     .task(id: machines.map(\.id)) {
@@ -156,6 +176,7 @@ struct FavoritesPage: View {
             Spacer()
             Button("Remove") { remove(target) }.buttonStyle(.pill).accessibilityLabel("Remove \(name(target)) from favorites")
           }
+          .swipeActions(allowsFullSwipe: false) { Button { remove(target) } label: { Label(menu: "Remove", .x) }.tint(Token.redFill) }
         }
       } header: {
         CardTitle("Favorites")

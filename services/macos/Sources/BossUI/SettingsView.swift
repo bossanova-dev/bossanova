@@ -97,8 +97,11 @@ public struct SettingsView: View {
     .toolbar(removing: .title)
     .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
     .frame(minWidth: 720, minHeight: 480)
-    .modifier(BannerHost(model: model))
+    .modifier(BannerHost(model: model, isHeld: isComparing))
   }
+
+  /// Whether the page shows fingerprints to compare, which the words of a banner could pass for.
+  var isComparing: Bool { (page == .security || page == .devices) && model.devices?.toCompare.isEmpty == false }
 
   func open(_ target: Page) {
     crumb.drill = nil
@@ -197,7 +200,7 @@ public struct SettingsView: View {
     switch page {
     case .preferences, .none: PreferencesPage(model: model)
     case .profile: ProfilePage(model: model)
-    case .security: SecurityPage(model: model)
+    case .security, .devices: SecurityPage(model: model)
     case .notifications: NotificationsPage(model: model)
     case .account: AccountSettings(model: model)
     case .views: FavoritesPage(model: model)

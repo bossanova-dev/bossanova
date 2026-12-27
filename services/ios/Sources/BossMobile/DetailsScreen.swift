@@ -148,7 +148,7 @@ struct ActionRow: View {
       .frame(minHeight: 48)
       .contentShape(Rectangle())
     }
-    .buttonStyle(.plain)
+    .buttonStyle(.row)
   }
 }
 
@@ -164,10 +164,9 @@ private struct DetailsValue: View {
       if let copy { CopyValue(text: text, value: copy, model: model) } else { Text(text) }
     case .link(let text, let url, let icon, let copy):
       LinkValue(text: text, url: url, icon: icon)
-        .contextMenu { if let copy { Button("Copy") { model.copy(copy) } } }
+        .contextMenu { if let copy { Button("Copy") { model.copyFromMenu(copy, "Copied") } } }
     case .size(let added, let deleted, let files):
-      Text(verbatim: "+\(added.formatted())").font(Face.mono).foregroundStyle(Token.green)
-      Text(verbatim: "−\(deleted.formatted())").font(Face.mono).foregroundStyle(Token.red)
+      ChangeSize(added: added, deleted: deleted).font(Face.mono)
       Text(verbatim: files == 1 ? "1 file" : "\(files) files").foregroundStyle(Palette.secondary)
     case .status:
       // A finished session has no status word.
@@ -182,26 +181,17 @@ struct CopyValue: View {
   let text: String
   let value: String
   let model: AppModel
-  @State private var isCopied = false
 
   var body: some View {
-    Button {
-      model.copy(value)
-      isCopied = true
-      Task {
-        try? await Task.sleep(for: .seconds(1.5))
-        isCopied = false
-      }
-    } label: {
+    CopyButton { model.copy(value) } label: { isCopied in
       HStack(spacing: Scale.sp6) {
         Text(text).truncationMode(.middle)
-        Image(web: isCopied ? .check : .copy, size: Scale.iconMd).foregroundStyle(isCopied ? Token.green : Palette.secondary)
+        CopyIcon(isCopied: isCopied, size: Scale.iconMd)
       }
       .frame(minHeight: 32)
-      .contentShape(Rectangle())
+      .reach(6)
     }
     .buttonStyle(.plain)
-    .sensoryFeedback(.success, trigger: isCopied) { _, new in new }
     .accessibilityHint("Copies it")
   }
 }
@@ -219,7 +209,7 @@ struct LinkValue: View {
         Image(web: .outward, size: Scale.iconSm).foregroundStyle(Palette.secondary)
       }
       .frame(minHeight: 32)
-      .contentShape(Rectangle())
+      .reach(6)
     }
     .buttonStyle(.plain)
     .accessibilityAddTraits(.isLink)

@@ -88,6 +88,7 @@ public enum SealedEnvelope {
     "bossanova.v1.RepairDoctorCheck": [],
     "bossanova.v1.RepairLogSnapshot": [],
     "bossanova.v1.GetChatTranscriptResponse": [],
+    "bossanova.v1.HeldReply": ["id", "agent_session_id"],
     "bossanova.v1.ProxyCreateSessionRequest": ["repo_id"],
     "bossanova.v1.ProxySendChatMessageRequest": ["agent_session_id"],
     "bossanova.v1.ProxyAnswerChatQuestionRequest": ["agent_session_id", "question_id"],

@@ -225,6 +225,7 @@ func (r *removal) isToolDir(rel string) (bool, error) {
 		(name == "vendor" && exists("composer/installed.json")) || // Composer
 		(name == "obj" && exists("project.assets.json")) || // NuGet
 		exists("pyvenv.cfg") ||
+		(exists("modules/modules.json") && isRealDir(filepath.Join(dir, "providers"))) || // Terraform, under a TF_DATA_DIR
 		hasCacheDirTag(dir)
 	if made {
 		tracked, err := r.tracked()
@@ -235,6 +236,11 @@ func (r *removal) isToolDir(rel string) (bool, error) {
 	}
 	r.toolDirs[rel] = made
 	return made, nil
+}
+
+func isRealDir(dir string) bool {
+	info, err := os.Lstat(dir)
+	return err == nil && info.IsDir()
 }
 
 func hasCacheDirTag(dir string) bool {

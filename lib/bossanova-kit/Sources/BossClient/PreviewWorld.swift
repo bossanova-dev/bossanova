@@ -141,7 +141,7 @@ extension FakeBackend.World {
         permissions: ["sessions:read", "sessions:write"], expiresAt: now.addingTimeInterval(40 * 86_400)),
       APIToken(id: "tok-dash", name: "Status dashboard", organizationID: org.id, organizationName: org.name, permissions: ["sessions:read"]),
     ]
-    w.viewerStatus = ViewerDeviceStatus(daemonFingerprint: "K7QM-2XPA-9DRT-W4NB", isAvailable: true)
+    w.viewerStatus = ViewerDeviceStatus(isAvailable: true)
     w.viewerDevices = [
       ViewerDevice(id: "viewer-safari", label: "Safari on iPhone", createdAt: ago(25)),
       ViewerDevice(id: "viewer-chrome", label: "Chrome on macOS", createdAt: now.addingTimeInterval(-12 * 86_400)),
@@ -266,6 +266,9 @@ extension FakeBackend.World {
       "s-working": [
         Chat(id: "c-w1", sessionID: "s-working", title: "boss-build", agentName: "claude", preview: "Running make test-bossd", status: .working, createdAt: ago(45), updatedAt: ago(1)),
       ],
+      "s-working-2": [
+        Chat(id: "c-w2", sessionID: "s-working-2", title: "boss-plan", agentName: "claude", preview: "Reading the probe notes", status: .working, createdAt: ago(20), updatedAt: ago(6)),
+      ],
       "s-merge": [
         Chat(id: "c-m1", sessionID: "s-merge", title: "boss-build", agentName: "claude", preview: "Ready to merge.", status: .idle, createdAt: ago(1600), updatedAt: ago(55)),
       ],
@@ -291,7 +294,11 @@ extension FakeBackend.World {
       "c-w1": Transcript(messages: [
         ChatMessage(id: 0, role: .user, text: "Stream the chat list over the daemon socket."),
         ChatMessage(id: 1, role: .assistant, text: "Wiring WatchChats through the unix-socket transport."),
-        ChatMessage(id: 2, role: .tool, text: "", stepVerb: "Bash", stepObject: "make test-bossd"),
+        ChatMessage(id: 2, role: .tool, text: "", timestamp: ISO8601DateFormatter().string(from: ago(1.0 / 3)), stepVerb: "Ran", stepObject: "make test-bossd"),
+      ]),
+      "c-w2": Transcript(messages: [
+        ChatMessage(id: 0, role: .user, text: "Write up what the design probe measures."),
+        ChatMessage(id: 1, role: .tool, text: "", timestamp: ISO8601DateFormatter().string(from: ago(6)), stepVerb: "Read", stepObject: "docs/design/probe.md"),
       ]),
     ]
     return w

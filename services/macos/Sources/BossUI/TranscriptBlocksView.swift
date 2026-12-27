@@ -27,6 +27,8 @@ struct TranscriptBlockView: View {
 /// the column wide. A reply to a review page shows as its quotes and replies, never its tags.
 struct UserBubble: View {
   let text: String
+  /// The space under it, before the next turn.
+  var gap: CGFloat = Scale.sp24
   @State var isExpanded = false
 
   /// A message this long folds to `foldedLines` lines until the reader opens it. The transcript's
@@ -62,7 +64,7 @@ struct UserBubble: View {
       .padding(.horizontal, Scale.sp12)
       .background(RoundedRectangle(cornerRadius: Scale.rControl).fill(Token.bubble))
     }
-    .padding(.bottom, Scale.sp24)
+    .padding(.bottom, gap)
   }
 }
 
@@ -124,10 +126,7 @@ struct AgentReply: View {
     VStack(alignment: .leading, spacing: Scale.sp12) {
       MarkdownText(text: text)
       HStack(spacing: Scale.sp2) {
-        ReplyAction(icon: .copy, label: "Copy") {
-          NSPasteboard.general.clearContents()
-          NSPasteboard.general.setString(text, forType: .string)
-        }
+        CopyAction(words: text)
         ReplyAction(icon: .sendback, label: "Quote in reply") { quote(text) }
       }
       .padding(.leading, 3.5)
@@ -140,13 +139,15 @@ struct AgentReply: View {
 struct ReplyAction: View {
   let icon: WebIconName
   let label: String
+  /// Its own colour, where it says more than the pointer does.
+  var ink: Color?
   let action: () -> Void
   @State var isHovered = false
 
   var body: some View {
     Button(action: action) {
       Image(web: icon, size: Scale.iconMd)
-        .foregroundStyle(isHovered ? Token.text : Token.chatText4)
+        .foregroundStyle(ink ?? (isHovered ? Token.text : Token.chatText4))
         .frame(width: Scale.hCtlSm, height: Scale.hCtlSm)
         .background(Capsule().fill(isHovered ? Token.actHover : .clear))
         .contentShape(Capsule())

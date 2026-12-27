@@ -237,6 +237,13 @@ service OrchestratorService {
     option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "chats:write";
   }
+  // Hands an open human task to another member of the session's organization, or
+  // back to the machine's owner. Routes as ProxyAnswerHumanTask does.
+  rpc ProxyAssignHumanTask(ProxyAssignHumanTaskRequest) returns (ProxyAssignHumanTaskResponse) {
+    option (bossanova.v1.authz_level) = AUTHZ_LEVEL_ORG_MEMBER;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
+    option (bossanova.v1.permission) = "chats:write";
+  }
   // Takes back a reply the daemon holds for a chat; see
   // DaemonService.WithdrawHeldReply. Routes by session_id with the chat scoped
   // to that session. A daemon too old to hold replies fails Unimplemented.
@@ -244,6 +251,14 @@ service OrchestratorService {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_ORG_MEMBER;
     option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "chats:write";
+  }
+  // Reads one part of a file that was sent with a message; see
+  // DaemonService.ReadChatFile. Routes by session_id with the chat scoped to
+  // that session. A daemon too old to answer fails Unimplemented.
+  rpc ProxyReadChatFile(ProxyReadChatFileRequest) returns (ProxyReadChatFileResponse) {
+    option (bossanova.v1.authz_level) = AUTHZ_LEVEL_ORG_MEMBER;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
+    option (bossanova.v1.permission) = "chats:read";
   }
   // Stops one chat's agent and leaves the session's other chats running. The
   // chat stays, asleep, and a later message wakes it. Routes by session_id
@@ -419,6 +434,29 @@ service OrchestratorService {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_USER;
     option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "agent_accounts:read";
+  }
+  // Signs in to an agent's provider on a daemon, with the provider's own
+  // program there: start one, follow it, pass on the code its page showed, and
+  // end it.
+  rpc ProxyStartAgentSignIn(ProxyStartAgentSignInRequest) returns (ProxyStartAgentSignInResponse) {
+    option (bossanova.v1.authz_level) = AUTHZ_LEVEL_USER;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
+    option (bossanova.v1.permission) = "agent_accounts:write";
+  }
+  rpc ProxyGetAgentSignIn(ProxyGetAgentSignInRequest) returns (ProxyGetAgentSignInResponse) {
+    option (bossanova.v1.authz_level) = AUTHZ_LEVEL_USER;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
+    option (bossanova.v1.permission) = "agent_accounts:read";
+  }
+  rpc ProxySubmitAgentSignInCode(ProxySubmitAgentSignInCodeRequest) returns (ProxySubmitAgentSignInCodeResponse) {
+    option (bossanova.v1.authz_level) = AUTHZ_LEVEL_USER;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
+    option (bossanova.v1.permission) = "agent_accounts:write";
+  }
+  rpc ProxyCancelAgentSignIn(ProxyCancelAgentSignInRequest) returns (ProxyCancelAgentSignInResponse) {
+    option (bossanova.v1.authz_level) = AUTHZ_LEVEL_USER;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
+    option (bossanova.v1.permission) = "agent_accounts:write";
   }
   // Additive registry RPCs preserve existing proxy semantics; see
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
@@ -872,6 +910,21 @@ service OrchestratorService {
     option (bossanova.v1.permission) = "account:write";
   }
   rpc ResetDeviceRoster(ResetDeviceRosterRequest) returns (ResetDeviceRosterResponse) {
+    option (bossanova.v1.authz_level) = AUTHZ_LEVEL_DEVICE_ENROLLMENT;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_NONE;
+    option (bossanova.v1.permission) = "account:write";
+  }
+  // GetUserDeletion says what deleting the caller's account would do and
+  // what stands in its way. It changes nothing. DeleteUser then deletes the
+  // account for good; it needs an interactive login newer than the
+  // reauthentication window. New procedures only, so no dated bump; see
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  rpc GetUserDeletion(GetUserDeletionRequest) returns (GetUserDeletionResponse) {
+    option (bossanova.v1.authz_level) = AUTHZ_LEVEL_DEVICE_ENROLLMENT;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_NONE;
+    option (bossanova.v1.permission) = "account:write";
+  }
+  rpc DeleteUser(DeleteUserRequest) returns (DeleteUserResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_DEVICE_ENROLLMENT;
     option (bossanova.v1.entitlement) = ENTITLEMENT_NONE;
     option (bossanova.v1.permission) = "account:write";
@@ -2348,6 +2401,18 @@ message ProxyCancelHumanTaskResponse {
   HumanTaskState state = 1;
 }
 
+// ProxyAssignHumanTaskRequest mirrors AssignHumanTaskCommand. Every field but
+// assignee is required.
+message ProxyAssignHumanTaskRequest {
+  string session_id = 1;
+  string agent_session_id = 2;
+  string human_task_id = 3;
+  string assignee = 4;
+}
+message ProxyAssignHumanTaskResponse {
+  HumanTaskState state = 1;
+}
+
 message ProxyStopChatRequest {
   string session_id = 1;
   string agent_session_id = 2;
@@ -2365,6 +2430,19 @@ message ProxyWithdrawHeldReplyRequest {
 message ProxyWithdrawHeldReplyResponse {
   bool is_withdrawn = 1;
   HeldReply reply = 2;
+}
+
+// ProxyReadChatFileRequest mirrors ReadChatFileRequest. Every field but offset
+// is required.
+message ProxyReadChatFileRequest {
+  string session_id = 1;
+  string agent_session_id = 2;
+  string file_name = 3;
+  int64 offset = 4;
+}
+// ProxyReadChatFileResponse mirrors ReadChatFileResponse.
+message ProxyReadChatFileResponse {
+  ChatFilePart part = 1;
 }
 
 // ProxySwitchSessionAgentAccountRequest switches a session's live chat to a
@@ -2758,6 +2836,45 @@ message ProxyAddAgentAccountRequest {
 message ProxyAddAgentAccountResponse {
   AgentAccount account = 1;   // metadata only; never the credential
 }
+
+message ProxyStartAgentSignInRequest {
+  string daemon_id = 1;
+  string provider = 2;
+  // The account to sign in to again. Empty adds an account.
+  string account_id = 3;
+}
+
+message ProxyStartAgentSignInResponse {
+  AgentSignIn sign_in = 1;
+}
+
+message ProxyGetAgentSignInRequest {
+  string daemon_id = 1;
+  string id = 2;
+}
+
+message ProxyGetAgentSignInResponse {
+  AgentSignIn sign_in = 1;
+}
+
+message ProxySubmitAgentSignInCodeRequest {
+  string daemon_id = 1;
+  string id = 2;
+  // Good only once, and only with a secret the provider's program on the
+  // machine made for this sign-in, so it is signed but not sealed.
+  string code = 3;
+}
+
+message ProxySubmitAgentSignInCodeResponse {
+  AgentSignIn sign_in = 1;
+}
+
+message ProxyCancelAgentSignInRequest {
+  string daemon_id = 1;
+  string id = 2;
+}
+
+message ProxyCancelAgentSignInResponse {}
 
 // ProxyRefreshAgentAccountRequest replaces an account's stored credential on the
 // named daemon. Mirrors daemon RefreshAgentAccountRequest.
@@ -5892,6 +6009,38 @@ message AppendDeviceRosterEntryResponse {
   DeviceRosterEntry entry = 1;
   DeviceRosterHead head = 2;
 }
+
+message GetUserDeletionRequest {}
+
+message UserDeletionOrganization {
+  string id = 1;
+  string name = 2;
+}
+
+message GetUserDeletionResponse {
+  // The address DeleteUser must be sent as its confirmation.
+  string account_email = 1;
+  // Organizations with other members and no other owner. The account can't be
+  // deleted until each has one, or has nobody else in it.
+  repeated UserDeletionOrganization needing_owner = 2;
+  // Organizations the caller leaves, which carry on without them.
+  repeated UserDeletionOrganization leaving = 3;
+  // Organizations with nobody else in them, which are deleted too.
+  repeated UserDeletionOrganization deleting = 4;
+  // Whether a running plan of the caller's own ends.
+  bool has_plan = 5;
+  // Organizations in leaving whose running plan ends, because the caller pays
+  // for it.
+  repeated UserDeletionOrganization losing_plan = 6;
+}
+
+message DeleteUserRequest {
+  // The account's email address, as the caller was shown it. A different
+  // address means the fresh sign-in was to another account.
+  string confirmation = 1;
+}
+
+message DeleteUserResponse {}
 
 // PrepareDeviceRosterResetRequest registers, or finds, the resetting
 // browser's fresh key pair in the viewer registry.

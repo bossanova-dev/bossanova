@@ -477,7 +477,7 @@ final class RenewingWorkOS: URLProtocol, @unchecked Sendable {
 
     let onSettings = try await backend.machineSettings(machineID: "d-on")
     #expect(onSettings.isEncryptionRequired == true)
-    #expect(onSettings.cloudControl == "Full control")
+    #expect(onSettings.cloudControl == "Full access")
 
     let offSettings = try await backend.machineSettings(machineID: "d-off")
     #expect(offSettings.isEncryptionRequired == false)

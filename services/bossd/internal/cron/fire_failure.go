@@ -111,8 +111,8 @@ func (s *Scheduler) noteFailingCron(ctx context.Context, job *domain.CronJob, co
 		return
 	}
 	key := fmt.Sprintf("cron-failing:%s:%s", job.ID, failedAt.UTC().Format(time.RFC3339))
-	body := fmt.Sprintf("Cron %s failed %d fires in a row before %s.\n\nLast error: %s\n\nCheck `boss cron show %s` and the agent account it runs on.",
-		job.Name, count, before, summary, job.ID)
+	body := fmt.Sprintf("Cron %s failed %d fires in a row before %s.\n\nLast error: %s\n\nOpen it in Settings, under Scheduler, and check the agent account it runs on.",
+		job.Name, count, before, summary)
 	if _, err := s.notes.Create(ctx, domain.CreateNoteParams{
 		RepoID:         job.RepoID,
 		Body:           body,

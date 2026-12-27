@@ -5,7 +5,7 @@ import Testing
 
 @Suite struct CatchUpTests {
   @Test func aPassGoesThroughEverySessionAndSaysWhatCameOfEach() {
-    var pass = CatchUp(sessionIDs: ["a", "b", "c", "d"])
+    var pass = CatchUp(ids: ["a", "b", "c", "d"])
     pass.finish("a", .answered)
     #expect(pass.currentID == "b" && pass.index == 1)
     pass.finish("b", .skipped)
@@ -21,7 +21,7 @@ import Testing
   }
 
   @Test func whatWasPutAsideOrResumedIsNotCountedAsStillWaiting() {
-    var pass = CatchUp(sessionIDs: ["a", "b", "c"])
+    var pass = CatchUp(ids: ["a", "b", "c"])
     pass.finish("a", .later)
     pass.finish("b", .resumed)
     pass.finish("c", .merged)
@@ -29,7 +29,7 @@ import Testing
   }
 
   @Test func goingBackStopsOnlyAtWhatWasSkipped() {
-    var pass = CatchUp(sessionIDs: ["a", "b", "c"])
+    var pass = CatchUp(ids: ["a", "b", "c"])
     #expect(!pass.canGoBack)
     pass.finish("a", .skipped)
     pass.finish("b", .merged)
@@ -48,7 +48,29 @@ import Testing
     func session(_ id: String, _ kind: AttentionKind) -> Session { Session(id: id, title: id, attention: Attention(kind: kind)) }
     let needs = ListGroup(id: "needs", label: "Needs you", sessions: [session("q", .question), session("f", .fix)])
     let working = ListGroup(id: "working", label: "Working", sessions: [session("w", .inProgress), session("q", .question)])
-    #expect(CatchUp([needs, working]).sessionIDs == ["q", "f"])
+    #expect(CatchUp([needs, working]).ids == ["q", "f"])
+  }
+
+  @Test("a pass has a card for each task, and Not now takes the whole session @human-tasks.AC543101")
+  func aPassHasACardForEachTask() {
+    var asks = Session(id: "s", title: "s", attention: Attention(kind: .question, sentence: "Which plan?", humanTaskID: "t1"))
+    asks.humanTasks = [HumanTask(id: "t1", chatID: "c", title: "Which plan?"), HumanTask(id: "t2", chatID: "c", title: "Pay once")]
+    #expect(asks.needs.map(\.id) == ["s/t1", "s/t2"] && asks.needLine == "Which plan? · 1 more")
+    var fix = asks
+    fix.id = "f"
+    fix.attention = Attention(kind: .fix, sentence: "Two checks fail.")
+    #expect(fix.needs.map(\.id) == ["f", "f/t1", "f/t2"])
+    // One this device cannot open has the ask, but none of its tasks.
+    asks.humanTasks = []
+    #expect(asks.needs.map(\.id) == ["s"])
+
+    var pass = CatchUp(ids: ["s/t1", "f", "s/t2", "g"])
+    pass.finish("s/t1", .dismissed)
+    pass.putAside("f")
+    pass.putAside("s")
+    #expect(pass.currentID == "g" && pass.outcomes["s/t2"] == .later)
+    pass.undoPutAside("s")
+    #expect(pass.outcomes["s/t2"] == .skipped && pass.outcomes["s/t1"] == .dismissed && pass.outcomes["f"] == .later)
   }
 
   @Test func theLastWordsAreTheAgentsBeforeItsQuestion() {

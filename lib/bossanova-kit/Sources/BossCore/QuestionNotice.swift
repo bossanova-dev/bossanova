@@ -41,6 +41,17 @@ public struct QuestionNotice: Sendable, Equatable {
     actions = Self.actions(question)
   }
 
+  /// `action`'s id with the question it answers. A name is lent to one question after another, so an
+  /// old notification can come to show a newer one's answers.
+  public static func id(_ action: Action, for questionID: String) -> String { "\(action.id)@\(questionID)" }
+
+  /// Splits what `id(_:for:)` made, and says whether it was about `questionID`.
+  public static func read(actionID: String, about questionID: String) -> (action: String, isCurrent: Bool) {
+    let parts = actionID.split(separator: "@", maxSplits: 1).map(String.init)
+    guard parts.count == 2 else { return (actionID, true) }
+    return (parts[0], parts[1] == questionID)
+  }
+
   /// The answer an action stands for; nil for one that only opens the app.
   public static func answer(actionID: String, reply: String?) -> QuestionAnswer? {
     if actionID == "reply" {
@@ -53,6 +64,7 @@ public struct QuestionNotice: Sendable, Equatable {
 
   private static func body(_ question: ChatQuestion, agent: String) -> String {
     guard question.isPermission else { return question.text }
+    if question.isPlan { return "\(agent) has a plan ready" }
     let detail = question.detail.trimmingCharacters(in: .whitespacesAndNewlines)
     if question.title.hasPrefix("Bash command"), !detail.isEmpty { return "\(agent) wants to run \(detail)" }
     let asked = question.title.isEmpty ? question.text : question.title

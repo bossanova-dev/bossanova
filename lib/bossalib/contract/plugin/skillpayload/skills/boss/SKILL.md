@@ -223,12 +223,13 @@ A note is repo-scoped free-text one run records so a later one can read it back:
 
 A question left in a transcript is easily missed among many chats. A human task puts it in **Needs you** and **Catch up** in every Bossanova app, and the answer comes back to the chat that asked as a message, which wakes it.
 
-`references/task.md` documents the `boss task` CLI. From an MCP-aware host the operations are four tools:
+`references/task.md` documents the `boss task` CLI. From an MCP-aware host the operations are five tools:
 
-- `create_human_task` — ask. `title` is one line; `body` holds what the person needs to decide without opening the chat; `options` are suggested answers. The chat that asks is always your own.
+- `create_human_task` — ask. `title` is one line; `body` holds what the person needs to decide without opening the chat; `options` are suggested answers. The chat that asks is always your own. `assignee` asks one member of the organization instead of whoever started the chat.
 - `list_human_tasks` — what is open, oldest first; `include_closed` adds answered and canceled ones.
 - `answer_human_task` — answer another chat's task for the person. `confidence_reason` is required.
 - `cancel_human_task` — withdraw one that no longer needs a person.
+- `assign_human_task` — hand one of your session's tasks to another member, by email address or name, or back to whoever started the chat. Do it only when somebody named that person for it.
 
 ### Rules
 

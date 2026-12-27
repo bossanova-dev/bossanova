@@ -64,7 +64,7 @@ public struct DaemonEndpoint: Sendable, Equatable {
           guard let token = endpoint.readToken() else {
             throw ConnectError(
               code: .unauthenticated,
-              message: "bossd's socket token is missing; start the daemon or check \(endpoint.tokenPath)")
+              message: "Bossanova on this Mac isn’t ready yet. Quit the app and open it again.")
           }
           return ["Authorization": "Bearer \(token)"]
         }

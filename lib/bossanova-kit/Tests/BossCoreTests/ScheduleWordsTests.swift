@@ -16,6 +16,7 @@ import Testing
     let url = try #require(Bundle.module.url(forResource: "Fixtures/schedule-words", withExtension: "json"))
     let table = try JSONDecoder().decode(Table.self, from: Data(contentsOf: url))
     let words = [
+      "noSchedules": ScheduleWords.noSchedules,
       "runModeTitle": ScheduleWords.runModeTitle, "startSession": ScheduleWords.startSession,
       "wakeChat": ScheduleWords.wakeChat, "whereSession": ScheduleWords.whereSession,
       "whereChat": ScheduleWords.whereChat, "chatTitle": ScheduleWords.chatTitle, "chatHelp": ScheduleWords.chatHelp,

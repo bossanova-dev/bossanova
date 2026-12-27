@@ -71,7 +71,7 @@ public enum ConnectionState: Equatable, Sendable {
   public func text(host: String) -> String {
     switch self {
     case .connected: "Connected to \(host)"
-    case .starting: "Starting bossd…"
+    case .starting: "Starting Bossanova…"
     case .reconnecting: "Reconnecting…"
     case .failed(let why): why
     }

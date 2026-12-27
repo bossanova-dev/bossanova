@@ -95,6 +95,11 @@ type repoMgmtWorktree struct {
 	originURL  string
 	cloneErr   error
 	cloneCalls int
+	branch     string
+}
+
+func (w *repoMgmtWorktree) DetectDefaultBranch(context.Context, string) (string, error) {
+	return w.branch, nil
 }
 
 func (w *repoMgmtWorktree) IsGitRepo(context.Context, string) bool { return w.isGitRepo }
@@ -337,6 +342,7 @@ func TestCloneAndRegisterRepo(t *testing.T) {
 		wantClone   bool
 		wantSetup   *string
 		wantBase    string
+		wantBranch  string
 		wantOrigin  string
 		wantTrusted bool
 	}{
@@ -421,6 +427,13 @@ func TestCloneAndRegisterRepo(t *testing.T) {
 			wantClone: true,
 			wantSetup: &setup,
 			wantBase:  seededWorktreeBase,
+		},
+		{
+			name:       "an unnamed default branch is read from the clone",
+			req:        &pb.CloneAndRegisterRepoRequest{CloneUrl: "https://github.com/o/r", LocalPath: missingDir},
+			worktrees:  &repoMgmtWorktree{originURL: "https://github.com/o/r", branch: "trunk"},
+			wantClone:  true,
+			wantBranch: "trunk",
 		},
 		{
 			name:        "explicit trust is preserved",
@@ -514,6 +527,9 @@ func TestCloneAndRegisterRepo(t *testing.T) {
 			}
 			if tc.wantBase != "" && repos.createParams.WorktreeBaseDir != tc.wantBase {
 				t.Fatalf("Create WorktreeBaseDir = %q, want %q", repos.createParams.WorktreeBaseDir, tc.wantBase)
+			}
+			if tc.wantBranch != "" && repos.createParams.DefaultBaseBranch != tc.wantBranch {
+				t.Fatalf("Create DefaultBaseBranch = %q, want %q", repos.createParams.DefaultBaseBranch, tc.wantBranch)
 			}
 		})
 	}

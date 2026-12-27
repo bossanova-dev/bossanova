@@ -1,4 +1,4 @@
-import ts from 'typescript'
+import ts from '@typescript/typescript6'
 import { scannedFiles } from './registry.mjs'
 
 /** Canonical, tracked source files covered by a comment guard's registry record. */

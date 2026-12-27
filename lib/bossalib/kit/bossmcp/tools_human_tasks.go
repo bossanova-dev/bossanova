@@ -25,6 +25,7 @@ type CreateHumanTaskArgs struct {
 	Options        []string `json:"options,omitempty" jsonschema:"suggested answers, max 8"`
 	AgentSessionID string   `json:"agent_session_id,omitempty" jsonschema:"the asking chat; default yours"`
 	IdempotencyKey string   `json:"idempotency_key,omitempty"`
+	Assignee       string   `json:"assignee,omitempty" jsonschema:"ask this organization member instead of the chat's starter"`
 }
 
 // AnswerHumanTaskArgs is the typed argument struct for answer_human_task.
@@ -37,6 +38,12 @@ type AnswerHumanTaskArgs struct {
 // CancelHumanTaskArgs is the typed argument struct for cancel_human_task.
 type CancelHumanTaskArgs struct {
 	ID string `json:"id"`
+}
+
+// AssignHumanTaskArgs is the typed argument struct for assign_human_task.
+type AssignHumanTaskArgs struct {
+	ID       string `json:"id"`
+	Assignee string `json:"assignee,omitempty" jsonschema:"email, name or user id; omit for the chat's starter"`
 }
 
 func registerHumanTaskReadTool(server *mcp.Server, backend Backend, opts Options) {
@@ -66,7 +73,7 @@ func registerHumanTaskWriteTools(server *mcp.Server, backend Backend, opts Optio
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, args CreateHumanTaskArgs) (*mcp.CallToolResult, any, error) {
 		return withHumanTasks(backend, func(tasks HumanTaskBackend) (any, error) {
 			return tasks.CreateHumanTask(ctx, &pb.CreateHumanTaskRequest{
-				AgentSessionId: args.AgentSessionID, Title: args.Title, Body: args.Body, Options: args.Options, IdempotencyKey: args.IdempotencyKey,
+				AgentSessionId: args.AgentSessionID, Title: args.Title, Body: args.Body, Options: args.Options, IdempotencyKey: args.IdempotencyKey, Assignee: args.Assignee,
 			})
 		})
 	})
@@ -89,6 +96,15 @@ func registerHumanTaskWriteTools(server *mcp.Server, backend Backend, opts Optio
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, args CancelHumanTaskArgs) (*mcp.CallToolResult, any, error) {
 		return withHumanTasks(backend, func(tasks HumanTaskBackend) (any, error) {
 			return tasks.CancelHumanTask(ctx, args.ID)
+		})
+	})
+	addTool(server, opts, &mcp.Tool{
+		Name:        "assign_human_task",
+		Description: "Hand an open task to another member of the organization.",
+		Annotations: &mcp.ToolAnnotations{},
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, args AssignHumanTaskArgs) (*mcp.CallToolResult, any, error) {
+		return withHumanTasks(backend, func(tasks HumanTaskBackend) (any, error) {
+			return tasks.AssignHumanTask(ctx, args.ID, args.Assignee)
 		})
 	})
 }

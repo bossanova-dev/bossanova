@@ -177,7 +177,7 @@ public enum ListGrouping: String, Sendable, CaseIterable, Codable {
   public var label: String {
     switch self {
     case .status: "Status"
-    case .machine: "Machine"
+    case .machine: "Computer"
     case .needs: "Needs"
     case .ungrouped: "None"
     case .parent: "Parent"

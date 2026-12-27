@@ -276,12 +276,12 @@ struct Markdown: View {
 
   @ViewBuilder func block(_ b: MarkdownBlock) -> some View {
     switch b {
-    case .paragraph(let p): inline(p)
-    case .heading(let level, let h): inline(h).font(level <= 2 ? Face.heading : Face.body.weight(.semibold)).foregroundStyle(Palette.title)
+    case .paragraph(let p): inline(p).fixedSize(horizontal: false, vertical: true)
+    case .heading(let level, let h): inline(h).font(level <= 2 ? Face.heading : Face.body.weight(.semibold)).foregroundStyle(Palette.title).fixedSize(horizontal: false, vertical: true)
     case .listItem(let marker, let item):
       HStack(alignment: .firstTextBaseline, spacing: Scale.sp8) {
         Text(marker).monospacedDigit().foregroundStyle(Palette.secondary).frame(minWidth: Scale.sp16, alignment: .trailing)
-        inline(item)
+        inline(item).fixedSize(horizontal: false, vertical: true)
       }
     case .quote(let q):
       inline(q).foregroundStyle(Palette.secondary).quoteBar()

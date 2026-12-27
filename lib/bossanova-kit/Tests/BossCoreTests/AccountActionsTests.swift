@@ -39,7 +39,7 @@ import Testing
   @Test func eachAccountIsNamedWithItsDaemonsAndSettings() {
     let a = account("a", label: "Second", status: "disabled", members: ["d1", "d9"])
     #expect(AccountSuggestion.name(a, machines) == "Second on delta, d9")
-    #expect(AccountSuggestion.settings(a) == "Status: disabled · Priority: 0 · Sync scope: All daemons")
+    #expect(AccountSuggestion.settings(a) == "Status: disabled · Priority: 0 · Sync scope: All computers")
   }
 
   // MARK: Remove and Test
@@ -53,10 +53,10 @@ import Testing
   @Test func removeNamesEveryDaemonItDeletesFromAndWhoKeepsACopy() {
     #expect(
       syncedRow(online: ["d1"]).removeMessage(machines)
-        == "Remove team (claude) from delta? The credential is deleted from the daemon keyring. cloud is offline and keeps its copy.")
+        == "Remove team (claude) from delta? The credential is deleted from the computer keyring. cloud is offline and keeps its copy.")
     #expect(
       syncedRow(online: ["d1", "d2"]).removeMessage(machines)
-        == "Remove team (claude) from delta and cloud? The credential is deleted from each daemon’s keyring.")
+        == "Remove team (claude) from delta and cloud? The credential is deleted from each computer’s keyring.")
     #expect(AccountDisplayRow.joinNames(["a", "b", "c"]) == "a, b and c")
   }
 

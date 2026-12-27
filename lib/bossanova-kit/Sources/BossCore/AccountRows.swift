@@ -135,7 +135,7 @@ extension SyncedAgentAccount {
 }
 
 extension AccountDisplayRow {
-  static let allDaemonsScope = "All your daemons"
+  static let allDaemonsScope = "All your computers"
 
   public var name: String { row.account.label.isEmpty ? row.account.id : row.account.label }
 
@@ -157,7 +157,7 @@ extension AccountDisplayRow {
       let name = machine?.isOnline == true ? host : "\(host) (offline)"
       if !names.contains(name) { names.append(name) }
     }
-    return names.isEmpty ? "No daemons" : names.joined(separator: ", ")
+    return names.isEmpty ? "No computers" : names.joined(separator: ", ")
   }
 
   /// How many live sessions use the row's account, across every member.
@@ -229,7 +229,7 @@ public struct AccountGroups: Sendable, Equatable {
     if synced > 0 { return "" }
     if total > 0 { return "No synced accounts" }
     if readFailed { return "" }
-    return onlineDaemons == 0 ? "No accounts are registered. Start bossd on your machine to add one." : "No accounts are registered"
+    return onlineDaemons == 0 ? "No accounts are registered. Open Bossanova on a computer to add one." : "No accounts are registered"
   }
 }
 

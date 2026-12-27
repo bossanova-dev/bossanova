@@ -64,6 +64,9 @@ struct ChatScreen: View {
     chat.status == .question ? transcript.messages.last(where: { $0.question != nil })?.question : nil
   }
 
+  /// Words sent while a permission waits go after it, so only other questions ask for an answer.
+  var isAskingForWords: Bool { chat.status == .question && !isPromptHidden && openQuestion?.isPermission != true }
+
   /// The agent waits on something only its terminal shows: no question came with the chat, and
   /// either its last words ask nothing or a message is held behind a prompt. The chat has to say so.
   var isPromptHidden: Bool {
@@ -119,6 +122,7 @@ struct ChatScreen: View {
     let drawn = drawn(blocks)
     ScrollViewReader { proxy in
       addingEarlier(ScrollView { messages(blocks, drawn) }, blocks, drawn)
+      .environment(\.bringFile, FileBringer(model: model, sessionID: session.id, chatID: chat.id))
       .scrollDismissesKeyboard(.interactively)
       .defaultScrollAnchor(.top, for: .alignment)
       .defaultScrollAnchor(.bottom, for: .initialOffset)
@@ -286,9 +290,13 @@ struct ChatScreen: View {
           model.go(.terminal(chatID: chat.id))
         } answer: {
           Keyboard.close()
-          model.answer(q, $0, session: session, chatID: chat.id)
+          return await model.submit($0, to: q, session: session, chatID: chat.id)
         }
-        .id(q.id)
+        // Not its id, which moves on each second for a prompt that counts down.
+        .id(q.asked)
+      }
+      if let task = session.openTask(in: chat.id), !isFocused {
+        TaskCard(task: task, session: session, model: model, isUnderQuestion: openQuestion != nil).id(task.id)
       }
       if isPromptHidden {
         HiddenPromptCard(agent: agent, isHolding: held.contains { $0.reason == .prompt }) { model.go(.terminal(chatID: chat.id)) }
@@ -297,7 +305,7 @@ struct ChatScreen: View {
       if compose == nil { NextSteps(session: session, model: model) }
       ReplyBar(
         text: Binding(get: { draft }, set: { draft = $0 }),
-        placeholder: chat.status == .question && !isPromptHidden ? "Answer \(agent)…" : compose?.placeholder ?? "Reply…",
+        placeholder: isAskingForWords ? "Answer \(agent)…" : compose?.placeholder ?? "Reply…",
         files: files, isSending: isSending, allowsFiles: compose?.record == nil,
         hasMore: compose?.hasReplies ?? false, fix: fileFix, focus: $isFocused, fail: { model.banner = AppModel.Banner(text: $0, isError: true) },
         stop: chat.status == .working && model.capabilities.contains(.stopChats) ? { model.askStopChat(session, chat) } : nil, send: send)
@@ -799,174 +807,5 @@ struct HiddenPromptCard: View {
     .padding(Scale.sp16)
     .glassEffect(.regular.tint(Palette.accentSoft), in: .rect(cornerRadius: 26))
     .accessibilityElement(children: .contain)
-  }
-}
-
-/// A question the agent waits on, over the reply box: who asks, what about, then the answers as
-/// full-width buttons a thumb can reach.
-struct QuestionCard: View {
-  let question: ChatQuestion
-  let agent: String
-  let canAnswer: Bool
-  /// On glass over a chat; a page's own content, as in Catch up, is flat.
-  let isFloating: Bool
-  /// The keyboard is up for the reply box, which would be left one line tall beside the whole card.
-  let isMakingRoom: Bool
-  let openTerminal: () -> Void
-  let answer: (QuestionAnswer) -> Void
-  /// What is typed under the choices, kept until the question is answered.
-  @Binding var words: String
-  @State private var ticked: Set<Int>
-  /// Folded to its first line, so the conversation it is about can be read before answering.
-  @State private var isFolded = false
-  /// Counts the answers given, each of them felt.
-  @State private var answers = 0
-
-  init(
-    question: ChatQuestion, agent: String, canAnswer: Bool, words: Binding<String>, isFloating: Bool = true, isMakingRoom: Bool = false, openTerminal: @escaping () -> Void,
-    answer: @escaping (QuestionAnswer) -> Void
-  ) {
-    self.isFloating = isFloating
-    self.isMakingRoom = isMakingRoom
-    self.question = question
-    self.agent = agent
-    self.canAnswer = canAnswer
-    _words = words
-    self.openTerminal = openTerminal
-    self.answer = answer
-    _ticked = State(initialValue: Set(question.selectedOptionIndexes))
-  }
-
-  var isPickable: Bool { canAnswer && question.isAnswerable }
-  /// Words someone typed in the terminal are theirs: shown, never replaced.
-  var isTypedElsewhere: Bool { !question.freeText.isEmpty }
-  var typed: String { isTypedElsewhere ? "" : words.trimmingCharacters(in: .whitespacesAndNewlines) }
-
-  var body: some View {
-    Group {
-      if isFloating {
-        ViewThatFits(in: .vertical) {
-          parts
-          ScrollView { parts }
-        }
-        .frame(maxHeight: 420)
-        .fixedSize(horizontal: false, vertical: true)
-        .glassEffect(.regular.tint(Palette.accentSoft), in: .rect(cornerRadius: 26))
-      } else {
-        parts.background(RoundedRectangle(cornerRadius: Phone.card, style: .continuous).fill(Palette.accentSoft))
-      }
-    }
-    .accessibilityElement(children: .contain)
-    .accessibilityLabel("Question")
-    .onChange(of: isMakingRoom) { moving { isFolded = isMakingRoom } }
-    .sensoryFeedback(.impact(weight: .light), trigger: answers)
-  }
-
-  func give(_ a: QuestionAnswer) {
-    answers += 1
-    answer(a)
-  }
-
-  var parts: some View {
-    VStack(alignment: .leading, spacing: Scale.sp10) {
-      Button { moving { isFolded.toggle() } } label: {
-        HStack(spacing: Scale.sp6) {
-          StatusGlyph(kind: .answer)
-          Text(question.isPermission ? "\(agent) needs your permission" : "\(agent) has a question")
-          Spacer(minLength: 0)
-          Image(web: .down, size: Scale.iconLg).rotationEffect(.degrees(isFolded ? 180 : 0))
-        }
-        .font(Face.miniMedium)
-        .foregroundStyle(Token.link)
-        .frame(minHeight: Scale.sp28)
-        .reach(8)
-      }
-      .buttonStyle(.plain)
-      .accessibilityValue(isFolded ? "Collapsed" : "Expanded")
-      if !isFolded { ask }
-    }
-    .padding(.horizontal, Scale.sp16)
-    .padding(.top, Scale.sp10)
-    .padding(.bottom, isFolded ? Scale.sp10 : Scale.sp16)
-    .frame(maxWidth: .infinity, alignment: .leading)
-  }
-
-  var ask: some View {
-    VStack(alignment: .leading, spacing: Scale.sp10) {
-      if !question.title.isEmpty { Text(question.title).font(Face.body.weight(.semibold)).foregroundStyle(Palette.title) }
-      if question.isDetailTruncated {
-        ErrorNote("The top of this command was cut off. Open the terminal and read it in full before you approve it.")
-      }
-      if !question.detail.isEmpty {
-        ScrollView {
-          Text(verbatim: question.detail).font(Face.monoMini).foregroundStyle(Palette.body).textSelection(.enabled)
-            .frame(maxWidth: .infinity, alignment: .leading).padding(Scale.sp12)
-        }
-        .frame(maxHeight: 160)
-        .fixedSize(horizontal: false, vertical: true)
-        .codeBox()
-      }
-      if !question.warning.isEmpty { ErrorNote(question.warning) }
-      if !question.text.isEmpty { Text(LocalizedStringKey(question.text)).font(Face.body).foregroundStyle(Palette.title) }
-      if question.isMultiSelect { choices } else { options }
-      if canAnswer, !question.isAnswerable {
-        Button("\(agent) asked in its terminal menu. Open the terminal to answer.", action: openTerminal)
-          .font(Face.small).foregroundStyle(Token.link).multilineTextAlignment(.leading)
-      }
-    }
-    .frame(maxWidth: .infinity, alignment: .leading)
-  }
-
-  @ViewBuilder var options: some View {
-    VStack(spacing: Scale.sp8) {
-      ForEach(Array(question.options.enumerated()), id: \.offset) { i, option in
-        Button { give(.option(i)) } label: { Text(option).lineLimit(3).multilineTextAlignment(.center).padding(.vertical, Scale.sp6) }
-          .buttonStyle(.wide)
-          .disabled(!isPickable)
-      }
-      if question.hasFreeText {
-        HStack(spacing: Scale.sp8) {
-          field
-          Button("Answer") { give(.text(typed)) }.buttonStyle(.pillPrimary).disabled(!isPickable || typed.isEmpty)
-        }
-      }
-    }
-  }
-
-  @ViewBuilder var choices: some View {
-    VStack(spacing: Scale.sp4) {
-      ForEach(Array(question.options.enumerated()), id: \.offset) { i, option in
-        Button { if ticked.remove(i) == nil { ticked.insert(i) } } label: {
-          HStack(spacing: Scale.sp10) {
-            RoundedRectangle(cornerRadius: Scale.rSm).strokeBorder(ticked.contains(i) ? Token.accent : Token.cbBorder, lineWidth: 1.5)
-              .background(RoundedRectangle(cornerRadius: Scale.rSm).fill(ticked.contains(i) ? Token.accent : .clear))
-              .overlay { if ticked.contains(i) { Image(web: .check, size: Scale.iconMd).foregroundStyle(Token.onAccent) } }
-              .frame(width: 22, height: 22)
-            Text(option).font(Face.body).foregroundStyle(Palette.title).multilineTextAlignment(.leading)
-            Spacer(minLength: 0)
-          }
-          .frame(minHeight: Phone.target)
-          .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(ticked.contains(i) ? .isSelected : [])
-      }
-      if question.hasFreeText { field }
-      Button("Submit") { give(.choices(ticked.sorted(), text: typed)) }
-        .buttonStyle(.widePrimary)
-        .disabled(ticked.isEmpty && typed.isEmpty)
-        .padding(.top, Scale.sp4)
-    }
-    .disabled(!isPickable)
-  }
-
-  var field: some View {
-    TextField("Type something", text: isTypedElsewhere ? .constant(question.freeText) : $words)
-      .font(Face.body)
-      .padding(.horizontal, Scale.sp14)
-      .frame(minHeight: Phone.target)
-      .background(Capsule().fill(Token.field))
-      .overlay(Capsule().strokeBorder(Token.fieldBorder, lineWidth: 1))
-      .disabled(!isPickable || isTypedElsewhere)
   }
 }

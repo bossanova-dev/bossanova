@@ -60,7 +60,7 @@ import Testing
 
     let events = await Self.take(10, from: channel)
 
-    #expect(events == [.ended("This machine keeps its terminals private, so they open only from an approved device.")])
+    #expect(events == [.ended("This computer keeps its terminals private, so they open only from an approved device.")])
     #expect(opened.withLock { $0 } == 1)
   }
 

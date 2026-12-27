@@ -5,6 +5,7 @@ options:
   bundleIdPrefix: dev.bossanova
   deploymentTarget:
     iOS: "26.0"
+    watchOS: "26.0"
   createIntermediateGroups: true
 settings:
   base:
@@ -39,6 +40,7 @@ targets:
         product: BossMobile
       - target: BossanovaNotifications
       - target: BossanovaLiveCard
+      - target: BossanovaWatch
   # Puts a session's title, and its question, in each push notification, on the phone.
   BossanovaNotifications:
     type: app-extension
@@ -75,6 +77,43 @@ targets:
         product: BossApp
       - package: bossanova-kit
         product: BossCore
+  # The Apple Watch app. It works through the iPhone app, which alone is signed in.
+  BossanovaWatch:
+    type: application
+    platform: watchOS
+    sources:
+      - path: Watch
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.bossanova.ios.watchkitapp
+        PRODUCT_NAME: BossanovaWatch
+        INFOPLIST_FILE: Watch/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Watch/Watch.entitlements
+        GENERATE_INFOPLIST_FILE: NO
+        TARGETED_DEVICE_FAMILY: "4"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+    dependencies:
+      - package: bossanova-kit
+        product: BossCore
+      - target: BossanovaWatchFace
+  # What the watch face and the Smart Stack show.
+  BossanovaWatchFace:
+    type: app-extension
+    platform: watchOS
+    sources:
+      - path: WatchFace
+      - path: Watch/Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.bossanova.ios.watchkitapp.face
+        INFOPLIST_FILE: WatchFace/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Watch/Watch.entitlements
+        GENERATE_INFOPLIST_FILE: NO
+        TARGETED_DEVICE_FAMILY: "4"
+    dependencies:
+      - package: bossanova-kit
+        product: BossCore
 schemes:
   BossanovaPhone:
     build:
@@ -83,3 +122,7 @@ schemes:
     test:
       targets:
         - package: BossanovaPhone/BossMobileTests
+  BossanovaWatch:
+    build:
+      targets:
+        BossanovaWatch: all

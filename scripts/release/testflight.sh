@@ -61,6 +61,10 @@ app="$archive/Products/Applications/Bossanova.app"
 if [ "$1" = macos ]; then
   codesign --force --sign - --entitlements services/macos/App/BossanovaTestFlight.entitlements "$app"
 else
+  # From the inside out, as signing an app seals what it holds.
+  codesign --force --sign - --entitlements services/ios/Watch/Watch.entitlements \
+    "$app/Watch/BossanovaWatch.app/PlugIns/BossanovaWatchFace.appex"
+  codesign --force --sign - --entitlements services/ios/Watch/Watch.entitlements "$app/Watch/BossanovaWatch.app"
   codesign --force --sign - --entitlements services/ios/Notifications/Notifications.entitlements \
     "$app/PlugIns/BossanovaNotifications.appex"
   codesign --force --sign - --entitlements services/ios/LiveCard/LiveCard.entitlements \

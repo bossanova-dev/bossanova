@@ -68,8 +68,17 @@ extension Attention {
       progressLabel: a.progressLabel, targetChatID: a.targetChatID, proofURL: a.proofURL,
       isUnverified: a.isUnverified, shouldShowDisplayLabel: a.shouldShowDisplayLabel,
       confidence: Confidence(a.confidenceLevel), loweredBy: a.loweredBy, asks: a.asks,
-      statusPhrase: a.statusPhrase, statusDetail: a.statusDetail, alertKey: a.alertKey,
-      actions: a.actions.compactMap(AskFactAction.init), parkCodes: a.parkCodes)
+      statusPhrase: a.statusPhrase, statusDetail: PlainErrors.words(a.statusDetail), alertKey: a.alertKey,
+      actions: a.actions.compactMap(AskFactAction.init), parkCodes: a.parkCodes, humanTaskID: a.humanTaskID)
+  }
+}
+
+extension HumanTask {
+  init(_ t: Bossanova_V1_HumanTask) {
+    self.init(
+      id: t.id, chatID: t.agentSessionID, title: t.title, body: t.body, options: t.options,
+      createdAt: t.hasCreatedAt ? t.createdAt.dateValue : nil, assigneeUserID: t.assigneeUserID,
+      assigneeName: t.assigneeName)
   }
 }
 
@@ -137,6 +146,11 @@ extension Session {
       updatedAt: p.hasUpdatedAt ? p.updatedAt.dateValue : nil,
       archivedAt: p.hasArchivedAt ? p.archivedAt.dateValue : nil)
     snooze = p.hasCallerSnooze ? SnoozeTerm(p.callerSnooze) : nil
+    humanTasks = p.humanTasks.map { HumanTask($0) }
+    callerUserID = p.callerUserID
+    ownerUserID = p.ownerUserID
+    // The server points the ask at the reader's own task without being able to read its title.
+    if let asked = humanTasks.first(where: { $0.id == attention.humanTaskID }) { attention.sentence = asked.title }
     agentActiveAt = p.hasLastAgentActivityAt && !p.hasActiveChat_p ? p.lastAgentActivityAt.dateValue : nil
   }
 }
@@ -289,7 +303,8 @@ extension TimelineStep {
     case .failed: state = .failed
     default: state = .pending
     }
-    self.init(id: index, at: t.hasAt ? t.at.dateValue : nil, title: t.title, detail: t.detail, state: state)
+    self.init(
+      id: index, at: t.hasAt ? t.at.dateValue : nil, title: t.title, detail: PlainErrors.words(t.detail), state: state)
   }
 }
 

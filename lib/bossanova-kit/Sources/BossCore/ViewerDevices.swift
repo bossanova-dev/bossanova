@@ -71,7 +71,7 @@ public enum ViewerFingerprint {
   }
 }
 
-/// One browser on the Viewer devices section.
+/// One browser on the Devices section.
 public struct ViewerDeviceRow: Identifiable, Sendable, Hashable {
   public var device: LocalViewerDevice
   /// When it was registered with the account, where the account could be read.

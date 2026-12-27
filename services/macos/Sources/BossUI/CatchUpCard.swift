@@ -14,9 +14,10 @@ struct CardAction: Identifiable {
   var cap: String { key == CardKeys.enter ? "↩" : key == CardKeys.escape ? "Esc" : key }
 }
 
-/// One session of the pass: what it asks, and a key for each thing to do about it.
+/// One need of the pass: what is asked, and a key for each thing to do about it.
 struct CatchUpCard: View {
   let session: Session
+  let need: Need
   let model: AppModel
   let keys: CardKeys
   @State var confirming: AskAction?
@@ -30,11 +31,15 @@ struct CatchUpCard: View {
     ScrollView {
       VStack(alignment: .leading, spacing: Scale.sp10) {
         heading
-        if isAnswerable {
+        if let task = need.task {
+          CardTask(
+            task: task, session: session, model: model, keys: keys,
+            actions: [CardAction(title: "Open chat", key: "o") { model.open(sessionID: session.id, tab: .chats, chatID: task.chatID) }] + always)
+        } else if isAnswerable {
           CardQuestion(session: session, chatID: chatID, model: model, keys: keys, actions: [open("Open chat", key: "o")] + always)
         } else {
           facts
-          if let confirming { confirm(confirming) } else { CardActions(sessionID: session.id, actions: own + always, stage: model.merges[session.id], keys: keys) }
+          if let confirming { confirm(confirming) } else { CardActions(needID: need.id, actions: own + always, stage: model.merges[session.id], keys: keys) }
         }
       }
       .padding(Scale.sp20)
@@ -51,10 +56,10 @@ struct CatchUpCard: View {
 
   @ViewBuilder var heading: some View {
     HStack(spacing: Scale.sp8) {
-      if let ask = session.ask { AskTag(kind: ask.kind) }
+      if let ask = session.ask { AskTag(kind: need.task == nil ? ask.kind : .question) }
       Text(session.reference).lineLimit(1).truncationMode(.tail)
       Spacer(minLength: 0)
-      Text(RelativeTime.rowAge(session.updatedAt, now: now)).monospacedDigit()
+      Text(RelativeTime.rowAge(need.task?.createdAt ?? session.updatedAt, now: now)).monospacedDigit()
     }
     .font(.system(size: Scale.fsMini))
     .foregroundStyle(Palette.secondary)
@@ -135,7 +140,7 @@ struct CatchUpCard: View {
   var always: [CardAction] {
     [
       CardAction(title: "Not now", key: SessionAction.snooze.key, isEnabled: model.applies(.snooze, to: session)) { model.snooze(session) },
-      CardAction(title: "Skip", key: "j") { model.catchUp?.finish(session.id, .skipped) },
+      CardAction(title: "Skip", key: "j") { model.catchUp?.finish(need.id, .skipped) },
     ]
   }
 
@@ -146,7 +151,7 @@ struct CatchUpCard: View {
       .font(.system(size: Scale.fs14, weight: .medium))
       .foregroundStyle(Palette.title)
     CardActions(
-      sessionID: session.id,
+      needID: need.id,
       actions: [
         CardAction(title: isMerge ? "Merge" : "Resume", key: CardKeys.enter) {
           confirming = nil
@@ -194,12 +199,12 @@ private struct CardQuestion: View {
       QuestionDock(
         question: question, agent: AgentChoice.agentLabel(chats.chats.first { $0.id == chatID }?.agentName ?? ""), canAnswer: canAnswer,
         openTerminal: { model.open(sessionID: session.id, tab: .terminal, chatID: chatID) }, answer: answer)
-        .id(question.id)
+        .id(question.asked)
         .disabled(isAnswering)
     } else if let reason = session.ask?.reason(beside: transcript.lastSaid), !reason.isEmpty {
       Text(reason).font(.system(size: Scale.fs14)).foregroundStyle(Palette.body)
     }
-    CardActions(sessionID: session.id, actions: actions, hasPrimary: false, keys: keys, digits: digits)
+    CardActions(needID: session.id, actions: actions, hasPrimary: false, keys: keys, digits: digits)
   }
 
   var digits: [CardAction] {
@@ -221,7 +226,7 @@ private struct CardQuestion: View {
 
 /// A card's buttons, the first filled, each with its key. A merge under way stands in Merge's place.
 struct CardActions: View {
-  let sessionID: String
+  let needID: String
   let actions: [CardAction]
   var stage: MergeStage?
   var hasPrimary = true
@@ -235,7 +240,7 @@ struct CardActions: View {
   }
 
   var body: some View {
-    let _ = keys.set(Dictionary(live.map { ($0.key, $0.run) }, uniquingKeysWith: { a, _ in a }), for: sessionID)
+    let _ = keys.set(Dictionary(live.map { ($0.key, $0.run) }, uniquingKeysWith: { a, _ in a }), for: needID)
     FlowLayout(spacing: Scale.sp6) {
       if let stage { mark(stage) }
       ForEach(actions.filter { stage == nil || $0.key != SessionAction.merge.key }) { action in

@@ -178,7 +178,8 @@ session or chat and you'll land in the same view, auth permitting.
 1. **Sign in.** Visit
    [app.bossanova.dev](https://app.bossanova.dev) and authenticate
    with your account (WorkOS-backed SSO).
-2. **Pair your daemon.** On the machine where `bossd` runs:
+2. **Add your computer.** On a Mac, [install the app](../install.md), open it and sign in with the
+   same account. On Linux, or if you use the terminal app:
 
    <CommandTabs
    cli="boss login"
@@ -190,8 +191,8 @@ session or chat and you'll land in the same view, auth permitting.
    the machine hostname). For what the command prints and how to
    approve it, see [Signing In](./login.md#cli).
 
-3. **Open the web app.** Your daemon should now appear under
-   **Daemons**, and any sessions it's running should show up in
+3. **Open the web app.** Your computer should now appear under
+   **Computers**, and any sessions it's running should show up in
    **Sessions**.
 
 ## Local-only mode
@@ -246,28 +247,28 @@ In a chat's terminal, keys typed into the terminal go to the agent, so the
 keys above work only while focus is outside it; `Ctrl X` inside it leaves the
 terminal.
 
-## Link a phone or browser
+## Approve a phone or browser
 
-Link each phone or browser you use with Bossanova once. Until then it does not open encrypted
-sessions and terminals. Linking puts the browser on your device roster. A computer or browser that
-is already on the roster must approve it.
+Approve each phone or browser you use with Bossanova once. Until then it does not open encrypted
+sessions and terminals. A computer or browser
+that you already approved does it.
 
-The first time you sign in on a new browser, Bossanova asks you to link it. If you choose
-**Not now**, use **Link this browser** at the top of the sidebar, or open
+The first time you sign in on a new browser, Bossanova asks you to approve it. If you choose
+**Not now**, use **Approve this browser** at the top of the sidebar, or open
 **Settings → Security & access** and select **Approve this browser**.
 
-To link a browser:
+To approve a browser:
 
-1. On the new phone or browser, select **Link this browser**. Keep the page open. It shows a QR
-   code, a link and a fallback `boss devices approve <request>` command. The request expires after
+1. On the new phone or browser, select **Approve this browser**. Keep the page open. It shows a QR
+   code and a link. The request expires after
    10 minutes.
-2. Approve the request from a device that is already linked. Do one of these:
+2. Approve the request from a device you already approved. Do one of these:
    - On a computer that runs Bossanova, open boss or the Bossanova app. It shows the approval
      pop-up within a few seconds, with the requesting browser's name and its approximate location.
-     A linked browser shows the same pop-up while Bossanova is open in it.
-   - If no pop-up appears, run the `boss devices approve <request>` command that the page shows in
-     a terminal on that computer.
-   - With a linked phone, scan the QR code. Or open the link in a linked browser.
+     An approved browser shows the same pop-up while Bossanova is open in it.
+   - If no pop-up appears on a computer without the app, run `boss devices pending` there, then
+     `boss devices approve <request>`.
+   - With an approved phone, scan the QR code. Or open the link in an approved browser.
 3. Both screens show a six-digit code. Approve only if the codes are the same. Then confirm the
    code on the new browser.
 4. The new browser shows **This browser is approved**. Its encryption keys arrive from your
@@ -292,20 +293,20 @@ goes straight to **Trusted** and asks for no comparison. Otherwise choose **Conf
 new fingerprint.
 
 To retire a browser, remove it from **Settings → Devices** on another device or run
-`boss devices revoke <device>`. Once a browser is linked, Bossanova asks it to keep its storage, so
-Safari is less likely to clear the keys after a week without a visit. If the keys are lost, link the
+`boss devices revoke <device>`. Once a browser is approved, Bossanova asks it to keep its storage, so
+Safari is less likely to clear the keys after a week without a visit. If the keys are lost, approve the
 browser again: the approved page offers to remove the old entry with the same name.
 
-### If linking fails
+### If approving fails
 
-The **Link this browser** page names the step that failed:
+The **Approve this browser** page names the step that failed:
 
-| Message                                               | What to do                                                                                                                                                   |
-| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Couldn't load your device list                        | The browser could not reach Bossanova. Check the connection, then select **Try again**.                                                                      |
-| Your device list didn't verify                        | The device list failed its signature checks. Select **Try again**. If it fails again, open **Settings → Devices** on a linked device and check your devices. |
-| This browser couldn't create or read its keys         | The browser could not store its private keys. Turn off private browsing and allow website data for app.bossanova.dev, or use another browser.                |
-| This browser doesn't support the keys Bossanova needs | The browser does not support IndexedDB, X25519 or Ed25519. Update it, or use a current Safari, Chrome, Edge or Firefox.                                      |
-| Couldn't create the link request                      | Bossanova did not accept the request. Check the connection, then select **Try again**.                                                                       |
+| Message                                               | What to do                                                                                                                                              |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Couldn't load your device list                        | The browser could not reach Bossanova. Check the connection, then select **Try again**.                                                                 |
+| Your device list didn't verify                        | The device list failed its signature checks. Select **Try again**. If it fails again, open **Settings → Devices** on an approved device and check them. |
+| This browser couldn't create or read its keys         | The browser could not store its private keys. Turn off private browsing and allow website data for app.bossanova.dev, or use another browser.           |
+| This browser doesn't support the keys Bossanova needs | The browser does not support IndexedDB, X25519 or Ed25519. Update it, or use a current Safari, Chrome, Edge or Firefox.                                 |
+| Couldn't send the approval request                    | Bossanova did not accept the request. Check the connection, then select **Try again**.                                                                  |
 
 The **Details** line under the message helps support find the cause.

@@ -1064,6 +1064,41 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/bossanova.v1.DeleteTriggerResponse'
+  /bossanova.v1.OrchestratorService/DeleteUser:
+    post:
+      tags:
+        - bossanova.v1.OrchestratorService
+      summary: DeleteUser
+      operationId: bossanova.v1.OrchestratorService.DeleteUser
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/bossanova.v1.DeleteUserRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/bossanova.v1.DeleteUserResponse'
   /bossanova.v1.OrchestratorService/DeleteViewerDevice:
     post:
       tags:
@@ -1876,6 +1911,47 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/bossanova.v1.GetTriggerCatalogResponse'
+  /bossanova.v1.OrchestratorService/GetUserDeletion:
+    post:
+      tags:
+        - bossanova.v1.OrchestratorService
+      summary: GetUserDeletion
+      description: |-
+        GetUserDeletion says what deleting the caller's account would do and
+         what stands in its way. It changes nothing. DeleteUser then deletes the
+         account for good; it needs an interactive login newer than the
+         reauthentication window. New procedures only, so no dated bump; see
+         docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+      operationId: bossanova.v1.OrchestratorService.GetUserDeletion
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/bossanova.v1.GetUserDeletionRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/bossanova.v1.GetUserDeletionResponse'
   /bossanova.v1.OrchestratorService/GetUserGitHubIdentity:
     post:
       tags:
@@ -3574,7 +3650,80 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/bossanova.v1.ProxyArchiveSessionResponse'
+  /bossanova.v1.OrchestratorService/ProxyAssignHumanTask:
+    post:
+      tags:
+        - bossanova.v1.OrchestratorService
+      summary: ProxyAssignHumanTask
+      description: |-
+        Hands an open human task to another member of the session's organization, or
+         back to the machine's owner. Routes as ProxyAnswerHumanTask does.
+      operationId: bossanova.v1.OrchestratorService.ProxyAssignHumanTask
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/bossanova.v1.ProxyAssignHumanTaskRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/bossanova.v1.ProxyAssignHumanTaskResponse'
   /bossanova.v1.OrchestratorService/ProxyAttachSession: {}
+  /bossanova.v1.OrchestratorService/ProxyCancelAgentSignIn:
+    post:
+      tags:
+        - bossanova.v1.OrchestratorService
+      summary: ProxyCancelAgentSignIn
+      operationId: bossanova.v1.OrchestratorService.ProxyCancelAgentSignIn
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/bossanova.v1.ProxyCancelAgentSignInRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/bossanova.v1.ProxyCancelAgentSignInResponse'
   /bossanova.v1.OrchestratorService/ProxyCancelHumanTask:
     post:
       tags:
@@ -4062,6 +4211,41 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/bossanova.v1.ProxyEmptyTrashResponse'
+  /bossanova.v1.OrchestratorService/ProxyGetAgentSignIn:
+    post:
+      tags:
+        - bossanova.v1.OrchestratorService
+      summary: ProxyGetAgentSignIn
+      operationId: bossanova.v1.OrchestratorService.ProxyGetAgentSignIn
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/bossanova.v1.ProxyGetAgentSignInRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/bossanova.v1.ProxyGetAgentSignInResponse'
   /bossanova.v1.OrchestratorService/ProxyGetChatStatuses:
     post:
       tags:
@@ -5407,6 +5591,45 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/bossanova.v1.ProxyPauseSessionResponse'
+  /bossanova.v1.OrchestratorService/ProxyReadChatFile:
+    post:
+      tags:
+        - bossanova.v1.OrchestratorService
+      summary: ProxyReadChatFile
+      description: |-
+        Reads one part of a file that was sent with a message; see
+         DaemonService.ReadChatFile. Routes by session_id with the chat scoped to
+         that session. A daemon too old to answer fails Unimplemented.
+      operationId: bossanova.v1.OrchestratorService.ProxyReadChatFile
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/bossanova.v1.ProxyReadChatFileRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/bossanova.v1.ProxyReadChatFileResponse'
   /bossanova.v1.OrchestratorService/ProxyRecordChat:
     post:
       tags:
@@ -6095,6 +6318,45 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/bossanova.v1.ProxySetSessionLabelsResponse'
+  /bossanova.v1.OrchestratorService/ProxyStartAgentSignIn:
+    post:
+      tags:
+        - bossanova.v1.OrchestratorService
+      summary: ProxyStartAgentSignIn
+      description: |-
+        Signs in to an agent's provider on a daemon, with the provider's own
+         program there: start one, follow it, pass on the code its page showed, and
+         end it.
+      operationId: bossanova.v1.OrchestratorService.ProxyStartAgentSignIn
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/bossanova.v1.ProxyStartAgentSignInRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/bossanova.v1.ProxyStartAgentSignInResponse'
   /bossanova.v1.OrchestratorService/ProxyStartSessionServe:
     post:
       tags:
@@ -6242,6 +6504,41 @@ paths:
               schema:
                 $ref: '#/components/schemas/bossanova.v1.ProxyStopSessionServeResponse'
   /bossanova.v1.OrchestratorService/ProxyStreamChats: {}
+  /bossanova.v1.OrchestratorService/ProxySubmitAgentSignInCode:
+    post:
+      tags:
+        - bossanova.v1.OrchestratorService
+      summary: ProxySubmitAgentSignInCode
+      operationId: bossanova.v1.OrchestratorService.ProxySubmitAgentSignInCode
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/bossanova.v1.ProxySubmitAgentSignInCodeRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/bossanova.v1.ProxySubmitAgentSignInCodeResponse'
   /bossanova.v1.OrchestratorService/ProxySwitchSessionAgentAccount:
     post:
       tags:
@@ -9973,6 +10270,58 @@ components:
           title: value
       title: ConfigEntry
       additionalProperties: false
+    bossanova.v1.AgentSignIn:
+      type: object
+      properties:
+        id:
+          type: string
+          title: id
+        provider:
+          type: string
+          title: provider
+        state:
+          title: state
+          $ref: '#/components/schemas/bossanova.v1.AgentSignInState'
+        link:
+          type: string
+          title: link
+          description: The provider's page to open, on any device.
+        code:
+          type: string
+          title: code
+          description: What that page asks for or shows. Empty when it needs nothing typed.
+        isCodeWanted:
+          type: boolean
+          title: is_code_wanted
+          description: The page ends by showing a code, which SubmitAgentSignInCode passes on.
+        failure:
+          type: string
+          title: failure
+          description: Why it failed, in words the daemon defines.
+        accountId:
+          type: string
+          title: account_id
+          description: The account that was added or signed in to again, once DONE.
+        sealedBody:
+          title: sealed_body
+          $ref: '#/components/schemas/bossanova.v1.SealedBody'
+      title: AgentSignIn
+      additionalProperties: false
+      description: |-
+        AgentSignIn is one sign-in to an agent's provider, run by the provider's own
+         program on the machine. What the person acts on is sealed, so a relay can't
+         swap in a link or a code of its own.
+    bossanova.v1.AgentSignInState:
+      type: string
+      title: AgentSignInState
+      enum:
+        - AGENT_SIGN_IN_STATE_UNSPECIFIED
+        - AGENT_SIGN_IN_STATE_STARTING
+        - AGENT_SIGN_IN_STATE_WAITING
+        - AGENT_SIGN_IN_STATE_CHECKING
+        - AGENT_SIGN_IN_STATE_DONE
+        - AGENT_SIGN_IN_STATE_FAILED
+      description: AgentSignInState is how far a sign-in to an agent's provider has got.
     bossanova.v1.AgentTurn:
       type: object
       properties:
@@ -10581,6 +10930,50 @@ components:
              seconds. 0 when it is still making progress or the archive ran
              immediately.
       title: ArchiveSessionResponse
+      additionalProperties: false
+    bossanova.v1.AssignHumanTaskCommand:
+      type: object
+      properties:
+        agentSessionId:
+          type: string
+          title: agent_session_id
+        humanTaskId:
+          type: string
+          title: human_task_id
+        assignee:
+          type: string
+          title: assignee
+          description: As AssignHumanTaskRequest.assignee; clients send a user id.
+      title: AssignHumanTaskCommand
+      additionalProperties: false
+      description: |-
+        AssignHumanTaskCommand hands one open human task of a chat to a member. The
+         daemon checks that the member is one.
+    bossanova.v1.AssignHumanTaskRequest:
+      type: object
+      properties:
+        id:
+          type: string
+          title: id
+        assignee:
+          type: string
+          title: assignee
+          description: |-
+            A member of the session's organization, by user id, email address or name.
+             Empty hands the task back to whoever started the chat.
+        agentSessionId:
+          type: string
+          title: agent_session_id
+          description: When set, the daemon answers NotFound unless the task belongs to this chat.
+      title: AssignHumanTaskRequest
+      additionalProperties: false
+    bossanova.v1.AssignHumanTaskResponse:
+      type: object
+      properties:
+        humanTask:
+          title: human_task
+          $ref: '#/components/schemas/bossanova.v1.HumanTask'
+      title: AssignHumanTaskResponse
       additionalProperties: false
     bossanova.v1.AttachScope:
       type: string
@@ -11425,6 +11818,26 @@ components:
         - CALLER_KIND_AGENT_CHAT
         - CALLER_KIND_DAEMON_CHILD
       description: CallerKind is the provenance bossd attests for a socket caller.
+    bossanova.v1.CancelAgentSignInCommand:
+      type: object
+      properties:
+        id:
+          type: string
+          title: id
+      title: CancelAgentSignInCommand
+      additionalProperties: false
+    bossanova.v1.CancelAgentSignInRequest:
+      type: object
+      properties:
+        id:
+          type: string
+          title: id
+      title: CancelAgentSignInRequest
+      additionalProperties: false
+    bossanova.v1.CancelAgentSignInResponse:
+      type: object
+      title: CancelAgentSignInResponse
+      additionalProperties: false
     bossanova.v1.CancelHumanTaskCommand:
       type: object
       properties:
@@ -11520,6 +11933,37 @@ components:
          source is "github" (a PR linked or a GitHub callback), "bossanova" (a
          broadcast), or "agent" (a background task finishing, an interruption or a
          compaction). url, when set, is the page the notice is about.
+    bossanova.v1.ChatFilePart:
+      type: object
+      properties:
+        fileName:
+          type: string
+          title: file_name
+        offset:
+          type:
+            - integer
+            - string
+          title: offset
+          format: int64
+        totalBytes:
+          type:
+            - integer
+            - string
+          title: total_bytes
+          format: int64
+        data:
+          type: string
+          title: data
+          format: byte
+        sealedBody:
+          title: sealed_body
+          description: |-
+            Set when bossd sealed data under the content key of the organization that
+             owns the chat.
+          $ref: '#/components/schemas/bossanova.v1.SealedBody'
+      title: ChatFilePart
+      additionalProperties: false
+      description: ChatFilePart is a run of bytes of a file that was sent with a message.
     bossanova.v1.ChatMessage:
       type: object
       properties:
@@ -12310,6 +12754,17 @@ components:
                 - agentModels
             - type: object
               properties:
+                agentSignIn:
+                  title: agent_sign_in
+                  description: |-
+                    Reply to start_agent_sign_in, get_agent_sign_in and
+                     submit_agent_sign_in_code.
+                  $ref: '#/components/schemas/bossanova.v1.AgentSignIn'
+              title: agent_sign_in
+              required:
+                - agentSignIn
+            - type: object
+              properties:
                 answerChatQuestion:
                   title: answer_chat_question
                   description: Reply to answer_chat_question.
@@ -12467,7 +12922,7 @@ components:
               properties:
                 humanTask:
                   title: human_task
-                  description: Reply to answer_human_task and cancel_human_task.
+                  description: Reply to answer_human_task, cancel_human_task and assign_human_task.
                   $ref: '#/components/schemas/bossanova.v1.HumanTaskResult'
               title: human_task
               required:
@@ -12638,6 +13093,15 @@ components:
               title: operator_merge_session
               required:
                 - operatorMergeSession
+            - type: object
+              properties:
+                readChatFile:
+                  title: read_chat_file
+                  description: Reply to read_chat_file (reuses daemon.proto type).
+                  $ref: '#/components/schemas/bossanova.v1.ReadChatFileResponse'
+              title: read_chat_file
+              required:
+                - readChatFile
             - type: object
               properties:
                 recordChat:
@@ -13555,6 +14019,10 @@ components:
           type: string
           title: idempotency_key
           description: Scoped to the chat. Empty never matches.
+        assignee:
+          type: string
+          title: assignee
+          description: As AssignHumanTaskRequest.assignee.
       title: CreateHumanTaskRequest
       additionalProperties: false
     bossanova.v1.CreateHumanTaskResponse:
@@ -15807,6 +16275,21 @@ components:
       type: object
       title: DeleteTriggerResponse
       additionalProperties: false
+    bossanova.v1.DeleteUserRequest:
+      type: object
+      properties:
+        confirmation:
+          type: string
+          title: confirmation
+          description: |-
+            The account's email address, as the caller was shown it. A different
+             address means the fresh sign-in was to another account.
+      title: DeleteUserRequest
+      additionalProperties: false
+    bossanova.v1.DeleteUserResponse:
+      type: object
+      title: DeleteUserResponse
+      additionalProperties: false
     bossanova.v1.DeleteViewerDeviceRequest:
       type: object
       properties:
@@ -16854,6 +17337,30 @@ components:
           title: sealed_credential_key
           format: byte
       title: GetAgentCredentialKeySealResponse
+      additionalProperties: false
+    bossanova.v1.GetAgentSignInCommand:
+      type: object
+      properties:
+        id:
+          type: string
+          title: id
+      title: GetAgentSignInCommand
+      additionalProperties: false
+    bossanova.v1.GetAgentSignInRequest:
+      type: object
+      properties:
+        id:
+          type: string
+          title: id
+      title: GetAgentSignInRequest
+      additionalProperties: false
+    bossanova.v1.GetAgentSignInResponse:
+      type: object
+      properties:
+        signIn:
+          title: sign_in
+          $ref: '#/components/schemas/bossanova.v1.AgentSignIn'
+      title: GetAgentSignInResponse
       additionalProperties: false
     bossanova.v1.GetAuthStateRequest:
       type: object
@@ -18283,6 +18790,51 @@ components:
           $ref: '#/components/schemas/bossanova.v1.Trigger'
       title: GetTriggerResponse
       additionalProperties: false
+    bossanova.v1.GetUserDeletionRequest:
+      type: object
+      title: GetUserDeletionRequest
+      additionalProperties: false
+    bossanova.v1.GetUserDeletionResponse:
+      type: object
+      properties:
+        accountEmail:
+          type: string
+          title: account_email
+          description: The address DeleteUser must be sent as its confirmation.
+        needingOwner:
+          type: array
+          items:
+            $ref: '#/components/schemas/bossanova.v1.UserDeletionOrganization'
+          title: needing_owner
+          description: |-
+            Organizations with other members and no other owner. The account can't be
+             deleted until each has one, or has nobody else in it.
+        leaving:
+          type: array
+          items:
+            $ref: '#/components/schemas/bossanova.v1.UserDeletionOrganization'
+          title: leaving
+          description: Organizations the caller leaves, which carry on without them.
+        deleting:
+          type: array
+          items:
+            $ref: '#/components/schemas/bossanova.v1.UserDeletionOrganization'
+          title: deleting
+          description: Organizations with nobody else in them, which are deleted too.
+        hasPlan:
+          type: boolean
+          title: has_plan
+          description: Whether a running plan of the caller's own ends.
+        losingPlan:
+          type: array
+          items:
+            $ref: '#/components/schemas/bossanova.v1.UserDeletionOrganization'
+          title: losing_plan
+          description: |-
+            Organizations in leaving whose running plan ends, because the caller pays
+             for it.
+      title: GetUserDeletionResponse
+      additionalProperties: false
     bossanova.v1.GetUserGitHubIdentityRequest:
       type: object
       title: GetUserGitHubIdentityRequest
@@ -19007,11 +19559,39 @@ components:
           type: string
           title: delivery_reason
           description: Why delivery_state is not DELIVERED, in words for a person.
+        assigneeUserId:
+          type: string
+          title: assignee_user_id
+          description: |-
+            The member of the session's organization the task was handed to. Empty while
+             it waits for whoever started the chat, who owns the machine.
+        assigneeName:
+          type: string
+          title: assignee_name
+          description: That member's name when it was handed over.
       title: HumanTask
       additionalProperties: false
       description: |-
         HumanTask is one request from an agent chat to a person. It stays until it is
          answered or canceled, and the answer goes back to the chat as a message.
+    bossanova.v1.HumanTaskAsk:
+      type: object
+      properties:
+        userId:
+          type: string
+          title: user_id
+        humanTaskId:
+          type: string
+          title: human_task_id
+        agentSessionId:
+          type: string
+          title: agent_session_id
+        askedAt:
+          title: asked_at
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+      title: HumanTaskAsk
+      additionalProperties: false
+      description: HumanTaskAsk is the oldest open human task a session waits on a member for.
     bossanova.v1.HumanTaskDeliveryState:
       type: string
       title: HumanTaskDeliveryState
@@ -22425,6 +23005,17 @@ components:
                 - archive
             - type: object
               properties:
+                assignHumanTask:
+                  title: assign_human_task
+                  description: |-
+                    bosso → daemon: hand an open human task to a member. Replies
+                     CommandResult{human_task}.
+                  $ref: '#/components/schemas/bossanova.v1.AssignHumanTaskCommand'
+              title: assign_human_task
+              required:
+                - assignHumanTask
+            - type: object
+              properties:
                 attach:
                   title: attach
                   description: |-
@@ -22448,6 +23039,15 @@ components:
               title: broadcast
               required:
                 - broadcast
+            - type: object
+              properties:
+                cancelAgentSignIn:
+                  title: cancel_agent_sign_in
+                  description: Replies with a bare ok.
+                  $ref: '#/components/schemas/bossanova.v1.CancelAgentSignInCommand'
+              title: cancel_agent_sign_in
+              required:
+                - cancelAgentSignIn
             - type: object
               properties:
                 cancelHumanTask:
@@ -22609,6 +23209,14 @@ components:
               title: empty_trash
               required:
                 - emptyTrash
+            - type: object
+              properties:
+                getAgentSignIn:
+                  title: get_agent_sign_in
+                  $ref: '#/components/schemas/bossanova.v1.GetAgentSignInCommand'
+              title: get_agent_sign_in
+              required:
+                - getAgentSignIn
             - type: object
               properties:
                 getChatStatuses:
@@ -22934,6 +23542,19 @@ components:
                 - pause
             - type: object
               properties:
+                readChatFile:
+                  title: read_chat_file
+                  description: |-
+                    bosso → daemon: read part of a file sent with a message. Replies
+                     CommandResult{read_chat_file}. Additive: bosso answers UNIMPLEMENTED for a
+                     daemon that does not know it; no dated API version bump. See
+                     docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+                  $ref: '#/components/schemas/bossanova.v1.ReadChatFileCommand'
+              title: read_chat_file
+              required:
+                - readChatFile
+            - type: object
+              properties:
                 recordChat:
                   title: record_chat
                   description: 'bosso → daemon: record/resume a chat. Replies CommandResult{record_chat}.'
@@ -23133,6 +23754,20 @@ components:
                 - setSessionLabels
             - type: object
               properties:
+                startAgentSignIn:
+                  title: start_agent_sign_in
+                  description: |-
+                    bosso → daemon: sign in to an agent's provider. These four are additive:
+                     bosso answers UNIMPLEMENTED for a daemon that does not advertise them; no
+                     dated API version bump. See
+                     docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+                     All but the last reply CommandResult{agent_sign_in}.
+                  $ref: '#/components/schemas/bossanova.v1.StartAgentSignInCommand'
+              title: start_agent_sign_in
+              required:
+                - startAgentSignIn
+            - type: object
+              properties:
                 startSessionServe:
                   title: start_session_serve
                   description: |-
@@ -23172,6 +23807,14 @@ components:
               title: stop_session_serve
               required:
                 - stopSessionServe
+            - type: object
+              properties:
+                submitAgentSignInCode:
+                  title: submit_agent_sign_in_code
+                  $ref: '#/components/schemas/bossanova.v1.SubmitAgentSignInCodeCommand'
+              title: submit_agent_sign_in_code
+              required:
+                - submitAgentSignInCode
             - type: object
               properties:
                 switchAccount:
@@ -25152,6 +25795,34 @@ components:
           $ref: '#/components/schemas/bossanova.v1.Session'
       title: ProxyArchiveSessionResponse
       additionalProperties: false
+    bossanova.v1.ProxyAssignHumanTaskRequest:
+      type: object
+      properties:
+        sessionId:
+          type: string
+          title: session_id
+        agentSessionId:
+          type: string
+          title: agent_session_id
+        humanTaskId:
+          type: string
+          title: human_task_id
+        assignee:
+          type: string
+          title: assignee
+      title: ProxyAssignHumanTaskRequest
+      additionalProperties: false
+      description: |-
+        ProxyAssignHumanTaskRequest mirrors AssignHumanTaskCommand. Every field but
+         assignee is required.
+    bossanova.v1.ProxyAssignHumanTaskResponse:
+      type: object
+      properties:
+        state:
+          title: state
+          $ref: '#/components/schemas/bossanova.v1.HumanTaskState'
+      title: ProxyAssignHumanTaskResponse
+      additionalProperties: false
     bossanova.v1.ProxyAttachSessionRequest:
       type: object
       properties:
@@ -25192,6 +25863,21 @@ components:
       description: |-
         ProxyAttachSessionResponse is streamed from orchestrator to remote CLI.
          Reuses the streaming event types defined in daemon.proto.
+    bossanova.v1.ProxyCancelAgentSignInRequest:
+      type: object
+      properties:
+        daemonId:
+          type: string
+          title: daemon_id
+        id:
+          type: string
+          title: id
+      title: ProxyCancelAgentSignInRequest
+      additionalProperties: false
+    bossanova.v1.ProxyCancelAgentSignInResponse:
+      type: object
+      title: ProxyCancelAgentSignInResponse
+      additionalProperties: false
     bossanova.v1.ProxyCancelHumanTaskRequest:
       type: object
       properties:
@@ -25935,6 +26621,25 @@ components:
             $ref: '#/components/schemas/bossanova.v1.OrganizationTrashDeletion'
           title: deletions
       title: ProxyEmptyTrashResponse
+      additionalProperties: false
+    bossanova.v1.ProxyGetAgentSignInRequest:
+      type: object
+      properties:
+        daemonId:
+          type: string
+          title: daemon_id
+        id:
+          type: string
+          title: id
+      title: ProxyGetAgentSignInRequest
+      additionalProperties: false
+    bossanova.v1.ProxyGetAgentSignInResponse:
+      type: object
+      properties:
+        signIn:
+          title: sign_in
+          $ref: '#/components/schemas/bossanova.v1.AgentSignIn'
+      title: ProxyGetAgentSignInResponse
       additionalProperties: false
     bossanova.v1.ProxyGetChatStatusesRequest:
       type: object
@@ -27184,6 +27889,38 @@ components:
           $ref: '#/components/schemas/bossanova.v1.Session'
       title: ProxyPauseSessionResponse
       additionalProperties: false
+    bossanova.v1.ProxyReadChatFileRequest:
+      type: object
+      properties:
+        sessionId:
+          type: string
+          title: session_id
+        agentSessionId:
+          type: string
+          title: agent_session_id
+        fileName:
+          type: string
+          title: file_name
+        offset:
+          type:
+            - integer
+            - string
+          title: offset
+          format: int64
+      title: ProxyReadChatFileRequest
+      additionalProperties: false
+      description: |-
+        ProxyReadChatFileRequest mirrors ReadChatFileRequest. Every field but offset
+         is required.
+    bossanova.v1.ProxyReadChatFileResponse:
+      type: object
+      properties:
+        part:
+          title: part
+          $ref: '#/components/schemas/bossanova.v1.ChatFilePart'
+      title: ProxyReadChatFileResponse
+      additionalProperties: false
+      description: ProxyReadChatFileResponse mirrors ReadChatFileResponse.
     bossanova.v1.ProxyRecordChatRequest:
       type: object
       properties:
@@ -27746,6 +28483,29 @@ components:
           $ref: '#/components/schemas/bossanova.v1.Session'
       title: ProxySetSessionLabelsResponse
       additionalProperties: false
+    bossanova.v1.ProxyStartAgentSignInRequest:
+      type: object
+      properties:
+        daemonId:
+          type: string
+          title: daemon_id
+        provider:
+          type: string
+          title: provider
+        accountId:
+          type: string
+          title: account_id
+          description: The account to sign in to again. Empty adds an account.
+      title: ProxyStartAgentSignInRequest
+      additionalProperties: false
+    bossanova.v1.ProxyStartAgentSignInResponse:
+      type: object
+      properties:
+        signIn:
+          title: sign_in
+          $ref: '#/components/schemas/bossanova.v1.AgentSignIn'
+      title: ProxyStartAgentSignInResponse
+      additionalProperties: false
     bossanova.v1.ProxyStartSessionServeRequest:
       type: object
       properties:
@@ -27821,6 +28581,31 @@ components:
         ProxyStreamChatsRequest selects the session whose chat list (and per-chat
          statuses) the caller wants to follow. The orchestrator resolves the owning
          daemon and forwards live ChatDelta / ChatStatusDelta events.
+    bossanova.v1.ProxySubmitAgentSignInCodeRequest:
+      type: object
+      properties:
+        daemonId:
+          type: string
+          title: daemon_id
+        id:
+          type: string
+          title: id
+        code:
+          type: string
+          title: code
+          description: |-
+            Good only once, and only with a secret the provider's program on the
+             machine made for this sign-in, so it is signed but not sealed.
+      title: ProxySubmitAgentSignInCodeRequest
+      additionalProperties: false
+    bossanova.v1.ProxySubmitAgentSignInCodeResponse:
+      type: object
+      properties:
+        signIn:
+          title: sign_in
+          $ref: '#/components/schemas/bossanova.v1.AgentSignIn'
+      title: ProxySubmitAgentSignInCodeResponse
+      additionalProperties: false
     bossanova.v1.ProxySwitchSessionAgentAccountRequest:
       type: object
       properties:
@@ -28632,6 +29417,61 @@ components:
       title: RateLimitStatus
       additionalProperties: false
       description: RateLimitStatus is the normalized probe result, reused by B/C/D.
+    bossanova.v1.ReadChatFileCommand:
+      type: object
+      properties:
+        sessionId:
+          type: string
+          title: session_id
+        agentSessionId:
+          type: string
+          title: agent_session_id
+        fileName:
+          type: string
+          title: file_name
+        offset:
+          type:
+            - integer
+            - string
+          title: offset
+          format: int64
+      title: ReadChatFileCommand
+      additionalProperties: false
+      description: |-
+        ReadChatFileCommand reads part of a file sent with a message; see
+         DaemonService.ReadChatFile. The chat must belong to the session.
+    bossanova.v1.ReadChatFileRequest:
+      type: object
+      properties:
+        sessionId:
+          type: string
+          title: session_id
+        agentSessionId:
+          type: string
+          title: agent_session_id
+        fileName:
+          type: string
+          title: file_name
+          description: The file's own name, the last part of the path the transcript shows.
+        offset:
+          type:
+            - integer
+            - string
+          title: offset
+          format: int64
+          description: |-
+            Where to read from. Ask again from the end of the last part until
+             total_bytes are in.
+      title: ReadChatFileRequest
+      additionalProperties: false
+    bossanova.v1.ReadChatFileResponse:
+      type: object
+      properties:
+        part:
+          title: part
+          $ref: '#/components/schemas/bossanova.v1.ChatFilePart'
+      title: ReadChatFileResponse
+      additionalProperties: false
     bossanova.v1.ReadQuestionMenuRequest:
       type: object
       properties:
@@ -28639,6 +29479,15 @@ components:
           type: string
           title: pane_content
           format: byte
+        workDir:
+          type: string
+          title: work_dir
+          description: |-
+            Where to find the chat's transcript, for the part of a prompt that did not
+             fit the pane. Empty from a daemon that does not send them.
+        agentSessionId:
+          type: string
+          title: agent_session_id
       title: ReadQuestionMenuRequest
       additionalProperties: false
     bossanova.v1.ReadQuestionMenuResponse:
@@ -33030,11 +33879,30 @@ components:
             $ref: '#/components/schemas/bossanova.v1.HumanTask'
           title: human_tasks
           description: |-
-            The open human tasks of the session's chats, oldest first. While there is
-             one, attention is at least a QUESTION naming the oldest. Sealed: the
-             orchestrator routes and notifies on attention alone. No dated API bump:
+            The open human tasks of the session's chats, oldest first. While one waits
+             for the machine's owner, attention is at least a QUESTION naming the oldest
+             of those. Sealed: the orchestrator routes and notifies on attention and
+             human_task_asks alone. No dated API bump:
              additive output field older clients ignore, and they show the QUESTION. See
              docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+        humanTaskAsks:
+          type: array
+          items:
+            $ref: '#/components/schemas/bossanova.v1.HumanTaskAsk'
+          title: human_task_asks
+          description: |-
+            The members open human tasks were handed to, each once with the oldest of
+             theirs. No dated API bump: additive output field older clients ignore. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+        callerUserId:
+          type: string
+          title: caller_user_id
+          description: |-
+            Who is reading, set by bosso's session reads only, and only where a task
+             was handed to a member: such a task is the reader's when assignee_user_id
+             names them. attention then names the reader's own task if nothing stronger
+             is asked. No dated API bump: additive output field older clients ignore.
+             See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
       title: Session
       additionalProperties: false
       description: Session represents a coding-agent session.
@@ -34620,6 +35488,39 @@ components:
           description: resolved session ID
       title: StartAgentRunResponse
       additionalProperties: false
+    bossanova.v1.StartAgentSignInCommand:
+      type: object
+      properties:
+        provider:
+          type: string
+          title: provider
+        accountId:
+          type: string
+          title: account_id
+      title: StartAgentSignInCommand
+      additionalProperties: false
+      description: The sign-in commands mirror daemon.proto's requests of the same names.
+    bossanova.v1.StartAgentSignInRequest:
+      type: object
+      properties:
+        provider:
+          type: string
+          title: provider
+          description: '"antigravity" | "claude" | "codex" | "grok"'
+        accountId:
+          type: string
+          title: account_id
+          description: The account to sign in to again. Empty adds an account.
+      title: StartAgentSignInRequest
+      additionalProperties: false
+    bossanova.v1.StartAgentSignInResponse:
+      type: object
+      properties:
+        signIn:
+          title: sign_in
+          $ref: '#/components/schemas/bossanova.v1.AgentSignIn'
+      title: StartAgentSignInResponse
+      additionalProperties: false
     bossanova.v1.StartChatRunHostRequest:
       type: object
       properties:
@@ -34928,6 +35829,36 @@ components:
           title: serve
           $ref: '#/components/schemas/bossanova.v1.SessionServe'
       title: StopSessionServeResponse
+      additionalProperties: false
+    bossanova.v1.SubmitAgentSignInCodeCommand:
+      type: object
+      properties:
+        id:
+          type: string
+          title: id
+        code:
+          type: string
+          title: code
+      title: SubmitAgentSignInCodeCommand
+      additionalProperties: false
+    bossanova.v1.SubmitAgentSignInCodeRequest:
+      type: object
+      properties:
+        id:
+          type: string
+          title: id
+        code:
+          type: string
+          title: code
+      title: SubmitAgentSignInCodeRequest
+      additionalProperties: false
+    bossanova.v1.SubmitAgentSignInCodeResponse:
+      type: object
+      properties:
+        signIn:
+          title: sign_in
+          $ref: '#/components/schemas/bossanova.v1.AgentSignIn'
+      title: SubmitAgentSignInCodeResponse
       additionalProperties: false
     bossanova.v1.SubmitRecoveryAddRequest:
       type: object
@@ -38563,6 +39494,17 @@ components:
          derived from the BOS-293 probe result and carries METADATA ONLY:
          utilization fractions, reset instants, a status string, a plan-tier string,
          and the fetch time. It NEVER contains a token or any credential.
+    bossanova.v1.UserDeletionOrganization:
+      type: object
+      properties:
+        id:
+          type: string
+          title: id
+        name:
+          type: string
+          title: name
+      title: UserDeletionOrganization
+      additionalProperties: false
     bossanova.v1.UserGitHubIdentity:
       type: object
       properties:

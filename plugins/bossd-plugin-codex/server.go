@@ -86,7 +86,7 @@ func (s *Server) GetInfo(_ context.Context, _ *bossanovav1.AgentRunnerServiceGet
 					// First entry is "" (use codex default). Remaining
 					// entries match the policies accepted by
 					// `codex --ask-for-approval <policy>`.
-					AllowedValues: []string{"", "untrusted", "on-failure", "on-request", "never"},
+					AllowedValues: []string{"", "on-request", "never"},
 					DefaultValue:  "",
 				},
 				{

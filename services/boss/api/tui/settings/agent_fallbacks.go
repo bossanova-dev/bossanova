@@ -41,7 +41,7 @@ func fallbackAgentInfos() []rpc.AgentInfo {
 					Label:         "Approval policy",
 					Description:   "Codex --ask-for-approval policy. Empty uses codex default (no flag passed).",
 					Type:          rpc.SettingTypeEnum,
-					AllowedValues: []string{"", "untrusted", "on-failure", "on-request", "never"},
+					AllowedValues: []string{"", "on-request", "never"},
 					DefaultValue:  "",
 				},
 				{

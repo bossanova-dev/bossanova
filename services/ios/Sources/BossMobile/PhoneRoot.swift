@@ -12,12 +12,14 @@ public struct PhoneRoot: View {
   let needsSignIn: Bool
   /// Nil in the preview world, which has nothing to be notified about.
   let push: PushRegistration?
+  let watch: WatchBridge?
   @Environment(\.scenePhase) private var phase
 
-  public init(model: AppModel, needsSignIn: Bool, push: PushRegistration? = nil) {
+  public init(model: AppModel, needsSignIn: Bool, push: PushRegistration? = nil, watch: WatchBridge? = nil) {
     self.model = model
     self.needsSignIn = needsSignIn
     self.push = push
+    self.watch = watch
   }
 
   var isSignedOut: Bool { needsSignIn && model.account?.isSignedIn != true }
@@ -27,7 +29,7 @@ public struct PhoneRoot: View {
       if isSignedOut, let account = model.account {
         SignInScreen(account: account)
       } else {
-        SignedInRoot(model: model)
+        SignedInRoot(model: model, watch: watch)
       }
     }
     .animation(.smooth, value: isSignedOut)
@@ -42,6 +44,7 @@ public struct PhoneRoot: View {
     .onOpenURL { IncomingFile.take($0, model) }
     .onChange(of: isSignedOut) {
       guard isSignedOut else { return }
+      watch?.signedOut()
       SessionTitles.shared?.clear()
       LastPlace.clear()
       LastRepository.clear()
@@ -80,6 +83,7 @@ extension AppTheme {
 
 struct SignedInRoot: View {
   @Bindable var model: AppModel
+  var watch: WatchBridge?
   @SharedReader(.sessions) var list
   @SharedReader(.machines) var machines
   @Environment(PushRegistration.self) private var push: PushRegistration?
@@ -127,6 +131,9 @@ struct SignedInRoot: View {
     .onChange(of: model.requestedSettingsPage) { if model.requestedSettingsPage != nil { isSettingsShown = true } }
     .onChange(of: list, initial: true) { if !list.isAwaitingAnswer { SnapshotWriter.save(list, model: model) } }
     .task(id: card) { await push?.live.changed(card) }
+    .onChange(of: ownSessions, initial: true) { if let ownSessions { watch?.changed(ownSessions) } }
+    // From a session on the watch, by Handoff.
+    .onContinueUserActivity(WatchItem.activity) { if let id = $0.userInfo?["session_id"] as? String { model.open(sessionID: id) } }
     .onOpenURL { if let id = LiveCard.sessionID(in: $0) { model.open(sessionID: id) } }
     // It comes over whatever else was open.
     .onChange(of: model.incomingFiles.isEmpty) { if !model.incomingFiles.isEmpty { closeSheets() } }
@@ -142,9 +149,15 @@ struct SignedInRoot: View {
 
   /// What the Lock Screen card would show; nil until the sessions and machines are known.
   var card: LiveCard? {
-    guard push != nil, !list.isAwaitingAnswer, !machines.isEmpty else { return nil }
+    guard push != nil, let ownSessions else { return nil }
+    return LiveCard(sessions: ownSessions)
+  }
+
+  /// The sessions on the person's own machines; nil until both are known.
+  var ownSessions: [Session]? {
+    guard !list.isAwaitingAnswer, !machines.isEmpty else { return nil }
     let own = Set(machines.map(\.id))
-    return LiveCard(sessions: list.sessions.filter { own.contains($0.daemonID) })
+    return list.sessions.filter { own.contains($0.daemonID) }
   }
 }
 
@@ -319,6 +332,34 @@ public struct DemoRoute: Sendable {
     ProcessInfo.processInfo.environment["BOSS_DEMO"].map { DemoRoute(parts: $0.split(separator: "/").map(String.init)) }
   }
 
+  /// The preview world. On the `unreachable` route nothing can be read at first, and the route after
+  /// it opens as usual; the connection is back after twelve seconds.
+  public static func backend() -> FakeBackend {
+    let fake = FakeBackend.preview()
+    if current?.parts.first == "unreachable" { fake.fail(with: BackendError(.offline, "Bossanova Cloud is unreachable")) }
+    if current?.parts.first == "long" { fake.update(Self.lengthenNames) }
+    return fake
+  }
+
+  /// Names as long as people make them, which must neither cover nor push out what sits beside them.
+  private static func lengthenNames(_ world: inout FakeBackend.World) {
+    let more = "-with-a-name-nobody-thought-would-ever-get-this-long"
+    let words = " and everything else that turned out to depend on it, in every service at once"
+    for i in world.sessions.indices {
+      world.sessions[i].title += words
+      world.sessions[i].repoDisplayName += more
+      world.sessions[i].branchName += more
+    }
+    for i in world.archivedSessions.indices { (world.archivedSessions[i].title += words, world.archivedSessions[i].repoDisplayName += more) }
+    for key in world.chats.keys { for i in world.chats[key]!.indices { world.chats[key]![i].title += words } }
+    for i in world.machines.indices { world.machines[i].hostname += more }
+    for i in world.repositories.indices { world.repositories[i].displayName += more }
+    for i in world.organizations.indices { world.organizations[i].name += words }
+    for i in world.labels.indices { world.labels[i].name += more }
+    for i in world.savedViews.indices { world.savedViews[i].name += words }
+    for i in world.jobs.indices { world.jobs[i].name += more }
+  }
+
   @MainActor public func apply(to model: AppModel) {
     // A real page in place of the preview's, for its pictures.
     if let page = ProcessInfo.processInfo.environment["BOSS_DEMO_PROOF"].flatMap(URL.init(string:)) {
@@ -349,6 +390,15 @@ public struct DemoRoute: Sendable {
         (model.router.current as? FakeBackend)?.fail(with: BackendError(.offline, "Bossanova Cloud is unreachable"))
         model.router.readAgain()
       }
+      if parts.count > 1 { DemoRoute(parts: Array(parts.dropFirst())).apply(to: model) }
+    case "long":
+      if parts.count > 1 { DemoRoute(parts: Array(parts.dropFirst())).apply(to: model) }
+    case "unreachable":
+      Task {
+        try? await Task.sleep(for: .seconds(12))
+        fake?.fail(with: nil)
+      }
+      if parts.count > 1 { DemoRoute(parts: Array(parts.dropFirst())).apply(to: model) }
     case "offline-machine", "offline-line":
       // A registered machine that went offline four minutes ago, with no session left or beside them.
       (model.router.current as? FakeBackend)?.update { world in
@@ -377,14 +427,62 @@ public struct DemoRoute: Sendable {
       model.hold(
         HeldMessage(entry: OutboxEntry(text: "Ok", hasFiles: false, messages: []), sessionID: "s-question", chatID: "c-q1", heldAt: Date(), reason: .prompt))
       model.open(sessionID: "s-question", tab: .chats, chatID: "c-q1")
+    case "permission":
+      // A long command cut off at the top, with a warning and a countdown, whose id has moved on.
+      fake?.update { w in
+        guard let at = w.transcripts["c-q1"]?.messages.lastIndex(where: { $0.question != nil }) else { return }
+        w.movedPrompts = parts.last == "gone" ? 9 : 2
+        w.transcripts["c-q1"]?.messages[at].question = ChatQuestion(
+          id: "p", text: "Do you want to proceed?", options: ["Yes", "No"], kind: "permission",
+          detail: (1...14).map { "  expect(head.title, path\($0)).toContain('Bossanova')" }.joined(separator: "\n") + "\npnpm build > /tmp/og/build.log 2>&1; pnpm exec playwright test | tail -60",
+          warning: "Claude Code can't be sure it read this command the way the shell will, so it can't rule out a dangerous removal. Read the command, and don't go ahead if you can't tell what it does. ⚠ Claude Code will automatically block this request in 1:44, to avoid holding up an unattended session",
+          isDetailTruncated: true)
+      }
+      model.open(sessionID: "s-question", tab: .chats, chatID: "c-q1")
+    case "plan":
+      // A plan to approve; plan/part is cut short, and plan/none came without its text, as Grok's does.
+      fake?.update { w in
+        guard let at = w.transcripts["c-q1"]?.messages.lastIndex(where: { $0.question != nil }) else { return }
+        let plan = """
+          ## Retry failed webhooks
+
+          Deliveries that fail are dropped today. This keeps them and tries again.
+
+          1. Add a `retry_at` column to **webhook_deliveries**.
+          2. Try again after 1, 5 and 30 minutes, then give up.
+          3. Show the next try on the deliveries page.
+
+          ```sql
+          ALTER TABLE webhook_deliveries ADD COLUMN retry_at timestamptz;
+          ```
+
+          ### Tests
+
+          - A receiver that answers 500 twice, then 200
+          - A receiver that answers 410 is not tried again
+          """
+        w.transcripts["c-q1"]?.messages[at].question = ChatQuestion(
+          id: "plan", title: "Claude's plan", text: "Would you like to proceed?", options: ["Yes, and use auto mode", "Yes, manually approve edits"],
+          hasFreeText: true, kind: "permission", detail: parts.last == "none" ? "" : plan, isDetailTruncated: parts.last == "part")
+      }
+      model.open(sessionID: "s-question", tab: .chats, chatID: "c-q1")
     case "new": model.isNewSessionShown = true
     case "sendto":
       if let file = PickedFile.keep(Data("lane,rate\nAMS-NYC,1.94\n".utf8), named: "freight-rates.csv") { model.incomingFiles = [file] }
     case "sent":
-      // A message with files from this phone, and one from another device.
+      // A message with files from this phone, one from another device, and one whose files are gone.
+      let chart = UIGraphicsImageRenderer(size: CGSize(width: 640, height: 480)).image { c in
+        UIColor.systemIndigo.setFill()
+        c.fill(CGRect(x: 0, y: 0, width: 640, height: 480))
+        UIColor.white.setFill()
+        for at in 0..<6 { c.fill(CGRect(x: 60 + at * 90, y: 400 - at * 50, width: 60, height: 40 + at * 50)) }
+      }
       fake?.update { w in
+        w.chatFiles = ["upload-7.png": chart.pngData() ?? Data(), "upload-8.csv": Data("lane,rate\nAMS-NYC,1.94\n".utf8)]
         w.transcripts["c-m1", default: Transcript(messages: [], exists: true)].messages.append(
-          ChatMessage(id: 90, role: .user, text: "/tmp/bossd-chat-uploads-1/upload-7.png /tmp/bossd-chat-uploads-1/upload-8.pdf From my other device"))
+          ChatMessage(id: 89, role: .user, text: "/tmp/bossd-chat-uploads-1/upload-5.png /tmp/bossd-chat-uploads-1/upload-6.png From last month"))
+        w.transcripts["c-m1", default: Transcript(messages: [], exists: true)].messages.append(
+          ChatMessage(id: 90, role: .user, text: "/tmp/bossd-chat-uploads-1/upload-7.png /tmp/bossd-chat-uploads-1/upload-8.csv From my other device"))
       }
       let picture = UIGraphicsImageRenderer(size: CGSize(width: 390, height: 520)).image { c in
         UIColor.systemTeal.setFill()
@@ -403,19 +501,31 @@ public struct DemoRoute: Sendable {
         SessionTitles.shared?.save(list.sessions)
         SystemCards().start(LiveCard(sessions: list.sessions), now: Date()) { _ in }
       }
-    case "answer", "catchup":
+    case "answer", "catchup", "tasks":
       Task {
         @SharedReader(.sessions) var list
         try? await $list.load()
-        if parts.first == "answer" {
+        if parts.first == "tasks" {
+          // The demo world with a chat that asked two tasks: tasks for their cards, tasks/chat for the chat.
+          (model.router.current as? FakeBackend)?.update { $0.askTasks(of: "s-question") }
+          @SharedReader(.organizations) var organizations
+          try? await $organizations.load()
+          try? await $list.load()
+          guard let s = list.sessions.first(where: { $0.id == "s-question" }) else { return }
+          if parts.count > 1 { model.open(sessionID: s.id, tab: .chats, chatID: s.attention.targetChatID) } else { model.beginCatchUp(s.needs.map(\.id)) }
+        } else if parts.first == "answer" {
           model.answeringSession = list.sessions.first { $0.id == (parts.count > 1 ? parts[1] : "s-question") }
         } else {
-          var pass = CatchUp(sessionIDs: list.sessions.filter { $0.ask != nil }.map(\.id))
-          // catchup/2 opens on the third session, and catchup/9 on the end.
-          for id in pass.sessionIDs.prefix(parts.count > 1 ? Int(parts[1]) ?? 0 : 0) { pass.finish(id, .skipped) }
+          var pass = CatchUp(ids: list.sessions.needIDs)
+          // catchup/2 opens on the third card, and catchup/9 on the end.
+          for id in pass.ids.prefix(parts.count > 1 ? Int(parts[1]) ?? 0 : 0) { pass.finish(id, .skipped) }
           model.catchUp = pass
         }
       }
+    case "restarting":
+      // A computer that stays away long enough for the list behind its page to lose it.
+      fake?.update { $0.looksAway = 8 }
+      model.requestedSettingsPage = .machines
     case "settings":
       switch parts.count {
       case 1: model.settingsOpenRequest += 1

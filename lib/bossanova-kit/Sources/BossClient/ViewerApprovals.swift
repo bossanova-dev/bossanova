@@ -15,7 +15,7 @@ public protocol ViewerApprovals: Sendable {
   func revokeViewerDevice(id: String) async throws
 }
 
-/// What the Viewer devices section does.
+/// What the Devices section does.
 public enum ViewerDeviceActions {
   public static let mismatch = BackendError(
     .failed, "That isn’t the fingerprint this browser asked with. Don’t approve it: check you’re reading the right browser.")

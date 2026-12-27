@@ -57,7 +57,7 @@ public final class RecoveryPhraseSetupModel {
       phase = .done
     } catch {
       phase = .failed(
-        "The recovery key may have changed despite this error. Keep the phrase you wrote down and check with boss devices recovery verify. \(error.localizedDescription)"
+        "The recovery key may have changed despite this error. Keep the phrase you wrote down, and set one up again to be sure. \(error.localizedDescription)"
       )
     }
     forget()

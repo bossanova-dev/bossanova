@@ -24,6 +24,10 @@ enum Face {
 
 /// The phone's own measures; everything else is `Scale`'s.
 enum Phone {
+  /// What a card over the reply box can take a share of, from the iPhone SE to the largest.
+  @MainActor static var screenHeight: CGFloat {
+    UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.screen.bounds.height }.first ?? 852
+  }
   /// Text starts here from either edge.
   static let gutter: CGFloat = 16
   /// The corner of a card holding text, concentric with the glass bars over it.
@@ -207,7 +211,7 @@ struct GlassIconButton: View {
   var body: some View {
     Button(action: action) {
       Image(web: icon, size: Scale.fs18)
-        .foregroundStyle(isProminent ? Token.onAccent : isOn ? Token.accentTint : Palette.body)
+        .foregroundStyle(isFilled ? Token.onAccent : isOn ? Token.accentTint : Palette.body)
         .frame(width: Phone.target, height: Phone.target)
         .contentShape(Circle())
     }
@@ -219,8 +223,11 @@ struct GlassIconButton: View {
     .accessibilityAddTraits(isOn ? .isSelected : [])
   }
 
+  /// Off, it is a plain one faded, as `PillButton`.
+  var isFilled: Bool { isProminent && isEnabled }
+
   var glass: Glass {
-    if isProminent { return .regular.tint(Token.accent).interactive() }
+    if isFilled { return .regular.tint(Token.accent).interactive() }
     return isOn ? .regular.tint(Palette.accentSoft).interactive() : .regular.interactive()
   }
 
@@ -247,23 +254,28 @@ struct PillButton: ButtonStyle {
   var isWide = false
   @Environment(\.isEnabled) private var isEnabled
 
+  /// A filled one that is off is a plain one faded: faded, its words on the fill can't be read.
+  var drawn: Kind { !isEnabled && (kind == .filled || kind == .danger) ? .plain : kind }
+
   func makeBody(configuration: Configuration) -> some View {
     configuration.label
       .font(isWide ? Face.bodyMedium.weight(.semibold) : Face.smallMedium)
       .lineLimit(1)
+      // Two side by side have no room to grow at the largest text sizes.
+      .minimumScaleFactor(isWide ? 0.7 : 1)
       .foregroundStyle(ink)
       .padding(.horizontal, isWide ? Scale.sp20 : Scale.sp14)
       .frame(maxWidth: isWide ? .infinity : nil)
       .frame(minHeight: isWide ? 50 : 34)
       .background(Capsule().fill(ground))
-      .overlay { if kind == .plain { Capsule().strokeBorder(Token.ring, lineWidth: Scale.strokeHair) } }
+      .overlay { if drawn == .plain { Capsule().strokeBorder(Token.ring, lineWidth: Scale.strokeHair) } }
       .reach(isWide ? 0 : 5)
       .opacity(isEnabled ? (configuration.isPressed ? 0.7 : 1) : 0.45)
       .animation(.snappy(duration: 0.15), value: configuration.isPressed)
   }
 
   var ink: Color {
-    switch kind {
+    switch drawn {
     case .plain: Palette.body
     case .filled, .done: Token.onAccent
     case .danger: Token.onDanger
@@ -271,7 +283,7 @@ struct PillButton: ButtonStyle {
   }
 
   var ground: Color {
-    switch kind {
+    switch drawn {
     case .plain: Token.btn
     case .filled: Token.accent
     case .danger: Token.redFill

@@ -1,0 +1,10 @@
+{
+  "versionGroups": [
+    {
+      "label": "astro check needs the TypeScript 6 compiler API until @astrojs/check supports TypeScript 7",
+      "dependencies": ["typescript"],
+      "packages": ["marketing"],
+      "isIgnored": true
+    }
+  ]
+}

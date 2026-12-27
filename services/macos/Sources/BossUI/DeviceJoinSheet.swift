@@ -1,5 +1,7 @@
+import BossApp
 import BossClient
 import BossCore
+import BossCrypto
 import Foundation
 import MapKit
 import Observation
@@ -111,7 +113,7 @@ public final class DeviceJoinSheetModel {
   public var displayDeviceKind: String {
     let sanitized = DisplayText.clean(request.deviceKind)
     guard !sanitized.isEmpty else { return "" }
-    return sanitized.prefix(1).uppercased() + sanitized.dropFirst()
+    return RosterDeviceKind(rawValue: sanitized.lowercased())?.words ?? sanitized.prefix(1).uppercased() + sanitized.dropFirst()
   }
 
   public var locationText: String {

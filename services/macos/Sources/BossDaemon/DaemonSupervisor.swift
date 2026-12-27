@@ -85,8 +85,7 @@ public final class DaemonSupervisor {
       return
     }
     guard managesDaemon else {
-      let why = isOptedOut ? " \(Self.optOutEnv) is set, so this app leaves it to you." : ""
-      state = .stopped("bossd is not running.\(why) Start it with `boss daemon start`.")
+      state = .stopped("The part of Bossanova that runs your sessions isn’t running on this Mac.")
       return
     }
     // A daemon that just started binds its socket late; give it a moment before retrying.
@@ -166,14 +165,16 @@ public final class DaemonSupervisor {
       .first { FileManager.default.isExecutableFile(atPath: $0.path) }
   }
 
-  /// Runs a `boss` command, throwing its output when it fails.
-  public func runBoss(_ args: [String]) async throws {
+  /// Runs a `boss` command and returns its output, throwing that when it fails.
+  @discardableResult
+  public func runBoss(_ args: [String]) async throws -> String {
     guard let boss else { throw SupervisorError(command: "boss", output: "No boss CLI is installed on this Mac.") }
-    try await run(boss, args)
+    return try await run(boss, args)
   }
 
-  func run(_ tool: URL, _ args: [String]) async throws {
-    try await withCheckedThrowingContinuation { (c: CheckedContinuation<Void, Error>) in
+  @discardableResult
+  func run(_ tool: URL, _ args: [String]) async throws -> String {
+    try await withCheckedThrowingContinuation { (c: CheckedContinuation<String, Error>) in
       let p = Process()
       p.executableURL = tool
       p.arguments = args
@@ -183,7 +184,7 @@ public final class DaemonSupervisor {
       p.terminationHandler = { proc in
         let out = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         if proc.terminationStatus == 0 {
-          c.resume()
+          c.resume(returning: out)
         } else {
           c.resume(throwing: SupervisorError(command: ([tool.lastPathComponent] + args).joined(separator: " "), output: out))
         }

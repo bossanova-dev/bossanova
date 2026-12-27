@@ -462,6 +462,44 @@ public protocol Bossanova_V1_DaemonServiceClientInterface: Sendable {
     @available(iOS 13, *)
     func `withdrawHeldReply`(request: Bossanova_V1_WithdrawHeldReplyRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_WithdrawHeldReplyResponse>
 
+    /// ReadChatFile reads one part of a file that was sent with a message, so a
+    /// device that did not send it can show it. The chat's transcript must name
+    /// the file. NotFound covers a file another chat was sent and one the daemon
+    /// no longer keeps.
+    @available(iOS 13, *)
+    func `readChatFile`(request: Bossanova_V1_ReadChatFileRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_ReadChatFileResponse>
+
+    /// CreateHumanTask asks a person for something a chat needs. An agent chat
+    /// always asks as itself, whatever agent_session_id says; an operator names
+    /// the chat. Repeating an idempotency_key returns the first task.
+    @available(iOS 13, *)
+    func `createHumanTask`(request: Bossanova_V1_CreateHumanTaskRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_CreateHumanTaskResponse>
+
+    @available(iOS 13, *)
+    func `getHumanTask`(request: Bossanova_V1_GetHumanTaskRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_GetHumanTaskResponse>
+
+    /// ListHumanTasks returns tasks oldest first; only open ones unless asked.
+    @available(iOS 13, *)
+    func `listHumanTasks`(request: Bossanova_V1_ListHumanTasksRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_ListHumanTasksResponse>
+
+    /// AnswerHumanTask stores the answer and sends it to the chat that asked,
+    /// waking it. An agent chat may answer another chat's task only when it is
+    /// sure, and says why in confidence_reason. An answer is words to a chat: it
+    /// approves no merge, device or permission prompt.
+    @available(iOS 13, *)
+    func `answerHumanTask`(request: Bossanova_V1_AnswerHumanTaskRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_AnswerHumanTaskResponse>
+
+    /// CancelHumanTask closes a task without an answer. An agent chat may cancel
+    /// only its own session's. The chat is told when anyone else cancels.
+    @available(iOS 13, *)
+    func `cancelHumanTask`(request: Bossanova_V1_CancelHumanTaskRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_CancelHumanTaskResponse>
+
+    /// AssignHumanTask hands an open task to another member of the session's
+    /// organization, or back to the machine's owner. An agent chat may assign only
+    /// its own session's.
+    @available(iOS 13, *)
+    func `assignHumanTask`(request: Bossanova_V1_AssignHumanTaskRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_AssignHumanTaskResponse>
+
     /// Chat status (cross-client heartbeat sharing)
     @available(iOS 13, *)
     func `reportChatStatus`(request: Bossanova_V1_ReportChatStatusRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_ReportChatStatusResponse>
@@ -770,6 +808,26 @@ public protocol Bossanova_V1_DaemonServiceClientInterface: Sendable {
     /// outcome (last_test_ok_at / last_test_error) and never tears down a session.
     @available(iOS 13, *)
     func `testAgentAccount`(request: Bossanova_V1_TestAgentAccountRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_TestAgentAccountResponse>
+
+    /// StartAgentSignIn signs in to a provider with the provider's own program on
+    /// this machine, and stores the account it gets. The program is driven for the
+    /// person, who only opens a link; GetAgentSignIn follows it. It ends an
+    /// earlier sign-in to the same provider that has not finished.
+    @available(iOS 13, *)
+    func `startAgentSignIn`(request: Bossanova_V1_StartAgentSignInRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_StartAgentSignInResponse>
+
+    /// GetAgentSignIn says where a sign-in has got to.
+    @available(iOS 13, *)
+    func `getAgentSignIn`(request: Bossanova_V1_GetAgentSignInRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_GetAgentSignInResponse>
+
+    /// SubmitAgentSignInCode passes on the code the provider's page showed.
+    @available(iOS 13, *)
+    func `submitAgentSignInCode`(request: Bossanova_V1_SubmitAgentSignInCodeRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_SubmitAgentSignInCodeResponse>
+
+    /// CancelAgentSignIn ends a sign-in, so nothing is stored if the person
+    /// approves it later.
+    @available(iOS 13, *)
+    func `cancelAgentSignIn`(request: Bossanova_V1_CancelAgentSignInRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_CancelAgentSignInResponse>
 
     /// RepairDoctor returns a structured health report for the auto-repair
     /// pipeline: which plugins are loaded, whether the workflow is running,
@@ -1369,6 +1427,41 @@ public final class Bossanova_V1_DaemonServiceClient: Bossanova_V1_DaemonServiceC
     }
 
     @available(iOS 13, *)
+    public func `readChatFile`(request: Bossanova_V1_ReadChatFileRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_ReadChatFileResponse> {
+        return await self.client.unary(path: "/bossanova.v1.DaemonService/ReadChatFile", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
+    public func `createHumanTask`(request: Bossanova_V1_CreateHumanTaskRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_CreateHumanTaskResponse> {
+        return await self.client.unary(path: "/bossanova.v1.DaemonService/CreateHumanTask", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
+    public func `getHumanTask`(request: Bossanova_V1_GetHumanTaskRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_GetHumanTaskResponse> {
+        return await self.client.unary(path: "/bossanova.v1.DaemonService/GetHumanTask", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
+    public func `listHumanTasks`(request: Bossanova_V1_ListHumanTasksRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_ListHumanTasksResponse> {
+        return await self.client.unary(path: "/bossanova.v1.DaemonService/ListHumanTasks", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
+    public func `answerHumanTask`(request: Bossanova_V1_AnswerHumanTaskRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_AnswerHumanTaskResponse> {
+        return await self.client.unary(path: "/bossanova.v1.DaemonService/AnswerHumanTask", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
+    public func `cancelHumanTask`(request: Bossanova_V1_CancelHumanTaskRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_CancelHumanTaskResponse> {
+        return await self.client.unary(path: "/bossanova.v1.DaemonService/CancelHumanTask", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
+    public func `assignHumanTask`(request: Bossanova_V1_AssignHumanTaskRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_AssignHumanTaskResponse> {
+        return await self.client.unary(path: "/bossanova.v1.DaemonService/AssignHumanTask", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
     public func `reportChatStatus`(request: Bossanova_V1_ReportChatStatusRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_ReportChatStatusResponse> {
         return await self.client.unary(path: "/bossanova.v1.DaemonService/ReportChatStatus", idempotencyLevel: .unknown, request: request, headers: headers)
     }
@@ -1664,6 +1757,26 @@ public final class Bossanova_V1_DaemonServiceClient: Bossanova_V1_DaemonServiceC
     }
 
     @available(iOS 13, *)
+    public func `startAgentSignIn`(request: Bossanova_V1_StartAgentSignInRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_StartAgentSignInResponse> {
+        return await self.client.unary(path: "/bossanova.v1.DaemonService/StartAgentSignIn", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
+    public func `getAgentSignIn`(request: Bossanova_V1_GetAgentSignInRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_GetAgentSignInResponse> {
+        return await self.client.unary(path: "/bossanova.v1.DaemonService/GetAgentSignIn", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
+    public func `submitAgentSignInCode`(request: Bossanova_V1_SubmitAgentSignInCodeRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_SubmitAgentSignInCodeResponse> {
+        return await self.client.unary(path: "/bossanova.v1.DaemonService/SubmitAgentSignInCode", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
+    public func `cancelAgentSignIn`(request: Bossanova_V1_CancelAgentSignInRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_CancelAgentSignInResponse> {
+        return await self.client.unary(path: "/bossanova.v1.DaemonService/CancelAgentSignIn", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
     public func `repairDoctor`(request: Bossanova_V1_RepairDoctorRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_RepairDoctorResponse> {
         return await self.client.unary(path: "/bossanova.v1.DaemonService/RepairDoctor", idempotencyLevel: .unknown, request: request, headers: headers)
     }
@@ -1863,6 +1976,13 @@ public final class Bossanova_V1_DaemonServiceClient: Bossanova_V1_DaemonServiceC
             public static let getChatTranscript = Connect.MethodSpec(name: "GetChatTranscript", service: "bossanova.v1.DaemonService", type: .unary)
             public static let sendChatMessage = Connect.MethodSpec(name: "SendChatMessage", service: "bossanova.v1.DaemonService", type: .unary)
             public static let withdrawHeldReply = Connect.MethodSpec(name: "WithdrawHeldReply", service: "bossanova.v1.DaemonService", type: .unary)
+            public static let readChatFile = Connect.MethodSpec(name: "ReadChatFile", service: "bossanova.v1.DaemonService", type: .unary)
+            public static let createHumanTask = Connect.MethodSpec(name: "CreateHumanTask", service: "bossanova.v1.DaemonService", type: .unary)
+            public static let getHumanTask = Connect.MethodSpec(name: "GetHumanTask", service: "bossanova.v1.DaemonService", type: .unary)
+            public static let listHumanTasks = Connect.MethodSpec(name: "ListHumanTasks", service: "bossanova.v1.DaemonService", type: .unary)
+            public static let answerHumanTask = Connect.MethodSpec(name: "AnswerHumanTask", service: "bossanova.v1.DaemonService", type: .unary)
+            public static let cancelHumanTask = Connect.MethodSpec(name: "CancelHumanTask", service: "bossanova.v1.DaemonService", type: .unary)
+            public static let assignHumanTask = Connect.MethodSpec(name: "AssignHumanTask", service: "bossanova.v1.DaemonService", type: .unary)
             public static let reportChatStatus = Connect.MethodSpec(name: "ReportChatStatus", service: "bossanova.v1.DaemonService", type: .unary)
             public static let setChatPhase = Connect.MethodSpec(name: "SetChatPhase", service: "bossanova.v1.DaemonService", type: .unary)
             public static let getChatStatuses = Connect.MethodSpec(name: "GetChatStatuses", service: "bossanova.v1.DaemonService", type: .unary)
@@ -1922,6 +2042,10 @@ public final class Bossanova_V1_DaemonServiceClient: Bossanova_V1_DaemonServiceC
             public static let updateAgentAccount = Connect.MethodSpec(name: "UpdateAgentAccount", service: "bossanova.v1.DaemonService", type: .unary)
             public static let removeAgentAccount = Connect.MethodSpec(name: "RemoveAgentAccount", service: "bossanova.v1.DaemonService", type: .unary)
             public static let testAgentAccount = Connect.MethodSpec(name: "TestAgentAccount", service: "bossanova.v1.DaemonService", type: .unary)
+            public static let startAgentSignIn = Connect.MethodSpec(name: "StartAgentSignIn", service: "bossanova.v1.DaemonService", type: .unary)
+            public static let getAgentSignIn = Connect.MethodSpec(name: "GetAgentSignIn", service: "bossanova.v1.DaemonService", type: .unary)
+            public static let submitAgentSignInCode = Connect.MethodSpec(name: "SubmitAgentSignInCode", service: "bossanova.v1.DaemonService", type: .unary)
+            public static let cancelAgentSignIn = Connect.MethodSpec(name: "CancelAgentSignIn", service: "bossanova.v1.DaemonService", type: .unary)
             public static let repairDoctor = Connect.MethodSpec(name: "RepairDoctor", service: "bossanova.v1.DaemonService", type: .unary)
             public static let startRepairWorkflow = Connect.MethodSpec(name: "StartRepairWorkflow", service: "bossanova.v1.DaemonService", type: .unary)
             public static let listCheckSnapshots = Connect.MethodSpec(name: "ListCheckSnapshots", service: "bossanova.v1.DaemonService", type: .unary)

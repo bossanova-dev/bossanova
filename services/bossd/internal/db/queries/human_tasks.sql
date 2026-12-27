@@ -1,6 +1,7 @@
 -- name: CreateHumanTask :execrows
-INSERT INTO human_tasks (id, agent_chat_id, title, body, options_json, idempotency_key, created_at)
-SELECT sqlc.arg(id), c.id, sqlc.arg(title), sqlc.arg(body), sqlc.arg(options_json), sqlc.arg(idempotency_key), sqlc.arg(created_at)
+INSERT INTO human_tasks (id, agent_chat_id, title, body, options_json, idempotency_key, assignee_user_id, assignee_name, created_at)
+SELECT sqlc.arg(id), c.id, sqlc.arg(title), sqlc.arg(body), sqlc.arg(options_json), sqlc.arg(idempotency_key),
+    sqlc.arg(assignee_user_id), sqlc.arg(assignee_name), sqlc.arg(created_at)
 FROM agent_chats c JOIN sessions s ON s.id = c.session_id
 WHERE c.agent_session_id = sqlc.arg(agent_session_id) AND c.trashed_at IS NULL AND s.archived_at IS NULL
 LIMIT 1;
@@ -40,6 +41,10 @@ ORDER BY t.created_at, t.id;
 UPDATE human_tasks SET state = sqlc.arg(state), answer = sqlc.arg(answer),
     answered_by_agent_session_id = sqlc.arg(answered_by_agent_session_id), confidence_reason = sqlc.arg(confidence_reason),
     held_reply_id = sqlc.arg(held_reply_id), closed_at = sqlc.arg(closed_at)
+WHERE id = sqlc.arg(id) AND state = 'open';
+
+-- name: UpdateHumanTaskAssignee :execrows
+UPDATE human_tasks SET assignee_user_id = sqlc.arg(assignee_user_id), assignee_name = sqlc.arg(assignee_name)
 WHERE id = sqlc.arg(id) AND state = 'open';
 
 -- name: MarkHumanTaskDelivered :exec

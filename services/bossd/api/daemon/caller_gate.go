@@ -45,6 +45,7 @@ var callerCapabilities = map[string]domain.CallerCapability{
 	bossanovav1connect.DaemonServiceCreateHumanTaskProcedure:              domain.CapabilityHumanTask,
 	bossanovav1connect.DaemonServiceAnswerHumanTaskProcedure:              domain.CapabilityHumanTask,
 	bossanovav1connect.DaemonServiceCancelHumanTaskProcedure:              domain.CapabilityHumanTask,
+	bossanovav1connect.DaemonServiceAssignHumanTaskProcedure:              domain.CapabilityHumanTask,
 	bossanovav1connect.DaemonServiceOpenSealedBodyProcedure:               domain.CapabilityContentOpen,
 	bossanovav1connect.DaemonServiceSealBodyProcedure:                     domain.CapabilityContentSeal,
 	bossanovav1connect.DaemonServiceHashOrganizationNoteTagsProcedure:     domain.CapabilityContentSeal,

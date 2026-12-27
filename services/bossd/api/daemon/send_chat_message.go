@@ -13,6 +13,7 @@ import (
 	"github.com/rs/zerolog"
 
 	"github.com/recurser/bossalib/contract/daemon/chatdelivery"
+	"github.com/recurser/bossalib/contract/plugin/userturn"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/models"
 	"github.com/recurser/bossd/internal/agent"
@@ -461,6 +462,9 @@ func (s *Server) deliverToPane(ctx context.Context, send paneSend) (paneDelivery
 	// native built-in ("/model", "/status") and free text pass through unchanged.
 	text := session.RenderBossCommandPrefix(send.text, chatCommandPrefix(chat.AgentName), sess.WorktreePath)
 	message := withAttachmentPaths(attachmentPaths, text)
+	if isClaudeChat(chat.AgentName) {
+		message = userturn.QuoteLeadingPath(message)
+	}
 
 	// submit routes the delivery: true submits the message (Enter + BOS-228
 	// verifier) for both single- and multi-line payloads (BOS-488); false

@@ -14,6 +14,7 @@ struct TriggersPage: View {
   @State var triggers: [OrgTrigger]?
   @State var eventNames: [String: String] = [:]
   @State var error: String?
+  @State var needsPlan = false
   @State var query = ""
   @State var opened: OrgTrigger?
 
@@ -36,8 +37,10 @@ struct TriggersPage: View {
         Button("New trigger") { NSWorkspace.shared.open(orgWebURL(model, organizationID, "triggers/new")) }.pillButton(.accent)
       }
     } content: {
-      if let error {
-        SettingsListEmpty(text: error)
+      if needsPlan {
+        SettingsListEmpty(text: "Triggers need an active Bossanova Cloud plan.")
+      } else if let error {
+        SettingsListEmpty(text: error, retry: reload)
       } else if let triggers {
         if triggers.isEmpty {
           SettingsListEmpty(text: Self.explanation)
@@ -73,8 +76,9 @@ struct TriggersPage: View {
     do {
       triggers = try await router.current.triggers(organizationID: organizationID)
       error = nil
+      needsPlan = false
     } catch let e as BackendError where e.kind == .forbidden {
-      error = "Triggers need an active Bossanova Cloud plan."
+      needsPlan = true
     } catch {
       self.error = "The triggers could not be loaded. \(error.localizedDescription)"
     }
@@ -92,6 +96,7 @@ struct TriggerDetailPage: View {
   @Dependency(\.date.now) var now
   @Environment(\.dismiss) var dismiss
   @State var runs: [TriggerRun]?
+  @State var runsError: String?
   @State var secret: String?
   @State var error: String?
   @State var confirm: Action?
@@ -141,7 +146,7 @@ struct TriggerDetailPage: View {
           if runs.isEmpty { SettingsEmptyRow(note: "Nothing has fired it yet.") }
           ForEach(runs) { r in TriggerRunRow(run: r, eventNames: eventNames, now: now) }
         } else {
-          SettingsEmptyRow(note: "Loading runs…")
+          SettingsReadRow(loading: "Loading runs…", error: runsError) { await loadRuns() }
         }
       }
       SettingsSection("Danger zone") {
@@ -158,7 +163,7 @@ struct TriggerDetailPage: View {
       }
     }
     .settingsDrill(trigger.name)
-    .task { runs = (try? await router.current.triggerRuns(id: trigger.id)) ?? [] }
+    .task { await loadRuns() }
     .confirmationDialog(
       confirm == .delete ? "Delete “\(trigger.name)”?" : "Rotate the signing secret?",
       isPresented: Binding(get: { confirm != nil }, set: { if !$0 { confirm = nil } }),
@@ -173,6 +178,13 @@ struct TriggerDetailPage: View {
       case .delete: Text("Events stop starting sessions. Sessions it already started stay.")
       case .rotate: Text("Requests signed with the current secret are refused once the new one is made.")
       }
+    }
+  }
+
+  func loadRuns() async {
+    runsError = nil
+    do { runs = try await router.current.triggerRuns(id: trigger.id) } catch {
+      runsError = "The runs could not be loaded. \(error.localizedDescription)"
     }
   }
 

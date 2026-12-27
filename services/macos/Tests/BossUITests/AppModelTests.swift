@@ -45,6 +45,19 @@ import Testing
     }
   }
 
+  @Test func aScheduleBeingStartedIsNotStartedAgain() async {
+    let fake = FakeBackend.preview()
+    await withDependencies { $0.backend = BackendRouter(fake) } operation: {
+      let model = AppModel(preferences: UserDefaults(suiteName: "schedule-once-\(UUID().uuidString)")!)
+      let job = ScheduledJob(id: "j", name: "Morning round", schedule: "0 9 * * *")
+      async let first: Void = model.runScheduleNow(job)
+      async let second: Void = model.runScheduleNow(job)
+      _ = await (first, second)
+      #expect(fake.calls.filter { $0 == "run j" }.count == 1)
+      await model.runScheduleNow(job)
+      #expect(fake.calls.filter { $0 == "run j" }.count == 2)
+    }
+  }
 
   let sessions = FakeBackend.World.preview.sessions
 
@@ -571,8 +584,8 @@ import Testing
       let m = AppModel()
       let s = try #require(fake.world.sessions.first { $0.id == "s-merge" })
       let q = ChatQuestion(id: "q1", text: "Which?", options: ["a", "b", "c"], isMultiSelect: true, hasFreeText: true)
-      m.answer(q, .choices([0, 2], text: "and d"), session: s, chatID: "c-m1")
-      #expect(await eventually { fake.calls == ["answer c-m1 q1 0,2 and d"] })
+      await m.submit(.choices([0, 2], text: "and d"), to: q, session: s, chatID: "c-m1")
+      #expect(fake.calls == ["answer c-m1 q1 0,2 and d"])
     }
   }
 

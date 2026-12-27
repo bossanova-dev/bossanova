@@ -120,12 +120,14 @@ func (w *daemonWiring) wireOrganizationRoster(cfg *upstream.Config, client bossa
 	if w.deviceRoster == nil || w.organizationRosterStore == nil {
 		return
 	}
-	w.organizationRoster = &upstream.OrganizationRosterSync{Client: client, Token: token, UserToken: func() string {
+	userToken := func() string {
 		if provider != nil {
 			return provider.Token()
 		}
 		return fallback
-	}, Owner: owner, OwnerRoster: w.deviceRoster, Signer: w.deviceRoster, StoreForScope: func(account string) upstream.OrganizationRosterStore {
+	}
+	w.teams = cloudTeams{client: client, userToken: userToken, owner: owner}
+	w.organizationRoster = &upstream.OrganizationRosterSync{Client: client, Token: token, UserToken: userToken, Owner: owner, OwnerRoster: w.deviceRoster, Signer: w.deviceRoster, StoreForScope: func(account string) upstream.OrganizationRosterStore {
 		return w.organizationRosterStore(cfg.OrchestratorURL + "\x00" + account)
 	}}
 	w.deviceRoster.SetOrganizationAdminSigningKey(w.organizationRoster.AdminSigningKey)

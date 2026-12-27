@@ -118,9 +118,15 @@ const (
 	// OrchestratorServiceProxyCancelHumanTaskProcedure is the fully-qualified name of the
 	// OrchestratorService's ProxyCancelHumanTask RPC.
 	OrchestratorServiceProxyCancelHumanTaskProcedure = "/bossanova.v1.OrchestratorService/ProxyCancelHumanTask"
+	// OrchestratorServiceProxyAssignHumanTaskProcedure is the fully-qualified name of the
+	// OrchestratorService's ProxyAssignHumanTask RPC.
+	OrchestratorServiceProxyAssignHumanTaskProcedure = "/bossanova.v1.OrchestratorService/ProxyAssignHumanTask"
 	// OrchestratorServiceProxyWithdrawHeldReplyProcedure is the fully-qualified name of the
 	// OrchestratorService's ProxyWithdrawHeldReply RPC.
 	OrchestratorServiceProxyWithdrawHeldReplyProcedure = "/bossanova.v1.OrchestratorService/ProxyWithdrawHeldReply"
+	// OrchestratorServiceProxyReadChatFileProcedure is the fully-qualified name of the
+	// OrchestratorService's ProxyReadChatFile RPC.
+	OrchestratorServiceProxyReadChatFileProcedure = "/bossanova.v1.OrchestratorService/ProxyReadChatFile"
 	// OrchestratorServiceProxyStopChatProcedure is the fully-qualified name of the
 	// OrchestratorService's ProxyStopChat RPC.
 	OrchestratorServiceProxyStopChatProcedure = "/bossanova.v1.OrchestratorService/ProxyStopChat"
@@ -208,6 +214,18 @@ const (
 	// OrchestratorServiceProxyTestAgentAccountProcedure is the fully-qualified name of the
 	// OrchestratorService's ProxyTestAgentAccount RPC.
 	OrchestratorServiceProxyTestAgentAccountProcedure = "/bossanova.v1.OrchestratorService/ProxyTestAgentAccount"
+	// OrchestratorServiceProxyStartAgentSignInProcedure is the fully-qualified name of the
+	// OrchestratorService's ProxyStartAgentSignIn RPC.
+	OrchestratorServiceProxyStartAgentSignInProcedure = "/bossanova.v1.OrchestratorService/ProxyStartAgentSignIn"
+	// OrchestratorServiceProxyGetAgentSignInProcedure is the fully-qualified name of the
+	// OrchestratorService's ProxyGetAgentSignIn RPC.
+	OrchestratorServiceProxyGetAgentSignInProcedure = "/bossanova.v1.OrchestratorService/ProxyGetAgentSignIn"
+	// OrchestratorServiceProxySubmitAgentSignInCodeProcedure is the fully-qualified name of the
+	// OrchestratorService's ProxySubmitAgentSignInCode RPC.
+	OrchestratorServiceProxySubmitAgentSignInCodeProcedure = "/bossanova.v1.OrchestratorService/ProxySubmitAgentSignInCode"
+	// OrchestratorServiceProxyCancelAgentSignInProcedure is the fully-qualified name of the
+	// OrchestratorService's ProxyCancelAgentSignIn RPC.
+	OrchestratorServiceProxyCancelAgentSignInProcedure = "/bossanova.v1.OrchestratorService/ProxyCancelAgentSignIn"
 	// OrchestratorServiceListSyncedAgentAccountsProcedure is the fully-qualified name of the
 	// OrchestratorService's ListSyncedAgentAccounts RPC.
 	OrchestratorServiceListSyncedAgentAccountsProcedure = "/bossanova.v1.OrchestratorService/ListSyncedAgentAccounts"
@@ -415,6 +433,12 @@ const (
 	// OrchestratorServiceResetDeviceRosterProcedure is the fully-qualified name of the
 	// OrchestratorService's ResetDeviceRoster RPC.
 	OrchestratorServiceResetDeviceRosterProcedure = "/bossanova.v1.OrchestratorService/ResetDeviceRoster"
+	// OrchestratorServiceGetUserDeletionProcedure is the fully-qualified name of the
+	// OrchestratorService's GetUserDeletion RPC.
+	OrchestratorServiceGetUserDeletionProcedure = "/bossanova.v1.OrchestratorService/GetUserDeletion"
+	// OrchestratorServiceDeleteUserProcedure is the fully-qualified name of the OrchestratorService's
+	// DeleteUser RPC.
+	OrchestratorServiceDeleteUserProcedure = "/bossanova.v1.OrchestratorService/DeleteUser"
 	// OrchestratorServiceListDaemonDeviceRosterProcedure is the fully-qualified name of the
 	// OrchestratorService's ListDaemonDeviceRoster RPC.
 	OrchestratorServiceListDaemonDeviceRosterProcedure = "/bossanova.v1.OrchestratorService/ListDaemonDeviceRoster"
@@ -846,10 +870,17 @@ type OrchestratorServiceClient interface {
 	// Closes an open human task without an answer; the chat is told. Routes as
 	// ProxyAnswerHumanTask does.
 	ProxyCancelHumanTask(context.Context, *connect.Request[v1.ProxyCancelHumanTaskRequest]) (*connect.Response[v1.ProxyCancelHumanTaskResponse], error)
+	// Hands an open human task to another member of the session's organization, or
+	// back to the machine's owner. Routes as ProxyAnswerHumanTask does.
+	ProxyAssignHumanTask(context.Context, *connect.Request[v1.ProxyAssignHumanTaskRequest]) (*connect.Response[v1.ProxyAssignHumanTaskResponse], error)
 	// Takes back a reply the daemon holds for a chat; see
 	// DaemonService.WithdrawHeldReply. Routes by session_id with the chat scoped
 	// to that session. A daemon too old to hold replies fails Unimplemented.
 	ProxyWithdrawHeldReply(context.Context, *connect.Request[v1.ProxyWithdrawHeldReplyRequest]) (*connect.Response[v1.ProxyWithdrawHeldReplyResponse], error)
+	// Reads one part of a file that was sent with a message; see
+	// DaemonService.ReadChatFile. Routes by session_id with the chat scoped to
+	// that session. A daemon too old to answer fails Unimplemented.
+	ProxyReadChatFile(context.Context, *connect.Request[v1.ProxyReadChatFileRequest]) (*connect.Response[v1.ProxyReadChatFileResponse], error)
 	// Stops one chat's agent and leaves the session's other chats running. The
 	// chat stays, asleep, and a later message wakes it. Routes by session_id
 	// with the chat scoped to that session.
@@ -909,6 +940,13 @@ type OrchestratorServiceClient interface {
 	ProxyUpdateAgentAccount(context.Context, *connect.Request[v1.ProxyUpdateAgentAccountRequest]) (*connect.Response[v1.ProxyUpdateAgentAccountResponse], error)
 	ProxyRemoveAgentAccount(context.Context, *connect.Request[v1.ProxyRemoveAgentAccountRequest]) (*connect.Response[v1.ProxyRemoveAgentAccountResponse], error)
 	ProxyTestAgentAccount(context.Context, *connect.Request[v1.ProxyTestAgentAccountRequest]) (*connect.Response[v1.ProxyTestAgentAccountResponse], error)
+	// Signs in to an agent's provider on a daemon, with the provider's own
+	// program there: start one, follow it, pass on the code its page showed, and
+	// end it.
+	ProxyStartAgentSignIn(context.Context, *connect.Request[v1.ProxyStartAgentSignInRequest]) (*connect.Response[v1.ProxyStartAgentSignInResponse], error)
+	ProxyGetAgentSignIn(context.Context, *connect.Request[v1.ProxyGetAgentSignInRequest]) (*connect.Response[v1.ProxyGetAgentSignInResponse], error)
+	ProxySubmitAgentSignInCode(context.Context, *connect.Request[v1.ProxySubmitAgentSignInCodeRequest]) (*connect.Response[v1.ProxySubmitAgentSignInCodeResponse], error)
+	ProxyCancelAgentSignIn(context.Context, *connect.Request[v1.ProxyCancelAgentSignInRequest]) (*connect.Response[v1.ProxyCancelAgentSignInResponse], error)
 	// Additive registry RPCs preserve existing proxy semantics; see
 	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
 	ListSyncedAgentAccounts(context.Context, *connect.Request[v1.ListSyncedAgentAccountsRequest]) (*connect.Response[v1.ListSyncedAgentAccountsResponse], error)
@@ -1089,6 +1127,13 @@ type OrchestratorServiceClient interface {
 	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
 	PrepareDeviceRosterReset(context.Context, *connect.Request[v1.PrepareDeviceRosterResetRequest]) (*connect.Response[v1.PrepareDeviceRosterResetResponse], error)
 	ResetDeviceRoster(context.Context, *connect.Request[v1.ResetDeviceRosterRequest]) (*connect.Response[v1.ResetDeviceRosterResponse], error)
+	// GetUserDeletion says what deleting the caller's account would do and
+	// what stands in its way. It changes nothing. DeleteUser then deletes the
+	// account for good; it needs an interactive login newer than the
+	// reauthentication window. New procedures only, so no dated bump; see
+	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+	GetUserDeletion(context.Context, *connect.Request[v1.GetUserDeletionRequest]) (*connect.Response[v1.GetUserDeletionResponse], error)
+	DeleteUser(context.Context, *connect.Request[v1.DeleteUserRequest]) (*connect.Response[v1.DeleteUserResponse], error)
 	// No API version bump: moving the five daemon enrollment procedures to
 	// AUTHZ_LEVEL_DAEMON_DEVICE_ENROLLMENT only turns require-mode refusals into
 	// successes for unapproved daemons; approved callers and all verify/off
@@ -1757,10 +1802,22 @@ func NewOrchestratorServiceClient(httpClient connect.HTTPClient, baseURL string,
 			connect.WithSchema(orchestratorServiceMethods.ByName("ProxyCancelHumanTask")),
 			connect.WithClientOptions(opts...),
 		),
+		proxyAssignHumanTask: connect.NewClient[v1.ProxyAssignHumanTaskRequest, v1.ProxyAssignHumanTaskResponse](
+			httpClient,
+			baseURL+OrchestratorServiceProxyAssignHumanTaskProcedure,
+			connect.WithSchema(orchestratorServiceMethods.ByName("ProxyAssignHumanTask")),
+			connect.WithClientOptions(opts...),
+		),
 		proxyWithdrawHeldReply: connect.NewClient[v1.ProxyWithdrawHeldReplyRequest, v1.ProxyWithdrawHeldReplyResponse](
 			httpClient,
 			baseURL+OrchestratorServiceProxyWithdrawHeldReplyProcedure,
 			connect.WithSchema(orchestratorServiceMethods.ByName("ProxyWithdrawHeldReply")),
+			connect.WithClientOptions(opts...),
+		),
+		proxyReadChatFile: connect.NewClient[v1.ProxyReadChatFileRequest, v1.ProxyReadChatFileResponse](
+			httpClient,
+			baseURL+OrchestratorServiceProxyReadChatFileProcedure,
+			connect.WithSchema(orchestratorServiceMethods.ByName("ProxyReadChatFile")),
 			connect.WithClientOptions(opts...),
 		),
 		proxyStopChat: connect.NewClient[v1.ProxyStopChatRequest, v1.ProxyStopChatResponse](
@@ -1935,6 +1992,30 @@ func NewOrchestratorServiceClient(httpClient connect.HTTPClient, baseURL string,
 			httpClient,
 			baseURL+OrchestratorServiceProxyTestAgentAccountProcedure,
 			connect.WithSchema(orchestratorServiceMethods.ByName("ProxyTestAgentAccount")),
+			connect.WithClientOptions(opts...),
+		),
+		proxyStartAgentSignIn: connect.NewClient[v1.ProxyStartAgentSignInRequest, v1.ProxyStartAgentSignInResponse](
+			httpClient,
+			baseURL+OrchestratorServiceProxyStartAgentSignInProcedure,
+			connect.WithSchema(orchestratorServiceMethods.ByName("ProxyStartAgentSignIn")),
+			connect.WithClientOptions(opts...),
+		),
+		proxyGetAgentSignIn: connect.NewClient[v1.ProxyGetAgentSignInRequest, v1.ProxyGetAgentSignInResponse](
+			httpClient,
+			baseURL+OrchestratorServiceProxyGetAgentSignInProcedure,
+			connect.WithSchema(orchestratorServiceMethods.ByName("ProxyGetAgentSignIn")),
+			connect.WithClientOptions(opts...),
+		),
+		proxySubmitAgentSignInCode: connect.NewClient[v1.ProxySubmitAgentSignInCodeRequest, v1.ProxySubmitAgentSignInCodeResponse](
+			httpClient,
+			baseURL+OrchestratorServiceProxySubmitAgentSignInCodeProcedure,
+			connect.WithSchema(orchestratorServiceMethods.ByName("ProxySubmitAgentSignInCode")),
+			connect.WithClientOptions(opts...),
+		),
+		proxyCancelAgentSignIn: connect.NewClient[v1.ProxyCancelAgentSignInRequest, v1.ProxyCancelAgentSignInResponse](
+			httpClient,
+			baseURL+OrchestratorServiceProxyCancelAgentSignInProcedure,
+			connect.WithSchema(orchestratorServiceMethods.ByName("ProxyCancelAgentSignIn")),
 			connect.WithClientOptions(opts...),
 		),
 		listSyncedAgentAccounts: connect.NewClient[v1.ListSyncedAgentAccountsRequest, v1.ListSyncedAgentAccountsResponse](
@@ -2349,6 +2430,18 @@ func NewOrchestratorServiceClient(httpClient connect.HTTPClient, baseURL string,
 			httpClient,
 			baseURL+OrchestratorServiceResetDeviceRosterProcedure,
 			connect.WithSchema(orchestratorServiceMethods.ByName("ResetDeviceRoster")),
+			connect.WithClientOptions(opts...),
+		),
+		getUserDeletion: connect.NewClient[v1.GetUserDeletionRequest, v1.GetUserDeletionResponse](
+			httpClient,
+			baseURL+OrchestratorServiceGetUserDeletionProcedure,
+			connect.WithSchema(orchestratorServiceMethods.ByName("GetUserDeletion")),
+			connect.WithClientOptions(opts...),
+		),
+		deleteUser: connect.NewClient[v1.DeleteUserRequest, v1.DeleteUserResponse](
+			httpClient,
+			baseURL+OrchestratorServiceDeleteUserProcedure,
+			connect.WithSchema(orchestratorServiceMethods.ByName("DeleteUser")),
 			connect.WithClientOptions(opts...),
 		),
 		listDaemonDeviceRoster: connect.NewClient[v1.ListDaemonDeviceRosterRequest, v1.ListDaemonDeviceRosterResponse](
@@ -3038,7 +3131,9 @@ type orchestratorServiceClient struct {
 	proxyAnswerChatQuestion                *connect.Client[v1.ProxyAnswerChatQuestionRequest, v1.ProxyAnswerChatQuestionResponse]
 	proxyAnswerHumanTask                   *connect.Client[v1.ProxyAnswerHumanTaskRequest, v1.ProxyAnswerHumanTaskResponse]
 	proxyCancelHumanTask                   *connect.Client[v1.ProxyCancelHumanTaskRequest, v1.ProxyCancelHumanTaskResponse]
+	proxyAssignHumanTask                   *connect.Client[v1.ProxyAssignHumanTaskRequest, v1.ProxyAssignHumanTaskResponse]
 	proxyWithdrawHeldReply                 *connect.Client[v1.ProxyWithdrawHeldReplyRequest, v1.ProxyWithdrawHeldReplyResponse]
+	proxyReadChatFile                      *connect.Client[v1.ProxyReadChatFileRequest, v1.ProxyReadChatFileResponse]
 	proxyStopChat                          *connect.Client[v1.ProxyStopChatRequest, v1.ProxyStopChatResponse]
 	proxyListReposAggregated               *connect.Client[v1.ProxyListReposAggregatedRequest, v1.ProxyListReposAggregatedResponse]
 	proxyListAgents                        *connect.Client[v1.ProxyListAgentsRequest, v1.ProxyListAgentsResponse]
@@ -3068,6 +3163,10 @@ type orchestratorServiceClient struct {
 	proxyUpdateAgentAccount                *connect.Client[v1.ProxyUpdateAgentAccountRequest, v1.ProxyUpdateAgentAccountResponse]
 	proxyRemoveAgentAccount                *connect.Client[v1.ProxyRemoveAgentAccountRequest, v1.ProxyRemoveAgentAccountResponse]
 	proxyTestAgentAccount                  *connect.Client[v1.ProxyTestAgentAccountRequest, v1.ProxyTestAgentAccountResponse]
+	proxyStartAgentSignIn                  *connect.Client[v1.ProxyStartAgentSignInRequest, v1.ProxyStartAgentSignInResponse]
+	proxyGetAgentSignIn                    *connect.Client[v1.ProxyGetAgentSignInRequest, v1.ProxyGetAgentSignInResponse]
+	proxySubmitAgentSignInCode             *connect.Client[v1.ProxySubmitAgentSignInCodeRequest, v1.ProxySubmitAgentSignInCodeResponse]
+	proxyCancelAgentSignIn                 *connect.Client[v1.ProxyCancelAgentSignInRequest, v1.ProxyCancelAgentSignInResponse]
 	listSyncedAgentAccounts                *connect.Client[v1.ListSyncedAgentAccountsRequest, v1.ListSyncedAgentAccountsResponse]
 	updateSyncedAgentAccount               *connect.Client[v1.UpdateSyncedAgentAccountRequest, v1.UpdateSyncedAgentAccountResponse]
 	linkSyncedAgentAccounts                *connect.Client[v1.LinkSyncedAgentAccountsRequest, v1.LinkSyncedAgentAccountsResponse]
@@ -3137,6 +3236,8 @@ type orchestratorServiceClient struct {
 	completeDeviceJoinRequest              *connect.Client[v1.CompleteDeviceJoinRequestRequest, v1.CompleteDeviceJoinRequestResponse]
 	prepareDeviceRosterReset               *connect.Client[v1.PrepareDeviceRosterResetRequest, v1.PrepareDeviceRosterResetResponse]
 	resetDeviceRoster                      *connect.Client[v1.ResetDeviceRosterRequest, v1.ResetDeviceRosterResponse]
+	getUserDeletion                        *connect.Client[v1.GetUserDeletionRequest, v1.GetUserDeletionResponse]
+	deleteUser                             *connect.Client[v1.DeleteUserRequest, v1.DeleteUserResponse]
 	listDaemonDeviceRoster                 *connect.Client[v1.ListDaemonDeviceRosterRequest, v1.ListDaemonDeviceRosterResponse]
 	appendDaemonDeviceRosterEntry          *connect.Client[v1.AppendDaemonDeviceRosterEntryRequest, v1.AppendDaemonDeviceRosterEntryResponse]
 	createDaemonDeviceJoinRequest          *connect.Client[v1.CreateDaemonDeviceJoinRequestRequest, v1.CreateDaemonDeviceJoinRequestResponse]
@@ -3392,9 +3493,19 @@ func (c *orchestratorServiceClient) ProxyCancelHumanTask(ctx context.Context, re
 	return c.proxyCancelHumanTask.CallUnary(ctx, req)
 }
 
+// ProxyAssignHumanTask calls bossanova.v1.OrchestratorService.ProxyAssignHumanTask.
+func (c *orchestratorServiceClient) ProxyAssignHumanTask(ctx context.Context, req *connect.Request[v1.ProxyAssignHumanTaskRequest]) (*connect.Response[v1.ProxyAssignHumanTaskResponse], error) {
+	return c.proxyAssignHumanTask.CallUnary(ctx, req)
+}
+
 // ProxyWithdrawHeldReply calls bossanova.v1.OrchestratorService.ProxyWithdrawHeldReply.
 func (c *orchestratorServiceClient) ProxyWithdrawHeldReply(ctx context.Context, req *connect.Request[v1.ProxyWithdrawHeldReplyRequest]) (*connect.Response[v1.ProxyWithdrawHeldReplyResponse], error) {
 	return c.proxyWithdrawHeldReply.CallUnary(ctx, req)
+}
+
+// ProxyReadChatFile calls bossanova.v1.OrchestratorService.ProxyReadChatFile.
+func (c *orchestratorServiceClient) ProxyReadChatFile(ctx context.Context, req *connect.Request[v1.ProxyReadChatFileRequest]) (*connect.Response[v1.ProxyReadChatFileResponse], error) {
+	return c.proxyReadChatFile.CallUnary(ctx, req)
 }
 
 // ProxyStopChat calls bossanova.v1.OrchestratorService.ProxyStopChat.
@@ -3540,6 +3651,26 @@ func (c *orchestratorServiceClient) ProxyRemoveAgentAccount(ctx context.Context,
 // ProxyTestAgentAccount calls bossanova.v1.OrchestratorService.ProxyTestAgentAccount.
 func (c *orchestratorServiceClient) ProxyTestAgentAccount(ctx context.Context, req *connect.Request[v1.ProxyTestAgentAccountRequest]) (*connect.Response[v1.ProxyTestAgentAccountResponse], error) {
 	return c.proxyTestAgentAccount.CallUnary(ctx, req)
+}
+
+// ProxyStartAgentSignIn calls bossanova.v1.OrchestratorService.ProxyStartAgentSignIn.
+func (c *orchestratorServiceClient) ProxyStartAgentSignIn(ctx context.Context, req *connect.Request[v1.ProxyStartAgentSignInRequest]) (*connect.Response[v1.ProxyStartAgentSignInResponse], error) {
+	return c.proxyStartAgentSignIn.CallUnary(ctx, req)
+}
+
+// ProxyGetAgentSignIn calls bossanova.v1.OrchestratorService.ProxyGetAgentSignIn.
+func (c *orchestratorServiceClient) ProxyGetAgentSignIn(ctx context.Context, req *connect.Request[v1.ProxyGetAgentSignInRequest]) (*connect.Response[v1.ProxyGetAgentSignInResponse], error) {
+	return c.proxyGetAgentSignIn.CallUnary(ctx, req)
+}
+
+// ProxySubmitAgentSignInCode calls bossanova.v1.OrchestratorService.ProxySubmitAgentSignInCode.
+func (c *orchestratorServiceClient) ProxySubmitAgentSignInCode(ctx context.Context, req *connect.Request[v1.ProxySubmitAgentSignInCodeRequest]) (*connect.Response[v1.ProxySubmitAgentSignInCodeResponse], error) {
+	return c.proxySubmitAgentSignInCode.CallUnary(ctx, req)
+}
+
+// ProxyCancelAgentSignIn calls bossanova.v1.OrchestratorService.ProxyCancelAgentSignIn.
+func (c *orchestratorServiceClient) ProxyCancelAgentSignIn(ctx context.Context, req *connect.Request[v1.ProxyCancelAgentSignInRequest]) (*connect.Response[v1.ProxyCancelAgentSignInResponse], error) {
+	return c.proxyCancelAgentSignIn.CallUnary(ctx, req)
 }
 
 // ListSyncedAgentAccounts calls bossanova.v1.OrchestratorService.ListSyncedAgentAccounts.
@@ -3888,6 +4019,16 @@ func (c *orchestratorServiceClient) PrepareDeviceRosterReset(ctx context.Context
 // ResetDeviceRoster calls bossanova.v1.OrchestratorService.ResetDeviceRoster.
 func (c *orchestratorServiceClient) ResetDeviceRoster(ctx context.Context, req *connect.Request[v1.ResetDeviceRosterRequest]) (*connect.Response[v1.ResetDeviceRosterResponse], error) {
 	return c.resetDeviceRoster.CallUnary(ctx, req)
+}
+
+// GetUserDeletion calls bossanova.v1.OrchestratorService.GetUserDeletion.
+func (c *orchestratorServiceClient) GetUserDeletion(ctx context.Context, req *connect.Request[v1.GetUserDeletionRequest]) (*connect.Response[v1.GetUserDeletionResponse], error) {
+	return c.getUserDeletion.CallUnary(ctx, req)
+}
+
+// DeleteUser calls bossanova.v1.OrchestratorService.DeleteUser.
+func (c *orchestratorServiceClient) DeleteUser(ctx context.Context, req *connect.Request[v1.DeleteUserRequest]) (*connect.Response[v1.DeleteUserResponse], error) {
+	return c.deleteUser.CallUnary(ctx, req)
 }
 
 // ListDaemonDeviceRoster calls bossanova.v1.OrchestratorService.ListDaemonDeviceRoster.
@@ -4547,10 +4688,17 @@ type OrchestratorServiceHandler interface {
 	// Closes an open human task without an answer; the chat is told. Routes as
 	// ProxyAnswerHumanTask does.
 	ProxyCancelHumanTask(context.Context, *connect.Request[v1.ProxyCancelHumanTaskRequest]) (*connect.Response[v1.ProxyCancelHumanTaskResponse], error)
+	// Hands an open human task to another member of the session's organization, or
+	// back to the machine's owner. Routes as ProxyAnswerHumanTask does.
+	ProxyAssignHumanTask(context.Context, *connect.Request[v1.ProxyAssignHumanTaskRequest]) (*connect.Response[v1.ProxyAssignHumanTaskResponse], error)
 	// Takes back a reply the daemon holds for a chat; see
 	// DaemonService.WithdrawHeldReply. Routes by session_id with the chat scoped
 	// to that session. A daemon too old to hold replies fails Unimplemented.
 	ProxyWithdrawHeldReply(context.Context, *connect.Request[v1.ProxyWithdrawHeldReplyRequest]) (*connect.Response[v1.ProxyWithdrawHeldReplyResponse], error)
+	// Reads one part of a file that was sent with a message; see
+	// DaemonService.ReadChatFile. Routes by session_id with the chat scoped to
+	// that session. A daemon too old to answer fails Unimplemented.
+	ProxyReadChatFile(context.Context, *connect.Request[v1.ProxyReadChatFileRequest]) (*connect.Response[v1.ProxyReadChatFileResponse], error)
 	// Stops one chat's agent and leaves the session's other chats running. The
 	// chat stays, asleep, and a later message wakes it. Routes by session_id
 	// with the chat scoped to that session.
@@ -4610,6 +4758,13 @@ type OrchestratorServiceHandler interface {
 	ProxyUpdateAgentAccount(context.Context, *connect.Request[v1.ProxyUpdateAgentAccountRequest]) (*connect.Response[v1.ProxyUpdateAgentAccountResponse], error)
 	ProxyRemoveAgentAccount(context.Context, *connect.Request[v1.ProxyRemoveAgentAccountRequest]) (*connect.Response[v1.ProxyRemoveAgentAccountResponse], error)
 	ProxyTestAgentAccount(context.Context, *connect.Request[v1.ProxyTestAgentAccountRequest]) (*connect.Response[v1.ProxyTestAgentAccountResponse], error)
+	// Signs in to an agent's provider on a daemon, with the provider's own
+	// program there: start one, follow it, pass on the code its page showed, and
+	// end it.
+	ProxyStartAgentSignIn(context.Context, *connect.Request[v1.ProxyStartAgentSignInRequest]) (*connect.Response[v1.ProxyStartAgentSignInResponse], error)
+	ProxyGetAgentSignIn(context.Context, *connect.Request[v1.ProxyGetAgentSignInRequest]) (*connect.Response[v1.ProxyGetAgentSignInResponse], error)
+	ProxySubmitAgentSignInCode(context.Context, *connect.Request[v1.ProxySubmitAgentSignInCodeRequest]) (*connect.Response[v1.ProxySubmitAgentSignInCodeResponse], error)
+	ProxyCancelAgentSignIn(context.Context, *connect.Request[v1.ProxyCancelAgentSignInRequest]) (*connect.Response[v1.ProxyCancelAgentSignInResponse], error)
 	// Additive registry RPCs preserve existing proxy semantics; see
 	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
 	ListSyncedAgentAccounts(context.Context, *connect.Request[v1.ListSyncedAgentAccountsRequest]) (*connect.Response[v1.ListSyncedAgentAccountsResponse], error)
@@ -4790,6 +4945,13 @@ type OrchestratorServiceHandler interface {
 	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
 	PrepareDeviceRosterReset(context.Context, *connect.Request[v1.PrepareDeviceRosterResetRequest]) (*connect.Response[v1.PrepareDeviceRosterResetResponse], error)
 	ResetDeviceRoster(context.Context, *connect.Request[v1.ResetDeviceRosterRequest]) (*connect.Response[v1.ResetDeviceRosterResponse], error)
+	// GetUserDeletion says what deleting the caller's account would do and
+	// what stands in its way. It changes nothing. DeleteUser then deletes the
+	// account for good; it needs an interactive login newer than the
+	// reauthentication window. New procedures only, so no dated bump; see
+	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+	GetUserDeletion(context.Context, *connect.Request[v1.GetUserDeletionRequest]) (*connect.Response[v1.GetUserDeletionResponse], error)
+	DeleteUser(context.Context, *connect.Request[v1.DeleteUserRequest]) (*connect.Response[v1.DeleteUserResponse], error)
 	// No API version bump: moving the five daemon enrollment procedures to
 	// AUTHZ_LEVEL_DAEMON_DEVICE_ENROLLMENT only turns require-mode refusals into
 	// successes for unapproved daemons; approved callers and all verify/off
@@ -5454,10 +5616,22 @@ func NewOrchestratorServiceHandler(svc OrchestratorServiceHandler, opts ...conne
 		connect.WithSchema(orchestratorServiceMethods.ByName("ProxyCancelHumanTask")),
 		connect.WithHandlerOptions(opts...),
 	)
+	orchestratorServiceProxyAssignHumanTaskHandler := connect.NewUnaryHandler(
+		OrchestratorServiceProxyAssignHumanTaskProcedure,
+		svc.ProxyAssignHumanTask,
+		connect.WithSchema(orchestratorServiceMethods.ByName("ProxyAssignHumanTask")),
+		connect.WithHandlerOptions(opts...),
+	)
 	orchestratorServiceProxyWithdrawHeldReplyHandler := connect.NewUnaryHandler(
 		OrchestratorServiceProxyWithdrawHeldReplyProcedure,
 		svc.ProxyWithdrawHeldReply,
 		connect.WithSchema(orchestratorServiceMethods.ByName("ProxyWithdrawHeldReply")),
+		connect.WithHandlerOptions(opts...),
+	)
+	orchestratorServiceProxyReadChatFileHandler := connect.NewUnaryHandler(
+		OrchestratorServiceProxyReadChatFileProcedure,
+		svc.ProxyReadChatFile,
+		connect.WithSchema(orchestratorServiceMethods.ByName("ProxyReadChatFile")),
 		connect.WithHandlerOptions(opts...),
 	)
 	orchestratorServiceProxyStopChatHandler := connect.NewUnaryHandler(
@@ -5632,6 +5806,30 @@ func NewOrchestratorServiceHandler(svc OrchestratorServiceHandler, opts ...conne
 		OrchestratorServiceProxyTestAgentAccountProcedure,
 		svc.ProxyTestAgentAccount,
 		connect.WithSchema(orchestratorServiceMethods.ByName("ProxyTestAgentAccount")),
+		connect.WithHandlerOptions(opts...),
+	)
+	orchestratorServiceProxyStartAgentSignInHandler := connect.NewUnaryHandler(
+		OrchestratorServiceProxyStartAgentSignInProcedure,
+		svc.ProxyStartAgentSignIn,
+		connect.WithSchema(orchestratorServiceMethods.ByName("ProxyStartAgentSignIn")),
+		connect.WithHandlerOptions(opts...),
+	)
+	orchestratorServiceProxyGetAgentSignInHandler := connect.NewUnaryHandler(
+		OrchestratorServiceProxyGetAgentSignInProcedure,
+		svc.ProxyGetAgentSignIn,
+		connect.WithSchema(orchestratorServiceMethods.ByName("ProxyGetAgentSignIn")),
+		connect.WithHandlerOptions(opts...),
+	)
+	orchestratorServiceProxySubmitAgentSignInCodeHandler := connect.NewUnaryHandler(
+		OrchestratorServiceProxySubmitAgentSignInCodeProcedure,
+		svc.ProxySubmitAgentSignInCode,
+		connect.WithSchema(orchestratorServiceMethods.ByName("ProxySubmitAgentSignInCode")),
+		connect.WithHandlerOptions(opts...),
+	)
+	orchestratorServiceProxyCancelAgentSignInHandler := connect.NewUnaryHandler(
+		OrchestratorServiceProxyCancelAgentSignInProcedure,
+		svc.ProxyCancelAgentSignIn,
+		connect.WithSchema(orchestratorServiceMethods.ByName("ProxyCancelAgentSignIn")),
 		connect.WithHandlerOptions(opts...),
 	)
 	orchestratorServiceListSyncedAgentAccountsHandler := connect.NewUnaryHandler(
@@ -6046,6 +6244,18 @@ func NewOrchestratorServiceHandler(svc OrchestratorServiceHandler, opts ...conne
 		OrchestratorServiceResetDeviceRosterProcedure,
 		svc.ResetDeviceRoster,
 		connect.WithSchema(orchestratorServiceMethods.ByName("ResetDeviceRoster")),
+		connect.WithHandlerOptions(opts...),
+	)
+	orchestratorServiceGetUserDeletionHandler := connect.NewUnaryHandler(
+		OrchestratorServiceGetUserDeletionProcedure,
+		svc.GetUserDeletion,
+		connect.WithSchema(orchestratorServiceMethods.ByName("GetUserDeletion")),
+		connect.WithHandlerOptions(opts...),
+	)
+	orchestratorServiceDeleteUserHandler := connect.NewUnaryHandler(
+		OrchestratorServiceDeleteUserProcedure,
+		svc.DeleteUser,
+		connect.WithSchema(orchestratorServiceMethods.ByName("DeleteUser")),
 		connect.WithHandlerOptions(opts...),
 	)
 	orchestratorServiceListDaemonDeviceRosterHandler := connect.NewUnaryHandler(
@@ -6760,8 +6970,12 @@ func NewOrchestratorServiceHandler(svc OrchestratorServiceHandler, opts ...conne
 			orchestratorServiceProxyAnswerHumanTaskHandler.ServeHTTP(w, r)
 		case OrchestratorServiceProxyCancelHumanTaskProcedure:
 			orchestratorServiceProxyCancelHumanTaskHandler.ServeHTTP(w, r)
+		case OrchestratorServiceProxyAssignHumanTaskProcedure:
+			orchestratorServiceProxyAssignHumanTaskHandler.ServeHTTP(w, r)
 		case OrchestratorServiceProxyWithdrawHeldReplyProcedure:
 			orchestratorServiceProxyWithdrawHeldReplyHandler.ServeHTTP(w, r)
+		case OrchestratorServiceProxyReadChatFileProcedure:
+			orchestratorServiceProxyReadChatFileHandler.ServeHTTP(w, r)
 		case OrchestratorServiceProxyStopChatProcedure:
 			orchestratorServiceProxyStopChatHandler.ServeHTTP(w, r)
 		case OrchestratorServiceProxyListReposAggregatedProcedure:
@@ -6820,6 +7034,14 @@ func NewOrchestratorServiceHandler(svc OrchestratorServiceHandler, opts ...conne
 			orchestratorServiceProxyRemoveAgentAccountHandler.ServeHTTP(w, r)
 		case OrchestratorServiceProxyTestAgentAccountProcedure:
 			orchestratorServiceProxyTestAgentAccountHandler.ServeHTTP(w, r)
+		case OrchestratorServiceProxyStartAgentSignInProcedure:
+			orchestratorServiceProxyStartAgentSignInHandler.ServeHTTP(w, r)
+		case OrchestratorServiceProxyGetAgentSignInProcedure:
+			orchestratorServiceProxyGetAgentSignInHandler.ServeHTTP(w, r)
+		case OrchestratorServiceProxySubmitAgentSignInCodeProcedure:
+			orchestratorServiceProxySubmitAgentSignInCodeHandler.ServeHTTP(w, r)
+		case OrchestratorServiceProxyCancelAgentSignInProcedure:
+			orchestratorServiceProxyCancelAgentSignInHandler.ServeHTTP(w, r)
 		case OrchestratorServiceListSyncedAgentAccountsProcedure:
 			orchestratorServiceListSyncedAgentAccountsHandler.ServeHTTP(w, r)
 		case OrchestratorServiceUpdateSyncedAgentAccountProcedure:
@@ -6958,6 +7180,10 @@ func NewOrchestratorServiceHandler(svc OrchestratorServiceHandler, opts ...conne
 			orchestratorServicePrepareDeviceRosterResetHandler.ServeHTTP(w, r)
 		case OrchestratorServiceResetDeviceRosterProcedure:
 			orchestratorServiceResetDeviceRosterHandler.ServeHTTP(w, r)
+		case OrchestratorServiceGetUserDeletionProcedure:
+			orchestratorServiceGetUserDeletionHandler.ServeHTTP(w, r)
+		case OrchestratorServiceDeleteUserProcedure:
+			orchestratorServiceDeleteUserHandler.ServeHTTP(w, r)
 		case OrchestratorServiceListDaemonDeviceRosterProcedure:
 			orchestratorServiceListDaemonDeviceRosterHandler.ServeHTTP(w, r)
 		case OrchestratorServiceAppendDaemonDeviceRosterEntryProcedure:
@@ -7297,8 +7523,16 @@ func (UnimplementedOrchestratorServiceHandler) ProxyCancelHumanTask(context.Cont
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.ProxyCancelHumanTask is not implemented"))
 }
 
+func (UnimplementedOrchestratorServiceHandler) ProxyAssignHumanTask(context.Context, *connect.Request[v1.ProxyAssignHumanTaskRequest]) (*connect.Response[v1.ProxyAssignHumanTaskResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.ProxyAssignHumanTask is not implemented"))
+}
+
 func (UnimplementedOrchestratorServiceHandler) ProxyWithdrawHeldReply(context.Context, *connect.Request[v1.ProxyWithdrawHeldReplyRequest]) (*connect.Response[v1.ProxyWithdrawHeldReplyResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.ProxyWithdrawHeldReply is not implemented"))
+}
+
+func (UnimplementedOrchestratorServiceHandler) ProxyReadChatFile(context.Context, *connect.Request[v1.ProxyReadChatFileRequest]) (*connect.Response[v1.ProxyReadChatFileResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.ProxyReadChatFile is not implemented"))
 }
 
 func (UnimplementedOrchestratorServiceHandler) ProxyStopChat(context.Context, *connect.Request[v1.ProxyStopChatRequest]) (*connect.Response[v1.ProxyStopChatResponse], error) {
@@ -7415,6 +7649,22 @@ func (UnimplementedOrchestratorServiceHandler) ProxyRemoveAgentAccount(context.C
 
 func (UnimplementedOrchestratorServiceHandler) ProxyTestAgentAccount(context.Context, *connect.Request[v1.ProxyTestAgentAccountRequest]) (*connect.Response[v1.ProxyTestAgentAccountResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.ProxyTestAgentAccount is not implemented"))
+}
+
+func (UnimplementedOrchestratorServiceHandler) ProxyStartAgentSignIn(context.Context, *connect.Request[v1.ProxyStartAgentSignInRequest]) (*connect.Response[v1.ProxyStartAgentSignInResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.ProxyStartAgentSignIn is not implemented"))
+}
+
+func (UnimplementedOrchestratorServiceHandler) ProxyGetAgentSignIn(context.Context, *connect.Request[v1.ProxyGetAgentSignInRequest]) (*connect.Response[v1.ProxyGetAgentSignInResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.ProxyGetAgentSignIn is not implemented"))
+}
+
+func (UnimplementedOrchestratorServiceHandler) ProxySubmitAgentSignInCode(context.Context, *connect.Request[v1.ProxySubmitAgentSignInCodeRequest]) (*connect.Response[v1.ProxySubmitAgentSignInCodeResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.ProxySubmitAgentSignInCode is not implemented"))
+}
+
+func (UnimplementedOrchestratorServiceHandler) ProxyCancelAgentSignIn(context.Context, *connect.Request[v1.ProxyCancelAgentSignInRequest]) (*connect.Response[v1.ProxyCancelAgentSignInResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.ProxyCancelAgentSignIn is not implemented"))
 }
 
 func (UnimplementedOrchestratorServiceHandler) ListSyncedAgentAccounts(context.Context, *connect.Request[v1.ListSyncedAgentAccountsRequest]) (*connect.Response[v1.ListSyncedAgentAccountsResponse], error) {
@@ -7691,6 +7941,14 @@ func (UnimplementedOrchestratorServiceHandler) PrepareDeviceRosterReset(context.
 
 func (UnimplementedOrchestratorServiceHandler) ResetDeviceRoster(context.Context, *connect.Request[v1.ResetDeviceRosterRequest]) (*connect.Response[v1.ResetDeviceRosterResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.ResetDeviceRoster is not implemented"))
+}
+
+func (UnimplementedOrchestratorServiceHandler) GetUserDeletion(context.Context, *connect.Request[v1.GetUserDeletionRequest]) (*connect.Response[v1.GetUserDeletionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.GetUserDeletion is not implemented"))
+}
+
+func (UnimplementedOrchestratorServiceHandler) DeleteUser(context.Context, *connect.Request[v1.DeleteUserRequest]) (*connect.Response[v1.DeleteUserResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.DeleteUser is not implemented"))
 }
 
 func (UnimplementedOrchestratorServiceHandler) ListDaemonDeviceRoster(context.Context, *connect.Request[v1.ListDaemonDeviceRosterRequest]) (*connect.Response[v1.ListDaemonDeviceRosterResponse], error) {

@@ -13,6 +13,8 @@ needs a sign-in; there is no daemon on a phone.
 | `Sources/BossMobile`      | Every screen.                                                                                                           |
 | `App`                     | The `@main` shell, the asset catalog and Info.plist.                                                                    |
 | `Notifications`           | The extension that puts a session's title in a push notification.                                                       |
+| `Watch`                   | The Apple Watch app and the alerts it draws, installed with the iPhone app.                                             |
+| `WatchFace`               | What it puts on a watch face and in the Smart Stack.                                                                    |
 | `project.yml`             | The Xcode project's source. The pinned XcodeGen generates `BossanovaPhone.xcodeproj`, which is not committed.           |
 
 Colours, sizes and icons come from the web through `Token`, `Palette`, `Scale` and `Image(web:)`.
@@ -43,6 +45,37 @@ notification.
 Bosso needs an Apple push key: `BOSSO_APNS_PRIVATE_KEY`, `BOSSO_APNS_KEY_ID` and
 `BOSSO_APNS_TEAM_ID` in [`deploy/env.manifest`](../../deploy/env.manifest). Without the key it sends
 nothing.
+
+## Apple Watch
+
+The watch app shows what needs the person, and they answer from it: with one of the agent's own answers,
+by speaking, or by typing. It can also allow a command and merge a pull request.
+
+The watch has no account and no keys. The iPhone app sends it a `WatchState` and does what it asks for,
+through `WatchBridge`; iOS starts the iPhone app for that when it is closed. These rules live in the
+bridge and in `WatchItem`:
+
+- An answer goes only to the very question the watch showed. One that has changed gets nothing, and the
+  watch says so.
+- A command is allowed only once all of it has been on the screen. One too long for that, or that carries
+  a warning, says to open the iPhone.
+- A merge takes a second tap, and merges only the commit the watch showed.
+- An answer to a task closes that task and does nothing else.
+- With the iPhone out of reach, an answer in words waits and goes by itself later. A permission or a merge
+  never waits.
+
+**Speech.** The watch records and the iPhone turns it into words, on the device, with the recogniser
+Dictation uses. Until the iPhone has fetched the language, the watch opens its own dictation and keyboard.
+
+**Alerts.** watchOS draws an alert with buttons only when the watch app declares that alert's category
+name, and it reads those names when the app is built. So the iPhone lends each question one of a fixed set
+of names (`NoticeSlots`), and `AlertScenes` declares every one. An alert with any other name offers only
+Dismiss.
+
+`make ios-build` builds the watch app too. The `BossanovaWatch` scheme builds it alone, and `BOSS_DEMO`
+in its environment opens made-up sessions on one screen, such as `list`, `question` or `reply/question`
+(`Watch/Shared/WatchDemo.swift`). A simulator cannot show real speech, nor an alert passed on from an
+iPhone; those need a real watch.
 
 ## Messages that wait
 

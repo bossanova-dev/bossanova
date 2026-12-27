@@ -60,6 +60,7 @@ var expectedTools = []string{
 	"create_human_task",
 	"answer_human_task",
 	"cancel_human_task",
+	"assign_human_task",
 	"register_repo",
 	"clone_and_register_repo",
 	"update_repo",

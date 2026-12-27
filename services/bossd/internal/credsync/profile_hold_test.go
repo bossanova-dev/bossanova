@@ -242,7 +242,7 @@ func TestHeldProfileRecordsAReasonUntilItPublishes_Accounts_AC301505(t *testing.
 	if err := f.a.Publish(ctx, "profile", "vendor-local"); !errors.Is(err, ErrProfileHeld) {
 		t.Fatalf("Publish = %v, want the profile held", err)
 	}
-	want := "Not synced to your other machines: b is offline or runs an older boss; it syncs once every machine is updated and online."
+	want := "Not synced to your other machines: b is offline or runs an older Bossanova; it syncs once every machine is updated and online."
 	if got := f.a.config.Holds.Reason("vendor-local"); got != want {
 		t.Fatalf("hold reason = %q, want %q", got, want)
 	}
@@ -261,7 +261,7 @@ func TestHeldProfileRecordsAReasonUntilItPublishes_Accounts_AC301505(t *testing.
 
 func TestProfileHeldReasonListsEveryBlockingDevice_Accounts_AC301505(t *testing.T) {
 	got := (&ProfileHeldError{Devices: []string{"laptop", "desktop"}}).Reason()
-	want := "Not synced to your other machines: laptop, desktop are offline or run an older boss; it syncs once every machine is updated and online."
+	want := "Not synced to your other machines: laptop, desktop are offline or run an older Bossanova; it syncs once every machine is updated and online."
 	if got != want {
 		t.Fatalf("Reason = %q, want %q", got, want)
 	}

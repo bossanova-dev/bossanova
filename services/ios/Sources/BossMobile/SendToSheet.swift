@@ -51,7 +51,9 @@ struct SendToSheet: View {
         group("Recent", others)
         if sessions.isEmpty {
           Group {
-            if list.isAwaitingAnswer { LoadingNote("Loading sessions…") } else { ListNote(text: words.isEmpty ? "No sessions yet" : "No sessions match “\(words)”") }
+            if list.sessions.isEmpty, let error = $list.loadError {
+              ErrorNote(error.localizedDescription) { model.router.readAgain() }
+            } else if list.isAwaitingAnswer { LoadingNote("Loading sessions…") } else { ListNote(text: words.isEmpty ? "No sessions yet" : "No sessions match “\(words)”") }
           }
           .padding(.vertical, Scale.sp32).frame(maxWidth: .infinity)
         }
@@ -71,7 +73,7 @@ struct SendToSheet: View {
         VStack(alignment: .leading, spacing: 0) {
           Button { moving { openID = openID == s.id ? nil : s.id } } label: { SendToRow(session: s, isOpen: openID == s.id) }
             .buttonStyle(.row)
-          if openID == s.id { SendToChats(session: s) { choose($0, in: s) } }
+          if openID == s.id { SendToChats(session: s, model: model) { choose($0, in: s) } }
         }
       }
     }
@@ -131,11 +133,13 @@ private struct SendToRow: View {
 /// The chats of the session tapped. One on its own is the answer already.
 private struct SendToChats: View {
   let session: Session
+  let model: AppModel
   let choose: (Chat) -> Void
   @SharedReader var list: ChatList
 
-  init(session: Session, choose: @escaping (Chat) -> Void) {
+  init(session: Session, model: AppModel, choose: @escaping (Chat) -> Void) {
     self.session = session
+    self.model = model
     self.choose = choose
     _list = SharedReader(.chats(session.id))
   }
@@ -146,7 +150,9 @@ private struct SendToChats: View {
       if list.isDaemonOffline {
         note("Its computer is offline")
       } else if list.chats.isEmpty {
-        if $list.isLoading { LoadingNote("Loading chats…").padding(Scale.sp12) } else { note("It has no chat to send to yet") }
+        if let error = $list.loadError {
+          ErrorNote(error.localizedDescription) { model.router.readAgain() }.padding(Scale.sp12)
+        } else if $list.isLoading { LoadingNote("Loading chats…").padding(Scale.sp12) } else { note("It has no chat to send to yet") }
       } else if list.chats.count > 1 {
         ForEach(list.newestFirst) { c in
           Button { choose(c) } label: { ChatRow(chat: c, title: labels[c.id] ?? c.title, isAged: true) }.buttonStyle(.row)

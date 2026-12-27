@@ -536,6 +536,8 @@ func TestSlowProcedures_KeysAreGeneratedProcedureConstants(t *testing.T) {
 		bossanovav1connect.DaemonServiceListAddableAgentsProcedure:         true,
 		bossanovav1connect.DaemonServiceSaveAgentProcedure:                 true,
 		bossanovav1connect.DaemonServiceRemoveAgentProcedure:               true,
+		bossanovav1connect.DaemonServiceStartAgentSignInProcedure:          true,
+		bossanovav1connect.DaemonServiceSubmitAgentSignInCodeProcedure:     true,
 		bossanovav1connect.DaemonServiceRefreshAgentAccountProcedure:       true,
 		bossanovav1connect.DaemonServiceRunCronJobNowProcedure:             true,
 		bossanovav1connect.DaemonServiceSendChatMessageProcedure:           true,

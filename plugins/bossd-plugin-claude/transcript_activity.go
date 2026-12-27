@@ -190,7 +190,7 @@ func (a *activity) userTurn(text, timestamp string, fromPerson bool) {
 	if strings.TrimSpace(text) == "" {
 		return
 	}
-	turn := userturn.Classify(text)
+	turn := userturn.Classify(userturn.UnquoteLeadingPath(text))
 	switch turn.Kind {
 	case userturn.Message:
 		if fromPerson {

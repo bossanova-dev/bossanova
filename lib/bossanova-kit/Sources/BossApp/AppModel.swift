@@ -268,7 +268,7 @@ public final class AppModel {
   @ObservationIgnored var replyFiles: [String: (generation: Int, daemonID: String, files: ReplyFiles)] = [:]
   /// Settings opens on the Scheduler when the command menu asks for it.
   public var opensSchedulerInSettings = false
-  /// Settings opens on this page when another view asks for it (for example, Enrol this Mac).
+  /// Settings opens on this page when another view asks for it (for example, to approve this Mac).
   public var requestedSettingsPage: SettingsDestination?
   /// The filter menu, which `f` opens from the list as on the web.
   public var isFilterMenuShown = false { didSet { if isFilterMenuShown { showsSavedFilter = true } } }
@@ -285,6 +285,8 @@ public final class AppModel {
   public var renamingChatID: String?
   public var confirm: Confirmation?
   public var banner: Banner?
+  /// The schedules being started by hand, so a second press starts nothing more.
+  public internal(set) var startingSchedules: Set<String> = []
   /// The sessions and chats a swipe took off their lists, hidden there while Undo can still bring
   /// them back and until they are gone.
   public internal(set) var leaving: Set<String> = []
@@ -365,7 +367,7 @@ public final class AppModel {
     public static func == (a: Banner, b: Banner) -> Bool { a.id == b.id }
   }
 
-  /// The phone's pass through the sessions that need the person, while it is open.
+  /// The pass through what needs the person, while it is open.
   public var catchUp: CatchUp?
   /// Out of the way while a session is open, and back where it was on the return to the list.
   public var isCatchUpShown: Bool { catchUp != nil && selectedSessionID == nil }
@@ -448,6 +450,8 @@ public final class AppModel {
   public typealias BossRunner = @MainActor ([String]) async throws -> Void
   /// How the app runs `boss`; nil where it has none to run, such as previews and the fake backend.
   @ObservationIgnored public var runBoss: BossRunner?
+  /// What the cloud may do on this Mac; nil where the app has no `boss` to ask.
+  @ObservationIgnored public var cloudAccess: (any CloudAccessSetting)?
   /// Starts this Mac's bossd again at once; nil where the app does not start it.
   @ObservationIgnored public var startDaemon: (@MainActor () -> Void)?
   @ObservationIgnored @Dependency(\.backend) public var router
@@ -1323,21 +1327,21 @@ public final class AppModel {
   public func snooze(_ s: Session, for preset: SnoozePreset? = nil) {
     let backend = router.current
     let term = preset?.term(now: Date()) ?? SnoozeTerm()
-    catchUp?.finish(s.id, .later)
+    catchUp?.putAside(s.id)
     Task {
       do {
         // What the server stored, which an older one may not have limited as asked.
         let stored = try await backend.snoozeSession(id: s.id, term: term)
         var said = Banner(text: "Snoozed \(stored.returnWords(now: Date()))", isError: false) { [weak self] in
           self?.change { try await $0.unsnoozeSession(id: s.id) }
-          self?.catchUp?.undo(s.id)
+          self?.catchUp?.undoPutAside(s.id)
         }
         said.undoName = "Not Now"
         said.redo = { [weak self] in self?.snooze(s, for: preset) }
         banner = said
         await refreshSessions()
       } catch {
-        catchUp?.undo(s.id)
+        catchUp?.undoPutAside(s.id)
         banner = Banner(text: error.localizedDescription, isError: true)
       }
     }
@@ -1472,15 +1476,11 @@ public final class AppModel {
     }
   }
 
-  public func answer(_ q: ChatQuestion, _ answer: QuestionAnswer, session: Session, chatID: String) {
-    Task { await submit(answer, to: q, session: session, chatID: chatID) }
-  }
-
   /// Answers the agent's question; false when it could not, which the banner says.
   @discardableResult
   public func submit(_ answer: QuestionAnswer, to q: ChatQuestion, session: Session, chatID: String) async -> Bool {
     do {
-      try await router.current.answerQuestion(sessionID: session.id, chatID: chatID, questionID: q.id, answer: answer)
+      try await router.current.answer(q, answer, sessionID: session.id, chatID: chatID)
     } catch {
       banner = Banner(text: error.localizedDescription, isError: true)
       return false
@@ -1489,6 +1489,54 @@ public final class AppModel {
     catchUp?.finish(session.id, .answered)
     Task { await refreshSessions() }
     return true
+  }
+
+  /// Answers a task, or with no words dismisses it; false when it could not, which the banner says.
+  @discardableResult
+  public func closeTask(_ task: HumanTask, of session: Session, answer: String?) async -> Bool {
+    let isOurs: Bool
+    do {
+      isOurs = try await router.current.closeTask(task, sessionID: session.id, answer: answer)
+    } catch {
+      banner = Banner(text: error.localizedDescription, isError: true)
+      return false
+    }
+    self[draft: .task(task.id)] = ""
+    catchUp?.finish(Need.id(session.id, task: task.id), !isOurs ? .settled : answer == nil ? .dismissed : .answered)
+    if !isOurs, catchUp == nil { banner = Banner(text: "That was already answered or dismissed.", isError: false) }
+    Task { await refreshSessions() }
+    return true
+  }
+
+  /// Who tasks can be handed to in an organization: its members by name, and nobody
+  /// where they cannot open each other's sessions.
+  public func taskTakers(in organization: Organization?) async -> [OrganizationMember] {
+    guard let organization, organization.isMemberSessionSharingEnabled else { return [] }
+    let members = try? await router.current.members(organizationID: organization.id)
+    return (members ?? []).filter { !$0.userID.isEmpty && !$0.isInvitePending }.sortedByName(\.displayName)
+  }
+
+  /// Hands a task to another member; false when it could not, which the banner says. Picking who
+  /// it waits for already changes nothing.
+  @discardableResult
+  public func assignTask(_ task: HumanTask, of session: Session, to member: OrganizationMember) async -> Bool {
+    guard member.userID != session.holderID(task) else { return true }
+    do {
+      try await router.current.assignTask(task, sessionID: session.id, to: member)
+    } catch {
+      banner = Banner(text: error.localizedDescription, isError: true)
+      return false
+    }
+    catchUp?.finish(Need.id(session.id, task: task.id), .assigned)
+    banner = Banner(text: "Assigned to \(member.displayName)", isError: false)
+    Task { await refreshSessions() }
+    return true
+  }
+
+  /// Starts Catch up with these needs, over the list.
+  public func beginCatchUp(_ ids: [String]) {
+    (selectedSessionID, isTrashShown) = (nil, false)
+    catchUp = CatchUp(ids: ids)
   }
 
   /// Replies to a question asked only in words, as Catch up and the answer sheet do.
@@ -1516,7 +1564,7 @@ public final class AppModel {
   public func askStopChat(_ s: Session, _ chat: Chat) {
     confirm = Confirmation(
       title: "Stop this chat’s agent?",
-      message: "This stops this chat’s agent. The session’s other chats keep running, the chat and the worktree stay, and a message to this chat starts its agent again.",
+      message: "This stops this chat’s agent. The session’s other chats keep running, the chat and the session’s files stay, and a message to this chat starts its agent again.",
       actionTitle: "Stop agent", isDestructive: true
     ) { [weak self] in self?.run { try await $0.stopChat(sessionID: s.id, chatID: chat.id) } }
   }

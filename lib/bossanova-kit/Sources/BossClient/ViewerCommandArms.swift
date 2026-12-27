@@ -176,6 +176,46 @@ extension ViewerCommand {
     return command
   }
 
+  /// Mirrors `ProxyAnswerHumanTask` in `chats/human_task.go`. The words travel in the sealed body.
+  public static func answerHumanTask(
+    _ request: Bossanova_V1_ProxyAnswerHumanTaskRequest
+  ) -> Bossanova_V1_OrchestratorCommand {
+    var arm = Bossanova_V1_AnswerHumanTaskCommand()
+    arm.agentSessionID = request.agentSessionID
+    arm.humanTaskID = request.humanTaskID
+    arm.answer = request.answer
+    arm.confidenceReason = request.confidenceReason
+    if request.hasSealedBody { arm.sealedBody = request.sealedBody }
+    var command = Bossanova_V1_OrchestratorCommand()
+    command.answerHumanTask = arm
+    return command
+  }
+
+  /// Mirrors `ProxyCancelHumanTask` in `chats/human_task.go`.
+  public static func cancelHumanTask(
+    _ request: Bossanova_V1_ProxyCancelHumanTaskRequest
+  ) -> Bossanova_V1_OrchestratorCommand {
+    var arm = Bossanova_V1_CancelHumanTaskCommand()
+    arm.agentSessionID = request.agentSessionID
+    arm.humanTaskID = request.humanTaskID
+    var command = Bossanova_V1_OrchestratorCommand()
+    command.cancelHumanTask = arm
+    return command
+  }
+
+  /// Mirrors `ProxyAssignHumanTask` in `chats/human_task.go`.
+  public static func assignHumanTask(
+    _ request: Bossanova_V1_ProxyAssignHumanTaskRequest
+  ) -> Bossanova_V1_OrchestratorCommand {
+    var arm = Bossanova_V1_AssignHumanTaskCommand()
+    arm.agentSessionID = request.agentSessionID
+    arm.humanTaskID = request.humanTaskID
+    arm.assignee = request.assignee
+    var command = Bossanova_V1_OrchestratorCommand()
+    command.assignHumanTask = arm
+    return command
+  }
+
   // MARK: Cron (`services/bosso/api/orchestrator/cron`)
 
   /// Mirrors `readCronJobsInOrganization` in `proxy_cross_org_cron.go`: the arm carries nothing.
@@ -343,6 +383,34 @@ extension ViewerCommand {
   public static func restartDaemon(_: Bossanova_V1_ProxyRestartDaemonRequest) -> Bossanova_V1_OrchestratorCommand {
     var command = Bossanova_V1_OrchestratorCommand()
     command.restartDaemon = .init()
+    return command
+  }
+
+  public static func startAgentSignIn(_ request: Bossanova_V1_ProxyStartAgentSignInRequest) -> Bossanova_V1_OrchestratorCommand {
+    var arm = Bossanova_V1_StartAgentSignInCommand()
+    arm.provider = request.provider
+    arm.accountID = request.accountID
+    var command = Bossanova_V1_OrchestratorCommand()
+    command.startAgentSignIn = arm
+    return command
+  }
+
+  public static func submitAgentSignInCode(
+    _ request: Bossanova_V1_ProxySubmitAgentSignInCodeRequest
+  ) -> Bossanova_V1_OrchestratorCommand {
+    var arm = Bossanova_V1_SubmitAgentSignInCodeCommand()
+    arm.id = request.id
+    arm.code = request.code
+    var command = Bossanova_V1_OrchestratorCommand()
+    command.submitAgentSignInCode = arm
+    return command
+  }
+
+  public static func cancelAgentSignIn(_ request: Bossanova_V1_ProxyCancelAgentSignInRequest) -> Bossanova_V1_OrchestratorCommand {
+    var arm = Bossanova_V1_CancelAgentSignInCommand()
+    arm.id = request.id
+    var command = Bossanova_V1_OrchestratorCommand()
+    command.cancelAgentSignIn = arm
     return command
   }
 

@@ -61,6 +61,9 @@ struct ProfilePage: View {
           }
         }
       }
+      Section {
+        NavigationLink { DeleteAccountPage(account: model.account) } label: { Text("Delete account").foregroundStyle(Token.red) }
+      }
     }
     .onAppear { draft = model.account?.name ?? "" }
     .onChange(of: isNameFocused) { if !isNameFocused { save() } }
@@ -119,7 +122,7 @@ struct NotificationsPage: View {
     SettingsForm("Notifications") {
       Section(titled: "This iPhone") {
         SetToggle(
-          "Notify me when a session needs me", "Questions, fixes, reviews and merges on your own machines",
+          "Notify me when a session needs me", "Questions, fixes, reviews and merges on your own computers",
           isOn: $model.notifyWhenNeeded)
         if model.notifyWhenNeeded, push?.isRefused == true {
           FootNote("Notifications for Bossanova are turned off in iOS Settings.")
@@ -134,7 +137,7 @@ struct NotificationsPage: View {
         }
       }
       Section {
-        if machines.isEmpty { ListNote(text: "No machines yet.") }
+        if machines.isEmpty { NoRows($machines, "No computers yet.", model: model) }
         ForEach(machines) { m in
           NavigationLink { MachinePage(model: model, machine: m) } label: {
             RowWords(title: m.hostname, detail: notifying[m.id].map { "Desktop notifications \($0 ? "on" : "off")" } ?? (m.isOnline ? "Online" : "Offline"))
@@ -142,7 +145,7 @@ struct NotificationsPage: View {
           .disabled(!m.isOnline)
         }
       } header: {
-        CardTitle("Machines")
+        CardTitle("Computers")
       }
     }
     .task(id: machines.map(\.id)) {
@@ -168,7 +171,7 @@ struct FavoritesPage: View {
   var body: some View {
     SettingsForm("Views & favorites") {
       Section {
-        if favorites.isEmpty { ListNote(text: "No favorites. Star a view to add it.") }
+        if favorites.isEmpty { NoRows($favorites, "No favorites. Star a view to add it.", model: model) }
         ForEach(favorites.sortedByName(name), id: \.self) { target in
           HStack(spacing: Scale.sp12) {
             Image(web: .star, size: Scale.iconLg).foregroundStyle(Palette.star)

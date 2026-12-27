@@ -58,15 +58,7 @@ public final class DeviceList {
     /// put another computer's fingerprint in the name, so the name never stands there on its own.
     public func cloudName(_ machines: [Machine]) -> String { "Bossanova Cloud calls this computer \(quotedName(machines))" }
 
-    public var kindWords: String {
-      switch kind {
-      case .daemon: "Computer"
-      case .browser: "Browser"
-      case .cli: "CLI"
-      case .mac: "Mac"
-      case .hostedService: "Hosted service"
-      }
-    }
+    public var kindWords: String { kind.words }
   }
 
   /// What a person compares a fingerprint with. The cloud decides which computers are listed and
@@ -209,5 +201,18 @@ public final class DeviceList {
     devices?[at] = Device(
       id: d.id, kind: d.kind, label: d.label, cloudID: d.cloudID, fingerprint: d.fingerprint, addedAt: d.addedAt,
       isThisDevice: d.isThisDevice, trust: trust, signingPub: d.signingPub)
+  }
+}
+
+extension RosterDeviceKind {
+  /// The kind as people know it: what the list and an approval call a device.
+  public var words: String {
+    switch self {
+    case .daemon: "Computer"
+    case .browser: "Browser"
+    case .cli: "CLI"
+    case .mac: "Mac"
+    case .hostedService: "Hosted service"
+    }
   }
 }

@@ -29,9 +29,9 @@ public final class DeviceEnrolModel {
   }
 
   public static let mismatchMessage = "Don't approve it on the other device. Start again."
-  public static let upgradeTitle = "Upgrade Bossanova"
+  public static let upgradeTitle = "Update Bossanova"
   public static let upgradeMessage =
-    "Upgrade Bossanova on this machine: your device roster uses a newer format. Update \(ThisDevice.appName) to continue."
+    "\(ThisDevice.appName) is too old to read your device list. Update it to continue."
 
   public private(set) var phase: Phase = .idle
   public private(set) var fingerprint: String?

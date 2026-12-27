@@ -67,7 +67,8 @@ extension NeedsYouNotifier {
     var notice = NeedsYouNotice(sessionID: s.id, title: title, body: s.attention.sentence.isEmpty ? s.reference : s.attention.sentence)
     switch s.ask.map({ $0.primary }) {
     case .merge where model.canPerform(.merge, on: s): notice.offer = .merge
-    case .answer where model.answersFromNotification && model.capabilities.isSuperset(of: [.machineContent, .answerQuestions]):
+    // A task is answered in the app, where its details can be read.
+    case .answer where s.attention.humanTaskID.isEmpty && model.answersFromNotification && model.capabilities.isSuperset(of: [.machineContent, .answerQuestions]):
       guard let asked = await question(of: s) else { break }
       let words = QuestionNotice(asked, agent: AgentChoice.agentLabel(s.agentName))
       notice = NeedsYouNotice(sessionID: s.id, title: title, body: words.body)
@@ -126,7 +127,7 @@ extension NeedsYouNotifier {
     do {
       try await body(router.current)
       LookedAt.shared.did(id)
-      model.catchUp?.finish(id, outcome)
+      if outcome == .later { model.catchUp?.putAside(id) } else { model.catchUp?.finish(id, outcome) }
     } catch {
       let title = list.sessions.first { $0.id == id }?.displayTitle ?? "Bossanova"
       post(NeedsYouNotice(sessionID: id, title: title, body: failure))

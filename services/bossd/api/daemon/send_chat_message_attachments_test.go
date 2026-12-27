@@ -115,9 +115,9 @@ func TestSendChatMessage_AttachmentPathsAreTypedAheadOfTheMessage(t *testing.T) 
 		ids     []string
 		want    string
 	}{
-		{"one file", "what is in this?", []string{"up-1"}, attachmentPath1 + " what is in this?"},
-		{"two files in order", "compare these", []string{"up-2", "up-1"}, attachmentPath2 + " " + attachmentPath1 + " compare these"},
-		{"files and no text", "", []string{"up-1", "up-2"}, attachmentPath1 + " " + attachmentPath2},
+		{"one file", "what is in this?", []string{"up-1"}, "'" + attachmentPath1 + "' what is in this?"},
+		{"two files in order", "compare these", []string{"up-2", "up-1"}, "'" + attachmentPath2 + "' " + attachmentPath1 + " compare these"},
+		{"files and no text", "", []string{"up-1", "up-2"}, "'" + attachmentPath1 + "' " + attachmentPath2},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

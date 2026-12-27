@@ -131,7 +131,7 @@ func TestGetInfoIncludesCodexUserSettings(t *testing.T) {
 		if approval.Type != bossanovav1.UserSettingType_USER_SETTING_TYPE_ENUM {
 			t.Errorf("approval.Type = %v, want USER_SETTING_TYPE_ENUM", approval.Type)
 		}
-		wantApproval := []string{"", "untrusted", "on-failure", "on-request", "never"}
+		wantApproval := []string{"", "on-request", "never"}
 		if !equalStrings(approval.AllowedValues, wantApproval) {
 			t.Errorf("approval.AllowedValues = %v, want %v", approval.AllowedValues, wantApproval)
 		}

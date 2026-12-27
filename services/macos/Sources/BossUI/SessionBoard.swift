@@ -238,10 +238,17 @@ struct SessionCard: View {
           .tracking(Scale.fsMini * -0.02)
           .foregroundStyle(Palette.secondary)
           .lineLimit(1)
+        Spacer(minLength: 0)
+        // In the row, so a long repository name is cut short before it; taller than the row, it hangs below.
+        HStack(spacing: Scale.sp8) {
+          NewMark(session: session, word: true)
+          if ask == nil { StatusPill(status: session.status) }
+        }
+        .fixedSize()
+        .frame(height: 14.5, alignment: .top)
       }
       .frame(height: 14.5, alignment: .leading)
       .padding(.leading, Scale.sp4)
-      .padding(.trailing, ask == nil ? 34 : 0)
       if let crumb {
         ParentCrumb(family: crumb)
           .padding(.top, Scale.sp6)
@@ -256,7 +263,8 @@ struct SessionCard: View {
         .padding(.top, Scale.sp6)
         .padding(.leading, Scale.sp4)
         .padding(.trailing, ask == nil ? 34 : 0)
-      if let reason = ask?.reason, !reason.isEmpty {
+      let reason = session.needLine
+      if !reason.isEmpty {
         Text(reason)
           .font(.system(size: Scale.fsMini))
           .foregroundStyle(Palette.body)
@@ -293,13 +301,6 @@ struct SessionCard: View {
     }
     .padding(Scale.sp8)
     .frame(maxWidth: .infinity, alignment: .leading)
-    .overlay(alignment: .topTrailing) {
-      HStack(spacing: Scale.sp8) {
-        NewMark(session: session, word: true)
-        if ask == nil { StatusPill(status: session.status) }
-      }
-      .padding(Scale.sp8)
-    }
     .modifier(CardGround(isSurfaced: isSurfaced, isHovered: isHovered, isSelected: isSelected))
     .contentShape(Rectangle())
     .onHover { isHovered = $0 }

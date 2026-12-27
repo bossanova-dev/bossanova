@@ -211,6 +211,10 @@ func TestAnswerChatQuestion_StaleRefusalNamesTheQuestion(t *testing.T) {
 	if !errors.Is(err, ErrQuestionNotPending) {
 		t.Fatalf("err = %v, want ErrQuestionNotPending", err)
 	}
+	// The apps match on these words and show them.
+	if got := new(connect.Error); !errors.As(err, &got) || got.Message() != "the agent is no longer waiting on this question" {
+		t.Fatalf("err = %v, want only the refusal's own words", err)
+	}
 }
 
 func TestAnswerChatQuestion_PermissionPromptObeysCloudControlAndDispatchesDigit(t *testing.T) {

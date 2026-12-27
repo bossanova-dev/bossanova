@@ -21,6 +21,7 @@ type Client interface {
 	ListHumanTasks(context.Context, *pb.ListHumanTasksRequest) ([]*pb.HumanTask, error)
 	AnswerHumanTask(context.Context, *pb.AnswerHumanTaskRequest) (*pb.HumanTask, error)
 	CancelHumanTask(context.Context, string) (*pb.HumanTask, error)
+	AssignHumanTask(ctx context.Context, id, assignee string) (*pb.HumanTask, error)
 }
 
 // taskJSON is the stable schema of `boss task ... --json`. Field names are part
@@ -42,6 +43,9 @@ type taskJSON struct {
 	ConfidenceReason string `json:"confidence_reason"`
 	DeliveryState    string `json:"delivery_state"`
 	DeliveryReason   string `json:"delivery_reason"`
+	// AssigneeUserID is empty while the task waits for whoever started the chat.
+	AssigneeUserID string `json:"assignee_user_id"`
+	AssigneeName   string `json:"assignee_name"`
 }
 
 func toJSON(t *pb.HumanTask) taskJSON {
@@ -55,6 +59,7 @@ func toJSON(t *pb.HumanTask) taskJSON {
 		CreatedAt: cliutil.Rfc3339OrEmpty(t.GetCreatedAt()), Answer: t.GetAnswer(), AnsweredAt: cliutil.Rfc3339OrEmpty(t.GetAnsweredAt()),
 		AnsweredByChat: t.GetAnsweredByAgentSessionId(), ConfidenceReason: t.GetConfidenceReason(),
 		DeliveryState: deliveryName(t), DeliveryReason: t.GetDeliveryReason(),
+		AssigneeUserID: t.GetAssigneeUserId(), AssigneeName: t.GetAssigneeName(),
 	}
 }
 
@@ -88,7 +93,7 @@ func New(factory cliutil.ClientFactory[Client], getenv func(string) string) *cob
 			"Open tasks show in Needs you and Catch up in every app. The answer goes back to the chat " +
 			"that asked as a message, and wakes it.",
 	}
-	task.AddCommand(g.add(), g.list(), g.show(), g.answer(), g.cancel())
+	task.AddCommand(g.add(), g.list(), g.show(), g.answer(), g.cancel(), g.assign())
 	return task
 }
 
@@ -109,6 +114,7 @@ func (g *group) add() *cobra.Command {
 			req := &pb.CreateHumanTaskRequest{Title: args[0]}
 			req.Body, _ = cmd.Flags().GetString("body")
 			req.Options, _ = cmd.Flags().GetStringArray("option")
+			req.Assignee, _ = cmd.Flags().GetString("for")
 			req.IdempotencyKey, _ = cmd.Flags().GetString("idempotency-key")
 			req.AgentSessionId, _ = cmd.Flags().GetString("chat")
 			if req.AgentSessionId == "" {
@@ -122,6 +128,7 @@ func (g *group) add() *cobra.Command {
 	}
 	cmd.Flags().String("body", "", "What the person needs to decide without opening the chat (at most 2000 characters)")
 	cmd.Flags().StringArray("option", nil, "A suggested answer; repeat for up to 8")
+	cmd.Flags().String("for", "", "Ask this member of the organization, by email address, name or user id (default: whoever started the chat)")
 	cmd.Flags().String("chat", "", "The chat that asks (default: $BOSS_AGENT_SESSION_ID)")
 	cmd.Flags().String("idempotency-key", "", "Return the chat's existing task with this key instead of asking twice")
 	return withJSON(cmd)
@@ -157,9 +164,9 @@ func (g *group) list() *cobra.Command {
 			}
 			rows := make([][]string, len(tasks))
 			for i, t := range tasks {
-				rows[i] = []string{t.GetId(), stateName(t), t.GetSessionId(), cliutil.Rfc3339OrEmpty(t.GetCreatedAt()), cliutil.TruncateString(t.GetTitle(), 80)}
+				rows[i] = []string{t.GetId(), stateName(t), assigneeName(t), t.GetSessionId(), cliutil.Rfc3339OrEmpty(t.GetCreatedAt()), cliutil.TruncateString(t.GetTitle(), 80)}
 			}
-			cliutil.RenderCLITable(cmd, []string{"ID", "STATE", "SESSION", "ASKED", "TITLE"}, rows)
+			cliutil.RenderCLITable(cmd, []string{"ID", "STATE", "FOR", "SESSION", "ASKED", "TITLE"}, rows)
 			return nil
 		},
 	}
@@ -240,6 +247,32 @@ func (g *group) cancel() *cobra.Command {
 	})
 }
 
+func (g *group) assign() *cobra.Command {
+	return withJSON(&cobra.Command{
+		Use:   "assign <task-id> [person]",
+		Short: "Hand a task to another member of the organization",
+		Long: "Hand a task to another member of the organization, by email address, name or user id. It then needs " +
+			"them, and nobody else. Without a person it goes back to whoever started the chat. The organization has " +
+			"to let members see each other's sessions. An agent chat may assign only its own session's tasks.",
+		Args: cobra.RangeArgs(1, 2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			assignee := ""
+			if len(args) == 2 {
+				assignee = args[1]
+			}
+			return g.one(cmd, "Assigned", func(c Client) (*pb.HumanTask, error) { return c.AssignHumanTask(cmd.Context(), args[0], assignee) })
+		},
+	})
+}
+
+// assigneeName is who a task was handed to, and empty for the chat's starter.
+func assigneeName(t *pb.HumanTask) string {
+	if name := t.GetAssigneeName(); name != "" {
+		return name
+	}
+	return t.GetAssigneeUserId()
+}
+
 // one runs a command about a single task and prints it: a line that says what
 // was done, or without one the whole task.
 func (g *group) one(cmd *cobra.Command, done string, do func(Client) (*pb.HumanTask, error)) error {
@@ -271,6 +304,7 @@ func printTask(w io.Writer, t *pb.HumanTask) {
 	line("Task", t.GetId())
 	line("Title", t.GetTitle())
 	line("State", stateName(t))
+	line("For", assigneeName(t))
 	line("Session", t.GetSessionId())
 	line("Chat", t.GetAgentSessionId())
 	line("Asked", cliutil.Rfc3339OrEmpty(t.GetCreatedAt()))

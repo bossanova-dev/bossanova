@@ -237,6 +237,7 @@ type CommandHandlerAdapter struct {
 	Settings       DaemonSettingsHandler
 	AddedAgents    AddedAgentServer
 	Software       SoftwareServer
+	AgentSignIn    AgentSignInServer
 	// AgentModels answers ListAgentModelsCommand; wired post-hoc with the server.
 	AgentModels AgentModelLister
 	// Broadcasts materialises an inbound cross-daemon broadcast locally

@@ -1,13 +1,11 @@
-import Foundation
 import Testing
 
 @testable import BossCore
 
 struct FreeTierTests {
-  @Test func refusalIsTheSentenceTheCLIPrints() throws {
-    let fixture = URL(fileURLWithPath: #filePath)
-      .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-      .appendingPathComponent("bossalib/contract/cloud/freetier/testdata/refused_message.txt")
-    #expect(try FreeTier.refusedMessage(maxMachineCount: 2) == String(contentsOf: fixture, encoding: .utf8))
+  @Test func refusalSaysWhatToDoWithoutACommand() {
+    #expect(
+      FreeTier.refusedMessage(maxMachineCount: 2)
+        == "Free covers 2 computers. Start Cloud ($9 a month per seat) to add this one, or remove one of your computers in the web app.")
   }
 }

@@ -111,6 +111,8 @@ const operatorMergeRPCDeadline = config.OperatorMergeCeiling + time.Minute
 //     do subprocess or provider work.
 //   - added agents — ListAddableAgents fetches the public registry; SaveAgent
 //     starts the agent's plugin; RemoveAgent stops its chats first.
+//   - agent sign-ins — StartAgentSignIn asks the login shell where a program is;
+//     SubmitAgentSignInCode waits for a program to read the code.
 //   - keychain work — AddAgentAccount and RefreshAgentAccount loop over keyring loads and
 //     saves, which block on the OS keychain rather than on the network.
 //
@@ -167,6 +169,8 @@ var slowProcedures = map[string]struct{}{
 	bossanovav1connect.DaemonServiceListAddableAgentsProcedure:         {},
 	bossanovav1connect.DaemonServiceSaveAgentProcedure:                 {},
 	bossanovav1connect.DaemonServiceRemoveAgentProcedure:               {},
+	bossanovav1connect.DaemonServiceStartAgentSignInProcedure:          {},
+	bossanovav1connect.DaemonServiceSubmitAgentSignInCodeProcedure:     {},
 	bossanovav1connect.DaemonServiceRefreshAgentAccountProcedure:       {},
 	bossanovav1connect.DaemonServiceRunCronJobNowProcedure:             {},
 	bossanovav1connect.DaemonServiceSendChatMessageProcedure:           {},

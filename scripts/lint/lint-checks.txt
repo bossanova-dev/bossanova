@@ -29,6 +29,7 @@ guards/check-web-e2e-harness-imports.mjs
 guards/check-web-iframe-sandbox.mjs
 guards/check-web-css-colours.mjs
 guards/check-macos-colours.mjs
+guards/check-app-commands.mjs
 guards/check-web-css-scales.mjs
 guards/check-web-css-custom-properties.mjs
 guards/check-settings-readiness-figure.mjs

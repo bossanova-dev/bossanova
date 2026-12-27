@@ -308,6 +308,12 @@ service DaemonService {
   // agent.
   rpc WithdrawHeldReply(WithdrawHeldReplyRequest) returns (WithdrawHeldReplyResponse);
 
+  // ReadChatFile reads one part of a file that was sent with a message, so a
+  // device that did not send it can show it. The chat's transcript must name
+  // the file. NotFound covers a file another chat was sent and one the daemon
+  // no longer keeps.
+  rpc ReadChatFile(ReadChatFileRequest) returns (ReadChatFileResponse);
+
   // --- Human tasks ---
 
   // CreateHumanTask asks a person for something a chat needs. An agent chat
@@ -325,6 +331,10 @@ service DaemonService {
   // CancelHumanTask closes a task without an answer. An agent chat may cancel
   // only its own session's. The chat is told when anyone else cancels.
   rpc CancelHumanTask(CancelHumanTaskRequest) returns (CancelHumanTaskResponse);
+  // AssignHumanTask hands an open task to another member of the session's
+  // organization, or back to the machine's owner. An agent chat may assign only
+  // its own session's.
+  rpc AssignHumanTask(AssignHumanTaskRequest) returns (AssignHumanTaskResponse);
 
   // Chat status (cross-client heartbeat sharing)
   rpc ReportChatStatus(ReportChatStatusRequest) returns (ReportChatStatusResponse);
@@ -569,6 +579,22 @@ service DaemonService {
   // verification is available, runs a trivial CLI invocation. It records the
   // outcome (last_test_ok_at / last_test_error) and never tears down a session.
   rpc TestAgentAccount(TestAgentAccountRequest) returns (TestAgentAccountResponse);
+
+  // StartAgentSignIn signs in to a provider with the provider's own program on
+  // this machine, and stores the account it gets. The program is driven for the
+  // person, who only opens a link; GetAgentSignIn follows it. It ends an
+  // earlier sign-in to the same provider that has not finished.
+  rpc StartAgentSignIn(StartAgentSignInRequest) returns (StartAgentSignInResponse);
+
+  // GetAgentSignIn says where a sign-in has got to.
+  rpc GetAgentSignIn(GetAgentSignInRequest) returns (GetAgentSignInResponse);
+
+  // SubmitAgentSignInCode passes on the code the provider's page showed.
+  rpc SubmitAgentSignInCode(SubmitAgentSignInCodeRequest) returns (SubmitAgentSignInCodeResponse);
+
+  // CancelAgentSignIn ends a sign-in, so nothing is stored if the person
+  // approves it later.
+  rpc CancelAgentSignIn(CancelAgentSignInRequest) returns (CancelAgentSignInResponse);
 
   // --- Repair Diagnostics ---
 
@@ -1933,6 +1959,31 @@ message WithdrawHeldReplyResponse {
   HeldReply reply = 2;
 }
 
+message ReadChatFileRequest {
+  string session_id = 1;
+  string agent_session_id = 2;
+  // The file's own name, the last part of the path the transcript shows.
+  string file_name = 3;
+  // Where to read from. Ask again from the end of the last part until
+  // total_bytes are in.
+  int64 offset = 4;
+}
+
+message ReadChatFileResponse {
+  ChatFilePart part = 1;
+}
+
+// ChatFilePart is a run of bytes of a file that was sent with a message.
+message ChatFilePart {
+  string file_name = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  int64 offset = 2 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  int64 total_bytes = 3 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  bytes data = 4 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  // Set when bossd sealed data under the content key of the organization that
+  // owns the chat.
+  SealedBody sealed_body = 5 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+}
+
 message CreateHumanTaskRequest {
   // The chat that asks. Ignored for an agent chat, which asks as itself.
   string agent_session_id = 1;
@@ -1941,6 +1992,8 @@ message CreateHumanTaskRequest {
   repeated string options = 4;
   // Scoped to the chat. Empty never matches.
   string idempotency_key = 5;
+  // As AssignHumanTaskRequest.assignee.
+  string assignee = 6;
 }
 message CreateHumanTaskResponse {
   HumanTask human_task = 1;
@@ -1981,6 +2034,18 @@ message CancelHumanTaskRequest {
   string agent_session_id = 2;
 }
 message CancelHumanTaskResponse {
+  HumanTask human_task = 1;
+}
+
+message AssignHumanTaskRequest {
+  string id = 1;
+  // A member of the session's organization, by user id, email address or name.
+  // Empty hands the task back to whoever started the chat.
+  string assignee = 2;
+  // When set, the daemon answers NotFound unless the task belongs to this chat.
+  string agent_session_id = 3;
+}
+message AssignHumanTaskResponse {
   HumanTask human_task = 1;
 }
 
@@ -2956,6 +3021,39 @@ message AddAgentAccountRequest {
 message AddAgentAccountResponse {
   AgentAccount account = 1;   // metadata only; never the credential
 }
+
+message StartAgentSignInRequest {
+  string provider = 1;   // "antigravity" | "claude" | "codex" | "grok"
+  // The account to sign in to again. Empty adds an account.
+  string account_id = 2;
+}
+
+message StartAgentSignInResponse {
+  AgentSignIn sign_in = 1;
+}
+
+message GetAgentSignInRequest {
+  string id = 1;
+}
+
+message GetAgentSignInResponse {
+  AgentSignIn sign_in = 1;
+}
+
+message SubmitAgentSignInCodeRequest {
+  string id = 1;
+  string code = 2;
+}
+
+message SubmitAgentSignInCodeResponse {
+  AgentSignIn sign_in = 1;
+}
+
+message CancelAgentSignInRequest {
+  string id = 1;
+}
+
+message CancelAgentSignInResponse {}
 
 message RefreshAgentAccountRequest {
   string id = 1;

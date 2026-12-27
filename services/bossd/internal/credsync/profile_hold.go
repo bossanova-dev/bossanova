@@ -29,9 +29,9 @@ func (e *ProfileHeldError) Error() string {
 func (e *ProfileHeldError) Reason() string {
 	switch len(e.Devices) {
 	case 1:
-		return fmt.Sprintf("Not synced to your other machines: %s is offline or runs an older boss; it syncs once every machine is updated and online.", e.Devices[0])
+		return fmt.Sprintf("Not synced to your other machines: %s is offline or runs an older Bossanova; it syncs once every machine is updated and online.", e.Devices[0])
 	default:
-		return fmt.Sprintf("Not synced to your other machines: %s are offline or run an older boss; it syncs once every machine is updated and online.", strings.Join(e.Devices, ", "))
+		return fmt.Sprintf("Not synced to your other machines: %s are offline or run an older Bossanova; it syncs once every machine is updated and online.", strings.Join(e.Devices, ", "))
 	}
 }
 

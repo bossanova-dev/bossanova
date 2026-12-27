@@ -48,6 +48,7 @@ go_library(
     visibility = ["//services/boss:__subpackages__"],
     deps = [
         "//lib/bossalib/apiversion",
+        "//lib/bossalib/attention",
         "//lib/bossalib/contract/cloud/contentkey",
         "//lib/bossalib/contract/cloud/deviceroster",
         "//lib/bossalib/contract/cloud/devicesig",

@@ -15,8 +15,12 @@ struct LabelPickerView: View {
   @State var first: Set<String> = []
   @State var query = ""
   @State var naming: String?
+  @State var isCreating = false
   @State var highlight = -1
   @State var writes = SerialWrites()
+  /// Why the labels could not be read, which is not the same as having none.
+  @State var unread: String?
+  @State var isRead = false
   @FocusState var isSearchFocused: Bool
 
   var machineID: String { session.daemonID.isEmpty ? "local" : session.daemonID }
@@ -72,8 +76,15 @@ struct LabelPickerView: View {
               }
             }
           }
-          if rows.isEmpty {
-            Text("No labels yet. Type a name to create one.")
+          if let unread {
+            Text("The labels couldn’t be loaded. \(unread)")
+              .font(.system(size: Scale.fsSmall))
+              .foregroundStyle(Token.red)
+              .fixedSize(horizontal: false, vertical: true)
+              .padding(.horizontal, Scale.sp12)
+              .padding(.vertical, Scale.sp6)
+          } else if rows.isEmpty {
+            Text(isRead ? "No labels yet. Type a name to create one." : "Loading labels…")
               .font(.system(size: Scale.fsSmall))
               .foregroundStyle(Palette.secondary)
               .padding(.horizontal, Scale.sp12)
@@ -89,7 +100,11 @@ struct LabelPickerView: View {
       attached = Set(session.labels.map(\.id))
       first = attached
       isSearchFocused = true
-      all = (try? await model.router.current.labels(machineID: machineID)) ?? session.labels
+      do { all = try await model.router.current.labels(machineID: machineID) } catch {
+        all = session.labels
+        unread = error.localizedDescription
+      }
+      isRead = true
     }
   }
 
@@ -116,8 +131,11 @@ struct LabelPickerView: View {
   }
 
   func create(_ name: String, _ color: String) {
+    guard !isCreating else { return }
     let backend = model.router.current
+    isCreating = true
     Task {
+      defer { isCreating = false }
       do {
         let label = try await backend.createLabel(machineID: machineID, name: name, color: color)
         all.append(label)

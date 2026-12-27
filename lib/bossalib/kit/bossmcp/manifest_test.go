@@ -430,9 +430,13 @@ func TestToolSurfaceSizeRatchet(t *testing.T) {
 	// method. Human tasks: list_human_tasks, create_human_task, answer_human_task
 	// and cancel_human_task. Answer and cancel stay separate so that an answer
 	// left out by mistake can never cancel what an agent asked a person.
+	// RAISED 2026-12-27: 103 tools / 77519 bytes (+1 tool, +480 bytes), same
+	// method. assign_human_task hands a task to another member, and
+	// create_human_task can name one. It is its own tool because the task it
+	// changes stays open, unlike with every other write to a task.
 	const (
-		maxToolCount   = 102
-		maxSchemaBytes = 77039
+		maxToolCount   = 103
+		maxSchemaBytes = 77519
 	)
 
 	const perTurnCost = "Every tool's name, description and input schema is resident in the cached prompt prefix and is re-paid on EVERY turn of EVERY session, on both providers — Codex cannot even shed it to a subagent."

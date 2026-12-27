@@ -1,12 +1,13 @@
 {
   "words": {
+    "noSchedules": "No schedules yet. A schedule starts an agent at a set time, such as a report every weekday morning.",
     "runModeTitle": "What each run does",
     "startSession": "Start a new session",
     "wakeChat": "Wake an existing chat",
     "whereSession": "Where the session starts",
     "whereChat": "Where the chat is",
     "chatTitle": "Chat",
-    "chatHelp": "A coordinator chat, or one a person opened, in a session on this daemon that is not archived.",
+    "chatHelp": "A coordinator chat, or one a person opened, in a session on this computer that is not archived.",
     "chooseRepository": "Choose a repository first",
     "loadingChats": "Loading chats…",
     "noChats": "No chats to wake",
@@ -17,21 +18,21 @@
     "deleteSessionSchedule": "It stops starting sessions. Sessions it already started stay.",
     "postedIntoChat": "Posted into the chat",
     "runFailed": "Couldn’t run the schedule. Try again.",
-    "runOffline": "Couldn’t run the schedule. Check that the machine is online and try again.",
+    "runOffline": "Couldn’t run the schedule. Check that the computer is online and try again.",
     "pauseFailed": "Couldn’t pause the schedule. Try again.",
-    "pauseOffline": "Couldn’t pause the schedule. Check that the machine is online and try again.",
+    "pauseOffline": "Couldn’t pause the schedule. Check that the computer is online and try again.",
     "resumeFailed": "Couldn’t resume the schedule. Try again.",
-    "resumeOffline": "Couldn’t resume the schedule. Check that the machine is online and try again.",
+    "resumeOffline": "Couldn’t resume the schedule. Check that the computer is online and try again.",
     "chatArchived": "The schedule’s chat is in an archived session. Choose another chat.",
     "chatMissing": "The schedule’s chat no longer exists. Choose another chat.",
     "chatUnwakeable": "That chat can’t be woken on a schedule. Choose another chat.",
     "scheduleMissing": "This schedule no longer exists.",
     "notPermitted": "You don’t have permission to do this. Ask an organization admin.",
-    "targetRefused": "The machine couldn’t check this from the cloud. Try it on the machine."
+    "targetRefused": "The computer couldn’t check this from the cloud. Try it on the computer."
   },
   "skipLabels": {
     "gated": "blocked by gate command",
-    "gate_failed": "the gate command could not run; check the daemon log",
+    "gate_failed": "the gate command could not run; check the computer’s log",
     "overlap_prev_active": "previous run still active",
     "disabled": "job is paused",
     "chat_busy": "the chat is busy",
@@ -51,8 +52,8 @@
     "cron job \"j1\" not found": "This schedule no longer exists.",
     "update cron job: not_found: cron job not found: j1": "This schedule no longer exists.",
     "permission sessions:write required": "You don’t have permission to do this. Ask an organization admin.",
-    "cloud command target could not be authorized": "The machine couldn’t check this from the cloud. Try it on the machine.",
-    "cloud control is read-only on kamikai; set `cloud_control` to `full` in that machine's local settings.json to allow it": "cloud control is read-only on kamikai; set `cloud_control` to `full` in that machine's local settings.json to allow it",
-    "cloud control is read-only for web on kamikai; run `boss settings --cloud-control-repo 'web=default'` on kamikai to restore the default": "cloud control is read-only for web on kamikai; run `boss settings --cloud-control-repo 'web=default'` on kamikai to restore the default"
+    "cloud command target could not be authorized": "The computer couldn’t check this from the cloud. Try it on the computer.",
+    "cloud control is read-only on kamikai; choose Full access in Bossanova's settings on that computer to allow it": "cloud control is read-only on kamikai; choose Full access in Bossanova's settings on that computer to allow it",
+    "cloud control is read-only for web on kamikai; change it in Bossanova's settings on that computer": "cloud control is read-only for web on kamikai; change it in Bossanova's settings on that computer"
   }
 }

@@ -127,11 +127,17 @@ var commandAccess = accessTable(commandOneof, map[protoreflect.Name]CommandAcces
 	"get_daemon_software":              AccessObserve,
 	"update_daemon_software":           AccessControl,
 	"restart_daemon":                   AccessControl,
+	"start_agent_sign_in":              AccessControl,
+	"get_agent_sign_in":                AccessObserve,
+	"submit_agent_sign_in_code":        AccessControl,
+	"cancel_agent_sign_in":             AccessControl,
 	"answer_chat_question":             AccessControl,
 	"stop_chat":                        AccessControl,
 	"withdraw_held_reply":              AccessControl,
+	"read_chat_file":                   AccessObserve,
 	"answer_human_task":                AccessControl,
 	"cancel_human_task":                AccessControl,
+	"assign_human_task":                AccessControl,
 	"start_session_serve":              AccessControl,
 	"stop_session_serve":               AccessControl,
 	"list_session_labels":              AccessObserve,
@@ -207,11 +213,11 @@ func ObserveCommandFields() []int32 {
 
 // CloudControlDisabledText tells the operator how to enable cloud control locally.
 func CloudControlDisabledText(hostname string) string {
-	return fmt.Sprintf("cloud control is read-only on %s; set `cloud_control` to `full` in that machine's local settings.json to allow it", hostname)
+	return fmt.Sprintf("cloud control is read-only on %s; choose Full access in Bossanova's settings on that computer to allow it", hostname)
 }
 
 // CloudControlRepoDisabledText explains a refusal decided by the target
 // repository's own mode on a machine whose default would allow the command.
 func CloudControlRepoDisabledText(hostname string) string {
-	return fmt.Sprintf("cloud control is read-only for this repository on %s; grant it in `cloud_control_repos` in that machine's local settings.json", hostname)
+	return fmt.Sprintf("cloud control is read-only for this repository on %s; allow it in Bossanova's settings on that computer", hostname)
 }

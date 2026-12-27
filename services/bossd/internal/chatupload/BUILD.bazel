@@ -6,6 +6,7 @@ go_library(
         "chatupload.go",
         "chunk_sealed.go",
         "deferred.go",
+        "read.go",
     ],
     importpath = "github.com/recurser/bossd/internal/chatupload",
     visibility = ["//services/bossd:__subpackages__"],

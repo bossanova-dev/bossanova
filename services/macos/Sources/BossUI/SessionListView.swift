@@ -244,7 +244,7 @@ public struct SessionListView: View {
         NothingNeedsYou(sessions: list.sessions)
       } else if model.isFiltered {
         NoSessions(
-          hidden: hiddenCount, snoozed: snoozed, clear: model.clearFilters, unsnooze: model.unsnooze,
+          search: model.search, hidden: hiddenCount, snoozed: snoozed, clear: model.clearFilters, unsnooze: model.unsnooze,
           canUnsnooze: model.capabilities.contains([.sessionActions, .snooze]))
       } else {
         EmptyState(title: "No sessions")
@@ -429,7 +429,7 @@ struct SessionRow: View {
     return ViewThatFits(in: .horizontal) {
       HStack(spacing: Scale.sp10) {
         tag.frame(width: Metrics.askKindWidth, alignment: .leading)
-        askText(ask).frame(minWidth: 180, idealWidth: 180, maxWidth: .infinity, alignment: .leading)
+        askText.frame(minWidth: 180, idealWidth: 180, maxWidth: .infinity, alignment: .leading)
         if !isCompact { SessionChips(session: session, properties: model.properties).fixedSize() }
         actions
       }
@@ -439,12 +439,13 @@ struct SessionRow: View {
           Spacer(minLength: 0)
           actions
         }
-        askText(ask).frame(maxWidth: .infinity, alignment: .leading)
+        askText.frame(maxWidth: .infinity, alignment: .leading)
       }
     }
   }
 
-  func askText(_ ask: RowAsk) -> some View {
+  var askText: some View {
+    let reason = session.needLine
     let age = model.properties.contains(.updated) ? RelativeTime.rowAge(session.updatedAt, now: now) : ""
     let place = [session.reference(showingRepository: model.properties.contains(.repository)), age]
       .filter { !$0.isEmpty }.joined(separator: " · ")
@@ -455,10 +456,10 @@ struct SessionRow: View {
           ParentCrumb(family: crumb)
           Text("·").foregroundStyle(Palette.secondary)
         }
-        if !ask.reason.isEmpty {
-          Text(ask.reason).foregroundStyle(Palette.body).lineLimit(1).truncationMode(.tail).help(ask.reason)
+        if !reason.isEmpty {
+          Text(reason).foregroundStyle(Palette.body).lineLimit(1).truncationMode(.tail).help(reason)
         }
-        Text(ask.reason.isEmpty ? place : "· \(place)")
+        Text(reason.isEmpty ? place : "· \(place)")
           .foregroundStyle(Palette.secondary).lineLimit(1).layoutPriority(1)
       }
       .font(.system(size: Scale.fsMini))
@@ -573,6 +574,14 @@ struct LoadErrorState: View {
     model.isCloudOnly && model.account?.isSignedIn != true ? "Sign in to see your sessions" : "Your sessions couldn’t be loaded"
   }
 
+  enum Remedy { case signInAgain, signIn, tryAgain }
+
+  /// What gets the list back, so that no failure leaves the page without a button.
+  var remedy: Remedy {
+    if model.account != nil, (error as? BackendError)?.kind == .unauthenticated { return .signInAgain }
+    return model.isCloudOnly && model.account?.isSignedIn != true ? .signIn : .tryAgain
+  }
+
   var body: some View {
     if (error as? BackendError) == .deviceNotApproved, let account = model.account, account.isSignedIn,
       let cloud = model.router.current as? CloudBackend
@@ -602,11 +611,11 @@ struct LoadErrorState: View {
       }
     } else {
       EmptyState(title: title, message: error.localizedDescription) {
-        if let account = model.account, (error as? BackendError)?.kind == .unauthenticated {
-          Button("Sign In Again") { account.signInAgain() }.pillButton(.accent, small: true)
-        } else if model.isCloudOnly, model.account?.isSignedIn != true {
-          // The first run's account step shows the code to approve.
-          Button("Sign In…") { model.hasCompletedFirstRun = false }.pillButton(.accent, small: true)
+        switch remedy {
+        case .signInAgain: Button("Sign In Again") { model.account?.signInAgain() }.pillButton(.accent, small: true)
+        // The first run's account step shows the code to approve.
+        case .signIn: Button("Sign In…") { model.hasCompletedFirstRun = false }.pillButton(.accent, small: true)
+        case .tryAgain: Button("Try Again") { model.router.readAgain() }.pillButton(small: true)
         }
       }
     }

@@ -247,6 +247,18 @@ public enum ViewerCommand {
     return command
   }
 
+  /// Mirrors `ProxyReadChatFile` in `services/bosso/api/orchestrator/chats/proxy_chat_file.go`.
+  public static func readChatFile(_ request: Bossanova_V1_ProxyReadChatFileRequest) -> Bossanova_V1_OrchestratorCommand {
+    var arm = Bossanova_V1_ReadChatFileCommand()
+    arm.sessionID = request.sessionID
+    arm.agentSessionID = request.agentSessionID
+    arm.fileName = request.fileName
+    arm.offset = request.offset
+    var command = Bossanova_V1_OrchestratorCommand()
+    command.readChatFile = arm
+    return command
+  }
+
   /// Mirrors `ProxyRecordChat` in `services/bosso/api/orchestrator/chats/proxy.go`.
   public static func recordChat(_ request: Bossanova_V1_ProxyRecordChatRequest) -> Bossanova_V1_OrchestratorCommand {
     var arm = Bossanova_V1_RecordChatCommand()

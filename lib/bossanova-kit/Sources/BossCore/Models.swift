@@ -79,7 +79,7 @@ public struct ChatList: Sendable, Equatable, Codable {
   }
 }
 
-public struct ChatQuestion: Sendable, Equatable, Codable {
+public struct ChatQuestion: Sendable, Hashable, Codable {
   public var id: String
   public var title: String
   public var text: String
@@ -120,6 +120,10 @@ public struct ChatQuestion: Sendable, Equatable, Codable {
   }
 
   public var isPermission: Bool { kind == "permission" }
+
+  /// A plan to approve: the one permission that also takes words, as what to change. Its detail is
+  /// the plan, in Markdown.
+  public var isPlan: Bool { isPermission && hasFreeText }
 
   /// The last answer a digit can pick.
   public static let maxDigit = 9
@@ -716,6 +720,16 @@ public struct MachineSettings: Sendable, Equatable, Codable {
     self.hasOwnProofBucket = hasOwnProofBucket
     self.isEncryptionRequired = isEncryptionRequired
   }
+
+  /// Whether the machine takes changes from here; one the cloud may only watch refuses them all,
+  /// but for turning on encryption.
+  public var isChangeable: Bool {
+    ![CloudAccess.viewOnly, .statusOnly].map(\.label).contains(cloudControl)
+  }
+
+  /// Said above settings that can only be read.
+  public static let readOnlyNote =
+    "This computer lets you look from here but change nothing. To change that, choose Full access in Bossanova’s settings on that computer."
 }
 
 /// An open pull request a session can start from.

@@ -42,6 +42,9 @@ struct SignInScreen: View {
       if let error = account.error {
         ErrorNote(error)
       }
+      if account.wasDeleted {
+        Text("Your account was deleted.").font(Face.small).foregroundStyle(Palette.secondary)
+      }
       Button("Sign in") { account.signIn() }.buttonStyle(.widePrimary)
       Text("With the account you use on the web.").font(Face.small).foregroundStyle(Palette.secondary)
     }
@@ -74,25 +77,32 @@ struct SignInPage: View {
       }
       .padding(.horizontal, Scale.sp16)
       .padding(.vertical, Scale.sp12)
-      SafariPage(url: page.url, closed: cancel).ignoresSafeArea(edges: .bottom)
+      SafariPage(url: page.url, button: .cancel, closed: cancel).ignoresSafeArea(edges: .bottom)
     }
     .background(Palette.content.ignoresSafeArea())
   }
 }
 
-private struct SafariPage: UIViewControllerRepresentable {
+struct SafariPage: UIViewControllerRepresentable {
   let url: URL
+  let button: SFSafariViewController.DismissButtonStyle
   let closed: () -> Void
 
   func makeUIViewController(context: Context) -> SFSafariViewController {
-    let page = SFSafariViewController(url: url)
+    let page = Page(url: url)
     page.delegate = context.coordinator
-    page.dismissButtonStyle = .cancel
+    page.dismissButtonStyle = button
     return page
   }
 
   func updateUIViewController(_ page: SFSafariViewController, context: Context) { context.coordinator.closed = closed }
   func makeCoordinator() -> Closer { Closer(closed: closed) }
+
+  /// Leaves closing to SwiftUI. Safari's own dismissal comes on top of it, and takes the sheet under
+  /// the page away too.
+  final class Page: SFSafariViewController {
+    override func dismiss(animated flag: Bool, completion: (() -> Void)? = nil) { completion?() }
+  }
 
   final class Closer: NSObject, SFSafariViewControllerDelegate {
     var closed: () -> Void

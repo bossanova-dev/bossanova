@@ -293,6 +293,9 @@ const (
 	// DaemonServiceWithdrawHeldReplyProcedure is the fully-qualified name of the DaemonService's
 	// WithdrawHeldReply RPC.
 	DaemonServiceWithdrawHeldReplyProcedure = "/bossanova.v1.DaemonService/WithdrawHeldReply"
+	// DaemonServiceReadChatFileProcedure is the fully-qualified name of the DaemonService's
+	// ReadChatFile RPC.
+	DaemonServiceReadChatFileProcedure = "/bossanova.v1.DaemonService/ReadChatFile"
 	// DaemonServiceCreateHumanTaskProcedure is the fully-qualified name of the DaemonService's
 	// CreateHumanTask RPC.
 	DaemonServiceCreateHumanTaskProcedure = "/bossanova.v1.DaemonService/CreateHumanTask"
@@ -308,6 +311,9 @@ const (
 	// DaemonServiceCancelHumanTaskProcedure is the fully-qualified name of the DaemonService's
 	// CancelHumanTask RPC.
 	DaemonServiceCancelHumanTaskProcedure = "/bossanova.v1.DaemonService/CancelHumanTask"
+	// DaemonServiceAssignHumanTaskProcedure is the fully-qualified name of the DaemonService's
+	// AssignHumanTask RPC.
+	DaemonServiceAssignHumanTaskProcedure = "/bossanova.v1.DaemonService/AssignHumanTask"
 	// DaemonServiceReportChatStatusProcedure is the fully-qualified name of the DaemonService's
 	// ReportChatStatus RPC.
 	DaemonServiceReportChatStatusProcedure = "/bossanova.v1.DaemonService/ReportChatStatus"
@@ -483,6 +489,18 @@ const (
 	// DaemonServiceTestAgentAccountProcedure is the fully-qualified name of the DaemonService's
 	// TestAgentAccount RPC.
 	DaemonServiceTestAgentAccountProcedure = "/bossanova.v1.DaemonService/TestAgentAccount"
+	// DaemonServiceStartAgentSignInProcedure is the fully-qualified name of the DaemonService's
+	// StartAgentSignIn RPC.
+	DaemonServiceStartAgentSignInProcedure = "/bossanova.v1.DaemonService/StartAgentSignIn"
+	// DaemonServiceGetAgentSignInProcedure is the fully-qualified name of the DaemonService's
+	// GetAgentSignIn RPC.
+	DaemonServiceGetAgentSignInProcedure = "/bossanova.v1.DaemonService/GetAgentSignIn"
+	// DaemonServiceSubmitAgentSignInCodeProcedure is the fully-qualified name of the DaemonService's
+	// SubmitAgentSignInCode RPC.
+	DaemonServiceSubmitAgentSignInCodeProcedure = "/bossanova.v1.DaemonService/SubmitAgentSignInCode"
+	// DaemonServiceCancelAgentSignInProcedure is the fully-qualified name of the DaemonService's
+	// CancelAgentSignIn RPC.
+	DaemonServiceCancelAgentSignInProcedure = "/bossanova.v1.DaemonService/CancelAgentSignIn"
 	// DaemonServiceRepairDoctorProcedure is the fully-qualified name of the DaemonService's
 	// RepairDoctor RPC.
 	DaemonServiceRepairDoctorProcedure = "/bossanova.v1.DaemonService/RepairDoctor"
@@ -826,6 +844,11 @@ type DaemonServiceClient interface {
 	// Fails with FailedPrecondition while the reply is being typed into the
 	// agent.
 	WithdrawHeldReply(context.Context, *connect.Request[v1.WithdrawHeldReplyRequest]) (*connect.Response[v1.WithdrawHeldReplyResponse], error)
+	// ReadChatFile reads one part of a file that was sent with a message, so a
+	// device that did not send it can show it. The chat's transcript must name
+	// the file. NotFound covers a file another chat was sent and one the daemon
+	// no longer keeps.
+	ReadChatFile(context.Context, *connect.Request[v1.ReadChatFileRequest]) (*connect.Response[v1.ReadChatFileResponse], error)
 	// CreateHumanTask asks a person for something a chat needs. An agent chat
 	// always asks as itself, whatever agent_session_id says; an operator names
 	// the chat. Repeating an idempotency_key returns the first task.
@@ -841,6 +864,10 @@ type DaemonServiceClient interface {
 	// CancelHumanTask closes a task without an answer. An agent chat may cancel
 	// only its own session's. The chat is told when anyone else cancels.
 	CancelHumanTask(context.Context, *connect.Request[v1.CancelHumanTaskRequest]) (*connect.Response[v1.CancelHumanTaskResponse], error)
+	// AssignHumanTask hands an open task to another member of the session's
+	// organization, or back to the machine's owner. An agent chat may assign only
+	// its own session's.
+	AssignHumanTask(context.Context, *connect.Request[v1.AssignHumanTaskRequest]) (*connect.Response[v1.AssignHumanTaskResponse], error)
 	// Chat status (cross-client heartbeat sharing)
 	ReportChatStatus(context.Context, *connect.Request[v1.ReportChatStatusRequest]) (*connect.Response[v1.ReportChatStatusResponse], error)
 	SetChatPhase(context.Context, *connect.Request[v1.SetChatPhaseRequest]) (*connect.Response[v1.SetChatPhaseResponse], error)
@@ -1032,6 +1059,18 @@ type DaemonServiceClient interface {
 	// verification is available, runs a trivial CLI invocation. It records the
 	// outcome (last_test_ok_at / last_test_error) and never tears down a session.
 	TestAgentAccount(context.Context, *connect.Request[v1.TestAgentAccountRequest]) (*connect.Response[v1.TestAgentAccountResponse], error)
+	// StartAgentSignIn signs in to a provider with the provider's own program on
+	// this machine, and stores the account it gets. The program is driven for the
+	// person, who only opens a link; GetAgentSignIn follows it. It ends an
+	// earlier sign-in to the same provider that has not finished.
+	StartAgentSignIn(context.Context, *connect.Request[v1.StartAgentSignInRequest]) (*connect.Response[v1.StartAgentSignInResponse], error)
+	// GetAgentSignIn says where a sign-in has got to.
+	GetAgentSignIn(context.Context, *connect.Request[v1.GetAgentSignInRequest]) (*connect.Response[v1.GetAgentSignInResponse], error)
+	// SubmitAgentSignInCode passes on the code the provider's page showed.
+	SubmitAgentSignInCode(context.Context, *connect.Request[v1.SubmitAgentSignInCodeRequest]) (*connect.Response[v1.SubmitAgentSignInCodeResponse], error)
+	// CancelAgentSignIn ends a sign-in, so nothing is stored if the person
+	// approves it later.
+	CancelAgentSignIn(context.Context, *connect.Request[v1.CancelAgentSignInRequest]) (*connect.Response[v1.CancelAgentSignInResponse], error)
 	// RepairDoctor returns a structured health report for the auto-repair
 	// pipeline: which plugins are loaded, whether the workflow is running,
 	// whether `claude` is on the daemon's PATH, and a summary of recent
@@ -1677,6 +1716,12 @@ func NewDaemonServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(daemonServiceMethods.ByName("WithdrawHeldReply")),
 			connect.WithClientOptions(opts...),
 		),
+		readChatFile: connect.NewClient[v1.ReadChatFileRequest, v1.ReadChatFileResponse](
+			httpClient,
+			baseURL+DaemonServiceReadChatFileProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("ReadChatFile")),
+			connect.WithClientOptions(opts...),
+		),
 		createHumanTask: connect.NewClient[v1.CreateHumanTaskRequest, v1.CreateHumanTaskResponse](
 			httpClient,
 			baseURL+DaemonServiceCreateHumanTaskProcedure,
@@ -1705,6 +1750,12 @@ func NewDaemonServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			httpClient,
 			baseURL+DaemonServiceCancelHumanTaskProcedure,
 			connect.WithSchema(daemonServiceMethods.ByName("CancelHumanTask")),
+			connect.WithClientOptions(opts...),
+		),
+		assignHumanTask: connect.NewClient[v1.AssignHumanTaskRequest, v1.AssignHumanTaskResponse](
+			httpClient,
+			baseURL+DaemonServiceAssignHumanTaskProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("AssignHumanTask")),
 			connect.WithClientOptions(opts...),
 		),
 		reportChatStatus: connect.NewClient[v1.ReportChatStatusRequest, v1.ReportChatStatusResponse](
@@ -2061,6 +2112,30 @@ func NewDaemonServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(daemonServiceMethods.ByName("TestAgentAccount")),
 			connect.WithClientOptions(opts...),
 		),
+		startAgentSignIn: connect.NewClient[v1.StartAgentSignInRequest, v1.StartAgentSignInResponse](
+			httpClient,
+			baseURL+DaemonServiceStartAgentSignInProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("StartAgentSignIn")),
+			connect.WithClientOptions(opts...),
+		),
+		getAgentSignIn: connect.NewClient[v1.GetAgentSignInRequest, v1.GetAgentSignInResponse](
+			httpClient,
+			baseURL+DaemonServiceGetAgentSignInProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("GetAgentSignIn")),
+			connect.WithClientOptions(opts...),
+		),
+		submitAgentSignInCode: connect.NewClient[v1.SubmitAgentSignInCodeRequest, v1.SubmitAgentSignInCodeResponse](
+			httpClient,
+			baseURL+DaemonServiceSubmitAgentSignInCodeProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("SubmitAgentSignInCode")),
+			connect.WithClientOptions(opts...),
+		),
+		cancelAgentSignIn: connect.NewClient[v1.CancelAgentSignInRequest, v1.CancelAgentSignInResponse](
+			httpClient,
+			baseURL+DaemonServiceCancelAgentSignInProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("CancelAgentSignIn")),
+			connect.WithClientOptions(opts...),
+		),
 		repairDoctor: connect.NewClient[v1.RepairDoctorRequest, v1.RepairDoctorResponse](
 			httpClient,
 			baseURL+DaemonServiceRepairDoctorProcedure,
@@ -2286,11 +2361,13 @@ type daemonServiceClient struct {
 	getChatTranscript                    *connect.Client[v1.GetChatTranscriptRequest, v1.GetChatTranscriptResponse]
 	sendChatMessage                      *connect.Client[v1.SendChatMessageRequest, v1.SendChatMessageResponse]
 	withdrawHeldReply                    *connect.Client[v1.WithdrawHeldReplyRequest, v1.WithdrawHeldReplyResponse]
+	readChatFile                         *connect.Client[v1.ReadChatFileRequest, v1.ReadChatFileResponse]
 	createHumanTask                      *connect.Client[v1.CreateHumanTaskRequest, v1.CreateHumanTaskResponse]
 	getHumanTask                         *connect.Client[v1.GetHumanTaskRequest, v1.GetHumanTaskResponse]
 	listHumanTasks                       *connect.Client[v1.ListHumanTasksRequest, v1.ListHumanTasksResponse]
 	answerHumanTask                      *connect.Client[v1.AnswerHumanTaskRequest, v1.AnswerHumanTaskResponse]
 	cancelHumanTask                      *connect.Client[v1.CancelHumanTaskRequest, v1.CancelHumanTaskResponse]
+	assignHumanTask                      *connect.Client[v1.AssignHumanTaskRequest, v1.AssignHumanTaskResponse]
 	reportChatStatus                     *connect.Client[v1.ReportChatStatusRequest, v1.ReportChatStatusResponse]
 	setChatPhase                         *connect.Client[v1.SetChatPhaseRequest, v1.SetChatPhaseResponse]
 	getChatStatuses                      *connect.Client[v1.GetChatStatusesRequest, v1.GetChatStatusesResponse]
@@ -2350,6 +2427,10 @@ type daemonServiceClient struct {
 	updateAgentAccount                   *connect.Client[v1.UpdateAgentAccountRequest, v1.UpdateAgentAccountResponse]
 	removeAgentAccount                   *connect.Client[v1.RemoveAgentAccountRequest, v1.RemoveAgentAccountResponse]
 	testAgentAccount                     *connect.Client[v1.TestAgentAccountRequest, v1.TestAgentAccountResponse]
+	startAgentSignIn                     *connect.Client[v1.StartAgentSignInRequest, v1.StartAgentSignInResponse]
+	getAgentSignIn                       *connect.Client[v1.GetAgentSignInRequest, v1.GetAgentSignInResponse]
+	submitAgentSignInCode                *connect.Client[v1.SubmitAgentSignInCodeRequest, v1.SubmitAgentSignInCodeResponse]
+	cancelAgentSignIn                    *connect.Client[v1.CancelAgentSignInRequest, v1.CancelAgentSignInResponse]
 	repairDoctor                         *connect.Client[v1.RepairDoctorRequest, v1.RepairDoctorResponse]
 	startRepairWorkflow                  *connect.Client[v1.StartRepairWorkflowRequest, v1.StartRepairWorkflowResponse]
 	listCheckSnapshots                   *connect.Client[v1.ListCheckSnapshotsRequest, v1.ListCheckSnapshotsResponse]
@@ -2814,6 +2895,11 @@ func (c *daemonServiceClient) WithdrawHeldReply(ctx context.Context, req *connec
 	return c.withdrawHeldReply.CallUnary(ctx, req)
 }
 
+// ReadChatFile calls bossanova.v1.DaemonService.ReadChatFile.
+func (c *daemonServiceClient) ReadChatFile(ctx context.Context, req *connect.Request[v1.ReadChatFileRequest]) (*connect.Response[v1.ReadChatFileResponse], error) {
+	return c.readChatFile.CallUnary(ctx, req)
+}
+
 // CreateHumanTask calls bossanova.v1.DaemonService.CreateHumanTask.
 func (c *daemonServiceClient) CreateHumanTask(ctx context.Context, req *connect.Request[v1.CreateHumanTaskRequest]) (*connect.Response[v1.CreateHumanTaskResponse], error) {
 	return c.createHumanTask.CallUnary(ctx, req)
@@ -2837,6 +2923,11 @@ func (c *daemonServiceClient) AnswerHumanTask(ctx context.Context, req *connect.
 // CancelHumanTask calls bossanova.v1.DaemonService.CancelHumanTask.
 func (c *daemonServiceClient) CancelHumanTask(ctx context.Context, req *connect.Request[v1.CancelHumanTaskRequest]) (*connect.Response[v1.CancelHumanTaskResponse], error) {
 	return c.cancelHumanTask.CallUnary(ctx, req)
+}
+
+// AssignHumanTask calls bossanova.v1.DaemonService.AssignHumanTask.
+func (c *daemonServiceClient) AssignHumanTask(ctx context.Context, req *connect.Request[v1.AssignHumanTaskRequest]) (*connect.Response[v1.AssignHumanTaskResponse], error) {
+	return c.assignHumanTask.CallUnary(ctx, req)
 }
 
 // ReportChatStatus calls bossanova.v1.DaemonService.ReportChatStatus.
@@ -3133,6 +3224,26 @@ func (c *daemonServiceClient) RemoveAgentAccount(ctx context.Context, req *conne
 // TestAgentAccount calls bossanova.v1.DaemonService.TestAgentAccount.
 func (c *daemonServiceClient) TestAgentAccount(ctx context.Context, req *connect.Request[v1.TestAgentAccountRequest]) (*connect.Response[v1.TestAgentAccountResponse], error) {
 	return c.testAgentAccount.CallUnary(ctx, req)
+}
+
+// StartAgentSignIn calls bossanova.v1.DaemonService.StartAgentSignIn.
+func (c *daemonServiceClient) StartAgentSignIn(ctx context.Context, req *connect.Request[v1.StartAgentSignInRequest]) (*connect.Response[v1.StartAgentSignInResponse], error) {
+	return c.startAgentSignIn.CallUnary(ctx, req)
+}
+
+// GetAgentSignIn calls bossanova.v1.DaemonService.GetAgentSignIn.
+func (c *daemonServiceClient) GetAgentSignIn(ctx context.Context, req *connect.Request[v1.GetAgentSignInRequest]) (*connect.Response[v1.GetAgentSignInResponse], error) {
+	return c.getAgentSignIn.CallUnary(ctx, req)
+}
+
+// SubmitAgentSignInCode calls bossanova.v1.DaemonService.SubmitAgentSignInCode.
+func (c *daemonServiceClient) SubmitAgentSignInCode(ctx context.Context, req *connect.Request[v1.SubmitAgentSignInCodeRequest]) (*connect.Response[v1.SubmitAgentSignInCodeResponse], error) {
+	return c.submitAgentSignInCode.CallUnary(ctx, req)
+}
+
+// CancelAgentSignIn calls bossanova.v1.DaemonService.CancelAgentSignIn.
+func (c *daemonServiceClient) CancelAgentSignIn(ctx context.Context, req *connect.Request[v1.CancelAgentSignInRequest]) (*connect.Response[v1.CancelAgentSignInResponse], error) {
+	return c.cancelAgentSignIn.CallUnary(ctx, req)
 }
 
 // RepairDoctor calls bossanova.v1.DaemonService.RepairDoctor.
@@ -3521,6 +3632,11 @@ type DaemonServiceHandler interface {
 	// Fails with FailedPrecondition while the reply is being typed into the
 	// agent.
 	WithdrawHeldReply(context.Context, *connect.Request[v1.WithdrawHeldReplyRequest]) (*connect.Response[v1.WithdrawHeldReplyResponse], error)
+	// ReadChatFile reads one part of a file that was sent with a message, so a
+	// device that did not send it can show it. The chat's transcript must name
+	// the file. NotFound covers a file another chat was sent and one the daemon
+	// no longer keeps.
+	ReadChatFile(context.Context, *connect.Request[v1.ReadChatFileRequest]) (*connect.Response[v1.ReadChatFileResponse], error)
 	// CreateHumanTask asks a person for something a chat needs. An agent chat
 	// always asks as itself, whatever agent_session_id says; an operator names
 	// the chat. Repeating an idempotency_key returns the first task.
@@ -3536,6 +3652,10 @@ type DaemonServiceHandler interface {
 	// CancelHumanTask closes a task without an answer. An agent chat may cancel
 	// only its own session's. The chat is told when anyone else cancels.
 	CancelHumanTask(context.Context, *connect.Request[v1.CancelHumanTaskRequest]) (*connect.Response[v1.CancelHumanTaskResponse], error)
+	// AssignHumanTask hands an open task to another member of the session's
+	// organization, or back to the machine's owner. An agent chat may assign only
+	// its own session's.
+	AssignHumanTask(context.Context, *connect.Request[v1.AssignHumanTaskRequest]) (*connect.Response[v1.AssignHumanTaskResponse], error)
 	// Chat status (cross-client heartbeat sharing)
 	ReportChatStatus(context.Context, *connect.Request[v1.ReportChatStatusRequest]) (*connect.Response[v1.ReportChatStatusResponse], error)
 	SetChatPhase(context.Context, *connect.Request[v1.SetChatPhaseRequest]) (*connect.Response[v1.SetChatPhaseResponse], error)
@@ -3727,6 +3847,18 @@ type DaemonServiceHandler interface {
 	// verification is available, runs a trivial CLI invocation. It records the
 	// outcome (last_test_ok_at / last_test_error) and never tears down a session.
 	TestAgentAccount(context.Context, *connect.Request[v1.TestAgentAccountRequest]) (*connect.Response[v1.TestAgentAccountResponse], error)
+	// StartAgentSignIn signs in to a provider with the provider's own program on
+	// this machine, and stores the account it gets. The program is driven for the
+	// person, who only opens a link; GetAgentSignIn follows it. It ends an
+	// earlier sign-in to the same provider that has not finished.
+	StartAgentSignIn(context.Context, *connect.Request[v1.StartAgentSignInRequest]) (*connect.Response[v1.StartAgentSignInResponse], error)
+	// GetAgentSignIn says where a sign-in has got to.
+	GetAgentSignIn(context.Context, *connect.Request[v1.GetAgentSignInRequest]) (*connect.Response[v1.GetAgentSignInResponse], error)
+	// SubmitAgentSignInCode passes on the code the provider's page showed.
+	SubmitAgentSignInCode(context.Context, *connect.Request[v1.SubmitAgentSignInCodeRequest]) (*connect.Response[v1.SubmitAgentSignInCodeResponse], error)
+	// CancelAgentSignIn ends a sign-in, so nothing is stored if the person
+	// approves it later.
+	CancelAgentSignIn(context.Context, *connect.Request[v1.CancelAgentSignInRequest]) (*connect.Response[v1.CancelAgentSignInResponse], error)
 	// RepairDoctor returns a structured health report for the auto-repair
 	// pipeline: which plugins are loaded, whether the workflow is running,
 	// whether `claude` is on the daemon's PATH, and a summary of recent
@@ -4368,6 +4500,12 @@ func NewDaemonServiceHandler(svc DaemonServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(daemonServiceMethods.ByName("WithdrawHeldReply")),
 		connect.WithHandlerOptions(opts...),
 	)
+	daemonServiceReadChatFileHandler := connect.NewUnaryHandler(
+		DaemonServiceReadChatFileProcedure,
+		svc.ReadChatFile,
+		connect.WithSchema(daemonServiceMethods.ByName("ReadChatFile")),
+		connect.WithHandlerOptions(opts...),
+	)
 	daemonServiceCreateHumanTaskHandler := connect.NewUnaryHandler(
 		DaemonServiceCreateHumanTaskProcedure,
 		svc.CreateHumanTask,
@@ -4396,6 +4534,12 @@ func NewDaemonServiceHandler(svc DaemonServiceHandler, opts ...connect.HandlerOp
 		DaemonServiceCancelHumanTaskProcedure,
 		svc.CancelHumanTask,
 		connect.WithSchema(daemonServiceMethods.ByName("CancelHumanTask")),
+		connect.WithHandlerOptions(opts...),
+	)
+	daemonServiceAssignHumanTaskHandler := connect.NewUnaryHandler(
+		DaemonServiceAssignHumanTaskProcedure,
+		svc.AssignHumanTask,
+		connect.WithSchema(daemonServiceMethods.ByName("AssignHumanTask")),
 		connect.WithHandlerOptions(opts...),
 	)
 	daemonServiceReportChatStatusHandler := connect.NewUnaryHandler(
@@ -4752,6 +4896,30 @@ func NewDaemonServiceHandler(svc DaemonServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(daemonServiceMethods.ByName("TestAgentAccount")),
 		connect.WithHandlerOptions(opts...),
 	)
+	daemonServiceStartAgentSignInHandler := connect.NewUnaryHandler(
+		DaemonServiceStartAgentSignInProcedure,
+		svc.StartAgentSignIn,
+		connect.WithSchema(daemonServiceMethods.ByName("StartAgentSignIn")),
+		connect.WithHandlerOptions(opts...),
+	)
+	daemonServiceGetAgentSignInHandler := connect.NewUnaryHandler(
+		DaemonServiceGetAgentSignInProcedure,
+		svc.GetAgentSignIn,
+		connect.WithSchema(daemonServiceMethods.ByName("GetAgentSignIn")),
+		connect.WithHandlerOptions(opts...),
+	)
+	daemonServiceSubmitAgentSignInCodeHandler := connect.NewUnaryHandler(
+		DaemonServiceSubmitAgentSignInCodeProcedure,
+		svc.SubmitAgentSignInCode,
+		connect.WithSchema(daemonServiceMethods.ByName("SubmitAgentSignInCode")),
+		connect.WithHandlerOptions(opts...),
+	)
+	daemonServiceCancelAgentSignInHandler := connect.NewUnaryHandler(
+		DaemonServiceCancelAgentSignInProcedure,
+		svc.CancelAgentSignIn,
+		connect.WithSchema(daemonServiceMethods.ByName("CancelAgentSignIn")),
+		connect.WithHandlerOptions(opts...),
+	)
 	daemonServiceRepairDoctorHandler := connect.NewUnaryHandler(
 		DaemonServiceRepairDoctorProcedure,
 		svc.RepairDoctor,
@@ -5062,6 +5230,8 @@ func NewDaemonServiceHandler(svc DaemonServiceHandler, opts ...connect.HandlerOp
 			daemonServiceSendChatMessageHandler.ServeHTTP(w, r)
 		case DaemonServiceWithdrawHeldReplyProcedure:
 			daemonServiceWithdrawHeldReplyHandler.ServeHTTP(w, r)
+		case DaemonServiceReadChatFileProcedure:
+			daemonServiceReadChatFileHandler.ServeHTTP(w, r)
 		case DaemonServiceCreateHumanTaskProcedure:
 			daemonServiceCreateHumanTaskHandler.ServeHTTP(w, r)
 		case DaemonServiceGetHumanTaskProcedure:
@@ -5072,6 +5242,8 @@ func NewDaemonServiceHandler(svc DaemonServiceHandler, opts ...connect.HandlerOp
 			daemonServiceAnswerHumanTaskHandler.ServeHTTP(w, r)
 		case DaemonServiceCancelHumanTaskProcedure:
 			daemonServiceCancelHumanTaskHandler.ServeHTTP(w, r)
+		case DaemonServiceAssignHumanTaskProcedure:
+			daemonServiceAssignHumanTaskHandler.ServeHTTP(w, r)
 		case DaemonServiceReportChatStatusProcedure:
 			daemonServiceReportChatStatusHandler.ServeHTTP(w, r)
 		case DaemonServiceSetChatPhaseProcedure:
@@ -5190,6 +5362,14 @@ func NewDaemonServiceHandler(svc DaemonServiceHandler, opts ...connect.HandlerOp
 			daemonServiceRemoveAgentAccountHandler.ServeHTTP(w, r)
 		case DaemonServiceTestAgentAccountProcedure:
 			daemonServiceTestAgentAccountHandler.ServeHTTP(w, r)
+		case DaemonServiceStartAgentSignInProcedure:
+			daemonServiceStartAgentSignInHandler.ServeHTTP(w, r)
+		case DaemonServiceGetAgentSignInProcedure:
+			daemonServiceGetAgentSignInHandler.ServeHTTP(w, r)
+		case DaemonServiceSubmitAgentSignInCodeProcedure:
+			daemonServiceSubmitAgentSignInCodeHandler.ServeHTTP(w, r)
+		case DaemonServiceCancelAgentSignInProcedure:
+			daemonServiceCancelAgentSignInHandler.ServeHTTP(w, r)
 		case DaemonServiceRepairDoctorProcedure:
 			daemonServiceRepairDoctorHandler.ServeHTTP(w, r)
 		case DaemonServiceStartRepairWorkflowProcedure:
@@ -5595,6 +5775,10 @@ func (UnimplementedDaemonServiceHandler) WithdrawHeldReply(context.Context, *con
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.WithdrawHeldReply is not implemented"))
 }
 
+func (UnimplementedDaemonServiceHandler) ReadChatFile(context.Context, *connect.Request[v1.ReadChatFileRequest]) (*connect.Response[v1.ReadChatFileResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.ReadChatFile is not implemented"))
+}
+
 func (UnimplementedDaemonServiceHandler) CreateHumanTask(context.Context, *connect.Request[v1.CreateHumanTaskRequest]) (*connect.Response[v1.CreateHumanTaskResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.CreateHumanTask is not implemented"))
 }
@@ -5613,6 +5797,10 @@ func (UnimplementedDaemonServiceHandler) AnswerHumanTask(context.Context, *conne
 
 func (UnimplementedDaemonServiceHandler) CancelHumanTask(context.Context, *connect.Request[v1.CancelHumanTaskRequest]) (*connect.Response[v1.CancelHumanTaskResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.CancelHumanTask is not implemented"))
+}
+
+func (UnimplementedDaemonServiceHandler) AssignHumanTask(context.Context, *connect.Request[v1.AssignHumanTaskRequest]) (*connect.Response[v1.AssignHumanTaskResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.AssignHumanTask is not implemented"))
 }
 
 func (UnimplementedDaemonServiceHandler) ReportChatStatus(context.Context, *connect.Request[v1.ReportChatStatusRequest]) (*connect.Response[v1.ReportChatStatusResponse], error) {
@@ -5849,6 +6037,22 @@ func (UnimplementedDaemonServiceHandler) RemoveAgentAccount(context.Context, *co
 
 func (UnimplementedDaemonServiceHandler) TestAgentAccount(context.Context, *connect.Request[v1.TestAgentAccountRequest]) (*connect.Response[v1.TestAgentAccountResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.TestAgentAccount is not implemented"))
+}
+
+func (UnimplementedDaemonServiceHandler) StartAgentSignIn(context.Context, *connect.Request[v1.StartAgentSignInRequest]) (*connect.Response[v1.StartAgentSignInResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.StartAgentSignIn is not implemented"))
+}
+
+func (UnimplementedDaemonServiceHandler) GetAgentSignIn(context.Context, *connect.Request[v1.GetAgentSignInRequest]) (*connect.Response[v1.GetAgentSignInResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.GetAgentSignIn is not implemented"))
+}
+
+func (UnimplementedDaemonServiceHandler) SubmitAgentSignInCode(context.Context, *connect.Request[v1.SubmitAgentSignInCodeRequest]) (*connect.Response[v1.SubmitAgentSignInCodeResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.SubmitAgentSignInCode is not implemented"))
+}
+
+func (UnimplementedDaemonServiceHandler) CancelAgentSignIn(context.Context, *connect.Request[v1.CancelAgentSignInRequest]) (*connect.Response[v1.CancelAgentSignInResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.CancelAgentSignIn is not implemented"))
 }
 
 func (UnimplementedDaemonServiceHandler) RepairDoctor(context.Context, *connect.Request[v1.RepairDoctorRequest]) (*connect.Response[v1.RepairDoctorResponse], error) {

@@ -41,6 +41,7 @@ struct InspectorSchedule: View {
   func row(_ job: ScheduledJob) -> some View {
     let when = ScheduleDescription.describe(job.schedule, timezone: job.timezone)
     let words = job.isEnabled ? when : "Paused, \(when)"
+    let isStarting = model.startingSchedules.contains(job.id)
     return HStack(spacing: Scale.sp10) {
       Image(web: .clock, size: Scale.iconMd).foregroundStyle(Palette.secondary).accessibilityHidden(true)
       Button { editing = job } label: {
@@ -51,7 +52,7 @@ struct InspectorSchedule: View {
       .help("\(job.name): \(words)" + (job.disabledReason.isEmpty ? "" : ". \(ScheduleWords.pausedBecause(job.disabledReason))"))
       Spacer(minLength: 0)
       Group {
-        Button("Run now") { act { await model.runScheduleNow(job) } }
+        Button(isStarting ? "Starting…" : "Run now") { act { await model.runScheduleNow(job) } }.disabled(isStarting)
         Button(job.isEnabled ? "Pause" : "Resume") { act { await model.setScheduleEnabled(job, !job.isEnabled) } }
       }
       .buttonStyle(.plain)

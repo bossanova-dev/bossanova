@@ -28,6 +28,15 @@ import Testing
   #expect(QuestionNotice(question, agent: "Claude").actions.map(\.kind) == [.open])
 }
 
+@Test func aPlanIsReadInTheAppBeforeItIsApproved() {
+  let question = ChatQuestion(
+    id: "q", title: "Claude's plan", text: "Would you like to proceed?", options: ["Yes, and use auto mode", "Yes, manually approve edits"],
+    hasFreeText: true, kind: "permission", detail: "1. Add the **line**.")
+  let notice = QuestionNotice(question, agent: "Claude")
+  #expect(notice.body == "Claude has a plan ready")
+  #expect(notice.actions.map(\.kind) == [.open])
+}
+
 @Test func aQuestionWithSeveralChoicesOpensTheApp() {
   let question = ChatQuestion(id: "q", text: "Which?", options: ["A", "B"], isMultiSelect: true)
   #expect(QuestionNotice(question, agent: "Claude").actions.isEmpty)

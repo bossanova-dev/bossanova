@@ -5947,10 +5947,14 @@ func (x *ListModelsResponse) GetModels() []*AgentModel {
 }
 
 type ReadQuestionMenuRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	PaneContent   []byte                 `protobuf:"bytes,1,opt,name=pane_content,json=paneContent,proto3" json:"pane_content,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	PaneContent []byte                 `protobuf:"bytes,1,opt,name=pane_content,json=paneContent,proto3" json:"pane_content,omitempty"`
+	// Where to find the chat's transcript, for the part of a prompt that did not
+	// fit the pane. Empty from a daemon that does not send them.
+	WorkDir        string `protobuf:"bytes,2,opt,name=work_dir,json=workDir,proto3" json:"work_dir,omitempty"`
+	AgentSessionId string `protobuf:"bytes,3,opt,name=agent_session_id,json=agentSessionId,proto3" json:"agent_session_id,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *ReadQuestionMenuRequest) Reset() {
@@ -5988,6 +5992,20 @@ func (x *ReadQuestionMenuRequest) GetPaneContent() []byte {
 		return x.PaneContent
 	}
 	return nil
+}
+
+func (x *ReadQuestionMenuRequest) GetWorkDir() string {
+	if x != nil {
+		return x.WorkDir
+	}
+	return ""
+}
+
+func (x *ReadQuestionMenuRequest) GetAgentSessionId() string {
+	if x != nil {
+		return x.AgentSessionId
+	}
+	return ""
 }
 
 type ReadQuestionMenuResponse struct {
@@ -7149,9 +7167,11 @@ const file_bossanova_v1_plugin_proto_rawDesc = "" +
 	"\x0eallowed_values\x18\x06 \x03(\tR\rallowedValues\"\x13\n" +
 	"\x11ListModelsRequest\"F\n" +
 	"\x12ListModelsResponse\x120\n" +
-	"\x06models\x18\x01 \x03(\v2\x18.bossanova.v1.AgentModelR\x06models\"<\n" +
+	"\x06models\x18\x01 \x03(\v2\x18.bossanova.v1.AgentModelR\x06models\"\x81\x01\n" +
 	"\x17ReadQuestionMenuRequest\x12!\n" +
-	"\fpane_content\x18\x01 \x01(\fR\vpaneContent\"R\n" +
+	"\fpane_content\x18\x01 \x01(\fR\vpaneContent\x12\x19\n" +
+	"\bwork_dir\x18\x02 \x01(\tR\aworkDir\x12(\n" +
+	"\x10agent_session_id\x18\x03 \x01(\tR\x0eagentSessionId\"R\n" +
 	"\x18ReadQuestionMenuResponse\x126\n" +
 	"\bquestion\x18\x01 \x01(\v2\x1a.bossanova.v1.ChatQuestionR\bquestion\"\xa4\x02\n" +
 	"\x19PlanQuestionAnswerRequest\x12\x19\n" +

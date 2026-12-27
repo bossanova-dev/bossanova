@@ -3,7 +3,7 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from 'n
 import path from 'node:path'
 import { parseArgs } from 'node:util'
 import { matchesGlob } from 'node:path'
-import ts from 'typescript'
+import ts from '@typescript/typescript6'
 
 import { isMainModule } from '../../skills-toolbox/main-module.mjs'
 import { BINARY_EXT, trackedFiles } from '../dev/tree-scan-lib.mjs'
@@ -110,8 +110,8 @@ function rewriteJavaScript(source, from, to, moves) {
   const ast = ts.createSourceFile(from, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS)
   const edits = []
   const classified = new Set()
-  /** @param {import('typescript').Node | undefined} node
-   * @returns {node is import('typescript').StringLiteralLike} */
+  /** @param {import('@typescript/typescript6').Node | undefined} node
+   * @returns {node is import('@typescript/typescript6').StringLiteralLike} */
   const isLiteral = (node) => !!node && ts.isStringLiteralLike(node)
   const name = (node) => (ts.isPropertyAccessExpression(node) ? node.name.text : node.getText(ast))
   const isMeta = (node, member) =>

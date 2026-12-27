@@ -4,7 +4,7 @@ import BossCore
 import Dependencies
 import SwiftUI
 
-/// Security & access → Viewer devices, from this Mac's side of the web's pairing: whether a browser
+/// Security & access → Devices, from this Mac's side of the web's pairing: whether a browser
 /// can ask this Mac, the browsers waiting for its approval, and those it approved.
 /// Every approval and revocation goes to this Mac's own bossd (`AppModel.thisMachine`); the
 /// account only adds when each browser was paired and lets Remove delete its registration.
@@ -23,7 +23,7 @@ struct ViewerDevicesSection: View {
   @State var fingerprint: String?
 
   var body: some View {
-    SettingsSection("Viewer devices") {
+    SettingsSection("Devices") {
       SettingsRow("This Mac", description: thisMacNote) {
         if let status {
           StatusDot(text: status.isAvailable ? "Ready" : "Unavailable", intent: status.isAvailable ? .success : .muted)
@@ -74,7 +74,7 @@ struct ViewerDevicesSection: View {
     ) { row in
       Button("Remove device", role: .destructive) { remove(row) }
     } message: { row in
-      Text("It can no longer open encrypted terminals here. Run boss viewer revoke \(row.id) on your other machines as well.")
+      Text("It can no longer open encrypted terminals here. Remove it on your other computers as well.")
     }
   }
 
@@ -162,7 +162,7 @@ struct ApproveViewerView: View {
   var body: some View {
     VStack(alignment: .leading, spacing: Scale.sp16) {
       SettingsSection("Approve \(title)", note: "Approve only a browser you set up yourself") {
-        SettingsRow("Fingerprint", description: "As this browser shows it under Settings › Security & access › Viewer devices") {
+        SettingsRow("Fingerprint", description: "As this browser shows it under Settings → Security & access") {
           TextField("Fingerprint", text: $typed, prompt: Text("XXXX-XXXX-XXXX-XXXX"))
             .labelsHidden()
             .accessibilityLabel("Fingerprint")

@@ -1,3 +1,4 @@
+import AppKit
 import BossClient
 import BossCore
 import Foundation
@@ -23,6 +24,17 @@ final class RepoSetup {
 
   init(home: String = FileManager.default.homeDirectoryForCurrentUser.path) {
     self.home = home
+  }
+
+  /// Asks for a folder already on this Mac; nil when the person backs out.
+  static func pickFolder() -> URL? {
+    let panel = NSOpenPanel()
+    panel.canChooseDirectories = true
+    panel.canChooseFiles = false
+    panel.allowsMultipleSelection = false
+    panel.prompt = "Add"
+    panel.message = "Choose a project folder to run sessions in."
+    return panel.runModal() == .OK ? panel.url : nil
   }
 
   func isChosen(_ r: Repository) -> Bool { !unchosen.contains(r.id) }

@@ -12,6 +12,8 @@ struct TerminalScreen: View {
   let session: Session
   let model: AppModel
   let chat: Chat?
+  /// Why the session's chats could not be read.
+  var error: (any Error)?
 
   var body: some View {
     let backend = model.router.current
@@ -24,6 +26,8 @@ struct TerminalScreen: View {
       } else {
         EmptyNote(title: "Terminal", message: "This chat’s terminal can’t be reached from here.", icon: .terminal)
       }
+    } else if let error {
+      LoadFailure(title: "The chats couldn’t be loaded", error: error, model: model)
     } else {
       EmptyNote(title: "No chats yet", message: "Start a chat to open its terminal.", icon: .terminal)
     }

@@ -15,6 +15,10 @@ public struct ShownFile: Sendable, Equatable, Identifiable {
   /// A picture's size once turned upright.
   public let size: CGSize?
   public var bytes: Int?
+  /// What the chat's computer calls it, for one that another device sent.
+  public var recordedName: String?
+  /// Where it stands while it is not here; nil for one that can only be shown by its kind.
+  public var arrival: ReceivedFiles.Arrival?
 }
 
 /// The files sent from this device, kept so that a chat can show them: a transcript has only the
@@ -54,7 +58,14 @@ public final class SentFiles {
 
   private(set) var sends: [Send] = []
   /// Where they are kept; nil keeps none.
-  @ObservationIgnored public var directory: URL? { didSet { read() } }
+  @ObservationIgnored public var directory: URL? {
+    didSet {
+      received.directory = directory?.appending(path: "received", directoryHint: .isDirectory)
+      read()
+    }
+  }
+  /// The files other devices sent.
+  @ObservationIgnored let received = ReceivedFiles()
   /// Until the index is read, as while the phone is locked, saving would lose it.
   @ObservationIgnored private var isRead = false
 
@@ -124,15 +135,28 @@ public final class SentFiles {
   /// The files of a message that has not shown as a turn yet.
   public func files(of id: UUID) -> [ShownFile] { sends.first { $0.id == id }.map(shown) ?? [] }
 
-  /// The files of a turn: this device's own where it sent them, else what the turn says of each.
+  /// The files of a turn: this device's own where it sent them, else what the turn says of each and
+  /// what `bring` brought here.
   public func files(ofTurn key: String, recorded: [RecordedFiles.File], in chatID: String) -> [ShownFile] {
     if let send = send(ofTurn: key, in: chatID), send.isTyped || !recorded.isEmpty { return shown(send) }
     return recorded.enumerated().map { at, file in
       let kind = file.fileExtension.uppercased()
+      let kept = file.name.flatMap { received.kept($0, in: chatID) }
       return ShownFile(
         id: file.path ?? "\(key)-\(at)", name: file.isPicture ? "Picture" : kind.isEmpty ? "File" : "\(kind) file", fileExtension: file.fileExtension,
-        isPicture: file.isPicture, url: nil, size: nil)
+        isPicture: file.isPicture, url: kept?.url, size: kept?.size, bytes: kept?.bytes, recordedName: file.name,
+        arrival: kept == nil ? file.name.map { received.arrival($0, in: chatID) } : nil)
     }
+  }
+
+  /// Changes as files of other devices come, for a view that stays at its end.
+  public var arrivals: Int { received.moves }
+
+  /// Brings a file another device sent from the chat's computer. Pictures come as they are shown;
+  /// `isAsked` says that the person tapped it, which also brings a large one or tries again.
+  public func bring(_ file: ShownFile, in chatID: String, sessionID: String, from backend: any BossBackend, isAsked: Bool) {
+    guard let name = file.recordedName, isAsked || file.isPicture else { return }
+    received.bring(name, in: chatID, sessionID: sessionID, from: backend, isAsked: isAsked)
   }
 
   /// A turn's words, without the paths and marks its files show as.
@@ -178,6 +202,7 @@ public final class SentFiles {
   /// Leaves nothing on disk, for a person who signs out.
   public func clear() {
     sends = []
+    received.clear()
     isRead = directory != nil
     if let directory { try? FileManager.default.removeItem(at: directory) }
   }
@@ -202,15 +227,19 @@ public final class SentFiles {
   private func save() {
     guard isRead, let directory, let index, let data = try? JSONEncoder().encode(sends) else { return }
     try? Self.makePrivate(directory)
+    try? Self.write(data, to: index)
+  }
+
+  static func write(_ data: Data, to place: URL) throws {
     #if os(iOS)
-    try? data.write(to: index, options: [.atomic, .completeFileProtection])
+    try data.write(to: place, options: [.atomic, .completeFileProtection])
     #else
-    try? data.write(to: index, options: .atomic)
+    try data.write(to: place, options: .atomic)
     #endif
   }
 
   /// The person's own files, so the phone keeps them unreadable while it is locked, and out of backups.
-  private static func makePrivate(_ folder: URL) throws {
+  static func makePrivate(_ folder: URL) throws {
     #if os(iOS)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.protectionKey: FileProtectionType.complete])
     #else

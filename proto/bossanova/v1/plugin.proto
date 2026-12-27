@@ -1210,6 +1210,10 @@ message ListModelsResponse {
 
 message ReadQuestionMenuRequest {
   bytes pane_content = 1;
+  // Where to find the chat's transcript, for the part of a prompt that did not
+  // fit the pane. Empty from a daemon that does not send them.
+  string work_dir = 2;
+  string agent_session_id = 3;
 }
 
 message ReadQuestionMenuResponse {

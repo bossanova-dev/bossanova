@@ -1,11 +1,11 @@
 import { createRequire } from 'node:module'
 
 const require = createRequire(import.meta.url)
-/** @type {typeof import('typescript') | undefined} */
+/** @type {typeof import('@typescript/typescript6') | undefined} */
 let compiler
 
 function loadCompiler() {
-  compiler ??= require('typescript')
+  compiler ??= require('@typescript/typescript6')
   return compiler
 }
 

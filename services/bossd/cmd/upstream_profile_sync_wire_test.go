@@ -229,7 +229,7 @@ func TestUpstreamProfileStaysLocalUntilEveryDaemonIsCurrent_Accounts_AC301505(t 
 	if len(bosso.blobs) != 0 {
 		t.Fatal("a profile was published while daemon-b could not read it")
 	}
-	if got := a.holds.Reason(local.ID); !strings.Contains(got, "daemon-b is offline or runs an older boss") {
+	if got := a.holds.Reason(local.ID); !strings.Contains(got, "daemon-b is offline or runs an older Bossanova") {
 		t.Fatalf("hold reason for the account list = %q, want it to name daemon-b and the fix", got)
 	}
 	if _, err := envA.creds.Load(local.ID); err != nil {

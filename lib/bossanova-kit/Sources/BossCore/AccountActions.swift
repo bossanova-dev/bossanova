@@ -31,7 +31,7 @@ public struct AccountSuggestion: Sendable, Equatable, Identifiable {
 
   /// One account's settings, under its name in the keep-settings choice.
   public static func settings(_ account: SyncedAgentAccount) -> String {
-    let scope = account.syncScope == SyncedAgentAccount.allDaemons ? "All daemons" : "Selected daemons"
+    let scope = account.syncScope == SyncedAgentAccount.allDaemons ? "All computers" : "Selected computers"
     return "Status: \(account.desiredStatus) · Priority: \(account.priority) · Sync scope: \(scope)"
   }
 }
@@ -65,7 +65,7 @@ extension AccountDisplayRow {
     let a = row.account
     let targets = removeTargets.map { $0.machineName.nonEmpty ?? $0.machineID }
     var text = "Remove \(name) (\(a.provider)) from \(Self.joinNames(targets))? "
-    text += targets.count > 1 ? "The credential is deleted from each daemon’s keyring." : "The credential is deleted from the daemon keyring."
+    text += targets.count > 1 ? "The credential is deleted from each computer’s keyring." : "The credential is deleted from the computer keyring."
     let offline = offlineMembers(machines)
     if !offline.isEmpty {
       text += " \(Self.joinNames(offline)) \(offline.count > 1 ? "are" : "is") offline and "

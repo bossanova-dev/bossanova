@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
@@ -16,6 +17,7 @@ type taskClient struct {
 	Client
 	created  *pb.CreateHumanTaskRequest
 	answered *pb.AnswerHumanTaskRequest
+	assignee []string
 }
 
 func (f *taskClient) task() *pb.HumanTask {
@@ -38,6 +40,13 @@ func (f *taskClient) ListHumanTasks(context.Context, *pb.ListHumanTasksRequest) 
 func (f *taskClient) AnswerHumanTask(_ context.Context, req *pb.AnswerHumanTaskRequest) (*pb.HumanTask, error) {
 	f.answered = req
 	return f.task(), nil
+}
+
+func (f *taskClient) AssignHumanTask(_ context.Context, _, assignee string) (*pb.HumanTask, error) {
+	f.assignee = append(f.assignee, assignee)
+	task := f.task()
+	task.AssigneeName = assignee
+	return task, nil
 }
 
 func run(t *testing.T, f *taskClient, stdin string, args ...string) (string, error) {
@@ -109,5 +118,22 @@ func TestListAndShow_HumanTasks_AC542701(t *testing.T) {
 				t.Errorf("%v: %q is not in %q", tt.args, want, out)
 			}
 		}
+	}
+}
+
+func TestAssign_HandsOverAndBack(t *testing.T) {
+	f := &taskClient{}
+	out, err := run(t, f, "", "assign", "t-1", "sam@example.com", "--json")
+	if err != nil || !strings.Contains(out, `"assignee_name": "sam@example.com"`) {
+		t.Fatalf("out = %s, %v", out, err)
+	}
+	if _, err := run(t, f, "", "assign", "t-1"); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(f.assignee, []string{"sam@example.com", ""}) {
+		t.Fatalf("assignees = %q; want Sam, then the chat's starter", f.assignee)
+	}
+	if _, err := run(t, f, "", "add", "Which plan?", "--for", "Sam"); err != nil || f.created.GetAssignee() != "Sam" {
+		t.Fatalf("request = %v, %v", f.created, err)
 	}
 }

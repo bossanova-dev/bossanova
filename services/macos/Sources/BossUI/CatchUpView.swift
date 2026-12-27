@@ -9,12 +9,7 @@ extension AppModel {
   /// What needs the person on the page, in its order.
   func waitingIDs(_ sessions: [Session]) -> [String] {
     let waiting = visible(staying(sessions), repositories: []).filter { $0.needsPerson && $0.ask != nil }
-    return SessionGrouping.sorted(waiting, by: ordering).map(\.id)
-  }
-
-  func beginCatchUp(_ ids: [String]) {
-    (selectedSessionID, isTrashShown) = (nil, false)
-    catchUp = CatchUp(sessionIDs: ids)
+    return SessionGrouping.sorted(waiting, by: ordering).needIDs
   }
 }
 
@@ -24,7 +19,7 @@ struct CatchUpButton: View {
   let model: AppModel
 
   var body: some View {
-    let ids = sessions.filter { $0.ask != nil }.map(\.id)
+    let ids = sessions.needIDs
     if !ids.isEmpty {
       Button("Catch up") { model.beginCatchUp(ids) }
         .pillButton(small: true)
@@ -77,7 +72,7 @@ struct CatchUpPanel: View {
   @State var isGoingBack = false
   @State var keys = CardKeys()
 
-  var current: Session? { pass.currentID.flatMap { id in list.sessions.first { $0.id == id } } }
+  var current: Session? { pass.currentID.flatMap { id in list.sessions.first { $0.id == Need.sessionID(of: id) } } }
   var isMergingHere: Bool { pass.currentID.map { model.merges[$0] != nil } ?? false }
 
   var body: some View {
@@ -93,9 +88,9 @@ struct CatchUpPanel: View {
           ZStack {
             if pass.isDone {
               CaughtUp(pass: pass, fresh: fresh, model: model, keys: keys)
-            } else if let s = shown {
-              CatchUpCard(session: s, model: model, keys: keys)
-                .id(s.id)
+            } else if let s = shown, let need = s.need(pass.currentID ?? "") {
+              CatchUpCard(session: s, need: need, model: model, keys: keys)
+                .id(need.id)
                 .transition(reduceMotion ? .opacity : .push(from: isGoingBack ? .leading : .trailing))
             } else {
               ProgressView().controlSize(.small).frame(maxWidth: .infinity, minHeight: Self.cardHeight)
@@ -128,7 +123,7 @@ struct CatchUpPanel: View {
     .onChange(of: pass) { before, now in
       isGoingBack = false
       // Dealt with here, a session is no news in the list behind.
-      for (id, outcome) in now.outcomes where before.outcomes[id] != outcome && outcome != .settled { LookedAt.shared.did(id) }
+      for (id, outcome) in now.outcomes where before.outcomes[id] != outcome && outcome != .settled { LookedAt.shared.did(Need.sessionID(of: id)) }
       passSettled()
     }
   }
@@ -136,12 +131,12 @@ struct CatchUpPanel: View {
   static let cardHeight: CGFloat = 256
 
   /// What has come in since the pass began.
-  var fresh: [String] { model.waitingIDs(list.sessions).filter { !pass.sessionIDs.contains($0) } }
+  var fresh: [String] { model.waitingIDs(list.sessions).filter { !pass.ids.contains($0) } }
 
-  /// Moves past a session that stopped needing the person while it waited. A key pressed for the
+  /// Moves past what stopped needing the person while it waited. A key pressed for the
   /// card that went must not act on the one that takes its place.
   func passSettled() {
-    guard !list.isAwaitingAnswer, let id = pass.currentID, current?.ask == nil, model.merges[id] == nil else { return }
+    guard !list.isAwaitingAnswer, let id = pass.currentID, current?.need(id) == nil, model.merges[id] == nil else { return }
     keys.pause()
     model.catchUp?.finish(id, .settled)
   }
@@ -156,7 +151,7 @@ struct CatchUpPanel: View {
       Text("Catch up").font(.system(size: Scale.fs14, weight: .semibold)).foregroundStyle(Palette.title)
         .frame(maxWidth: .infinity, alignment: .leading)
       if !pass.isDone {
-        Text("\(pass.index + 1) of \(pass.sessionIDs.count)")
+        Text("\(pass.index + 1) of \(pass.ids.count)")
           .font(.system(size: Scale.fsSmall)).monospacedDigit().foregroundStyle(Palette.secondary)
           .contentTransition(.numericText())
       }
@@ -179,8 +174,8 @@ struct CatchUpPanel: View {
   }
 
   var progress: some View {
-    HStack(spacing: pass.sessionIDs.count > 24 ? 1 : Scale.sp4) {
-      ForEach(pass.sessionIDs, id: \.self) { id in
+    HStack(spacing: pass.ids.count > 24 ? 1 : Scale.sp4) {
+      ForEach(pass.ids, id: \.self) { id in
         Capsule().fill(Token.accent.opacity(pass.outcomes[id] != nil ? 1 : 0.22)).frame(height: Scale.sp4)
       }
     }
@@ -193,7 +188,7 @@ struct CatchUpPanel: View {
 final class CardKeys {
   /// By the key's character; `enter` and `escape` have names.
   private(set) var actions: [String: () -> Void] = [:]
-  /// The session whose card has the keys, nil at the end. The card before it is still drawn while
+  /// The need whose card has the keys, nil at the end. The card before it is still drawn while
   /// it slides away, and must not take them back.
   var owner: String? { didSet { if owner != oldValue { actions = [:] } } }
   var back: (() -> Void)?

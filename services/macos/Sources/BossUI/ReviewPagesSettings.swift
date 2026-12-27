@@ -26,50 +26,48 @@ struct ReviewPagesPage: View {
   var machines: [Machine] { allMachines.filter { $0.organizationID == organizationID } }
 
   var body: some View {
-    SettingsPage("Review pages", lede: error) {
+    SettingsPage("Review pages", lede: hosting == nil ? nil : error) {
       SettingsSection("General") {
-        SettingsRow(Self.hostingTitle, description: Self.hostingNote) {
-          if isOwner {
-            SettingsToggle(
-              label: Self.hostingTitle,
-              isOn: Binding(get: { hosting?.isEnabled ?? false }, set: { on in save { $0.isEnabled = on } }))
-              .disabled(hosting == nil || isSaving)
-          } else {
-            SettingsValue(text: "Set by owners")
+        if hosting == nil {
+          SettingsReadRow(loading: "Loading…", error: error, read: load)
+        } else {
+          SettingsRow(Self.hostingTitle, description: Self.hostingNote) {
+            if isOwner {
+              SettingsToggle(
+                label: Self.hostingTitle,
+                isOn: Binding(get: { hosting?.isEnabled ?? false }, set: { on in save { $0.isEnabled = on } }))
+                .disabled(isSaving)
+            } else {
+              SettingsValue(text: "Set by owners")
+            }
           }
-        }
-        SettingsRow("Who can view", description: audience) {
-          if isOwner {
-            SettingsSelect(
-              label: "Who can view",
-              selection: Binding(get: { hosting?.isLinkSharingEnabled ?? false }, set: { on in save { $0.isLinkSharingEnabled = on } }),
-              options: [(false, "Members"), (true, "Anyone with the link")])
-              .disabled(hosting == nil || isSaving)
-          } else {
-            SettingsValue(text: hosting?.isLinkSharingEnabled == true ? "Anyone with the link" : "Members")
+          SettingsRow("Who can view", description: audience) {
+            if isOwner {
+              SettingsSelect(
+                label: "Who can view",
+                selection: Binding(get: { hosting?.isLinkSharingEnabled ?? false }, set: { on in save { $0.isLinkSharingEnabled = on } }),
+                options: [(false, "Members"), (true, "Anyone with the link")])
+                .disabled(isSaving)
+            } else {
+              SettingsValue(text: hosting?.isLinkSharingEnabled == true ? "Anyone with the link" : "Members")
+            }
           }
         }
       }
       SettingsSection("Your own host") {
         ForEach(machines) { m in
           SettingsNavLink(
-            icon: .device, title: m.hostname.isEmpty ? m.id : m.hostname,
+            icon: .computer, title: m.hostname.isEmpty ? m.id : m.hostname,
             description: ProofHosting.publishing(ownBucket: ownBucket[m.id], hosting: hosting, isOnline: m.isOnline)
           ) {
             MachineSettingsPage(model: model, machine: m)
           }
           .disabled(!m.isOnline)
         }
-        if machines.isEmpty { SettingsEmptyRow(note: "No daemons in this organization.") }
+        if machines.isEmpty { SettingsEmptyRow($allMachines.emptyNote("No computers in this organization."), model: model) }
       }
     }
-    .task {
-      do {
-        hosting = try await router.current.proofHosting(organizationID: organizationID)
-      } catch {
-        self.error = error.localizedDescription
-      }
-    }
+    .task { await load() }
     .task(id: machines.map(\.id)) {
       // Each daemon's bucket fills in as it answers, so one slow or offline daemon never holds
       // the list back.
@@ -80,6 +78,15 @@ struct ReviewPagesPage: View {
         }
         for await (id, own) in group { if let own { ownBucket[id] = own } }
       }
+    }
+  }
+
+  func load() async {
+    do {
+      hosting = try await router.current.proofHosting(organizationID: organizationID)
+      error = nil
+    } catch {
+      self.error = error.localizedDescription
     }
   }
 

@@ -175,6 +175,13 @@ that only you have access to. Add one later, or replace it, from the same
 section. Removing an agent ends its open chats and deletes its keys; the chats'
 history stays.
 
+An agent that needs an account asks for it in its first chat. The question shows
+the agent's own choices, then its link and code. Open the link on any device,
+and paste the code or key it gives you into the answer. If the browser ends on
+an address that does not open, paste that address instead. The answer is not
+kept in the chat. "Use the terminal" shows the agent's own sign-in screen in the
+session's terminal.
+
 The `boss` command does the same:
 
 ```bash
@@ -194,9 +201,9 @@ packages run through `npx` or `uvx` at the registry's pinned version. Adding an
 agent again updates it. The registry also lists agents Bossanova has its own
 plugin for; use those, which do more than the protocol allows.
 
-Sign in to the agent as its own documentation says. To give it an API key, set
-the variable in your shell and name it; Bossanova keeps the value in a file that
-only you have access to, not in `settings.json`:
+To give an agent an API key, set the variable in your shell and name it;
+Bossanova keeps the value in a file that only you have access to, not in
+`settings.json`:
 
 ```bash
 boss plugin acp add gemini --env GEMINI_API_KEY

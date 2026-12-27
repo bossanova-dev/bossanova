@@ -386,7 +386,7 @@ public struct CloudBackend: BossBackend {
   private func resolve(_ target: CommandTarget, allowMissingSession: Bool) async throws -> ResolvedTarget {
     switch target {
     case .machine(let daemonID):
-      guard !daemonID.isEmpty else { throw BackendError(.notFound, "Machine ID is required to sign this command") }
+      guard !daemonID.isEmpty else { throw BackendError(.notFound, "Computer ID is required to sign this command") }
       return ResolvedTarget(daemonIDs: [daemonID])
     case .everyMachine:
       let daemons = try call(await client.listDaemons(request: .init(), headers: [:])).daemons
@@ -402,7 +402,7 @@ public struct CloudBackend: BossBackend {
       }
       guard !session.daemonID.isEmpty else {
         if allowMissingSession { return ResolvedTarget(daemonIDs: []) }
-        throw BackendError(.notFound, "Session has no target daemon")
+        throw BackendError(.notFound, "Session has no target computer")
       }
       return ResolvedTarget(daemonIDs: [session.daemonID], organizationID: session.organizationID)
     }
@@ -636,8 +636,24 @@ public struct CloudBackend: BossBackend {
     return r.isWithdrawn ? HeldReply(r.reply) : nil
   }
 
+  public func readChatFile(sessionID: String, chatID: String, name: String, offset: Int) async throws -> ChatFilePart {
+    var req = Bossanova_V1_ProxyReadChatFileRequest()
+    req.sessionID = sessionID
+    req.agentSessionID = chatID
+    req.fileName = name
+    req.offset = Int64(offset)
+    let headers = try await signed(ViewerCommand.readChatFile(req), for: .session(sessionID))
+    let response = await client.proxyReadChatFile(request: req, headers: headers)
+    // From before the call, the computer or the cloud says it does not have it.
+    if response.error?.code == .unimplemented { throw BackendError.unsupported("Opening a file from another device") }
+    let part = try call(response).part
+    // A part this device has no key for comes out empty.
+    guard !part.hasSealedBody || !part.data.isEmpty || part.totalBytes <= req.offset else { throw BackendError(.failed, "\(ThisDevice.subject) could not decrypt the file.") }
+    return ChatFilePart(data: part.data, total: Int(part.totalBytes))
+  }
+
   /// The web's `AttachmentOwnerUnknown` (`services/web/src/features/terminal-encryption/lib/signedCall.ts`).
-  static let attachmentOwnerUnknownMessage = "Re-attach the files to send them to this machine."
+  static let attachmentOwnerUnknownMessage = "Re-attach the files to send them to this computer."
 
   func attachTokenProvider(
     sessionID: String,
@@ -734,6 +750,29 @@ public struct CloudBackend: BossBackend {
     if try !call(await client.proxyAnswerChatQuestion(request: sealed, headers: headers)).isAnswered {
       throw BackendError.questionStillShown
     }
+  }
+
+  public func closeTask(_ task: HumanTask, sessionID: String, answer: String?) async throws -> Bool {
+    try await BackendError.unlessTaskClosed {
+      guard let answer else {
+        var req = Bossanova_V1_ProxyCancelHumanTaskRequest()
+        (req.sessionID, req.agentSessionID, req.humanTaskID) = (sessionID, task.chatID, task.id)
+        let headers = try await signed(ViewerCommand.cancelHumanTask(req), for: .session(sessionID))
+        _ = try call(await client.proxyCancelHumanTask(request: req, headers: headers))
+        return
+      }
+      var req = Bossanova_V1_ProxyAnswerHumanTaskRequest()
+      (req.sessionID, req.agentSessionID, req.humanTaskID, req.answer) = (sessionID, task.chatID, task.id, answer)
+      let (sealed, headers) = try await sealedAndSigned(req, for: .session(sessionID), arm: ViewerCommand.answerHumanTask)
+      _ = try call(await client.proxyAnswerHumanTask(request: sealed, headers: headers))
+    }
+  }
+
+  public func assignTask(_ task: HumanTask, sessionID: String, to member: OrganizationMember) async throws {
+    var req = Bossanova_V1_ProxyAssignHumanTaskRequest()
+    (req.sessionID, req.agentSessionID, req.humanTaskID, req.assignee) = (sessionID, task.chatID, task.id, member.userID)
+    let headers = try await signed(ViewerCommand.assignHumanTask(req), for: .session(sessionID))
+    _ = try call(await client.proxyAssignHumanTask(request: req, headers: headers))
   }
 
   public func newChat(sessionID: String, title: String, firstMessage: String, agent: AgentChoice) async throws -> String {
@@ -907,7 +946,7 @@ public struct CloudBackend: BossBackend {
 
   public func createLabel(machineID: String, name: String, color: String) async throws -> SessionLabel {
     guard !machineID.isEmpty else {
-      throw BackendError(.notFound, "Machine ID is required to create a label")
+      throw BackendError(.notFound, "Computer ID is required to create a label")
     }
     var req = Bossanova_V1_ProxyCreateSessionLabelRequest()
     req.daemonID = machineID

@@ -1,0 +1,24 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "agentsignin",
+    srcs = [
+        "flows.go",
+        "manager.go",
+    ],
+    importpath = "github.com/recurser/bossd/internal/agentsignin",
+    visibility = ["//services/bossd:__subpackages__"],
+    deps = [
+        "//lib/bossalib/agentcred",
+        "//lib/bossalib/kit/safego",
+        "@com_github_creack_pty_v2//:pty",
+        "@com_github_rs_zerolog//:zerolog",
+    ],
+)
+
+go_test(
+    name = "agentsignin_test",
+    srcs = ["manager_test.go"],
+    embed = [":agentsignin"],
+    deps = ["@com_github_rs_zerolog//:zerolog"],
+)

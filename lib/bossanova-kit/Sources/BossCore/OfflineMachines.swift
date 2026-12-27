@@ -58,7 +58,7 @@ public struct OfflineMachines: Sendable, Equatable {
   static let recentFor: TimeInterval = 24 * 3600
 
   public var title: String {
-    machines.count == 1 ? "\(Self.name(machines[0])) is offline" : "\(machines.count) machines are offline"
+    machines.count == 1 ? "\(Self.name(machines[0])) is offline" : "\(machines.count) computers are offline"
   }
 
   /// When each machine last connected, then that its sessions come back. That promise is left out

@@ -77,7 +77,7 @@ private struct SchedulerContentPage: View {
 
   static let columns = [
     SettingsColumn(title: "Name", weight: 3), SettingsColumn(title: "Skill"), SettingsColumn(title: "Schedule"),
-    SettingsColumn(title: "Repository"), SettingsColumn(title: "Daemon"), SettingsColumn(title: "", width: 150),
+    SettingsColumn(title: "Repository"), SettingsColumn(title: "Computer"), SettingsColumn(title: "", width: 150),
   ]
 
   var jobs: [ScheduledJob] { SchedulerPage.jobs(allJobs, in: organizationID, repositories: repositories) }
@@ -94,9 +94,9 @@ private struct SchedulerContentPage: View {
     } content: {
       if shown.isEmpty {
         SettingsListEmpty(
-          text: $allJobs.loadError?.localizedDescription
-            ?? (!query.isEmpty || repository != nil
-              ? "No schedules match." : organizationID == nil ? "No scheduled jobs yet." : "No schedules in this organization."))
+          $allJobs.emptyNote(
+            !query.isEmpty || repository != nil ? "No schedules match." : ScheduleWords.noSchedules),
+          model: model)
       } else {
         SettingsTable(
           columns: Self.columns,

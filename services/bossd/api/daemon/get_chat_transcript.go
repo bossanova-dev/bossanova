@@ -41,6 +41,9 @@ func (s *Server) GetChatTranscript(ctx context.Context, req *connect.Request[pb.
 type transcriptSource struct {
 	client   agent.RunnerClient
 	tmuxName string
+	workDir  string
+	// agentSessionID is the id the transcript goes by.
+	agentSessionID string
 }
 
 func (s *Server) readChatTranscript(ctx context.Context, req *connect.Request[pb.GetChatTranscriptRequest]) (*connect.Response[pb.GetChatTranscriptResponse], transcriptSource, error) {
@@ -96,6 +99,7 @@ func (s *Server) readChatTranscript(ctx context.Context, req *connect.Request[pb
 		return nil, transcriptSource{}, connect.NewError(connect.CodeFailedPrecondition, agent.RunnerNotLoaded(agentName, s.agentClients))
 	}
 
+	source := transcriptSource{client: client, tmuxName: tmuxName, workDir: worktreePath, agentSessionID: agentSessionID}
 	pluginResp, err := client.ReadTranscript(ctx, &pb.ReadTranscriptRequest{
 		WorkDir:               worktreePath,
 		AgentSessionId:        agentSessionID,
@@ -106,7 +110,7 @@ func (s *Server) readChatTranscript(ctx context.Context, req *connect.Request[pb
 		return nil, transcriptSource{}, connect.NewError(connect.CodeInternal, fmt.Errorf("read transcript: %w", err))
 	}
 	if pluginResp.GetExists() {
-		return transcriptResponse(pluginResp, ""), transcriptSource{client, tmuxName}, nil
+		return transcriptResponse(pluginResp, ""), source, nil
 	}
 	if providerSessionID == "" {
 		providerSessionID = s.bindProviderSessionOnRead(ctx, chat, worktreePath, tmuxName)
@@ -120,6 +124,7 @@ func (s *Server) readChatTranscript(ctx context.Context, req *connect.Request[pb
 	// agent_session_id (avoid a redundant identical glob). claude launches with
 	// --session-id <agent_session_id>, so its ids coincide and it never retries.
 	if providerSessionID != "" && providerSessionID != agentSessionID {
+		source.agentSessionID = providerSessionID
 		retryResp, retryErr := client.ReadTranscript(ctx, &pb.ReadTranscriptRequest{
 			WorkDir:               worktreePath,
 			AgentSessionId:        providerSessionID,
@@ -130,10 +135,10 @@ func (s *Server) readChatTranscript(ctx context.Context, req *connect.Request[pb
 			return nil, transcriptSource{}, connect.NewError(connect.CodeInternal, fmt.Errorf("read transcript by provider session id: %w", retryErr))
 		}
 		if retryResp.GetExists() {
-			return transcriptResponse(retryResp, ""), transcriptSource{client, tmuxName}, nil
+			return transcriptResponse(retryResp, ""), source, nil
 		}
 		// Provider id known but the rollout file is still absent on disk.
-		return transcriptResponse(retryResp, "transcript not found on disk"), transcriptSource{client, tmuxName}, nil
+		return transcriptResponse(retryResp, "transcript not found on disk"), source, nil
 	}
 
 	// Genuine miss with no usable provider id to retry. Fail loud with a reason
@@ -149,7 +154,7 @@ func (s *Server) readChatTranscript(ctx context.Context, req *connect.Request[pb
 			reason = "codex rollout not yet discovered for this chat"
 		}
 	}
-	return transcriptResponse(pluginResp, reason), transcriptSource{client, tmuxName}, nil
+	return transcriptResponse(pluginResp, reason), source, nil
 }
 
 // transcriptResponse builds a GetChatTranscriptResponse from a plugin
@@ -186,7 +191,11 @@ func (s *Server) menuQuestion(ctx context.Context, source transcriptSource) *pb.
 	if !ok {
 		return nil
 	}
-	read, err := reader.ReadQuestionMenu(ctx, &pb.ReadQuestionMenuRequest{PaneContent: []byte(pane)})
+	read, err := reader.ReadQuestionMenu(ctx, &pb.ReadQuestionMenuRequest{
+		PaneContent:    []byte(pane),
+		WorkDir:        source.workDir,
+		AgentSessionId: source.agentSessionID,
+	})
 	if err != nil {
 		return nil
 	}

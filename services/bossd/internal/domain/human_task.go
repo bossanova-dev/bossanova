@@ -51,6 +51,9 @@ type HumanTask struct {
 	Options        []string
 	State          HumanTaskState
 	CreatedAt      time.Time
+	// Assignee is the member it was handed to; zero while it waits for the
+	// machine's owner.
+	Assignee TeamMember
 
 	Answer   string
 	ClosedAt *time.Time
@@ -61,6 +64,18 @@ type HumanTask struct {
 	// HumanTaskDelivered once the agent has it.
 	Delivery       HeldReplyState
 	DeliveryReason string
+}
+
+// CheckOpen refuses a task that is closed, or one that is not chatID's where that
+// is set.
+func (t HumanTask) CheckOpen(chatID string) error {
+	if chatID != "" && chatID != t.AgentSessionID {
+		return fmt.Errorf("human task of another chat: %w", ErrNotFound)
+	}
+	if t.State != HumanTaskOpen {
+		return ErrHumanTaskClosed
+	}
+	return nil
 }
 
 // HumanTaskDelivered is HumanTask.Delivery once the agent has the answer. A held
@@ -74,6 +89,7 @@ type CreateHumanTaskParams struct {
 	Body           string
 	Options        []string
 	IdempotencyKey string
+	Assignee       TeamMember
 }
 
 // Normalized trims p and folds its one-line fields, or says which rule it breaks.

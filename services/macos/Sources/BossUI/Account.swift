@@ -25,10 +25,14 @@ struct AccountSection: View {
   var body: some View {
     SettingsSection("Bossanova Cloud") {
       switch account.state {
+      case .signedOut where account.wasDeleted:
+        SettingsRow("Your account was deleted", description: "Your sessions, agents and code stay on this Mac.") {
+          Button("Sign in to another account…") { account.signIn() }.pillButton(small: true)
+        }
       case .signedOut:
         SettingsRow(
           "Signed out",
-          description: (isCloudOnly ? "" : "The app shows this Mac’s sessions. ") + "Sign in to see every machine in your organizations."
+          description: (isCloudOnly ? "" : "The app shows this Mac’s sessions. ") + "Sign in to see every computer in your organizations."
         ) {
           Button("Sign In…") { account.signIn() }.pillButton(.accent, small: true)
         }

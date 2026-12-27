@@ -70,8 +70,8 @@ export function sourceMeasurements(root, files) {
  * @param {string} file @param {string} text
  */
 function playwrightTitles(file, text) {
-  /** @type {typeof import('typescript')} */
-  const ts = require('typescript')
+  /** @type {typeof import('@typescript/typescript6')} */
+  const ts = require('@typescript/typescript6')
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
   const titles = []
   function visit(node) {

@@ -72,13 +72,32 @@ public struct SessionDetailView: View {
       } else if let s = session {
         content(s)
       } else if let error = $session.loadError {
-        EmptyState(title: "Session not found", message: error.localizedDescription)
+        SessionMissing(error: error, model: model)
       } else {
         ProgressView("Loading session").controlSize(.small)
       }
     }
     .modifier(Looking(sessionID: sessionID))
     .onChange(of: model.merges[sessionID]) { _, stage in if stage == .merged { hasMerged = true } }
+  }
+}
+
+/// Stands in for a session that does not exist, or that could not be loaded, which is not the same.
+struct SessionMissing: View {
+  let error: any Error
+  let model: AppModel
+
+  var isGone: Bool { (error as? BackendError)?.kind == .notFound }
+  var title: String { isGone ? "Session not found" : "The session couldn’t be loaded" }
+  var message: String {
+    isGone ? "It may have been deleted, or it belongs to an organization you have left." : error.localizedDescription
+  }
+
+  var body: some View {
+    EmptyState(title: title, message: message) {
+      if !isGone { Button("Try Again") { model.router.readAgain() }.pillButton(.accent, small: true) }
+      Button("Back to Sessions") { model.selectedSessionID = nil }.pillButton(small: true)
+    }
   }
 }
 

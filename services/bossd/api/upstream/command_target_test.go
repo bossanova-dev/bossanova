@@ -3,11 +3,9 @@ package upstream
 import (
 	"context"
 	"errors"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/kit/config"
@@ -394,35 +392,8 @@ func TestSuggestedRepoRestrictionAndResetHint(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := client.dispatchCommand(t.Context(), command, nil).GetResult()
-	if got.GetOk() || !strings.Contains(got.GetError(), "boss settings --cloud-control-repo 'acme/granted=default'") {
+	if got.GetOk() || !strings.Contains(got.GetError(), "cloud control is read-only for acme/granted on ") {
 		t.Fatalf("restriction hint: %v", got)
-	}
-}
-
-func TestRepoResetHintPreservesShellArgument(t *testing.T) {
-	for _, name := range []string{"My Project", "O'Reilly $(printf injected) \"repo\"", "repo`printf injected`"} {
-		t.Run(name, func(t *testing.T) {
-			client := &StreamClient{hostname: "workstation"}
-			hint := client.targetRefusal(&authorizedTarget{mode: config.CloudControlReadOnly, repoName: name}, nil)
-			_, command, ok := strings.Cut(hint, "run `")
-			if !ok {
-				t.Fatal("refusal has no recovery command")
-			}
-			command, ok = strings.CutSuffix(command, "` on workstation to restore the default")
-			if !ok {
-				t.Fatal("refusal recovery command is incomplete")
-			}
-			cmd := exec.CommandContext(t.Context(), "/bin/sh", "-c", "boss() { printf '%s\\000' \"$@\"; }; "+command)
-			cmd.WaitDelay = time.Second
-			out, err := cmd.CombinedOutput()
-			if err != nil {
-				t.Fatalf("run recovery command: %v: %s", err, out)
-			}
-			want := "settings\x00--cloud-control-repo\x00" + name + "=default\x00"
-			if string(out) != want {
-				t.Fatalf("recovery arguments = %q, want %q", out, want)
-			}
-		})
 	}
 }
 

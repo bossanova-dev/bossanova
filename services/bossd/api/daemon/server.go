@@ -23,6 +23,7 @@ import (
 	"github.com/recurser/bossd/internal/account"
 	"github.com/recurser/bossd/internal/acpagents"
 	"github.com/recurser/bossd/internal/agent"
+	"github.com/recurser/bossd/internal/agentsignin"
 	bcastsvc "github.com/recurser/bossd/internal/broadcast"
 	"github.com/recurser/bossd/internal/credsync"
 	"github.com/recurser/bossd/internal/cron"
@@ -147,6 +148,8 @@ type Server struct {
 	sessionLabels domain.SessionLabelStore
 	// humanTasks is what agent chats asked a person for; nil when not wired.
 	humanTasks humanTaskStore
+	// teams looks up who a task may be handed to; nil without a cloud account.
+	teams TeamDirectory
 	// noteSyncStates and noteSyncWorker back the note cloud sync (BOS-1435):
 	// the outbox the SyncNotesNow counts come from, and the worker every
 	// successful note write nudges. Both optional; the worker is nil on a
@@ -222,6 +225,7 @@ type Server struct {
 	// chatAttachments resolves a send's upload ids; nil without an upload directory.
 	chatAttachments ChatAttachmentResolver
 	heldReplies     heldReplyDesk
+	chatFiles       chatFiles
 	// bootstrapRunner owns session bootstraps: it runs them on the daemon's
 	// context rather than the RPC's, so a client disconnect cannot abort one.
 	bootstrapRunner *session.BootstrapRunner
@@ -250,6 +254,7 @@ type Server struct {
 	agentClients                *agent.Clients
 	addedAgents                 *acpagents.Manager
 	software                    *software.Manager
+	signIns                     *agentsignin.Manager
 	modelUsage                  ModelUsageReader
 	effortLists                 agentEffortCache
 	worktrees                   worktreeManager
@@ -605,11 +610,13 @@ type Config struct {
 	// Optional: when nil and Lifecycle is set, New derives one from Lifecycle so
 	// existing wiring (and tests) keep working — but real daemon wiring MUST
 	// supply one built on the context Shutdown cancels, or bootstraps outlive it.
-	BootstrapRunner    *session.BootstrapRunner
-	Agent              agent.Runner
-	AgentClients       *agent.Clients
-	AddedAgents        *acpagents.Manager
-	Software           *software.Manager
+	BootstrapRunner *session.BootstrapRunner
+	Agent           agent.Runner
+	AgentClients    *agent.Clients
+	AddedAgents     *acpagents.Manager
+	Software        *software.Manager
+	// LookAgentProgram finds an agent's program. Nil leaves out signing in to agents.
+	LookAgentProgram   func(name string) (string, error)
 	ModelUsage         ModelUsageReader
 	Worktrees          worktreeManager
 	Provider           vcs.Provider
@@ -670,7 +677,10 @@ type Config struct {
 	// ChatAttachments resolves the files a chat reply box uploaded for a
 	// send. Nil refuses every send that names an attachment.
 	ChatAttachments ChatAttachmentResolver
-	SetupProbes     SetupProbes
+	// ChatFiles reads back the files sent with messages; nil without an upload
+	// directory.
+	ChatFiles   ChatFileReader
+	SetupProbes SetupProbes
 }
 
 // AuthNotifier is the narrow interface the NotifyAuthChange RPC
@@ -828,6 +838,7 @@ func New(cfg Config) *Server {
 
 		endpointNamespaceGate: cfg.EndpointNamespaceGate,
 		chatAttachments:       cfg.ChatAttachments,
+		chatFiles:             chatFiles{reader: cfg.ChatFiles},
 		setupProbes:           cfg.SetupProbes,
 	}
 	srv.nestingPokes = make(chan struct{}, 1)
@@ -854,6 +865,9 @@ func New(cfg Config) *Server {
 		srv.bootstrapRunner = session.NewBootstrapRunner(context.Background(), cfg.Lifecycle, cfg.Logger)
 	}
 	srv.initDeferrers()
+	if cfg.LookAgentProgram != nil {
+		srv.signIns = agentsignin.NewManager(cfg.LookAgentProgram, srv.storeSignIn, cfg.Logger)
+	}
 	return srv
 }
 
@@ -1047,6 +1061,7 @@ func (s *Server) ListenAndServe(socketPath string) error {
 // Shutdown gracefully stops the server. Safe to call before or after
 // Serve, but the caller must ensure Listen has returned first.
 func (s *Server) Shutdown(ctx context.Context) error {
+	s.signIns.Close()
 	if s.srv != nil {
 		return s.srv.Shutdown(ctx)
 	}

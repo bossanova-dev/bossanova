@@ -66,7 +66,7 @@ import Testing
     let sheet = DeviceJoinSheetModel(request: request, machine: fake)
 
     #expect(sheet.ownerNotice == "You can approve this as an owner of Acme.")
-    #expect(sheet.displayDeviceKind == "Daemon")
+    #expect(sheet.displayDeviceKind == "Computer")
 
     var namelessOrgRequest = request
     namelessOrgRequest.organizationName = ""
@@ -728,6 +728,8 @@ import Testing
       func localViewerDevices() async throws -> [LocalViewerDevice] { [] }
       func approveViewerDevice(id: String, fingerprint: String) async throws {}
       func revokeViewerDevice(id: String) async throws {}
+      func isTrusted(repositoryID: String) async throws -> Bool? { nil }
+      func setTrusted(repositoryID: String, _ isTrusted: Bool) async throws {}
       func recoveryPhraseNeeded() async throws -> Bool { false }
       func refusedMachineLimit() async throws -> Int? { nil }
       func ownFingerprint() async throws -> String? { nil }

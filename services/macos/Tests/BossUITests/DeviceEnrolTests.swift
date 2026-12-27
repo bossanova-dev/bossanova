@@ -1021,8 +1021,8 @@ private final class FakeJoinTransport: DeviceJoinTransport, Sendable {
 
       let keylessNotice = DeviceNotVerifiedNotice(model: model, session: session)
       #expect(!keylessNotice.isEnrolled)
-      #expect(keylessNotice.message.contains("Settings → Security & access → Enrol this Mac"))
-      #expect(keylessNotice.actionTitle == "Enrol this Mac…")
+      #expect(keylessNotice.message.contains("Settings → Security & access → Approve this Mac"))
+      #expect(keylessNotice.actionTitle == "Approve this Mac…")
       keylessNotice.requestEnrolSettings()
       #expect(model.requestedSettingsPage == .security)
 
@@ -1033,7 +1033,7 @@ private final class FakeJoinTransport: DeviceJoinTransport, Sendable {
       #expect(enrolledSessionNotice.isEnrolled)
       #expect(
         enrolledSessionNotice.message
-          == "This Mac is enrolled. Chats, terminals and transcripts on cloud machines open here in a later update; use the web app until then."
+          == "This Mac is approved, but it couldn’t open this one. The web app shows it."
       )
       #expect(enrolledSessionNotice.actionTitle == "Open in browser")
       #expect(enrolledSessionNotice.destination == KeylessPage.Links(session, model: model).inBrowser)
@@ -2128,8 +2128,8 @@ private final class FakeLocalApprover: LocalDeviceApprover, Sendable {
 
       #expect(model.phase == .upgradeRequired)
       #expect(!model.isPollingActive)
-      #expect(DeviceEnrolModel.upgradeTitle == "Upgrade Bossanova")
-      #expect(DeviceEnrolModel.upgradeMessage.contains("Upgrade Bossanova on this machine: your device roster uses a newer format"))
+      #expect(DeviceEnrolModel.upgradeTitle == "Update Bossanova")
+      #expect(DeviceEnrolModel.upgradeMessage.contains("is too old to read your device list. Update it to continue."))
     }
 
     let fake = FakeBackend.preview()

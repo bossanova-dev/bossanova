@@ -40,12 +40,12 @@ public final class UnixSocketHTTPClient: HTTPClientInterface, Sendable {
               code: Code.fromHTTPStatus(status), headers: headers, message: body.withLock { $0 },
               trailers: [:], error: error, tracingInfo: .init(httpStatus: status)))
         } else {
-          let e = error ?? ConnectError(code: .unavailable, message: "bossd closed the connection without a response")
+          let e = error ?? ConnectError(code: .unavailable, message: "Bossanova on this Mac didn’t answer. Try again.")
           let code = e is CancellationError ? .canceled : (e as? ConnectError)?.code ?? .unavailable
           onResponse(
             HTTPResponse(
               code: code, headers: [:], message: nil, trailers: [:],
-              error: ConnectError(code: code, message: "bossd socket: \(e.localizedDescription)", exception: e),
+              error: ConnectError(code: code, message: "Bossanova on this Mac didn’t answer: \(e.localizedDescription)", exception: e),
               tracingInfo: nil))
         }
       })
@@ -220,7 +220,7 @@ final class Exchange: @unchecked Sendable {
       if errno != 0 {
         self.finish(POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO))
       } else {
-        self.finish(self.parser.finish() ? nil : ConnectError(code: .unavailable, message: "bossd closed the connection mid-response"))
+        self.finish(self.parser.finish() ? nil : ConnectError(code: .unavailable, message: "Bossanova on this Mac stopped partway through its answer. Try again."))
       }
     }
   }

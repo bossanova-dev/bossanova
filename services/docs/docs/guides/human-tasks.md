@@ -50,6 +50,29 @@ The chat is told, so that it does not wait for you.
 `boss task ls` lists open tasks, oldest first. `--all` adds the answered and
 canceled ones, and `--json` prints a stable schema.
 
+## Hand a task to somebody else
+
+A task goes to whoever started the chat. In an organization you hand it to
+another member with **Assign** on its card, or from a shell:
+
+<CommandTabs
+chat='"hand that task to Sam"'
+cli={`boss task assign <task-id> sam@example.com
+boss task assign <task-id>`}
+mcp="assign_human_task"
+/>
+
+It then shows under **Needs you** for that person, who gets the notification,
+and for nobody else. Everybody who opens the chat still sees it, with the name of
+the person it waits for. Without a person, the second command gives it back to
+whoever started the chat. It goes back by itself, within an hour, if that person
+leaves the organization.
+
+An agent asks one person from the start with `boss task add --for <person>`, and
+hands over only its own session's tasks. The member has to see the session: an
+owner of the organization turns on session sharing between members in its
+settings.
+
 ## Agents answer too
 
 An agent answers another chat's task only when it is sure what you want, for
@@ -83,3 +106,4 @@ itself.
 | `create_human_task` | Ask from the calling chat (local server only)                      |
 | `answer_human_task` | Answer for the person; `confidence_reason` is required             |
 | `cancel_human_task` | Withdraw a task that no longer needs a person                      |
+| `assign_human_task` | Hand a task to another member, or back without an `assignee`       |

@@ -7,15 +7,16 @@ import SwiftUI
 struct SendBackView: View {
   let session: Session
   let model: AppModel
-  @State var note = ""
   @Environment(\.dismiss) var dismiss
+
+  var note: String { model[draft: .sendBack(session.id)] }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
       Text(session.prNumber.map { "Send #\($0) back" } ?? "Send back").font(.title3.bold())
       Text("A repair agent picks it up in a new chat with your note. You can undo for a few seconds after sending.")
         .foregroundStyle(Palette.secondary)
-      TextField("What should change?", text: $note, axis: .vertical)
+      TextField("What should change?", text: model.draft(.sendBack(session.id)), axis: .vertical)
         .lineLimit(4...10)
         .textFieldStyle(.roundedBorder)
       HStack {
@@ -83,7 +84,9 @@ struct HistoryView: View {
           .listStyle(.inset)
           .tokenList()
         } else if let error {
-          EmptyState(title: "History could not be loaded", message: error, isDanger: true)
+          EmptyState(title: "History couldn’t be loaded", message: error, isDanger: true) {
+            Button("Try again") { Task { await load() } }.pillButton(small: true)
+          }
         } else if steps != nil {
           EmptyState(title: "No history yet")
         } else {
@@ -99,11 +102,16 @@ struct HistoryView: View {
       .padding(12)
     }
     .frame(width: 520)
-    .task {
-      do { steps = try await router.current.timeline(sessionID: session.id) } catch {
-        self.error = error.localizedDescription
-        steps = []
-      }
+    .task { await load() }
+  }
+
+  func load() async {
+    do {
+      steps = try await router.current.timeline(sessionID: session.id)
+      error = nil
+    } catch {
+      self.error = error.localizedDescription
+      steps = []
     }
   }
 
@@ -158,7 +166,13 @@ struct ChatTrashView: View {
       Text("Deleted chats").font(Typography.crumb).foregroundStyle(Token.text)
       Group {
         if let error {
-          Text("Couldn’t load deleted chats: \(error)").foregroundStyle(Token.red)
+          HStack(spacing: Scale.sp8) {
+            Text("Deleted chats couldn’t be loaded. \(error)")
+              .foregroundStyle(Token.red)
+              .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            Button("Try again") { Task { await load() } }.pillButton(small: true)
+          }
         } else if let chats {
           if chats.isEmpty {
             Text("No deleted chats in this session.").foregroundStyle(Palette.secondary)
@@ -191,8 +205,15 @@ struct ChatTrashView: View {
     }
     .padding(Scale.sp20)
     .frame(width: 480)
-    .task {
-      do { chats = try await router.current.trashedChats(sessionID: session.id) } catch { self.error = error.localizedDescription }
+    .task { await load() }
+  }
+
+  func load() async {
+    do {
+      chats = try await router.current.trashedChats(sessionID: session.id)
+      error = nil
+    } catch {
+      self.error = error.localizedDescription
     }
   }
 

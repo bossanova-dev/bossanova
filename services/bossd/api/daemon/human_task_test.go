@@ -126,3 +126,62 @@ func TestHumanTask_AsksAnswersAndRepublishes_HumanTasks_AC542702(t *testing.T) {
 		t.Fatalf("list = %+v, %v; want the closed task", closed, err)
 	}
 }
+
+type fakeTeams struct{ team domain.Team }
+
+func (f fakeTeams) Team(context.Context, string) (domain.Team, error) { return f.team, nil }
+
+func TestAssignHumanTask_GoesToAMemberAndBack_HumanTasks_AC544102(t *testing.T) {
+	h := newHumanTaskHarness(t)
+	team := domain.Team{OwnerID: "u-me", IsSharing: true, Members: []domain.TeamMember{{UserID: "u-me", Name: "Me", Email: "me@example.com"}, {UserID: "u-sam", Name: "Sam Lee", Email: "sam@example.com"}}}
+	h.srv.SetTeamDirectory(fakeTeams{team: team})
+	asker := asAgentChat(t.Context(), "asker", h.sessionID)
+	created, err := h.srv.CreateHumanTask(asker, connect.NewRequest(&pb.CreateHumanTaskRequest{Title: "Which plan?", Assignee: "sam lee"}))
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	task := created.Msg.GetHumanTask()
+	sess := h.session(t)
+	if task.GetAssigneeUserId() != "u-sam" || task.GetAssigneeName() != "Sam Lee" || len(sess.GetHumanTaskAsks()) != 1 || sess.GetHumanTaskAsks()[0].GetUserId() != "u-sam" {
+		t.Fatalf("task = %+v, session asks = %v; want Sam", task, sess.GetHumanTaskAsks())
+	}
+	if sess.GetAttention().GetKind() == pb.AttentionKind_ATTENTION_KIND_QUESTION || len(sess.GetHumanTasks()) != 1 {
+		t.Fatalf("attention = %+v, tasks = %d; want a listed task that does not ask the machine's owner", sess.GetAttention(), len(sess.GetHumanTasks()))
+	}
+
+	assign := func(ctx context.Context, who string) (*pb.HumanTask, error) {
+		out, err := h.srv.AssignHumanTask(ctx, connect.NewRequest(&pb.AssignHumanTaskRequest{Id: task.GetId(), Assignee: who}))
+		if err != nil {
+			return nil, err
+		}
+		return out.Msg.GetHumanTask(), nil
+	}
+	if _, err := assign(asAgentChat(t.Context(), "other", "another-session"), "me@example.com"); connect.CodeOf(err) != connect.CodePermissionDenied {
+		t.Fatalf("another session's agent: err = %v, want PermissionDenied", err)
+	}
+	if _, err := assign(t.Context(), "nobody"); connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Fatalf("a stranger: err = %v, want InvalidArgument", err)
+	}
+	for _, who := range []string{"", "me@example.com"} {
+		if _, err := assign(t.Context(), "sam@example.com"); err != nil {
+			t.Fatalf("assign to Sam: %v", err)
+		}
+		back, err := assign(t.Context(), who)
+		if err != nil || back.GetAssigneeUserId() != "" {
+			t.Fatalf("hand back to %q = %+v, %v", who, back, err)
+		}
+	}
+	if _, err := assign(t.Context(), "sam@example.com"); err != nil {
+		t.Fatalf("assign to Sam: %v", err)
+	}
+	h.srv.ReturnStrandedHumanTasks(t.Context())
+	if asks := h.session(t).GetHumanTaskAsks(); len(asks) != 1 {
+		t.Fatalf("asks = %v; want Sam still asked", asks)
+	}
+	team.Members = team.Members[:1]
+	h.srv.SetTeamDirectory(fakeTeams{team: team})
+	h.srv.ReturnStrandedHumanTasks(t.Context())
+	if a := h.session(t).GetAttention(); a.GetHumanTaskId() != task.GetId() {
+		t.Fatalf("attention = %+v; want the task again", a)
+	}
+}

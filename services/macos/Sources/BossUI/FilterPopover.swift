@@ -401,7 +401,7 @@ extension SessionFacet {
     case .label: .tag
     case .repository: .repo
     case .organization: .members
-    case .machine: .device
+    case .machine: .computer
     case .reviewPage: .proof
     case .size: .pr
     case .agent: .sparkle

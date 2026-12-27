@@ -11,6 +11,7 @@ go_library(
         "probe.go",
         "recorder.go",
         "session.go",
+        "signin.go",
         "steps.go",
         "watchers_linux.go",
         "watchers_other.go",
@@ -20,6 +21,7 @@ go_library(
     visibility = ["//plugins/bossd-plugin-acp:__subpackages__"],
     deps = [
         "//lib/bossalib/contract/plugin/agenterr",
+        "//plugins/bossd-plugin-acp/internal/signin",
         "//plugins/bossd-plugin-acp/internal/state",
         "@com_github_coder_acp_go_sdk//:acp-go-sdk",
     ],
@@ -30,6 +32,7 @@ go_test(
     srcs = [
         "errors_test.go",
         "form_test.go",
+        "signin_test.go",
         "steps_test.go",
     ],
     embed = [":client"],

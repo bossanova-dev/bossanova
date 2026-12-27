@@ -1,3 +1,4 @@
+import BossApp
 import BossClient
 import BossCore
 import Dependencies
@@ -31,13 +32,15 @@ struct AccountFormSheet<Content: View>: View {
   }
 }
 
-/// Registers an account on a daemon: Claude from a setup token; Grok from a chat's sign-in link;
-/// Antigravity and Codex only from a terminal on the daemon's machine.
+/// Adds an account to a computer by signing in on the provider's own page, or, for Claude, from a
+/// setup token made elsewhere.
 struct AddAgentAccountView: View {
   let model: AppModel
-  /// The online daemons; the daemon row shows when there is more than one.
+  /// The online computers; their row shows when there is more than one.
   let machines: [Machine]
   let added: () -> Void
+  @State var signer: AgentSigner?
+  @State var usesToken = false
   @SharedReader(.organizations) var organizations
   @Environment(\.dismiss) var dismiss
   @State var provider = "claude"
@@ -65,41 +68,64 @@ struct AddAgentAccountView: View {
     }
   }
 
-  var formBody: some View {
+  @ViewBuilder var formBody: some View {
     AccountFormSheet {
-      SettingsSection("Account") {
-        SettingsRow("Provider", description: "Which agent the account signs in to") {
-          SettingsSelect(label: "Provider", selection: $provider, options: Self.providers.map { ($0.0, $0.1) })
-        }
-        if machines.count > 1 {
-          SettingsRow("Daemon", description: "The machine whose keyring holds the credential") {
-            SettingsSelect(
-              label: "Daemon", selection: Binding(get: { machine }, set: { machineID = $0 }),
-              options: machines.map { ($0.id, accountMachineLabel($0, organizations)) }
-                .sorted { $0.1.localizedStandardCompare($1.1) == .orderedAscending })
-          }
-        }
-        if provider == "claude" {
+      if usesToken {
+        SettingsSection("Account") {
+          choices
           claudeFields
-        } else if provider == "grok" {
-          SettingsRow(
-            "Sign in from a chat",
-            description:
-              "Start a Grok chat on this daemon and open the sign-in link it shows. The daemon then uses that account for every Grok chat.")
-        } else {
-          SettingsRow(
-            "Add it from a terminal",
-            description:
-              "\(provider == "antigravity" ? "Antigravity" : "Codex") accounts cannot be added from the app. Run `boss account add \(provider)` in a terminal on the daemon host.")
         }
-      }
-      SettingsFormButtons(error: error) {
-        Button("Cancel") { dismiss() }.pillButton().keyboardShortcut(.cancelAction).disabled(isWorking)
-        if provider == "claude" {
+        SettingsFormButtons(error: error) {
+          Button("Cancel") { leaveToken() }.pillButton().keyboardShortcut(.cancelAction).disabled(isWorking)
           Button("Add account", action: add).pillButton(.accent).keyboardShortcut(.defaultAction).disabled(isWorking)
+        }
+      } else if let signer {
+        AgentSignInSection(signer: signer, provider: provider) { choices }
+        SettingsFormButtons(error: signer.error) {
+          Button("Cancel") { dismiss() }.pillButton().keyboardShortcut(.cancelAction)
+          if signer.signIn == nil, !signer.isBusy {
+            if provider == "claude" { Button("Use a setup token") { usesToken = true }.pillButton() }
+            Button(signer.error == nil ? "Sign in" : "Try again") { signIn(signer) }.pillButton(.accent).keyboardShortcut(.defaultAction)
+              .disabled(machine.isEmpty)
+          }
         }
       }
     }
+    .onAppear {
+      guard signer == nil else { return }
+      signer = AgentSigner(backend: { model.router.current }) { _ in
+        dismiss()
+        added()
+      }
+    }
+    .onDisappear { signer?.stop() }
+    .onChange(of: provider) { if provider != "claude" { leaveToken() } else { signer?.stop() } }
+    .onChange(of: machine) { signer?.stop() }
+  }
+
+  /// Which agent, and on which computer.
+  @ViewBuilder var choices: some View {
+    SettingsRow("Provider", description: "Which agent the account signs in to") {
+      SettingsSelect(label: "Provider", selection: $provider, options: Self.providers.map { ($0.0, $0.1) })
+    }
+    if machines.count > 1 {
+      SettingsRow("Computer", description: "Where the agent runs and its sign-in is kept") {
+        SettingsSelect(
+          label: "Computer", selection: Binding(get: { machine }, set: { machineID = $0 }),
+          options: machines.map { ($0.id, accountMachineLabel($0, organizations)) }
+            .sorted { $0.1.localizedStandardCompare($1.1) == .orderedAscending })
+      }
+    }
+  }
+
+  func signIn(_ signer: AgentSigner) {
+    let (machine, provider) = (machine, provider)
+    Task { await signer.start(machineID: machine, provider: provider) }
+  }
+
+  func leaveToken() {
+    signer?.stop()
+    (usesToken, token, error) = (false, "", nil)
   }
 
   @ViewBuilder var claudeFields: some View {
@@ -109,7 +135,7 @@ struct AddAgentAccountView: View {
     SettingsRow(
       "Setup token",
       description:
-        "Generate one with `claude setup-token`. It goes once to the daemon keyring and is never stored in the app. To log in interactively, run `boss account add` in a terminal."
+        "A token you made with Claude Code. It goes to your computer once and is never kept in the app."
     ) {
       SecureField(text: $token, prompt: Text("")) { Text("Setup token") }.labelsHidden().accessibilityLabel("Setup token").settingsField()
     }
@@ -121,9 +147,9 @@ struct AddAgentAccountView: View {
   func add() {
     let label = label.trimmingCharacters(in: .whitespaces)
     let secret = token.trimmingCharacters(in: .whitespacesAndNewlines)
-    if label.isEmpty { return error = "label is required" }
-    if secret.isEmpty { return error = "setup token is required" }
-    if machine.isEmpty { return error = "no connected daemon to add the account to" }
+    if label.isEmpty { return error = "Give the account a label" }
+    if secret.isEmpty { return error = "Paste the setup token" }
+    if machine.isEmpty { return error = "No computer is connected to add the account to" }
     error = nil
     isWorking = true
     let (provider, machine, priority) = (provider, machine, AgentAccountEdit.parsePriority(priority))
@@ -211,18 +237,18 @@ struct EditAgentAccountView: View {
     AccountFormSheet {
       Text(lede).font(.system(size: Scale.fsSmall)).foregroundStyle(Palette.secondary).padding(.horizontal, Scale.sp16)
       SettingsSection("Account") {
-        SettingsRow("Label", description: isSynced ? "Applies to this daemon only" : "How the account appears in Bossanova") {
+        SettingsRow("Label", description: isSynced ? "Applies to this computer only" : "How the account appears in Bossanova") {
           TextField("Label", text: $label).labelsHidden().accessibilityLabel("Label").settingsField()
         }
-        SettingsRow("Priority", description: isSynced ? "Applies to every synced daemon" : "Lower is preferred") {
+        SettingsRow("Priority", description: isSynced ? "Applies to every synced computer" : "Lower is preferred") {
           TextField("Priority", text: $priority).labelsHidden().accessibilityLabel("Priority").settingsField()
         }
-        SettingsRow("Status", description: isSynced ? "Applies to every synced daemon" : "A disabled account is never chosen") {
+        SettingsRow("Status", description: isSynced ? "Applies to every synced computer" : "A disabled account is never chosen") {
           SettingsSelect(label: "Status", selection: $status, options: [("active", "Active"), ("disabled", "Disabled")])
         }
         SettingsRow(
           "Allowed models",
-          description: "Space- or comma-separated model ids. Leave blank to keep the current set.\(isSynced ? " Applies to this daemon only." : "")"
+          description: "Space- or comma-separated model ids. Leave blank to keep the current set.\(isSynced ? " Applies to this computer only." : "")"
         ) {
           TextField("Allowed models", text: $models, prompt: Text("claude-opus-5 claude-sonnet-5")).labelsHidden()
             .accessibilityLabel("Allowed models").settingsField()
@@ -242,10 +268,10 @@ struct EditAgentAccountView: View {
     var ids: [String] = []
     for m in synced.members where !ids.contains(m.machineID) { ids.append(m.machineID) }
     return SettingsSection("Sync") {
-      SettingsRow("Sync to", description: "Status and priority apply to every daemon the account syncs to") {
+      SettingsRow("Sync to", description: "Status and priority apply to every computer the account syncs to") {
         SettingsSelect(
           label: "Sync to", selection: $scope,
-          options: [(SyncedAgentAccount.allDaemons, "All my daemons"), (SyncedAgentAccount.selectedDaemons, "Only these daemons")])
+          options: [(SyncedAgentAccount.allDaemons, "All my computers"), (SyncedAgentAccount.selectedDaemons, "Only these computers")])
       }
       if scope == SyncedAgentAccount.selectedDaemons {
         ForEach(ids, id: \.self) { id in

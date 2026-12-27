@@ -33,13 +33,7 @@ func (c *StreamClient) dispatchAddedAgents(ctx context.Context, cmdID string, cm
 	if sealed, _ := ctx.Value(sealedCommandKey{}).(bool); !sealed && cmd.GetSaveAgent().GetVariableValue() != "" {
 		return commandErrCode(cmdID, daemoncaps.AgentVariableUnsealedText, pb.CommandResult_ERROR_CODE_FAILED_PRECONDITION)
 	}
-	// Neither a list nor a removal is sealed, so nothing else says whose key
-	// their errors take.
-	if _, ok := ctx.Value(sealedCommandScopeKey{}).(contentkeys.Scope); !ok && c.contentKeys != nil {
-		if scope, known := c.contentKeys.UserScope(); known {
-			ctx = context.WithValue(ctx, sealedCommandScopeKey{}, scope)
-		}
-	}
+	ctx = c.withOwnerErrorScope(ctx)
 	return c.runAsyncCommand(ctx, outbound, func() *pb.DaemonEvent {
 		result := &pb.CommandResult{CommandId: cmdID, Ok: true}
 		var err error
@@ -66,6 +60,17 @@ func (c *StreamClient) dispatchAddedAgents(ctx context.Context, cmdID string, cm
 		}
 		return &pb.DaemonEvent{Event: &pb.DaemonEvent_Result{Result: result}}
 	})
+}
+
+// withOwnerErrorScope seals the errors of a command that came unsealed, so
+// nothing says whose key they take, for the machine's owner.
+func (c *StreamClient) withOwnerErrorScope(ctx context.Context) context.Context {
+	if _, ok := ctx.Value(sealedCommandScopeKey{}).(contentkeys.Scope); !ok && c.contentKeys != nil {
+		if scope, known := c.contentKeys.UserScope(); known {
+			return context.WithValue(ctx, sealedCommandScopeKey{}, scope)
+		}
+	}
+	return ctx
 }
 
 // errorWords is an error without the code connect writes in front of it, because

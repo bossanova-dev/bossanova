@@ -63,7 +63,7 @@ import Testing
     #expect(confirm.title == "Require encryption on studio?")
     #expect(
       confirm.message
-        == "Browsers and apps that haven't been verified lose access to this machine's sessions, terminals and transcripts. You can't turn this off from the web; only someone at the machine can."
+        == "Browsers and apps that haven't been verified lose access to this computer's sessions, terminals and transcripts. You can't turn this off from the web; only someone at the computer can."
     )
     #expect(confirm.confirmLabel == "Require encryption")
     #expect(!confirm.isDestructive)
@@ -142,7 +142,7 @@ import Testing
       saved: &saved
     )
     #expect(
-      onErr == "studio runs a Boss version that can't turn on encryption from the web. Update Boss on that machine."
+      onErr == "studio runs a version of Bossanova that can't turn on encryption from here. Update it on that computer."
     )
     #expect(settings.isEncryptionRequired == false)
     #expect(saved?.isEncryptionRequired == false)

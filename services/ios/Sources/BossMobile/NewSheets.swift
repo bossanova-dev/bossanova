@@ -15,7 +15,7 @@ struct NewChatSheet: View {
   @Environment(\.dismiss) private var dismiss
 
   var message: String { model[draft: .newChat(session.id)] }
-  var machineName: String { machines.first { $0.id == session.daemonID }?.hostname ?? "its machine" }
+  var machineName: String { machines.first { $0.id == session.daemonID }?.hostname ?? "its computer" }
   var agentName: String {
     AgentChoice.agentLabel(agent.agent.isEmpty ? (session.agentName.isEmpty ? (options.agents.first ?? "") : session.agentName) : agent.agent)
   }
@@ -237,7 +237,7 @@ private struct NewSessionComposer: View {
       title: repo?.displayName ?? "Repository", icon: .repo, heading: "Repository", selected: repo?.id,
       groups: { q in PickGroups.menu(repositories.map { PickRow(value: $0.id, label: $0.displayName) }, query: q) }, pick: { repoID = $0 })
     PickPill(
-      title: onlineMachines.first { $0.id == machine }?.hostname ?? "No computer online", icon: .device, heading: "Computer", selected: machine,
+      title: onlineMachines.first { $0.id == machine }?.hostname ?? "No computer online", icon: .computer, heading: "Computer", selected: machine,
       groups: { q in PickGroups.menu(onlineMachines.map { PickRow(value: $0.id, label: $0.hostname) }, query: q) }, pick: { machineID = $0 })
     switch kind {
     case .existingPullRequest:

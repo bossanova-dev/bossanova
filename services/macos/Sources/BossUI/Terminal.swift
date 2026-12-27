@@ -38,7 +38,7 @@ final class SwiftTermSurface: NSObject, TerminalSurface, LocalProcessTerminalVie
 
   func attach(tmuxSession: String) {
     guard let tmux = Self.tmuxPath() else {
-      terminal.feed(text: "tmux is not installed, so this chat's terminal cannot be attached.\r\n")
+      terminal.feed(text: "This chat’s terminal needs tmux, which isn’t on this Mac yet. Get it from docs.bossanova.dev/install\r\n")
       return
     }
     var env = ProcessInfo.processInfo.environment
@@ -207,7 +207,7 @@ struct RemoteTerminalPane: View {
     case .live: EmptyView()
     case .connecting: notice("Connecting to the terminal…")
     case .reconnecting: notice("Reconnecting…")
-    case .offline: notice("The machine is offline. Waiting for it to come back…")
+    case .offline: notice("The computer is offline. Waiting for it to come back…")
     case .ended(let why):
       HStack(spacing: Scale.sp8) {
         Text(why)
@@ -280,7 +280,8 @@ struct TerminalPane: View {
         TerminalHost(tmuxSession: tmux).id(tmux)
       }
     } else if chat == nil {
-      EmptyState(title: "No chats yet", message: "Start a chat to open its terminal.")
+      NoChatState(
+        why: NoChat(list, isLoading: $list.isLoading, error: $list.loadError), model: model, start: "Start a chat to open its terminal.")
     } else if let chat, let first = model.router.current.terminalChannel(sessionID: session.id, chatID: chat.id, daemonID: session.daemonID) {
       let backend = model.router.current
       RemoteTerminalPane(open: { backend.terminalChannel(sessionID: session.id, chatID: chat.id, daemonID: session.daemonID) ?? first })

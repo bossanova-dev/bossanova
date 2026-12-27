@@ -1,0 +1,111 @@
+[
+  [
+    "signed out; run boss login to reconnect",
+    "That computer is signed out. Open Bossanova on it and sign in again."
+  ],
+  [
+    "not signed in; run boss login to register this daemon",
+    "That computer is signed out. Open Bossanova on it and sign in again."
+  ],
+  [
+    "this daemon was removed from Bossanova; run boss login to add it back",
+    "That computer was removed from Bossanova. Open Bossanova on it and sign in to add it back."
+  ],
+  [
+    "this account's devices were reset; run boss devices list and trust the reset first",
+    "Your devices were reset. Check the new list in Settings, under Devices, then try again."
+  ],
+  [
+    "repo web (r1) has no worktree base directory configured; set one with 'boss repo update r1 --worktree-base-dir <dir>' (or the MCP update_repo tool's worktree_base_dir argument) before creating a session",
+    "That repository has no folder for new sessions yet. Choose one in the repository’s settings."
+  ],
+  [
+    "no serve script; configure the repo with boss repo update --serve-script",
+    "Bossanova doesn’t know how to start this app yet. Fill in Serve in the repository’s settings."
+  ],
+  [
+    "no eligible account to rotate to — enable or re-authenticate one (e.g. `boss account update <id> --status active`)",
+    "No other account can take over. Turn one on, or sign in to one again, in Settings under Agent accounts."
+  ],
+  [
+    "Claude folder-trust prompt pending for /src/web; boss accepts Claude folder trust only for trusted repos (boss repo update <repo-id> --trusted); otherwise run claude in that path once and choose \"Yes, I trust this folder\": timed out",
+    "Claude is asking whether to trust this repository. Open Bossanova on that computer and trust the repository there."
+  ],
+  [
+    "claude is missing --strict-mcp-config; upgrade Claude or use boss repo update <id> --trusted",
+    "Claude is out of date on that computer. Update it there, then try again."
+  ],
+  [
+    "draft PR creation failed: bossd's gh CLI could not authenticate to GitHub — run 'boss repair doctor': HTTP 401",
+    "That computer is signed out of GitHub. Sign in to GitHub on it, then try again."
+  ],
+  [
+    "GitHub labels missing: bug; run boss init --merge --create-labels",
+    "GitHub labels missing: bug"
+  ],
+  [
+    "device d1 is revoked on the roster, but others may still share with it; retry boss devices revoke d1: timed out",
+    "device d1 is revoked on the roster, but others may still share with it"
+  ],
+  [
+    "third-party accounts can only be added there (boss account add --upstream), or from the web",
+    "third-party accounts can only be added there, or from the web"
+  ],
+  [
+    "run `boss skills install`",
+    "That needs a fix on the computer itself. Open Bossanova there and try again."
+  ],
+  [
+    "PR 12 is blocked: needs human; use boss pr approve 12 to override",
+    "PR 12 is blocked: needs human"
+  ],
+  ["The boss repo is archived", "The boss repo is archived"],
+  [
+    "could not read ~/.config/boss: permission denied; try again",
+    "could not read ~/.config/boss: permission denied; try again"
+  ],
+  [
+    "agent start failed after 1 attempts: send plan to tmux session \"boss-a1\": refusing to deliver into pane \"boss-a1\": pane is showing a modal, not a composer; nothing was typed and no Enter was sent; answer the prompt in the pane (boss attach) and retry; pane (truncated): › 1. Trust and continue",
+    "The agent opened on a question of its own, so nothing was sent to it. Open the agent once on that computer and answer it, then try again."
+  ],
+  [
+    "agent start failed after 1 attempts: Antigravity folder-trust prompt pending for /src/web; the antigravity plugin pre-trusts the worktree, so check its version, or run agy in that path once and choose \"Yes, I trust this folder\": pane is showing a modal, not a composer",
+    "Antigravity is asking whether to trust this repository. Open it there once and say yes, then try again."
+  ],
+  [
+    "agent start failed after 1 attempts: ready marker \"❯\" not seen in pane \"boss-a1\" within 30s; capture-pane: 60 ok, 0 failed in 30s; last pane (truncated): <empty>",
+    "The agent took too long to start. Try again in a moment."
+  ],
+  [
+    "agent start failed after 1 attempts: pane \"boss-a1\" is gone: capture-pane failed and tmux has-session reports no such session; capture-pane: 2 ok, 1 failed in 1s",
+    "The agent closed as soon as it opened. Check on that computer that it still starts, then try again."
+  ],
+  [
+    "agent start failed under host load after 3 attempts; prepared worktree kept at /w/a until 2026-12-28T05:00:00Z; re-run `boss new` for branch a to reuse it",
+    "That computer was too busy to start the agent. Try again in a moment."
+  ],
+  [
+    "send message (delivery state: blocked by modal): pane is showing a modal, not a composer",
+    "send message (delivery state: blocked by modal): pane is showing a modal, not a composer"
+  ],
+  [
+    "Free covers 2 machines. Start Cloud ($9 a month per seat) to add this one, or remove one of your machines with `boss daemon remove <machine>` or in the web app.",
+    "The free plan has no room for another computer. Start Cloud to add this one, or remove one of your computers first."
+  ],
+  [
+    "Antigravity cannot run an untrusted repository: agy always loads the workspace's .agents hooks and skills; use boss repo update <id> --trusted",
+    "Antigravity only works in repositories you trust. Open Bossanova on that computer and trust the repository there."
+  ],
+  [
+    "cannot verify OpenCode project isolation; upgrade OpenCode to 1.18.4 or newer, or use boss repo update <id> --trusted",
+    "OpenCode is out of date on that computer. Update it there, then try again."
+  ],
+  [
+    "this chat runs its subagents on pool acme, but switching the main account would make this a collision: the main pool serves the same model; run `boss account switch <session> --subagent-pool same` (or `anthropic`) first",
+    "This session’s subagents clash with that account. Choose a different account."
+  ],
+  [
+    "approve this daemon on the device roster with boss devices approve before confirming its credential fingerprint",
+    "That computer is not one of your approved devices yet. Approve it in Settings, under Devices, then try again."
+  ]
+]

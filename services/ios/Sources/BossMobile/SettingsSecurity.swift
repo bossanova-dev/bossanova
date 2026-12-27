@@ -37,7 +37,7 @@ struct SecurityPage: View {
           }
           .swipeActions(allowsFullSwipe: false) { Button { revoking = t } label: { Label(menu: "Revoke…", .x) }.tint(Token.redFill) }
         }
-        ListState(error: error, count: tokens?.count { !$0.isRevoked }, loading: "Loading tokens…", empty: "No API tokens yet.")
+        ListState(error: error, count: tokens?.count { !$0.isRevoked }, loading: "Loading tokens…", empty: "No API tokens yet.", retry: tokens == nil ? { await reload() } : nil)
         RowButton("New token") { isNewShown = true }
       }
     }

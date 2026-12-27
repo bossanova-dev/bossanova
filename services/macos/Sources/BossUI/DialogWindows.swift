@@ -58,7 +58,9 @@ public struct NewChatWindow: View {
   @ViewBuilder var content: some View {
     if let session = list.sessions.first(where: { $0.id == sessionID }) {
       if model.capabilities.contains(.machineContent) {
-        NewChatView(session: session, start: { message, agent in model.newChat(session, message: message, agent: agent) }, isInWindow: true)
+        NewChatView(
+          session: session, message: model.draft(.newChat(session.id)),
+          start: { message, agent in model.newChat(session, message: message, agent: agent) }, isInWindow: true)
           .navigationTitle("New Chat")
           .navigationSubtitle(session.displayTitle)
       } else {

@@ -24,3 +24,10 @@ import Testing
     #expect(!goose.matches("mistral"))
   }
 }
+
+@Test("a computer the cloud may only watch takes no changes @upgrade.AC544803")
+func watchedComputerIsReadOnly() {
+  #expect(MachineSettings(cloudControl: CloudAccess.full.label).isChangeable)
+  #expect(MachineSettings().isChangeable)
+  #expect(!MachineSettings(cloudControl: CloudAccess.viewOnly.label).isChangeable)
+}

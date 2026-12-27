@@ -68,8 +68,7 @@ import Testing
       Issue.record("state is \(sup.state)")
       return
     }
-    #expect(why.contains("BOSS_NO_AUTO_DAEMON_INSTALL"))
-    #expect(why.contains("boss daemon start"))
+    #expect(why.contains("isn’t running on this Mac"))
   }
 
   @Test func withoutBundledHelpersItReportsHowToStartTheDaemon() async throws {
@@ -82,6 +81,6 @@ import Testing
       Issue.record("state is \(sup.state)")
       return
     }
-    #expect(why.contains("boss daemon start"))
+    #expect(why.contains("isn’t running on this Mac"))
   }
 }

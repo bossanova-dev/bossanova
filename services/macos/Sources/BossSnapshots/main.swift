@@ -56,6 +56,16 @@ func shot(_ screen: NativeScreen) -> Shot {
   case .list: return window()
   case .needsYou: return window { _, m in m.view = .needs }
   case .question: return window { fake, m in open("fc-plans", fake, m) }
+  case .taskCard:
+    return window { fake, m in
+      fake.update { $0.askTasks(of: "fc-plans") }
+      m.beginCatchUp(fake.world.sessions.filter { $0.id == "fc-plans" }.needIDs)
+    }
+  case .taskInChat:
+    return window { fake, m in
+      fake.update { $0.askTasks(of: "fc-plans") }
+      open("fc-plans", fake, m)
+    }
   case .merge: return window { fake, m in open("s12644", fake, m) }
   case .working:
     return window { _, m in
@@ -115,7 +125,7 @@ func shot(_ screen: NativeScreen) -> Shot {
   case .filterMenu:
     return Shot(screen: screen, size: CGSize(width: 560, height: 520)) { _, m in AnyView(FilterMenuPreview(model: m)) }
   case .empty: return window { fake, _ in fake.update { $0.sessions = [] } }
-  case .offline: return window { fake, _ in fake.fail(with: BackendError(.offline, "bossd is not responding. Is the daemon running?")) }
+  case .offline: return window { fake, _ in fake.fail(with: BackendError(.offline, "Bossanova isn’t answering on this Mac.")) }
   case .machineOffline:
     return window { fake, _ in
       fake.update {
@@ -128,7 +138,7 @@ func shot(_ screen: NativeScreen) -> Shot {
     var s = window()
     s.then = { fake in
       @Dependency(\.backend) var router
-      fake.fail(with: BackendError(.offline, "bossd is not responding. Is the daemon running?"))
+      fake.fail(with: BackendError(.offline, "Bossanova isn’t answering on this Mac."))
       router.readAgain()
       // Past the notice's wait for Try again.
       try await Task.sleep(for: ReadNotice.offersRetryAfter + .seconds(1))
@@ -172,6 +182,10 @@ func shot(_ screen: NativeScreen) -> Shot {
     return Shot(screen: screen, size: CGSize(width: 688, height: 640)) { _, m in AnyView(JobEditorPreview(model: m)) }
   case .repositorySettings:
     return Shot(screen: screen, size: Shot.settingsPage) { _, m in AnyView(RepoSettingsPreview(model: m)) }
+  case .addRepository:
+    return Shot(screen: screen, size: CGSize(width: 688, height: 420)) { _, m in AnyView(AddRepositoryPreview(model: m)) }
+  case .machines:
+    return Shot(screen: screen, size: Shot.settingsPage) { _, m in AnyView(MachinesPreview(model: m)) }
   case .machineSettings:
     return Shot(screen: screen, size: Shot.settingsPage) { fake, m in
       fake.update { $0.add(AddedAgent(name: "mistral-vibe", title: "Mistral Vibe"), to: $0.machines[0].id) }
@@ -217,6 +231,20 @@ func shot(_ screen: NativeScreen) -> Shot {
       _ = account.initialBackend()
       m.account = account
       return AnyView(ProfilePreview(model: m))
+    }
+  case .deleteAccount:
+    return Shot(screen: screen, size: Shot.settingsPage) { fake, m in
+      let tokens = CloudTokens(accessToken: "a", refreshToken: "r", email: "dave@acme.dev", environment: .production, name: "Dave Example")
+      let account = AccountModel(
+        auth: CloudAuth(store: MemoryTokenStore(tokens)),
+        local: { fake },
+        enrolmentStore: MemoryDeviceEnrolmentStore(),
+        deviceKeyStore: { _ in MemoryDeviceKeyStore() },
+        joinAnchorStore: MemoryDeviceJoinAnchorStore(),
+        enrolmentRefresher: { _, _ in .empty })
+      _ = account.initialBackend()
+      m.account = account
+      return AnyView(DeleteAccountPreview(model: m))
     }
   case .orgGeneral:
     return Shot(screen: screen, size: Shot.settingsPage) { _, m in AnyView(OrgPagePreview(model: m, page: .general)) }
@@ -264,7 +292,10 @@ func shot(_ screen: NativeScreen) -> Shot {
   case .firstRunSkills:
     return Shot(screen: screen, size: CGSize(width: 620, height: 500)) { _, m in AnyView(FirstRunPreview(model: m, step: .skills)) }
   case .firstRunAgents:
-    return Shot(screen: screen, size: CGSize(width: 620, height: 500)) { _, m in AnyView(FirstRunPreview(model: m, step: .agents)) }
+    return Shot(screen: screen, size: CGSize(width: 620, height: 500)) { fake, m in
+      fake.update { $0.findings = FakeBackend.World.preview.findings }
+      return AnyView(FirstRunPreview(model: m, step: .agents))
+    }
   case .menuBar:
     // The panel alone at its own size, with the session the window has open selected.
     return Shot(screen: screen, size: CGSize(width: Metrics.menuBarPanelWidth, height: 656), isBorderless: true) { _, m in

@@ -26,7 +26,7 @@ private func offline(_ machines: Machine...) -> OfflineMachines {
   @Test("Several offline machines are each named, most recently connected first @sessions.AC306205")
   func severalMachines() {
     let told = offline(machine("studio", 172_800), machine("old-mini", nil), machine("MacBook-Pro", 240))
-    #expect(told.title == "3 machines are offline")
+    #expect(told.title == "3 computers are offline")
     #expect(
       told.detail(isFiltered: false, now: now)
         == "MacBook-Pro, last connected 4m ago. studio, last connected 2d ago. old-mini, no connection recorded. "

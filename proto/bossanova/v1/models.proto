@@ -958,12 +958,23 @@ message Session {
   // reason above: a closed set of names. The paths stay in the daemon's log.
   AutoArchiveHold auto_archive_hold = 122 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 
-  // The open human tasks of the session's chats, oldest first. While there is
-  // one, attention is at least a QUESTION naming the oldest. Sealed: the
-  // orchestrator routes and notifies on attention alone. No dated API bump:
+  // The open human tasks of the session's chats, oldest first. While one waits
+  // for the machine's owner, attention is at least a QUESTION naming the oldest
+  // of those. Sealed: the orchestrator routes and notifies on attention and
+  // human_task_asks alone. No dated API bump:
   // additive output field older clients ignore, and they show the QUESTION. See
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
   repeated HumanTask human_tasks = 123 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  // The members open human tasks were handed to, each once with the oldest of
+  // theirs. No dated API bump: additive output field older clients ignore. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  repeated HumanTaskAsk human_task_asks = 124 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // Who is reading, set by bosso's session reads only, and only where a task
+  // was handed to a member: such a task is the reader's when assignee_user_id
+  // names them. attention then names the reader's own task if nothing stronger
+  // is asked. No dated API bump: additive output field older clients ignore.
+  // See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  string caller_user_id = 125 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 // HumanTaskState says whether a human task still waits for an answer.
@@ -1013,6 +1024,11 @@ message HumanTask {
   HumanTaskDeliveryState delivery_state = 14 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Why delivery_state is not DELIVERED, in words for a person.
   string delivery_reason = 15 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  // The member of the session's organization the task was handed to. Empty while
+  // it waits for whoever started the chat, who owns the machine.
+  string assignee_user_id = 16 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // That member's name when it was handed over.
+  string assignee_name = 17 [(bossanova.v1.seal) = SEAL_PART_BODY];
 }
 
 // ProofPageProblem is why verify could not publish a PR head's review page.
@@ -1044,6 +1060,14 @@ message SessionLabel {
   google.protobuf.Timestamp created_at = 5;
   google.protobuf.Timestamp updated_at = 6;
   int32 session_count = 7;
+}
+
+// HumanTaskAsk is the oldest open human task a session waits on a member for.
+message HumanTaskAsk {
+  string user_id = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string human_task_id = 2 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string agent_session_id = 3 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  google.protobuf.Timestamp asked_at = 4 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 // SessionSnooze is the caller's active "Not now" on a session. Session
@@ -2601,6 +2625,42 @@ message DaemonAgentSettings {
   // away again. Additive field: older clients ignore it; no dated API bump. See
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
   bool is_added = 7;
+}
+
+// AgentSignInState is how far a sign-in to an agent's provider has got.
+enum AgentSignInState {
+  AGENT_SIGN_IN_STATE_UNSPECIFIED = 0;
+  // The provider's program is starting; there is no link yet.
+  AGENT_SIGN_IN_STATE_STARTING = 1;
+  // Waiting for the person to open the link and approve.
+  AGENT_SIGN_IN_STATE_WAITING = 2;
+  // Approved; the account is being stored and tried.
+  AGENT_SIGN_IN_STATE_CHECKING = 3;
+  AGENT_SIGN_IN_STATE_DONE = 4;
+  // It ended without an account; failure says why. Start another to try again.
+  AGENT_SIGN_IN_STATE_FAILED = 5;
+}
+
+// AgentSignIn is one sign-in to an agent's provider, run by the provider's own
+// program on the machine. What the person acts on is sealed, so a relay can't
+// swap in a link or a code of its own.
+message AgentSignIn {
+  option (bossanova.v1.seal_scope) = SEAL_SCOPE_USER;
+
+  string id = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string provider = 2 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  AgentSignInState state = 3 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // The provider's page to open, on any device.
+  string link = 4 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  // What that page asks for or shows. Empty when it needs nothing typed.
+  string code = 5 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  // The page ends by showing a code, which SubmitAgentSignInCode passes on.
+  bool is_code_wanted = 6 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // Why it failed, in words the daemon defines.
+  string failure = 7 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  // The account that was added or signed in to again, once DONE.
+  string account_id = 8 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  SealedBody sealed_body = 9 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 // AgentInstallState is where a machine stands with one agent of the Agent

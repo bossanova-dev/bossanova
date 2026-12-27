@@ -68,7 +68,9 @@ struct ChatsView: View {
       .frame(height: Scale.hBar)
       // With its machine offline the chats are not known, so none is not said.
       if list.chats.isEmpty, !list.isDaemonOffline {
-        Text($stored.isLoading ? "Loading chats…" : "No chats yet")
+        Text(noChat.line)
+          .multilineTextAlignment(.center)
+          .padding(.horizontal, Scale.sp12)
           .font(Typography.rowSecondary)
           .foregroundStyle(Palette.secondary)
           .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -147,7 +149,7 @@ struct ChatsView: View {
           }
         } label: {
           HStack(spacing: Scale.sp6) {
-            if let chat = selected { ChatRow(chat: chat, title: labels[chat.id] ?? chat.title) } else { Text(list.isDaemonOffline ? "Chats" : "No chats yet") }
+            if let chat = selected { ChatRow(chat: chat, title: labels[chat.id] ?? chat.title) } else { Text(noChat.picker) }
             Image(web: .down, size: Scale.icon2xs).foregroundStyle(Palette.secondary)
           }
           .contentShape(Rectangle())
@@ -208,20 +210,63 @@ struct ChatsView: View {
     } else if let chat = selected {
       TranscriptView(session: session, chat: chat, model: model) { isChatListFocused = true }.id(chat.id)
     } else {
-      NoChatState(isDaemonOffline: list.isDaemonOffline)
+      NoChatState(why: noChat, model: model)
     }
   }
+
+  var noChat: NoChat { NoChat(list, isLoading: $stored.isLoading, error: $stored.loadError) }
+}
+
+/// Why no chat is shown. Only a list that was read says that there are none.
+enum NoChat: Equatable {
+  case offline, loading, none
+  case unread(String)
+  /// There are chats, but not the one that was opened.
+  case missing
+
+  init(_ list: ChatList, isLoading: Bool, error: (any Error)?) {
+    if list.isDaemonOffline {
+      self = .offline
+    } else if !list.chats.isEmpty {
+      self = .missing
+    } else if let error {
+      self = .unread(error.localizedDescription)
+    } else {
+      self = isLoading ? .loading : .none
+    }
+  }
+
+  var line: String {
+    switch self {
+    case .offline: "The computer is offline"
+    case .loading: "Loading chats…"
+    case .none: "No chats yet"
+    case .unread: "The chats couldn’t be loaded"
+    case .missing: "Chat not found"
+    }
+  }
+
+  /// The chat picker's words while no chat is shown under it: only a list that was read is empty.
+  var picker: String { self == .none ? line : "Chats" }
 }
 
 /// The chat pane with no chat chosen.
 struct NoChatState: View {
-  let isDaemonOffline: Bool
+  let why: NoChat
+  let model: AppModel
+  var start = "Start a chat to talk to an agent in this session."
 
   var body: some View {
-    if isDaemonOffline {
-      EmptyState(title: "The machine is offline", message: "Its chats appear here when it reconnects.")
-    } else {
-      EmptyState(title: "No chats yet", message: "Start a chat to talk to an agent in this session.")
+    switch why {
+    case .offline: EmptyState(title: why.line, message: "Its chats appear here when it reconnects.")
+    case .loading: ProgressView(why.line).controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
+    case .none: EmptyState(title: why.line, message: start)
+    case .unread(let reason):
+      EmptyState(title: why.line, message: reason) {
+        Button("Try Again") { model.router.readAgain() }.pillButton(small: true)
+      }
+    case .missing:
+      EmptyState(title: why.line, message: "If it was deleted, Chat trash in the ⋯ menu can bring it back.")
     }
   }
 }
@@ -343,6 +388,7 @@ struct TranscriptView: View {
   /// The files beside the draft, kept on the model with it.
   let files: ReplyFiles
   @State var isSending = false
+  @State var isAnswering = false
   /// What is later than this came while the person was away.
   @State var newSince: Date?
   @FocusState var isInputFocused: Bool
@@ -499,10 +545,11 @@ struct TranscriptView: View {
         .overlay(alignment: .top) {
           if isLoadingConversation { ChatSkeleton().padding(.top, inset.top).padding(.horizontal, inset.side) }
         }
+        .environment(\.bringFile) { bring($0, isAsked: $1) }
         // A chat opens at its newest turn and follows the turns that arrive, as the web's does.
         .defaultScrollAnchor(.top, for: .alignment)
         .defaultScrollAnchor(.bottom, for: .initialOffset)
-        .modifier(StaysAtEnd(proxy: proxy, page: [chat.id, "\(transcript.messages.count)"]))
+        .modifier(StaysAtEnd(proxy: proxy, page: [chat.id, "\(transcript.messages.count)"], arrivals: model.sentFiles.arrivals))
         .onChange(of: transcript.messages, initial: true) {
           model.sentFiles.settle(TranscriptFolding.turns(TranscriptFolding.blocks(transcript.messages, role: chat.role)), in: chat.id)
         }
@@ -529,8 +576,12 @@ struct TranscriptView: View {
           QuestionDock(
             question: q, armed: armedAnswer, agent: AgentChoice.agentLabel(chat.agentName), canAnswer: model.capabilities.contains(.answerQuestions),
             openTerminal: { model.detailTab = .terminal }
-          ) { answer in model.answer(q, answer, session: session, chatID: chat.id) }
-          .id(q.id)
+          ) { answer in give(answer, to: q) }
+          .id(q.asked)
+          .disabled(isAnswering)
+        }
+        if let task = session.openTask(in: chat.id), compose == nil {
+          TaskDock(task: task, session: session, model: model).id(task.id)
         }
         compose?.above
         VStack(spacing: Scale.sp8) {
@@ -553,6 +604,10 @@ struct TranscriptView: View {
   func spoken(_ block: TranscriptBlock) -> TranscriptBlock {
     guard case .user(let key, let text) = block else { return block }
     return .user(key: key, text: model.sentFiles.words(ofTurn: key, text: text, in: chat.id))
+  }
+
+  func bring(_ file: ShownFile, isAsked: Bool) {
+    model.sentFiles.bring(file, in: chat.id, sessionID: session.id, from: model.router.current, isAsked: isAsked)
   }
 
   func sentFiles(_ block: TranscriptBlock) -> [ShownFile] {
@@ -598,13 +653,22 @@ struct TranscriptView: View {
     return q.option(forDigit: draft)
   }
 
+  func give(_ answer: QuestionAnswer, to q: ChatQuestion) {
+    guard !isAnswering else { return }
+    isAnswering = true
+    Task {
+      await model.submit(answer, to: q, session: session, chatID: chat.id)
+      isAnswering = false
+    }
+  }
+
   /// Sends the words with the finished files: paths typed ahead of the words for an agent on this
   /// Mac, upload ids for one elsewhere. With `compose`, the message is what it composes from the
   /// words, and a chat with no row yet is recorded first.
   func send() {
     if let q = openQuestion, let picked = armedAnswer {
       draft = ""
-      return model.answer(q, .option(picked), session: session, chatID: chat.id)
+      return give(.option(picked), to: q)
     }
     guard !isSending,
       let sending = model.sendReply(
@@ -625,6 +689,8 @@ private struct StaysAtEnd: ViewModifier {
   let proxy: ScrollViewProxy
   /// The chat and its length: either changing takes the page to its end.
   let page: [String]
+  /// Changes as files from other devices come, whose rows then grow or shrink.
+  let arrivals: Int
   @State private var isAway = false
 
   func body(content: Content) -> some View {
@@ -636,12 +702,15 @@ private struct StaysAtEnd: ViewModifier {
         isAway = context.geometry.contentSize.height - context.geometry.visibleRect.maxY > Scale.sp48 * 2
       }
       .onChange(of: page) { isAway = false }
-      .onScrollGeometryChange(for: CGFloat.self, of: \.containerSize.height) { _, _ in
-        guard !isAway else { return }
-        proxy.scrollTo("end", anchor: .bottom)
-        // Once more when the rows it brought in have their real heights.
-        Task { proxy.scrollTo("end", anchor: .bottom) }
-      }
+      .onChange(of: arrivals) { stay() }
+      .onScrollGeometryChange(for: CGFloat.self, of: \.containerSize.height) { _, _ in stay() }
+  }
+
+  private func stay() {
+    guard !isAway else { return }
+    proxy.scrollTo("end", anchor: .bottom)
+    // Once more when the rows it brought in have their real heights.
+    Task { proxy.scrollTo("end", anchor: .bottom) }
   }
 }
 
@@ -713,6 +782,8 @@ struct QuestionDock: View {
   let answer: (QuestionAnswer) -> Void
   @State var ticked: Set<Int>
   @State var words = ""
+  /// When the agent refuses its own request, from what the prompt last showed.
+  @State var deadline: Date?
 
   init(
     question: ChatQuestion, armed: Int? = nil, agent: String = "The agent", canAnswer: Bool, openTerminal: (() -> Void)? = nil,
@@ -729,9 +800,24 @@ struct QuestionDock: View {
 
   var pickable: Bool { canAnswer && question.isAnswerable }
 
+  /// What is asked about: a plan reads as the agent's prose, a command or a change as it is.
+  @ViewBuilder var detail: some View {
+    if question.isPlan {
+      MarkdownText(text: question.detail)
+    } else {
+      Text(question.detail)
+        .font(.system(size: Scale.fsMini, design: .monospaced))
+        .foregroundStyle(Palette.body)
+        .textSelection(.enabled)
+    }
+  }
+
   /// dockLabel: the line over a permission, whose answers are Allow and Deny; a plain question
   /// speaks for itself, so it has none.
-  var label: String? { question.isPermission ? "\(agent) needs your permission" : nil }
+  var label: String? {
+    guard question.isPermission else { return nil }
+    return question.isPlan ? "\(agent) has a plan ready" : "\(agent) needs your permission"
+  }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
@@ -744,32 +830,36 @@ struct QuestionDock: View {
         .foregroundStyle(Token.link)
         .padding(.bottom, Scale.sp6)
       }
-      if !question.title.isEmpty {
+      if !question.title.isEmpty, !question.isPlan {
         Text(question.title)
           .font(.system(size: Scale.fsRegular, weight: .semibold))
           .foregroundStyle(Token.text)
           .padding(.bottom, Scale.sp8)
       }
+      if !question.caution.text.isEmpty { caution(question.caution.text) }
       if question.isDetailTruncated {
-        warn("The top of this command was cut off in the terminal capture. Read it in full in the terminal before approving.")
+        hint(question.isPlan ? "Only a part is shown." : "Only the end is shown.", opens: "Read it all in the terminal").padding(.bottom, Scale.sp6)
+      }
+      if question.isPlan, question.detail.isEmpty {
+        // Grok writes its plan as a message, and its prompt holds none of it.
+        Text("The plan is in the chat.")
+          .font(.system(size: Scale.fsMini))
+          .foregroundStyle(Palette.tertiary)
+          .padding(.bottom, Scale.sp6)
       }
       if !question.detail.isEmpty {
         ScrollView {
-          Text(question.detail)
-            .font(.system(size: Scale.fsMini, design: .monospaced))
-            .foregroundStyle(Palette.body)
-            .textSelection(.enabled)
+          detail
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.vertical, Scale.sp10)
             .padding(.horizontal, Scale.sp12)
         }
-        .frame(maxHeight: Scale.sp48 * 5)
+        .frame(maxHeight: Scale.sp48 * (question.isPlan ? 7 : 5))
         .fixedSize(horizontal: false, vertical: true)
         .background(RoundedRectangle(cornerRadius: Scale.rControl).fill(Token.codeBg))
         .overlay(RoundedRectangle(cornerRadius: Scale.rControl).strokeBorder(Token.codeRing, lineWidth: 0.5))
         .padding(.bottom, Scale.sp10)
       }
-      if !question.warning.isEmpty { warn(question.warning) }
       if !question.text.isEmpty {
         Text(LocalizedStringKey(question.text))
           .font(.system(size: Scale.fsRegular))
@@ -779,14 +869,15 @@ struct QuestionDock: View {
       if question.isMultiSelect {
         choices
       } else {
-        FlowLayout(spacing: Scale.sp6) { optionButtons }
+        FlowLayout(spacing: Scale.sp6) { optionButtons }.environment(\.pillWraps, true)
         if question.hasFreeText { freeText { answer(.text($0)) }.padding(.top, Scale.sp6) }
       }
+      if let deadline { TimeLeft(deadline: deadline, agent: agent).padding(.top, Scale.sp10) }
       if canAnswer && !question.isAnswerable {
-        hint("\(agent) asked in its terminal menu, so pick the answer there.", opensTerminal: true)
+        hint("\(agent) asked in its terminal menu, so pick the answer there.", opens: "Open the terminal").padding(.top, Scale.sp10)
       }
       if !canAnswer {
-        hint("Sign in to answer from the app, or answer in the terminal.")
+        hint("Sign in to answer from the app, or answer in the terminal.").padding(.top, Scale.sp10)
       }
     }
     .padding(.vertical, Scale.sp12)
@@ -796,22 +887,32 @@ struct QuestionDock: View {
     .overlay(RoundedRectangle(cornerRadius: Scale.rGroup).strokeBorder(Token.accent.opacity(0.45), lineWidth: 1))
     .accessibilityElement(children: .contain)
     .accessibilityLabel("Question")
+    .onChange(of: question.caution.secondsLeft, initial: true) { _, left in
+      deadline = left.map { Date(timeIntervalSinceNow: Double($0)) }
+    }
   }
 
-  func warn(_ text: String) -> some View {
-    Text(text).font(.system(size: Scale.fsMini)).foregroundStyle(Token.red).padding(.bottom, Scale.sp10)
+  /// `.chat-qbox-caution`: something to weigh before answering, which is not an error.
+  func caution(_ text: String) -> some View {
+    HStack(alignment: .firstTextBaseline, spacing: Scale.sp6) {
+      Image(web: .info, size: Scale.iconMd).foregroundStyle(Token.orange)
+        .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + Scale.fsSmall * 0.35 }
+      Text(text).foregroundStyle(Palette.body).fixedSize(horizontal: false, vertical: true)
+    }
+    .font(.system(size: Scale.fsSmall))
+    .accessibilityElement(children: .combine)
+    .padding(.bottom, Scale.sp10)
   }
 
-  /// `.chat-qbox-hint`, ending in "Open the terminal" where the answer is picked there.
-  func hint(_ text: String, opensTerminal: Bool = false) -> some View {
+  /// `.chat-qbox-hint`, ending in a link to the terminal where `opens` names one.
+  func hint(_ text: String, opens: String? = nil) -> some View {
     FlowLayout(spacing: Scale.sp4) {
       Text(text).foregroundStyle(Palette.secondary)
-      if opensTerminal, let openTerminal {
-        Button("Open the terminal", action: openTerminal).buttonStyle(.plain).foregroundStyle(Token.link).linkCursor()
+      if let opens, let openTerminal {
+        Button(opens, action: openTerminal).buttonStyle(.plain).foregroundStyle(Token.link).linkCursor()
       }
     }
     .font(.system(size: Scale.fsMini))
-    .padding(.top, Scale.sp10)
   }
 
   var optionButtons: some View {
@@ -854,7 +955,7 @@ struct QuestionDock: View {
 
   /// The web's `.chat-qbox-text`: a 32pt field on the chip border, the accent's while it has focus.
   var wordsField: some View {
-    TextField("Type something", text: typedElsewhere ? .constant(question.freeText) : $words)
+    TextField(question.isPlan ? "Say what to change" : "Type something", text: typedElsewhere ? .constant(question.freeText) : $words)
       .textFieldStyle(.plain)
       .font(.system(size: Scale.fsSmall))
       .foregroundStyle(typedElsewhere ? Palette.secondary : Token.text)
@@ -872,25 +973,41 @@ struct QuestionDock: View {
   }
 }
 
+/// Counts down to the moment the agent refuses its own request.
+private struct TimeLeft: View {
+  let deadline: Date
+  let agent: String
+
+  var body: some View {
+    TimelineView(.periodic(from: .now, by: 1)) { at in
+      let left = Int(deadline.timeIntervalSince(at.date).rounded(.up))
+      Text(left > 0 ? "\(agent) refuses this by itself in \(QuestionCaution.clock(left))" : "\(agent) is refusing this now")
+        .monospacedDigit()
+    }
+    .font(.system(size: Scale.fsMini))
+    .foregroundStyle(Palette.secondary)
+  }
+}
+
 /// The New chat card: the first message for a new agent in this session.
 /// A new chat, as the web's composer lays it out: the session it joins and "New chat" above, the
 /// first message to the agent, the agent, model and effort as pills, then where it runs and Start
 /// chat.
 struct NewChatView: View {
   let session: Session
+  @Binding var message: String
   let start: (String, AgentChoice) -> Void
   /// In its own window the title bar names it and closes it, so the dialog's heading goes.
   var isInWindow = false
   @Dependency(\.backend) var router
   @SharedReader(.machines) var machines
-  @State var message = ""
   @State var agent = AgentChoice()
   @State var agents: [String] = []
   @State var models: [AgentModel] = []
   @Environment(\.dismiss) var dismiss
 
   var machineID: String { session.daemonID.isEmpty ? "local" : session.daemonID }
-  var machineName: String { machines.first { $0.id == session.daemonID }?.hostname ?? "this machine" }
+  var machineName: String { machines.first { $0.id == session.daemonID }?.hostname ?? "this computer" }
   var agentName: String {
     AgentChoice.agentLabel(agent.agent.isEmpty ? (session.agentName.isEmpty ? (agents.first ?? "") : session.agentName) : agent.agent)
   }
@@ -940,7 +1057,7 @@ struct NewChatView: View {
         .padding(.horizontal, 16)
         .padding(.top, 8)
       HStack(spacing: 12) {
-        Text("Runs in this session’s worktree on \(machineName), on its branch.")
+        Text("Works in this session’s copy of the project, on \(machineName).")
           .font(Typography.row)
           .foregroundStyle(Palette.secondary)
           .lineLimit(2)
@@ -957,7 +1074,8 @@ struct NewChatView: View {
     .frame(width: 640)
     .background(Palette.content)
     .task {
-      agents = (try? await router.current.agents(machineID: machineID)) ?? []
+      // Unread agents still leave the session's own, which the chat starts on.
+      agents = (try? await router.current.agents(machineID: machineID)) ?? [session.agentName].filter { !$0.isEmpty }
       // A chat starts on the session's agent unless another is chosen.
       if agent.agent.isEmpty, agents.contains(session.agentName) { agent.agent = session.agentName }
     }

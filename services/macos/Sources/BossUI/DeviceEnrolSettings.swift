@@ -238,21 +238,21 @@ public struct DeviceEnrolSection: View {
   }
 
   public var body: some View {
-    SettingsSection("Enrol this Mac", note: headerNote) {
+    SettingsSection("Approve this Mac", note: headerNote) {
       switch enrol.phase {
       case .idle:
         SettingsRow(
-          "Enrol this Mac",
-          description: "Approve this Mac from another device so it can open chats, terminals and transcripts on cloud machines."
+          "Approve this Mac",
+          description: "Approve it from a device you already use, so it can open chats, terminals and transcripts on your other computers."
         ) {
-          Button("Enrol this Mac…") { enrol.start() }
+          Button("Approve this Mac…") { enrol.start() }
             .pillButton(.accent, small: true)
         }
 
       case .starting:
         SettingsRow(
           "Preparing this Mac…",
-          description: "Creating a join request with this Mac’s device keys."
+          description: "Making a request your other devices can approve."
         ) {
           SpinningIcon(name: .spin, size: Scale.iconLg, color: Palette.secondary)
             .accessibilityHidden(true)
@@ -267,7 +267,7 @@ public struct DeviceEnrolSection: View {
             .accessibilityHidden(true)
         }
 
-      case .waiting(let requestID, let approvalURL):
+      case .waiting(_, let approvalURL):
         SettingsRow(
           "Waiting for approval",
           description: enrol.waitingNote
@@ -277,11 +277,9 @@ public struct DeviceEnrolSection: View {
             intent: enrol.isExpiryLow ? .warning : .muted
           )
         }
-        SettingsCommandRow(
-          title: "On a computer that runs Bossanova",
-          description: "Open a terminal on a computer that runs Bossanova and run this command.",
-          command: "boss devices approve \(requestID)"
-        )
+        SettingsRow(
+          "On a computer that runs Bossanova", description: "Open Bossanova on it. It asks you to approve this Mac."
+        ) { EmptyView() }
         SettingsStackRow {
           SettingsRowText(
             title: { Text("With a phone or browser you already approved") },
@@ -330,7 +328,7 @@ public struct DeviceEnrolSection: View {
                 .font(.system(size: Scale.fsSmall))
                 .foregroundStyle(Palette.cardBody)
                 .frame(maxWidth: .infinity, alignment: .leading)
-              Button("Doesn't match") { enrol.confirmMismatch() }
+              Button("Doesn’t match") { enrol.confirmMismatch() }
                 .pillButton(small: true)
               Button("Matches") { enrol.confirmMatches() }
                 .pillButton(.accent, small: true)
@@ -341,10 +339,10 @@ public struct DeviceEnrolSection: View {
 
       case .enrolled(let enrolment):
         SettingsRow(
-          "This Mac is enrolled",
+          "This Mac is approved",
           description: enrol.fingerprint.map { "Fingerprint \($0)" } ?? "Device \(enrolment.deviceID)"
         ) {
-          StatusDot(text: "Enrolled", intent: .success)
+          StatusDot(text: "Approved", intent: .success)
         }
 
       case .mismatch:
@@ -359,7 +357,7 @@ public struct DeviceEnrolSection: View {
       case .expired:
         SettingsRow(
           "This request expired",
-          description: "Requests last 10 minutes. Start a new one and run the new command it shows."
+          description: "Requests last 10 minutes. Start again to get a new one."
         ) {
           Button("Start again") { enrol.startAgain() }
             .pillButton(.accent, small: true)

@@ -91,3 +91,19 @@ private final class Phone {
     #expect(phone.warnings.first?.hasPrefix("gone: Your answer didn’t go through.") == true)
   }
 }
+
+@Test("an answer under a borrowed name knows its question @chat.AC546004") func anAnswerUnderABorrowedNameKnowsItsQuestion() throws {
+  let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+  try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+  defer { try? FileManager.default.removeItem(at: directory) }
+  let slots = NoticeSlots(directory: directory)
+  let names = (0..<NoticeSlots.names.count).map { slots.borrow(for: "q\($0)", now: Date(timeIntervalSince1970: Double($0))) }
+  #expect(Set(names) == Set(NoticeSlots.names))
+  #expect(slots.borrow(for: "q3") == names[3])
+  #expect(slots.borrow(for: "another") == names[0], "the one lent longest ago")
+
+  let notice = QuestionNotice(ChatQuestion(id: "another", text: "Which?", options: ["A", "B"]), agent: "Claude")
+  let id = QuestionNotice.id(notice.actions[1], for: "another")
+  #expect(QuestionNotice.read(actionID: id, about: "another") == ("option:1", true))
+  #expect(QuestionNotice.read(actionID: id, about: "q0").isCurrent == false)
+}

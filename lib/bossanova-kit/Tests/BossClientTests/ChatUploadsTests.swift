@@ -1084,7 +1084,7 @@ import Testing
         return peer
       }
       let first = await channel.upload(url) { _ in }
-      #expect(first == .failed("Daemon offline."))
+      #expect(first == .failed("Computer offline."))
       let second = await channel.upload(url) { _ in }
       guard case .uploaded = second else {
         Issue.record("expected reconnect after daemon offline, got \(second)")

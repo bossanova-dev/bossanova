@@ -9,7 +9,7 @@ import (
 
 const (
 	privateRemedyMode    = pb.CloudControl_CLOUD_CONTROL_READ_ONLY
-	privateRemedySetting = "read-only"
+	privateRemedySetting = "View only"
 )
 
 var commandContent = contentTable(commandOneof, map[protoreflect.Name]bool{
@@ -19,6 +19,7 @@ var commandContent = contentTable(commandOneof, map[protoreflect.Name]bool{
 	"list_repo_prs":         false,
 	"list_tracker_issues":   true,
 	"get_chat_transcript":   true,
+	"read_chat_file":        true,
 	"list_accounts":         false,
 	"get_repo":              false,
 	"get_repo_setup":        false,
@@ -38,6 +39,7 @@ var commandContent = contentTable(commandOneof, map[protoreflect.Name]bool{
 	"list_agent_models":     false,
 	"list_addable_agents":   false,
 	"get_daemon_software":   false,
+	"get_agent_sign_in":     false,
 	"list_session_labels":   false,
 	// The page key leaves the daemon only sealed to a viewer device approved
 	// on this machine, so even private mode lets it out.
@@ -139,7 +141,7 @@ func cloudControlAllows(mode pb.CloudControl, access CommandAccess, classified, 
 
 // CloudControlPrivateText explains a content refusal without exposing payloads.
 func CloudControlPrivateText(hostname string) string {
-	return fmt.Sprintf("boss on %s keeps agent content on the machine (cloud control is private); set `cloud_control` to `%s` in that machine's local settings.json to share content without allowing remote changes", hostname, privateRemedySetting)
+	return fmt.Sprintf("Bossanova on %s keeps what agents write on that computer (cloud control is private); choose %s in Bossanova's settings there to share it without allowing remote changes", hostname, privateRemedySetting)
 }
 
 // DeviceVerificationRequiredText explains that the caller must verify its

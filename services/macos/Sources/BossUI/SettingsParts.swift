@@ -1,5 +1,7 @@
 import AppKit
+import BossApp
 import BossCore
+import Sharing
 import SwiftUI
 
 // The web's settings building blocks (services/web/src/shared/ui/settings), drawn in its tokens:
@@ -387,6 +389,38 @@ extension SettingsEmptyRow where Action == EmptyView {
   init(note: String) { self.init(note: note) { EmptyView() } }
 }
 
+extension SettingsEmptyRow where Action == ReadAgainButton? {
+  init(_ note: EmptyListNote, model: AppModel) {
+    self.init(note: note.text) { note.isUnread ? ReadAgainButton(model: model) : nil }
+  }
+}
+
+/// Reads every polled list again.
+struct ReadAgainButton: View {
+  let model: AppModel
+  var body: some View { Button("Try again") { model.router.readAgain() }.pillButton(small: true) }
+}
+
+/// A list still being read, or one that could not be, which is not the same as an empty one.
+struct SettingsReadRow: View {
+  let loading: String
+  let error: String?
+  let read: () async -> Void
+
+  var body: some View {
+    SettingsEmptyRow(note: error ?? loading) {
+      if error != nil { Button("Try again") { Task { await read() } }.pillButton(small: true) }
+    }
+  }
+}
+
+extension AppModel {
+  /// Makes a change, and says so when it could not be made.
+  func attempt(_ work: () async throws -> Void) async {
+    do { try await work() } catch { banner = Banner(text: error.localizedDescription, isError: true) }
+  }
+}
+
 /// A row whose fields stack full width (`.set-row.is-stack`), as a form inside a card does.
 struct SettingsStackRow<Content: View>: View {
   @ViewBuilder let content: Content
@@ -395,25 +429,6 @@ struct SettingsStackRow<Content: View>: View {
     VStack(alignment: .leading, spacing: Scale.sp8) { content }
       .frame(maxWidth: .infinity, alignment: .leading)
       .padding(.vertical, Scale.sp16)
-  }
-}
-
-/// A command to run on a machine (`SettingsCommandRow`), under the row's words, with Copy.
-struct SettingsCommandRow: View {
-  let title: String
-  let description: String
-  let command: String
-
-  var body: some View {
-    VStack(alignment: .leading, spacing: Scale.sp8) {
-      SettingsRowText(title: { Text(title) }, description: description)
-      HStack(spacing: Scale.sp12) {
-        SettingsCode(text: command)
-        CopyButton(text: command)
-      }
-    }
-    .padding(.vertical, Scale.sp16)
-    .frame(minHeight: SettingsMetrics.rowHeight)
   }
 }
 
@@ -622,9 +637,10 @@ struct PillButtonBody: View {
     let height = isSmall ? Scale.hCtl : Scale.hCtlLg
     // One under half the height: a radius of exactly half leaves slivers at the ends.
     let shape = RoundedRectangle(cornerRadius: height / 2 - 1)
-    let ground =
-      tone == .accent ? (lit ? Token.accentHover : Token.accent) : (lit ? Token.btnHover : Token.btn)
-    let ink = tone == .accent ? Palette.onAccent : tone == .danger ? Color.bossDanger : Palette.cardBody
+    // A disabled accent pill is a plain one faded: faded, its words on the accent can't be read.
+    let isAccent = tone == .accent && isEnabled
+    let ground = isAccent ? (lit ? Token.accentHover : Token.accent) : (lit ? Token.btnHover : Token.btn)
+    let ink = isAccent ? Palette.onAccent : tone == .danger ? Color.bossDanger : Palette.cardBody
     HStack(spacing: Scale.sp6) { configuration.label }
       .font(.system(size: isSmall ? Scale.fsMini : Scale.fsSmall, weight: .medium))
       .foregroundStyle(ink)
@@ -632,7 +648,7 @@ struct PillButtonBody: View {
       .padding(.horizontal, Scale.sp12)
       .frame(height: height)
       .background(shape.fill(ground).shadow(color: Palette.cardShadow, radius: 1, y: 0.5))
-      .overlay(shape.strokeBorder(tone == .accent ? Color.clear : Token.ring, lineWidth: Scale.strokeHair))
+      .overlay(shape.strokeBorder(isAccent ? Color.clear : Token.ring, lineWidth: Scale.strokeHair))
       .contentShape(shape)
       .opacity(isEnabled ? 1 : 0.45)
       .onHover { isHovered = $0 }
@@ -858,13 +874,40 @@ struct SettingsListFilter: View {
 /// The note a list shows in place of its table (`.set-list-empty`).
 struct SettingsListEmpty: View {
   let text: String
+  /// Reads the list again; set only where it could not be read.
+  var retry: (() async -> Void)?
 
   var body: some View {
-    Text(text)
-      .font(.system(size: Scale.fsSmall))
-      .foregroundStyle(Palette.secondary)
-      .fixedSize(horizontal: false, vertical: true)
-      .frame(minHeight: SettingsMetrics.emptyRowHeight, alignment: .leading)
+    HStack(spacing: Scale.sp12) {
+      Text(text)
+        .font(.system(size: Scale.fsSmall))
+        .foregroundStyle(Palette.secondary)
+        .fixedSize(horizontal: false, vertical: true)
+      if let retry { Button("Try again") { Task { await retry() } }.pillButton(small: true) }
+    }
+    .frame(minHeight: SettingsMetrics.emptyRowHeight, alignment: .leading)
+  }
+}
+
+/// Why a polled list shows no rows: it is still being read, it could not be read, or it has none.
+/// Only the last says so.
+struct EmptyListNote: Equatable {
+  let text: String
+  let isUnread: Bool
+
+  init(_ none: String, isLoading: Bool, error: (any Error)?) {
+    text = error?.localizedDescription ?? (isLoading ? "Loading…" : none)
+    isUnread = error != nil
+  }
+}
+
+extension SharedReader {
+  func emptyNote(_ none: String) -> EmptyListNote { EmptyListNote(none, isLoading: isLoading, error: loadError) }
+}
+
+extension SettingsListEmpty {
+  init(_ note: EmptyListNote, model: AppModel) {
+    self.init(text: note.text, retry: note.isUnread ? { model.router.readAgain() } : nil)
   }
 }
 

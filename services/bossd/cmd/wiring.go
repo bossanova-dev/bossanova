@@ -150,6 +150,7 @@ type daemonWiring struct {
 	contentKeys                    *contentkeys.Manager
 	deviceRoster                   *deviceroster.Service
 	organizationRoster             *upstream.OrganizationRosterSync
+	teams                          server.TeamDirectory
 	organizationRosterStore        func(string) upstream.OrganizationRosterStore
 	deviceRosterStore              func(string) deviceroster.Store
 	viewerApprovalStore            *db.ViewerDeviceApprovalStore

@@ -53,7 +53,7 @@ private struct SessionTrashContentView: View {
         Spacer(minLength: Scale.sp12)
       }
       SettingsPage(
-        "Trash", lede: "Archived sessions wait here. Restore one to bring it back on its branch with a new worktree.",
+        "Trash", lede: "Archived sessions wait here. Restore one to bring it back on its branch.",
         fitsContent: true
       ) {
         if let notice = SessionTrash.notice(trash.unread, subject: "Archived sessions") {
@@ -77,7 +77,9 @@ private struct SessionTrashContentView: View {
 
   @ViewBuilder var content: some View {
     if let error = trash.error {
-      EmptyState(title: "Couldn’t load the trash", message: error, isDanger: true)
+      EmptyState(title: "Couldn’t load the trash", message: error, isDanger: true) {
+        Button("Try Again") { Task { await trash.load() } }.pillButton(small: true)
+      }
     } else if let sessions = trash.sessions {
       if !sessions.isEmpty {
         list(sessions)

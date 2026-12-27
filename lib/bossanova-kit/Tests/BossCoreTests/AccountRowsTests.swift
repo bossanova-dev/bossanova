@@ -54,7 +54,7 @@ import Testing
 
   @Test func theDescriptionSaysWhereItAppliesAndItsPriority() {
     #expect(local { $0.priority = 3 }.description(machines, inUse: 0, status: .active) == "Only on delta · priority 3")
-    #expect(synced(SyncedAgentAccount.allDaemons).description(machines, inUse: 0, status: .active) == "All your daemons · priority 2")
+    #expect(synced(SyncedAgentAccount.allDaemons).description(machines, inUse: 0, status: .active) == "All your computers · priority 2")
     #expect(synced(SyncedAgentAccount.selectedDaemons).description(machines, inUse: 0, status: .active) == "delta, cloud (offline) · priority 2")
   }
 
@@ -62,7 +62,7 @@ import Testing
     let s = synced(SyncedAgentAccount.allDaemons)
     let count = s.inUse(["a": 1, "b": 1])
     #expect(count == 2)
-    #expect(s.description(machines, inUse: count, status: .active) == "All your daemons · priority 2 · in use by 2 sessions")
+    #expect(s.description(machines, inUse: count, status: .active) == "All your computers · priority 2 · in use by 2 sessions")
     #expect(local().description(machines, inUse: 1, status: .active).hasSuffix("in use by 1 session"))
   }
 
@@ -226,6 +226,6 @@ import Testing
     #expect(AccountGroups.note(isLoaded: true, total: 0, synced: 0, readFailed: false, onlineDaemons: 1) == "No accounts are registered")
     #expect(
       AccountGroups.note(isLoaded: true, total: 0, synced: 0, readFailed: false, onlineDaemons: 0)
-        == "No accounts are registered. Start bossd on your machine to add one.")
+        == "No accounts are registered. Open Bossanova on a computer to add one.")
   }
 }

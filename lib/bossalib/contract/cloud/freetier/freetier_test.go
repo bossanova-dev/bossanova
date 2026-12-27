@@ -43,8 +43,7 @@ func TestRefusedMessageNamesTheServersLimit(t *testing.T) {
 	}
 }
 
-// The Mac app cannot import this package, so it is tested against the same
-// fixture.
+// The whole sentence, as the CLI prints it.
 func TestRefusedMessageMatchesTheSharedFixture(t *testing.T) {
 	want, err := os.ReadFile("testdata/refused_message.txt")
 	if err != nil {

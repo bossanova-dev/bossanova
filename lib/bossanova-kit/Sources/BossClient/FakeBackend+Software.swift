@@ -3,7 +3,14 @@ import BossCore
 /// A preview computer's software: an update or a restart is over at the next look.
 extension FakeBackend {
   public func software(machineID: String) async throws -> MachineSoftware {
-    try mutate { w in
+    let isAway = try mutate { w in
+      guard w.looksAway > 0, w.software[machineID]?.isBusy == true else { return false }
+      w.looksAway -= 1
+      if let i = w.machines.firstIndex(where: { $0.id == machineID }) { w.machines[i].isOnline = w.looksAway == 0 }
+      return true
+    }
+    if isAway { throw BackendError(.offline, "The computer is offline") }
+    return try mutate { w in
       var s = w.software[machineID] ?? .preview
       let shown = s
       if s.state == .updating { s.version = s.latest }

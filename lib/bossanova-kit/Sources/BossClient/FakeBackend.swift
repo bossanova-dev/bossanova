@@ -12,6 +12,11 @@ public final class FakeBackend: BossBackend, Sendable {
     public var chats: [String: [Chat]] = [:]
     public var trashedChats: [String: [Chat]] = [:]
     public var transcripts: [String: Transcript] = [:]
+    /// How many answers find the prompt's id moved on, as one that counts down does each second.
+    public var movedPrompts = 0
+    /// The files other devices sent, by the name in the transcript's path, and the most a read gives.
+    public var chatFiles: [String: Data] = [:]
+    public var chatFilePart = 1 << 20
     public var machines: [Machine] = []
     public var offlineMachines: [Machine] = []
     public var repositories: [Repository] = []
@@ -33,6 +38,11 @@ public final class FakeBackend: BossBackend, Sendable {
     public var addableAgents: [AddableAgent] = AddableAgent.preview
     /// What each computer runs, by machine id; one without an entry has an update to install.
     public var software: [String: MachineSoftware] = [:]
+    /// How many looks at a computer that is updating or restarting find it offline.
+    public var looksAway = 0
+    public var agentSignIns: [String: AgentSignIn] = [:]
+    /// The repositories this machine trusts, by id.
+    public var trustedRepositories: Set<String> = []
     /// Each machine's rotation accounts, by machine id.
     public var agentAccounts: [String: [AgentAccountInfo]] = [:]
     /// The account registry; nil plays a backend that has none, as bossd has not.
@@ -44,6 +54,8 @@ public final class FakeBackend: BossBackend, Sendable {
     /// The account's preferences; nil plays a backend that cannot keep them, as bossd cannot.
     public var accountPreferences: AccountPreferences?
     public var githubLogin: String?
+    public var accountDeletion = AccountDeletion.preview
+    public var accountDeletionError: BackendError?
     public var triggers: [OrgTrigger] = []
     public var triggerRuns: [String: [TriggerRun]] = [:]
     public var apiTokens: [APIToken] = []
@@ -356,6 +368,13 @@ public final class FakeBackend: BossBackend, Sendable {
     return taken
   }
 
+  public func readChatFile(sessionID: String, chatID: String, name: String, offset: Int) async throws -> ChatFilePart {
+    record("read \(chatID) \(name) \(offset)")
+    try lose(.request)
+    guard let file = world.chatFiles[name] else { throw BackendError(.notFound, "This file is no longer on the computer") }
+    return ChatFilePart(data: file.dropFirst(offset).prefix(world.chatFilePart), total: file.count)
+  }
+
   public func trashedChats(sessionID: String) async throws -> [Chat] { world.trashedChats[sessionID] ?? [] }
 
   public func restoreChat(sessionID: String, chatID: String) async throws {
@@ -401,8 +420,38 @@ public final class FakeBackend: BossBackend, Sendable {
     case .choices(let indexes, let t): words = indexes.map(String.init).joined(separator: ",") + (t.isEmpty ? "" : " \(t)")
     }
     record("answer \(chatID) \(questionID) \(words)")
+    if try read(\.movedPrompts) > 0 {
+      update { w in
+        w.movedPrompts -= 1
+        if let i = w.transcripts[chatID]?.messages.lastIndex(where: { $0.question != nil }) { w.transcripts[chatID]?.messages[i].question?.id += "'" }
+      }
+      throw BackendError(.failed, "failed_precondition: the agent is no longer waiting on this question: the agent is no longer waiting on this permission prompt")
+    }
     update { w in
       if let i = w.chats[sessionID]?.firstIndex(where: { $0.id == chatID }) { w.chats[sessionID]?[i].status = .working }
+    }
+  }
+
+  public func closeTask(_ task: HumanTask, sessionID: String, answer: String?) async throws -> Bool {
+    record("\(answer == nil ? "dismiss" : "answer") task \(task.id)\(answer.map { " \($0)" } ?? "")")
+    var wasOpen = false
+    update { w in
+      guard let i = w.sessions.firstIndex(where: { $0.id == sessionID }) else { return }
+      wasOpen = w.sessions[i].humanTasks.contains { $0.id == task.id }
+      w.sessions[i].humanTasks.removeAll { $0.id == task.id }
+      w.sessions[i].askNextTask(after: task.id)
+    }
+    return wasOpen
+  }
+
+  public func assignTask(_ task: HumanTask, sessionID: String, to member: OrganizationMember) async throws {
+    record("assign task \(task.id) \(member.userID)")
+    update { w in
+      guard let i = w.sessions.firstIndex(where: { $0.id == sessionID }),
+        let j = w.sessions[i].humanTasks.firstIndex(where: { $0.id == task.id })
+      else { return }
+      (w.sessions[i].humanTasks[j].assigneeUserID, w.sessions[i].humanTasks[j].assigneeName) = (member.userID, member.name)
+      w.sessions[i].askNextTask(after: task.id)
     }
   }
 
@@ -706,7 +755,7 @@ public final class FakeBackend: BossBackend, Sendable {
     return MachineSettings(
       name: machine?.hostname, worktreeBaseDir: "~/.bossanova/worktrees", pollIntervalSeconds: 60,
       defaultAgent: "claude", isNotificationsEnabled: true, isAccountRotationEnabled: true,
-      isProofPagesEnabled: true, isErrorTrackingEnabled: true, cloudControl: "Full",
+      isProofPagesEnabled: true, isErrorTrackingEnabled: true, cloudControl: CloudAccess.full.label,
       isEncryptionRequired: machine?.isEncryptionRequired)
   }
 
@@ -929,6 +978,7 @@ public struct UnconfiguredBackend: BossBackend {
     sessionID: String, chatID: String, text: String, uploadIDs: [String], shouldHoldIfBlocked: Bool
   ) async throws -> SendOutcome { throw Self.error }
   public func withdrawHeldReply(sessionID: String, chatID: String, replyID: String) async throws -> HeldReply? { throw Self.error }
+  public func readChatFile(sessionID: String, chatID: String, name: String, offset: Int) async throws -> ChatFilePart { throw Self.error }
   public func uploadChannel(sessionID: String, chatID: String, daemonID: String) -> (any ChatUploadChannel)? { nil }
   public func terminalChannel(sessionID: String, chatID: String, daemonID: String) -> (any ChatTerminalChannel)? { nil }
   public func trashedChats(sessionID: String) async throws -> [Chat] { throw Self.error }
@@ -938,6 +988,7 @@ public struct UnconfiguredBackend: BossBackend {
   public func deleteSession(id: String) async throws { throw Self.error }
   public func emptyTrash() async throws -> Int { throw Self.error }
   public func answerQuestion(sessionID: String, chatID: String, questionID: String, answer: QuestionAnswer) async throws { throw Self.error }
+  public func closeTask(_ task: HumanTask, sessionID: String, answer: String?) async throws -> Bool { throw Self.error }
   public func newChat(sessionID: String, title: String, firstMessage: String, agent: AgentChoice) async throws -> String { throw Self.error }
   public func recordChat(sessionID: String, chatID: String, title: String, agent: AgentChoice) async throws { throw Self.error }
   public func timeline(sessionID: String) async throws -> [TimelineStep] { throw Self.error }
@@ -1032,4 +1083,13 @@ public final class FakeTerminalChannel: ChatTerminalChannel, @unchecked Sendable
   public func send(_ bytes: Data) async { _ = lock.withLock { continuation?.yield(.output(bytes)) } }
   public func resize(cols: Int, rows: Int) async {}
   public func close() async { lock.withLock { continuation?.finish() } }
+}
+
+extension Session {
+  /// Moves an ask that was a task to the reader's next one, if any, as bossd does.
+  fileprivate mutating func askNextTask(after id: String) {
+    guard attention.humanTaskID == id else { return }
+    guard let next = humanTasks.first(where: isForReader) else { return attention = Attention(kind: .inProgress) }
+    (attention.humanTaskID, attention.sentence, attention.targetChatID) = (next.id, next.title, next.chatID)
+  }
 }

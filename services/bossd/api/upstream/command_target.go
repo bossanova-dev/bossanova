@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/kit/config"
@@ -280,8 +279,7 @@ func localModeProto(mode config.CloudControlMode) pb.CloudControl {
 
 func (c *StreamClient) targetRefusal(target *authorizedTarget, cmd *pb.OrchestratorCommand) string {
 	if target.repoName != "" {
-		selector := "'" + strings.ReplaceAll(target.repoName+"=default", "'", "'\"'\"'") + "'"
-		return fmt.Sprintf("cloud control is %s for %s on %s; run `boss settings --cloud-control-repo %s` on %s to restore the default", target.mode, target.repoName, c.hostname, selector, c.hostname)
+		return fmt.Sprintf("cloud control is %s for %s on %s; change it in Bossanova's settings on that computer", target.mode, target.repoName, c.hostname)
 	}
 	return c.cloudControlCommandRefusal(localModeProto(target.mode), cmd)
 }

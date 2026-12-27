@@ -43,7 +43,7 @@ let package = Package(
 #else
 let package = Package(
   name: "BossanovaKit",
-  platforms: [.macOS(.v26), .iOS(.v26)],
+  platforms: [.macOS(.v26), .iOS(.v26), .watchOS(.v26)],
   products: portableProducts + [
     .library(name: "BossProto", targets: ["BossProto"]),
     .library(name: "BossClient", targets: ["BossClient"]),

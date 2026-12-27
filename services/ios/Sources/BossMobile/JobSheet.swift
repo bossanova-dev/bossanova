@@ -101,11 +101,11 @@ struct JobSheet: View {
     Section {
       FieldRow(title: "Name", text: $job.name, prompt: "nightly-report")
       if isNew {
-        SetPicker("Machine", selection: $job.machineID, options: choose(job.machineID, online.map { ($0.id, $0.hostname) }))
+        SetPicker("Computer", selection: $job.machineID, options: choose(job.machineID, online.map { ($0.id, $0.hostname) }))
         SetPicker("Repository", selection: $job.repoID, options: choose(job.repoID, machineRepos.map { ($0.id, $0.name) }))
           .disabled(job.machineID.isEmpty)
       } else {
-        SetRow("Machine") { SetValue(text: job.machineName) }
+        SetRow("Computer") { SetValue(text: job.machineName) }
       }
       SetPicker(
         ScheduleWords.runModeTitle, selection: $wakesChat, options: [(false, ScheduleWords.startSession), (true, ScheduleWords.wakeChat)])

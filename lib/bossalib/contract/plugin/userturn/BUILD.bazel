@@ -2,13 +2,19 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 go_library(
     name = "userturn",
-    srcs = ["userturn.go"],
+    srcs = [
+        "leading_path.go",
+        "userturn.go",
+    ],
     importpath = "github.com/recurser/bossalib/contract/plugin/userturn",
     visibility = ["//visibility:public"],
 )
 
 go_test(
     name = "userturn_test",
-    srcs = ["userturn_test.go"],
+    srcs = [
+        "leading_path_test.go",
+        "userturn_test.go",
+    ],
     embed = [":userturn"],
 )

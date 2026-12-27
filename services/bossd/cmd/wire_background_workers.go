@@ -17,6 +17,7 @@ func (w *daemonWiring) wireBackgroundWorkers() {
 		w.trackedGo("skill-refresh", func() { w.factorySkills.RefreshAfterUpgrade(w.pollerCtx) })
 	}
 	w.trackedGo("unrecorded-worktree-reconcile", w.runWorktreeReconcile)
+	w.trackedGo("stranded-human-tasks", w.returnStrandedHumanTasks)
 	// Re-derive Claude account identities off the startup path: each lookup is
 	// a network call to Anthropic, and daemon startup never waits on it.
 	w.trackedGo("claude-identity-backfill", func() {

@@ -586,7 +586,7 @@ public actor AttachUploadChannel: ChatUploadChannel {
       switch message {
       case .text:
         // bosso's only text frame says the machine's daemon is offline; it closes next.
-        settleAll("Daemon offline.")
+        settleAll("Computer offline.")
       case .binary(let data):
         receive(data)
       }
@@ -598,7 +598,7 @@ public actor AttachUploadChannel: ChatUploadChannel {
     let message =
       switch s.closeCode {
       case 4005: Self.oldDaemonMessage
-      case 4004: "This machine keeps its content local, so files cannot be attached."
+      case 4004: "This computer keeps its content local, so files cannot be attached."
       case 4003: "This chat is no longer available."
       case 1011 where makeSeal != nil && !hadContext && s.closeReason == Self.oldDaemonCloseReason: Self.oldDaemonMessage
       default: Self.connectionClosedMessage
@@ -634,7 +634,7 @@ public actor AttachUploadChannel: ChatUploadChannel {
         activeSeal = seal
         return true
       }
-      teardownSocket(s, message: "Daemon offline.")
+      teardownSocket(s, message: "Computer offline.")
       return false
     case .binary(let data):
       guard let header = AttachFrame.header(data) else {

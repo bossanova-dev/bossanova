@@ -67,6 +67,10 @@ type Server struct {
 	// on its poll tick for every live chat. Zero value is usable.
 	titles titleProbe
 
+	// activities keeps the transcripts of the chats people have open, which are
+	// read every few seconds. Zero value is usable.
+	activities activityReads
+
 	// initProber reads the stream-json system/init event backing
 	// DescribeMCPSurface. Nil means the live prober, which spawns a real claude
 	// process; tests replace it so they never exec claude.
@@ -618,7 +622,7 @@ func (s *Server) ReadTranscript(_ context.Context, req *bossanovav1.ReadTranscri
 	read := readTranscript
 	if req.GetShouldIncludeActivity() {
 		read = func(path string, maxMessages int32) ([]*bossanovav1.ChatMessage, string, bool, error) {
-			return readActivity(path, req.GetWorkDir(), maxMessages)
+			return s.activities.read(path, req.GetWorkDir(), maxMessages)
 		}
 	}
 	msgs, finalAssistant, exists, err := read(path, req.MaxMessages)

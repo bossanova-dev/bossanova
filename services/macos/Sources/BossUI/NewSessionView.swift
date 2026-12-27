@@ -175,7 +175,7 @@ private struct NewSessionComposer: View {
     PillMenu(
       title: kind.label, icon: kind.icon, placeholder: "Session type…", selected: kind.rawValue,
       groups: { q in
-        PickGroups.menu(kinds.map { PickRow(value: $0.rawValue, label: $0.label, icon: $0.icon.rawValue) }, query: q)
+        PickGroups.menu(NewSession.Kind.allCases.map { PickRow(value: $0.rawValue, label: $0.label, icon: $0.icon.rawValue) }, query: q)
       },
       pick: { kind = NewSession.Kind(rawValue: $0) ?? kind })
     PillMenu(
@@ -219,11 +219,6 @@ private struct NewSessionComposer: View {
         }
     }
     AgentPills(choice: $agent, agents: agents, models: models, fallbackAgent: defaultAgent)
-  }
-
-  /// The session types this backend can start: a pull request or issue needs its picker's list.
-  var kinds: [NewSession.Kind] {
-    NewSession.Kind.allCases.filter { model.hasFullMachineContent || ($0 != .existingPullRequest && $0 != .issue) }
   }
 
   var missingPick: Bool {
@@ -321,6 +316,8 @@ struct CommandPalette: View {
     var icon: WebIconName?
     /// A session result, which draws its state's glyph, its repository and its state.
     var found: Session?
+    /// The key that runs it, where one does here.
+    var key: String?
     let run: @MainActor () -> Void
   }
 
@@ -333,12 +330,12 @@ struct CommandPalette: View {
   var groups: [(String, [Command])] {
     var navigation: [Command] = []
     if model.capabilities.contains(.machineContent) {
-      navigation.append(Command(id: "new", title: "New session", icon: .plus) { model.isNewSessionShown = true })
+      navigation.append(Command(id: "new", title: "New session", icon: .plus, key: model.selectedSessionID == nil ? "n" : "c") { model.isNewSessionShown = true })
     }
     navigation += [
-      Command(id: "sessions", title: "Go to Sessions", icon: .sessions) { model.show(.view(.all)) },
-      Command(id: "needs", title: "Sessions that need you", icon: .bolt) { model.show(.view(.needs)) },
-      Command(id: "settings", title: "Open settings", icon: .gear) { openSettings() },
+      Command(id: "sessions", title: "Go to Sessions", icon: .sessions, key: "⌘1") { model.show(.view(.all)) },
+      Command(id: "needs", title: "Sessions that need you", icon: .bolt, key: "⌘2") { model.show(.view(.needs)) },
+      Command(id: "settings", title: "Open settings", icon: .gear, key: "⌘,") { openSettings() },
       Command(id: "scheduler", title: "Open Scheduler", icon: .clock) {
         model.opensSchedulerInSettings = true
         openSettings()
@@ -346,14 +343,14 @@ struct CommandPalette: View {
     ]
     let sessionCommands = session.map { s in
       SessionAction.allCases.filter { model.applies($0, to: s) }.map { action in
-        Command(id: "session-\(action.id)", title: action.label(for: s), icon: action.webIcon(for: s)) { model.perform(action, on: s) }
+        Command(id: "session-\(action.id)", title: action.label(for: s), icon: action.webIcon(for: s), key: action.key.isEmpty ? nil : action.key) { model.act(action, on: s) }
       }
     } ?? []
     var view: [Command] = []
     if model.selectedSessionID == nil {
       view += [
-        Command(id: "find", title: "Find in view", icon: .search) { model.find() },
-        Command(id: "filter", title: "Add a filter", icon: .filter) { model.isFilterMenuShown = true },
+        Command(id: "find", title: "Find in view", icon: .search, key: "⌘F") { model.find() },
+        Command(id: "filter", title: "Add a filter", icon: .filter, key: "f") { model.isFilterMenuShown = true },
       ]
     }
     view.append(Command(id: "newview", title: "Save as a new view", icon: .layers) {
@@ -457,6 +454,7 @@ struct CommandPalette: View {
         }
         Text(c.title).foregroundStyle(words).lineLimit(1)
         Spacer(minLength: 0)
+        if let key = c.key { KeyChip(key: key) }
       }
     }
   }
@@ -498,6 +496,7 @@ struct ShortcutsView: View {
     ("Session",
       SessionAction.allCases.filter { !$0.key.isEmpty }.map { ([$0.key], $0.label) } + [
         ([AppModel.verifyAgainKey], "Verify again"), (["n"], "New chat"), (["c"], "New session"), (["Esc", "←"], "Back to sessions"), (["⌥⌘I"], "Show or hide details"),
+        (["j", "k", "⌥⌘↓", "⌥⌘↑"], "Next or previous that needs you"), (["⇧⌘M"], "Merge"), (["⌘⌫"], "Archive, outside a text box"), (["⌘Z"], "Undo the last action"),
       ]),
     ("Chat", [(["↩"], "Send message"), (["⌥↩"], "New line")]),
   ]

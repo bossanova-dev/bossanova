@@ -11,11 +11,14 @@ struct RenameField: View {
   /// The web's field box; off where the row around the field already draws one.
   var isBoxed = true
   let commit: (String) -> Void
+  /// Run after Return or Escape, to hand the keyboard on.
+  var leave: (() -> Void)?
 
-  init(initial: String, placeholder: String = "Session name", isBoxed: Bool = true, commit: @escaping (String) -> Void) {
+  init(initial: String, placeholder: String = "Session name", isBoxed: Bool = true, leave: (() -> Void)? = nil, commit: @escaping (String) -> Void) {
     _text = State(initialValue: initial)
     self.placeholder = placeholder
     self.isBoxed = isBoxed
+    self.leave = leave
     self.commit = commit
   }
 
@@ -23,8 +26,8 @@ struct RenameField: View {
     TextField(placeholder, text: $text)
       .textFieldStyle(.plain)
       .foregroundStyle(Token.text)
-      .onSubmit { finish(text) }
-      .onExitCommand { finish("") }
+      .onSubmit { finish(text, then: leave) }
+      .onExitCommand { finish("", then: leave) }
       .background(TakesKeyboard { finish(text) })
       .padding(.horizontal, isBoxed ? Scale.sp6 : 0)
       .frame(minWidth: 120, maxWidth: .infinity, minHeight: isBoxed ? Scale.hCtlSm : nil)
@@ -38,10 +41,11 @@ struct RenameField: View {
   }
 
   /// Return, Escape and leaving the field each end the edit; only the first counts.
-  func finish(_ title: String) {
+  func finish(_ title: String, then next: (() -> Void)? = nil) {
     guard !isDone else { return }
     isDone = true
     commit(title)
+    next?()
   }
 }
 
@@ -78,18 +82,8 @@ private struct TakesKeyboard: NSViewRepresentable {
       take()
     }
 
-    /// The editable field drawn over this view's middle.
-    func fieldOver(in root: NSView) -> NSTextField? {
-      let middle = convert(CGPoint(x: bounds.midX, y: bounds.midY), to: nil)
-      func search(_ view: NSView) -> NSTextField? {
-        if let f = view as? NSTextField, f.isEditable, f.convert(f.bounds, to: nil).contains(middle) { return f }
-        return view.subviews.lazy.compactMap(search).first
-      }
-      return search(root)
-    }
-
     func take() {
-      guard field == nil, let window, let root = window.contentView, let found = fieldOver(in: root) else { return }
+      guard field == nil, let window, let found = editableField(in: window) else { return }
       field = found
       window.makeFirstResponder(found)
       NotificationCenter.default.addObserver(

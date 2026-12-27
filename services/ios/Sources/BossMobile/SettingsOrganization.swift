@@ -191,13 +191,25 @@ struct MembersPage: View {
             }
           }
         }
-        Button("Copy email") { model.copy(m.email) }
+        Button("Copy email") { model.copyFromMenu(m.email, "Email copied") }
         if let exit = menu.exit {
-          Button(exit == .leave ? "Leave…" : exit == .remove ? "Remove…" : "Revoke invitation", role: .destructive) {
-            if exit == .revoke { change("Invitation revoked") { try await $0.removeMember(organizationID: organizationID, m) } } else { asking = Ask(member: m, exit: exit) }
-          }
+          Button(exit == .leave ? "Leave…" : exit == .remove ? "Remove…" : "Revoke invitation", role: .destructive) { take(exit, m) }
         }
       }
+    }
+    .swipeActions(allowsFullSwipe: false) {
+      if let exit = menu.exit {
+        Button { take(exit, m) } label: { Label(menu: exit == .leave ? "Leave…" : exit == .remove ? "Remove…" : "Revoke", .x) }.tint(Token.redFill)
+      }
+    }
+  }
+
+  /// An invitation is revoked at once: it can be sent again. Leaving and removing ask.
+  func take(_ exit: MemberMenu.Exit, _ m: OrganizationMember) {
+    if exit == .revoke {
+      change("Invitation revoked") { try await $0.removeMember(organizationID: organizationID, m) }
+    } else {
+      asking = Ask(member: m, exit: exit)
     }
   }
 
@@ -240,6 +252,7 @@ struct NotesPage: View {
   let organizationID: String
   @State private var notes: [OrganizationNote]?
   @State private var quota: NoteQuota?
+  @State private var deleting: OrganizationNote?
   @State private var error: String?
   @State private var isAdding = false
 
@@ -251,16 +264,26 @@ struct NotesPage: View {
           RowWords(title: note.parts.title, detail: note.parts.detail)
           if let at = note.createdAt { Text(Day.short(at)).font(Face.mini).foregroundStyle(Palette.tertiary).padding(.bottom, Scale.sp3) }
         }
-          .swipeActions {
-            Button("Delete", role: .destructive) { delete(note) }.tint(Token.redFill)
+          // It asks first, so it neither goes with a full swipe nor takes the role that removes the row.
+          .swipeActions(allowsFullSwipe: false) {
+            Button("Delete…") { deleting = note }.tint(Token.redFill)
           }
-          .contextMenu { Button("Delete", role: .destructive) { delete(note) } }
+          .contextMenu { Button("Delete…", role: .destructive) { deleting = note } }
       }
     }
     .toolbar {
       AddButton(label: "New note") { isAdding = true }
     }
+    .confirmationDialog(
+      "Delete “\(deleting?.parts.title ?? "")”?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+      titleVisibility: .visible, presenting: deleting
+    ) { note in
+      Button("Delete note", role: .destructive) { delete(note) }
+    } message: { _ in
+      Text("Agents in this organization stop seeing it. It can’t be brought back.")
+    }
     .task { await reload() }
+    .refreshable { await reload() }
     .phoneSheet(isPresented: $isAdding) {
       NewNoteSheet { title, detail in
         do {
@@ -276,7 +299,7 @@ struct NotesPage: View {
   }
 
   func delete(_ note: OrganizationNote) {
-    model.write {
+    model.write("Note deleted") {
       try await $0.deleteNote(organizationID: organizationID, id: note.id)
       await reload()
     }
@@ -302,7 +325,7 @@ private struct NewNoteSheet: View {
   @Environment(\.dismiss) private var dismiss
 
   var body: some View {
-    SheetFrame(title: "New note") {
+    SheetFrame(title: "New note", isUnsaved: !(title + detail).isEmpty) {
       TokenForm {
         TextField("Title", text: $title)
         TextField("What agents should know", text: $detail, axis: .vertical).lineLimit(4...12)
@@ -447,6 +470,7 @@ struct TriggersPage: View {
   @State private var triggers: [OrgTrigger]?
   @State private var eventNames: [String: String] = [:]
   @State private var error: String?
+  @State private var deleting: OrgTrigger?
 
   var body: some View {
     SettingsForm(
@@ -459,12 +483,25 @@ struct TriggersPage: View {
           SetRow(t.name, "\(t.typeLabel) · \(t.firesOn(eventNames: eventNames))") { StatusDot(text: "", intent: t.isEnabled ? .success : .muted) }
             .accessibilityValue(t.isEnabled ? "Enabled" : "Disabled")
         }
+        .swipeActions(allowsFullSwipe: false) {
+          Button { deleting = t } label: { Label(menu: "Delete…", .trash) }.tint(Token.redFill)
+          TurnButton(isOn: t.isEnabled) { on in write { try await $0.setTriggerEnabled(id: t.id, on) } }
+        }
       }
     }
     .toolbar {
       AddButton(label: "New trigger, opens in your browser") { model.openExternal(model.webURL("\(organizationID)/settings/triggers/new")) }
     }
+    .asksToDelete($deleting, name: \.name, says: { _ in OrgTrigger.deleteWarning }) { t in write { try await $0.deleteTrigger(id: t.id) } }
     .task { await reload() }
+    .refreshable { await reload() }
+  }
+
+  func write(_ body: @escaping @MainActor (any BossBackend) async throws -> Void) {
+    model.write {
+      try await body($0)
+      await reload()
+    }
   }
 
   func reload() async {
@@ -536,7 +573,7 @@ private struct TriggerPage: View {
                 dismiss()
               }
             }
-          } message: { Text("Events stop starting sessions. Sessions it already started stay.") }
+          } message: { Text(OrgTrigger.deleteWarning) }
       }
     }
     .task { runs = (try? await model.router.current.triggerRuns(id: trigger.id)) ?? [] }
@@ -586,6 +623,7 @@ struct WebhooksPage: View {
   @State private var secret: String?
   @State private var webhooks: [OrgWebhook]?
   @State private var error: String?
+  @State private var deleting: OrgWebhook?
 
   var body: some View {
     SettingsForm("Webhooks") {
@@ -602,6 +640,13 @@ struct WebhooksPage: View {
           }
           .accessibilityValue(w.isEnabled ? "Enabled" : "Disabled")
         }
+        .swipeActions(allowsFullSwipe: false) {
+          Button { deleting = w } label: { Label(menu: "Delete…", .trash) }.tint(Token.redFill)
+          // A retire-only webhook can be turned off, never back on.
+          if w.isEnabled || !w.isRetireOnly {
+            TurnButton(isOn: w.isEnabled) { on in write { try await $0.setWebhookEnabled(organizationID: organizationID, id: w.id, on) } }
+          }
+        }
       }
     }
     .toolbar {
@@ -613,7 +658,18 @@ struct WebhooksPage: View {
         Task { await reload() }
       }
     }
+    .asksToDelete($deleting, name: \.title, says: { _ in OrgWebhook.deleteWarning }) { w in
+      write { try await $0.deleteWebhook(organizationID: organizationID, id: w.id) }
+    }
     .task { await reload() }
+    .refreshable { await reload() }
+  }
+
+  func write(_ body: @escaping @MainActor (any BossBackend) async throws -> Void) {
+    model.write {
+      try await body($0)
+      await reload()
+    }
   }
 
   func reload() async {
@@ -691,7 +747,7 @@ private struct WebhookPage: View {
                 dismiss()
               }
             }
-          } message: { Text("Session events stop going to this endpoint.") }
+          } message: { Text(OrgWebhook.deleteWarning) }
       }
     }
     .phoneSheet(isPresented: $isEditing, detents: [.large]) {
@@ -721,4 +777,12 @@ private struct WebhookPage: View {
       deliveries = [d] + (deliveries ?? []).filter { $0.id != d.id }
     }
   }
+}
+
+private extension OrgTrigger {
+  static let deleteWarning = "Events stop starting sessions. Sessions it already started stay."
+}
+
+private extension OrgWebhook {
+  static let deleteWarning = "Session events stop going to this endpoint."
 }

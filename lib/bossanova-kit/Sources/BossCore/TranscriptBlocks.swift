@@ -27,13 +27,18 @@ public enum TranscriptFolding {
   static let actors = ["github": "GitHub", "bossanova": "Bossanova", "agent": "Agent"]
   static let automation: [ChatRole: String] = [.build: "Build", .repair: "Repair", .verify: "Verify"]
 
-  static func time(_ stamp: String) -> Date? {
-    guard !stamp.isEmpty else { return nil }
+  /// One of each for good: making one costs more than reading a hundred times with it.
+  private nonisolated(unsafe) static let fractional = formatter([.withInternetDateTime, .withFractionalSeconds])
+  private nonisolated(unsafe) static let whole = formatter([.withInternetDateTime])
+
+  private static func formatter(_ options: ISO8601DateFormatter.Options) -> ISO8601DateFormatter {
     let f = ISO8601DateFormatter()
-    f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-    if let d = f.date(from: stamp) { return d }
-    f.formatOptions = [.withInternetDateTime]
-    return f.date(from: stamp)
+    f.formatOptions = options
+    return f
+  }
+
+  public static func time(_ stamp: String) -> Date? {
+    stamp.isEmpty ? nil : fractional.date(from: stamp) ?? whole.date(from: stamp)
   }
 
   /// Folds a transcript into what the Chats view draws (transcript.ts transcriptOf). The agent's
@@ -62,13 +67,28 @@ public enum TranscriptFolding {
     return folder.blocks
   }
 
+  /// The person's own turns among the blocks, each under its block's name.
+  public static func turns(_ blocks: [TranscriptBlock]) -> [(key: String, text: String, at: Date?)] {
+    blocks.compactMap { if case .user(let key, let text) = $0 { (key, text, time(String(key.dropFirst("user-".count)))) } else { nil } }
+  }
+
   struct Folder {
     var blocks: [TranscriptBlock] = []
     var turn: [ChatMessage] = []
     var anchor: Date?
     var answering = false
     var lastLink = ""
+    var named: [String: Int] = [:]
     let automation: String?
+
+    /// A block's name comes from its first message, not its place: only the newest messages are read,
+    /// so every place moves as the chat grows.
+    mutating func name(_ kind: String, _ m: ChatMessage) -> String {
+      let name = "\(kind)-\(m.timestamp.isEmpty ? String(blocks.count) : m.timestamp)"
+      let before = named[name, default: 0]
+      named[name] = before + 1
+      return before == 0 ? name : "\(name)-\(before)"
+    }
 
     static func isWords(_ m: ChatMessage) -> Bool { m.role != .tool }
 
@@ -101,12 +121,12 @@ public enum TranscriptFolding {
       }
       blocks.append(
         .work(
-          key: "work-\(blocks.count)", rows: rows, startedAt: anchor ?? TranscriptFolding.time(first.timestamp),
+          key: name("work", first), rows: rows, startedAt: anchor ?? TranscriptFolding.time(first.timestamp),
           endedAt: TranscriptFolding.time((next ?? work.last ?? first).timestamp)))
     }
 
     mutating func say(_ m: ChatMessage) {
-      blocks.append(.prose(key: "prose-\(blocks.count)", text: m.text))
+      blocks.append(.prose(key: name("prose", m), text: m.text))
       anchor = TranscriptFolding.time(m.timestamp)
     }
 
@@ -128,14 +148,14 @@ public enum TranscriptFolding {
         push(m, source: "automation", actor: actor, text: "started \(m.text)", url: "")
         return
       }
-      blocks.append(.user(key: "user-\(blocks.count)", text: m.text))
+      blocks.append(.user(key: name("user", m), text: m.text))
       anchor = TranscriptFolding.time(m.timestamp)
       answering = true
     }
 
     mutating func push(_ m: ChatMessage, source: String, actor: String, text: String, url: String) {
       let at = TranscriptFolding.time(m.timestamp)
-      blocks.append(.event(key: "event-\(blocks.count)", source: source, actor: actor, text: text, url: url, at: at))
+      blocks.append(.event(key: name("event", m), source: source, actor: actor, text: text, url: url, at: at))
       anchor = at
     }
   }
@@ -199,5 +219,14 @@ public enum ChatActivity: Sendable, Equatable {
     case .working: "\(agent) is working."
     case .asleep: "This chat is asleep. Sending a message wakes it."
     }
+  }
+}
+
+extension Transcript {
+  /// Whether the agent's last reply asks in plain words, which the reply box answers. A chat that
+  /// waits without one waits on something its terminal shows (the web's `questionLine`).
+  public var asksInWords: Bool {
+    guard let said = messages.last(where: { $0.role == .assistant && !$0.text.isEmpty })?.text else { return false }
+    return said.split(separator: "\n").contains { $0.trimmingCharacters(in: .whitespaces.union(["*", "_"])).hasSuffix("?") }
   }
 }

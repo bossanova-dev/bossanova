@@ -40,14 +40,8 @@ public actor AttachTerminalChannel: ChatTerminalChannel {
 
   private static let encryptionFailedMessage =
     "The terminal's encryption check failed, so it was closed."
-  private static let approvalRequiredMessage =
-    "Approve \(ThisDevice.words) on your Devices page to open this machine's encrypted terminal."
   private static let oldDaemonMessage =
     "This machine's boss is too old to open an encrypted terminal. Update boss on that machine."
-  private static let approvalRefusals: Set<String> = [
-    "viewer device is not approved on this daemon",
-    "cloud terminals are limited to approved devices on this machine",
-  ]
 
   /// How long input typed while the connection is replaced is kept for the new one. Older
   /// keystrokes are not run later against a screen the person has not seen.
@@ -262,11 +256,6 @@ public actor AttachTerminalChannel: ChatTerminalChannel {
         let freshNonce = UUID().uuidString.lowercased()
         do {
           preparedSeal = try await makeSeal(freshNonce)
-        } catch let error as SealedAttachCustodyError
-          where error == .daemonNotOnRoster || error == .rosterUpgradeRequired
-        {
-          if isStale { return }
-          return end(error.localizedDescription)
         } catch let error where EnrolledDeviceCustody.isTransientTransportError(error) {
           if isStale { return }
           failures += 1
@@ -275,7 +264,7 @@ public actor AttachTerminalChannel: ChatTerminalChannel {
           continue
         } catch {
           if isStale { return }
-          return end(SealedAttachCustodyError.daemonNotTrusted.localizedDescription)
+          return end(SealedAttachCustodyError(error).localizedDescription)
         }
         if isStale { return }
         nonce = freshNonce
@@ -287,6 +276,8 @@ public actor AttachTerminalChannel: ChatTerminalChannel {
       let s: any AttachSocket
       do { s = try await connect(nonce) } catch {
         if isStale { return }
+        let why = SealedAttachCustodyError(error)
+        if why.refusesToken { return end(why.localizedDescription) }
         failures += 1
         emit(.reconnecting)
         try? await clock.sleep(for: backoff(failures))
@@ -397,8 +388,8 @@ public actor AttachTerminalChannel: ChatTerminalChannel {
         case .resync:
           emit(.resync)
         case .exit(let reason):
-          if Self.approvalRefusals.contains(reason) {
-            end(Self.approvalRequiredMessage)
+          if UnknownDeviceRefusal.reasons.contains(reason) {
+            end(UnknownDeviceRefusal.message)
           } else {
             end(reason.isEmpty ? "The terminal ended." : Self.sentence(reason))
           }

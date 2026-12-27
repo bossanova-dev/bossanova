@@ -1,25 +1,39 @@
 import BossApp
+import BossClient
 import BossCore
 import SwiftUI
 
 /// One block of a conversation: the person's message in a bubble, the agent's reply with copy and
 /// quote, its work folded into "Worked for 41m", and quiet event rows.
-struct BlockView: View {
+struct BlockView: View, Equatable {
   let block: TranscriptBlock
   let isLive: Bool
   let now: Date
+  /// The files of the person's own message.
+  var files: [ShownFile] = []
   let copy: @MainActor (String) -> Void
   let quote: (String) -> Void
 
+  /// Drawn again only for what it shows, and not for each key typed under the chat. The clock moves
+  /// the time on live work, and by the hour the day an event names.
+  nonisolated static func == (a: Self, b: Self) -> Bool {
+    func hour(_ d: Date) -> Int { Int(d.timeIntervalSinceReferenceDate / 3600) }
+    return a.block == b.block && a.files == b.files && a.isLive == b.isLive && (a.isLive ? a.now == b.now : hour(a.now) == hour(b.now))
+  }
+
   var body: some View {
     switch block {
-    case .user(_, let text): UserBubble(text: text)
+    case .user(_, let text): UserBubble(text: RecordedFiles(text).words, files: files)
     case .prose(_, let text):
       VStack(alignment: .leading, spacing: Scale.sp4) {
-        Markdown(text: text)
+        Markdown(text: text, copy: copy)
         HStack(spacing: 0) {
-          action(.copy, "Copy") { copy(text) }
-          action(.sendback, "Quote in reply") { quote(text) }
+          CopyButton { copy(text) } label: { CopyIcon(isCopied: $0, color: Palette.tertiary).actionSize() }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Copy")
+          Button { quote(text) } label: { Image(web: .sendback, size: Scale.iconLg).foregroundStyle(Palette.tertiary).actionSize() }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Quote in reply")
         }
         .padding(.leading, -Scale.sp10)
       }
@@ -29,14 +43,6 @@ struct BlockView: View {
     case .event(_, let source, let actor, let text, let url, let at):
       event(source, Text(verbatim: actor).fontWeight(.medium).foregroundStyle(Palette.body) + Text(verbatim: " \(text)"), url, at)
     }
-  }
-
-  func action(_ icon: WebIconName, _ label: String, _ run: @escaping () -> Void) -> some View {
-    Button(action: run) {
-      Image(web: icon, size: Scale.iconLg).foregroundStyle(Palette.tertiary).frame(width: 38, height: 36).contentShape(Rectangle())
-    }
-    .buttonStyle(.plain)
-    .accessibilityLabel(label)
   }
 
   func event(_ source: String, _ line: Text, _ url: String, _ at: Date?) -> some View {
@@ -56,15 +62,30 @@ struct BlockView: View {
   }
 }
 
+private extension View {
+  /// The room an icon under a message takes, and the touches it takes.
+  func actionSize() -> some View { frame(width: 40, height: 36).reach(4, 2) }
+}
+
 /// The person's words at the right, at most four fifths of the column. A reply to a review page
 /// shows as its quotes and replies. A very long message folds.
 struct UserBubble: View {
   let text: String
+  var files: [ShownFile] = []
   @State private var isExpanded = false
 
   var isLong: Bool { text.utf8.count > 4_000 || text.utf8.lazy.filter { $0 == UInt8(ascii: "\n") }.count >= 40 }
 
   var body: some View {
+    VStack(alignment: .trailing, spacing: Scale.sp6) {
+      if !text.isEmpty { words }
+      if !files.isEmpty { SentFilesView(files: files).padding(.leading, Scale.sp48 + Scale.sp12) }
+    }
+    .frame(maxWidth: .infinity, alignment: .trailing)
+    .padding(.bottom, Scale.sp20)
+  }
+
+  var words: some View {
     HStack(spacing: 0) {
       Spacer(minLength: Scale.sp48 + Scale.sp12)
       VStack(alignment: .leading, spacing: Scale.sp8) {
@@ -89,7 +110,57 @@ struct UserBubble: View {
       .padding(.horizontal, Scale.sp16)
       .background(RoundedRectangle(cornerRadius: Phone.card, style: .continuous).fill(Token.bubble))
     }
-    .padding(.bottom, Scale.sp20)
+  }
+}
+
+/// A message that has not gone yet, faded as the web's, with what it waits for.
+struct HeldBubble: View {
+  let text: String
+  var files: [ShownFile] = []
+  let reason: String
+  /// Nil for one the app put together, which the reply box could not show as it was written.
+  let edit: (() -> Void)?
+  let cancel: () -> Void
+
+  var body: some View {
+    VStack(alignment: .trailing, spacing: 0) {
+      if !text.isEmpty { words }
+      if !files.isEmpty { SentFilesView(files: files).opacity(0.6).padding(.top, text.isEmpty ? 0 : Scale.sp6) }
+      HStack(spacing: Scale.sp14) {
+        HStack(spacing: Scale.sp4) {
+          Image(web: .clock, size: Scale.iconMd)
+          Text(reason)
+        }
+        .foregroundStyle(Palette.secondary)
+        Group {
+          if let edit { Button("Take back", action: edit).accessibilityHint("Puts the message back in the reply box") }
+          Button("Cancel", action: cancel).accessibilityLabel("Cancel the waiting message")
+        }
+        .buttonStyle(.plain)
+        .fontWeight(.semibold)
+        .foregroundStyle(Token.link)
+        .frame(minHeight: Phone.target)
+        .contentShape(Rectangle())
+      }
+      .font(Face.mini)
+      .padding(.trailing, Scale.sp4)
+    }
+    .frame(maxWidth: .infinity, alignment: .trailing)
+    .padding(.bottom, Scale.sp10)
+  }
+
+  var words: some View {
+    Text(verbatim: QuotedReply.parse(text)?.plain ?? text)
+      .font(Face.body)
+      .foregroundStyle(Palette.title)
+      .lineSpacing(3)
+      .lineLimit(12)
+      .padding(.vertical, Scale.sp10)
+      .padding(.horizontal, Scale.sp16)
+      .background(RoundedRectangle(cornerRadius: Phone.card, style: .continuous).fill(Token.bubble))
+      .opacity(0.6)
+      .padding(.leading, Scale.sp48 + Scale.sp12)
+      .accessibilityLabel("Message, not sent yet: \(text)")
   }
 }
 
@@ -101,6 +172,23 @@ struct QuotedText: View {
   var body: some View {
     Text(verbatim: text).font(Face.small).foregroundStyle(Palette.secondary).lineLimit(lines).fixedSize(horizontal: false, vertical: true)
       .quoteBar()
+  }
+}
+
+/// "Working for 12s" with no step to open yet. It looks like the fold that takes its place.
+struct WorkingLine: View {
+  let label: String
+
+  var body: some View {
+    HStack(spacing: Scale.sp6) {
+      Spinner(name: .sparkle, size: Scale.iconMd)
+      Text(label)
+    }
+    .font(Face.body)
+    .foregroundStyle(Palette.secondary)
+    .frame(minHeight: 36)
+    .accessibilityElement(children: .combine)
+    .padding(.bottom, Scale.sp10)
   }
 }
 
@@ -118,7 +206,7 @@ struct WorkFold: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
-      Button { withAnimation(.snappy) { isOpen.toggle() } } label: {
+      Button { moving { isOpen.toggle() } } label: {
         HStack(spacing: Scale.sp6) {
           if isLive { Spinner(name: .sparkle, size: Scale.iconMd) }
           Text(label)
@@ -127,7 +215,7 @@ struct WorkFold: View {
         .font(Face.body)
         .foregroundStyle(Palette.secondary)
         .frame(minHeight: 36)
-        .contentShape(Rectangle())
+        .reach(4)
       }
       .buttonStyle(.plain)
       .accessibilityValue(isOpen ? "Expanded" : "Collapsed")
@@ -164,6 +252,8 @@ struct WorkFold: View {
 /// code in blocks that scroll sideways.
 struct Markdown: View {
   let text: String
+  /// Set where a code block offers to be copied.
+  var copy: (@MainActor (String) -> Void)?
 
   var body: some View {
     let blocks = MarkdownBlock.parse(text)
@@ -196,9 +286,12 @@ struct Markdown: View {
     case .quote(let q):
       inline(q).foregroundStyle(Palette.secondary).quoteBar()
     case .code(_, let code):
-      ScrollView(.horizontal, showsIndicators: false) { Text(verbatim: code).font(Face.mono).textSelection(.enabled).padding(Scale.sp14) }
+      ScrollView(.horizontal, showsIndicators: false) {
+        Text(verbatim: code).font(Face.mono).textSelection(.enabled).padding(Scale.sp14).padding(.trailing, copy == nil ? 0 : Scale.sp32)
+      }
         .frame(maxWidth: .infinity, alignment: .leading)
         .codeBox(Scale.r2xl)
+        .overlay(alignment: .topTrailing) { if let copy { CopyCode(code: code, copy: copy) } }
     case .table(let header, _, let rows):
       // A table keeps its columns and scrolls, rather than wrapping each cell to a word a line.
       ScrollView(.horizontal, showsIndicators: false) {
@@ -224,5 +317,24 @@ struct Markdown: View {
     }
     for run in a.runs where run.link != nil { a[run.range].foregroundColor = Token.link }
     return Text(a)
+  }
+}
+
+/// Copies a whole code block, with what runs off the screen. Long lines fade out under it.
+private struct CopyCode: View {
+  let code: String
+  let copy: @MainActor (String) -> Void
+
+  var body: some View {
+    CopyButton { copy(code) } label: {
+      CopyIcon(isCopied: $0).frame(width: 40, height: 40)
+        // The code's ground is see-through, so the page's goes under it.
+        .background { RoundedRectangle(cornerRadius: Scale.rXl, style: .continuous).fill(Token.codeBg).background(Palette.content, in: .rect(cornerRadius: Scale.rXl)) }
+        .shadow(color: Palette.content.opacity(0.9), radius: 6, x: -6)
+        .reach(2, 2)
+    }
+    .buttonStyle(.plain)
+    .padding(Scale.sp2)
+    .accessibilityLabel("Copy code")
   }
 }

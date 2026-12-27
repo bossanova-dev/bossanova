@@ -137,6 +137,8 @@ func (r *cloudRedactor) redactContent(ctx context.Context, obj proto.Message) bo
 			value.Messages = nil
 			value.FinalAssistantText = ""
 			value.Reason = ""
+			value.HeldReplies = nil
+			value.CanHoldReplies = false
 			value.SealedBody = nil
 			return true
 		}
@@ -147,7 +149,18 @@ func (r *cloudRedactor) redactContent(ctx context.Context, obj proto.Message) bo
 		// so older CLI and Mac app releases see an empty transcript, which is
 		// the intended fail-closed result.
 		// See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
-		sealResultContent(ctx, r, value, transcriptIdentityFields)
+		r.sealTranscript(ctx, value)
+		return true
+	// A withdrawn reply. One on a transcript is sealed with the transcript.
+	case *pb.HeldReply:
+		if r.scopePrivate(ctx) {
+			value.Text = ""
+			value.Attachments = nil
+			value.Reason = ""
+			value.SealedBody = nil
+			return true
+		}
+		sealResultContent(ctx, r, value, heldReplyIdentityFields)
 		return true
 	case *pb.TrackerIssue:
 		if r.scopePrivate(ctx) {

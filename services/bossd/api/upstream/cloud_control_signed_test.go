@@ -173,8 +173,8 @@ func TestSignedControl_AttachmentSend_TerminalEncryption_AC290601(t *testing.T) 
 				if event := recvEvent(t, out).GetResult(); !event.GetOk() || !event.GetSendChatMessage().GetDelivered() {
 					t.Fatalf("send failed: %v", event)
 				}
-				if handler.sendAgentID != "ca" || handler.sendAttachments.ActingUserID != "user-1" || !slices.Equal(handler.sendAttachments.UploadIDs, []string{"up-1", "up-2"}) {
-					t.Fatalf("send fields: agent=%q attachments=%v", handler.sendAgentID, handler.sendAttachments)
+				if handler.sendAgentID != "ca" || handler.sendOptions.ActingUserID != "user-1" || !slices.Equal(handler.sendOptions.UploadIDs, []string{"up-1", "up-2"}) {
+					t.Fatalf("send fields: agent=%q attachments=%v", handler.sendAgentID, handler.sendOptions)
 				}
 				return
 			}

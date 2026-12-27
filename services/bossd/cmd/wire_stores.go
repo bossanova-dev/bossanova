@@ -14,6 +14,7 @@ import (
 	"github.com/recurser/bossalib/daemonstate"
 	bossanovav1 "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/kit/config"
+	"github.com/recurser/bossalib/kit/safego"
 	"github.com/recurser/bossd/internal/adapter/migrate"
 	"github.com/rs/zerolog/log"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -209,6 +210,7 @@ func (w *daemonWiring) wireStores() error {
 	w.pendingTrackerMerges = db.NewPendingTrackerMergeStore(database)
 	w.proxyTokens = db.NewProxyTokenStore(database)
 	w.triggerLaunches = db.NewTriggerLaunchStore(database)
+	w.heldReplies = db.NewHeldReplyStore(database)
 
 	w.autoArchives = db.NewAutoArchiveStore(database)
 	w.repos = db.NewRepoStore(database, db.WithRepoSecrets(repoSecrets))
@@ -423,28 +425,10 @@ func (w *daemonWiring) wireStores() error {
 		if err != nil || chat == nil {
 			return
 		}
-		// Publish the per-chat status delta first so the stream sees a
-		// fresh status alongside any session-level UPDATED delta the
-		// recompute below emits via displayComputer.SetOnUpdate.
-		if entry := w.chatStatusTracker.Get(agentSessionID); entry != nil {
-			// The waiting marker (BOS-668) is derived by the recompute BELOW,
-			// so this delta carries the previous pass's marker. That is the
-			// right trade: publishing promptly matters more than a one-tick-old
-			// reason, and SetOnWaitingChange re-publishes the moment the
-			// derivation actually flips the chat.
-			st, reason := status.PromoteWaiting(entry.Status, w.chatStatusTracker.Waiting(agentSessionID))
-			w.streamBus.Publish(upstream.StreamEvent{
-				Status: &upstream.StatusEvent{
-					Status: &bossanovav1.ChatStatusDelta{
-						SessionId:      chat.SessionID,
-						AgentSessionId: agentSessionID,
-						Status:         st,
-						WaitingReason:  reason,
-						LastOutputAt:   timestamppb.New(entry.LastOutputAt),
-					},
-				},
-			})
-		}
+		// The per-chat status delta goes first so the stream sees a fresh status
+		// alongside any session-level UPDATED delta the recompute below emits via
+		// displayComputer.SetOnUpdate.
+		w.publishChatStatus(chat.SessionID, agentSessionID)
 		_ = recompute.Recompute(ctx, chat.SessionID)
 
 		// A chat leaving WORKING may free a session whose archive (BOS-1380)
@@ -453,6 +437,7 @@ func (w *daemonWiring) wireStores() error {
 		if srv := w.archiveSeam.Load(); srv != nil {
 			srv.NudgePendingArchive(chat.SessionID)
 			srv.NudgePendingFinish(chat.SessionID)
+			srv.NudgeHeldReplies()
 		}
 
 		// Auto-rotate interactive chats on LIMITED transitions (BOS-175). The
@@ -605,6 +590,61 @@ func (w *daemonWiring) wireStores() error {
 	// backfill follows both so it recomputes labels from the final states.
 
 	return nil
+}
+
+// publishChatStatus sends a chat's current status upstream, followed by the
+// question it waits on, if any.
+func (w *daemonWiring) publishChatStatus(sessionID, agentSessionID string) {
+	entry := w.chatStatusTracker.Get(agentSessionID)
+	if entry == nil {
+		return
+	}
+	// The waiting marker (BOS-668) is derived by the recompute that follows, so
+	// this delta carries the previous pass's marker. That is the right trade:
+	// publishing promptly matters more than a one-tick-old reason, and
+	// SetOnWaitingChange re-publishes the moment the derivation actually flips
+	// the chat.
+	st, reason := status.PromoteWaiting(entry.Status, w.chatStatusTracker.Waiting(agentSessionID))
+	w.streamBus.Publish(upstream.StreamEvent{Status: &upstream.StatusEvent{Status: &bossanovav1.ChatStatusDelta{
+		SessionId:      sessionID,
+		AgentSessionId: agentSessionID,
+		Status:         st,
+		WaitingReason:  reason,
+		LastOutputAt:   timestamppb.New(entry.LastOutputAt),
+	}}})
+	if st == bossanovav1.ChatStatus_CHAT_STATUS_QUESTION {
+		safego.Go(log.Logger, func() { w.publishWaitingQuestion(sessionID, agentSessionID) })
+	}
+}
+
+// waitingQuestionTimeout bounds reading a question off a chat's terminal. The
+// orchestrator holds a notification for a few seconds, so a later one is no use.
+const waitingQuestionTimeout = 4 * time.Second
+
+// publishWaitingQuestion follows a chat's QUESTION status with the question
+// itself, which the orchestrator passes on, sealed, in the notification to the
+// person's phone. It is a second delta because reading the question takes a
+// terminal capture, and the status must not wait for it.
+func (w *daemonWiring) publishWaitingQuestion(sessionID, agentSessionID string) {
+	srv := w.archiveSeam.Load()
+	if srv == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), waitingQuestionTimeout)
+	defer cancel()
+	question := srv.WaitingQuestion(ctx, sessionID, agentSessionID)
+	entry := w.chatStatusTracker.Get(agentSessionID)
+	if question == nil || entry == nil || entry.Status != bossanovav1.ChatStatus_CHAT_STATUS_QUESTION {
+		return
+	}
+	w.streamBus.Publish(upstream.StreamEvent{Status: &upstream.StatusEvent{Status: &bossanovav1.ChatStatusDelta{
+		SessionId:      sessionID,
+		AgentSessionId: agentSessionID,
+		Status:         entry.Status,
+		LastOutputAt:   timestamppb.New(entry.LastOutputAt),
+		Question:       question,
+		HasQuestion:    true,
+	}}})
 }
 
 func (w *daemonWiring) repairQueueTTL() time.Duration {

@@ -13,7 +13,7 @@ struct SessionTrashView: View {
   @Bindable var model: AppModel
 
   var body: some View {
-    if model.hasFullMachineContent {
+    if model.capabilities.contains(.machineContent) {
       SessionTrashContentView(model: model)
     } else {
       VStack(spacing: 0) {

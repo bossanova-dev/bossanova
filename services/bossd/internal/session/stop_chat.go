@@ -26,7 +26,17 @@ func (l *Lifecycle) StopChat(ctx context.Context, sessionID, agentSessionID stri
 	if chat.SessionID != sessionID {
 		return fmt.Errorf("agent chat %s belongs to another session: %w", agentSessionID, domain.ErrNotFound)
 	}
-	if chat.TmuxSessionName == nil || *chat.TmuxSessionName == "" {
+	release, err := l.sleepHeldReplies(ctx, agentSessionID, chatPaneWait)
+	if err != nil {
+		return err
+	}
+	defer release()
+	// Read again: the wait for the pane may have been for a wake.
+	chat, err = l.agentChats.GetByAgentSessionID(ctx, agentSessionID)
+	if err != nil {
+		return fmt.Errorf("get agent chat %s: %w", agentSessionID, err)
+	}
+	if chat == nil || chat.TmuxSessionName == nil || *chat.TmuxSessionName == "" {
 		return nil
 	}
 	return l.ReapIdleChatTmuxSession(ctx, sessionID, agentSessionID, *chat.TmuxSessionName)

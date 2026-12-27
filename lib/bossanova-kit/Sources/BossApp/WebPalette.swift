@@ -74,6 +74,8 @@ public enum Palette {
   public static let sidebar = Token.bgSidebar
   /// `--bg`: the list's and the open session's ground.
   public static let content = Token.bg
+  /// `--bg` in the dark theme: the Lock Screen card, which is dark over any wallpaper.
+  public static let liveCard = Token.web(light: 0x151B23, dark: 0x151B23)
   /// `--active`: the selected sidebar row, chat or session action.
   public static let selection = Token.active
   /// `--tab-on`: the view tab that is showing.

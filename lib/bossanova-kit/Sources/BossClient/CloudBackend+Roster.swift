@@ -292,8 +292,21 @@ public struct RosterReader: Sendable {
   /// 2. With no head and no saved state, requires zero entries and returns `.empty`.
   /// 3. Otherwise requires a head, or throws `RosterError.rollback`.
   /// 4. Verifies `saved.records + page.entries` against the pinned and served heads before persisting.
+  ///
+  /// Another reader can save a newer roster while the list is on its way, which then looks rolled
+  /// back beside it. Only that is read once more: with the saved head unmoved, a rollback stands.
   public func refresh(userSubject: String) async throws -> RosterRead {
     let saved = try store.load(userSubject: userSubject)
+    do {
+      return try await refresh(userSubject: userSubject, saved: saved)
+    } catch let error as RosterError where error == .rollback || error == .storageChanged {
+      let latest = try store.load(userSubject: userSubject)
+      guard latest?.roster.head != saved?.roster.head else { throw error }
+      return try await refresh(userSubject: userSubject, saved: latest)
+    }
+  }
+
+  private func refresh(userSubject: String, saved: RosterSnapshot?) async throws -> RosterRead {
     let sinceSeq: UInt64
     if let saved {
       guard saved.roster.head.seq < UInt64.max else {

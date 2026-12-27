@@ -24,6 +24,7 @@ import (
 
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/githubcallback"
+	"github.com/recurser/bossalib/models"
 )
 
 // fixedTime is an arbitrary stable timestamp for deterministic JSON assertions.
@@ -348,6 +349,21 @@ func TestRunCallbackListWithClient_TableFooterAndIDFilter(t *testing.T) {
 	}
 	if !strings.Contains(got, "cb-2") || !strings.Contains(got, "1 callbacks (complete listing)") {
 		t.Fatalf("list missing row/footer:\n%s", got)
+	}
+}
+
+func TestRunCallbackListWithClient_SaysWhatADeliveryWaitsFor_Chat_AC534614(t *testing.T) {
+	for _, reason := range []string{models.GitHubCallbackComposerOccupiedWait, models.GitHubCallbackChatBusyWait} {
+		cmd, out := newCallbackTestCmd()
+		fake := &fakeCallbackClient{callbacks: []*pb.GitHubCallback{{
+			Id: "cb-1", RepoOwner: "acme", RepoName: "widgets", PrNumber: 7, Trigger: "merged", State: "triggered", TargetChatId: "chat-1", LastError: reason,
+		}}}
+		if err := (&group{getenv: os.Getenv}).runCallbackListWithClient(cmd, fake); err != nil {
+			t.Fatalf("list: %v", err)
+		}
+		if got := out.String(); !strings.Contains(got, "waiting") || !strings.Contains(got, reason) {
+			t.Fatalf("list = %s, want the callback waiting, and why", got)
+		}
 	}
 }
 

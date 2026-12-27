@@ -1,0 +1,94 @@
+{
+  "cases": [
+    {
+      "name": "a plain label",
+      "value": "Chrome on Linux",
+      "text": "Chrome on Linux",
+      "quoted": "Chrome on Linux"
+    },
+    {
+      "name": "terminal escapes, line breaks and a bidi override",
+      "value": "\u001b[31mSafari\u001b[0m on\r\nmacOS\u2028\u202eevil\u0000 \u200b!",
+      "text": "[31mSafari[0m onmacOSevil !",
+      "quoted": "[31mSafari[0m onmacOSevil !"
+    },
+    {
+      "name": "leading blanks",
+      "value": "                                        This daemon:",
+      "text": "This daemon:",
+      "quoted": "This daemon:"
+    },
+    {
+      "name": "blanks inside and at the end",
+      "value": "Dave's  \t MacBook ",
+      "text": "Dave's MacBook",
+      "quoted": "Dave's MacBook"
+    },
+    {
+      "name": "line ends between blanks",
+      "value": "Safari \r\n\u2028 \u0085 on macOS",
+      "text": "Safari on macOS",
+      "quoted": "Safari on macOS"
+    },
+    {
+      "name": "every wide blank",
+      "value": "a\u00a0\u1680\u2000\u200a\u202f\u205f\u3000b",
+      "text": "a b",
+      "quoted": "a b"
+    },
+    {
+      "name": "letters and symbols that draw nothing",
+      "value": "a\u2800\u2800\u3164\u115f\u1160\uffa0b",
+      "text": "a b",
+      "quoted": "a b"
+    },
+    {
+      "name": "format characters between blanks",
+      "value": "a \u200b \u202e b",
+      "text": "a b",
+      "quoted": "a b"
+    },
+    {
+      "name": "nothing but blanks",
+      "value": " \u3000\u2800",
+      "text": "",
+      "quoted": ""
+    },
+    {
+      "name": "nothing but controls",
+      "value": "\n\u001b\u202e\u2028\ufffd",
+      "text": "",
+      "quoted": ""
+    },
+    {
+      "name": "a name with a line for another fingerprint",
+      "value": "delta\nFingerprint GENU-INEG-ENUI-NEGE",
+      "text": "deltaFingerprint GENU-INEG-ENUI-NEGE",
+      "quoted": "deltaFingerprint GENU-INEG-ENUI-NEGE"
+    },
+    {
+      "name": "a name with blank lines after it",
+      "value": "delta\nFingerprint GENU-INEG-ENUI-NEGE\n\u2800\n\u2800\n\u2800\n\u2800\n\u2800\n\u2800\n\u2800\n\u2800\n\u2800\n\u2800\n\u2800\n\u2800\n\u2800\n\u2800\n\u2800\n\u2800\n\u2800\n\u2800\n\u2800\n\u2800\n\u2800\n\u2800\n\u2800\n\u2800\n\u2800\n\u2800\n\u2800\n\u2800\n\u2800\n\u2800\n\u2800\n\u2800\n\u2800\n\u2800\n\u2800\n\u2800\n\u2800\n\u2800\n\u2800\n\u2800\n\u2800\n\u2800\n\u2800\n\u2800\n\u2800\n\u2800\n\u2800\n\u2800\n\u2800\n\u2800\n\u2800\n\u2800\n\u2800\n\u2800\n\u2800\n\u2800\n\u2800\n\u2800\n\u2800\n\u2800",
+      "text": "deltaFingerprint GENU-INEG-ENUI-NEGE",
+      "quoted": "deltaFingerprint GENU-INEG-ENUI-NEGE"
+    },
+    {
+      "name": "a name that closes its own quotes",
+      "value": "delta\u201d. Fingerprint GENU-INEG-ENUI-NEGE \u201c",
+      "text": "delta\u201d. Fingerprint GENU-INEG-ENUI-NEGE \u201c",
+      "quoted": "delta. Fingerprint GENU-INEG-ENUI-NEGE"
+    },
+    {
+      "name": "a name longer than any row",
+      "value": "\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9",
+      "text": "\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9",
+      "quoted": "\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u2026"
+    },
+    {
+      "name": "a blank where the name is cut",
+      "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa bbbbbbbbbbbbbbbbbbbb",
+      "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa bbbbbbbbbbbbbbbbbbbb",
+      "quoted": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\u2026"
+    }
+  ]
+}

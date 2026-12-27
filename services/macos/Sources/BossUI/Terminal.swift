@@ -303,7 +303,7 @@ struct TerminalPane: View {
     wakeError = nil
     switch await Self.wake(model.router.current, sessionID: session.id, chatID: chat.id) {
     case .attach(let tmux): woken[chat.id] = tmux
-    case .elsewhere: wakeError = "This chat runs on another machine. Attach from a shell with boss attach \(session.id)."
+    case .elsewhere: wakeError = "This chat runs on another computer, so its terminal can’t be shown here. The Chats tab still works."
     case .failed(let message): wakeError = "This chat’s terminal could not be started: \(message)"
     }
   }

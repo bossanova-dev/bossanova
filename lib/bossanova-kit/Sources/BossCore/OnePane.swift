@@ -79,6 +79,61 @@ public enum OnePaneScreen: Sendable, Equatable {
   }
 }
 
+/// One step of a phone's navigation stack in an open session, so sliding back goes up one level. A
+/// chat and a terminal carry their own ids: they slide away showing what they showed.
+public enum OnePaneStep: Hashable, Sendable {
+  /// The review page, Details, the chat list, or the only chat there is.
+  case page(sessionID: String)
+  case chat(sessionID: String, chatID: String)
+  case terminal(sessionID: String, chatID: String?)
+
+  public var sessionID: String {
+    switch self {
+    case .page(let id), .chat(let id, _), .terminal(let id, _): id
+    }
+  }
+}
+
+extension OnePaneScreen {
+  /// The steps under and up to this screen: a chat over the list it was chosen from, a terminal over
+  /// its chat.
+  public func steps(sessionID: String, chatCount: Int) -> [OnePaneStep] {
+    let page = OnePaneStep.page(sessionID: sessionID)
+    func over(_ chat: String?) -> [OnePaneStep] {
+      guard let chat, chatCount > 1 else { return [page] }
+      return [page, .chat(sessionID: sessionID, chatID: chat)]
+    }
+    switch self {
+    case .chat(let id): return over(id)
+    case .terminal(let id): return over(id) + [.terminal(sessionID: sessionID, chatID: id)]
+    case .proof, .details, .chatList: return [page]
+    }
+  }
+
+  /// What `step` shows while this screen is the one on top of `steps`.
+  public func shown(at step: OnePaneStep, of steps: [OnePaneStep]) -> OnePaneScreen {
+    switch step {
+    case .chat(_, let id): return .chat(id)
+    case .terminal(_, let id): return .terminal(chatID: id)
+    case .page:
+      guard steps.count > 1 else { return self }
+      if case .terminal(_, let id?) = steps[1] { return .chat(id) }
+      return .chatList
+    }
+  }
+
+  /// The place that shows this screen again.
+  public var place: SessionPlace {
+    switch self {
+    case .proof: .proof
+    case .details: .details
+    case .chatList, .chat(nil): .chatList
+    case .chat(let id?): .chat(id)
+    case .terminal(let id): .terminal(chatID: id)
+    }
+  }
+}
+
 /// The round buttons under a one-pane session's header that can read as pressed.
 public enum OnePaneTab: Sendable, Equatable {
   case proof, chats, details

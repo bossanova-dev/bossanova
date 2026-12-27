@@ -16,7 +16,7 @@ development-upgrade:
 	@$(MAKE) --no-print-directory -k -j $(DEVELOPMENT_HOSTS:%=development-upgrade-%)
 
 development-upgrade-%:
-	@ssh -o BatchMode=yes -o ConnectTimeout=15 $* bash -l -s -- $* < scripts/dev/upgrade-boss-host.sh
+	@ssh -o BatchMode=yes -o ConnectTimeout=15 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 $* bash -l -s -- $* < scripts/dev/upgrade-boss-host.sh
 
 ## clean-cache: Prune the Go build cache at GO_CACHE_MAX_GIB (100 GiB default).
 clean-cache:
@@ -28,7 +28,7 @@ clean-cache:
 ## browsers, Xcode DerivedData, old Android NDKs, old logs and Maestro
 ## output, stale temp dirs, package-manager caches; big model, emulator and simulator folders
 ## are only reported; see scripts/dev/recover-disk-space.mjs, which takes --dry-run), Docker caches,
-## ALL WhatsApp Desktop media (quits WhatsApp; chat text survives) and downloaded
+## and on macOS ALL WhatsApp Desktop media (quits WhatsApp; chat text survives) and downloaded
 ## macOS aerial wallpapers (re-downloaded on demand).
 WHATSAPP_MEDIA := $(HOME)/Library/Group Containers/group.net.whatsapp.WhatsApp.shared/Message/Media
 AERIAL_VIDEOS := $(HOME)/Library/Application Support/com.apple.wallpaper/aerials/videos
@@ -41,11 +41,15 @@ recover-disk-space:
 			docker buildx prune -a -f --builder "$$b" || true; \
 		done; \
 		docker volume prune -f; \
+	elif docker info 2>&1 | grep -q 'permission denied'; then \
+		echo "==> Docker is running but $$(id -un) may not use it; skipping Docker cleanup. See its size with: sudo docker system df"; \
 	else echo "==> Docker not running; skipping Docker cleanup"; fi
+ifeq ($(shell uname -s),Darwin)
 	@if pgrep -x WhatsApp >/dev/null; then osascript -e 'tell application id "net.whatsapp.WhatsApp" to quit'; sleep 3; fi
 	-rm -rf "$(WHATSAPP_MEDIA)"/*
 	rm -f "$(AERIAL_VIDEOS)"/*.mov
 	-killall WallpaperAgent 2>/dev/null
+endif
 
 ## clean: Remove build artifacts and generated code
 clean:

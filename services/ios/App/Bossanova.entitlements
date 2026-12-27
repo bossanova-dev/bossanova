@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- An App Store export turns this into production. -->
+	<key>aps-environment</key>
+	<string>development</string>
+	<!-- Where the app leaves the sessions' titles and content keys for its extensions. -->
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>group.dev.bossanova.ios</string>
+	</array>
+</dict>
+</plist>

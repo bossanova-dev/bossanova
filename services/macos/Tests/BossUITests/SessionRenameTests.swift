@@ -48,6 +48,15 @@ extension KeyboardFocusTests {
       }
     }
 
+    /// Presses Undo on the banner once it shows, and reports whether the backend then saw `call`.
+    func undoRename(_ o: SessionPageHost, sends call: String) async throws -> Bool {
+      for _ in 0..<40 where o.model.banner?.undo == nil { try await Task.sleep(for: .milliseconds(25)) }
+      guard let undo = o.model.banner?.undo else { return false }
+      undo()
+      for _ in 0..<40 where !o.fake.calls.contains(call) { try await Task.sleep(for: .milliseconds(25)) }
+      return o.fake.calls.contains(call)
+    }
+
     @Test func returnSavesTheTypedTitle() async throws {
       try await open("s-merge") { o in
         o.model.perform(.rename, on: o.session)
@@ -58,6 +67,9 @@ extension KeyboardFocusTests {
 
         #expect(try await renameCalls(o.fake) == ["rename s-merge Retry with backoff"])
         #expect(o.model.renamingSessionID == nil)
+
+        let old = "rename s-merge \(o.session.title)"
+        #expect(try await undoRename(o, sends: old), "Undo gives the old title back")
       }
     }
 

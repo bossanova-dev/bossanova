@@ -4,6 +4,7 @@ import { tempDir } from '../test-infra/test-tmpdir.mjs'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import * as fs from 'node:fs'
+import { syncBuiltinESMExports } from 'node:module'
 import { join } from 'node:path'
 import test from 'node:test'
 
@@ -171,6 +172,27 @@ test('finds a repository once, however many of its worktrees the roots contain',
   git(fixture.repo, 'worktree', 'add', '-q', '-b', 'two', elsewhere)
   const repos = discoverRepos([join(fixture.root, 'code'), join(fixture.root, 'elsewhere')])
   assert.deepEqual(repos, [fs.realpathSync(join(fixture.repo, '.git'))])
+})
+
+test('a folder that vanishes during the search does not end it', (t) => {
+  const fixture = repoWithWorktrees(t, ['one'])
+  const code = join(fixture.root, 'code')
+  const gone = join(code, 'a-vanished')
+  fs.mkdirSync(gone)
+  const real = fs.default.readdirSync
+  t.mock.method(fs.default, 'readdirSync', (path, ...rest) => {
+    const names = real(path, ...rest)
+    if (path === code)
+      fs.rmSync(gone, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+    return names
+  })
+  syncBuiltinESMExports()
+  t.after(() => {
+    t.mock.restoreAll()
+    syncBuiltinESMExports()
+  })
+  assert.deepEqual(discoverRepos([code]), [fs.realpathSync(join(fixture.repo, '.git'))])
+  assert.equal(fs.existsSync(gone), false)
 })
 
 test('boss missing from PATH means sessions are unknown on a host that runs bossd', (t) => {

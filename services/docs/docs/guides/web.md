@@ -278,10 +278,17 @@ its code, in the TUI, the Mac app or **Settings → Devices**.
 
 The browser keeps its private signing and encryption keys in its profile. **Settings → Devices**
 lists your computers and browsers with their fingerprints. Before an approved browser opens a
-computer's encrypted terminal, run `boss devices list` on that computer, compare its fingerprint
-with the computer's row, and choose **It matches**. A roster delivered by the relay never confirms
-a computer on its own. If a computer's key later differs from the one you confirmed, its row warns
-you; check the machine, choose **Forget old**, then confirm again.
+computer's encrypted terminal, choose **Confirm…** on the computer's row. A dialog shows its
+fingerprint. Run `boss devices fingerprint` on the computer itself, which prints one line made from
+that computer's own keys. Choose **It matches** only if that line shows the same fingerprint. Compare
+with nothing else: device lists and computer names come from the server, so they do not prove which
+computer it is. If the computer does not know the command, or prints no fingerprint, run
+`boss upgrade` on it first.
+
+If a computer's key later differs from the one you confirmed, its row warns you. Check the machine,
+then choose **Forget old**. If the device that approved this browser vouches for the new key, the row
+goes straight to **Trusted** and asks for no comparison. Otherwise choose **Confirm…** and compare the
+new fingerprint.
 
 To retire a browser, remove it from **Settings → Devices** on another device or run
 `boss devices revoke <device>`. Once a browser is linked, Bossanova asks it to keep its storage, so

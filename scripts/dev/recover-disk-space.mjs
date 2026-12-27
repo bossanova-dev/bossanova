@@ -19,24 +19,28 @@
 // - Go build cache entries unused for two hours, down to GO_CACHE_MAX_GIB (20 GiB), and the whole
 //   Go module cache once it passes GO_MODCACHE_MAX_GIB (20 GiB);
 // - bossd logs, Maestro test output and salvaged worktree changes past their LOG_RETENTION;
-// - `.terraform/providers` folders holding their own provider copies (`terraform init` relinks
-//   them; it says so once when no shared plugin cache is configured);
+// - `.terraform/providers` folders, and those under a TF_DATA_DIR of another name, that hold their
+//   own provider copies and that nothing has open (`terraform init` relinks them; it says so once
+//   when no shared plugin cache is configured);
 // - Playwright and puppeteer browsers beyond the newest two of each, and Xcode DerivedData no
 //   build has touched for two weeks, and Xcode device symbols for all but a device's newest OS;
 // - os.mkdtemp / os.MkdirTemp-shaped directories in the temp roots that this user owns and that
 //   nothing has touched for three days, and Codex runtime installs abandoned as long ago;
 // - folders of any name in /tmp untouched for two days, with no open file, socket or git repository
-//   inside (idle-scratch-dirs.mjs);
+//   inside (idle-scratch-dirs.mjs), and the same for `mktemp -d` folders in ~/.cache
+//   and, after three days, for every folder in ~/builds/<app>/tmp;
 // - dependency folders of repositories nobody has touched for 30 days;
 // - git-ignored `.next` and Gatsby `.cache` folders no build has written for 14 days, in any
 //   checkout or linked worktree, however active, unless a process is working in that project
 //   (build-cache-finders.mjs);
-// - entries unused for two hours in any Go or golangci-lint cache left in a temp directory;
+// - entries unused for two hours in any Go or golangci-lint cache left in a temp directory or in
+//   ~/builds/<app>/tmp;
 // - Android NDKs but the newest, once installed for 30 days, that nothing has open
 //   (android-sdk-leftovers.mjs);
 // - Docker and Earthly build cache unused for three days, untagged images and Docker Scout's cache;
 // - package-manager caches (npm, yarn, pnpm, uv, bun, and brew's old versions and downloads)
-//   through each manager's own clean command where it has one, plus the npx cache npm's command leaves behind;
+//   through each manager's own clean command where it has one, plus the npx
+//   packages npm's command leaves behind, except those a process is running from;
 // - simulator devices whose runtime is gone (`xcrun simctl delete unavailable`).
 // It also reports when swap is holding a large share of the disk, which no cleanup can reclaim, and
 // model, Android emulator and iOS simulator folders of 5 GiB or more, which only their owner can judge.
@@ -62,6 +66,14 @@ import { GOLANGCI_CACHE_SIGNATURE, GiB, evictGoCache, formatGiB } from './clean-
 import { compareVersions, duBytes, lstat, readText, readdir } from './disk-fs-lib.mjs'
 import { idleScratchDirs } from './idle-scratch-dirs.mjs'
 import { reportOwnerJudged } from './owner-judged-folders.mjs'
+import {
+  forgottenMktempDirs,
+  idleSessionFolders,
+  openFileCheck,
+  sessionTempRoots,
+  unusedNpxPackages,
+} from './session-leftovers.mjs'
+import { copiedTerraformProviders, terraformCacheConfigured } from './terraform-provider-copies.mjs'
 import {
   defaultWorktreeRoots,
   discoverRepos,
@@ -324,7 +336,6 @@ export const LOG_RETENTION = [
 ]
 
 const PLAYWRIGHT_BUILD = /^(.+)-(\d+)$/
-const TERRAFORM_SKIP = new Set(['node_modules', '.git', 'vendor'])
 
 /** Playwright browser builds older than the newest `keep` of each browser. */
 export function stalePlaywrightBuilds(root, { keep = 2, fsImpl = fs } = {}) {
@@ -341,45 +352,6 @@ export function stalePlaywrightBuilds(root, { keep = 2, fsImpl = fs } = {}) {
       .sort((a, b) => b.build - a.build)
       .slice(keep)
       .map((entry) => entry.path),
-  )
-}
-
-function holdsRegularFile(dir, fsImpl) {
-  for (const name of readdir(fsImpl, dir)) {
-    const stat = lstat(fsImpl, join(dir, name))
-    if (stat?.isFile() || (stat?.isDirectory() && holdsRegularFile(join(dir, name), fsImpl))) {
-      return true
-    }
-  }
-  return false
-}
-
-/**
- * `.terraform/providers` folders under the roots that hold their own copies of provider binaries
- * instead of links into a shared plugin cache. `terraform init` restores them, and the rest of
- * `.terraform` (the selected workspace, backend settings and modules) is left alone.
- */
-export function copiedTerraformProviders(roots, { maxDepth = 6, fsImpl = fs } = {}) {
-  const found = []
-  const walk = (dir, depth) => {
-    for (const name of readdir(fsImpl, dir)) {
-      const path = join(dir, name)
-      if (TERRAFORM_SKIP.has(name) || name.startsWith('bazel-')) continue
-      if (!lstat(fsImpl, path)?.isDirectory()) continue
-      if (name === '.terraform') {
-        const providers = join(path, 'providers')
-        if (holdsRegularFile(providers, fsImpl)) found.push(providers)
-      } else if (depth < maxDepth) walk(path, depth + 1)
-    }
-  }
-  for (const root of roots) walk(root, 1)
-  return found
-}
-
-function terraformCacheConfigured(env, home) {
-  if (env.TF_PLUGIN_CACHE_DIR) return true
-  return /^\s*plugin_cache_dir\s*=/m.test(
-    readText(fs, env.TF_CLI_CONFIG_FILE || join(home, '.terraformrc')),
   )
 }
 
@@ -727,7 +699,15 @@ export function run({
   // builds use and reports its own failures, so the slower steps never stand in its way.
   step('go build cache', () => trimGoCache({ dryRun, env, exec, write }))
   step('temp go caches', () =>
-    trimTempGoCaches({ dryRun, env, home, os, exec, write, roots: system.temp }),
+    trimTempGoCaches({
+      dryRun,
+      env,
+      home,
+      os,
+      exec,
+      write,
+      roots: [...system.temp, ...sessionTempRoots(home)],
+    }),
   )
 
   const days = (name, fallback) => {
@@ -773,7 +753,7 @@ export function run({
     (path) => isIdleFrameworkCache(path, { usage: usage() }),
   )
 
-  sweep('terraform provider copies', () => copiedTerraformProviders(repoRoots()))
+  sweep('terraform provider copies', () => copiedTerraformProviders(repoRoots()), openFileCheck())
   step('terraform', () => {
     if (!terraformCacheConfigured(env, home)) {
       write(
@@ -870,7 +850,17 @@ export function run({
   })
 
   sweep('stale temp dirs', () => findStaleTempDirs(system.temp))
+  // One root at a time: walking them all takes minutes, in which work can start in a folder.
+  for (const root of sessionTempRoots(home)) {
+    if (!lstat(fs, root)?.isDirectory()) continue
+    sweep(
+      `session folders idle 3+ days in ${root}`,
+      () => idleSessionFolders(root),
+      openFileCheck(),
+    )
+  }
   sweep('forgotten scratch folders', () => idleScratchDirs(system.scratch))
+  sweep('forgotten mktemp folders', () => forgottenMktempDirs(home))
   sweep('abandoned codex runtime installs', () =>
     findStaleTempDirs([join(home, '.cache', 'codex-runtimes')], { names: [CODEX_INSTALL] }),
   )
@@ -909,7 +899,10 @@ export function run({
   // `npm cache clean` empties _cacache only; npx keeps its installed packages beside it.
   step('npx packages', () => {
     const npx = join(env.npm_config_cache || join(home, '.npm'), '_npx')
-    if (lstat(fs, npx)?.isDirectory()) removeAll('npx packages', [npx])
+    if (!lstat(fs, npx)?.isDirectory()) return
+    removeAll('npx packages', unusedNpxPackages(npx), (path) =>
+      unusedNpxPackages(npx).includes(path),
+    )
   })
 
   // xcrun without Xcode opens the Command Line Tools installer, so require simulator state first.

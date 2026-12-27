@@ -144,6 +144,7 @@ extension ViewerCommand {
     arm.attachmentUploadIds = request.attachmentUploadIds
     arm.actingUserID = request.attachmentUploadIds.isEmpty ? "" : request.actingUserID
     if request.hasSealedBody { arm.sealedBody = request.sealedBody }
+    arm.shouldHoldIfBlocked = request.shouldHoldIfBlocked
     var command = Bossanova_V1_OrchestratorCommand()
     command.sendChatMessage = arm
     return command

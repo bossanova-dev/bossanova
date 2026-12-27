@@ -15,6 +15,7 @@ go_library(
         "device_roster.sql.go",
         "fix_attempts.sql.go",
         "github_callbacks.sql.go",
+        "held_replies.sql.go",
         "model_usage.sql.go",
         "models.go",
         "note_sync.sql.go",

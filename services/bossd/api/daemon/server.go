@@ -216,9 +216,9 @@ type Server struct {
 	// (BOS-1506). New derives it from Lifecycle; nil disables the receipt, which
 	// leaves the pane verifier as the only signal.
 	promptReceipts promptReceiptBook
-	// chatAttachments resolves the upload ids a send names (nil when the
-	// daemon has no upload directory; a send naming any then fails).
+	// chatAttachments resolves a send's upload ids; nil without an upload directory.
 	chatAttachments ChatAttachmentResolver
+	heldReplies     heldReplyDesk
 	// bootstrapRunner owns session bootstraps: it runs them on the daemon's
 	// context rather than the RPC's, so a client disconnect cannot abort one.
 	bootstrapRunner *session.BootstrapRunner

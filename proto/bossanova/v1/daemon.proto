@@ -301,6 +301,13 @@ service DaemonService {
   // and cross-agent "second opinion" prompts without an interactive attach.
   rpc SendChatMessage(SendChatMessageRequest) returns (SendChatMessageResponse);
 
+  // WithdrawHeldReply takes back a reply the daemon is holding, or clears one
+  // it could not deliver, and returns it so the person can edit and send it
+  // again. Idempotent: a reply that is already gone answers is_withdrawn=false.
+  // Fails with FailedPrecondition while the reply is being typed into the
+  // agent.
+  rpc WithdrawHeldReply(WithdrawHeldReplyRequest) returns (WithdrawHeldReplyResponse);
+
   // Chat status (cross-client heartbeat sharing)
   rpc ReportChatStatus(ReportChatStatusRequest) returns (ReportChatStatusResponse);
   rpc SetChatPhase(SetChatPhaseRequest) returns (SetChatPhaseResponse);
@@ -1806,6 +1813,80 @@ message GetChatTranscriptResponse {
   // it; no dated API bump. See
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
   SealedBody sealed_body = 5 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // held_replies are the replies the daemon has accepted for this chat and not
+  // handed to the agent, oldest first. Set whether or not exists is true, and
+  // not limited by max_messages. Additive field: older clients ignore it; no
+  // dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  repeated HeldReply held_replies = 6 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  // can_hold_replies says a send to this chat may set should_hold_if_blocked.
+  // Set whether or not exists is true. A signing client sets that field only
+  // when this is true: a bosso that does not know it drops it from the command,
+  // and the daemon then refuses the signature. Such a bosso drops this field as
+  // well, so it reads false. Additive field: older clients ignore it; no dated
+  // API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  bool can_hold_replies = 7 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+}
+
+// HeldReplyState is where a held reply stands. Only WAITING replies are sent
+// by the daemon; FAILED and UNCONFIRMED stay until someone withdraws them.
+enum HeldReplyState {
+  HELD_REPLY_STATE_UNSPECIFIED = 0;
+  // Kept until the agent's terminal can take it. Can be withdrawn.
+  HELD_REPLY_STATE_WAITING = 1;
+  // Being typed into the agent now. Cannot be withdrawn.
+  HELD_REPLY_STATE_DELIVERING = 2;
+  // Confirmed not sent, and not retried. reason says why.
+  HELD_REPLY_STATE_FAILED = 3;
+  // The agent may have received it, so sending it again may repeat it. Not
+  // retried.
+  HELD_REPLY_STATE_UNCONFIRMED = 4;
+}
+
+// HeldReplyAttachment is one file a held reply carries.
+message HeldReplyAttachment {
+  // The upload id the reply was sent with. After a withdrawal the same sender
+  // can name it again in SendChatMessageRequest.attachment_upload_ids.
+  string upload_id = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // The file name the sender uploaded, for display.
+  string name = 2 [(bossanova.v1.seal) = SEAL_PART_BODY];
+}
+
+// HeldReply is one reply the daemon accepted while the agent's terminal could
+// not take it.
+message HeldReply {
+  string id = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string agent_session_id = 2 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  HeldReplyState state = 3 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  google.protobuf.Timestamp created_at = 4 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // The reply as the person typed it, without the attached files' paths.
+  string text = 5 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  repeated HeldReplyAttachment attachments = 6 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  // A sentence for the person: what the reply waits for, or why it was not
+  // sent.
+  string reason = 7 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  // Set when bossd sealed the body fields under the content key of the
+  // organization that owns the chat.
+  SealedBody sealed_body = 8 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+}
+
+message WithdrawHeldReplyRequest {
+  string agent_session_id = 1;
+  string held_reply_id = 2;
+  // session_id, when set, scopes the call: the daemon answers NotFound if the
+  // chat does not belong to this session. Empty skips the check, like
+  // GetChatTranscriptRequest.
+  string session_id = 3;
+}
+
+message WithdrawHeldReplyResponse {
+  // True when this call took the reply back. False when no such reply is held,
+  // because it was delivered or already withdrawn.
+  bool is_withdrawn = 1;
+  // The reply as it stood when it was withdrawn. Unset when is_withdrawn is
+  // false.
+  HeldReply reply = 2;
 }
 message SendChatMessageRequest {
   string agent_session_id = 1;  // target chat
@@ -1831,6 +1912,13 @@ message SendChatMessageRequest {
   // reply for the automatic archive rules. Additive: an older caller omits it
   // and is treated as a person, the side that keeps the session.
   string requester_agent_session_id = 8;
+  // should_hold_if_blocked asks the daemon to keep a submitted message, and
+  // deliver it later, when the agent's terminal cannot take it now: it shows a
+  // menu, holds an unsent draft, or earlier replies are still held. The answer
+  // is then DELIVERY_STATE_HELD instead of an error. Ignored when submit is
+  // false. Additive: a caller that leaves it unset keeps the refusal, and a
+  // daemon older than the field ignores it and refuses.
+  bool should_hold_if_blocked = 9;
 }
 message SendChatMessageResponse {
   string tmux_session_name = 1;
@@ -1866,6 +1954,11 @@ message SendChatMessageResponse {
     // a caller MUST NOT retry it, because the message is not lost and a resend
     // would queue a second copy.
     DELIVERY_STATE_QUEUED = 4;
+    // The daemon kept the message and will deliver it when the agent's
+    // terminal can take it; nothing was typed. delivered is false. Answered
+    // only to a request that set should_hold_if_blocked. A caller MUST NOT
+    // retry it.
+    DELIVERY_STATE_HELD = 5;
   }
   // delivery_state is UNSPECIFIED on every path that does not run the submit
   // verifier, SUBMITTED alongside delivered=true, QUEUED alongside
@@ -1896,6 +1989,9 @@ message SendChatMessageResponse {
   // turn_start_state is UNSPECIFIED unless should_observe_turn_start was true. When
   // requested, every response path sets a non-UNSPECIFIED value.
   TurnStartState turn_start_state = 5;
+  // The HeldReply.id the message was kept under. Set only with
+  // DELIVERY_STATE_HELD.
+  string held_reply_id = 6;
 }
 
 // --- Chat Status (cross-client heartbeat sharing) ---
@@ -4022,6 +4118,11 @@ message ListRosterDevicesResponse {
   uint64 pending_reset_seq = 10;
   string pending_reset_fingerprint = 11;
   string pending_reset_device_kind = 12;
+  // Additive; no dated bump (docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff).
+  // This daemon's own fingerprint, computed from the keys it holds and never
+  // read from a roster row. A person confirming this computer elsewhere
+  // compares with this value only: a hostile relay can add any row to devices.
+  string own_fingerprint = 13;
 }
 // DeviceApprovalWait is this daemon's own pending request to join its user's
 // roster, which the daemon creates and renews by itself.

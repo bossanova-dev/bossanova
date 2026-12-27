@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -256,6 +258,73 @@ func TestReadQuestionMenu_ReadsPermissionDialogs(t *testing.T) {
 			t.Fatalf("got %v, want nil", q)
 		}
 	})
+}
+
+// Claude Code 2.1.358's layout: the footer in lower case with "esc to cancel"
+// last. The subagent pane is retyped, and shortened, from an operator's
+// screenshot; the rest are captured.
+func TestReadQuestionMenu_ReadsLowerCaseFooterPermissionDialogs(t *testing.T) {
+	const autoMode = "Yes, and switch to auto mode · auto mode handles these prompts for you"
+	for _, tt := range []struct {
+		pane, title, warning, text string
+		options                    []string
+	}{
+		{
+			pane: "bash_2_1_358", title: "Bash command · Run the requested rm and touch command exactly as given",
+			warning: "A variable in this command can't be checked before it runs",
+			text:    "Do you want to proceed?", options: []string{"Yes", autoMode, "No"},
+		},
+		{
+			pane: "bash_narrow_2_1_358", title: "Bash command · Run the requested rm and touch command exactly as given",
+			warning: "A variable in this command can't be checked before it runs",
+			text:    "Do you want to proceed?", options: []string{"Yes", autoMode, "No"},
+		},
+		{
+			pane: "write_2_1_358", title: "Create file · z.txt", text: "Do you want to create z.txt?",
+			options: []string{"Yes", "Yes, and switch to accept edits (auto-approve file edits and common file commands) for this session (shift+tab)", "No"},
+		},
+		{
+			pane: "subagent_2_1_358", title: "Bash command · from the general-purpose agent · Run shell command",
+			warning: "Dangerous rm operation on possibly-empty variable path: $url in `rm $url` (use a literal path)",
+			text:    "Do you want to proceed?", options: []string{"Yes", "No"},
+		},
+	} {
+		t.Run(tt.pane, func(t *testing.T) {
+			pane, err := os.ReadFile(filepath.Join("testdata", "panes", "permission", tt.pane+".txt"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			q := readMenu(t, string(pane))
+			if q == nil {
+				t.Fatal("expected permission question, got nil")
+			}
+			if q.GetKind() != "permission" || q.GetTitle() != tt.title || q.GetWarning() != tt.warning || q.GetText() != tt.text {
+				t.Fatalf("got kind %q, title %q, warning %q, text %q", q.GetKind(), q.GetTitle(), q.GetWarning(), q.GetText())
+			}
+			if q.GetIsDetailTruncated() || !q.GetIsAnswerable() {
+				t.Fatalf("truncated = %v, answerable = %v", q.GetIsDetailTruncated(), q.GetIsAnswerable())
+			}
+			if got, want := strings.Join(q.GetOptions(), "|"), strings.Join(tt.options, "|"); got != want {
+				t.Fatalf("options = %q, want %q", got, want)
+			}
+			no := len(tt.options) - 1
+			got := plan(t, planRequest(q.GetId(), string(pane), option(uint32(no))))
+			want := &bossanovav1.PlanQuestionAnswerResponse{
+				IsQuestionPending: true,
+				Inputs:            []*bossanovav1.PaneInput{key(string(rune('1' + no)))},
+			}
+			if !proto.Equal(got, want) {
+				t.Fatalf("plan(No) = %v, want %v", got, want)
+			}
+		})
+	}
+}
+
+func TestReadQuestionMenu_IgnoresOtherNumberedDialogs(t *testing.T) {
+	pane := "────────────────\n What do you want to do?\n\n ❯ 1. Stop and wait\n   2. Upgrade your plan\n\n enter to confirm · esc to cancel\n"
+	if q := readMenu(t, pane); q != nil {
+		t.Fatalf("got %v, want nil", q)
+	}
 }
 
 func TestPlanQuestionAnswer_PermissionDialog(t *testing.T) {

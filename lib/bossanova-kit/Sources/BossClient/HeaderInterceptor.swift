@@ -31,7 +31,9 @@ public final class HeaderInterceptor: UnaryInterceptor, StreamInterceptor, Senda
       } catch let e as ConnectError {
         proceed(.failure(e))
       } catch let e where EnrolledDeviceCustody.isTransientTransportError(e) {
-        proceed(.failure(ConnectError(code: .unavailable, message: e.localizedDescription, exception: e)))
+        // The request waits on these headers, so nothing of it has left.
+        let unsent = BackendError(.offline, e.localizedDescription, neverLeft: true)
+        proceed(.failure(ConnectError(code: .unavailable, message: unsent.message, exception: unsent)))
       } catch {
         proceed(.failure(ConnectError(code: .unauthenticated, message: error.localizedDescription, exception: error)))
       }

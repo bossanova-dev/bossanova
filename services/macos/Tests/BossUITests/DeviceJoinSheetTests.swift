@@ -488,7 +488,7 @@ import Testing
     )
     let sheet = DeviceJoinSheetModel(request: request, machine: FakeBackend.preview())
 
-    #expect(sheet.displayDeviceLabel.unicodeScalars.count == DeviceJoinSheetModel.displayTextMaxScalars)
+    #expect(sheet.displayDeviceLabel.unicodeScalars.count == DisplayText.maxScalars)
     #expect(!sheet.displayDeviceLabel.contains("\n"))
     #expect(!sheet.displayDeviceLabel.contains("\r"))
     #expect(!sheet.displayDeviceLabel.contains("\u{001B}"))
@@ -503,7 +503,7 @@ import Testing
     #expect(!title.contains("\u{202E}"))
     #expect(!title.contains("\u{001B}"))
     #expect(title == "\(sheet.whoName) wants to add \(sheet.displayDeviceLabel)")
-    #expect(sheet.whoName.unicodeScalars.count == DeviceJoinSheetModel.displayTextMaxScalars)
+    #expect(sheet.whoName.unicodeScalars.count == DisplayText.maxScalars)
 
     let controlsOnly = PendingDeviceJoin(id: "join-ctrl", deviceLabel: "\n\u{001B}\u{202E}\u{2028}\u{FFFD}")
     let fallbackSheet = DeviceJoinSheetModel(request: controlsOnly, machine: FakeBackend.preview())

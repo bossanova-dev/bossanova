@@ -17,6 +17,8 @@ func TestIsFolderTrustPrompt(t *testing.T) {
 		{"empty", "", false},
 		{"default exit", options, true},
 		{"selected trust", "  No, exit\n❯ Yes, I trust this folder\n", true},
+		{"repository wording", "❯ No, exit\n  Yes, I trust this repository\n", true},
+		{"repository suffix", "Yes, I trust this repository eventually\nNo, exit\n", false},
 		{"numbered", "❯ 1. No, exit\n  2. Yes, I trust this folder\n", true},
 		{"older wording", "Do you trust the files in this folder?\n  1. Yes, proceed\n  2. No, exit\n", true},
 		{"styled CRLF", "\x1b[31m❯ No, exit\x1b[0m\r\n\x1b[2m  Yes, I trust this folder\x1b[0m\r\n", true},
@@ -51,7 +53,7 @@ func TestIsFolderTrustPromptFixtures(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			want := name == "claude_folder_trust_real.txt" || name == "claude_folder_trust_styled_real.txt" || name == "antigravity_folder_trust_real.txt"
+			want := name == "claude_folder_trust_real.txt" || name == "claude_folder_trust_styled_real.txt" || name == "claude_repository_trust_real.txt" || name == "antigravity_folder_trust_real.txt"
 			if got := IsFolderTrustPrompt(data); got != want {
 				t.Fatalf("IsFolderTrustPrompt fixture = %v, want %v", got, want)
 			}

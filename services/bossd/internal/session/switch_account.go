@@ -280,6 +280,12 @@ func (l *Lifecycle) SwitchAgentAccount(ctx context.Context, p SwitchAgentAccount
 		}, nil
 	}
 
+	releasePane, err := l.lockChatPane(ctx, p.AgentSessionID)
+	if err != nil {
+		return SwitchAgentAccountResult{}, notAttempted(err)
+	}
+	defer releasePane()
+
 	// 3. Mid-turn guard: never interrupt a WORKING chat's in-progress turn. A
 	// manual switch refuses unless the operator confirms with Force. The automatic
 	// rotation path (Auto) has no operator to confirm, so it can never Force — but
@@ -322,17 +328,8 @@ func (l *Lifecycle) SwitchAgentAccount(ctx context.Context, p SwitchAgentAccount
 	resumable := resumeFeasible && hasResume &&
 		l.switchTranscriptExists(ctx, chat.AgentName, session.WorktreePath, resumeID)
 
-	if err := p.runBeforeRestart(ctx); err != nil {
+	if chat, err = l.runBeforeRestart(ctx, p, chat); err != nil {
 		return SwitchAgentAccountResult{}, notAttempted(err)
-	}
-	// The hook may have recorded a new subagent binding on the chat row. The
-	// respawn carries the chat's binding, so read the row as it now stands.
-	if p.BeforeRestart != nil {
-		fresh, err := l.agentChats.GetByAgentSessionID(ctx, p.AgentSessionID)
-		if err != nil || fresh == nil {
-			return SwitchAgentAccountResult{}, notAttempted(fmt.Errorf("re-read agent chat %s: %w", p.AgentSessionID, err))
-		}
-		chat = fresh
 	}
 
 	// 5. STOP the current chat pane. A headless chat (no tmux name) is a no-op.
@@ -531,17 +528,27 @@ func (l *Lifecycle) SwitchAgentAccount(ctx context.Context, p SwitchAgentAccount
 	// launchFacts.IsUnattended (UnattendedPermissionPolicy and BOSS_UNATTENDED /
 	// BOSS_CRON) when rotating a repair chat on an otherwise interactive session,
 	// while the explicit HeadlessCapabilityProfile above still takes precedence.
-	respawnedID, err := l.StartTmuxChat(ctx, p.SessionID, respawn, chat.Title, HookOpts{
+	hookOpts := HookOpts{
 		AllowSiblingChat:          true,
 		HeadlessCapabilityProfile: capabilityProfile,
 		AutonomousRun:             isRepairChat,
-	})
+	}
+	var respawnedID string
+	start := func() (err error) {
+		respawnedID, err = l.StartTmuxChat(ctx, p.SessionID, respawn, chat.Title, hookOpts)
+		return err
+	}
+	if resumable {
+		err = start()
+	} else {
+		hookOpts.AgentSessionID, respawn.ReplacesAgentSessionID = l.newTmuxChatAgentSessionID(), p.AgentSessionID
+		err = l.replaceChat(ctx, p.AgentSessionID, hookOpts.AgentSessionID, start)
+	}
 	if err != nil {
 		l.stampSwitchStartError(ctx, p.AgentSessionID, "respawn after switch failed: "+err.Error())
 		return SwitchAgentAccountResult{}, fmt.Errorf("respawn chat after switch: %w", err)
 	}
-	// A switch that could not resume mints a new chat id; a scheduled job that
-	// wakes this chat follows it.
+	// A scheduled job that wakes this chat follows it to the new one.
 	l.retargetCronJobs(ctx, p.AgentSessionID, respawnedID)
 
 	return SwitchAgentAccountResult{
@@ -640,15 +647,24 @@ func (l *Lifecycle) switchTargetRefusal(target switchAccount) error {
 	return nil
 }
 
-// runBeforeRestart runs the caller's BeforeRestart hook, if any.
-func (p SwitchAgentAccountParams) runBeforeRestart(ctx context.Context) error {
+// runBeforeRestart runs the caller's BeforeRestart hook, if any, and returns the
+// chat as it stands afterwards. The hook may have recorded a new subagent
+// binding on the chat row, and the respawn carries the chat's binding.
+func (l *Lifecycle) runBeforeRestart(ctx context.Context, p SwitchAgentAccountParams, chat *domain.AgentChat) (*domain.AgentChat, error) {
 	if p.BeforeRestart == nil {
-		return nil
+		return chat, nil
 	}
 	if err := p.BeforeRestart(ctx); err != nil {
-		return fmt.Errorf("before restart: %w", err)
+		return nil, fmt.Errorf("before restart: %w", err)
 	}
-	return nil
+	fresh, err := l.agentChats.GetByAgentSessionID(ctx, p.AgentSessionID)
+	if err != nil {
+		return nil, fmt.Errorf("re-read agent chat %s: %w", p.AgentSessionID, err)
+	}
+	if fresh == nil {
+		return nil, fmt.Errorf("agent chat %s was deleted before its restart", p.AgentSessionID)
+	}
+	return fresh, nil
 }
 
 // coolingUntilText renders a cooldown time for the ErrAgentAccountCooling message,

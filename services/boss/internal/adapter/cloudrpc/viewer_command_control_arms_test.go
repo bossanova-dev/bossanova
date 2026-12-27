@@ -271,6 +271,7 @@ func TestViewerCommandSigningCoverage_TerminalEncryption_AC296902(t *testing.T) 
 		bossanovav1connect.OrchestratorServiceProxySendBackToRepairProcedure:     true,
 		bossanovav1connect.OrchestratorServiceProxyRecordChatProcedure:           true,
 		bossanovav1connect.OrchestratorServiceProxyStopChatProcedure:             true,
+		bossanovav1connect.OrchestratorServiceProxyWithdrawHeldReplyProcedure:    true,
 		bossanovav1connect.OrchestratorServiceProxyStartSessionServeProcedure:    true,
 		bossanovav1connect.OrchestratorServiceProxyStopSessionServeProcedure:     true,
 		bossanovav1connect.OrchestratorServiceProxyUpdateDaemonSettingsProcedure: true,

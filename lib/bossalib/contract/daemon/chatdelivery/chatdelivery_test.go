@@ -7,21 +7,19 @@ import (
 
 // TestGuidanceSentencesAreDisjoint is the invariant the whole scheme rests on.
 // Surfaces recover a delivery_state their converter dropped by substring-matching
-// notice_text against these two constants, and the two call for OPPOSITE actions
-// — resend vs do not resend. If either sentence ever became a substring of the
-// other, a match would be ambiguous and the guidance printed to the operator
-// could be the exact inverse of the truth. That failure is invisible to every
-// other test here, because each one feeds a notice built from the constant it
-// expects; only this test constrains the pair.
+// notice_text against these constants, and they call for opposite actions. If
+// one ever became a substring of another, a match would be ambiguous and the
+// guidance printed to the operator could be the exact inverse of the truth.
+// That failure is invisible to every other test here, because each one feeds a
+// notice built from the constant it expects.
 func TestGuidanceSentencesAreDisjoint(t *testing.T) {
-	if QueuedGuidance == ResendGuidance {
-		t.Fatal("the two guidance sentences are identical; a matcher cannot tell the states apart")
-	}
-	if strings.Contains(QueuedGuidance, ResendGuidance) {
-		t.Error("QueuedGuidance contains ResendGuidance; an unconfirmed matcher would fire on a queued notice")
-	}
-	if strings.Contains(ResendGuidance, QueuedGuidance) {
-		t.Error("ResendGuidance contains QueuedGuidance; a queued matcher would fire on an unconfirmed notice")
+	sentences := map[string]string{"queued": QueuedGuidance, "resend": ResendGuidance, "held": HeldGuidance}
+	for name, sentence := range sentences {
+		for other, within := range sentences {
+			if name != other && strings.Contains(within, sentence) {
+				t.Errorf("the %s guidance is part of the %s guidance; a matcher cannot tell the states apart", name, other)
+			}
+		}
 	}
 }
 
@@ -43,6 +41,12 @@ func TestSplitGuidance(t *testing.T) {
 			notice:       "submit verification timed out for pane boss-c1; " + ResendGuidance,
 			wantDetail:   "submit verification timed out for pane boss-c1",
 			wantGuidance: ResendGuidance,
+		},
+		{
+			name:         "held notice yields the held guidance",
+			notice:       "The agent is waiting on a prompt in its terminal; " + HeldGuidance,
+			wantDetail:   "The agent is waiting on a prompt in its terminal",
+			wantGuidance: HeldGuidance,
 		},
 		{
 			// A notice with no guidance is not a delivery whose outcome needs

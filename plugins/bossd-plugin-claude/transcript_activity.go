@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/recurser/bossalib/contract/plugin/userturn"
@@ -25,9 +26,11 @@ type activityLine struct {
 	PRRepository  string          `json:"prRepository"`
 	ToolUseResult json.RawMessage `json:"toolUseResult"`
 	Attachment    struct {
-		Type   string `json:"type"`
-		Prompt string `json:"prompt"`
-		Origin struct {
+		Type string `json:"type"`
+		// Prompt is a string, or content blocks when it carries a picture.
+		Prompt            json.RawMessage `json:"prompt"`
+		InlinedImagePaths []string        `json:"inlinedImagePaths"`
+		Origin            struct {
 			Kind string `json:"kind"`
 		} `json:"origin"`
 	} `json:"attachment"`
@@ -152,7 +155,33 @@ func (a *activity) addQueued(line activityLine) {
 	if line.Attachment.Type != "queued_command" {
 		return
 	}
-	a.userTurn(line.Attachment.Prompt, line.Timestamp, line.Attachment.Origin.Kind == "human")
+	a.userTurn(queuedText(line.Attachment.Prompt, line.Attachment.InlinedImagePaths), line.Timestamp, line.Attachment.Origin.Kind == "human")
+}
+
+// imageMark is what Claude Code leaves in the words where a picture's path was.
+var imageMark = regexp.MustCompile(`\[Image #\d+\] ?`)
+
+// queuedText is a queued message as a line sent to an idle agent has it: the
+// paths of its pictures, then the words.
+func queuedText(prompt json.RawMessage, pictures []string) string {
+	var text string
+	if json.Unmarshal(prompt, &text) != nil {
+		var blocks []contentBlock
+		if json.Unmarshal(prompt, &blocks) != nil {
+			return ""
+		}
+		var parts []string
+		for _, b := range blocks {
+			if b.Type == "text" {
+				parts = append(parts, b.Text)
+			}
+		}
+		text = strings.Join(parts, "\n")
+	}
+	if len(pictures) == 0 {
+		return text
+	}
+	return strings.TrimSpace(strings.Join(pictures, " ") + " " + strings.TrimSpace(imageMark.ReplaceAllString(text, "")))
 }
 
 // userTurn places text the agent received: a person's message or command, or

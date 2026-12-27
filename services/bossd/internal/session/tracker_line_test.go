@@ -3,6 +3,8 @@ package session
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -270,7 +272,7 @@ func TestBootstrapDraftTags_Sessions_AC214201(t *testing.T) {
 	id, url := "BOS-2142", "https://linear.app/acme/issue/BOS-2142"
 	sess.TrackerID, sess.TrackerURL = &id, &url
 	sess.Plan = "Implement BOS-2142; leave BOS-9999 for later"
-	wantBody := "Tracker issue: " + url + "\n\n" + draftPRBody(sess.Plan, sess.TrackerID)
+	wantBody := "Tracker issue: " + url + "\n\n" + draftPRBody(sess.Plan, sess.TrackerID, "")
 	if err := lc.StartSession(context.Background(), sess.ID, StartSessionOpts{}); err != nil {
 		t.Fatal(err)
 	}
@@ -282,6 +284,71 @@ func TestBootstrapDraftTags_Sessions_AC214201(t *testing.T) {
 	if got.Body != wantBody || got.Title != "[BOS-2142] Test Session" {
 		t.Fatalf("created title=%q body=%q", got.Title, got.Body)
 	}
+}
+
+func TestDraftPRBodiesDefuseTheConfiguredTrackerHost_Sessions_AC310001(t *testing.T) {
+	const (
+		id   = "BOS-2142"
+		plan = "Build BOS-2142 (https://issues.so/acme/issue/BOS-2142); fixes https://issues.so/acme/issue/BOS-9999/slug"
+		want = "Build BOS-2142 (https://issues.so/acme/issue/BOS-2142); fixes https://issues.so/acme/issue/BOS\u20119999/slug"
+	)
+	checkout := func(t *testing.T) string {
+		t.Helper()
+		dir := t.TempDir()
+		config := `{"trackerConfig":{"linear":{"apiUrl":"https://api.issues.so/graphql"}}}`
+		if err := os.WriteFile(filepath.Join(dir, ".boss-skills.json"), []byte(config), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return dir
+	}
+
+	t.Run("create", func(t *testing.T) {
+		sessions, _, provider, lc := newBackgroundDraftPRFixture(t)
+		repo, err := lc.repos.Get(context.Background(), "repo-1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		repo.LocalPath = checkout(t)
+		sess := sessions.sessions["sess-1"]
+		sess.TrackerID, sess.Plan = ptr(id), plan
+		if err := lc.StartSession(context.Background(), sess.ID, StartSessionOpts{}); err != nil {
+			t.Fatal(err)
+		}
+		awaitDraftPR(t, lc, sess.ID)
+		if len(provider.createPRCalls) != 1 || provider.createPRCalls[0].Body != want {
+			t.Fatalf("creates=%+v want body %q", provider.createPRCalls, want)
+		}
+	})
+
+	t.Run("retry with a failing repo lookup", func(t *testing.T) {
+		lc, sessions, ensurer, _ := newDraftPRRetryLifecycle(t)
+		lc.repos = newMockRepoStore()
+		sess := failedDraftPRSession("body")
+		sess.TrackerID, sess.Plan = ptr(id), plan
+		sessions.addSession(sess)
+		if _, err := lc.RetryFailedDraftPRsPeriodic(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		if len(ensurer.bodies) != 1 || ensurer.bodies[0] != plan {
+			t.Fatalf("bodies=%q want=%q", ensurer.bodies, plan)
+		}
+	})
+
+	t.Run("retry", func(t *testing.T) {
+		lc, sessions, ensurer, _ := newDraftPRRetryLifecycle(t)
+		repos := newMockRepoStore()
+		repos.repos["repo-1"] = &models.Repo{ID: "repo-1", LocalPath: checkout(t)}
+		lc.repos = repos
+		sess := failedDraftPRSession("body")
+		sess.TrackerID, sess.Plan = ptr(id), plan
+		sessions.addSession(sess)
+		if _, err := lc.RetryFailedDraftPRsPeriodic(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		if len(ensurer.bodies) != 1 || ensurer.bodies[0] != want {
+			t.Fatalf("bodies=%q want=%q", ensurer.bodies, want)
+		}
+	})
 }
 
 func TestEnsureTicketTagsPersistentFailuresRotate(t *testing.T) {

@@ -2,6 +2,8 @@ package upstream
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"strings"
 	"sync"
 
@@ -96,6 +98,39 @@ func (p *LocalCloudControlPolicy) RepoMode(ctx context.Context, repoID string) (
 		return config.CloudControlReadOnly, config.CloudControlSourceDefault
 	}
 	return repoCloudControl(ctx, settings, repoID, p.verifiedLookup())
+}
+
+// verifiableHost is the only host whose repository identities can be verified.
+const verifiableHost = "github.com"
+
+var errRepoModeUndecided = errors.New("the repository's identity could not be verified")
+
+// DecidedRepoMode is RepoMode for a caller that acts on a refusal for good. It
+// answers an error, instead of the restrictive fallback, when a read that
+// failed could have changed a refusal into full control.
+func (p *LocalCloudControlPolicy) DecidedRepoMode(ctx context.Context, repoID string) (config.CloudControlMode, error) {
+	settings, err := p.settings()
+	if err != nil {
+		return config.CloudControlReadOnly, fmt.Errorf("read cloud control settings: %w", err)
+	}
+	var id config.RepoIdentity
+	if lookup := p.verifiedLookup(); lookup != nil && len(settings.CloudControlRepos) > 0 {
+		if id, err = lookup(ctx, repoID); err != nil {
+			return config.CloudControlReadOnly, fmt.Errorf("look up repository identity: %w", err)
+		}
+	}
+	mode, _ := config.ResolveRepoCloudControl(settings, id)
+	if mode == config.CloudControlFull || id.IsIDVerified || id.Host != verifiableHost {
+		return mode, nil
+	}
+	for _, grant := range settings.CloudControlRepos {
+		verified := id
+		verified.ProviderRepoID, verified.IsIDVerified = grant.RepoID, true
+		if granted, _ := config.ResolveRepoCloudControl(settings, verified); grant.RepoID > 0 && granted == config.CloudControlFull {
+			return mode, errRepoModeUndecided
+		}
+	}
+	return mode, nil
 }
 
 // TerminalPolicy reads settings.json once for one attach decision. An

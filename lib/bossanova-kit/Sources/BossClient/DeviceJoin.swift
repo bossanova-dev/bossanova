@@ -508,7 +508,9 @@ public protocol DeviceJoinAnchorStore: Sendable {
   func clear(environment: CloudEnvironment, accountScope: String) throws
 }
 
-private func scopedKeychainAccount(environment: CloudEnvironment, accountScope: String) -> String {
+/// The keychain account of an item kept per cloud and signed-in account, and per `item` when there
+/// are several.
+func scopedKeychainAccount(environment: CloudEnvironment, accountScope: String, item: String? = nil) -> String {
   let encode: (String) -> String = { value in
     let allowed = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_")
     var out = ""
@@ -523,7 +525,7 @@ private func scopedKeychainAccount(environment: CloudEnvironment, accountScope: 
     }
     return out
   }
-  return "\(encode(environment.name)):\(encode(accountScope))"
+  return ([environment.name, accountScope] + [item].compactMap { $0 }).map(encode).joined(separator: ":")
 }
 
 #if canImport(Security)

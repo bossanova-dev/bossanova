@@ -52,7 +52,8 @@ public final class TrashModel {
     sessions?.removeAll { $0.id == s.id }
     let name = SessionTrash.name(r.session)
     let text = r.setupError.isEmpty ? "Restored “\(name)”" : "Restored “\(name)”, but its setup script failed: \(r.setupError)"
-    app.banner = AppModel.Banner(text: text, isError: !r.setupError.isEmpty)
+    // Opening the sessions list again, below, is felt already.
+    app.banner = AppModel.Banner(text: text, isError: !r.setupError.isEmpty, feel: r.setupError.isEmpty ? AppModel.Banner.Feel.none : .error)
     try? await $list.load()
     app.sidebarSelection = .view(.all)
     app.open(sessionID: r.session.id)

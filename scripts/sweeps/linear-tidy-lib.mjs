@@ -90,12 +90,12 @@ export function parseLinearTag(title) {
   return ids
 }
 
-// Match the ticket a PR body names on its `Tracker issue: <Linear issue URL>` line,
+// Match the ticket a PR body names on its `Tracker issue: <tracker issue URL>` line,
 // which PRs opened by hand or by a boss session often carry instead of a title tag.
 // Only that whole line counts, so a body that mentions or links another ticket in
 // prose never closes it. A trailing `\r` is allowed for bodies written with CRLF.
 const TRACKER_RE =
-  /^[ \t]*Tracker issue:[ \t]*<?https:\/\/linear\.app\/[^/\s]+\/issue\/(BOS-\d+)(?:[/?#][^\s>]*)?>?[ \t\r]*$/gim
+  /^[ \t]*Tracker issue:[ \t]*<?https:\/\/[^/\s]+\/[^/\s]+\/issue\/(BOS-\d+)(?:[/?#][^\s>]*)?>?[ \t\r]*$/gim
 
 export function parseTrackerLine(body) {
   const ids = []

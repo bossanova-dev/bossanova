@@ -35,6 +35,9 @@ public enum ProofFrameMessage: Sendable, Equatable {
   case ready
   case quote(ProofQuote)
   case open(id: String)
+  case picture(ProofPicture)
+  /// The page would not give up the picture, as for one from another site.
+  case pictureFailed
 
   public static let maxQuoteText = 1200
   public static let maxQuoteAnchor = 80
@@ -51,8 +54,20 @@ public enum ProofFrameMessage: Sendable, Equatable {
     case "proof:quote:open":
       guard let id = m["id"] as? String, isQuoteID(id) else { return nil }
       return .open(id: id)
+    case "proof:picture": return parsePicture(m).map(ProofFrameMessage.picture) ?? .pictureFailed
+    case "proof:picture:failed": return .pictureFailed
     default: return nil
     }
+  }
+
+  static func parsePicture(_ m: [String: Any]) -> ProofPicture? {
+    guard let encoded = m["data"] as? String, encoded.utf8.count <= ProofPicture.maxEncoded, let data = Data(base64Encoded: encoded),
+      data.starts(with: [0x89, 0x50, 0x4E, 0x47])
+    else { return nil }
+    func line(_ key: String, max: Int) -> String {
+      cleanText(m[key] as? String ?? "", max: max).split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+    return ProofPicture(data: data, caption: line("caption", max: 300), anchor: line("anchor", max: maxQuoteAnchor))
   }
 
   static func isQuoteID(_ id: String) -> Bool {

@@ -29,8 +29,14 @@ import (
 //	 Esc to cancel · Tab to amend
 //
 // A digit key selects its numbered row at once; there is no free-text row.
+//
+// Claude Code 2.1.358 draws the footer in lower case with its parts the other
+// way round, "tab to amend · … · esc to cancel", and a "ctrl+x r to report
+// unwanted prompt" hint there or, for a subagent's prompt, at the right of the
+// title. "enter to confirm · esc to cancel" is another menu's footer.
 var (
-	permFooterRe      = regexp.MustCompile(`^\s*Esc to cancel(?:\s*·.*)?\s*$`)
+	permFooterRe      = regexp.MustCompile(`(?i)^\s*(?:tab to amend\s*·\s*(?:[^·]+·\s*)*)?esc to cancel(?:\s*·.*)?\s*$`)
+	permReportHintRe  = regexp.MustCompile(`\s{2,}ctrl\+x r to report\b.*$`)
 	permRuleRe        = regexp.MustCompile(`^\s*[─╌]{3,}\s*$`)
 	permGutterRe      = regexp.MustCompile(`^\s*│(?: |$)`)
 	permSelectorRowRe = regexp.MustCompile(`^\s*❯\s*(\d+)\.\s+(\S.*?)\s*$`)
@@ -226,7 +232,7 @@ func extractPermissionHeaderAndDetail(aboveBottomRule []string) (title, detail s
 func formatPermissionHeader(lines []string) string {
 	var parts []string
 	for _, raw := range lines {
-		trimmed := strings.TrimSpace(normalizeSpaces(raw))
+		trimmed := strings.TrimSpace(permReportHintRe.ReplaceAllString(normalizeSpaces(raw), ""))
 		if trimmed == "" || strings.HasPrefix(trimmed, "Tip:") {
 			continue
 		}

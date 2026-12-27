@@ -238,8 +238,12 @@ func (w *DeliveryWorker) deliverOne(ctx context.Context, id string) {
 	prompt := BuildCallbackPrompt(cb, verified)
 
 	if derr := w.deliverer.Deliver(ctx, cb.TargetChatID, prompt); derr != nil {
-		if errors.Is(derr, ErrComposerOccupied) {
-			w.awaitComposer(ctx, cb, derr)
+		switch {
+		case errors.Is(derr, ErrComposerOccupied):
+			w.awaitChat(ctx, cb, derr, models.GitHubCallbackComposerOccupiedWait)
+			return
+		case errors.Is(derr, ErrChatBusy):
+			w.awaitChat(ctx, cb, derr, models.GitHubCallbackChatBusyWait)
 			return
 		}
 		w.scheduleRetry(ctx, cb, derr)
@@ -298,33 +302,36 @@ func (w *DeliveryWorker) scheduleRetry(ctx context.Context, cb *domain.GitHubCal
 // tmux refusal in it.
 var ErrComposerOccupied = errors.New("the target chat's composer holds a draft")
 
-// awaitComposer reschedules a delivery refused for an occupied composer without
-// counting the attempt. Nothing reached the agent, and the box is usually an
-// operator typing, so spending the five attempts would abandon the callback
-// within minutes while the person is still there. It waits instead, at the
-// backoff it has reached, until the draft is submitted or cleared or the
-// callback expires. last_error holds a sentence for the operator
-// (models.GitHubCallbackComposerOccupiedWait), which `boss callback list`
-// shows as the reason the callback waits. The refusal itself, redacted, goes
-// to the log.
-func (w *DeliveryWorker) awaitComposer(ctx context.Context, cb *domain.GitHubCallback, cause error) {
+// ErrChatBusy marks a delivery refused before anything was typed because
+// another message to the chat was still being sent.
+var ErrChatBusy = errors.New("another message to the target chat is still being sent")
+
+// awaitChat reschedules a delivery refused because the target chat could not
+// take it yet, without counting the attempt. Nothing reached the agent, and a
+// draft is usually an operator typing, so spending the five attempts would
+// abandon the callback within minutes while the person is still there. It
+// waits instead, at the backoff it has reached, until the chat is free or the
+// callback expires. waitText is a sentence for the operator, which `boss
+// callback list` shows as the reason the callback waits. The refusal itself,
+// redacted, goes to the log.
+func (w *DeliveryWorker) awaitChat(ctx context.Context, cb *domain.GitHubCallback, cause error, waitText string) {
 	next := w.now().Add(backoffFor(cb.AttemptCount))
 	if next.After(cb.ExpiresAt) {
 		next = cb.ExpiresAt
 	}
 	if err := w.store.SetRetry(ctx, cb.ID, w.owner, db.ScheduleGitHubCallbackRetryParams{
 		NextAttemptAt:        next,
-		LastError:            models.GitHubCallbackComposerOccupiedWait,
+		LastError:            waitText,
 		LastEvent:            string(cb.Trigger),
 		PreserveAttemptCount: true,
 	}); err != nil {
 		w.logger.Warn().Err(err).Str("callback_id", cb.ID).
-			Msg("callback worker: reschedule for an occupied composer failed")
+			Msg("callback worker: reschedule for a chat that cannot take it yet failed")
 		return
 	}
 	w.logger.Info().Str("callback_id", cb.ID).Str("chat_id", cb.TargetChatID).
 		Time("next_attempt_at", next).Str("cause", callbackDiagnostic(cause, cb.Message)).
-		Msg("callback worker: target composer holds a draft; delivery waits for it")
+		Msg("callback worker: target chat cannot take a message yet; delivery waits for it")
 }
 
 // abandon pins a callback to expiry after delivery attempts are exhausted. The

@@ -318,6 +318,11 @@ func (l *Lifecycle) relaunchDroppedRun(ctx context.Context, s *models.Session, c
 		if s.AgentSessionID != nil && c.AgentSessionID != *s.AgentSessionID {
 			continue
 		}
+		releasePane, err := l.lockChatPane(ctx, c.AgentSessionID)
+		if err != nil {
+			return nil, err
+		}
+		defer releasePane()
 		if c.TmuxSessionName != nil && l.tmux != nil {
 			alive, probeErr := l.tmux.HasSessionStatus(ctx, *c.TmuxSessionName)
 			if probeErr != nil {
@@ -335,43 +340,47 @@ func (l *Lifecycle) relaunchDroppedRun(ctx context.Context, s *models.Session, c
 			}
 		}
 	}
+	replacedID := ""
+	if s.AgentSessionID != nil {
+		replacedID = *s.AgentSessionID
+	}
 	var newID string
-	if tmuxHosted {
+	startReplacement := func() error {
 		// This path already checked all live chats. Preserve dead chat pointers
 		// instead of running generic stale-row cleanup, which means parked.
-		newID, err = l.StartTmuxChat(ctx, s.ID, ChatInput{Prompt: prompt, Delivery: DeliverySubmit, AccountID: spawn.AccountID, Subagent: chat.SubagentForReplacement(), AgentName: &spawn.AgentName, Model: &spawn.Model, Role: domain.AgentChatRoleBuild}, title, HookOpts{AllowSiblingChat: true})
+		_, err := l.StartTmuxChat(ctx, s.ID, ChatInput{Prompt: prompt, Delivery: DeliverySubmit, AccountID: spawn.AccountID, Subagent: chat.SubagentForReplacement(), AgentName: &spawn.AgentName, Model: &spawn.Model, Role: domain.AgentChatRoleBuild, ReplacesAgentSessionID: replacedID}, title, HookOpts{AllowSiblingChat: true, AgentSessionID: newID})
+		return err
+	}
+	if tmuxHosted {
+		newID = l.newTmuxChatAgentSessionID()
 	} else {
 		repo := RepoForSessionEnv(ctx, l.repos, s.RepoID, s.ID, "dropped run resume", l.logger)
-		env, e := l.resolveAccountEnvForChat(ctx, spawn, chat)
-		if e != nil {
-			return nil, e
+		env, err := l.resolveAccountEnvForChat(ctx, spawn, chat)
+		if err != nil {
+			return nil, err
 		}
 		env = dotenv.OverlayWithRepo(mergeEnv(env, l.resolveProofEnvFor(repo)), s.WorktreePath, repo)
-		newID, err = l.startHeadlessReplacementRun(ctx, spawn, repo, s.WorktreePath, prompt, nil, env)
-		if err == nil {
-			_, err = l.agentChats.Create(ctx, db.CreateAgentChatParams{SessionID: s.ID, AgentSessionID: newID, AgentName: spawn.AgentName, Model: spawn.Model, AccountID: spawn.AccountID, Subagent: chat.SubagentForReplacement(), Title: title, Role: domain.AgentChatRoleBuild})
-			if err != nil {
-				l.stopDroppedReplacement(ctx, spawn.AgentName, newID, s.ID)
-			}
+		if newID, err = l.startHeadlessReplacementRun(ctx, spawn, repo, s.WorktreePath, prompt, nil, env); err != nil {
+			return nil, err
+		}
+		startReplacement = func() error {
+			return l.createChatRow(ctx, db.CreateAgentChatParams{SessionID: s.ID, AgentSessionID: newID, AgentName: spawn.AgentName, Model: spawn.Model, AccountID: spawn.AccountID, Subagent: chat.SubagentForReplacement(), Title: title, Role: domain.AgentChatRoleBuild, ReplacesAgentSessionID: replacedID})
 		}
 	}
+	hasStarted := !tmuxHosted
+	var updated *models.Session
+	err = l.replaceChat(ctx, replacedID, newID, func() (err error) {
+		if err := startReplacement(); err != nil {
+			return err
+		}
+		hasStarted = true
+		updated, err = l.commitDroppedReplacement(ctx, s, newID)
+		return err
+	})
 	if err != nil {
-		return nil, err
-	}
-	committer, ok := l.sessions.(db.RunResumeCommitter)
-	if !ok {
-		l.stopDroppedReplacement(ctx, spawn.AgentName, newID, s.ID)
-		return nil, ErrRunNotResumable
-	}
-	release, err := l.lockRunRevival(ctx, s)
-	if err != nil {
-		l.stopDroppedReplacement(ctx, spawn.AgentName, newID, s.ID)
-		return nil, err
-	}
-	updated, err := committer.MarkAgentRunResumed(ctx, s.ID, int(s.State), s.AgentSessionID, newID)
-	release()
-	if err != nil {
-		l.stopDroppedReplacement(ctx, spawn.AgentName, newID, s.ID)
+		if hasStarted {
+			l.stopDroppedReplacement(ctx, spawn.AgentName, newID, s.ID)
+		}
 		return nil, err
 	}
 	if err = l.sessions.SetRepairAlertCleared(ctx, s.ID); err != nil {
@@ -379,6 +388,20 @@ func (l *Lifecycle) relaunchDroppedRun(ctx context.Context, s *models.Session, c
 	}
 	l.rearmCompletionForRotatedRun(s.ID, newID, spawn)
 	return updated, nil
+}
+
+// commitDroppedReplacement makes newID the run of session s.
+func (l *Lifecycle) commitDroppedReplacement(ctx context.Context, s *models.Session, newID string) (*models.Session, error) {
+	committer, ok := l.sessions.(db.RunResumeCommitter)
+	if !ok {
+		return nil, ErrRunNotResumable
+	}
+	release, err := l.lockRunRevival(ctx, s)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+	return committer.MarkAgentRunResumed(ctx, s.ID, int(s.State), s.AgentSessionID, newID)
 }
 
 // lockRunRevival takes the start-path lock for a run resume that would bring a

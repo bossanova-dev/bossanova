@@ -14,6 +14,8 @@ public struct SessionListView: View {
   @State var shownAgain: Set<String> = []
   /// Whether the board's Hidden columns rail is folded to its heading.
   @State var isHiddenFolded = false
+  /// The list row two fingers are moving.
+  @State var swipe = RowSwipe()
   /// Whether the board or the list has the keyboard, which Enter in Find in view hands it.
   @FocusState var isListFocused: Bool
   @SharedReader(.repositories) var repositories
@@ -27,13 +29,18 @@ public struct SessionListView: View {
     self.model = model
   }
 
-  var visible: [Session] { model.visible(list.sessions, repositories: repositories) }
+  var visible: [Session] { visible(leaving: model.leaving) }
+  /// `leaving` are the sessions archived that Undo can still bring back.
+  func visible(leaving: Set<String>) -> [Session] {
+    model.visible(leaving.isEmpty ? list.sessions : list.sessions.filter { !leaving.contains($0.id) }, repositories: repositories)
+  }
   /// The sessions on the page: the visible ones, idle ones included.
   var onPage: [Session] { SessionGrouping.unfiltered(visible, showIdle: true) }
   var isBoard: Bool { model.shownLayout == .board }
   var grouping: ListGrouping { model.shownGrouping(savedViews) }
   var subSessions: SubSessions { model.shownSubSessions(savedViews) }
-  var groups: [ListGroup] {
+  var groups: [ListGroup] { groups(onPage) }
+  func groups(_ onPage: [Session]) -> [ListGroup] {
     // Families are of every session, snoozed and filtered ones too, so a rollup does not change
     // with the filter.
     SessionGrouping.boardGroups(
@@ -71,15 +78,25 @@ public struct SessionListView: View {
     SessionGrouping.standIns(rows, isOpen: model.isFamilyOpen, includesParentNames: !isBoard)
   }
 
+  /// Archiving the highlighted session leaves the highlight on the row that takes its place, so the
+  /// keys go on from there.
+  func moveHighlight(off leaving: Set<String>, before: Set<String>) {
+    guard let id = model.highlightedSessionID, leaving.contains(id), !before.contains(id) else { return }
+    let groups = groups(SessionGrouping.unfiltered(visible(leaving: before), showIdle: true))
+    let order = sessions(in: (isBoard ? columns(of: groups).shown : groups).flatMap(items(of:))).map(\.id)
+    guard let at = order.firstIndex(of: id) else { return }
+    model.highlightedSessionID = (order[(at + 1)...] + order[..<at].reversed()).first { !leaving.contains($0) }
+  }
+
   /// Sessions the filters and Find leave off the page, which Clear filters brings back.
   var hiddenCount: Int {
-    model.isFiltered ? SessionGrouping.hiddenCount(list.sessions, visible: visible, showIdle: true) : 0
+    model.isFiltered ? SessionGrouping.hiddenCount(model.staying(list.sessions), visible: visible, showIdle: true) : 0
   }
-  var snoozed: [Session] { list.sessions.filter(\.snoozedUntilChange) }
+  var snoozed: [Session] { model.staying(list.sessions).filter(\.snoozedUntilChange) }
 
   public var body: some View {
     VStack(spacing: 0) {
-      SessionsHeader(model: model, sessions: SessionGrouping.listed(list.sessions), names: names, crumb: crumb)
+      SessionsHeader(model: model, sessions: SessionGrouping.listed(model.staying(list.sessions)), names: names, crumb: crumb)
       // Only over rows: with none, the list says why it could not load.
       if !list.sessions.isEmpty {
         ReadNoticeBar(model: model)
@@ -131,6 +148,7 @@ public struct SessionListView: View {
         guard press.modifiers.isEmpty || press.modifiers == .shift else { return .ignored }
         return model.handleListKey(press.characters, columns: grid, standIns: standIns) ? .handled : .ignored
       }
+      .onChange(of: model.leaving) { before, leaving in moveHighlight(off: leaving, before: before) }
       // Enter in Find in view: the first session Find left, with the keyboard, so the arrows walk
       // the results. With nothing found the keyboard stays in the box.
       .onChange(of: model.listFocusRequest) {
@@ -192,10 +210,10 @@ public struct SessionListView: View {
       session: s, model: model, isHighlighted: model.highlightedSessionID == s.id, crumb: crumb,
       disclosure: disclosure)
       // A click opens the session, as on the web; the keys only move the highlight.
-      .onTapGesture { model.selectedSessionID = s.id }
-      .accessibilityAction { model.selectedSessionID = s.id }
+      .pressable { model.selectedSessionID = s.id }
       .id(s.id)
       .contextMenu { SessionMenu(session: s, model: model) }
+      .modifier(SwipeableRow(session: s, swipe: swipe))
   }
 
   @ViewBuilder var content: some View {
@@ -217,7 +235,9 @@ public struct SessionListView: View {
     } else if drawn.isEmpty, columns.hidden.isEmpty || model.isFiltered {
       // Filters that leave nothing say so, with the way back boxed under the title, as the web's
       // NoSessions; with nothing filtered, every session is snoozed or idle and hidden.
-      if model.isFiltered {
+      if model.showsPlainNeedsYou {
+        NothingNeedsYou(sessions: list.sessions)
+      } else if model.isFiltered {
         NoSessions(
           hidden: hiddenCount, snoozed: snoozed, clear: model.clearFilters, unsnooze: model.unsnooze,
           canUnsnooze: model.capabilities.contains([.sessionActions, .snooze]))
@@ -241,6 +261,7 @@ public struct SessionListView: View {
           .padding(.bottom, Scale.sp12)
         }
         .scrollIndicators(.automatic)
+        .modifier(HearsSwipes(swipe: swipe, model: model, sessions: list.sessions))
         // Takes focus so the list's keys reach it, as the board does; the highlight shows where.
         .focusable()
         .focusEffectDisabled()
@@ -515,7 +536,7 @@ struct NoSessionsListed<Actions: View>: View {
     case .loading: ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
     case .noSessions: EmptyState(title: "No sessions")
     case .firstRun:
-      EmptyState(title: "No sessions are registered", message: "Start one with New session, or run `boss` in a repository.")
+      EmptyState(title: "No sessions are registered", message: "Start one with New session.")
     }
   }
 }

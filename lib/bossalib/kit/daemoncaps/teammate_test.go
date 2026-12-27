@@ -19,6 +19,7 @@ var teammateCommandDecisions = map[bool][]protoreflect.Name{
 		"send_chat_message",
 		"answer_chat_question",
 		"stop_chat",
+		"withdraw_held_reply",
 		"list_chats",
 		"list_trashed_chats",
 		"get_session_statuses",

@@ -104,4 +104,16 @@ import Testing
       id: "s", title: "Idle one", repoDisplayName: "web", displayLabel: "idle", displayIntent: intent)
     #expect(session.status.intent == .muted)
   }
+
+  @Test func catchUpPutsWhatActsHereLast() {
+    let merge = RowAsk(kind: .merge, reason: "", primary: .openProof, secondary: [.github])
+    #expect(merge.thumbActions { _ in true } == [.openProof, .merge])
+    // One this phone may not merge still has its proof and its page.
+    #expect(merge.thumbActions { $0 != .merge } == [.github, .openProof])
+    let checks = RowAsk(kind: .fix, reason: "", primary: .github, secondary: [])
+    #expect(checks.thumbActions { _ in true } == [.github, .sendToRepair])
+    let conflict = RowAsk(kind: .fix, reason: "", primary: .openConflict, secondary: [.github])
+    #expect(conflict.thumbActions { _ in true } == [.sendToRepair, .openConflict])
+    #expect(checks.thumbActions { _ in false } == [.open])
+  }
 }

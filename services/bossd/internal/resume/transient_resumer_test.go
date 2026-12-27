@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
@@ -596,6 +597,41 @@ func TestDeliverErrorStillChargesAttemptAndRetries(t *testing.T) {
 	}
 	if h.fire() {
 		t.Fatal("a fourth attempt fired after a failed first delivery")
+	}
+}
+
+func TestABusyChatSpendsNoAttempt_Chat_AC534614(t *testing.T) {
+	h := newHarness()
+	h.set(func(h *harness) { h.deliverErr = fmt.Errorf("send: %w", ErrChatBusy) })
+	r := h.resumer()
+	r.OnTransientAPIError(testChatID)
+	for i := 0; i < MaxGateRechecks; i++ {
+		if !h.fire() {
+			t.Fatalf("no try %d at a busy chat", i+1)
+		}
+	}
+	h.set(func(h *harness) { h.deliverErr = nil })
+	for i := 0; i < MaxAttempts; i++ {
+		if !h.fire() {
+			t.Fatalf("attempt %d missing: the busy chat spent it", i+1)
+		}
+	}
+	if n := h.armed(); n != 0 {
+		t.Fatalf("armed timers after every attempt = %d, want 0", n)
+	}
+}
+
+func TestAChatThatStaysBusyIsLeftAlone_Chat_AC534614(t *testing.T) {
+	h := newHarness()
+	h.set(func(h *harness) { h.deliverErr = ErrChatBusy })
+	h.resumer().OnTransientAPIError(testChatID)
+	for i := 0; i <= MaxGateRechecks; i++ {
+		if !h.fire() {
+			t.Fatalf("no try %d at a busy chat", i+1)
+		}
+	}
+	if n := h.armed(); n != 0 {
+		t.Fatalf("armed timers after the re-check allowance = %d, want 0", n)
 	}
 }
 

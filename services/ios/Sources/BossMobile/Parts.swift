@@ -135,6 +135,63 @@ struct StatusPill: View {
   }
 }
 
+/// How many lines a pull request adds and takes away.
+struct ChangeSize: View {
+  let added: Int
+  let deleted: Int
+
+  var body: some View {
+    Text("\(Text(verbatim: "+\(added.formatted())").foregroundStyle(Token.green)) \(Text(verbatim: "−\(deleted.formatted())").foregroundStyle(Token.red))")
+      .monospacedDigit()
+      .accessibilityLabel("\(added) lines added, \(deleted) deleted")
+  }
+}
+
+/// One line of a list, for a session or a chat: its name, with its status and age at the right.
+struct LineItem<Leading: View, Detail: View>: View {
+  let title: String
+  let pill: StatusPill
+  let age: String
+  @ViewBuilder var leading: Leading
+  @ViewBuilder var detail: Detail
+
+  var body: some View {
+    Across(gap: Scale.sp10) {
+      HStack(spacing: Scale.sp10) {
+        leading
+        VStack(alignment: .leading, spacing: Scale.sp2) {
+          Text(title).font(Face.bodyMedium).foregroundStyle(Palette.title).lineLimit(2)
+          detail
+        }
+        .multilineTextAlignment(.leading)
+      }
+    } trailing: {
+      HStack(spacing: Scale.sp10) {
+        pill
+        if !age.isEmpty { Text(age).font(Face.mini).monospacedDigit().foregroundStyle(Palette.secondary).fixedSize() }
+      }
+    }
+    .lineItem()
+    .accessibilityElement(children: .combine)
+  }
+}
+
+extension View {
+  /// The room a line of a list takes.
+  func lineItem() -> some View {
+    padding(.horizontal, Scale.sp16)
+      .padding(.vertical, Scale.sp6)
+      .frame(minHeight: Phone.target + Scale.sp4)
+      .contentShape(Rectangle())
+  }
+}
+
+extension View {
+  /// For a sideways strip of glass buttons, whose shadows it would cut off in a line along the page.
+  /// It still ends at its sides.
+  func keepsShadows() -> some View { scrollClipDisabled().mask { Rectangle().padding(.vertical, -Scale.sp48) } }
+}
+
 /// A round glass button holding one of the web's icons, with a count or a dot over its corner. On,
 /// it takes the accent's tint; `isProminent` fills it, as Merge.
 struct GlassIconButton: View {
@@ -185,7 +242,7 @@ struct GlassIconButton: View {
 
 /// A capsule button: glass, or filled with the accent when it is the screen's one main action.
 struct PillButton: ButtonStyle {
-  enum Kind { case plain, filled, danger }
+  enum Kind { case plain, filled, danger, done }
   var kind = Kind.plain
   var isWide = false
   @Environment(\.isEnabled) private var isEnabled
@@ -200,7 +257,7 @@ struct PillButton: ButtonStyle {
       .frame(minHeight: isWide ? 50 : 34)
       .background(Capsule().fill(ground))
       .overlay { if kind == .plain { Capsule().strokeBorder(Token.ring, lineWidth: Scale.strokeHair) } }
-      .contentShape(Capsule())
+      .reach(isWide ? 0 : 5)
       .opacity(isEnabled ? (configuration.isPressed ? 0.7 : 1) : 0.45)
       .animation(.snappy(duration: 0.15), value: configuration.isPressed)
   }
@@ -208,7 +265,7 @@ struct PillButton: ButtonStyle {
   var ink: Color {
     switch kind {
     case .plain: Palette.body
-    case .filled: Token.onAccent
+    case .filled, .done: Token.onAccent
     case .danger: Token.onDanger
     }
   }
@@ -218,6 +275,7 @@ struct PillButton: ButtonStyle {
     case .plain: Token.btn
     case .filled: Token.accent
     case .danger: Token.redFill
+    case .done: Token.green
     }
   }
 }
@@ -377,22 +435,5 @@ extension Label where Title == Text, Icon == Image {
   /// A menu row led by one of the web's icons, at the size a system menu draws.
   @MainActor init(menu title: String, _ icon: WebIconName) {
     self.init { Text(title) } icon: { Image(web: icon, size: Scale.iconXl) }
-  }
-}
-
-/// Bossanova's mark: a square with the "b" cut out.
-struct BrandMark: View {
-  var body: some View { Brand().fill(Token.accent, style: FillStyle(eoFill: true)) }
-
-  struct Brand: Shape {
-    func path(in rect: CGRect) -> Path {
-      var p = Path()
-      p.addRect(CGRect(x: 0, y: 0, width: 800, height: 800))
-      p.addLines([(209, 154), (336, 154), (336, 277), (590, 277), (590, 646), (209, 646)].map { CGPoint(x: $0.0, y: $0.1) })
-      p.closeSubpath()
-      p.addRect(CGRect(x: 336, y: 400, width: 127, height: 123))
-      let s = min(rect.width, rect.height) / 800
-      return p.applying(CGAffineTransform(scaleX: s, y: s).concatenating(CGAffineTransform(translationX: rect.minX, y: rect.minY)))
-    }
   }
 }

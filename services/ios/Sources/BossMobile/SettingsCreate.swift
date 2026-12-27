@@ -59,7 +59,7 @@ struct InviteSheet: View {
   @Environment(\.dismiss) private var dismiss
 
   var body: some View {
-    SheetFrame(title: "Invite to \(orgName)") {
+    SheetFrame(title: "Invite to \(orgName)", isUnsaved: !text.isEmpty) {
       TokenForm {
         Section(titled: "Email") {
           TextField("Email", text: $text, prompt: Text(verbatim: "name@example.com, name2@example.com…"), axis: .vertical).accessibilityLabel("Email").lineLimit(3...8)
@@ -119,7 +119,7 @@ struct WebhookSheet: View {
   }
 
   var body: some View {
-    SheetFrame(title: existing == nil ? "New webhook" : "Edit webhook") {
+    SheetFrame(title: existing == nil ? "New webhook" : "Edit webhook", isUnsaved: draft != existing.map(WebhookDraft.init) ?? WebhookDraft()) {
       TokenForm {
         // First, where the keyboard cannot cover it.
         if let error { ErrorNote(error) }

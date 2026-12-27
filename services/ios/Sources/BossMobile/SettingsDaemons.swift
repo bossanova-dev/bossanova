@@ -46,6 +46,9 @@ struct DaemonsPage: View {
             SetRow(m.hostname, isRegisteredOnly ? m.lastConnectedAt.map { "Last connected \(Day.short($0))" } : detail(m)) {
               if isRegisteredOnly { Button("Remove…") { removing = m }.buttonStyle(.pill) } else { StatusDot(text: "", intent: .muted) }
             }
+            .swipeActions(allowsFullSwipe: false) {
+              if isRegisteredOnly { Button { removing = m } label: { Label(menu: "Remove…", .x) }.tint(Token.redFill) }
+            }
           }
           if isOfflineUnread { ErrorNote("Offline machines couldn’t be read.") }
         }
@@ -99,7 +102,7 @@ struct MachinePage: View {
   static let agents = ["antigravity", "claude", "codex", "opencode"]
 
   var body: some View {
-    if model.hasFullMachineContent { form } else { NotVerifiedNote(model: model).navigationTitle(machine.hostname) }
+    if model.capabilities.contains(.machineContent) { form } else { NotVerifiedNote(model: model).navigationTitle(machine.hostname) }
   }
 
   var form: some View {
@@ -108,6 +111,7 @@ struct MachinePage: View {
       if let s = Binding($settings) { sections(s) } else if error == nil { LoadingNote() }
     }
     .toolbar { SaveButton(isShown: settings != saved, isBusy: isSaving, action: save) }
+    .asksBeforeLeaving(settings != saved) { settings = saved }
     .task(id: machine.id) { await load() }
   }
 
@@ -234,7 +238,7 @@ private struct RepositoryPage: View {
   var current: String? { machineID ?? machines.first?.id ?? repo.machineRepoIDs.keys.sorted().first }
 
   var body: some View {
-    if model.hasFullMachineContent { form } else { NotVerifiedNote(model: model).navigationTitle(repo.displayName) }
+    if model.capabilities.contains(.machineContent) { form } else { NotVerifiedNote(model: model).navigationTitle(repo.displayName) }
   }
 
   var form: some View {
@@ -242,12 +246,15 @@ private struct RepositoryPage: View {
       if machines.count > 1 {
         Section {
           SetPicker("Daemon", selection: Binding(get: { current }, set: { machineID = $0 }), options: machines.map { (Optional($0.id), $0.hostname) })
-        } footer: { FootNote("Each daemon keeps its own settings for the repository.") }
+            // The other daemon's settings would take the place of these.
+            .disabled(settings != saved)
+        } footer: { FootNote(settings == saved ? "Each daemon keeps its own settings for the repository." : "Save your changes to see another daemon’s settings.") }
       }
       if let error { ErrorNote(error) }
       if let s = Binding($settings) { sections(s) } else if error == nil { LoadingNote() }
     }
     .toolbar { SaveButton(isShown: settings != saved, isBusy: isSaving, action: save) }
+    .asksBeforeLeaving(settings != saved) { settings = saved }
     .task(id: current) { await load() }
   }
 
@@ -313,6 +320,7 @@ struct SchedulerPage: View {
   @SharedReader(.repositories) var repositories
   @State private var query = ""
   @State private var editing: Editing?
+  @State private var deleting: ScheduledJob?
 
   struct Editing: Identifiable {
     var job: ScheduledJob?
@@ -345,6 +353,12 @@ struct SchedulerPage: View {
       AddButton(label: "New schedule") { editing = Editing() }
     }
     .phoneSheet(item: $editing, detents: [.large]) { e in JobSheet(model: model, job: e.job) { reload() } }
+    .asksToDelete($deleting, name: \.name, says: { $0.storedTargetChatID.isEmpty ? ScheduleWords.deleteSessionSchedule : ScheduleWords.deleteChatSchedule }) { job in
+      model.write("Deleted “\(job.name)”") {
+        try await $0.deleteJob(job)
+        try? await $all.load()
+      }
+    }
   }
 
   func row(_ job: ScheduledJob) -> some View {
@@ -365,6 +379,14 @@ struct SchedulerPage: View {
         Button("Run now") { act { await model.runScheduleNow(job) } }
         Button(job.isEnabled ? "Pause" : "Resume") { act { await model.setScheduleEnabled(job, !job.isEnabled) } }
       }
+    }
+    // A stray swipe must not start an agent, so Run now takes a tap.
+    .swipeActions(edge: .leading, allowsFullSwipe: false) {
+      Button { act { await model.runScheduleNow(job) } } label: { Label(menu: "Run now", .play) }.tint(Token.green)
+    }
+    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+      if !job.isProjectFile { Button { deleting = job } label: { Label(menu: "Delete…", .trash) }.tint(Token.redFill) }
+      TurnButton(isOn: job.isEnabled, on: "Resume", off: "Pause") { on in act { await model.setScheduleEnabled(job, on) } }
     }
   }
 

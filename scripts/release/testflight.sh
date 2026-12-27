@@ -49,9 +49,15 @@ xcodebuild -project "$project" -scheme "$scheme" -configuration Release -destina
   -skipMacroValidation -skipPackagePluginValidation -quiet "${settings[@]}" archive
 
 # The export keeps the entitlements it finds in the app, and an unsigned app has none.
+app="$archive/Products/Applications/Bossanova.app"
 if [ "$1" = macos ]; then
-  codesign --force --sign - --entitlements services/macos/App/BossanovaTestFlight.entitlements \
-    "$archive/Products/Applications/Bossanova.app"
+  codesign --force --sign - --entitlements services/macos/App/BossanovaTestFlight.entitlements "$app"
+else
+  codesign --force --sign - --entitlements services/ios/Notifications/Notifications.entitlements \
+    "$app/PlugIns/BossanovaNotifications.appex"
+  codesign --force --sign - --entitlements services/ios/LiveCard/LiveCard.entitlements \
+    "$app/PlugIns/BossanovaLiveCard.appex"
+  codesign --force --sign - --entitlements services/ios/App/Bossanova.entitlements "$app"
 fi
 
 cat >"$work/export.plist" <<PLIST

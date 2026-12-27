@@ -124,13 +124,7 @@ struct AgentAccountsPage: View {
 
   func load(refresh: Bool) async {
     let backend = model.router.current
-    var read: [AccountRow] = []
-    var errors: [String] = []
-    for m in online {
-      do {
-        read += try await backend.agentAccounts(machineID: m.id, refresh: refresh).map { AccountRow(account: $0, machineID: m.id, machineName: m.hostname) }
-      } catch is CancellationError { return } catch { errors.append("\(m.hostname): \(error.localizedDescription)") }
-    }
+    guard let read = try? await backend.accountRows(on: online, refresh: refresh) else { return }
     do {
       registry = try await backend.syncedAgentAccounts()
       isRegistryUnread = false
@@ -138,7 +132,7 @@ struct AgentAccountsPage: View {
       registry = nil
       isRegistryUnread = false
     } catch { isRegistryUnread = true }
-    (rows, readErrors, isLoaded) = (read, errors, true)
+    (rows, readErrors, isLoaded) = (read.rows, read.errors, true)
   }
 
   func done(_ message: String) {
@@ -186,14 +180,6 @@ struct AgentAccountsPage: View {
 struct UsageMeter: View {
   let bar: UsageBar
 
-  var fill: Color {
-    switch bar.severity {
-    case .ok: Token.accent
-    case .warn: Token.yellow
-    case .critical: Token.red
-    }
-  }
-
   var body: some View {
     VStack(spacing: Scale.sp5) {
       HStack(spacing: Scale.sp4) {
@@ -204,13 +190,30 @@ struct UsageMeter: View {
       }
       .font(Face.micro.monospacedDigit())
       .lineLimit(1)
-      Capsule().fill(fill.opacity(0.22)).frame(height: 6)
-        .overlay(alignment: .leading) { GeometryReader { g in Capsule().fill(fill).frame(width: g.size.width * bar.fraction) } }
-        .clipShape(Capsule())
+      UsageTrack(bar: bar)
     }
     .accessibilityElement()
     .accessibilityLabel(bar.longLabel)
     .accessibilityValue(bar.resetsIn.isEmpty ? bar.percent : "\(bar.percent), resets in \(bar.resetsIn)")
+  }
+}
+
+/// A meter's bar alone: blue, then yellow and red as its limit nears.
+struct UsageTrack: View {
+  let bar: UsageBar
+
+  var fill: Color {
+    switch bar.severity {
+    case .ok: Token.accent
+    case .warn: Token.yellow
+    case .critical: Token.red
+    }
+  }
+
+  var body: some View {
+    Capsule().fill(fill.opacity(0.22)).frame(height: 6)
+      .overlay(alignment: .leading) { GeometryReader { g in Capsule().fill(fill).frame(width: g.size.width * bar.fraction) } }
+      .clipShape(Capsule())
   }
 }
 
@@ -232,7 +235,7 @@ private struct AddAccountSheet: View {
   var machine: String { machineID.isEmpty ? machines.first?.id ?? "" : machineID }
 
   var body: some View {
-    SheetFrame(title: "Add account") {
+    SheetFrame(title: "Add account", isUnsaved: !(label + token).isEmpty) {
       TokenForm {
         Section {
           SetPicker("Provider", selection: $provider, options: [("antigravity", "Antigravity"), ("claude", "Claude"), ("codex", "Codex")])
@@ -312,17 +315,31 @@ private struct EditAccountSheet: View {
   }
 
   /// The settings a synced account shares across its daemons, from the registry when it has them.
+  var shared: SyncedAccountEdit {
+    SyncedAccountEdit(
+      status: (synced?.desiredStatus ?? row.account.status) == "disabled" ? "disabled" : "active",
+      priority: synced?.priority ?? row.account.priority,
+      scope: synced.map { $0.syncScope.isEmpty ? SyncedAgentAccount.allDaemons : $0.syncScope } ?? SyncedAgentAccount.allDaemons,
+      selected: synced?.members.filter(\.isSelected).map(\.machineID) ?? [])
+  }
+
   func readShared() {
-    priority = String(synced?.priority ?? row.account.priority)
-    status = (synced?.desiredStatus ?? row.account.status) == "disabled" ? "disabled" : "active"
-    scope = synced.map { $0.syncScope.isEmpty ? SyncedAgentAccount.allDaemons : $0.syncScope } ?? SyncedAgentAccount.allDaemons
-    selected = synced?.members.filter(\.isSelected).map(\.machineID) ?? []
+    let s = shared
+    (priority, status, scope, selected) = (String(s.priority), s.status, s.scope, s.selected)
+  }
+
+  /// Until the sheet has filled its fields in, there is nothing to lose.
+  var isUnsaved: Bool {
+    let s = shared
+    return !priority.isEmpty
+      && (label != row.account.label || models != row.account.allowedModels.joined(separator: " ") || priority != String(s.priority)
+        || status != s.status || scope != s.scope || Set(selected) != Set(s.selected))
   }
 
   var body: some View {
     let isSynced = synced != nil
     let check = row.account.healthStatus
-    SheetFrame(title: row.account.label.isEmpty ? "Account" : row.account.label) {
+    SheetFrame(title: row.account.label.isEmpty ? "Account" : row.account.label, isUnsaved: isUnsaved) {
       TokenForm {
         Section {
           FieldRow(title: "Label", text: $label)

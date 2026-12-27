@@ -81,49 +81,22 @@ public final class DeviceJoinSheetModel {
     return model
   }
 
-  public static let displayTextMaxScalars = 80
-
-  public static func sanitizeDisplayText(_ value: String, maxScalars: Int = displayTextMaxScalars) -> String {
-    guard maxScalars > 0 else { return "" }
-    var scalars = String.UnicodeScalarView()
-    scalars.reserveCapacity(min(value.unicodeScalars.count, maxScalars))
-    var started = false
-    for scalar in value.unicodeScalars {
-      if scalar.value == 0xFFFD { continue }
-      switch scalar.properties.generalCategory {
-      case .control, .format, .lineSeparator, .paragraphSeparator:
-        continue
-      default:
-        break
-      }
-      if !started && scalar.properties.isWhitespace {
-        continue
-      }
-      started = true
-      scalars.append(scalar)
-      if scalars.count == maxScalars {
-        break
-      }
-    }
-    return String(scalars).trimmingCharacters(in: .whitespacesAndNewlines)
-  }
-
   public var title: String { "Approve a new device?" }
 
   public var whoName: String {
-    let sanitized = Self.sanitizeDisplayText(request.requesterName)
+    let sanitized = DisplayText.clean(request.requesterName)
     if !sanitized.isEmpty { return sanitized }
     let email = whoEmail
     return email.isEmpty ? "Someone" : email
   }
 
   public var whoEmail: String {
-    Self.sanitizeDisplayText(request.requesterEmail)
+    DisplayText.clean(request.requesterEmail)
   }
 
   public var ownerNotice: String? {
     guard request.isOtherUser else { return nil }
-    let org = Self.sanitizeDisplayText(request.organizationName)
+    let org = DisplayText.clean(request.organizationName)
     if !org.isEmpty {
       return "You can approve this as an owner of \(org)."
     }
@@ -131,12 +104,12 @@ public final class DeviceJoinSheetModel {
   }
 
   public var displayDeviceLabel: String {
-    let sanitized = Self.sanitizeDisplayText(request.deviceLabel)
+    let sanitized = DisplayText.clean(request.deviceLabel)
     return sanitized.isEmpty ? "this device" : sanitized
   }
 
   public var displayDeviceKind: String {
-    let sanitized = Self.sanitizeDisplayText(request.deviceKind)
+    let sanitized = DisplayText.clean(request.deviceKind)
     guard !sanitized.isEmpty else { return "" }
     return sanitized.prefix(1).uppercased() + sanitized.dropFirst()
   }

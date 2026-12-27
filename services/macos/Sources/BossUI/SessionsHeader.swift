@@ -74,7 +74,7 @@ struct SessionsHeader: View {
         HStack(spacing: Scale.sp4) {
           ForEach(BuiltinView.allCases, id: \.self) { v in
             ViewTab(
-              title: v.label, icon: nil, count: v == .needs ? SessionGrouping.needsYouCount(list.sessions) : nil,
+              title: v.label, icon: nil, count: v == .needs ? SessionGrouping.needsYouCount(model.staying(list.sessions)) : nil,
               isOn: model.savedViewID == nil && model.quick.isEmpty && model.view == v,
               isFocused: model.focusedViewTab == .view(v)
             ) { model.show(.view(v)) }

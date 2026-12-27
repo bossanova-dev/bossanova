@@ -6378,6 +6378,45 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/bossanova.v1.ProxyWakeChatResponse'
+  /bossanova.v1.OrchestratorService/ProxyWithdrawHeldReply:
+    post:
+      tags:
+        - bossanova.v1.OrchestratorService
+      summary: ProxyWithdrawHeldReply
+      description: |-
+        Takes back a reply the daemon holds for a chat; see
+         DaemonService.WithdrawHeldReply. Routes by session_id with the chat scoped
+         to that session. A daemon too old to hold replies fails Unimplemented.
+      operationId: bossanova.v1.OrchestratorService.ProxyWithdrawHeldReply
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/bossanova.v1.ProxyWithdrawHeldReplyRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/bossanova.v1.ProxyWithdrawHeldReplyResponse'
   /bossanova.v1.OrchestratorService/PublishContentKeyWraps:
     post:
       tags:
@@ -6660,6 +6699,46 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/bossanova.v1.RegisterDaemonResponse'
+  /bossanova.v1.OrchestratorService/RegisterPushDevice:
+    post:
+      tags:
+        - bossanova.v1.OrchestratorService
+      summary: RegisterPushDevice
+      description: |-
+        Registers one installation of a phone app to receive a push notification
+         when a session on one of the caller's machines starts needing them. Safe to
+         repeat; a token another account registered moves to the caller, because the
+         phone it names is now signed in as them.
+      operationId: bossanova.v1.OrchestratorService.RegisterPushDevice
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/bossanova.v1.RegisterPushDeviceRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/bossanova.v1.RegisterPushDeviceResponse'
   /bossanova.v1.OrchestratorService/RegisterViewerDevice:
     post:
       tags:
@@ -7959,6 +8038,42 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/bossanova.v1.TransferSessionResponse'
+  /bossanova.v1.OrchestratorService/UnregisterPushDevice:
+    post:
+      tags:
+        - bossanova.v1.OrchestratorService
+      summary: UnregisterPushDevice
+      description: Stops push notifications to one installation. An unknown token succeeds.
+      operationId: bossanova.v1.OrchestratorService.UnregisterPushDevice
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/bossanova.v1.UnregisterPushDeviceRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/bossanova.v1.UnregisterPushDeviceResponse'
   /bossanova.v1.OrchestratorService/UnsnoozeSession:
     post:
       tags:
@@ -11217,6 +11332,21 @@ components:
             Additive field: older clients ignore it; no dated API bump. See
              docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
           $ref: '#/components/schemas/bossanova.v1.SealedBody'
+        question:
+          title: question
+          description: |-
+            The question a CHAT_STATUS_QUESTION chat waits on, with its long texts cut
+             to fit a push notification; a client showing the chat reads the whole
+             question from the transcript. The orchestrator passes the sealed body on in
+             the notification, which the person's phone opens. Set by a second delta,
+             once the daemon has read the question. Additive fields older clients
+             ignore; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+          $ref: '#/components/schemas/bossanova.v1.ChatQuestion'
+        hasQuestion:
+          type: boolean
+          title: has_question
+          description: Says question is set where sealed_body hides it.
       title: ChatStatusDelta
       additionalProperties: false
       description: |-
@@ -12231,6 +12361,15 @@ components:
               title: wake_chat
               required:
                 - wakeChat
+            - type: object
+              properties:
+                withdrawHeldReply:
+                  title: withdraw_held_reply
+                  description: Reply to withdraw_held_reply (reuses daemon.proto type).
+                  $ref: '#/components/schemas/bossanova.v1.WithdrawHeldReplyResponse'
+              title: withdraw_held_reply
+              required:
+                - withdrawHeldReply
       title: CommandResult
       additionalProperties: false
       description: |-
@@ -16421,6 +16560,28 @@ components:
              it; no dated API bump. See
              docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
           $ref: '#/components/schemas/bossanova.v1.SealedBody'
+        heldReplies:
+          type: array
+          items:
+            $ref: '#/components/schemas/bossanova.v1.HeldReply'
+          title: held_replies
+          description: |-
+            held_replies are the replies the daemon has accepted for this chat and not
+             handed to the agent, oldest first. Set whether or not exists is true, and
+             not limited by max_messages. Additive field: older clients ignore it; no
+             dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+        canHoldReplies:
+          type: boolean
+          title: can_hold_replies
+          description: |-
+            can_hold_replies says a send to this chat may set should_hold_if_blocked.
+             Set whether or not exists is true. A signing client sets that field only
+             when this is true: a bosso that does not know it drops it from the command,
+             and the daemon then refuses the signature. Such a bosso drops this field as
+             well, so it reads false. Additive field: older clients ignore it; no dated
+             API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
       title: GetChatTranscriptResponse
       additionalProperties: false
     bossanova.v1.GetCheckResultsRequest:
@@ -18097,6 +18258,75 @@ components:
          needs a particular runtime operation surface. UNSPECIFIED preserves every
          historical launch shape; callers must opt in rather than deriving a profile
          from a prompt or command name.
+    bossanova.v1.HeldReply:
+      type: object
+      properties:
+        id:
+          type: string
+          title: id
+        agentSessionId:
+          type: string
+          title: agent_session_id
+        state:
+          title: state
+          $ref: '#/components/schemas/bossanova.v1.HeldReplyState'
+        createdAt:
+          title: created_at
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+        text:
+          type: string
+          title: text
+          description: The reply as the person typed it, without the attached files' paths.
+        attachments:
+          type: array
+          items:
+            $ref: '#/components/schemas/bossanova.v1.HeldReplyAttachment'
+          title: attachments
+        reason:
+          type: string
+          title: reason
+          description: |-
+            A sentence for the person: what the reply waits for, or why it was not
+             sent.
+        sealedBody:
+          title: sealed_body
+          description: |-
+            Set when bossd sealed the body fields under the content key of the
+             organization that owns the chat.
+          $ref: '#/components/schemas/bossanova.v1.SealedBody'
+      title: HeldReply
+      additionalProperties: false
+      description: |-
+        HeldReply is one reply the daemon accepted while the agent's terminal could
+         not take it.
+    bossanova.v1.HeldReplyAttachment:
+      type: object
+      properties:
+        uploadId:
+          type: string
+          title: upload_id
+          description: |-
+            The upload id the reply was sent with. After a withdrawal the same sender
+             can name it again in SendChatMessageRequest.attachment_upload_ids.
+        name:
+          type: string
+          title: name
+          description: The file name the sender uploaded, for display.
+      title: HeldReplyAttachment
+      additionalProperties: false
+      description: HeldReplyAttachment is one file a held reply carries.
+    bossanova.v1.HeldReplyState:
+      type: string
+      title: HeldReplyState
+      enum:
+        - HELD_REPLY_STATE_UNSPECIFIED
+        - HELD_REPLY_STATE_WAITING
+        - HELD_REPLY_STATE_DELIVERING
+        - HELD_REPLY_STATE_FAILED
+        - HELD_REPLY_STATE_UNCONFIRMED
+      description: |-
+        HeldReplyState is where a held reply stands. Only WAITING replies are sent
+         by the daemon; FAILED and UNCONFIRMED stay until someone withdraws them.
     bossanova.v1.HostServiceListSessionsRequest:
       type: object
       title: HostServiceListSessionsRequest
@@ -19802,6 +20032,14 @@ components:
         pendingResetDeviceKind:
           type: string
           title: pending_reset_device_kind
+        ownFingerprint:
+          type: string
+          title: own_fingerprint
+          description: |-
+            Additive; no dated bump (docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff).
+             This daemon's own fingerprint, computed from the keys it holds and never
+             read from a roster row. A person confirming this computer elsewhere
+             compares with this value only: a hostile relay can add any row to devices.
       title: ListRosterDevicesResponse
       additionalProperties: false
     bossanova.v1.ListSavedViewsRequest:
@@ -22300,6 +22538,20 @@ components:
               title: webhook
               required:
                 - webhook
+            - type: object
+              properties:
+                withdrawHeldReply:
+                  title: withdraw_held_reply
+                  description: |-
+                    bosso → daemon: take back a reply the daemon holds for a chat. Replies
+                     CommandResult{withdraw_held_reply}. Additive stream command: bosso
+                     answers UNIMPLEMENTED for a daemon that does not advertise it; no dated
+                     API version bump. See
+                     docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+                  $ref: '#/components/schemas/bossanova.v1.WithdrawHeldReplyCommand'
+              title: withdraw_held_reply
+              required:
+                - withdrawHeldReply
       title: OrchestratorCommand
       additionalProperties: false
       description: |-
@@ -24881,6 +25133,24 @@ components:
              no dated API bump. See
              docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
           $ref: '#/components/schemas/bossanova.v1.SealedBody'
+        heldReplies:
+          type: array
+          items:
+            $ref: '#/components/schemas/bossanova.v1.HeldReply'
+          title: held_replies
+          description: |-
+            held_replies mirrors GetChatTranscriptResponse.held_replies. Additive
+             field: older clients ignore it; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+        canHoldReplies:
+          type: boolean
+          title: can_hold_replies
+          description: |-
+            can_hold_replies mirrors GetChatTranscriptResponse.can_hold_replies. Copied
+             field by field, never relayed as part of a sealed body, so it is false
+             unless both the daemon and bosso know should_hold_if_blocked. Additive
+             field: older clients ignore it; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
       title: ProxyGetChatTranscriptResponse
       additionalProperties: false
       description: |-
@@ -26421,6 +26691,15 @@ components:
              Additive field: older clients ignore it; no dated API bump. See
              docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
           $ref: '#/components/schemas/bossanova.v1.SealedBody'
+        shouldHoldIfBlocked:
+          type: boolean
+          title: should_hold_if_blocked
+          description: |-
+            should_hold_if_blocked mirrors SendChatMessageRequest.should_hold_if_blocked.
+             A signing client sets it on the signed SendChatMessageCommand too; the
+             daemon reads the signed copy. Additive field: unset keeps the refusal; no
+             dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
       title: ProxySendChatMessageRequest
       additionalProperties: false
       description: |-
@@ -26452,6 +26731,12 @@ components:
              backward-compatible response field; older bosso builds leave it
              UNSPECIFIED, so callers still fall back to notice_text guidance.
           $ref: '#/components/schemas/bossanova.v1.SendChatMessageResponse.DeliveryState'
+        heldReplyId:
+          type: string
+          title: held_reply_id
+          description: |-
+            held_reply_id mirrors SendChatMessageResponse.held_reply_id. Additive,
+             backward-compatible response field.
       title: ProxySendChatMessageResponse
       additionalProperties: false
       description: ProxySendChatMessageResponse mirrors daemon.proto's SendChatMessageResponse.
@@ -27106,6 +27391,35 @@ components:
           description: Stable machine-readable reason when outcome is OUTCOME_FRESH_FALLBACK.
       title: ProxyWakeChatResponse
       additionalProperties: false
+    bossanova.v1.ProxyWithdrawHeldReplyRequest:
+      type: object
+      properties:
+        sessionId:
+          type: string
+          title: session_id
+        agentSessionId:
+          type: string
+          title: agent_session_id
+        heldReplyId:
+          type: string
+          title: held_reply_id
+      title: ProxyWithdrawHeldReplyRequest
+      additionalProperties: false
+      description: |-
+        ProxyWithdrawHeldReplyRequest mirrors WithdrawHeldReplyRequest. Every field
+         is required.
+    bossanova.v1.ProxyWithdrawHeldReplyResponse:
+      type: object
+      properties:
+        isWithdrawn:
+          type: boolean
+          title: is_withdrawn
+        reply:
+          title: reply
+          $ref: '#/components/schemas/bossanova.v1.HeldReply'
+      title: ProxyWithdrawHeldReplyResponse
+      additionalProperties: false
+      description: ProxyWithdrawHeldReplyResponse mirrors WithdrawHeldReplyResponse.
     bossanova.v1.PublishContentKeyWrapsRequest:
       type: object
       properties:
@@ -27139,6 +27453,23 @@ components:
       type: object
       title: PublishDaemonSnapshotResponse
       additionalProperties: false
+    bossanova.v1.PushEnvironment:
+      type: string
+      title: PushEnvironment
+      enum:
+        - PUSH_ENVIRONMENT_UNSPECIFIED
+        - PUSH_ENVIRONMENT_PRODUCTION
+        - PUSH_ENVIRONMENT_SANDBOX
+      description: |-
+        The Apple push service that issued a token. A build signed for development
+         gets sandbox tokens; TestFlight and App Store builds get production ones.
+    bossanova.v1.PushPurpose:
+      type: string
+      title: PushPurpose
+      enum:
+        - PUSH_PURPOSE_UNSPECIFIED
+        - PUSH_PURPOSE_LIVE_STATUS
+      description: What a push token is for. Apple issues a separate one for each Live Activity.
     bossanova.v1.PutAgentCredentialBlobRequest:
       type: object
       properties:
@@ -27865,6 +28196,26 @@ components:
              stay unchanged, so no transform or version gate is needed. See
              docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
       title: RegisterDaemonResponse
+      additionalProperties: false
+    bossanova.v1.RegisterPushDeviceRequest:
+      type: object
+      properties:
+        token:
+          type: string
+          title: token
+          description: The device token Apple gave this installation, as lowercase hex.
+        environment:
+          title: environment
+          $ref: '#/components/schemas/bossanova.v1.PushEnvironment'
+        purpose:
+          title: purpose
+          description: 'No dated API bump: additive input field; absent means notifications.'
+          $ref: '#/components/schemas/bossanova.v1.PushPurpose'
+      title: RegisterPushDeviceRequest
+      additionalProperties: false
+    bossanova.v1.RegisterPushDeviceResponse:
+      type: object
+      title: RegisterPushDeviceResponse
       additionalProperties: false
     bossanova.v1.RegisterRepoRequest:
       type: object
@@ -30485,6 +30836,13 @@ components:
              Additive field: older clients ignore it; no dated API bump. See
              docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
           $ref: '#/components/schemas/bossanova.v1.SealedBody'
+        shouldHoldIfBlocked:
+          type: boolean
+          title: should_hold_if_blocked
+          description: |-
+            See SendChatMessageRequest.should_hold_if_blocked. Additive field: older
+             daemons ignore it and refuse a blocked send; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
       title: SendChatMessageCommand
       additionalProperties: false
       description: |-
@@ -30542,6 +30900,16 @@ components:
              ($BOSS_AGENT_SESSION_ID). Empty means a person sent it, which counts as a
              reply for the automatic archive rules. Additive: an older caller omits it
              and is treated as a person, the side that keeps the session.
+        shouldHoldIfBlocked:
+          type: boolean
+          title: should_hold_if_blocked
+          description: |-
+            should_hold_if_blocked asks the daemon to keep a submitted message, and
+             deliver it later, when the agent's terminal cannot take it now: it shows a
+             menu, holds an unsent draft, or earlier replies are still held. The answer
+             is then DELIVERY_STATE_HELD instead of an error. Ignored when submit is
+             false. Additive: a caller that leaves it unset keeps the refusal, and a
+             daemon older than the field ignores it and refuses.
       title: SendChatMessageRequest
       additionalProperties: false
     bossanova.v1.SendChatMessageResponse:
@@ -30580,6 +30948,12 @@ components:
             turn_start_state is UNSPECIFIED unless should_observe_turn_start was true. When
              requested, every response path sets a non-UNSPECIFIED value.
           $ref: '#/components/schemas/bossanova.v1.SendChatMessageResponse.TurnStartState'
+        heldReplyId:
+          type: string
+          title: held_reply_id
+          description: |-
+            The HeldReply.id the message was kept under. Set only with
+             DELIVERY_STATE_HELD.
       title: SendChatMessageResponse
       additionalProperties: false
     bossanova.v1.SendChatMessageResponse.DeliveryState:
@@ -30591,6 +30965,7 @@ components:
         - DELIVERY_STATE_NOT_SUBMITTED
         - DELIVERY_STATE_UNCONFIRMED
         - DELIVERY_STATE_QUEUED
+        - DELIVERY_STATE_HELD
       description: |-
         DeliveryState reports what the submit verifier actually observed, so a caller
          can tell "confirmed not submitted" (retrying is safe and necessary) from
@@ -35507,6 +35882,18 @@ components:
          mode and without stopping for an interactive permission prompt. Unset (nil)
          preserves the runner's existing behaviour (attended chats and older bossd
          binaries).
+    bossanova.v1.UnregisterPushDeviceRequest:
+      type: object
+      properties:
+        token:
+          type: string
+          title: token
+      title: UnregisterPushDeviceRequest
+      additionalProperties: false
+    bossanova.v1.UnregisterPushDeviceResponse:
+      type: object
+      title: UnregisterPushDeviceResponse
+      additionalProperties: false
     bossanova.v1.UnsnoozeSessionRequest:
       type: object
       properties:
@@ -37889,6 +38276,58 @@ components:
           type: string
           title: value
       title: HeadersEntry
+      additionalProperties: false
+    bossanova.v1.WithdrawHeldReplyCommand:
+      type: object
+      properties:
+        sessionId:
+          type: string
+          title: session_id
+        agentSessionId:
+          type: string
+          title: agent_session_id
+        heldReplyId:
+          type: string
+          title: held_reply_id
+      title: WithdrawHeldReplyCommand
+      additionalProperties: false
+      description: |-
+        WithdrawHeldReplyCommand takes back a reply the daemon holds for a chat; see
+         DaemonService.WithdrawHeldReply. The chat must belong to the session.
+    bossanova.v1.WithdrawHeldReplyRequest:
+      type: object
+      properties:
+        agentSessionId:
+          type: string
+          title: agent_session_id
+        heldReplyId:
+          type: string
+          title: held_reply_id
+        sessionId:
+          type: string
+          title: session_id
+          description: |-
+            session_id, when set, scopes the call: the daemon answers NotFound if the
+             chat does not belong to this session. Empty skips the check, like
+             GetChatTranscriptRequest.
+      title: WithdrawHeldReplyRequest
+      additionalProperties: false
+    bossanova.v1.WithdrawHeldReplyResponse:
+      type: object
+      properties:
+        isWithdrawn:
+          type: boolean
+          title: is_withdrawn
+          description: |-
+            True when this call took the reply back. False when no such reply is held,
+             because it was delivered or already withdrawn.
+        reply:
+          title: reply
+          description: |-
+            The reply as it stood when it was withdrawn. Unset when is_withdrawn is
+             false.
+          $ref: '#/components/schemas/bossanova.v1.HeldReply'
+      title: WithdrawHeldReplyResponse
       additionalProperties: false
     bossanova.v1.WorkflowServiceGetInfoRequest:
       type: object

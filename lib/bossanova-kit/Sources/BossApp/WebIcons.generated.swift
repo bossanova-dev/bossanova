@@ -64,6 +64,9 @@ public enum WebIconName: String, CaseIterable, Sendable {
   case sparkle
   case play
   case globe
+  case mic
+  case undo
+  case numbered
 }
 
 enum WebIconData {
@@ -318,6 +321,19 @@ enum WebIconData {
       WebIconPart(tag: "circle", attributes: ["cx": "12", "cy": "12", "r": "10"]),
       WebIconPart(tag: "path", attributes: ["d": "M2 12h20"]),
       WebIconPart(tag: "path", attributes: ["d": "M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"]),
+    ],
+    .mic: [
+      WebIconPart(tag: "rect", attributes: ["height": "12", "rx": "3", "width": "6", "x": "9", "y": "2"]),
+      WebIconPart(tag: "path", attributes: ["d": "M5 11a7 7 0 0 0 14 0"]),
+      WebIconPart(tag: "path", attributes: ["d": "M12 18v4"]),
+    ],
+    .undo: [
+      WebIconPart(tag: "path", attributes: ["d": "M9 14 4 9l5-5"]),
+      WebIconPart(tag: "path", attributes: ["d": "M4 9h10.5a5.5 5.5 0 0 1 0 11H11"]),
+    ],
+    .numbered: [
+      WebIconPart(tag: "circle", attributes: ["cx": "12", "cy": "12", "r": "10"]),
+      WebIconPart(tag: "path", attributes: ["d": "m10 9 2.25-1.5v9"]),
     ],
   ]
 }

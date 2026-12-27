@@ -571,6 +571,12 @@ test('parseTicketRef: accepts a bare id or a pasted Linear issue URL', () => {
   assert.equal(parseTicketRef(undefined), null)
 })
 
+test('parseTicketRef: accepts an issue URL on any tracker host', () => {
+  assert.equal(parseTicketRef('https://issues.so/acme/issue/ACME-42/slug'), 'ACME-42')
+  assert.equal(parseTicketRef('https://issues.so/issue/ACME-42'), null)
+  assert.equal(parseTicketRef('see https://issues.so/acme/issue/ACME-42'), null)
+})
+
 test('parseEpicArgs: accepts a pasted Linear issue URL as the parent', () => {
   const parsed = parseEpicArgs(['https://linear.app/bossanova-dev/issue/BOS-157/some-epic-slug'])
   assert.equal(parsed.parentId, 'BOS-157')

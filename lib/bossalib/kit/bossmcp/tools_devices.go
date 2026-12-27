@@ -29,7 +29,7 @@ var errDeviceBackendUnsupported = errors.New("device tools require a local daemo
 func registerDeviceReadTool(server *mcp.Server, backend Backend, opts Options) {
 	addTool(server, opts, &mcp.Tool{
 		Name:        "list_devices",
-		Description: "List this daemon's verified roster, fingerprints, membership and recovery-key status. A person approves device trust on a trusted device.",
+		Description: "List this daemon's verified roster, membership and recovery-key status. A person confirms it by boss devices fingerprint, never by a row.",
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, _ NoArgs) (*mcp.CallToolResult, any, error) {
 		return handleListDevices(ctx, backend)

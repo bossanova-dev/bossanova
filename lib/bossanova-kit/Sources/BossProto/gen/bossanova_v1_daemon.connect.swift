@@ -454,6 +454,14 @@ public protocol Bossanova_V1_DaemonServiceClientInterface: Sendable {
     @available(iOS 13, *)
     func `sendChatMessage`(request: Bossanova_V1_SendChatMessageRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_SendChatMessageResponse>
 
+    /// WithdrawHeldReply takes back a reply the daemon is holding, or clears one
+    /// it could not deliver, and returns it so the person can edit and send it
+    /// again. Idempotent: a reply that is already gone answers is_withdrawn=false.
+    /// Fails with FailedPrecondition while the reply is being typed into the
+    /// agent.
+    @available(iOS 13, *)
+    func `withdrawHeldReply`(request: Bossanova_V1_WithdrawHeldReplyRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_WithdrawHeldReplyResponse>
+
     /// Chat status (cross-client heartbeat sharing)
     @available(iOS 13, *)
     func `reportChatStatus`(request: Bossanova_V1_ReportChatStatusRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_ReportChatStatusResponse>
@@ -1324,6 +1332,11 @@ public final class Bossanova_V1_DaemonServiceClient: Bossanova_V1_DaemonServiceC
     }
 
     @available(iOS 13, *)
+    public func `withdrawHeldReply`(request: Bossanova_V1_WithdrawHeldReplyRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_WithdrawHeldReplyResponse> {
+        return await self.client.unary(path: "/bossanova.v1.DaemonService/WithdrawHeldReply", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
     public func `reportChatStatus`(request: Bossanova_V1_ReportChatStatusRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_ReportChatStatusResponse> {
         return await self.client.unary(path: "/bossanova.v1.DaemonService/ReportChatStatus", idempotencyLevel: .unknown, request: request, headers: headers)
     }
@@ -1787,6 +1800,7 @@ public final class Bossanova_V1_DaemonServiceClient: Bossanova_V1_DaemonServiceC
             public static let describeChatMcp = Connect.MethodSpec(name: "DescribeChatMCP", service: "bossanova.v1.DaemonService", type: .unary)
             public static let getChatTranscript = Connect.MethodSpec(name: "GetChatTranscript", service: "bossanova.v1.DaemonService", type: .unary)
             public static let sendChatMessage = Connect.MethodSpec(name: "SendChatMessage", service: "bossanova.v1.DaemonService", type: .unary)
+            public static let withdrawHeldReply = Connect.MethodSpec(name: "WithdrawHeldReply", service: "bossanova.v1.DaemonService", type: .unary)
             public static let reportChatStatus = Connect.MethodSpec(name: "ReportChatStatus", service: "bossanova.v1.DaemonService", type: .unary)
             public static let setChatPhase = Connect.MethodSpec(name: "SetChatPhase", service: "bossanova.v1.DaemonService", type: .unary)
             public static let getChatStatuses = Connect.MethodSpec(name: "GetChatStatuses", service: "bossanova.v1.DaemonService", type: .unary)

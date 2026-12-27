@@ -101,6 +101,9 @@ type ChatTmuxSpawner interface {
 	// hooks carries the caller's observers: the turn-start baseline taken just
 	// before Enter, and the receipt that confirms a Claude send (BOS-1506).
 	SendMessageWithHooks(ctx context.Context, sessionName, text string, submit bool, readyMarker string, modal domain.ModalDetector, hooks domain.SendHooks) error
+	// CheckFreeComposer answers nil only when the pane certainly shows no menu
+	// and an empty composer.
+	CheckFreeComposer(ctx context.Context, sessionName, readyMarker string, modal domain.ModalDetector) error
 	// PanePID returns the login-shell PID of the named session's first pane, so
 	// the codex provider-session resolver can bind a chat to the rollout its own
 	// process holds open (BOS-290). Errors are non-fatal to the caller, which

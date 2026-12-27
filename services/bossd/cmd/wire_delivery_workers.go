@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	bossanovav1 "github.com/recurser/bossalib/gen/bossanova/v1"
@@ -12,6 +13,7 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/recurser/bossalib/kit/safego"
+	server "github.com/recurser/bossd/api/daemon"
 	"github.com/recurser/bossd/api/upstream"
 	"github.com/recurser/bossd/internal/broadcast"
 	"github.com/recurser/bossd/internal/callback"
@@ -117,6 +119,7 @@ func (w *daemonWiring) wireDeliveryWorkers() {
 	// Post-merge tracker writes that did not land are retried from a durable
 	// queue, so a restart does not drop them.
 	w.trackDone("tracker-merge-retries", w.srv.RunTrackerMergeRetries(w.pollerCtx))
+	w.trackDone("held-replies", w.srv.RunHeldReplies(w.pollerCtx))
 
 	// --- GitHub callback delivery worker (BOS-468) ---
 	//
@@ -126,7 +129,9 @@ func (w *daemonWiring) wireDeliveryWorkers() {
 	// evaluator (wired into the webhook dispatcher) advances callbacks to
 	// triggered; this worker owns triggered -> delivered.
 	callbackDeliverer := callback.DelivererFunc(func(ctx context.Context, agentSessionID, message string) error {
-		return deliverCallbackMessage(ctx, w.srv, agentSessionID, message)
+		// The worker delivers one callback at a time, so it does not queue
+		// behind a busy chat.
+		return deliverCallbackMessage(server.WithChatPaneWait(ctx, callbackPaneWait), w.srv, agentSessionID, message)
 	})
 
 	// --- Transient-API-error auto-resume (BOS-518) ---
@@ -194,7 +199,7 @@ func (w *daemonWiring) wireDeliveryWorkers() {
 				sess.State != machine.Orphaned
 		},
 		Deliver: func(ctx context.Context, agentSessionID, message string) error {
-			return deliverChatMessage(ctx, w.srv, agentSessionID, message)
+			return deliverResumeMessage(ctx, w.srv, agentSessionID, message)
 		},
 	})
 	if w.opts.onTransientResumeSeamsWired != nil {
@@ -234,11 +239,8 @@ func (w *daemonWiring) wireDeliveryWorkers() {
 	// expires overdue subscriptions and fires any whose owning session already
 	// sits in a trigger state, covering both a transition made while the daemon
 	// was down and the startup bulk orphan advance that bypasses the hook.
-	broadcastTargets := upstreamTargets{repos: w.repos, sessions: w.sessions, chats: w.agentChats, identities: repoidentity.New(w.ghProvider, log.Logger)}
-	broadcastPolicy := upstream.NewCloudControlPolicy(log.Logger)
-	broadcastPolicy.RepoIdentities = broadcastTargets
 	broadcastWorker := broadcast.NewDeliveryWorker(broadcast.WorkerConfig{
-		CloudContext: broadcastCloudContext(broadcastTargets, broadcastPolicy),
+		CloudContext: w.chatCloudContext(),
 		Store:        w.broadcasts,
 		Deliverer:    broadcastDeliverer,
 		Chats:        w.agentChats,
@@ -292,13 +294,27 @@ func (w *daemonWiring) wireDeliveryWorkers() {
 	})
 }
 
+// chatCloudContext marks a context as a cloud command for one chat. It answers
+// domain.ErrCloudTarget only when the chat's repository no longer takes them,
+// and another error when that could not be decided.
+func (w *daemonWiring) chatCloudContext() func(context.Context, string) (context.Context, error) {
+	targets := upstreamTargets{repos: w.repos, sessions: w.sessions, chats: w.agentChats, identities: repoidentity.New(w.ghProvider, log.Logger)}
+	policy := upstream.NewCloudControlPolicy(log.Logger)
+	policy.RepoIdentities = targets
+	return broadcastCloudContext(targets, policy)
+}
+
 func broadcastCloudContext(broadcastTargets upstreamTargets, broadcastPolicy *upstream.LocalCloudControlPolicy) func(context.Context, string) (context.Context, error) {
 	return func(ctx context.Context, chatID string) (context.Context, error) {
 		object, err := broadcastTargets.GetTarget(ctx, "chat", chatID)
 		if err != nil {
-			return ctx, domain.ErrCloudTarget
+			// GetTarget answers ErrCloudTarget for a failed read as well.
+			return ctx, fmt.Errorf("look up the chat's repository: %v", err)
 		}
-		mode, _ := broadcastPolicy.RepoMode(ctx, object.RepoID)
+		mode, err := broadcastPolicy.DecidedRepoMode(ctx, object.RepoID)
+		if err != nil {
+			return ctx, fmt.Errorf("check cloud control: %w", err)
+		}
 		if mode != config.CloudControlFull {
 			return ctx, domain.ErrCloudTarget
 		}

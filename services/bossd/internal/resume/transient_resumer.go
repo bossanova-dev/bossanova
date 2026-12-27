@@ -9,6 +9,7 @@ package resume
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"time"
 
@@ -505,6 +506,10 @@ func (r *TransientResumer) clearRechecks(agentSessionID string) {
 	r.mu.Unlock()
 }
 
+// ErrChatBusy is what Deliver answers when another message was being typed into
+// the chat, or its account switched, for as long as the delivery waited.
+var ErrChatBusy = errors.New("resume: the chat is taking another message")
+
 // gateNotYet handles a gate that said "not now" but may well say yes shortly: it
 // re-arms the cycle one settle window out, up to MaxGateRechecks times, and
 // reports whether the cycle survives. Nothing is charged — no prompt was
@@ -639,8 +644,18 @@ func (r *TransientResumer) attempt(agentSessionID string, slot *timerSlot) {
 
 	// The attempt is charged BEFORE the delivery result is known, so a delivery
 	// error still consumes budget: a chat whose prompt can never be delivered must
-	// not retry forever, and the retry ladder is the same either way.
-	if err := r.deps.Deliver(ctx, agentSessionID, ResumeMessage); err != nil {
+	// not retry forever, and the retry ladder is the same either way. A chat that
+	// is taking another message has not been tried at all, so it is a gate.
+	err := r.deps.Deliver(ctx, agentSessionID, ResumeMessage)
+	if errors.Is(err, ErrChatBusy) {
+		r.refund(agentSessionID)
+		r.gateNotYet(log, agentSessionID, "chat is taking another message")
+		return
+	}
+	// Every gate passed, so the re-check allowance has served its purpose; the
+	// backoff ladder bounds what happens from here.
+	r.clearRechecks(agentSessionID)
+	if err != nil {
 		log.Warn().Err(err).Int("attempt", n).
 			Msg("auto-resume: resume prompt delivery failed; attempt charged")
 	} else {
@@ -673,10 +688,17 @@ func (r *TransientResumer) charge(agentSessionID string) (int, bool) {
 	}
 	r.attempts[agentSessionID] = n
 	r.lastAttemptAt[agentSessionID] = now
-	// Every gate passed, so the re-check allowance has served its purpose; the
-	// backoff ladder bounds what happens from here.
-	delete(r.rechecks, agentSessionID)
 	return n, true
+}
+
+// refund gives back the attempt that charge just took.
+func (r *TransientResumer) refund(agentSessionID string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.attempts[agentSessionID]--; r.attempts[agentSessionID] <= 0 {
+		delete(r.attempts, agentSessionID)
+		delete(r.lastAttemptAt, agentSessionID)
+	}
 }
 
 // capable reports whether every seam required to reach a delivery is wired. A

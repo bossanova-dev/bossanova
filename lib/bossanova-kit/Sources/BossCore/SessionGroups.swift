@@ -17,6 +17,16 @@ public enum SessionNeed: String, Sendable, CaseIterable, Codable {
     case .review: "Review"
     }
   }
+
+  /// What a notification says under the session's title.
+  public var notice: String {
+    switch self {
+    case .answer: "Has a question for you"
+    case .unblock: "Needs a fix"
+    case .merge: "Ready to merge"
+    case .review: "Needs your review"
+    }
+  }
 }
 
 /// The list's groups, in display order.

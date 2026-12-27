@@ -12,6 +12,7 @@ public struct RootView: View {
   @SharedReader(.sessions) var list
   @Environment(\.openWindow) var openWindow
   @Environment(\.openSettings) var openSettings
+  @Environment(\.undoManager) var undoManager
   /// Kept for callers; the window now draws without the system's glass at every width.
   let opaqueColumns: Bool
   /// Whether a first launch opens the first-run sheet; screenshot runs draw the window alone.
@@ -68,8 +69,10 @@ public struct RootView: View {
   }
 
   /// The web's single keys on an open session, wherever the keyboard sits in the page: each
-  /// action's key, and ← back to the list, as Esc is. A held key acts once, as on the web.
+  /// action's key, and ← back to the list, as Esc is. A held key acts once, as on the web. While a
+  /// chat shows, characters are typing and go to its box.
   func sessionKey(_ event: NSEvent, id: String) -> Bool {
+    if StrayTyping.take(event) { return true }
     let modifiers = event.modifierFlags.intersection([.command, .control, .option, .shift])
     if modifiers.isEmpty, event.keyCode == kVK_LeftArrow {
       model.selectedSessionID = nil
@@ -78,7 +81,11 @@ public struct RootView: View {
     guard !event.isARepeat, modifiers.isEmpty || modifiers == .shift, let key = event.characters,
       let open = list.sessions.first(where: { $0.id == id })
     else { return false }
-    return model.handleSessionKey(key, session: open)
+    switch key {
+    case "j" where !AppModel.isTypingText: return model.step(\.next, in: list.sessions)
+    case "k" where !AppModel.isTypingText: return model.step(\.previous, in: list.sessions)
+    default: return model.handleSessionKey(key, session: open)
+    }
   }
 
   public var body: some View {
@@ -139,7 +146,15 @@ public struct RootView: View {
       Text(c.message)
     }
     .modifier(EscapeKeeps(model: model))
+    .modifier(DeleteStaysInText())
     .modifier(BannerHost(model: model))
+    .onChange(of: model.banner?.id) {
+      if let banner = model.banner { ActionUndo.shared.offer(banner, in: undoManager, of: model) }
+    }
+    // Signed out, what waits for Undo must not go as whoever signs in next.
+    .onChange(of: model.account?.isSignedIn == true) { _, isSignedIn in
+      if !isSignedIn { model.forgetLeaving() }
+    }
     // Enrolment that needs another device opens Settings on Security & access by itself.
     .onChange(of: model.settingsOpenRequest) { openSettings() }
     .onChange(of: model.newChatSessionID) {
@@ -173,6 +188,7 @@ struct BannerView: View {
       Text(banner.text).lineLimit(3).frame(maxWidth: .infinity, alignment: .leading)
       if let undo = banner.undo {
         Button("Undo") {
+          ActionUndo.shared.drop(banner.id)
           undo()
           close()
         }
@@ -193,7 +209,7 @@ struct BannerView: View {
     .shadow(color: Palette.cardShadow, radius: 8, y: 2)
     .task(id: banner.id) {
       // A replaced banner cancels its timer; that must not dismiss the banner replacing it.
-      do { try await Task.sleep(for: .seconds(banner.isError ? 6 : 3)) } catch { return }
+      do { try await Task.sleep(for: .seconds(banner.isError || banner.undo != nil ? 6 : 3)) } catch { return }
       close()
     }
   }
@@ -251,6 +267,8 @@ public struct BossCommands: Commands {
       }
       .keyboardShortcut("e", modifiers: [.command, .shift])
       .disabled(model?.selectedSessionID == nil || model?.capabilities.contains(.sessionActions) != true)
+      Divider()
+      SessionCommandItems(model: model)
     }
     CommandGroup(replacing: .help) {
       Button("Keyboard Shortcuts") { model?.isShortcutsShown = true }.keyboardShortcut("/", modifiers: [.command, .shift])
@@ -287,6 +305,8 @@ struct EscapeKeeps: ViewModifier {
 /// Settings reports there and not behind it in the main window.
 struct BannerHost: ViewModifier {
   let model: AppModel
+  /// Keeps the banner back while this window shows something its words must not pass for.
+  var isHeld = false
   @Environment(\.controlActiveState) var activeState
   @Environment(\.opaqueColumns) var offscreen
   @Environment(\.accessibilityReduceMotion) var reduceMotion
@@ -295,7 +315,7 @@ struct BannerHost: ViewModifier {
     content
       // Bottom right, as the web's toasts sit.
       .overlay(alignment: .bottomTrailing) {
-        if let b = model.banner, activeState != .inactive || offscreen {
+        if let b = model.banner, !isHeld, activeState != .inactive || offscreen {
           BannerView(banner: b) { if model.banner?.id == b.id { model.banner = nil } }
             .padding(.trailing, Scale.sp24)
             .padding(.bottom, Scale.sp12)

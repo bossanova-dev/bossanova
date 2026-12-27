@@ -157,6 +157,21 @@ function proofQuote(doc, bridge) {
       post({ type: 'proof:quote:open', v: 1, id: m.getAttribute('data-proof-quote') })
   })
 
+  // A key the page has no use for goes to the app, whose shortcuts would otherwise stop once the
+  // reader clicks in the frame. The app decides which keys it takes from a page. Unlike the other
+  // messages a key never waits for the app: played back later it would act out of turn. A page the
+  // app loads itself has no frame to keep keys from it.
+  const TYPING = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])'
+  if (!bridge)
+    win.addEventListener('keydown', (/** @type {any} */ e) => {
+      if (!target || e.defaultPrevented || e.repeat || e.isComposing || e.altKey) return
+      if (e.target && e.target.closest && e.target.closest(TYPING)) return
+      const mod = Boolean(e.metaKey || e.ctrlKey)
+      if (mod ? e.key !== 'k' : e.key !== 'Escape' && !/^[a-z0-9?]$/.test(e.key)) return
+      if (mod) e.preventDefault()
+      app.postMessage({ type: 'proof:key', v: 1, key: e.key, mod }, target)
+    })
+
   const receive = (/** @type {any} */ data, /** @type {string} */ origin) => {
     if (!data || typeof data !== 'object') return
     if (!target) {

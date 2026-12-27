@@ -16,7 +16,7 @@ struct SignInScreen: View {
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         .padding(.bottom, Scale.sp24)
       Text("Bossanova").font(.largeTitle.bold()).foregroundStyle(Palette.title)
-      Text("Answer your coding agents, review their work and merge it from anywhere.")
+      Text("Answer your coding agents, review their work and merge from anywhere.")
         .font(.body)
         .foregroundStyle(Palette.secondary)
         .multilineTextAlignment(.center)

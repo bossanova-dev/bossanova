@@ -1,6 +1,7 @@
 import BossApp
 import BossClient
 import BossCore
+import Sharing
 import SwiftTerm
 import SwiftUI
 
@@ -18,7 +19,7 @@ struct TerminalScreen: View {
       NotVerifiedNote(model: model, session: session)
     } else if let chat {
       if let first = backend.terminalChannel(sessionID: session.id, chatID: chat.id, daemonID: session.daemonID) {
-        LiveTerminal(open: { backend.terminalChannel(sessionID: session.id, chatID: chat.id, daemonID: session.daemonID) ?? first })
+        LiveTerminal(model: model, session: session, open: { backend.terminalChannel(sessionID: session.id, chatID: chat.id, daemonID: session.daemonID) ?? first })
           .id(chat.id)
       } else {
         EmptyNote(title: "Terminal", message: "This chat’s terminal can’t be reached from here.", icon: .terminal)
@@ -30,11 +31,18 @@ struct TerminalScreen: View {
 }
 
 private struct LiveTerminal: View {
+  let model: AppModel
+  let session: Session
   /// Opens a fresh stream: the first, and again on Reconnect.
   let open: () -> any ChatTerminalChannel
   @State private var channel: (any ChatTerminalChannel)?
   @State private var phase = Phase.connecting
   @State private var attempt = 0
+  @SharedReader(.machines) private var machines
+
+  var isEnded: Bool { if case .ended = phase { true } else { false } }
+  /// The computer, when this iPhone has not confirmed it, which is why the terminal ended.
+  var untrusted: DeviceList.Device? { isEnded ? model.devices?.untrusted(session.daemonID) : nil }
 
   enum Phase: Equatable {
     case connecting, live, reconnecting, offline
@@ -60,7 +68,18 @@ private struct LiveTerminal: View {
       }
     }
     .background(Token.bg.ignoresSafeArea())
-    .overlay(alignment: .top) { notice.animation(.snappy, value: phase) }
+    .overlay(alignment: .top) { if untrusted == nil { notice.animation(.snappy, value: phase) } }
+    .overlay {
+      if let d = untrusted {
+        let name = d.quotedName(machines)
+        EmptyNote(title: "Confirm \(name)", message: "This iPhone is approved, but hasn’t confirmed \(name) yet. Confirm it once to open its terminals.", icon: .key) {
+          Button("Confirm \(name)…") { model.confirmingComputer = d }.buttonStyle(.pillPrimary)
+        }
+        .background(Token.bg)
+      }
+    }
+    .findsUntrustedComputer(model, when: isEnded)
+    .onChange(of: model.devices?.untrusted(session.daemonID)) { old, new in if old != nil, new == nil, isEnded { reconnect() } }
     .onAppear { if channel == nil { channel = open() } }
   }
 
@@ -73,14 +92,15 @@ private struct LiveTerminal: View {
     case .ended(let why):
       capsule {
         Text(why)
-        Button("Reconnect") {
-          channel = open()
-          phase = .connecting
-          attempt += 1
-        }
-        .foregroundStyle(Token.link)
+        Button("Reconnect", action: reconnect).foregroundStyle(Token.link)
       }
     }
+  }
+
+  func reconnect() {
+    channel = open()
+    phase = .connecting
+    attempt += 1
   }
 
   func capsule<C: View>(@ViewBuilder _ content: () -> C) -> some View {
@@ -89,7 +109,7 @@ private struct LiveTerminal: View {
       .foregroundStyle(Palette.body)
       .padding(.horizontal, Scale.sp16)
       .padding(.vertical, Scale.sp10)
-      .glassEffect(.regular.interactive(), in: .capsule)
+      .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 24))
       .padding(Scale.sp12)
   }
 }

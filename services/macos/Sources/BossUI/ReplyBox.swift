@@ -51,6 +51,8 @@ struct ReplyBox: View {
   var minHeight: CGFloat = 128
   /// Run after Escape gives up the keyboard, to hand it on.
   var leave: (() -> Void)?
+  /// Whether what is typed with the keyboard elsewhere on the page goes here.
+  var takesStrayTyping = false
   let send: () -> Void
   @State var isPicking = false
   @State var isDropping = false
@@ -74,6 +76,7 @@ struct ReplyBox: View {
         // The box's name, as the web's `aria-label`; the placeholder is only its prompt.
         .accessibilityLabel("Message")
         .focused(focus)
+        .background { if takesStrayTyping { ReplyBoxMark() } }
         .onSubmit { if !files.isUploading { send() } }
         .startsLineOnShiftReturn()
         .onKeyPress(.escape) {
@@ -83,7 +86,7 @@ struct ReplyBox: View {
         }
       if !files.items.isEmpty {
         FlowLayout(spacing: Scale.sp6) {
-          ForEach(files.items) { item in AttachmentChip(item: item) { files.remove(item.id) } }
+          ForEach(files.items) { item in AttachmentChip(item: item, retry: { files.retry(item.id) }) { files.remove(item.id) } }
         }
         .padding(.horizontal, Scale.sp4)
       }
@@ -201,6 +204,7 @@ struct RoundButton: View {
 /// A failed upload keeps the chip to one line and says why underneath.
 struct AttachmentChip: View {
   let item: ReplyFiles.Item
+  let retry: () -> Void
   let remove: () -> Void
 
   var state: String? {
@@ -247,9 +251,13 @@ struct AttachmentChip: View {
       .frame(minHeight: Scale.hCtlSm)
       .background(Capsule().fill(Token.chipFill))
       .overlay(Capsule().strokeBorder(isFailed ? Token.redRing : Token.chipBorder, lineWidth: 1))
-      if case .failed(let why) = item.phase {
-        Text(why).font(.system(size: Scale.fsMini)).foregroundStyle(Token.red).padding(.horizontal, Scale.sp8)
-          .accessibilityAddTraits(.isStaticText)
+      if case .failed(let why, _) = item.phase {
+        HStack(alignment: .firstTextBaseline, spacing: Scale.sp6) {
+          Text(why).foregroundStyle(Token.red).accessibilityAddTraits(.isStaticText)
+          if item.canRetry { Button("Try again", action: retry).linkButton().accessibilityLabel("Try \(item.name) again") }
+        }
+        .font(.system(size: Scale.fsMini))
+        .padding(.horizontal, Scale.sp8)
       }
     }
   }

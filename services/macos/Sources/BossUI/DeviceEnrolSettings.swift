@@ -1,6 +1,8 @@
+import AppKit
 import BossClient
 import BossCrypto
 import Foundation
+import Sharing
 import SwiftUI
 
 struct CloudDeviceEnrolSection: View {
@@ -22,6 +24,9 @@ struct CloudDeviceEnrolSection: View {
   let model: AppModel
   let account: AccountModel
   let cloud: CloudBackend
+  /// Opens the sheet that confirms a computer. The page that enrols a Mac has none and lists no
+  /// computers, as a Mac that is not enrolled trusts nobody yet.
+  var compare: ((DeviceList.Device) -> Void)?
   @State private var enrol: DeviceEnrolModel?
 
   private var placeholderPhase: DeviceEnrolModel.Phase {
@@ -50,6 +55,10 @@ struct CloudDeviceEnrolSection: View {
       } else {
         DeviceEnrolSection(enrol: DeviceEnrolModel.preview(phase: placeholderPhase, fingerprint: nil))
       }
+      // A reset or an app too old for the roster has its own notice above.
+      if let compare, let devices = account.devices, account.pendingReset == nil, !account.isRosterUpgradeRequired {
+        ComputersSection(list: devices, compare: compare)
+      }
     }
     .onAppear {
       if enrol == nil {
@@ -65,6 +74,161 @@ struct CloudDeviceEnrolSection: View {
     }
     .onChange(of: account.enrolment) { _, updated in
       enrol?.syncEnrolment(updated)
+    }
+  }
+}
+
+/// The account's computers this Mac cannot vouch for: the person compares each one's fingerprint
+/// once, and its terminals, files and review pages open here. A list that could not be checked says
+/// why; nothing shows while all are trusted. No click here confirms a computer, since the rows can
+/// move under the pointer: `compare` opens the sheet that does.
+struct ComputersSection: View {
+  let list: DeviceList
+  let compare: (DeviceList.Device) -> Void
+  @SharedReader(.machines) private var machines
+  @State private var error: String?
+
+  var body: some View {
+    let waiting = list.toCompare
+    Group {
+      if let why = list.error {
+        SettingsSection("Computers") {
+          SettingsRow("Your computers weren’t checked", description: why) {
+            Button("Try again") { Task { await list.reload() } }.pillButton(small: true)
+          }
+        }
+      } else if !waiting.isEmpty {
+        SettingsSection("Confirm these computers", note: "Once each, to open their terminals, files and review pages here") {
+          ForEach(waiting) { d in
+            if d.trust == .changed {
+              ComparisonRow(
+                device: d, cloudName: d.cloudName(machines),
+                note: "This Mac confirmed a different key for this computer. Check the computer, then compare the new key."
+              ) {
+                Button("Forget old key") { act { try await list.forget(d) } }.pillButton(small: true)
+              }
+            } else {
+              ComparisonRow(device: d, cloudName: d.cloudName(machines)) {
+                Button("Confirm…") { compare(d) }.pillButton(.accent, small: true)
+                  .disabled(d.fingerprint.isEmpty)
+                  .accessibilityLabel("Confirm fingerprint \(d.fingerprint)")
+              }
+            }
+          }
+          if let error { SettingsRow("That didn’t work", description: error) { EmptyView() } }
+        }
+      }
+    }
+    .task { await list.reload() }
+  }
+
+  func act(_ work: @escaping () async throws -> Void) {
+    error = nil
+    Task { do { try await work() } catch { self.error = error.localizedDescription } }
+  }
+}
+
+/// A computer to compare, headed by the fingerprint of the key that would be kept. The cloud's name
+/// for it has one line under that, cut to size, so no name moves the fingerprint or the button.
+private struct ComparisonRow<Control: View>: View {
+  let device: DeviceList.Device
+  let cloudName: String
+  var note: String?
+  @ViewBuilder let control: Control
+
+  var body: some View {
+    HStack(spacing: Scale.sp12) {
+      VStack(alignment: .leading, spacing: Scale.sp3) {
+        FingerprintHeading(device: device, cloudName: cloudName)
+        if let note { Text(note).fixedSize(horizontal: false, vertical: true) }
+      }
+      .font(.system(size: Scale.fsMini))
+      .foregroundStyle(Palette.cardSecondary)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      control
+    }
+    .padding(.vertical, Scale.sp16)
+    .frame(minHeight: SettingsMetrics.rowHeight)
+  }
+}
+
+/// The fingerprint a person compares over the one line of what the cloud calls the computer.
+private struct FingerprintHeading: View {
+  let device: DeviceList.Device
+  let cloudName: String
+  var size = Scale.fsLarge
+
+  var body: some View {
+    Text(device.fingerprint)
+      .font(.system(size: size, weight: .semibold, design: .monospaced))
+      .foregroundStyle(Palette.title)
+      .fixedSize()
+      .accessibilityLabel("Fingerprint \(device.fingerprint)")
+    Text("\(cloudName).").lineLimit(1).clipped()
+  }
+}
+
+/// The one place on the Mac a person confirms a computer. It stays with the fingerprint it was
+/// opened for: the list behind it can change at any time, and a fingerprint the list no longer has
+/// cannot be confirmed.
+struct ConfirmComputerView: View {
+  let device: DeviceList.Device
+  /// Nil once the person signed out in another window, when nothing is left to confirm.
+  let list: DeviceList?
+  /// Longer than a double click, whose second half must not choose what the first one opened.
+  var settling: Duration = max(.milliseconds(600), .seconds(NSEvent.doubleClickInterval))
+  @SharedReader(.machines) private var machines
+  @Environment(\.dismiss) private var dismiss
+  @Environment(\.settingsPageTop) private var top
+  @State private var isSettled = false
+  @State private var isWorking = false
+  @State private var error: String?
+
+  var body: some View {
+    let isListed = list?.listed(device) != nil
+    VStack(alignment: .leading, spacing: Scale.sp16) {
+      SettingsSection("Confirm a computer") {
+        VStack(alignment: .leading, spacing: Scale.sp4) {
+          FingerprintHeading(device: device, cloudName: device.cloudName(machines), size: Scale.fsTitle2)
+        }
+        .font(.system(size: Scale.fsMini))
+        .foregroundStyle(Palette.cardSecondary)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, Scale.sp16)
+        if isListed {
+          SettingsCommandRow(title: "Compare it on the computer", description: DeviceList.comparison, command: DeviceList.comparisonCommand)
+        }
+      }
+      SettingsFormButtons(error: isListed ? error : DeviceList.unlisted) {
+        Button(isListed ? "It doesn’t match" : "Close") { dismiss() }.pillButton().keyboardShortcut(.cancelAction)
+        if isListed {
+          Button("It matches", action: confirm)
+            .pillButton(.accent)
+            .disabled(!isSettled || isWorking)
+        }
+      }
+    }
+    // The settings page's column, as the other settings sheets.
+    .padding(.horizontal, Scale.sp24)
+    .padding(.top, top)
+    .padding(.bottom, Scale.sp24)
+    .frame(width: SettingsMetrics.column + 2 * Scale.sp24)
+    .background(Palette.content)
+    .task {
+      try? await Task.sleep(for: settling)
+      isSettled = !Task.isCancelled
+    }
+  }
+
+  func confirm() {
+    isWorking = true
+    error = nil
+    Task {
+      do {
+        try await list?.confirm(device)
+        dismiss()
+      } catch { self.error = error.localizedDescription }
+      isWorking = false
     }
   }
 }

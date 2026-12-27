@@ -1,0 +1,77 @@
+import Foundation
+
+/// How a notification puts an agent's question: its words, and the answers behind a long press.
+public struct QuestionNotice: Sendable, Equatable {
+  public struct Action: Sendable, Equatable {
+    public enum Kind: Sendable, Equatable {
+      /// Answers with the option at this place in the question.
+      case option(Int)
+      case reply
+      case open
+    }
+
+    public let kind: Kind
+    public let title: String
+    /// Approves something, so iOS asks for Face ID when the phone is locked.
+    public let needsUnlock: Bool
+
+    init(_ kind: Kind, _ title: String, needsUnlock: Bool = false) {
+      (self.kind, self.title, self.needsUnlock) = (kind, title, needsUnlock)
+    }
+
+    /// What iOS hands back when the person picks it.
+    public var id: String {
+      switch kind {
+      case .option(let i): "option:\(i)"
+      case .reply: "reply"
+      case .open: "open"
+      }
+    }
+  }
+
+  public let body: String
+  /// Empty when the question can only be answered in the app, which a tap opens.
+  public let actions: [Action]
+
+  /// A long press lists at most ten actions.
+  static let optionLimit = 8
+
+  public init(_ question: ChatQuestion, agent: String) {
+    body = Self.body(question, agent: agent)
+    actions = Self.actions(question)
+  }
+
+  /// The answer an action stands for; nil for one that only opens the app.
+  public static func answer(actionID: String, reply: String?) -> QuestionAnswer? {
+    if actionID == "reply" {
+      let words = (reply ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+      return words.isEmpty ? nil : .text(words)
+    }
+    guard actionID.hasPrefix("option:"), let index = Int(actionID.dropFirst("option:".count)), index >= 0 else { return nil }
+    return .option(index)
+  }
+
+  private static func body(_ question: ChatQuestion, agent: String) -> String {
+    guard question.isPermission else { return question.text }
+    let detail = question.detail.trimmingCharacters(in: .whitespacesAndNewlines)
+    if question.title.hasPrefix("Bash command"), !detail.isEmpty { return "\(agent) wants to run \(detail)" }
+    let asked = question.title.isEmpty ? question.text : question.title
+    return asked.isEmpty ? "\(agent) needs your permission" : "\(agent) needs your permission: \(asked)"
+  }
+
+  private static func actions(_ question: ChatQuestion) -> [Action] {
+    guard question.isAnswerable, !question.isMultiSelect else { return [] }
+    let open = Action(.open, "Open in Bossanova")
+    if question.isPermission {
+      // Nobody should approve what the notification does not show in full, or was warned about.
+      guard !question.isDetailTruncated, question.warning.isEmpty,
+        let yes = question.options.firstIndex(of: "Yes"), let no = question.options.firstIndex(where: { $0.hasPrefix("No") })
+      else { return [open] }
+      return [Action(.option(yes), "Yes", needsUnlock: true), Action(.option(no), "No"), open]
+    }
+    var actions = question.options.prefix(optionLimit).enumerated().map { Action(.option($0.offset), $0.element) }
+    if question.options.count > optionLimit { actions.append(Action(.open, "More answers…")) }
+    if question.hasFreeText { actions.append(Action(.reply, "Reply…")) }
+    return actions
+  }
+}

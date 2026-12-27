@@ -51,5 +51,19 @@ extension KeyboardFocusTests {
       #expect(sends.count == 1)
       #expect(sends.first?.hasSuffix(" a") == true)
     }
+
+    /// The answer wearing the digit goes to the question, as though it had been clicked.
+    @Test func aDigitAndReturnPickThatAnswer() async throws {
+      try await SessionPageHost.open("s-question", width: 1100, { s, m in ChatsView(session: s, model: m) }) { page in
+        let editor = try #require(SessionPageHost.editor(in: page.window))
+        editor.insertText("2", replacementRange: editor.selectedRange())
+        ChatListKeysTests.key(36, "\r", in: page.window)
+        for _ in 0..<40 where !page.fake.calls.contains(where: { $0.hasPrefix("answer") }) { try await Task.sleep(for: .milliseconds(25)) }
+
+        let answers = page.fake.calls.filter { $0.hasPrefix("answer") }
+        #expect(answers.count == 1)
+        #expect(!page.fake.calls.contains { $0.hasPrefix("send ") }, "the digit is not sent as words")
+      }
+    }
   }
 }

@@ -10,7 +10,7 @@ import * as fs from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, join, sep } from 'node:path'
 
-import { lsofPaths, procCwds } from './disk-fs-lib.mjs'
+import { lsofPaths, lstat, procCwds } from './disk-fs-lib.mjs'
 
 const DAY = 24 * 60 * 60 * 1000
 const MAX_DEPTH = 3
@@ -182,7 +182,8 @@ export function discoverRepos(roots) {
     for (const name of names) {
       if (name.startsWith('.') || name === 'node_modules') continue
       const path = join(dir, name)
-      if (fs.lstatSync(path).isDirectory()) walk(path, depth + 1)
+      // Sessions remove worktrees while this walks, and one that vanished must not end the search.
+      if (lstat(fs, path)?.isDirectory()) walk(path, depth + 1)
     }
   }
   for (const root of roots) walk(root, 0)
@@ -572,14 +573,17 @@ export function reapWorktrees({
   write(`worktrees: ${dryRun ? 'would remove' : 'removed'} ${reaped}${total}; kept ${kept}`)
 }
 
-/** Repository roots to search: the folder holding this checkout's repository, and bossd's worktrees. */
+/**
+ * Repository roots to search: the folder holding this checkout's repository, bossd's worktrees, and
+ * ~/builds, where agent sessions keep clones with worktrees of their own.
+ */
 export function defaultWorktreeRoots({
   env = process.env,
   home = homedir(),
   cwd = process.cwd(),
 } = {}) {
   if (env.RECOVER_WORKTREE_ROOTS) return env.RECOVER_WORKTREE_ROOTS.split(':').filter(Boolean)
-  const roots = [join(home, '.bossanova', 'worktrees')]
+  const roots = [join(home, '.bossanova', 'worktrees'), join(home, 'builds')]
   try {
     const commonDir = git(['rev-parse', '--path-format=absolute', '--git-common-dir'], cwd).trim()
     roots.unshift(dirname(dirname(commonDir)))

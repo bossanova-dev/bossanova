@@ -112,6 +112,9 @@ const (
 	// OrchestratorServiceProxyAnswerChatQuestionProcedure is the fully-qualified name of the
 	// OrchestratorService's ProxyAnswerChatQuestion RPC.
 	OrchestratorServiceProxyAnswerChatQuestionProcedure = "/bossanova.v1.OrchestratorService/ProxyAnswerChatQuestion"
+	// OrchestratorServiceProxyWithdrawHeldReplyProcedure is the fully-qualified name of the
+	// OrchestratorService's ProxyWithdrawHeldReply RPC.
+	OrchestratorServiceProxyWithdrawHeldReplyProcedure = "/bossanova.v1.OrchestratorService/ProxyWithdrawHeldReply"
 	// OrchestratorServiceProxyStopChatProcedure is the fully-qualified name of the
 	// OrchestratorService's ProxyStopChat RPC.
 	OrchestratorServiceProxyStopChatProcedure = "/bossanova.v1.OrchestratorService/ProxyStopChat"
@@ -343,6 +346,12 @@ const (
 	// OrchestratorServiceDeleteViewerDeviceProcedure is the fully-qualified name of the
 	// OrchestratorService's DeleteViewerDevice RPC.
 	OrchestratorServiceDeleteViewerDeviceProcedure = "/bossanova.v1.OrchestratorService/DeleteViewerDevice"
+	// OrchestratorServiceRegisterPushDeviceProcedure is the fully-qualified name of the
+	// OrchestratorService's RegisterPushDevice RPC.
+	OrchestratorServiceRegisterPushDeviceProcedure = "/bossanova.v1.OrchestratorService/RegisterPushDevice"
+	// OrchestratorServiceUnregisterPushDeviceProcedure is the fully-qualified name of the
+	// OrchestratorService's UnregisterPushDevice RPC.
+	OrchestratorServiceUnregisterPushDeviceProcedure = "/bossanova.v1.OrchestratorService/UnregisterPushDevice"
 	// OrchestratorServiceListViewerDeviceRequestsProcedure is the fully-qualified name of the
 	// OrchestratorService's ListViewerDeviceRequests RPC.
 	OrchestratorServiceListViewerDeviceRequestsProcedure = "/bossanova.v1.OrchestratorService/ListViewerDeviceRequests"
@@ -806,6 +815,10 @@ type OrchestratorServiceClient interface {
 	// otherwise the daemon types nothing and the call fails FailedPrecondition.
 	// Routes by session_id with the chat scoped to that session.
 	ProxyAnswerChatQuestion(context.Context, *connect.Request[v1.ProxyAnswerChatQuestionRequest]) (*connect.Response[v1.ProxyAnswerChatQuestionResponse], error)
+	// Takes back a reply the daemon holds for a chat; see
+	// DaemonService.WithdrawHeldReply. Routes by session_id with the chat scoped
+	// to that session. A daemon too old to hold replies fails Unimplemented.
+	ProxyWithdrawHeldReply(context.Context, *connect.Request[v1.ProxyWithdrawHeldReplyRequest]) (*connect.Response[v1.ProxyWithdrawHeldReplyResponse], error)
 	// Stops one chat's agent and leaves the session's other chats running. The
 	// chat stays, asleep, and a later message wakes it. Routes by session_id
 	// with the chat scoped to that session.
@@ -1004,6 +1017,13 @@ type OrchestratorServiceClient interface {
 	ListViewerDevices(context.Context, *connect.Request[v1.ListViewerDevicesRequest]) (*connect.Response[v1.ListViewerDevicesResponse], error)
 	// Forgets a registry entry; this does not revoke any daemon-local approval.
 	DeleteViewerDevice(context.Context, *connect.Request[v1.DeleteViewerDeviceRequest]) (*connect.Response[v1.DeleteViewerDeviceResponse], error)
+	// Registers one installation of a phone app to receive a push notification
+	// when a session on one of the caller's machines starts needing them. Safe to
+	// repeat; a token another account registered moves to the caller, because the
+	// phone it names is now signed in as them.
+	RegisterPushDevice(context.Context, *connect.Request[v1.RegisterPushDeviceRequest]) (*connect.Response[v1.RegisterPushDeviceResponse], error)
+	// Stops push notifications to one installation. An unknown token succeeds.
+	UnregisterPushDevice(context.Context, *connect.Request[v1.UnregisterPushDeviceRequest]) (*connect.Response[v1.UnregisterPushDeviceResponse], error)
 	// Lists viewer requests for the authenticated daemon's owner.
 	ListViewerDeviceRequests(context.Context, *connect.Request[v1.ListViewerDeviceRequestsRequest]) (*connect.Response[v1.ListViewerDeviceRequestsResponse], error)
 	// Device roster and join-request relay RPCs (user-level and daemon-level).
@@ -1683,6 +1703,12 @@ func NewOrchestratorServiceClient(httpClient connect.HTTPClient, baseURL string,
 			connect.WithSchema(orchestratorServiceMethods.ByName("ProxyAnswerChatQuestion")),
 			connect.WithClientOptions(opts...),
 		),
+		proxyWithdrawHeldReply: connect.NewClient[v1.ProxyWithdrawHeldReplyRequest, v1.ProxyWithdrawHeldReplyResponse](
+			httpClient,
+			baseURL+OrchestratorServiceProxyWithdrawHeldReplyProcedure,
+			connect.WithSchema(orchestratorServiceMethods.ByName("ProxyWithdrawHeldReply")),
+			connect.WithClientOptions(opts...),
+		),
 		proxyStopChat: connect.NewClient[v1.ProxyStopChatRequest, v1.ProxyStopChatResponse](
 			httpClient,
 			baseURL+OrchestratorServiceProxyStopChatProcedure,
@@ -2143,6 +2169,18 @@ func NewOrchestratorServiceClient(httpClient connect.HTTPClient, baseURL string,
 			httpClient,
 			baseURL+OrchestratorServiceDeleteViewerDeviceProcedure,
 			connect.WithSchema(orchestratorServiceMethods.ByName("DeleteViewerDevice")),
+			connect.WithClientOptions(opts...),
+		),
+		registerPushDevice: connect.NewClient[v1.RegisterPushDeviceRequest, v1.RegisterPushDeviceResponse](
+			httpClient,
+			baseURL+OrchestratorServiceRegisterPushDeviceProcedure,
+			connect.WithSchema(orchestratorServiceMethods.ByName("RegisterPushDevice")),
+			connect.WithClientOptions(opts...),
+		),
+		unregisterPushDevice: connect.NewClient[v1.UnregisterPushDeviceRequest, v1.UnregisterPushDeviceResponse](
+			httpClient,
+			baseURL+OrchestratorServiceUnregisterPushDeviceProcedure,
+			connect.WithSchema(orchestratorServiceMethods.ByName("UnregisterPushDevice")),
 			connect.WithClientOptions(opts...),
 		),
 		listViewerDeviceRequests: connect.NewClient[v1.ListViewerDeviceRequestsRequest, v1.ListViewerDeviceRequestsResponse](
@@ -2908,6 +2946,7 @@ type orchestratorServiceClient struct {
 	proxyGetChatTranscript                 *connect.Client[v1.ProxyGetChatTranscriptRequest, v1.ProxyGetChatTranscriptResponse]
 	proxySendChatMessage                   *connect.Client[v1.ProxySendChatMessageRequest, v1.ProxySendChatMessageResponse]
 	proxyAnswerChatQuestion                *connect.Client[v1.ProxyAnswerChatQuestionRequest, v1.ProxyAnswerChatQuestionResponse]
+	proxyWithdrawHeldReply                 *connect.Client[v1.ProxyWithdrawHeldReplyRequest, v1.ProxyWithdrawHeldReplyResponse]
 	proxyStopChat                          *connect.Client[v1.ProxyStopChatRequest, v1.ProxyStopChatResponse]
 	proxyListReposAggregated               *connect.Client[v1.ProxyListReposAggregatedRequest, v1.ProxyListReposAggregatedResponse]
 	proxyListAgents                        *connect.Client[v1.ProxyListAgentsRequest, v1.ProxyListAgentsResponse]
@@ -2985,6 +3024,8 @@ type orchestratorServiceClient struct {
 	registerViewerDevice                   *connect.Client[v1.RegisterViewerDeviceRequest, v1.RegisterViewerDeviceResponse]
 	listViewerDevices                      *connect.Client[v1.ListViewerDevicesRequest, v1.ListViewerDevicesResponse]
 	deleteViewerDevice                     *connect.Client[v1.DeleteViewerDeviceRequest, v1.DeleteViewerDeviceResponse]
+	registerPushDevice                     *connect.Client[v1.RegisterPushDeviceRequest, v1.RegisterPushDeviceResponse]
+	unregisterPushDevice                   *connect.Client[v1.UnregisterPushDeviceRequest, v1.UnregisterPushDeviceResponse]
 	listViewerDeviceRequests               *connect.Client[v1.ListViewerDeviceRequestsRequest, v1.ListViewerDeviceRequestsResponse]
 	appendOrganizationRosterEntry          *connect.Client[v1.AppendOrganizationRosterEntryRequest, v1.AppendOrganizationRosterEntryResponse]
 	listOrganizationRosterEntries          *connect.Client[v1.ListOrganizationRosterEntriesRequest, v1.ListOrganizationRosterEntriesResponse]
@@ -3241,6 +3282,11 @@ func (c *orchestratorServiceClient) ProxySendChatMessage(ctx context.Context, re
 // ProxyAnswerChatQuestion calls bossanova.v1.OrchestratorService.ProxyAnswerChatQuestion.
 func (c *orchestratorServiceClient) ProxyAnswerChatQuestion(ctx context.Context, req *connect.Request[v1.ProxyAnswerChatQuestionRequest]) (*connect.Response[v1.ProxyAnswerChatQuestionResponse], error) {
 	return c.proxyAnswerChatQuestion.CallUnary(ctx, req)
+}
+
+// ProxyWithdrawHeldReply calls bossanova.v1.OrchestratorService.ProxyWithdrawHeldReply.
+func (c *orchestratorServiceClient) ProxyWithdrawHeldReply(ctx context.Context, req *connect.Request[v1.ProxyWithdrawHeldReplyRequest]) (*connect.Response[v1.ProxyWithdrawHeldReplyResponse], error) {
+	return c.proxyWithdrawHeldReply.CallUnary(ctx, req)
 }
 
 // ProxyStopChat calls bossanova.v1.OrchestratorService.ProxyStopChat.
@@ -3626,6 +3672,16 @@ func (c *orchestratorServiceClient) ListViewerDevices(ctx context.Context, req *
 // DeleteViewerDevice calls bossanova.v1.OrchestratorService.DeleteViewerDevice.
 func (c *orchestratorServiceClient) DeleteViewerDevice(ctx context.Context, req *connect.Request[v1.DeleteViewerDeviceRequest]) (*connect.Response[v1.DeleteViewerDeviceResponse], error) {
 	return c.deleteViewerDevice.CallUnary(ctx, req)
+}
+
+// RegisterPushDevice calls bossanova.v1.OrchestratorService.RegisterPushDevice.
+func (c *orchestratorServiceClient) RegisterPushDevice(ctx context.Context, req *connect.Request[v1.RegisterPushDeviceRequest]) (*connect.Response[v1.RegisterPushDeviceResponse], error) {
+	return c.registerPushDevice.CallUnary(ctx, req)
+}
+
+// UnregisterPushDevice calls bossanova.v1.OrchestratorService.UnregisterPushDevice.
+func (c *orchestratorServiceClient) UnregisterPushDevice(ctx context.Context, req *connect.Request[v1.UnregisterPushDeviceRequest]) (*connect.Response[v1.UnregisterPushDeviceResponse], error) {
+	return c.unregisterPushDevice.CallUnary(ctx, req)
 }
 
 // ListViewerDeviceRequests calls bossanova.v1.OrchestratorService.ListViewerDeviceRequests.
@@ -4346,6 +4402,10 @@ type OrchestratorServiceHandler interface {
 	// otherwise the daemon types nothing and the call fails FailedPrecondition.
 	// Routes by session_id with the chat scoped to that session.
 	ProxyAnswerChatQuestion(context.Context, *connect.Request[v1.ProxyAnswerChatQuestionRequest]) (*connect.Response[v1.ProxyAnswerChatQuestionResponse], error)
+	// Takes back a reply the daemon holds for a chat; see
+	// DaemonService.WithdrawHeldReply. Routes by session_id with the chat scoped
+	// to that session. A daemon too old to hold replies fails Unimplemented.
+	ProxyWithdrawHeldReply(context.Context, *connect.Request[v1.ProxyWithdrawHeldReplyRequest]) (*connect.Response[v1.ProxyWithdrawHeldReplyResponse], error)
 	// Stops one chat's agent and leaves the session's other chats running. The
 	// chat stays, asleep, and a later message wakes it. Routes by session_id
 	// with the chat scoped to that session.
@@ -4544,6 +4604,13 @@ type OrchestratorServiceHandler interface {
 	ListViewerDevices(context.Context, *connect.Request[v1.ListViewerDevicesRequest]) (*connect.Response[v1.ListViewerDevicesResponse], error)
 	// Forgets a registry entry; this does not revoke any daemon-local approval.
 	DeleteViewerDevice(context.Context, *connect.Request[v1.DeleteViewerDeviceRequest]) (*connect.Response[v1.DeleteViewerDeviceResponse], error)
+	// Registers one installation of a phone app to receive a push notification
+	// when a session on one of the caller's machines starts needing them. Safe to
+	// repeat; a token another account registered moves to the caller, because the
+	// phone it names is now signed in as them.
+	RegisterPushDevice(context.Context, *connect.Request[v1.RegisterPushDeviceRequest]) (*connect.Response[v1.RegisterPushDeviceResponse], error)
+	// Stops push notifications to one installation. An unknown token succeeds.
+	UnregisterPushDevice(context.Context, *connect.Request[v1.UnregisterPushDeviceRequest]) (*connect.Response[v1.UnregisterPushDeviceResponse], error)
 	// Lists viewer requests for the authenticated daemon's owner.
 	ListViewerDeviceRequests(context.Context, *connect.Request[v1.ListViewerDeviceRequestsRequest]) (*connect.Response[v1.ListViewerDeviceRequestsResponse], error)
 	// Device roster and join-request relay RPCs (user-level and daemon-level).
@@ -5219,6 +5286,12 @@ func NewOrchestratorServiceHandler(svc OrchestratorServiceHandler, opts ...conne
 		connect.WithSchema(orchestratorServiceMethods.ByName("ProxyAnswerChatQuestion")),
 		connect.WithHandlerOptions(opts...),
 	)
+	orchestratorServiceProxyWithdrawHeldReplyHandler := connect.NewUnaryHandler(
+		OrchestratorServiceProxyWithdrawHeldReplyProcedure,
+		svc.ProxyWithdrawHeldReply,
+		connect.WithSchema(orchestratorServiceMethods.ByName("ProxyWithdrawHeldReply")),
+		connect.WithHandlerOptions(opts...),
+	)
 	orchestratorServiceProxyStopChatHandler := connect.NewUnaryHandler(
 		OrchestratorServiceProxyStopChatProcedure,
 		svc.ProxyStopChat,
@@ -5679,6 +5752,18 @@ func NewOrchestratorServiceHandler(svc OrchestratorServiceHandler, opts ...conne
 		OrchestratorServiceDeleteViewerDeviceProcedure,
 		svc.DeleteViewerDevice,
 		connect.WithSchema(orchestratorServiceMethods.ByName("DeleteViewerDevice")),
+		connect.WithHandlerOptions(opts...),
+	)
+	orchestratorServiceRegisterPushDeviceHandler := connect.NewUnaryHandler(
+		OrchestratorServiceRegisterPushDeviceProcedure,
+		svc.RegisterPushDevice,
+		connect.WithSchema(orchestratorServiceMethods.ByName("RegisterPushDevice")),
+		connect.WithHandlerOptions(opts...),
+	)
+	orchestratorServiceUnregisterPushDeviceHandler := connect.NewUnaryHandler(
+		OrchestratorServiceUnregisterPushDeviceProcedure,
+		svc.UnregisterPushDevice,
+		connect.WithSchema(orchestratorServiceMethods.ByName("UnregisterPushDevice")),
 		connect.WithHandlerOptions(opts...),
 	)
 	orchestratorServiceListViewerDeviceRequestsHandler := connect.NewUnaryHandler(
@@ -6467,6 +6552,8 @@ func NewOrchestratorServiceHandler(svc OrchestratorServiceHandler, opts ...conne
 			orchestratorServiceProxySendChatMessageHandler.ServeHTTP(w, r)
 		case OrchestratorServiceProxyAnswerChatQuestionProcedure:
 			orchestratorServiceProxyAnswerChatQuestionHandler.ServeHTTP(w, r)
+		case OrchestratorServiceProxyWithdrawHeldReplyProcedure:
+			orchestratorServiceProxyWithdrawHeldReplyHandler.ServeHTTP(w, r)
 		case OrchestratorServiceProxyStopChatProcedure:
 			orchestratorServiceProxyStopChatHandler.ServeHTTP(w, r)
 		case OrchestratorServiceProxyListReposAggregatedProcedure:
@@ -6621,6 +6708,10 @@ func NewOrchestratorServiceHandler(svc OrchestratorServiceHandler, opts ...conne
 			orchestratorServiceListViewerDevicesHandler.ServeHTTP(w, r)
 		case OrchestratorServiceDeleteViewerDeviceProcedure:
 			orchestratorServiceDeleteViewerDeviceHandler.ServeHTTP(w, r)
+		case OrchestratorServiceRegisterPushDeviceProcedure:
+			orchestratorServiceRegisterPushDeviceHandler.ServeHTTP(w, r)
+		case OrchestratorServiceUnregisterPushDeviceProcedure:
+			orchestratorServiceUnregisterPushDeviceHandler.ServeHTTP(w, r)
 		case OrchestratorServiceListViewerDeviceRequestsProcedure:
 			orchestratorServiceListViewerDeviceRequestsHandler.ServeHTTP(w, r)
 		case OrchestratorServiceAppendOrganizationRosterEntryProcedure:
@@ -6978,6 +7069,10 @@ func (UnimplementedOrchestratorServiceHandler) ProxyAnswerChatQuestion(context.C
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.ProxyAnswerChatQuestion is not implemented"))
 }
 
+func (UnimplementedOrchestratorServiceHandler) ProxyWithdrawHeldReply(context.Context, *connect.Request[v1.ProxyWithdrawHeldReplyRequest]) (*connect.Response[v1.ProxyWithdrawHeldReplyResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.ProxyWithdrawHeldReply is not implemented"))
+}
+
 func (UnimplementedOrchestratorServiceHandler) ProxyStopChat(context.Context, *connect.Request[v1.ProxyStopChatRequest]) (*connect.Response[v1.ProxyStopChatResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.ProxyStopChat is not implemented"))
 }
@@ -7284,6 +7379,14 @@ func (UnimplementedOrchestratorServiceHandler) ListViewerDevices(context.Context
 
 func (UnimplementedOrchestratorServiceHandler) DeleteViewerDevice(context.Context, *connect.Request[v1.DeleteViewerDeviceRequest]) (*connect.Response[v1.DeleteViewerDeviceResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.DeleteViewerDevice is not implemented"))
+}
+
+func (UnimplementedOrchestratorServiceHandler) RegisterPushDevice(context.Context, *connect.Request[v1.RegisterPushDeviceRequest]) (*connect.Response[v1.RegisterPushDeviceResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.RegisterPushDevice is not implemented"))
+}
+
+func (UnimplementedOrchestratorServiceHandler) UnregisterPushDevice(context.Context, *connect.Request[v1.UnregisterPushDeviceRequest]) (*connect.Response[v1.UnregisterPushDeviceResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.UnregisterPushDevice is not implemented"))
 }
 
 func (UnimplementedOrchestratorServiceHandler) ListViewerDeviceRequests(context.Context, *connect.Request[v1.ListViewerDeviceRequestsRequest]) (*connect.Response[v1.ListViewerDeviceRequestsResponse], error) {

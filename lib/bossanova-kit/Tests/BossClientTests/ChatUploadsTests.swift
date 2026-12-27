@@ -132,21 +132,57 @@ import Testing
     #expect(peer.kinds == [6, 7, 7, 7, 7, 9])
   }
 
-  @Test func aMachineThatRefusesUploadsIsNotAskedAgain() async throws {
+  /// The person updates boss on the computer and tries the file again, in the same chat.
+  @Test("asks an updated computer again @device-roster.AC535901") func aComputerUpdatedAfterItRefusedTakesTheNextTry() async throws {
     let connects = Mutex(0)
     let channel = AttachUploadChannel {
-      connects.withLock { $0 += 1 }
-      return Peer { peer, frame in if frame[0] == 6 { peer.shut(4005) } }
+      let isUpdated = connects.withLock { count in
+        count += 1
+        return count > 1
+      }
+      return isUpdated ? Peer(respond: Self.honest) : Peer { peer, frame in if frame[0] == 6 { peer.shut(4005) } }
     }
     let url = try file(bytes: 10)
     defer { try? FileManager.default.removeItem(at: url) }
 
-    let first = await channel.upload(url) { _ in }
-    let second = await channel.upload(url) { _ in }
+    #expect(await channel.upload(url) { _ in } == .failed("File attachments need a newer boss on this machine."))
+    guard case .uploaded = await channel.upload(url, progress: { _ in }) else {
+      Issue.record("the updated computer was not asked")
+      return
+    }
+  }
 
-    #expect(first == .failed("File attachments need a newer boss on this machine."))
-    #expect(second == first)
-    #expect(connects.withLock { $0 } == 1)
+  @Test("offers another try only where it can end differently @device-roster.AC535901") func onlyWhatAnotherTryCanChangeIsOfferedOne() async throws {
+    let url = try file(bytes: 10)
+    let empty = try file(bytes: 0)
+    defer {
+      try? FileManager.default.removeItem(at: url)
+      try? FileManager.default.removeItem(at: empty)
+    }
+    let accepts = AttachUploadChannel { Peer(respond: Self.honest) }
+    func closing(_ code: Int) -> AttachUploadChannel {
+      AttachUploadChannel { Peer { peer, frame in if frame[0] == 6 { peer.shut(code) } } }
+    }
+    func refusing(_ why: SealedAttachCustodyError) -> AttachUploadChannel {
+      AttachUploadChannel(seal: { _ in throw why }) { _ in Peer { _, _ in } }
+    }
+    let cases: [(String, AttachUploadChannel, URL, canRetry: Bool)] = [
+      ("an empty file", accepts, empty, false),
+      ("a file that is gone", accepts, URL(filePath: "/nonexistent/\(UUID().uuidString)"), false),
+      ("a deleted chat", closing(4003), url, false),
+      ("a removed computer", refusing(.daemonRemoved), url, false),
+      ("an outdated app", refusing(.rosterUpgradeRequired), url, false),
+      ("an outdated computer", closing(4005), url, true),
+      ("a dropped connection", closing(1006), url, true),
+      ("a computer to confirm", refusing(.daemonUnconfirmed), url, true),
+    ]
+    for (label, channel, file, canRetry) in cases {
+      guard case .failed(let why, let offered) = await channel.upload(file, progress: { _ in }) else {
+        Issue.record("\(label): expected a refusal")
+        continue
+      }
+      #expect(offered == canRetry, "\(label): \(why)")
+    }
   }
 
   @Test func anEmptyFileIsRefusedBeforeAnythingIsSent() async throws {
@@ -158,7 +194,7 @@ import Testing
     let url = try file(bytes: 0)
     defer { try? FileManager.default.removeItem(at: url) }
 
-    #expect(await channel.upload(url) { _ in } == .failed("File is empty."))
+    #expect(await channel.upload(url) { _ in } == .failed("File is empty.", canRetry: false))
     #expect(connects.withLock { $0 } == 0)
   }
 
@@ -167,7 +203,9 @@ import Testing
   private static let keyTimeoutMessage =
     "The encryption key did not arrive in time. Try again."
   private static let approvalRequiredMessage =
-    "Approve this Mac on your Devices page to attach files on this machine."
+    "Approve this Mac under Settings › Security & access to attach files on this computer."
+  private static let unknownDeviceMessage =
+    "This Mac is approved, but this computer doesn’t know it yet, or is signed in to another account. Run boss devices list on the computer, then try again."
   private static let daemonNotOnRosterMessage =
     "This computer isn't on your devices yet. Run boss devices request on it, then approve it."
   private static let cloudUnreachableMessage =
@@ -602,7 +640,8 @@ import Testing
   @Test func sealedUploadCustodyFailuresMintNoTokenAndOpenNoSocket() async throws {
     let cases: [(String, any Error, String)] = [
       ("daemon-not-on-roster", SealedAttachCustodyError.daemonNotOnRoster, Self.daemonNotOnRosterMessage),
-      ("daemon-not-trusted", SealedAttachCustodyError.daemonNotTrusted, Self.approvalRequiredMessage),
+      ("device-not-approved", SealedAttachCustodyError.deviceNotApproved, Self.approvalRequiredMessage),
+      ("daemon-unconfirmed", SealedAttachCustodyError.daemonUnconfirmed, SealedAttachCustodyError.daemonUnconfirmed.localizedDescription),
       (
         "roster-upgrade-required",
         SealedAttachCustodyError.rosterUpgradeRequired,
@@ -624,7 +663,11 @@ import Testing
       }
 
       let result = await channel.upload(url) { _ in }
-      #expect(result == .failed(expectedMessage), "case \(label) got \(result)")
+      guard case .failed(let why, _) = result else {
+        Issue.record("case \(label) got \(result)")
+        continue
+      }
+      #expect(why == expectedMessage, "case \(label)")
       #expect(connects.withLock { $0 } == 0, "case \(label) opened a socket")
     }
   }
@@ -676,7 +719,7 @@ import Testing
     #expect(receiver.bytes(for: idB) == dataB)
   }
 
-  @Test func sealedUploadOldDaemonExitAndSealingUnsupported1011LatchRefusal() async throws {
+  @Test func sealedUploadToAnOldDaemonAsksAgainOnTheNextTry() async throws {
     let daemon = SealedFakeDaemon()
     let url = try file(data: Data("old-daemon".utf8))
     defer { try? FileManager.default.removeItem(at: url) }
@@ -699,7 +742,7 @@ import Testing
       let second = await channel.upload(url) { _ in }
       #expect(first == .failed(Self.oldDaemonMessage))
       #expect(second == .failed(Self.oldDaemonMessage))
-      #expect(connects.withLock { $0 } == 1)
+      #expect(connects.withLock { $0 } == 2)
     }
 
     do {
@@ -717,7 +760,7 @@ import Testing
       let second = await channel.upload(url) { _ in }
       #expect(first == .failed(Self.oldDaemonMessage))
       #expect(second == .failed(Self.oldDaemonMessage))
-      #expect(connects.withLock { $0 } == 1)
+      #expect(connects.withLock { $0 } == 2)
     }
   }
 
@@ -756,7 +799,7 @@ import Testing
           peer.shut(1000)
           return peer
         },
-        Self.approvalRequiredMessage
+        Self.unknownDeviceMessage
       ),
       (
         "approved-devices-only",
@@ -767,7 +810,7 @@ import Testing
           peer.shut(1000)
           return peer
         },
-        Self.approvalRequiredMessage
+        Self.unknownDeviceMessage
       ),
       (
         "read-only-policy",

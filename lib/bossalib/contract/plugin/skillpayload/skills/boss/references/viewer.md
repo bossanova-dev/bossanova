@@ -15,6 +15,14 @@ Approve a device by scanning its QR or comparing both screens
 - `--scan` — Scanned approval URL or join payload
 - `--yes` — Cannot replace comparing both screens on the code path
 
+### `boss devices fingerprint [flags]`
+
+Print this computer's own fingerprint, to compare when you confirm it on another device
+
+**Flags:**
+
+- `--json` — Emit JSON instead of text
+
 ### `boss devices list [flags]`
 
 List roster devices and fingerprints

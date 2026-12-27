@@ -24,7 +24,7 @@ func (g *group) trustResetCommand() *cobra.Command {
 func (g *group) trustReset(cmd *cobra.Command, _ []string) error {
 	fingerprint, _ := cmd.Flags().GetString("fingerprint")
 	if strings.TrimSpace(fingerprint) == "" {
-		return errors.New("--fingerprint is required: compare it on the device that reset this account (boss devices list shows it)")
+		return errors.New("--fingerprint is required: compare it on the device that reset this account (on a computer, " + fingerprintCommandPath + " prints it)")
 	}
 	c, err := g.newClient(cmd)
 	if err != nil {

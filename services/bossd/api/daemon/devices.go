@@ -42,7 +42,7 @@ func (s *Server) ListRosterDevices(ctx context.Context, _ *connect.Request[pb.Li
 	if e != nil {
 		return nil, deviceError(e)
 	}
-	out := &pb.ListRosterDevicesResponse{OwnDeviceId: v.OwnID, MembershipStatus: v.Status.State, HasRecoveryKey: v.HasRecoveryKey, RecoveryPublicKey: v.RecoveryPublicKey}
+	out := &pb.ListRosterDevicesResponse{OwnDeviceId: v.OwnID, OwnFingerprint: v.OwnFingerprint, MembershipStatus: v.Status.State, HasRecoveryKey: v.HasRecoveryKey, RecoveryPublicKey: v.RecoveryPublicKey}
 	if w := v.ApprovalWait; w.State != "" {
 		out.ApprovalWait = &pb.DeviceApprovalWait{State: string(w.State), RequestId: w.RequestID, Code: w.Code, ExpiresAt: timestampOrNil(w.ExpiresAt), Message: w.Message()}
 	}

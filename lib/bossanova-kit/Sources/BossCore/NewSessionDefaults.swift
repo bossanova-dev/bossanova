@@ -1,14 +1,16 @@
 import Foundation
 
 /// What a new session starts on until something is picked (draftDefaults.ts resolveDraft): the
-/// repository the list is filtered to, else the one a session last started in, else the first;
+/// repository the list is filtered to, else the one last started in here, else the one any session
+/// last started in, else the first;
 /// then the daemon and the agent that repository's newest session used, else the first offered.
 public enum NewSessionDefaults {
-  public static func repository(_ repositories: [Repository], sessions: [Session], filteredTo: String?) -> Repository? {
+  public static func repository(_ repositories: [Repository], sessions: [Session], filteredTo: String?, lastUsed: String = "") -> Repository? {
     func keyed(_ key: String) -> Repository? {
       key.isEmpty ? nil : repositories.first { Repository.key(originURL: $0.originURL) == key }
     }
     if let key = filteredTo, let picked = keyed(key) { return picked }
+    if let last = keyed(lastUsed) { return last }
     return newestFirst(sessions).lazy.compactMap { keyed(Repository.key(originURL: $0.repoOriginURL)) }.first
       ?? repositories.first
   }

@@ -10,10 +10,14 @@ public struct PhoneRoot: View {
   @Bindable var model: AppModel
   /// False for the preview world, which has no account to sign in to.
   let needsSignIn: Bool
+  /// Nil in the preview world, which has nothing to be notified about.
+  let push: PushRegistration?
+  @Environment(\.scenePhase) private var phase
 
-  public init(model: AppModel, needsSignIn: Bool) {
+  public init(model: AppModel, needsSignIn: Bool, push: PushRegistration? = nil) {
     self.model = model
     self.needsSignIn = needsSignIn
+    self.push = push
   }
 
   var isSignedOut: Bool { needsSignIn && model.account?.isSignedIn != true }
@@ -30,8 +34,38 @@ public struct PhoneRoot: View {
     .tint(Token.accent)
     .foregroundStyle(Palette.body)
     .background(Palette.content.ignoresSafeArea())
+    // Left to itself, iOS can draw a grey band with a line along it behind the bars.
+    .scrollEdgeEffectStyle(.soft, for: .all)
     .preferredColorScheme(model.theme.colorScheme)
+    .environment(push)
+    // Here and not further in, so a file shared while signed out waits for the sign-in.
+    .onOpenURL { IncomingFile.take($0, model) }
+    .onChange(of: isSignedOut) {
+      guard isSignedOut else { return }
+      SessionTitles.shared?.clear()
+      LastPlace.clear()
+      LastRepository.clear()
+      TranscriptStore().clear()
+      model.sentFiles.clear()
+      model.incomingFiles = []
+      model.catchUp = nil
+      model.forgetHeld()
+      model.forgetLeaving()
+      model.forgetDrafts()
+      model.proofThumbnails.clear()
+    }
+    .task(id: phase == .active) { if phase == .active { await model.sendHeldMessages() } }
+    .task(id: PushCause(
+      isSignedOut: isSignedOut, isOn: model.notifyWhenNeeded, answers: model.answersFromNotification,
+      isLive: model.showsLiveStatus, isActive: phase == .active)) {
+      if phase == .active { await push?.refresh() }
+    }
   }
+}
+
+/// What can change whether, or under which token, this phone is notified.
+private struct PushCause: Equatable {
+  let isSignedOut, isOn, answers, isLive, isActive: Bool
 }
 
 extension AppTheme {
@@ -47,11 +81,15 @@ extension AppTheme {
 struct SignedInRoot: View {
   @Bindable var model: AppModel
   @SharedReader(.sessions) var list
+  @SharedReader(.machines) var machines
+  @Environment(PushRegistration.self) private var push: PushRegistration?
   @State private var isSettingsShown = false
+  @State private var lastSteps = LastSteps()
+  @State private var pull = DrawerPull()
+  @Environment(\.scenePhase) private var phase
 
-  /// The open session as the navigation stack's one step, so its back swipe closes it.
-  var path: Binding<[String]> {
-    Binding(get: { model.selectedSessionID.map { [$0] } ?? [] }, set: { model.selectedSessionID = $0.last })
+  var path: Binding<[OnePaneStep]> {
+    Binding(get: { lastSteps.or(model.steps(in: list.sessions)) }, set: { model.goBack(to: $0, in: list.sessions) })
   }
 
   var body: some View {
@@ -59,21 +97,104 @@ struct SignedInRoot: View {
       Group {
         if model.isTrashShown { TrashScreen(model: model) } else { SessionsScreen(model: model) }
       }
-      .navigationDestination(for: String.self) { SessionScreen(sessionID: $0, model: model) }
+      .gesture(EdgePull(changed: { pull.x = $0 }, ended: { pull.letGo($0, heading: $1, in: model) }))
+      .navigationDestination(for: OnePaneStep.self) { SessionScreen(step: $0, model: model) }
     }
-    .overlay { Drawer(model: model, isSettingsShown: $isSettingsShown) }
+    .overlay { CatchUpLayer(model: model) }
+    .overlay { Drawer(model: model, isSettingsShown: $isSettingsShown, pull: pull) }
     .overlay(alignment: .top) { BannerHost(model: model) }
     // Outside the sheets, so every sheet's frame can show the toast over itself.
     .modifier(SessionSheets(model: model, isSettingsShown: $isSettingsShown))
     .environment(model)
-    .onChange(of: model.selectedSessionID) {
+    .task { LastPlace.reopen(in: model) }
+    // Once for any change of list, from the tabs, the side menu or a filter.
+    .sensoryFeedback(.selection, trigger: ListPlace(view: model.view, saved: model.savedViewID, quick: model.quick, isTrash: model.isTrashShown))
+    .onChange(of: phase) {
+      guard phase == .background else { return }
+      LastPlace.save(model)
+      LastChance.run { await model.finishLeaving() }
+    }
+    .onChange(of: model.selectedSessionID, initial: true) {
+      // A tapped notification can open a session from under the settings.
+      if model.selectedSessionID != nil { isSettingsShown = false }
+      // A session opened as the app starts is told here twice, and the second time would move it off
+      // the chat it was opened on.
+      guard model.selectedSessionID == nil || model.selectedSessionID != model.placedSessionID else { return }
       model.sessionSelected(list.sessions.first { $0.id == model.selectedSessionID })
     }
     // Enrolment that needs another device opens Settings on Security & access by itself.
     .onChange(of: model.settingsOpenRequest) { isSettingsShown = true }
     .onChange(of: model.requestedSettingsPage) { if model.requestedSettingsPage != nil { isSettingsShown = true } }
-    .onChange(of: list) { if !list.isAwaitingAnswer { SnapshotWriter.save(list, model: model) } }
+    .onChange(of: list, initial: true) { if !list.isAwaitingAnswer { SnapshotWriter.save(list, model: model) } }
+    .task(id: card) { await push?.live.changed(card) }
+    .onOpenURL { if let id = LiveCard.sessionID(in: $0) { model.open(sessionID: id) } }
+    // It comes over whatever else was open.
+    .onChange(of: model.incomingFiles.isEmpty) { if !model.incomingFiles.isEmpty { closeSheets() } }
   }
+
+  func closeSheets() {
+    isSettingsShown = false
+    model.isNewSessionShown = false
+    model.isNamingView = false
+    (model.answeringSession, model.newChatSessionID, model.sendBackSession, model.confirmingComputer) = (nil, nil, nil, nil)
+    (model.historySession, model.chatTrashSession, model.labelSession, model.labelPickerSessionID) = (nil, nil, nil, nil)
+  }
+
+  /// What the Lock Screen card would show; nil until the sessions and machines are known.
+  var card: LiveCard? {
+    guard push != nil, !list.isAwaitingAnswer, !machines.isEmpty else { return nil }
+    let own = Set(machines.map(\.id))
+    return LiveCard(sessions: list.sessions.filter { own.contains($0.daemonID) })
+  }
+}
+
+/// Which list is on screen.
+private struct ListPlace: Equatable {
+  let view: BuiltinView
+  let saved: String?
+  let quick: QuickSelection
+  let isTrash: Bool
+}
+
+/// Finishes something as the person leaves the app, in the seconds iOS gives it.
+@MainActor
+enum LastChance {
+  static func run(_ work: @escaping @MainActor () async -> Void) {
+    var id = UIBackgroundTaskIdentifier.invalid
+    let end = {
+      guard id != .invalid else { return }
+      UIApplication.shared.endBackgroundTask(id)
+      id = .invalid
+    }
+    id = UIApplication.shared.beginBackgroundTask(expirationHandler: { MainActor.assumeIsolated(end) })
+    Task {
+      await work()
+      end()
+    }
+  }
+}
+
+/// The session and chat that were open as the person left, for when iOS ends the app before they are
+/// back. After an hour away the list is the better start.
+@MainActor
+enum LastPlace {
+  private static let key = "lastPlace"
+
+  static func save(_ model: AppModel, now: Date = Date()) {
+    guard let session = model.selectedSessionID else { return clear() }
+    UserDefaults.standard.set(["session": session, "chat": model.selectedChatID ?? "", "left": now.timeIntervalSince1970], forKey: key)
+  }
+
+  static func reopen(in model: AppModel, now: Date = Date()) {
+    // A tapped notification or a screenshot run has already said where to go.
+    guard model.selectedSessionID == nil, DemoRoute.current == nil, let place = UserDefaults.standard.dictionary(forKey: key),
+      let session = place["session"] as? String, let left = place["left"] as? Double, now.timeIntervalSince1970 - left < 3600
+    else { return }
+    let chat = place["chat"] as? String ?? ""
+    model.open(sessionID: session, tab: chat.isEmpty ? nil : .chats, chatID: chat.isEmpty ? nil : chat)
+  }
+
+  static func clear() { UserDefaults.standard.removeObject(forKey: key) }
 }
 
 /// Keeps the last list for the next launch. Only a signed-in list is kept, and signing out clears it.
@@ -81,7 +202,10 @@ struct SignedInRoot: View {
 enum SnapshotWriter {
   static func save(_ list: SessionList, model: AppModel) {
     guard model.account?.isSignedIn == true else { return }
-    Task.detached(priority: .utility) { SessionSnapshot.save(list) }
+    Task.detached(priority: .utility) {
+      SessionSnapshot.save(list)
+      SessionTitles.shared?.save(list.sessions)
+    }
   }
 }
 
@@ -109,8 +233,13 @@ struct SessionSheets: ViewModifier {
   func body(content: Content) -> some View {
     content
       .phoneSheet(isPresented: $model.isNewSessionShown, detents: [.large]) { NewSessionSheet(model: model) }
+      .phoneSheet(isPresented: Binding(get: { !model.incomingFiles.isEmpty }, set: { if !$0 { model.incomingFiles = [] } }), detents: [.large]) {
+        SendToSheet(model: model)
+      }
+      .phoneSheet(item: $model.answeringSession, detents: [.fraction(0.85), .large]) { AnswerSheet(session: $0, model: model) }
       .phoneSheet(item: newChat) { NewChatSheet(session: $0, model: model) }
       .phoneSheet(item: $model.sendBackSession, detents: [.medium]) { SendBackSheet(session: $0, model: model) }
+      .phoneSheet(item: $model.confirmingComputer, detents: [.large]) { ConfirmComputerSheet(device: $0, model: model) }
       .phoneSheet(item: $model.historySession) { HistorySheet(session: $0, model: model) }
       .phoneSheet(item: $model.chatTrashSession) { ChatTrashSheet(session: $0, model: model) }
       .phoneSheet(item: labelled) { LabelSheet(session: $0, model: model) }
@@ -120,7 +249,7 @@ struct SessionSheets: ViewModifier {
         model.confirm?.title ?? "",
         isPresented: Binding(get: { model.confirm != nil }, set: { if !$0 { model.confirm = nil } }), presenting: model.confirm
       ) { c in
-        Button(c.actionTitle, role: c.isDestructive ? .destructive : nil) { Task { await c.action() } }
+        Button(c.actionTitle, role: c.isDestructive ? .destructive : nil) { Task { await c.action() } }.keyboardShortcut(c.isDestructive ? nil : .defaultAction)
         Button(c.cancelTitle, role: .cancel) {}
       } message: { Text($0.message) }
   }
@@ -135,7 +264,7 @@ struct BannerHost: View {
 
   var body: some View {
     VStack {
-      if let b = model.banner {
+      if let b = model.visibleBanner {
         HStack(spacing: Scale.sp10) {
           Image(web: b.isError ? .info : .check, size: Scale.fs18).foregroundStyle(b.isError ? Token.red : Token.green)
           Text(b.text).font(Face.smallMedium).foregroundStyle(Palette.title).lineLimit(4).frame(maxWidth: .infinity, alignment: .leading)
@@ -164,10 +293,15 @@ struct BannerHost: View {
         }
       }
     }
-    .animation(.snappy(duration: 0.3), value: model.banner)
-    .sensoryFeedback(trigger: model.banner?.id) { _, new in
-      guard isRoot, new != nil, let b = model.banner else { return nil }
-      return b.isError ? .error : .success
+    .animation(.snappy(duration: 0.3), value: model.visibleBanner)
+    .sensoryFeedback(trigger: model.visibleBanner?.id) { _, new in
+      guard isRoot, new != nil, let b = model.visibleBanner else { return nil }
+      switch b.feel {
+      case .success: return .success
+      case .error: return .error
+      case .light: return .impact(weight: .light)
+      case .none: return nil
+      }
     }
   }
 
@@ -186,8 +320,25 @@ public struct DemoRoute: Sendable {
   }
 
   @MainActor public func apply(to model: AppModel) {
+    // A real page in place of the preview's, for its pictures.
+    if let page = ProcessInfo.processInfo.environment["BOSS_DEMO_PROOF"].flatMap(URL.init(string:)) {
+      (model.router.current as? FakeBackend)?.update { $0.proofPageStandIn = page }
+    }
+    let fake = model.router.current as? FakeBackend
+    let machines = fake?.world.machines ?? []
+    model.previewDevices = DeviceList(
+      preview: machines.enumerated().map { i, m in
+        DeviceList.Device(
+          id: "dev-\(m.id)", kind: .daemon, label: "", cloudID: m.id, fingerprint: i == 0 ? "K7QN-W2FD-6XHB-M4TR" : "P3VC-5LJA-ZE6S-Q5NY",
+          addedAt: FakeBackend.previewNow.addingTimeInterval(-86400 * Double(20 - i)), trust: i == 0 && parts.first == "untrusted" ? .unconfirmed : .trusted)
+      } + [
+        DeviceList.Device(id: "dev-web", kind: .browser, label: "Safari on Mac", fingerprint: "2SKD-EGZR-YBO6-MFTQ", addedAt: FakeBackend.previewNow.addingTimeInterval(-86400 * 9)),
+        DeviceList.Device(id: "dev-me", kind: .browser, label: "Bossanova for iPhone", fingerprint: "MR3D-T2S6-RSU5-FJRB", addedAt: FakeBackend.previewNow, isThisDevice: true),
+      ],
+      trusts: { d in fake?.update { $0.unconfirmedMachines.remove(d.cloudID) } })
     switch parts.first {
     case "needs": model.show(.view(.needs))
+    case "working": model.show(.view(.working))
     case "trash": model.sidebarSelection = .trash
     case "drawer": model.isSidebarPopoverShown = true
     case "filter": model.isFilterMenuShown = true
@@ -206,7 +357,65 @@ public struct DemoRoute: Sendable {
           Machine(id: "studio", hostname: "studio", isOnline: false, lastConnectedAt: FakeBackend.previewNow.addingTimeInterval(-240))
         ]
       }
+    case "held":
+      for text in ["And add a test for the case where the receiver answers 410.", "Then update the changelog."] {
+        model.hold(
+          HeldMessage(entry: OutboxEntry(text: text, hasFiles: false, messages: []), sessionID: "s-question", chatID: "c-q1", heldAt: Date(), reason: .prompt))
+      }
+      if parts.count > 1 { model.open(sessionID: "s-question", tab: .chats, chatID: "c-q1") }
+    case "untrusted":
+      // The session's computer is not confirmed yet: a file fails, and the way to confirm it shows.
+      if let first = machines.first { fake?.update { $0.unconfirmedMachines = [first.id] } }
+      if parts.count > 1, parts[1] == "devices" {
+        model.requestedSettingsPage = .devices
+      } else {
+        model.open(sessionID: "s-question", tab: parts.count > 1 ? .terminal : .chats, chatID: "c-q1")
+      }
+    case "prompt":
+      // Claude waits on a prompt that could not be read, with a message behind it.
+      (model.router.current as? FakeBackend)?.update { w in w.transcripts["c-q1"]?.messages.removeAll { $0.question != nil } }
+      model.hold(
+        HeldMessage(entry: OutboxEntry(text: "Ok", hasFiles: false, messages: []), sessionID: "s-question", chatID: "c-q1", heldAt: Date(), reason: .prompt))
+      model.open(sessionID: "s-question", tab: .chats, chatID: "c-q1")
     case "new": model.isNewSessionShown = true
+    case "sendto":
+      if let file = PickedFile.keep(Data("lane,rate\nAMS-NYC,1.94\n".utf8), named: "freight-rates.csv") { model.incomingFiles = [file] }
+    case "sent":
+      // A message with files from this phone, and one from another device.
+      fake?.update { w in
+        w.transcripts["c-m1", default: Transcript(messages: [], exists: true)].messages.append(
+          ChatMessage(id: 90, role: .user, text: "/tmp/bossd-chat-uploads-1/upload-7.png /tmp/bossd-chat-uploads-1/upload-8.pdf From my other device"))
+      }
+      let picture = UIGraphicsImageRenderer(size: CGSize(width: 390, height: 520)).image { c in
+        UIColor.systemTeal.setFill()
+        c.fill(CGRect(x: 0, y: 0, width: 390, height: 520))
+        UIColor.white.setFill()
+        for y in stride(from: 40, to: 480, by: 60) { c.fill(CGRect(x: 30, y: y, width: 330 - y / 3, height: 26)) }
+      }
+      let files = [PickedFile.keep(picture.pngData() ?? Data(), named: "IMG_8882.png"), PickedFile.keep(Data("a,b".utf8), named: "freight-rates.csv")]
+      model.filesForChat["c-m1"] = files.compactMap { $0 }
+      model.open(sessionID: "s-merge", tab: .chats, chatID: "c-m1")
+    case "live":
+      // The Lock Screen card, for a screenshot: the preview world has nothing else to put it there.
+      Task {
+        @SharedReader(.sessions) var list
+        try? await $list.load()
+        SessionTitles.shared?.save(list.sessions)
+        SystemCards().start(LiveCard(sessions: list.sessions), now: Date()) { _ in }
+      }
+    case "answer", "catchup":
+      Task {
+        @SharedReader(.sessions) var list
+        try? await $list.load()
+        if parts.first == "answer" {
+          model.answeringSession = list.sessions.first { $0.id == (parts.count > 1 ? parts[1] : "s-question") }
+        } else {
+          var pass = CatchUp(sessionIDs: list.sessions.filter { $0.ask != nil }.map(\.id))
+          // catchup/2 opens on the third session, and catchup/9 on the end.
+          for id in pass.sessionIDs.prefix(parts.count > 1 ? Int(parts[1]) ?? 0 : 0) { pass.finish(id, .skipped) }
+          model.catchUp = pass
+        }
+      }
     case "settings":
       switch parts.count {
       case 1: model.settingsOpenRequest += 1

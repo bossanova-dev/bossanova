@@ -35,6 +35,8 @@ public final class FakeBackend: BossBackend, Sendable {
     public var syncedAccounts: SyncedAccounts?
     /// What every send reports, to drive the composer's delivery notices.
     public var sendOutcome: SendOutcome = .delivered
+    /// Makes sends and take backs time out, either before the daemon saw them or after it acted.
+    public var lostCall: LostCall?
     /// The account's preferences; nil plays a backend that cannot keep them, as bossd cannot.
     public var accountPreferences: AccountPreferences?
     public var githubLogin: String?
@@ -61,10 +63,17 @@ public final class FakeBackend: BossBackend, Sendable {
     /// fixture host they cannot reach, as the web's frame stays blank for it.
     public var proofPageStandIn: URL?
 
+    /// Machines this device has not confirmed: files to them and their terminals are refused.
+    public var unconfirmedMachines: Set<String> = []
+
     /// Sessions whose archive is refused without consent, with what it would delete.
     public var archiveRefusals: [String: String] = [:]
 
     public init() {}
+  }
+
+  public enum LostCall: Sendable, Equatable {
+    case request, answer
   }
 
   private struct State {
@@ -75,6 +84,7 @@ public final class FakeBackend: BossBackend, Sendable {
     var renewals = 0
     var calls: [String] = []
     var failure: BackendError?
+    var onUploadChannel: (@Sendable (String) -> any ChatUploadChannel)?
     var onSetEncryptionRequired: (@Sendable (String, Bool) throws -> MachineSettings)?
   }
 
@@ -105,6 +115,11 @@ public final class FakeBackend: BossBackend, Sendable {
 
   public func onSetEncryptionRequired(_ handler: (@Sendable (String, Bool) throws -> MachineSettings)?) {
     state.withLock { $0.onSetEncryptionRequired = handler }
+  }
+
+  /// What a chat's reply box uploads through, by its machine's id.
+  public func onUploadChannel(_ open: @escaping @Sendable (String) -> any ChatUploadChannel) {
+    state.withLock { $0.onUploadChannel = open }
   }
 
   public func update(_ change: (inout World) -> Void) {
@@ -282,17 +297,59 @@ public final class FakeBackend: BossBackend, Sendable {
     }
   }
 
-  public func sendMessage(sessionID: String, chatID: String, text: String, uploadIDs: [String]) async throws -> SendOutcome {
+  public func sendMessage(
+    sessionID: String, chatID: String, text: String, uploadIDs: [String], shouldHoldIfBlocked: Bool
+  ) async throws -> SendOutcome {
     record(uploadIDs.isEmpty ? "send \(chatID) \(text)" : "send \(chatID) \(text) files \(uploadIDs.joined(separator: ","))")
+    try lose(.request)
     let outcome = world.sendOutcome
+    if case .held(let id) = outcome {
+      // As the daemon: a send that did not ask to hold is refused.
+      guard shouldHoldIfBlocked else { throw BackendError(.failed, Self.blockedReason) }
+      let reply = HeldReply(
+        id: id.isEmpty ? UUID().uuidString : id, text: text,
+        attachments: uploadIDs.map { HeldReply.Attachment(uploadID: $0, name: $0) }, reason: Self.blockedReason)
+      update { w in w.transcripts[chatID, default: Transcript(messages: [], exists: false)].heldReplies.append(reply) }
+      try lose(.answer)
+      return .held(id: reply.id)
+    }
     guard outcome == .delivered else { return outcome }
     update { w in
       var t = w.transcripts[chatID] ?? Transcript()
-      t.messages.append(ChatMessage(id: t.messages.count, role: .user, text: text))
+      // As the daemon: it stores each upload under a name of its own and types their paths first.
+      let files = uploadIDs.enumerated().map { at, id in
+        let fileExtension = URL(fileURLWithPath: id).pathExtension
+        return "/tmp/bossd-chat-uploads/upload-\(at)" + (fileExtension.isEmpty ? "" : ".\(fileExtension)")
+      }
+      let typed = (files + [text]).filter { !$0.isEmpty }.joined(separator: " ")
+      t.messages.append(ChatMessage(id: t.messages.count, role: .user, text: typed))
       t.exists = true
       w.transcripts[chatID] = t
     }
+    try lose(.answer)
     return outcome
+  }
+
+  private func lose(_ half: LostCall) throws {
+    if let failure = state.withLock({ $0.failure }) { throw failure }
+    if world.lostCall == half { throw BackendError(.offline, "The connection timed out") }
+  }
+
+  static let blockedReason = "The agent is waiting on a prompt in its terminal"
+
+  public func withdrawHeldReply(sessionID: String, chatID: String, replyID: String) async throws -> HeldReply? {
+    record("withdraw \(chatID) \(replyID)")
+    try lose(.request)
+    var taken: HeldReply?
+    try mutate { w in
+      guard let at = w.transcripts[chatID]?.heldReplies.firstIndex(where: { $0.id == replyID }) else { return }
+      guard w.transcripts[chatID]?.heldReplies[at].state != .delivering else {
+        throw BackendError(.failed, "The reply is being sent, so it can no longer be taken back.")
+      }
+      taken = w.transcripts[chatID]?.heldReplies.remove(at: at)
+    }
+    try lose(.answer)
+    return taken
   }
 
   public func trashedChats(sessionID: String) async throws -> [Chat] { world.trashedChats[sessionID] ?? [] }
@@ -308,7 +365,9 @@ public final class FakeBackend: BossBackend, Sendable {
   /// A terminal that shows the chat's last words and echoes what is typed.
   public func terminalChannel(sessionID: String, chatID: String, daemonID: String) -> (any ChatTerminalChannel)? {
     let preview = world.chats[sessionID]?.first { $0.id == chatID }?.preview ?? ""
-    return FakeTerminalChannel(greeting: "$ claude\r\n\(preview)\r\n> ")
+    return FakeTerminalChannel(greeting: "$ claude\r\n\(preview)\r\n> ") { [weak self] in
+      self?.world.unconfirmedMachines.contains(daemonID) == true ? SealedAttachCustodyError.daemonUnconfirmed.localizedDescription : nil
+    }
   }
 
   /// Wakes a chat into a tmux session named after it.
@@ -323,7 +382,11 @@ public final class FakeBackend: BossBackend, Sendable {
 
   /// Takes every file at once and names it by its file name.
   public func uploadChannel(sessionID: String, chatID: String, daemonID: String) -> (any ChatUploadChannel)? {
-    capabilities.contains(.chatUploads) ? FakeUploadChannel() : nil
+    guard capabilities.contains(.chatUploads) else { return nil }
+    if let open = state.withLock({ $0.onUploadChannel }) { return open(daemonID) }
+    return FakeUploadChannel { [weak self] in
+      self?.world.unconfirmedMachines.contains(daemonID) == true ? SealedAttachCustodyError.daemonUnconfirmed.localizedDescription : nil
+    }
   }
 
   public func answerQuestion(sessionID: String, chatID: String, questionID: String, answer: QuestionAnswer) async throws {
@@ -382,7 +445,7 @@ public final class FakeBackend: BossBackend, Sendable {
   }
 
   public func startSession(_ request: NewSession) -> AsyncThrowingStream<SessionStartEvent, Error> {
-    record("start \(request.repository.displayName) \(request.title)")
+    record("start \(request.repository.displayName) \(request.title)\(request.accountID.map { " on \($0)" } ?? "")")
     let session = Session(
       id: "s-\(UUID().uuidString.prefix(8).lowercased())",
       title: request.title.isEmpty ? (request.issue?.title ?? request.pullRequest.map { "PR #\($0)" } ?? "New session") : request.title,
@@ -586,6 +649,12 @@ public final class FakeBackend: BossBackend, Sendable {
     // Applied to what is stored at the time, as the server applies each patch.
     update { w in w.accountPreferences = w.accountPreferences.map(patch.applied) }
   }
+
+  public func registerPushDevice(token: String, isSandbox: Bool, purpose: PushPurpose) async throws {
+    record("push on \(token)\(isSandbox ? " sandbox" : "")\(purpose == .liveStatus ? " live" : "")")
+  }
+
+  public func unregisterPushDevice(token: String) async throws { record("push off \(token)") }
 
   public func timeline(sessionID: String) async throws -> [TimelineStep] { try read { $0.timelines[sessionID] ?? [] } }
   public func labels(machineID: String) async throws -> [SessionLabel] { try read(\.labels) }
@@ -850,7 +919,10 @@ public struct UnconfiguredBackend: BossBackend {
   public func resumeSessionRun(id: String) async throws { throw Self.error }
   public func snoozeSession(id: String, term: SnoozeTerm) async throws -> SnoozeTerm { throw Self.error }
   public func unsnoozeSession(id: String) async throws { throw Self.error }
-  public func sendMessage(sessionID: String, chatID: String, text: String, uploadIDs: [String]) async throws -> SendOutcome { throw Self.error }
+  public func sendMessage(
+    sessionID: String, chatID: String, text: String, uploadIDs: [String], shouldHoldIfBlocked: Bool
+  ) async throws -> SendOutcome { throw Self.error }
+  public func withdrawHeldReply(sessionID: String, chatID: String, replyID: String) async throws -> HeldReply? { throw Self.error }
   public func uploadChannel(sessionID: String, chatID: String, daemonID: String) -> (any ChatUploadChannel)? { nil }
   public func terminalChannel(sessionID: String, chatID: String, daemonID: String) -> (any ChatTerminalChannel)? { nil }
   public func trashedChats(sessionID: String) async throws -> [Chat] { throw Self.error }
@@ -907,7 +979,13 @@ public struct UnconfiguredBackend: BossBackend {
 
 /// The fake backend's uploads: each file is acknowledged whole and named `upload-<file name>`.
 public struct FakeUploadChannel: ChatUploadChannel {
+  /// Why the next file is refused, if it is.
+  let refusal: @Sendable () -> String?
+
+  public init(refusal: @escaping @Sendable () -> String? = { nil }) { self.refusal = refusal }
+
   public func upload(_ file: URL, progress: @escaping @Sendable (Double) -> Void) async -> UploadResult {
+    if let why = refusal() { return .failed(why) }
     progress(1)
     return .uploaded(id: "upload-\(file.lastPathComponent)")
   }
@@ -918,14 +996,22 @@ public struct FakeUploadChannel: ChatUploadChannel {
 /// The fake backend's terminal: a greeting, then each typed byte echoed back.
 public final class FakeTerminalChannel: ChatTerminalChannel, @unchecked Sendable {
   let greeting: String
+  let refusal: @Sendable () -> String?
   let lock = NSLock()
   var continuation: AsyncStream<TerminalEvent>.Continuation?
 
-  public init(greeting: String) { self.greeting = greeting }
+  public init(greeting: String, refusal: @escaping @Sendable () -> String? = { nil }) {
+    self.greeting = greeting
+    self.refusal = refusal
+  }
 
   public func events() async -> AsyncStream<TerminalEvent> {
     let (stream, c) = AsyncStream.makeStream(of: TerminalEvent.self)
     lock.withLock { continuation = c }
+    if let why = refusal() {
+      c.yield(.ended(why))
+      return stream
+    }
     c.yield(.connected)
     c.yield(.output(Data(greeting.utf8)))
     return stream

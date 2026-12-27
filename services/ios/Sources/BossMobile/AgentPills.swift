@@ -10,6 +10,8 @@ import SwiftUI
 final class AgentOptions {
   var agents: [String] = []
   var models: [AgentModel] = []
+  /// Every account on the machine, whichever agent it is for.
+  var accounts: [AgentAccountInfo] = []
 
   /// A chat starts on the session's agent unless another is chosen.
   func load(session: Session, choice: Binding<AgentChoice>, backend: any BossBackend) async {
@@ -27,10 +29,12 @@ final class AgentOptions {
 
 /// The agent, its model and its effort as pills, for a `Flow` to lay out beside any others. The agent
 /// shows only where there is a choice.
-struct AgentPills: View {
+struct AgentPills<Account: View>: View {
   @Binding var choice: AgentChoice
   let options: AgentOptions
   var fallbackAgent = ""
+  /// The account to run the agent on, beside the agent it belongs to, where there is a choice.
+  @ViewBuilder let account: Account
 
   var agentName: String { choice.agent.isEmpty ? (fallbackAgent.isEmpty ? (options.agents.first ?? "") : fallbackAgent) : choice.agent }
 
@@ -43,6 +47,7 @@ struct AgentPills: View {
           groups: { q in PickGroups.menu(options.agents.map { PickRow(value: $0, label: AgentChoice.agentLabel($0)) }.sortedByName(\.label), query: q) },
           pick: { choice = AgentChoice(agent: $0) })
       }
+      account
       if !models.isEmpty {
         PickPill(
           title: AgentChoice.modelLabel(models, choice.model), icon: .layers, heading: "Model", prompt: "Search or type a model id…",
@@ -55,6 +60,12 @@ struct AgentPills: View {
             pick: { choice.effort = $0 })
         }
       }
+  }
+}
+
+extension AgentPills where Account == EmptyView {
+  init(choice: Binding<AgentChoice>, options: AgentOptions, fallbackAgent: String = "") {
+    self.init(choice: choice, options: options, fallbackAgent: fallbackAgent) { EmptyView() }
   }
 }
 
@@ -83,17 +94,24 @@ struct PickPill: View {
   }
 }
 
-struct PillLabel: View {
+struct PillLabel<Extra: View>: View {
   let title: String
   let icon: WebIconName
+  /// What a pill says after its value.
+  @ViewBuilder let extra: Extra
 
   var body: some View {
     HStack(spacing: Scale.sp6) {
       Image(web: icon, size: Scale.iconLg).foregroundStyle(Palette.secondary)
       Text(title).lineLimit(1)
+      extra
       Image(web: .caret, size: Scale.iconMd).foregroundStyle(Palette.tertiary)
     }
   }
+}
+
+extension PillLabel where Extra == EmptyView {
+  init(title: String, icon: WebIconName) { self.init(title: title, icon: icon) { EmptyView() } }
 }
 
 struct PickSheet: View {

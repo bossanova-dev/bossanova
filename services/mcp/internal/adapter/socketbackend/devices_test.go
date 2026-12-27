@@ -31,7 +31,7 @@ func (d *rosterToolDaemon) ListRosterDevices(context.Context, *connect.Request[p
 	}
 	return connect.NewResponse(&pb.ListRosterDevicesResponse{
 		Devices:     []*pb.RosterDevice{{DeviceId: "dev_roster", Fingerprint: "AAAA-BBBB-CCCC-DDDD", IsActive: true}},
-		OwnDeviceId: "dev_roster", MembershipStatus: "member", HasRecoveryKey: true,
+		OwnDeviceId: "dev_roster", OwnFingerprint: "OWNF-INGE-RPRI-NTOW", MembershipStatus: "member", HasRecoveryKey: true,
 	}), nil
 }
 
@@ -92,7 +92,7 @@ func TestDeviceToolsThroughLocalDaemon_McpServer_AC285402(t *testing.T) {
 		args map[string]any
 		want map[string]any
 	}{
-		{"list_devices", map[string]any{}, map[string]any{"own_device_id": "dev_roster", "membership_status": "member", "has_recovery_key": true}},
+		{"list_devices", map[string]any{}, map[string]any{"own_device_id": "dev_roster", "own_fingerprint": "OWNF-INGE-RPRI-NTOW", "membership_status": "member", "has_recovery_key": true}},
 		{"request_device_approval", map[string]any{"label": "this machine"}, map[string]any{"request_id": "request-1", "expires_at": "2026-12-05T12:00:00Z", "approve_url": "https://cloud.example.test/devices/approve#public-payload", "state": "pending"}},
 		{"request_device_approval", map[string]any{"request_id": "request-1"}, map[string]any{"request_id": "request-1", "code": "012345", "state": "comparing"}},
 	}

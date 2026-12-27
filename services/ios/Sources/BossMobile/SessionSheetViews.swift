@@ -9,16 +9,17 @@ import SwiftUI
 struct SendBackSheet: View {
   let session: Session
   let model: AppModel
-  @State private var note = ""
   @FocusState private var isFocused: Bool
   @Environment(\.dismiss) private var dismiss
+
+  var note: String { model[draft: .sendBack(session.id)] }
 
   var body: some View {
     SheetFrame(title: session.prNumber.map { "Send #\($0) back" } ?? "Send back") {
       VStack(alignment: .leading, spacing: Scale.sp14) {
         Text("A repair agent picks it up in a new chat with your note. You can undo for a few seconds after sending.")
           .font(Face.body).foregroundStyle(Palette.secondary)
-        MessageField(title: "What should change?", prompt: "What should change?", text: $note, focus: $isFocused)
+        MessageField(title: "What should change?", prompt: "What should change?", text: model.draft(.sendBack(session.id)), focus: $isFocused)
         Spacer(minLength: 0)
         Button("Send back") {
           model.sendBack(session, note: note)
@@ -42,7 +43,7 @@ struct HistorySheet: View {
 
   var body: some View {
     SheetFrame(title: "History") {
-      if !model.hasFullMachineContent {
+      if !model.capabilities.contains(.machineContent) {
         NotVerifiedNote(model: model, session: session)
       } else if let steps, !steps.isEmpty {
         ScrollView {
@@ -60,7 +61,7 @@ struct HistorySheet: View {
       }
     }
     .task {
-      guard model.hasFullMachineContent else { return }
+      guard model.capabilities.contains(.machineContent) else { return }
       do { steps = try await model.router.current.timeline(sessionID: session.id) } catch {
         self.error = error.localizedDescription
       }

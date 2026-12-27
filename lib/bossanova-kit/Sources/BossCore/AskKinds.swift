@@ -169,6 +169,25 @@ public struct RowAsk: Sendable, Equatable {
   public var reason: String
   public var primary: AskAction
   public var secondary: [AskAction]
+
+  /// A merge or a review is judged by its proof, so its card shows the proof's picture and the size
+  /// of the change.
+  public var showsProof: Bool { kind == .merge || kind == .review }
+
+  /// The one or two actions Catch up puts at the bottom of the screen, of those `can` allows, the
+  /// main one last. A merge always leads with Merge, and a fix with whatever acts on it from
+  /// here, so opening GitHub comes second.
+  public func thumbActions(_ can: (AskAction) -> Bool) -> [AskAction] {
+    let wanted: [AskAction] =
+      switch kind {
+      case .merge, .review: [.merge, .openProof, .github]
+      case .fix: ([primary, .sendToRepair] + secondary).filter { $0 != .github } + [.github]
+      case .question: [primary] + secondary
+      }
+    var seen = Set<AskAction>()
+    let two = wanted.filter { seen.insert($0).inserted && can($0) }.prefix(2)
+    return two.isEmpty ? [.open] : two.reversed()
+  }
 }
 
 extension Session {

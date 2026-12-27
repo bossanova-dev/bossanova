@@ -4,8 +4,8 @@ import BossCore
 import Dependencies
 import SwiftUI
 
-/// Security & access → Viewer devices, from this Mac's side of the web's pairing: the fingerprint
-/// browsers confirm this Mac by, the browsers waiting for its approval, and those it approved.
+/// Security & access → Viewer devices, from this Mac's side of the web's pairing: whether a browser
+/// can ask this Mac, the browsers waiting for its approval, and those it approved.
 /// Every approval and revocation goes to this Mac's own bossd (`AppModel.thisMachine`); the
 /// account only adds when each browser was paired and lets Remove delete its registration.
 struct ViewerDevicesSection: View {
@@ -77,18 +77,17 @@ struct ViewerDevicesSection: View {
     }
   }
 
-  /// This Mac's fingerprint, for each browser to confirm, or why no browser can ask it yet.
+  /// Whether a browser asked this Mac yet, or why none can.
   var thisMacNote: String {
     if let statusError { return statusError }
     guard let status else { return "Loading…" }
     guard status.isAvailable else {
       return "Browsers can’t ask this Mac for approval until bossd is signed in to Bossanova Cloud. Run boss login."
     }
-    let fingerprint = "Fingerprint \(status.daemonFingerprint)."
     if list?.isEmpty ?? true {
-      return "\(fingerprint) No browser has asked for approval yet. Set one up on the web and it shows here."
+      return "No browser has asked for approval yet. Set one up on the web and it shows here."
     }
-    return "\(fingerprint) Each browser shows it under this Mac; confirm it matches there."
+    return "To confirm this Mac on another device, run \(DeviceList.comparisonCommand) here and compare what it prints."
   }
 
   func pendingNote(_ row: ViewerDeviceRow) -> String {

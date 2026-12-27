@@ -44,7 +44,7 @@ struct HistoryView: View {
   @State var error: String?
 
   var body: some View {
-    if model.hasFullMachineContent {
+    if model.capabilities.contains(.machineContent) {
       contentBody
     } else {
       VStack(spacing: 0) {

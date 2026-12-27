@@ -18,6 +18,7 @@ go_test(
         "owner_approval_test.go",
         "recovery_test.go",
         "reset_test.go",
+        "roster_details_test.go",
         "sealing_publish_test.go",
         "service_test.go",
         "viewer_command_sign_test.go",

@@ -15,6 +15,8 @@ public protocol ContentKeyProvider: Sendable {
   /// Loads the first wraps. Idempotent; a failure leaves every later call to fail closed.
   func prepare() async
   func key(for ref: KeyRef) async -> Data?
+  /// Every key held now; empty when this device is not, or no longer, one of the person's.
+  func all() async throws -> [KeyRef: Data]
   func sealingKey(organizationID: String) async throws -> SealingKey
   func userSealingKey() async throws -> SealingKey
 }
@@ -109,6 +111,17 @@ public final class EnrolledContentKeys: ContentKeyProvider {
     await reload()
     guard let current = try? await self.store() else { return nil }
     return await current.key(for: ref).map(Self.data)
+  }
+
+  /// Reads the roster and keys afresh, so a removed device learns that it holds none.
+  public func all() async throws -> [KeyRef: Data] {
+    do {
+      _ = try await store()
+      await reload()
+      return try await store().allKeys().mapValues(Self.data)
+    } catch ContentKeyError.recipientNotActive {
+      return [:]
+    }
   }
 
   private func reload() async {
@@ -373,6 +386,21 @@ public final class SealedBodySealer: Sendable {
     }
   }
 
+  /// A failed command says why in a sealed detail, because the relay's own message can only say
+  /// that it failed. Puts the reason in the message where this device holds the key, as the web's
+  /// `openSealedCommandError` does.
+  func open(_ error: ConnectError) async -> ConnectError {
+    let sealed: [Bossanova_V1_SealedCommandError] = error.unpackedDetails()
+    for detail in sealed where detail.hasSealedBody {
+      var reason = await open(detail).error
+      if error.code == .notFound, reason.hasPrefix("not found: ") { reason.removeFirst("not found: ".count) }
+      guard !reason.isEmpty else { continue }
+      return ConnectError(
+        code: error.code, message: reason, exception: error.exception, details: error.details, metadata: error.metadata)
+    }
+    return error
+  }
+
   static func opened<M: SwiftProtobuf.Message>(_ message: M, lookup: (KeyRef) -> Data?) -> M {
     if let relayed = relayedTypes[M.protoMessageName],
       let carrier = message as? any SealedBodyCarrier,
@@ -443,15 +471,14 @@ public final class SealedBodyInterceptor: UnaryInterceptor, StreamInterceptor, S
     _ response: ResponseMessage<Message>,
     proceed: @escaping @Sendable (ResponseMessage<Message>) -> Void
   ) {
-    guard case .success(let message) = response.result else {
-      proceed(response)
-      return
-    }
     let sealer = self.sealer
     Task {
-      let opened = await sealer.open(message)
-      proceed(
-        ResponseMessage(code: response.code, headers: response.headers, result: .success(opened), trailers: response.trailers))
+      let result: Result<Message, ConnectError>
+      switch response.result {
+      case .success(let message): result = .success(await sealer.open(message))
+      case .failure(let error): result = .failure(await sealer.open(error))
+      }
+      proceed(ResponseMessage(code: response.code, headers: response.headers, result: result, trailers: response.trailers))
     }
   }
 

@@ -377,6 +377,16 @@ func TestWorker_RetryDeliveryUsesRepeatPrompt(t *testing.T) {
 // budget of refusals still leaves the callback live, and it lands, once, when
 // the box is free.
 func TestWorker_OccupiedComposerWaitsWithoutSpendingAttempts(t *testing.T) {
+	expectWaitsWithoutSpendingAttempts(t, ErrComposerOccupied, models.GitHubCallbackComposerOccupiedWait)
+}
+
+// A chat that another message is being sent to is waited for in the same way.
+func TestWorker_BusyChatWaitsWithoutSpendingAttempts_Chat_AC534614(t *testing.T) {
+	expectWaitsWithoutSpendingAttempts(t, ErrChatBusy, models.GitHubCallbackChatBusyWait)
+}
+
+func expectWaitsWithoutSpendingAttempts(t *testing.T, refusal error, waitText string) {
+	t.Helper()
 	store := newStore(t)
 	clk := newClock(time.Now().UTC())
 	cb := mustCreate(t, store, db.CreateGitHubCallbackParams{
@@ -390,7 +400,7 @@ func TestWorker_OccupiedComposerWaitsWithoutSpendingAttempts(t *testing.T) {
 	w := newWorker(store, DelivererFunc(func(_ context.Context, _ string, message string) error {
 		messages = append(messages, message)
 		if len(messages) <= refusals {
-			return fmt.Errorf("send chat message: send message (delivery state: composer occupied): %w", ErrComposerOccupied)
+			return fmt.Errorf("send chat message: %w", refusal)
 		}
 		return nil
 	}), clk.now, "worker-1")
@@ -406,15 +416,15 @@ func TestWorker_OccupiedComposerWaitsWithoutSpendingAttempts(t *testing.T) {
 		if got.LastError == nil {
 			t.Fatal("last_error is empty, want the reason the callback waits")
 		}
-		if *got.LastError != models.GitHubCallbackComposerOccupiedWait {
-			t.Fatalf("last_error = %q, want the operator's sentence %q", *got.LastError, models.GitHubCallbackComposerOccupiedWait)
+		if *got.LastError != waitText {
+			t.Fatalf("last_error = %q, want the operator's sentence %q", *got.LastError, waitText)
 		}
 		clk.advance(got.NextAttemptAt.Sub(clk.now()))
 	}
 	w.scan(context.Background())
 
 	if got := getState(t, store, cb.ID); got != models.GitHubCallbackStateDelivered {
-		t.Fatalf("state = %q, want delivered once the composer is free", got)
+		t.Fatalf("state = %q, want delivered once the chat is free", got)
 	}
 	if len(messages) != refusals+1 {
 		t.Fatalf("delivery attempts = %d, want %d", len(messages), refusals+1)

@@ -125,6 +125,13 @@ test('parseTrackerLine: reads only a whole Tracker issue line, never a Linear li
   assert.deepEqual(parseTrackerLine(null), [])
 })
 
+test('parseTrackerLine: reads an issue URL on any tracker host', () => {
+  const url = 'https://issues.so/bossanova-dev/issue/BOS-3055/slug'
+  assert.deepEqual(parseTrackerLine(`Tracker issue: ${url}`), ['BOS-3055'])
+  assert.deepEqual(parseTrackerLine(`Follows ${url}.`), [])
+  assert.deepEqual(parseTrackerLine('Tracker issue: https://issues.so/issue/BOS-9'), [])
+})
+
 test('groupPrsByTicket: a PR is matched by its title tag or its tracker line', () => {
   const tracked = (number, title, state, id) => ({
     ...pr(number, title, state),

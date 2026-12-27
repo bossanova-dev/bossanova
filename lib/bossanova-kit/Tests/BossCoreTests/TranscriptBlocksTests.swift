@@ -20,6 +20,18 @@ import Testing
     }
   }
 
+  /// Only the newest messages are read, so a growing chat drops its oldest: what is left keeps its
+  /// names, or the page would be drawn again and lose the reader's place.
+  @Test func blocksKeepTheirNamesAsTheChatMovesOn() {
+    let messages = (0..<12).map { i in
+      m(i, i % 4 == 0 ? .user : .assistant, "Message \(i)", at: "2026-11-30T10:\(10 + i / 2):00Z")
+    }
+    let before = TranscriptFolding.blocks(Array(messages.prefix(10)), role: .person)
+    let after = TranscriptFolding.blocks(Array(messages.dropFirst(2)), role: .person)
+    #expect(Set(before.map(\.id)).count == before.count)
+    #expect(before.dropFirst(2).map(\.id) == after.dropLast(2).map(\.id))
+  }
+
   @Test func theFirstAnswerShowsTheCallsFoldAndTheReplyFollows() {
     let messages = [
       m(0, .user, "Fix it", at: "2026-11-30T10:00:00Z"),
@@ -91,4 +103,11 @@ import Testing
     #expect(ChatActivity.of(status: .idle, isSending: false, isRecorded: true) == nil)
     #expect(ChatActivity.of(status: .working, isSending: false, isRecorded: true)?.text(agent: "Claude") == "Claude is working.")
   }
+}
+
+@Test func aChatThatAsksNothingInWordsWaitsOnItsTerminal() {
+  func said(_ text: String) -> Transcript { Transcript(messages: [ChatMessage(id: 0, role: .assistant, text: text)], exists: true) }
+  #expect(said("Two ways to do it.\n\n**Which one?**\n\n- Merge now\n- Wait").asksInWords)
+  #expect(!said("The Mac PR waits for its review, which is still running.").asksInWords)
+  #expect(!Transcript(messages: [], exists: true).asksInWords)
 }

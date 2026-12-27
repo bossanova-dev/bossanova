@@ -711,6 +711,7 @@ test('VENDORED_FILES routes each helper to the right skills', () => {
       'linear-claim.mjs',
       'linear-deps-lib.mjs',
       'linear-gate-lib.mjs',
+      'linear-hosts.mjs',
       'main-module.mjs',
       'markdown-prose.mjs',
       'notes-record.mjs',

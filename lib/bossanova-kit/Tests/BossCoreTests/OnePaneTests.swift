@@ -55,6 +55,34 @@ private let asking = idle + [chat("ask", .question)]
   }
 }
 
+@Suite struct OnePaneStepTests {
+  private let page = OnePaneStep.page(sessionID: "s")
+  private let build = OnePaneStep.chat(sessionID: "s", chatID: "build")
+
+  @Test func aChatStandsOverItsListAndATerminalOverItsChat() {
+    #expect(OnePaneScreen.chat("build").steps(sessionID: "s", chatCount: 2) == [page, build])
+    let terminal = OnePaneScreen.terminal(chatID: "build")
+    let steps = terminal.steps(sessionID: "s", chatCount: 2)
+    #expect(steps == [page, build, .terminal(sessionID: "s", chatID: "build")])
+    #expect(steps.map { terminal.shown(at: $0, of: steps) } == [.chatList, .chat("build"), terminal])
+  }
+
+  @Test func aLoneChatHasNoListUnderIt() {
+    #expect(OnePaneScreen.chat("build").steps(sessionID: "s", chatCount: 1) == [page])
+    let terminal = OnePaneScreen.terminal(chatID: "build")
+    let steps = terminal.steps(sessionID: "s", chatCount: 1)
+    #expect(steps.map { terminal.shown(at: $0, of: steps) } == [.chat("build"), terminal])
+  }
+
+  @Test func pagesBesideEachOtherAreOneStep() {
+    for screen in [OnePaneScreen.proof, .details, .chatList] {
+      let steps = screen.steps(sessionID: "s", chatCount: 3)
+      #expect(steps == [page])
+      #expect(screen.shown(at: page, of: steps) == screen)
+    }
+  }
+}
+
 @Suite struct OnePaneTabTests {
   @Test func pressesChatsForTheListAndAnyChatInItAndNothingForTheTerminal() {
     #expect(OnePaneScreen.chatList.tab == .chats)

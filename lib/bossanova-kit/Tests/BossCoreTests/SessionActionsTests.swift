@@ -9,6 +9,7 @@ import Testing
     pins = SessionAction.toggle(pins, .proof, on: true)
     #expect(pins == ["proof", "history"])
     #expect(SessionAction.toggle(pins, .proof, on: false) == ["history"])
+    #expect(SessionAction.toggle(["newchat", "proof"], .chat, on: true) == ["proof", "chat", "newchat"], "a pin only the web knows stays")
     // A pin the web added after this build is dropped from what the header shows, not an error.
     #expect(SessionAction.pinned(["from-the-future", "archive", "chat"]) == [.chat, .archive])
   }

@@ -20,13 +20,17 @@ let portableDependencies: [Package.Dependency] = []
 let portableProducts: [Product] = [
   .library(name: "BossCore", targets: ["BossCore"]),
   .library(name: "BossCrypto", targets: ["BossCrypto"]),
+  .library(name: "BossNotice", targets: ["BossNotice"]),
 ]
 
 let portableTargets: [Target] = [
   .target(name: "BossCore", dependencies: crypto),
   .target(name: "BossCrypto", dependencies: crypto, resources: [.copy("Resources/bossanova.binpb")]),
+  // What the iPhone app's notification extension opens a question with, kept small for its memory.
+  .target(name: "BossNotice", dependencies: ["BossCore", "BossCrypto"]),
   .testTarget(name: "BossCoreTests", dependencies: ["BossCore"] + crypto, resources: [.copy("Fixtures")]),
   .testTarget(name: "BossCryptoTests", dependencies: ["BossCrypto"] + crypto),
+  .testTarget(name: "BossNoticeTests", dependencies: ["BossCore", "BossCrypto", "BossNotice"] + crypto),
 ]
 
 #if os(Linux)

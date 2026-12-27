@@ -88,3 +88,10 @@ extension AgentAccountInfo {
     return "\(Int(delta / 86400))d"
   }
 }
+
+extension AgentAccountInfo {
+  /// The accounts a session on `agent` can be started on, the first to be used first.
+  public static func choices(_ accounts: [AgentAccountInfo], agent: String) -> [AgentAccountInfo] {
+    accounts.filter { $0.provider == agent && $0.status != "disabled" }.sorted { $0.priority < $1.priority }
+  }
+}

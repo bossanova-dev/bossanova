@@ -48,7 +48,8 @@ public final class NeedsYouNotifier: NSObject, UNUserNotificationCenterDelegate 
     }
     let now = SessionGrouping.listed(sessions).filter { $0.need != nil }
     let ids = Set(now.map(\.id))
-    NSApp.dockTile.badgeLabel = ids.isEmpty ? nil : "\(ids.count)"
+    let waiting = ids.subtracting(model.leaving).count
+    NSApp.dockTile.badgeLabel = waiting == 0 ? nil : "\(waiting)"
     // A backend change clears the list before the new backend answers; an empty list is no
     // baseline, or the first real answer would announce every session already needing you.
     if needing == nil && sessions.isEmpty { return }
@@ -150,9 +151,9 @@ public final class DeviceJoinNotifier {
   }
 
   public static func notificationTitle(for request: PendingDeviceJoin) -> String {
-    let name = DeviceJoinSheetModel.sanitizeDisplayText(request.requesterName)
-    let email = DeviceJoinSheetModel.sanitizeDisplayText(request.requesterEmail)
-    let label = DeviceJoinSheetModel.sanitizeDisplayText(request.deviceLabel)
+    let name = DisplayText.clean(request.requesterName)
+    let email = DisplayText.clean(request.requesterEmail)
+    let label = DisplayText.clean(request.deviceLabel)
     let who =
       switch (name.isEmpty, email.isEmpty) {
       case (true, true): "Someone"

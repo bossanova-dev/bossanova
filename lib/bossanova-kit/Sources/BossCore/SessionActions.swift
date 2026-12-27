@@ -113,11 +113,11 @@ public enum SessionAction: String, CaseIterable, Identifiable, Sendable, Codable
   /// The web's pins for an account that has chosen none (services/web/src/features/personal/lib/preferences.ts).
   public static let defaultPins = ["proof", "chat", "serve", "details", "merge"]
 
-  /// Pins or unpins one action, keeping the catalogue's order and dropping ids it does not know.
+  /// Pins or unpins one action, keeping the catalogue's order. Ids only the web knows stay, at the end.
   public static func toggle(_ pinned: [String], _ action: SessionAction, on: Bool) -> [String] {
     var set = Set(pinned)
     if on { set.insert(action.id) } else { set.remove(action.id) }
-    return allCases.map(\.id).filter(set.contains)
+    return allCases.map(\.id).filter(set.contains) + pinned.filter { SessionAction(rawValue: $0) == nil }
   }
 
   /// The pinned actions, in catalogue order. Ids from a newer web are ignored.

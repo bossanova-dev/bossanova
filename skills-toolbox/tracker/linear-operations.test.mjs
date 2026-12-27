@@ -159,6 +159,46 @@ test('read-attachment writes the stored bytes and sends the key only to Linear u
   )
 })
 
+test('read-attachment sends the key only to the upload origin of LINEAR_API_ENDPOINT', async (t) => {
+  const outFile = path.join(tempDir('linear-operations-', t), 'plan.md')
+  const attempt = async (endpoint, url) => {
+    const { calls, deps } = linear({
+      PlanAttachment: () => ({ attachment: { id: 'att-1', title: 'Plan', url } }),
+      download: () => new Response('# Plan\n'),
+    })
+    const run = runLinearOperation(
+      'read-attachment',
+      { id: 'att-1', outFile },
+      { ...deps, env: { ...env, LINEAR_API_ENDPOINT: endpoint } },
+    )
+    return { run, sent: () => calls.filter((call) => call.name === 'download') }
+  }
+  for (const [endpoint, url] of [
+    ['https://api-staging.issues.so/graphql', 'https://uploads-staging.issues.so/a'],
+    ['https://api.tracker.example:8443/graphql', 'https://uploads.tracker.example:8443/a'],
+  ]) {
+    const { run, sent } = await attempt(endpoint, url)
+    await run
+    assert.deepEqual(
+      sent().map((call) => [call.url, call.headers.Authorization]),
+      [[url, env.LINEAR_API_KEY]],
+    )
+  }
+  for (const [endpoint, url] of [
+    ['https://api-staging.issues.so/graphql', 'https://uploads.linear.app/a'],
+    ['https://api-staging.issues.so/graphql', 'http://uploads-staging.issues.so/a'],
+    ['https://api-staging.issues.so/graphql', 'https://uploads-staging.issues.so:8443/a'],
+    ['https://api.tracker.example:8443/graphql', 'https://uploads.tracker.example/a'],
+    ['https://tracker.example/graphql', 'https://uploads.linear.app/a'],
+    ['https://tracker.example/graphql', 'https://tracker.example/a'],
+    ['https://tracker.example/graphql', 'data:text/plain,plan'],
+  ]) {
+    const { run, sent } = await attempt(endpoint, url)
+    await assert.rejects(run, /not an uploaded file/, `${endpoint} ${url}`)
+    assert.deepEqual(sent(), [], `${endpoint} ${url}`)
+  }
+})
+
 test('preflight refuses a key that cannot see the configured team', async (t) => {
   const { deps } = linear({
     Preflight: () => ({

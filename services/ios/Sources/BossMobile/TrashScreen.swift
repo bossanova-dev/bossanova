@@ -17,7 +17,7 @@ struct TrashScreen: View {
 
   var body: some View {
     Group {
-      if model.hasFullMachineContent { content } else { NotVerifiedNote(model: model) }
+      if model.capabilities.contains(.machineContent) { content } else { NotVerifiedNote(model: model) }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .background(Palette.content.ignoresSafeArea())
@@ -34,7 +34,7 @@ struct TrashScreen: View {
         }
       }
     }
-    .task { if model.hasFullMachineContent { await trash.load() } }
+    .task { if model.capabilities.contains(.machineContent) { await trash.load() } }
   }
 
   @ViewBuilder var content: some View {
@@ -86,6 +86,9 @@ struct TrashScreen: View {
     .disabled(trash.busy != nil)
     .swipeActions(edge: .trailing, allowsFullSwipe: false) {
       Button("Delete", role: .destructive) { trash.askDelete(s) }.tint(Token.redFill)
+    }
+    .swipeActions(edge: .leading, allowsFullSwipe: true) {
+      Button("Restore") { Task { await trash.restore(s) } }.tint(Token.accent)
     }
     .contextMenu {
       Button { Task { await trash.restore(s) } } label: { Label(menu: "Restore", .up) }

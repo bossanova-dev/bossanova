@@ -150,7 +150,7 @@ func TestRetryFailedDraftPRsSelectsFailedSessionWithNoPR(t *testing.T) {
 	if got := ensurer.callsCopy(); len(got) != 1 || got[0] != "sess-1" {
 		t.Fatalf("EnsurePR calls = %v, want [sess-1]", got)
 	}
-	if len(ensurer.bodies) != 1 || ensurer.bodies[0] != draftPRBody(sess.Plan, sess.TrackerID) {
+	if len(ensurer.bodies) != 1 || ensurer.bodies[0] != draftPRBody(sess.Plan, sess.TrackerID, "") {
 		t.Fatalf("retry bodies = %q", ensurer.bodies)
 	}
 }
@@ -700,7 +700,7 @@ func TestRetryBootstrapBody_Sessions_AC214201(t *testing.T) {
 			if _, err := lc.RetryFailedDraftPRsPeriodic(context.Background()); err != nil {
 				t.Fatal(err)
 			}
-			want := draftPRBody(sess.Plan, sess.TrackerID)
+			want := draftPRBody(sess.Plan, sess.TrackerID, "")
 			if linked {
 				want = "Tracker issue: " + url + "\n\n" + want
 			}

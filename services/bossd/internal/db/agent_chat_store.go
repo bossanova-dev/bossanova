@@ -45,7 +45,14 @@ func (s *SQLiteAgentChatStore) Create(ctx context.Context, params CreateAgentCha
 	if b := params.Subagent; b != nil {
 		subPool, subAccount, subModel = &b.Pool, nullableAccountID(b.AccountID), b.Model
 	}
-	row, err := sqlcgen.New(s.db).CreateAgentChat(ctx, sqlcgen.CreateAgentChatParams{
+	conn, err := beginImmediate(ctx, s.db, "agent_chat")
+	if err != nil {
+		return nil, err
+	}
+	committed := false
+	defer closeImmediate(ctx, conn, &committed)
+	q := sqlcgen.New(conn)
+	row, err := q.CreateAgentChat(ctx, sqlcgen.CreateAgentChatParams{
 		SubagentPoolName: subPool, SubagentAccountID: subAccount, SubagentModel: subModel,
 		ID: id, SessionID: params.SessionID, AgentSessionID: params.AgentSessionID, ProviderSessionID: params.ProviderSessionID,
 		AgentName: agentName, Title: params.Title, AccountID: params.AccountID, Model: params.Model, Effort: params.Effort, Role: role, CreatedAt: sqlutil.TimeNow(),
@@ -56,6 +63,15 @@ func (s *SQLiteAgentChatStore) Create(ctx context.Context, params CreateAgentCha
 		}
 		return nil, fmt.Errorf("insert agent_chat: %w", err)
 	}
+	if params.ReplacesAgentSessionID != "" {
+		if err := q.UpdateHeldRepliesChat(ctx, sqlcgen.UpdateHeldRepliesChatParams{OldAgentSessionID: params.ReplacesAgentSessionID, NewAgentSessionID: params.AgentSessionID}); err != nil {
+			return nil, fmt.Errorf("move held replies to the new agent_chat: %w", err)
+		}
+	}
+	if err := execCommit(ctx, conn); err != nil {
+		return nil, fmt.Errorf("commit agent_chat insert: %w", err)
+	}
+	committed = true
 	chat := agentChatFromRow(row)
 	// Create historically returns the supplied role, while reads normalize unknown values.
 	chat.Role = params.Role
@@ -320,8 +336,8 @@ const TrashedCallbackEvent = "chat trashed"
 // MarkTrashed moves a live chat to its session's trash. The row stays, so Restore
 // can bring it back, but every live read skips it from here on. The same
 // transaction deletes the chat's proxy tokens, as DeleteByAgentSessionID does,
-// and cancels the callbacks it armed: a trashed chat must not be woken, and a
-// restore brings back the conversation, not the watches.
+// and its held replies, and cancels the callbacks it armed: a trashed chat must
+// not be woken, and a restore brings back the conversation, not the watches.
 func (s *SQLiteAgentChatStore) MarkTrashed(ctx context.Context, agentSessionID string) error {
 	conn, err := beginImmediate(ctx, s.db, "agent_chat")
 	if err != nil {
@@ -340,6 +356,9 @@ func (s *SQLiteAgentChatStore) MarkTrashed(ctx context.Context, agentSessionID s
 	}
 	if err := q.DeleteAgentChatProxyTokensByAgentSessionID(ctx, &agentSessionID); err != nil {
 		return fmt.Errorf("delete proxy_tokens by agent_session_id: %w", err)
+	}
+	if err := q.DeleteHeldRepliesByAgentSessionID(ctx, agentSessionID); err != nil {
+		return fmt.Errorf("delete held_replies of trashed agent_chat: %w", err)
 	}
 	event := TrashedCallbackEvent
 	// MergeTrigger is empty so the statement's own-PR carve-out matches no

@@ -17,12 +17,17 @@ struct SessionsScreen: View {
   @SharedReader(.savedViews) var savedViews
   @SharedReader(.offlineMachines) var offlineMachines
   @State private var folded: Set<String> = []
+  /// The rows have been on screen long enough to be laid out. Rows built under an open session, as
+  /// when the app launches on one, are laid out off the page's end and stay there.
+  @State private var isLaidOut = false
   @Dependency(\.date.now) var now
 
   var names: [String: String] { model.facetNames(repositories: repositories, machines: machines, organizations: organizations) }
-  var visible: [Session] { model.visible(list.sessions, repositories: repositories) }
-  var listed: [Session] { SessionGrouping.listed(list.sessions) }
-  var snoozed: [Session] { list.sessions.filter(\.snoozedUntilChange) }
+  /// Without those a swipe is archiving.
+  var sessions: [Session] { model.leaving.isEmpty ? list.sessions : list.sessions.filter { !model.leaving.contains($0.id) } }
+  var visible: [Session] { model.visible(sessions, repositories: repositories) }
+  var listed: [Session] { SessionGrouping.listed(sessions) }
+  var snoozed: [Session] { sessions.filter(\.snoozedUntilChange) }
 
   var grouping: ListGrouping { model.shownGrouping(savedViews) }
   var subSessions: SubSessions { model.shownSubSessions(savedViews) }
@@ -31,9 +36,9 @@ struct SessionsScreen: View {
     // Families are of every session, snoozed and filtered ones too, so a rollup does not change
     // with the filter.
     SessionGrouping.boardGroups(
-      visible: SessionGrouping.unfiltered(visible, showIdle: true), unfiltered: SessionGrouping.unfiltered(list.sessions, showIdle: true),
+      visible: SessionGrouping.unfiltered(visible, showIdle: true), unfiltered: SessionGrouping.unfiltered(sessions, showIdle: true),
       grouping: grouping, ordering: model.ordering, layout: .list, repositories: repositories, machines: machines,
-      families: SessionFamilies(list.sessions), subSessions: subSessions)
+      families: SessionFamilies(sessions), subSessions: subSessions)
   }
 
   /// A group's lines, given what is folded.
@@ -43,7 +48,7 @@ struct SessionsScreen: View {
   }
 
   var hiddenCount: Int {
-    model.isFiltered ? SessionGrouping.hiddenCount(list.sessions, visible: visible, showIdle: true) : 0
+    model.isFiltered ? SessionGrouping.hiddenCount(sessions, visible: visible, showIdle: true) : 0
   }
 
   var body: some View {
@@ -51,6 +56,11 @@ struct SessionsScreen: View {
       .background(Palette.content.ignoresSafeArea())
       .safeAreaBar(edge: .top, spacing: 0) { bar }
       .onAppear { model.startFollowingSessionsRead() }
+      .task(id: model.selectedSessionID == nil && !list.sessions.isEmpty) {
+        guard model.selectedSessionID == nil, !list.sessions.isEmpty else { return }
+        do { try await Task.sleep(for: .milliseconds(600)) } catch { return }
+        isLaidOut = true
+      }
       .navigationTitle(model.title(repositories: repositories, machines: machines, organizations: organizations))
       .toolbarTitleDisplayMode(.inline)
       .searchable(text: $model.search, isPresented: $model.isFindShown, prompt: "Find in view")
@@ -82,7 +92,7 @@ struct SessionsScreen: View {
   /// The view tabs, then one chip per filter in use.
   var bar: some View {
     VStack(spacing: Scale.sp8) {
-      ViewTabs(model: model, needsCount: SessionGrouping.needsYouCount(list.sessions), saved: savedViews.sortedByName(\.name))
+      ViewTabs(model: model, needsCount: SessionGrouping.needsYouCount(sessions), saved: savedViews.sortedByName(\.name))
       if model.isFilterBarShown { FilterChips(model: model, sessions: listed, names: names) }
       // Only over rows: with none, the list says why it could not load.
       if !list.sessions.isEmpty {
@@ -90,14 +100,17 @@ struct SessionsScreen: View {
         OfflineLine(model: model, offline: offlineMachines.beside(list.sessions))
       }
     }
-    .padding(.top, Scale.sp4)
-    .padding(.bottom, Scale.sp8)
+    // The tabs take touches four points above and below what they draw.
+    .padding(.top, Scale.sp2)
+    .padding(.bottom, Scale.sp6)
   }
 
   @ViewBuilder var content: some View {
     // Grouping a long list takes a few milliseconds, so one pass over the page does it once.
     let groups = self.groups
-    if list.sessions.isEmpty, $list.isLoading || (list.isAwaitingAnswer && $list.loadError == nil) {
+    if !isLaidOut, model.selectedSessionID != nil {
+      ListCover()
+    } else if list.sessions.isEmpty, $list.isLoading || (list.isAwaitingAnswer && $list.loadError == nil) {
       ListCover()
     } else if list.sessions.isEmpty, let error = $list.loadError {
       LoadFailure(error: error, model: model)
@@ -135,15 +148,19 @@ struct SessionsScreen: View {
   }
 
   func rows(_ groups: [ListGroup]) -> some View {
-    List {
+    // Catch up starts from the first heading over a session that needs the person: Needs you,
+    // where the list groups by status.
+    let asking = groups.first { !$0.isBare && $0.sessions.contains { $0.ask != nil } }?.id
+    return List {
       ForEach(groups) { g in
         if !g.isBare {
           // A row rather than a section header, which a plain list pads and pins over the first card.
           GroupHeader(
             group: g, glyph: g.phoneGlyph(grouping),
-            isFiltered: model.isFiltered, isFolded: folded.contains(g.id)
+            isFiltered: model.isFiltered, isFolded: folded.contains(g.id),
+            catchUp: g.id == asking ? { model.catchUp = CatchUp(groups) } : nil
           ) {
-            withAnimation(.snappy) { if folded.remove(g.id) == nil { folded.insert(g.id) } }
+            moving { if folded.remove(g.id) == nil { folded.insert(g.id) } }
           }
           .listLine(top: Scale.sp6, bottom: Scale.sp6)
         }
@@ -155,7 +172,7 @@ struct SessionsScreen: View {
     .environment(\.defaultMinListRowHeight, 0)
     .tokenGround()
     .refreshable { try? await $list.load() }
-    .animation(.snappy, value: groups)
+    .moves(value: groups)
   }
 
   @ViewBuilder func line(_ line: ListLine) -> some View {
@@ -172,7 +189,7 @@ struct SessionsScreen: View {
           .listLine()
       }
       let isOpen = model.isFamilyOpen(item.family.key)
-      FamilyRollup(item: item, isOpen: isOpen) { withAnimation(.snappy) { model.setFamily(item, open: !isOpen) } }
+      FamilyRollup(item: item, isOpen: isOpen) { moving { model.setFamily(item, open: !isOpen) } }
         .listLine()
     case .note(let text, _):
       Text(text).font(Face.mini).monospacedDigit().foregroundStyle(Palette.secondary)
@@ -184,8 +201,7 @@ struct SessionsScreen: View {
   func row(_ s: Session, crumb: SessionFamily? = nil, isIndented: Bool = false) -> some View {
     let gap = s.ask == nil ? 0 : Scale.sp4
     return SessionRow(session: s, model: model, crumb: crumb)
-      .contentShape(Rectangle())
-      .onTapGesture { model.selectedSessionID = s.id }
+      .modifier(PressableRow { model.selectedSessionID = s.id })
       .accessibilityAddTraits(.isButton)
       .accessibilityAction { model.selectedSessionID = s.id }
       .contentShape(.contextMenuPreview, .rect(cornerRadius: Phone.card, style: .continuous))
@@ -195,9 +211,9 @@ struct SessionsScreen: View {
           Button { model.snooze(s) } label: { Label(menu: "Not now", .belloff) }.tint(Token.violet)
         }
       }
-      .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-        if model.applies(.archive, to: s) {
-          Button { model.askArchive(s) } label: { Label(menu: "Archive", .archive) }.tint(Token.redFill)
+      .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+        if model.applies(.archive, to: s), !s.archivePending {
+          Button(role: .destructive) { model.archiveWithUndo(s) } label: { Label(menu: "Archive", .archive) }.tint(Token.redFill)
         }
         if model.applies(.merge, to: s) {
           Button { model.askMerge(s) } label: { Label(menu: "Merge", .merge) }.tint(Token.green)
@@ -256,7 +272,7 @@ struct FamilyRollup: View {
   var body: some View {
     if item.canFold {
       Button(action: toggle) { words.frame(minHeight: Phone.target).contentShape(Rectangle()) }
-        .buttonStyle(.plain)
+        .buttonStyle(.row)
         .accessibilityLabel("Sub-sessions of \(item.family.name)")
         .accessibilityValue("\(item.rollupLine(ticketShown: false)), \(isOpen ? "expanded" : "collapsed")")
     } else {
@@ -349,12 +365,11 @@ struct ViewTabs: View {
             }
           }
           .padding(.horizontal, Phone.gutter)
-          .padding(.vertical, Scale.sp2)
         }
       }
-      .sensoryFeedback(.selection, trigger: model.view)
-      .onChange(of: model.savedViewID) { withAnimation { proxy.scrollTo(model.savedViewID ?? model.view.rawValue, anchor: .center) } }
-      .onChange(of: model.view) { withAnimation { proxy.scrollTo(model.view.rawValue, anchor: .center) } }
+      .keepsShadows()
+      .onChange(of: model.savedViewID) { moving { proxy.scrollTo(model.savedViewID ?? model.view.rawValue, anchor: .center) } }
+      .onChange(of: model.view) { moving { proxy.scrollTo(model.view.rawValue, anchor: .center) } }
     }
   }
 
@@ -368,10 +383,11 @@ struct ViewTabs: View {
       .foregroundStyle(isOn ? Token.onAccent : Palette.body)
       .padding(.horizontal, Scale.sp14)
       .frame(height: 36)
-      .contentShape(Capsule())
+      .glassEffect(isOn ? .regular.tint(Token.accent).interactive() : .regular.interactive(), in: .capsule)
+      .frame(height: Phone.target)
+      .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
-    .glassEffect(isOn ? .regular.tint(Token.accent).interactive() : .regular.interactive(), in: .capsule)
     .accessibilityAddTraits(isOn ? .isSelected : [])
   }
 
@@ -403,9 +419,41 @@ struct GroupHeader: View {
   let glyph: StatusGlyph.Kind?
   let isFiltered: Bool
   let isFolded: Bool
+  /// Starts Catch up, on the one heading that offers it.
+  var catchUp: (() -> Void)?
   let toggle: () -> Void
 
   var body: some View {
+    HStack(spacing: Scale.sp8) {
+      name
+      if let catchUp {
+        Button(action: catchUp) {
+          Text("Catch up")
+            .font(Face.miniMedium.weight(.semibold))
+            .foregroundStyle(Token.onAccent)
+            .padding(.horizontal, Scale.sp12)
+            .frame(height: Scale.sp28)
+            .background(Capsule().fill(Token.accent))
+            .reach(8, 4)
+        }
+          .buttonStyle(.plain)
+          .fixedSize()
+          .accessibilityHint("Goes through everything that needs you, one at a time")
+      }
+      Button(action: toggle) {
+        Image(web: .caret, size: Scale.iconLg).foregroundStyle(Palette.secondary).rotationEffect(.degrees(isFolded ? -90 : 0))
+          .padding(.trailing, Scale.sp16)
+          .frame(minHeight: 38)
+          .reach(3)
+      }
+      .buttonStyle(.plain)
+      .accessibilityHidden(true)
+    }
+    .background(Capsule().fill(Palette.chipFill))
+    .sensoryFeedback(.selection, trigger: isFolded)
+  }
+
+  var name: some View {
     Button(action: toggle) {
       HStack(spacing: Scale.sp8) {
         if let glyph { StatusGlyph(kind: glyph) }
@@ -415,16 +463,13 @@ struct GroupHeader: View {
         if let rollup = group.family?.rollup.text, !rollup.isEmpty {
           Text(rollup).font(Face.mini).monospacedDigit().foregroundStyle(Palette.secondary).lineLimit(1)
         }
-        Image(web: .caret, size: Scale.iconLg).foregroundStyle(Palette.secondary).rotationEffect(.degrees(isFolded ? -90 : 0))
       }
       .font(Face.small)
-      .padding(.horizontal, Scale.sp16)
+      .padding(.leading, Scale.sp16)
       .frame(minHeight: 38)
-      .background(Capsule().fill(Palette.chipFill))
-      .contentShape(Capsule())
+      .reach(3)
     }
     .buttonStyle(.plain)
-    .sensoryFeedback(.selection, trigger: isFolded)
     .accessibilityElement(children: .combine)
     .accessibilityAddTraits(.isHeader)
     .accessibilityValue(isFolded ? "Collapsed" : "Expanded")
@@ -448,24 +493,25 @@ struct SessionRow: View {
   }
 
   var quiet: some View {
-    Across(gap: Scale.sp10) {
-      HStack(spacing: Scale.sp10) {
-        confidence
-        VStack(alignment: .leading, spacing: Scale.sp2) {
-          Text(session.displayTitle).font(Face.bodyMedium).foregroundStyle(Palette.title).lineLimit(2)
-          if let crumb { ParentCrumb(family: crumb) }
-        }
-      }
-    } trailing: {
-      HStack(spacing: Scale.sp10) {
-        StatusPill(session.status)
-        if !age.isEmpty { Text(age).font(Face.mini).monospacedDigit().foregroundStyle(Palette.secondary).fixedSize() }
-      }
+    LineItem(title: session.displayTitle, pill: StatusPill(session.status), age: age) {
+      confidence
+    } detail: {
+      if session.hasActiveChat { LastStepLine(sessionID: session.id, model: model) }
+      if let crumb { ParentCrumb(family: crumb) }
+      waiting
     }
-    .padding(.horizontal, Scale.sp16)
-    .padding(.vertical, Scale.sp6)
-    .frame(minHeight: Phone.target + Scale.sp4)
-    .accessibilityElement(children: .combine)
+  }
+
+  @ViewBuilder var waiting: some View {
+    let count = model.held.count { $0.sessionID == session.id }
+    if count > 0 {
+      HStack(spacing: Scale.sp4) {
+        Image(web: .clock, size: Scale.iconMd)
+        Text(HeldMessage.waitingLine(count))
+      }
+      .font(Face.mini)
+      .foregroundStyle(Token.link)
+    }
   }
 
   @ViewBuilder var confidence: some View {
@@ -485,12 +531,27 @@ struct SessionRow: View {
         confidence
         if !age.isEmpty { Text(age).font(Face.mini).monospacedDigit().foregroundStyle(Palette.secondary) }
       }
-      Text(session.displayTitle).font(Face.body.weight(.semibold)).foregroundStyle(Palette.title).lineLimit(2)
-      if !ask.reason.isEmpty { Text(ask.reason).font(Face.small).foregroundStyle(Palette.body).lineLimit(3) }
-      if let crumb { ParentCrumb(family: crumb) }
+      HStack(alignment: .top, spacing: Scale.sp12) {
+        VStack(alignment: .leading, spacing: Scale.sp6) {
+          Text(session.displayTitle).font(Face.body.weight(.semibold)).foregroundStyle(Palette.title).lineLimit(2)
+          if !ask.reason.isEmpty { Text(ask.reason).font(Face.small).foregroundStyle(Palette.body).lineLimit(3) }
+          if let crumb { ParentCrumb(family: crumb) }
+          waiting
+        }
+        if ask.showsProof {
+          Spacer(minLength: 0)
+          ProofThumbnail(session: session, model: model)
+        }
+      }
       Across(gap: Scale.sp24) {
-        Text(session.reference(showingRepository: model.properties.contains(.repository)))
-          .font(Face.mini).foregroundStyle(Palette.secondary).lineLimit(1).truncationMode(.middle)
+        HStack(spacing: Scale.sp6) {
+          Text(session.reference(showingRepository: model.properties.contains(.repository)))
+            .foregroundStyle(Palette.secondary).lineLimit(1).truncationMode(.middle)
+          if ask.showsProof, session.prAddedLines + session.prDeletedLines > 0 {
+            ChangeSize(added: session.prAddedLines, deleted: session.prDeletedLines).fixedSize()
+          }
+        }
+        .font(Face.mini)
       } trailing: {
         AskButtons(session: session, ask: ask, model: model).padding(.trailing, -Scale.sp6)
       }
@@ -527,7 +588,12 @@ struct AskButtons: View {
 
   func run(_ action: AskAction) {
     if let url = session.page(for: action) { return model.openExternal(url) }
-    model.perform(action, on: session)
+    switch action {
+    // Over the list, where this phone can read the chat that asked.
+    case .answer, .reply where model.capabilities.contains(.machineContent) && !session.attention.targetChatID.isEmpty:
+      model.answeringSession = session
+    default: model.perform(action, on: session)
+    }
   }
 }
 
@@ -564,7 +630,7 @@ struct SessionMenu: View {
     case .proof: model.open(sessionID: session.id, tab: .proof)
     case .chat: model.open(sessionID: session.id, tab: .chats)
     case .terminal: model.open(sessionID: session.id, tab: .terminal)
-    default: model.perform(a, on: session)
+    default: model.performHere(a, on: session)
     }
   }
 }

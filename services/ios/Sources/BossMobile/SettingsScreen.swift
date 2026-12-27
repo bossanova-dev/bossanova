@@ -25,6 +25,7 @@ struct SettingsScreen: View {
           if matches("New organization") { group("", [.init(page: .newOrganization, label: "New organization", icon: .plus)]) }
         }
         if let account = model.account, search.isEmpty { AccountSection(account: account) { dismiss() } }
+        if search.isEmpty { VersionNote() }
       }
       .searchable(text: $search, prompt: "Search settings")
       .navigationTitle("Settings")
@@ -77,6 +78,7 @@ enum SettingsPages {
     return [
       Entry(page: .preferences, label: "Preferences", icon: .display),
       account ? Entry(page: .profile, label: "Profile", icon: .user) : nil,
+      model.devices != nil || model.account != nil ? Entry(page: .devices, label: "Devices", icon: .device) : nil,
       Entry(page: .notifications, label: "Notifications", icon: .bell),
       account || model.account != nil ? Entry(page: .security, label: "Security & access", icon: .key) : nil,
       Entry(page: .agentAccounts, label: "Agent accounts", icon: .sparkle),
@@ -104,7 +106,7 @@ enum SettingsPages {
 
   nonisolated static func named(_ name: String) -> SettingsDestination? {
     let all: [String: SettingsDestination] = [
-      "preferences": .preferences, "profile": .profile, "security": .security, "notifications": .notifications, "views": .views,
+      "preferences": .preferences, "profile": .profile, "security": .security, "devices": .devices, "notifications": .notifications, "views": .views,
       "actions": .sessionActions, "daemons": .machines, "repositories": .repositories, "scheduler": .scheduler, "accounts": .agentAccounts,
     ]
     return all[name]
@@ -120,6 +122,7 @@ private struct SettingsPageView: View {
     switch page {
     case .preferences: PreferencesPage(model: model)
     case .profile, .account: ProfilePage(model: model)
+    case .devices: DevicesPage(model: model)
     case .security: SecurityPage(model: model)
     case .notifications: NotificationsPage(model: model)
     case .views: FavoritesPage(model: model)
@@ -144,9 +147,25 @@ private struct SettingsPageView: View {
   }
 }
 
+/// Which build this is, as TestFlight names it.
+private struct VersionNote: View {
+  static let words: String = {
+    let info = Bundle.main.infoDictionary
+    let part = { (key: String) in info?[key] as? String ?? "?" }
+    return "Version \(part("CFBundleShortVersionString")) (\(part("CFBundleVersion")))"
+  }()
+
+  var body: some View {
+    Text(Self.words).font(Face.mini).foregroundStyle(Palette.secondary).textSelection(.enabled)
+      .frame(maxWidth: .infinity)
+      .listRowBackground(Color.clear)
+  }
+}
+
 private struct AccountSection: View {
   let account: AccountModel
   let done: () -> Void
+  @Environment(PushRegistration.self) private var push: PushRegistration?
   @State private var isAsking = false
 
   var body: some View {
@@ -159,7 +178,11 @@ private struct AccountSection: View {
       .confirmationDialog("Sign out of Bossanova?", isPresented: $isAsking, titleVisibility: .visible) {
         Button("Sign out", role: .destructive) {
           done()
-          account.signOut()
+          Task {
+            // While there is still an account to withdraw this phone from.
+            await push?.withdraw()
+            account.signOut()
+          }
         }
       } message: {
         Text("Your sessions keep running on their machines.")

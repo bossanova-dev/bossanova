@@ -548,11 +548,11 @@ func (h *daemonCommandHandler) GetChatTranscript(ctx context.Context, sessionID,
 	return h.CommandHandlerAdapter.GetChatTranscript(ctx, sessionID, agentSessionID, maxMessages, withActivity)
 }
 
-func (h *daemonCommandHandler) SendChatMessage(ctx context.Context, agentSessionID, message string, wakeIfAsleep, submit bool, attachments upstream.ChatAttachmentRef) (*pb.SendChatMessageResponse, error) {
+func (h *daemonCommandHandler) SendChatMessage(ctx context.Context, agentSessionID, message string, wakeIfAsleep, submit bool, options upstream.ChatSendOptions) (*pb.SendChatMessageResponse, error) {
 	if h.cfg.OnSendChatMessage != nil {
 		return h.cfg.OnSendChatMessage(ctx, agentSessionID, message, wakeIfAsleep, submit)
 	}
-	return h.CommandHandlerAdapter.SendChatMessage(ctx, agentSessionID, message, wakeIfAsleep, submit, attachments)
+	return h.CommandHandlerAdapter.SendChatMessage(ctx, agentSessionID, message, wakeIfAsleep, submit, options)
 }
 
 func (h *daemonCommandHandler) DeliverBroadcast(ctx context.Context, cmd *pb.BroadcastCommand) error {

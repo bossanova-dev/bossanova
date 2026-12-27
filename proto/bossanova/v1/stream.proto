@@ -303,6 +303,12 @@ message OrchestratorCommand {
     // inventory; no dated API version bump. See
     // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
     RemoveSyncedAgentAccountCommand remove_synced_agent_account = 108;
+    // bosso → daemon: take back a reply the daemon holds for a chat. Replies
+    // CommandResult{withdraw_held_reply}. Additive stream command: bosso
+    // answers UNIMPLEMENTED for a daemon that does not advertise it; no dated
+    // API version bump. See
+    // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+    WithdrawHeldReplyCommand withdraw_held_reply = 109;
   }
   // Signed authorization from a locally approved viewer device (BOS-2511).
   ViewerCommandSignature viewer_signature = 103;
@@ -526,6 +532,16 @@ message ChatStatusDelta {
   // Additive field: older clients ignore it; no dated API bump. See
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
   SealedBody sealed_body = 6 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // The question a CHAT_STATUS_QUESTION chat waits on, with its long texts cut
+  // to fit a push notification; a client showing the chat reads the whole
+  // question from the transcript. The orchestrator passes the sealed body on in
+  // the notification, which the person's phone opens. Set by a second delta,
+  // once the daemon has read the question. Additive fields older clients
+  // ignore; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  ChatQuestion question = 7 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  // Says question is set where sealed_body hides it.
+  bool has_question = 8 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 // --- Slim metadata types ---
@@ -757,6 +773,8 @@ message CommandResult {
     GetProofPageKeyResult get_proof_page_key = 67;
     // Reply to get_repo_setup (reuses daemon.proto type).
     GetRepoSetupResponse get_repo_setup = 68;
+    // Reply to withdraw_held_reply (reuses daemon.proto type).
+    WithdrawHeldReplyResponse withdraw_held_reply = 71;
   }
   // Populated when ok == false. Lets bosso map structured failures
   // (CodeNotFound, CodeFailedPrecondition, …) without string-prefix games.
@@ -1658,6 +1676,18 @@ message SendChatMessageCommand {
   // Additive field: older clients ignore it; no dated API bump. See
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
   SealedBody sealed_body = 7 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // See SendChatMessageRequest.should_hold_if_blocked. Additive field: older
+  // daemons ignore it and refuse a blocked send; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  bool should_hold_if_blocked = 8 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+}
+
+// WithdrawHeldReplyCommand takes back a reply the daemon holds for a chat; see
+// DaemonService.WithdrawHeldReply. The chat must belong to the session.
+message WithdrawHeldReplyCommand {
+  string session_id = 1;
+  string agent_session_id = 2;
+  string held_reply_id = 3;
 }
 
 // TransferSessionCommand asks a daemon to take part in a coordinated transfer

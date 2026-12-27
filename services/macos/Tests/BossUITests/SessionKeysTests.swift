@@ -31,8 +31,23 @@ extension KeyboardFocusTests {
       }
     }
 
+    /// An `e` meant for the chat used to rename the session, and the rest was its new name.
+    @Test func typingWithNothingHoldingTheKeyboardGoesToTheReplyBox() async throws {
+      try await open("s-question") { page in
+        for (code, character) in [(UInt16(14), "e"), (7, "x")] {
+          page.window.makeFirstResponder(nil)
+          ChatListKeysTests.key(code, character, in: page.window)
+        }
+
+        #expect(SessionPageHost.editor(in: page.window)?.string == "ex", "each goes after the words already there")
+        #expect(page.model.renamingSessionID == nil)
+      }
+    }
+
     @Test func anActionKeyWorksWithNothingHoldingTheKeyboard() async throws {
       try await open("s-question") { page in
+        page.model.detailTab = .proof
+        for _ in 0..<80 where SessionPageHost.editor(in: page.window) != nil { try await Task.sleep(for: .milliseconds(25)) }
         page.window.makeFirstResponder(nil)
         let opened = try await question(in: page)
 

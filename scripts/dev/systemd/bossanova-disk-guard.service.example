@@ -1,0 +1,38 @@
+# The Linux counterpart of launchd/com.bossanova.disk-guard.plist.example, which explains what a
+# wake does. The timer beside this file starts it every 30 minutes, and systemd never overlaps two
+# runs of one service. Point REPO_ROOT at the main checkout, not a worktree the cleanup could remove.
+# PATH and BOSS_SOCKET are captured at install, because a user service gets neither from the shell;
+# without BOSS_SOCKET the reaper keeps every worktree. Read the log with
+# `journalctl --user -u bossanova-disk-guard`.
+#
+#   REPO_ROOT="/absolute/path/to/bossanova"
+#   MIN_FREE_GIB=75
+#   UNITS="$HOME/.config/systemd/user"
+#   mkdir -p "$UNITS"
+#   sed -e "s|__REPO_ROOT__|$REPO_ROOT|g" -e "s|__NODE__|$(command -v node)|g" \
+#     -e "s|__PATH__|$PATH|g" -e "s|__BOSS_SOCKET__|$BOSS_SOCKET|g" \
+#     -e "s|__MIN_FREE_GIB__|$MIN_FREE_GIB|g" \
+#     "$REPO_ROOT/scripts/dev/systemd/bossanova-disk-guard.service.example" \
+#     > "$UNITS/bossanova-disk-guard.service"
+#   cp "$REPO_ROOT/scripts/dev/systemd/bossanova-disk-guard.timer.example" \
+#     "$UNITS/bossanova-disk-guard.timer"
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now bossanova-disk-guard.timer
+#
+# It runs while nobody is logged in only after `loginctl enable-linger`. To remove it:
+#
+#   systemctl --user disable --now bossanova-disk-guard.timer
+#   rm "$UNITS"/bossanova-disk-guard.{service,timer}
+
+[Unit]
+Description=Bossanova disk guard
+
+[Service]
+Type=oneshot
+WorkingDirectory=__REPO_ROOT__
+ExecStart=__NODE__ __REPO_ROOT__/scripts/dev/disk-guard.mjs
+Environment="PATH=__PATH__"
+Environment="BOSS_SOCKET=__BOSS_SOCKET__"
+Environment=DISK_GUARD_MIN_FREE_GIB=__MIN_FREE_GIB__
+Nice=10
+IOSchedulingClass=idle

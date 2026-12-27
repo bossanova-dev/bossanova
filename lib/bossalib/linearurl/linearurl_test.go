@@ -103,6 +103,22 @@ func TestRead(t *testing.T) {
 	})
 }
 
+// The source is finite so that losing the bound fails here instead of
+// exhausting memory.
+func TestReadBounded(t *testing.T) {
+	over := strings.NewReader(strings.Repeat(" ", 2*maxConfigBytes))
+	if got := readBounded(over); got != nil {
+		t.Fatalf("readBounded past the limit = %d bytes, want nil", len(got))
+	}
+	if read := over.Size() - int64(over.Len()); read > maxConfigBytes+1 {
+		t.Fatalf("readBounded consumed %d bytes, want at most %d", read, maxConfigBytes+1)
+	}
+	atLimit := strings.NewReader(strings.Repeat(" ", maxConfigBytes))
+	if got := readBounded(atLimit); len(got) != maxConfigBytes {
+		t.Fatalf("readBounded at the limit = %d bytes, want %d", len(got), maxConfigBytes)
+	}
+}
+
 func TestConfigEndpointAppliesTrust(t *testing.T) {
 	tests := []struct {
 		name         string
@@ -124,6 +140,35 @@ func TestConfigEndpointAppliesTrust(t *testing.T) {
 			if endpoint != tt.wantEndpoint || withhold != tt.wantWithhold {
 				t.Fatalf("Endpoint(%v) = (%q, %v), want (%q, %v)",
 					tt.trusted, endpoint, withhold, tt.wantEndpoint, tt.wantWithhold)
+			}
+		})
+	}
+}
+
+func TestConfigWebHost(t *testing.T) {
+	tests := []struct {
+		name string
+		url  string
+		want string
+	}{
+		{"undeclared or unusable", "", ""},
+		{"api label", "https://api.linear.app/graphql", "linear.app"},
+		{"production api label", "https://api.issues.so/graphql", "issues.so"},
+		{"api- prefix", "https://api-staging.issues.so/graphql", "staging.issues.so"},
+		{"one host for both", testURL, "issues.so"},
+		{"lowercase without port", "https://API.Issues.SO:8443/graphql", "issues.so"},
+		{"api on a two label host", "https://api.so/graphql", "api.so"},
+		{"api- on a two label host", "https://api-foo.com/graphql", "api-foo.com"},
+		{"api is not the first label", "https://eu.api.issues.so/graphql", "eu.api.issues.so"},
+		{"api is only the start of the label", "https://apis.issues.so/graphql", "apis.issues.so"},
+		{"single label", "https://localhost:3000/graphql", "localhost"},
+		{"IPv4", "https://127.0.0.1:3000/graphql", "127.0.0.1"},
+		{"IPv6", "https://[::1]:3000/graphql", "::1"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := (Config{URL: tt.url, Declared: true}).WebHost(); got != tt.want {
+				t.Fatalf("WebHost(%q) = %q, want %q", tt.url, got, tt.want)
 			}
 		})
 	}

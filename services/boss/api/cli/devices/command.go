@@ -61,7 +61,7 @@ func New(factory cliutil.ClientFactory[Client]) *cobra.Command {
 	revoke := &cobra.Command{Use: "revoke <device>", Short: "Revoke a trusted roster device", Args: cobra.ExactArgs(1), RunE: g.revoke}
 	revoke.Flags().Bool("yes", false, "Confirm revocation without prompting")
 	recovery, recover := g.recoveryCommands()
-	root.AddCommand(list, pending, request, approve, revoke, recovery, recover, g.trustResetCommand())
+	root.AddCommand(list, g.fingerprintCommand(), pending, request, approve, revoke, recovery, recover, g.trustResetCommand())
 	return root
 }
 func (g *group) list(cmd *cobra.Command, _ []string) error {
@@ -84,7 +84,7 @@ func writeList(cmd *cobra.Command, v *pb.ListRosterDevicesResponse) error {
 	if e = writeResetNotice(cmd, v); e != nil {
 		return e
 	}
-	if _, e = fmt.Fprintf(cmd.OutOrStdout(), "This daemon: %s (%s)\nRecovery key set: %t\n", deviceroster.DisplayText(v.OwnDeviceId), deviceroster.DisplayText(v.MembershipStatus), v.HasRecoveryKey); e != nil {
+	if _, e = fmt.Fprintf(cmd.OutOrStdout(), "This daemon: %s (%s)\nTo confirm this computer on another device, run %s.\nRecovery key set: %t\n", deviceroster.DisplayText(v.OwnDeviceId), deviceroster.DisplayText(v.MembershipStatus), fingerprintCommandPath, v.HasRecoveryKey); e != nil {
 		return e
 	}
 	if !v.HasRecoveryKey {

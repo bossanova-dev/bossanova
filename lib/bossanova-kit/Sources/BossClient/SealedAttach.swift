@@ -15,22 +15,93 @@ public protocol SealedAttachCustody: Sendable {
   func daemonIdentity(daemonID: String) async throws -> Curve25519.Signing.PublicKey
 }
 
-/// Custody failures raised before a sealed terminal attach opens.
+/// Why a sealed terminal or upload could not open: each failed check before the connection, by name.
 public enum SealedAttachCustodyError: Error, Sendable, Equatable, LocalizedError {
+  /// This device is not on the roster. Every other case can stop an approved one.
+  case deviceNotApproved
   case daemonNotOnRoster
-  case daemonNotTrusted
+  case daemonRemoved
+  /// Nothing this device trusts vouches for the computer.
+  case daemonUnconfirmed
+  /// The computer's key is not the one confirmed here.
+  case daemonKeyChanged
   case rosterUpgradeRequired
+  case rosterResetPending
+  /// A signature or a rule of the roster failed.
+  case rosterUnverified
+  /// The cloud answered with a roster behind, or beside, the one this device has verified.
+  case rosterRolledBack
+  case keysUnreadable
+  case signInExpired
+  /// The roster could not be read. Another try can pass.
+  case checkFailed
+
+  /// The case for `error`, thrown on the way to a connection.
+  public init(_ error: any Error) {
+    self =
+      switch error {
+      case let known as Self: known
+      case let refused as BackendError where refused == .deviceNotApproved: .deviceNotApproved
+      case let refused as BackendError where refused.kind == .unauthenticated: .signInExpired
+      case RosterError.unknownEntryKind: .rosterUpgradeRequired
+      case RosterError.storageChanged: .checkFailed
+      case RosterError.rollback: .rosterRolledBack
+      case is RosterError: .rosterUnverified
+      default: .checkFailed
+      }
+  }
+
+  /// The cloud refused the token for a connection until the person acts, so another try ends the same.
+  var refusesToken: Bool { self == .signInExpired || self == .deviceNotApproved }
+
+  /// Where the app confirms a computer.
+  static var confirmPage: String {
+    #if os(iOS)
+    "Settings › Devices"
+    #else
+    "Settings › Security & access"
+    #endif
+  }
 
   public var errorDescription: String? {
     switch self {
     case .daemonNotOnRoster:
       "This computer isn't on your devices yet. Run boss devices request on it, then approve it."
-    case .daemonNotTrusted:
-      "Approve \(ThisDevice.words) on your Devices page to open this machine's encrypted terminal."
+    case .deviceNotApproved:
+      "Approve \(ThisDevice.words) under Settings › Security & access to open this computer's encrypted content."
+    case .daemonRemoved:
+      "This computer was removed from your devices. It can’t join again with its current key, so its files and terminals don’t open here."
+    case .daemonUnconfirmed:
+      "\(ThisDevice.subject) is approved, but hasn’t confirmed this computer yet. Confirm it once under \(Self.confirmPage)."
+    case .daemonKeyChanged:
+      "This computer’s key changed since \(ThisDevice.words) confirmed it. Check it under \(Self.confirmPage)."
     case .rosterUpgradeRequired:
       RosterError.unknownEntryKind.errorDescription
+    case .rosterResetPending:
+      "Your account’s devices were reset. Open Settings → Security & access to check the reset."
+    case .rosterUnverified:
+      "Your list of devices failed its security check: its signatures are wrong. Nothing was opened. Try again. If it keeps happening, run boss devices list on your computer."
+    case .rosterRolledBack:
+      "Bossanova Cloud sent an older list of your devices than \(ThisDevice.words) has already checked, so nothing was opened. Try again. If it keeps happening, run boss devices list on your computer."
+    case .keysUnreadable:
+      "\(ThisDevice.subject) couldn’t read its keys. Unlock it, then try again."
+    case .signInExpired:
+      "Your sign-in has expired. Sign in again, then try again."
+    case .checkFailed:
+      "Couldn’t check this computer against your devices. Try again."
     }
   }
+}
+
+/// How a computer's daemon refuses a device it does not know. This device found itself on the
+/// verified roster before it connected, so the computer is the one to look at.
+enum UnknownDeviceRefusal {
+  static let reasons: Set<String> = [
+    "viewer device is not approved on this daemon",
+    "cloud terminals are limited to approved devices on this machine",
+  ]
+  static let message =
+    "\(ThisDevice.subject) is approved, but this computer doesn’t know it yet, or is signed in to another account. Run boss devices list on the computer, then try again."
 }
 
 /// Resolves viewer sealing custody and anchored daemon identity from an enrolled Mac's local state.
@@ -38,6 +109,7 @@ public struct EnrolledDeviceCustody: SealedAttachCustody {
   public let enrolment: DeviceEnrolment
   public let keyStore: any DeviceKeyStore
   public let joinAnchorStore: any DeviceJoinAnchorStore
+  public let pinStore: any ComputerPinStore
   public let environment: CloudEnvironment
   public let accountScope: String
   private let readRoster: @Sendable () async throws -> RosterRead
@@ -46,6 +118,7 @@ public struct EnrolledDeviceCustody: SealedAttachCustody {
     enrolment: DeviceEnrolment,
     keyStore: any DeviceKeyStore,
     joinAnchorStore: any DeviceJoinAnchorStore,
+    pinStore: any ComputerPinStore = MemoryComputerPinStore(),
     environment: CloudEnvironment,
     accountScope: String,
     readRoster: @escaping @Sendable () async throws -> RosterRead
@@ -53,6 +126,7 @@ public struct EnrolledDeviceCustody: SealedAttachCustody {
     self.enrolment = enrolment
     self.keyStore = keyStore
     self.joinAnchorStore = joinAnchorStore
+    self.pinStore = pinStore
     self.environment = environment
     self.accountScope = accountScope
     self.readRoster = readRoster
@@ -60,36 +134,31 @@ public struct EnrolledDeviceCustody: SealedAttachCustody {
 
   public var viewerDeviceID: String { enrolment.deviceID }
 
-  public func viewerKey() throws -> Curve25519.KeyAgreement.PrivateKey {
-    guard let keys = try? keyStore.load(), keys.deviceID == enrolment.deviceID else {
-      throw SealedAttachCustodyError.daemonNotTrusted
-    }
-    return keys.sealingPrivateKey
+  public func viewerKey() throws -> Curve25519.KeyAgreement.PrivateKey { try deviceKeys().sealingPrivateKey }
+
+  private func deviceKeys() throws -> DeviceKeys {
+    let stored: DeviceKeys?
+    do { stored = try keyStore.load() } catch { throw SealedAttachCustodyError.keysUnreadable }
+    guard let stored, stored.deviceID == enrolment.deviceID else { throw SealedAttachCustodyError.deviceNotApproved }
+    return stored
   }
 
   public func daemonIdentity(daemonID: String) async throws -> Curve25519.Signing.PublicKey {
-    guard
-      let keys = try? keyStore.load(),
-      keys.deviceID == enrolment.deviceID,
-      let anchorKey = joinAnchorStore.load(environment: environment, accountScope: accountScope),
-      anchorKey.count == 32
-    else {
-      throw SealedAttachCustodyError.daemonNotTrusted
-    }
-
+    let keys = try deviceKeys()
     let read: RosterRead
     do {
       read = try await readRoster()
-    } catch RosterError.unknownEntryKind {
-      throw SealedAttachCustodyError.rosterUpgradeRequired
     } catch {
       if Self.isTransientTransportError(error) {
         throw error
       }
-      throw SealedAttachCustodyError.daemonNotTrusted
+      throw SealedAttachCustodyError(error)
     }
-    guard case .verified(let roster) = read else {
-      throw SealedAttachCustodyError.daemonNotTrusted
+    let roster: VerifiedRoster
+    switch read {
+    case .verified(let verified): roster = verified
+    case .pendingReset: throw SealedAttachCustodyError.rosterResetPending
+    case .empty: throw SealedAttachCustodyError.deviceNotApproved
     }
 
     guard
@@ -101,27 +170,30 @@ public struct EnrolledDeviceCustody: SealedAttachCustody {
           && ($0.kind == .mac || $0.kind == .browser)
       })
     else {
-      throw SealedAttachCustodyError.daemonNotTrusted
+      throw SealedAttachCustodyError.deviceNotApproved
     }
 
-    let anchored = roster.anchoredDevices(from: thisDevice, authenticated: [anchorKey])
     let candidates = roster.devices.filter {
       $0.kind == .daemon && !$0.cloudID.isEmpty && $0.cloudID == daemonID
     }
     guard let daemon = candidates.first(where: \.isActive) else {
-      if candidates.isEmpty {
-        throw SealedAttachCustodyError.daemonNotOnRoster
-      }
-      throw SealedAttachCustodyError.daemonNotTrusted
+      throw candidates.isEmpty ? SealedAttachCustodyError.daemonNotOnRoster : .daemonRemoved
     }
-    guard daemon.signingPub.count == 32, anchored.contains(daemon.id) else {
-      throw SealedAttachCustodyError.daemonNotTrusted
-    }
+    let trust: ComputerTrust
     do {
-      return try Curve25519.Signing.PublicKey(rawRepresentation: daemon.signingPub)
-    } catch {
-      throw SealedAttachCustodyError.daemonNotTrusted
+      trust = try ComputerTrust.of(
+        daemon, in: roster, for: thisDevice, joinAnchor: joinAnchorStore.load(environment: environment, accountScope: accountScope),
+        pin: { try pinStore.load(computer: $0, environment: environment, accountScope: accountScope) })
+    } catch { throw SealedAttachCustodyError.keysUnreadable }
+    switch trust {
+    case .trusted: break
+    case .unconfirmed: throw SealedAttachCustodyError.daemonUnconfirmed
+    case .changed: throw SealedAttachCustodyError.daemonKeyChanged
     }
+    guard let identity = try? Curve25519.Signing.PublicKey(rawRepresentation: daemon.signingPub) else {
+      throw SealedAttachCustodyError.rosterUnverified
+    }
+    return identity
   }
 
   static func isTransientTransportError(_ error: any Error) -> Bool {

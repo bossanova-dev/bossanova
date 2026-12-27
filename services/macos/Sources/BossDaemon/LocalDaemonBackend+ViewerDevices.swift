@@ -8,7 +8,7 @@ import Foundation
 extension LocalDaemonBackend: ViewerApprovals {
   public func viewerDeviceStatus() async throws -> ViewerDeviceStatus {
     let r = try call(await client.getViewerDeviceStatus(request: .init(), headers: [:]))
-    return ViewerDeviceStatus(daemonFingerprint: r.daemonFingerprint, isAvailable: r.isAvailable)
+    return ViewerDeviceStatus(isAvailable: r.isAvailable)
   }
 
   public func localViewerDevices() async throws -> [LocalViewerDevice] {

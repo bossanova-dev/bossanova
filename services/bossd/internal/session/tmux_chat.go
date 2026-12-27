@@ -176,6 +176,9 @@ type ChatInput struct {
 	// Role is the purpose of the chat a fresh launch creates. A resume keeps
 	// the resumed row's own role: a chat's role never changes.
 	Role domain.AgentChatRole
+	// ReplacesAgentSessionID is the chat a fresh launch takes the place of. Its
+	// held replies move in the same write that creates the new chat's row.
+	ReplacesAgentSessionID string
 }
 
 func (i ChatInput) render(commandPrefix string) string {
@@ -906,15 +909,16 @@ func (l *Lifecycle) StartTmuxChat(ctx context.Context, sessionID string, input C
 			l.killTmuxChatBestEffort(ctx, sessionID, agentSessionID, tmuxName)
 			return "", fmt.Errorf("rebind agent_chats row for resume of session %s: %w", sessionID, err)
 		}
-	} else if _, err := l.agentChats.Create(ctx, db.CreateAgentChatParams{
-		SessionID:      sessionID,
-		AgentSessionID: agentSessionID,
-		AgentName:      spawnAgentName,
-		Title:          title,
-		AccountID:      spawnAccountID,
-		Subagent:       spawnSubagent,
-		Model:          spawnModel,
-		Role:           input.Role,
+	} else if err := l.createChatRow(ctx, db.CreateAgentChatParams{
+		SessionID:              sessionID,
+		AgentSessionID:         agentSessionID,
+		AgentName:              spawnAgentName,
+		Title:                  title,
+		AccountID:              spawnAccountID,
+		Subagent:               spawnSubagent,
+		Model:                  spawnModel,
+		Role:                   input.Role,
+		ReplacesAgentSessionID: input.ReplacesAgentSessionID,
 	}); err != nil {
 		l.killTmuxChatBestEffort(ctx, sessionID, agentSessionID, tmuxName)
 		return "", fmt.Errorf("create agent_chats row for session %s: %w", sessionID, err)
@@ -1281,6 +1285,13 @@ func (l *Lifecycle) WaitForBackgroundProviderSessionIDDiscovery(ctx context.Cont
 
 func (l *Lifecycle) sendInputToLiveTmuxChat(ctx context.Context, sess *models.Session, client agent.RunnerClient, input ChatInput, chat *domain.AgentChat, resumeSessionID string, hookOpts HookOpts) (string, error) {
 	agentSessionID := chat.AgentSessionID
+	// An account switch and a run resume hold the pane too, but they start a
+	// sibling chat or relaunch the pane, so they never come here.
+	releasePane, err := l.lockChatPane(ctx, agentSessionID)
+	if err != nil {
+		return "", err
+	}
+	defer releasePane()
 	tmuxName := ""
 	if chat.TmuxSessionName != nil {
 		tmuxName = *chat.TmuxSessionName

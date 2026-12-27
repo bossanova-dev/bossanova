@@ -2040,7 +2040,7 @@ func (s *HostServiceServer) StartChatRun(ctx context.Context, req *bossanovav1.S
 			s.reapSupersededFailedRepairChats(ctx, sessionID)
 		}
 		// Pass typed gRPC errors (AlreadyExists, FailedPrecondition,
-		// Internal) through unchanged. Wrap untyped errors as Internal
+		// Internal) through unchanged. Give untyped errors a code,
 		// so callers always get a status code they can switch on.
 		if grpcstatus.Code(err) != codes.Unknown {
 			// AlreadyExists carries the existing agent_session_id in the
@@ -2057,7 +2057,7 @@ func (s *HostServiceServer) StartChatRun(ctx context.Context, req *bossanovav1.S
 			}
 			return nil, err
 		}
-		return nil, grpcstatus.Errorf(codes.Internal, "start tmux chat: %v", err)
+		return nil, untypedStartError(err)
 	}
 	runSess := s.effectiveChatSessionForAgentSession(ctx, sess, agentSessionID)
 	agentRunID := s.recordAgentRunStart(ctx, runSess, agentSessionID, startedAt)
@@ -2065,6 +2065,16 @@ func (s *HostServiceServer) StartChatRun(ctx context.Context, req *bossanovav1.S
 	s.promoteChatRun(sessionID, registeredID, agentSessionID, token, runSess.AgentName, agentRunID, startedAt)
 
 	return &bossanovav1.StartChatRunHostResponse{AgentSessionId: agentSessionID, AgentRunId: agentRunID}, nil
+}
+
+// untypedStartError gives a StartTmuxChat error its status code. Aborted tells
+// the repair plugin that it has only to try again: the chat was taking another
+// message, or moved to a new chat.
+func untypedStartError(err error) error {
+	if errors.Is(err, session.ErrChatBusy) || errors.Is(err, session.ErrChatReplaced) {
+		return grpcstatus.Error(codes.Aborted, err.Error())
+	}
+	return grpcstatus.Errorf(codes.Internal, "start tmux chat: %v", err)
 }
 
 func (s *HostServiceServer) recordAgentRunStart(ctx context.Context, sess *models.Session, agentSessionID string, startedAt time.Time) string {

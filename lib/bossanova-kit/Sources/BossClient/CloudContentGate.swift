@@ -7,14 +7,14 @@ public struct CloudContentGate: Sendable, Equatable {
   private enum Mode: Sendable, Equatable {
     case keyless
     case enrolled(DeviceEnrolment, DeviceKeys)
-    case admitsAll(DeviceKeys?)
+    case admitsAll
 
     static func == (lhs: Mode, rhs: Mode) -> Bool {
       switch (lhs, rhs) {
       case (.keyless, .keyless):
         return true
-      case (.admitsAll(let lhsKeys), .admitsAll(let rhsKeys)):
-        return lhsKeys?.deviceID == rhsKeys?.deviceID
+      case (.admitsAll, .admitsAll):
+        return true
       case (.enrolled(let lhsEnrolment, let lhsKeys), .enrolled(let rhsEnrolment, let rhsKeys)):
         return lhsEnrolment == rhsEnrolment
           && lhsKeys.deviceID == rhsKeys.deviceID
@@ -66,6 +66,7 @@ public struct CloudContentGate: Sendable, Equatable {
     "ProxyRecordChat",
     "ProxyCreateSession",
     "ProxyStopChat",
+    "ProxyWithdrawHeldReply",
     "ProxyUpdateChatTitle",
     "ProxyDeleteChat",
     "ProxyListTrashedChats",
@@ -80,6 +81,27 @@ public struct CloudContentGate: Sendable, Equatable {
     "ProxyUpdateAgentAccount",
     "ProxyRemoveAgentAccount",
     "ProxyTestAgentAccount",
+    "ListSyncedAgentAccounts",
+    "UpdateSyncedAgentAccount",
+    "LinkSyncedAgentAccounts",
+    "SeparateSyncedAgentAccounts",
+    "MintProofViewLink",
+    "GetProofPageKey",
+    "ProxyGetSessionTimeline",
+    "ProxySendBackToRepair",
+    "ProxyStartSessionServe",
+    "ProxyStopSessionServe",
+    "ProxyEmptyTrash",
+    "ProxyResurrectSession",
+    "ProxyRemoveSession",
+    "ProxyListAgents",
+    "ProxyListAgentModels",
+    "ProxyListRepoPRs",
+    "ProxyListTrackerIssues",
+    "ProxyGetDaemonSettings",
+    "ProxyUpdateDaemonSettings",
+    "ProxyGetRepo",
+    "ProxyUpdateRepo",
   ]
 
   private let mode: Mode
@@ -100,13 +122,7 @@ public struct CloudContentGate: Sendable, Equatable {
     return CloudContentGate(mode: .enrolled(enrolment, keys))
   }
 
-  internal static let admitsAll = CloudContentGate(mode: .admitsAll(nil))
-
-  /// Admits every procedure and signs with `keys`: the enrolled gate's signing with none of its
-  /// refusals, so a test can watch a procedure the enrolled gate still holds back leave signed.
-  internal static func admittingAll(keys: DeviceKeys) -> CloudContentGate {
-    CloudContentGate(mode: .admitsAll(keys))
-  }
+  internal static let admitsAll = CloudContentGate(mode: .admitsAll)
 
   public var enrolment: DeviceEnrolment? {
     if case .enrolled(let enrolment, _) = mode {
@@ -118,8 +134,7 @@ public struct CloudContentGate: Sendable, Equatable {
   public var deviceKeys: DeviceKeys? {
     switch mode {
     case .enrolled(_, let keys): return keys
-    case .admitsAll(let keys): return keys
-    case .keyless: return nil
+    case .admitsAll, .keyless: return nil
     }
   }
 

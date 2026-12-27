@@ -21,13 +21,16 @@ struct JobSheet: View {
   @State private var chats: [WakeableChat]?
   @State private var chatsError: String?
   let isNew: Bool
+  private let original: ScheduledJob
 
   init(model: AppModel, job: ScheduledJob?, saved: @escaping () -> Void) {
     self.model = model
     self.saved = saved
     isNew = job?.id.isEmpty ?? true
-    _job = State(initialValue: job ?? ScheduledJob(id: "", name: "", schedule: "0 9 * * 1-5"))
-    _wakesChat = State(initialValue: job?.targetChatID.isEmpty == false)
+    let job = job ?? ScheduledJob(id: "", name: "", schedule: "0 9 * * 1-5")
+    original = job
+    _job = State(initialValue: job)
+    _wakesChat = State(initialValue: !job.targetChatID.isEmpty)
   }
 
   var readOnly: Bool { job.isProjectFile }
@@ -38,6 +41,13 @@ struct JobSheet: View {
   var canSave: Bool {
     !readOnly && !isWorking && !trim(job.name).isEmpty && !trim(job.schedule).isEmpty && !trim(job.prompt).isEmpty
       && !job.machineID.isEmpty && !job.repoID.isEmpty && (!wakesChat || !job.targetChatID.isEmpty)
+  }
+
+  /// The machine and repository of a new schedule fill themselves in, so they do not count.
+  var isUnsaved: Bool {
+    var typed = job
+    if isNew { (typed.machineID, typed.machineName, typed.repoID) = (original.machineID, original.machineName, original.repoID) }
+    return typed != original || wakesChat == original.targetChatID.isEmpty
   }
 
   func trim(_ s: String) -> String { s.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -56,7 +66,7 @@ struct JobSheet: View {
   }
 
   var body: some View {
-    SheetFrame(title: isNew ? "New schedule" : job.name) {
+    SheetFrame(title: isNew ? "New schedule" : job.name, isUnsaved: isUnsaved) {
       if model.capabilities.contains(.machineContent) { form } else { NotVerifiedNote(model: model) }
     }
   }

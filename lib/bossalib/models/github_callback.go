@@ -79,3 +79,7 @@ const (
 // It is written for the operator: `boss callback list` shows such a callback
 // as waiting, with this sentence as the reason.
 const GitHubCallbackComposerOccupiedWait = "The chat's input box holds unsent text. It's delivered once that's sent or cleared."
+
+// GitHubCallbackChatBusyWait is the last_error while a triggered callback waits
+// for another message to its chat to finish sending.
+const GitHubCallbackChatBusyWait = "Another message is being sent to the chat. It's delivered after that one."

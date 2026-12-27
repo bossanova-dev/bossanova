@@ -103,6 +103,11 @@ func (s *Server) AnswerChatQuestion(ctx context.Context, cmd *pb.AnswerChatQuest
 		return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("%w: the chat is not running", ErrQuestionNotPending))
 	}
 	req.WorkDir = sess.WorktreePath
+	release, err := acquireChatPane(ctx, s.chatTurn(chat.AgentSessionID))
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	plan, err := planAnswer(ctx, planner, pane, tmuxName, req)
 	if err != nil {
 		return nil, err

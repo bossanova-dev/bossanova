@@ -195,6 +195,26 @@ func TestReadActivityShowsMessagesQueuedMidTurn(t *testing.T) {
 	}
 }
 
+// A picture sent while the agent works makes the prompt a list of blocks, with
+// a mark in the words where its path was. It reads as one sent to an idle agent.
+func TestReadActivityShowsAPictureQueuedMidTurn(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "chat.jsonl")
+	lines := `{"type":"attachment","timestamp":"2026-12-26T23:16:55.856Z","attachment":{"type":"queued_command","prompt":[{"type":"text","text":"[Image #1] What is this line?"},{"type":"image","source":{"type":"base64","media_type":"image/jpeg","data":"/9j/"}}],"inlinedImagePaths":["/tmp/bossd-chat-uploads-1000/upload-31.png"],"origin":{"kind":"human"}}}
+{"type":"attachment","timestamp":"2026-12-26T23:17:55.856Z","attachment":{"type":"queued_command","prompt":[{"type":"text","text":"[Image #2]"},{"type":"image"}],"inlinedImagePaths":["/tmp/bossd-chat-uploads-1000/upload-32.png"],"origin":{"kind":"human"}}}
+`
+	if err := os.WriteFile(path, []byte(lines), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, _, _, err := readActivity(path, activityWorkDir, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"/tmp/bossd-chat-uploads-1000/upload-31.png What is this line?", "/tmp/bossd-chat-uploads-1000/upload-32.png"}
+	if len(got) != 2 || got[0].GetText() != want[0] || got[1].GetText() != want[1] || got[0].GetRole() != "user" {
+		t.Fatalf("got %s, want %q", dump(got), want)
+	}
+}
+
 // Claude Code records the session's PR again on nearly every turn.
 // testdata/pr_links.jsonl links A, A again after another turn, B, A, then a
 // record with no PR number, then A again: six records, and a link shows only

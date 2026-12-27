@@ -45,6 +45,9 @@ public final class AccountModel {
   @ObservationIgnored let enrolmentStore: any DeviceEnrolmentStore
   @ObservationIgnored let deviceKeyStore: DeviceKeyStoreFactory
   @ObservationIgnored public let joinAnchorStore: any DeviceJoinAnchorStore
+  @ObservationIgnored let pinStore: any ComputerPinStore
+  /// The account's devices and the computers this one trusts; nil until this one is approved.
+  public private(set) var devices: DeviceList?
   /// This Mac's bossd, which names its own roster device so an enrolment it admitted can pin it as
   /// the join anchor; nil where there is none, such as screenshot runs.
   @ObservationIgnored let localDeviceApprover: (any LocalDeviceApprover)?
@@ -63,6 +66,7 @@ public final class AccountModel {
     enrolmentStore: any DeviceEnrolmentStore = KeychainDeviceEnrolmentStore(),
     deviceKeyStore: @escaping DeviceKeyStoreFactory = { KeychainDeviceKeyStore(environment: $0) },
     joinAnchorStore: any DeviceJoinAnchorStore = KeychainDeviceJoinAnchorStore(),
+    pinStore: any ComputerPinStore = KeychainComputerPinStore(),
     localDeviceApprover: (any LocalDeviceApprover)? = nil,
     enrolmentRefresher: @escaping EnrolmentRefresher = AccountModel.defaultEnrolmentRefresher,
     resetTruster: @escaping ResetTruster = AccountModel.defaultResetTruster
@@ -73,6 +77,7 @@ public final class AccountModel {
     self.enrolmentStore = enrolmentStore
     self.deviceKeyStore = deviceKeyStore
     self.joinAnchorStore = joinAnchorStore
+    self.pinStore = pinStore
     self.localDeviceApprover = localDeviceApprover
     self.enrolmentRefresher = enrolmentRefresher
     self.resetTruster = resetTruster
@@ -165,6 +170,7 @@ public final class AccountModel {
 
   private func makeCloudBackend(tokens: CloudTokens, gate: CloudContentGate) -> CloudBackend {
     guard let enrolment = gate.enrolment, let scope = Self.accountScope(for: tokens), !scope.isEmpty else {
+      devices = nil
       return CloudBackend(environment: tokens.environment, auth: auth, contentGate: gate)
     }
     let baseCloud = CloudBackend(environment: tokens.environment, auth: auth, contentGate: gate)
@@ -173,12 +179,21 @@ public final class AccountModel {
       enrolment: enrolment,
       keyStore: deviceKeyStore(tokens.environment),
       joinAnchorStore: joinAnchorStore,
+      pinStore: pinStore,
       environment: tokens.environment,
       accountScope: scope,
       readRoster: {
         try await refresher(baseCloud, tokens)
       }
     )
+    let (environment, anchors, pins) = (tokens.environment, joinAnchorStore, pinStore)
+    devices = DeviceList(
+      source: DeviceList.Source(
+        roster: { try await refresher(baseCloud, tokens) }, deviceID: enrolment.deviceID,
+        joinAnchor: { anchors.load(environment: environment, accountScope: scope) },
+        pin: { try pins.load(computer: $0, environment: environment, accountScope: scope) },
+        save: { try pins.save($0, computer: $1, environment: environment, accountScope: scope) },
+        forget: { try pins.forget(computer: $0, environment: environment, accountScope: scope) }))
     return CloudBackend(
       environment: tokens.environment,
       auth: auth,
@@ -332,11 +347,15 @@ public final class AccountModel {
       )
       guard isStillSignedIn(environment: tokens.environment, accountScope: scope) else { return }
     }
-    guard adopted != enrolment else { return }
+    guard adopted != enrolment else {
+      devices?.show(read)
+      return
+    }
     if let adopted, let keys {
       try? enrolmentStore.save(adopted, environment: tokens.environment, accountScope: scope)
       enrolment = adopted
       router.set(makeCloudBackend(tokens: tokens, gate: .enrolled(adopted, keys: keys)))
+      devices?.show(read)
     } else {
       try? enrolmentStore.clear(environment: tokens.environment, accountScope: scope)
       enrolment = nil
@@ -398,6 +417,7 @@ public final class AccountModel {
     try? auth.signOut()
     activeTokens = nil
     enrolment = nil
+    devices = nil
     pendingReset = nil
     isRosterUpgradeRequired = false
     name = ""

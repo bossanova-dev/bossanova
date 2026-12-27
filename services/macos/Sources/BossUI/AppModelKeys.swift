@@ -40,6 +40,46 @@ extension AppModel {
     return true
   }
 
+  /// Runs an action from the Mac's own controls, saying what a copy left nowhere to see.
+  func act(_ action: SessionAction, on s: Session) {
+    if action == .archive { return archive(s) }
+    perform(action, on: s)
+    if action == .copy, s.prLink != nil { banner = Banner(text: "Link copied", isError: false) }
+  }
+
+  /// Archives at once, with Undo, and leaves the session's page if it is the open one.
+  func archive(_ s: Session) {
+    if selectedSessionID == s.id { selectedSessionID = nil }
+    archiveWithUndo(s)
+  }
+
+  /// Deletes a chat at once, with Undo. One whose agent is working asks first, as its … says.
+  func deleteChat(_ s: Session, _ chat: Chat) {
+    if chat.status != .working, selectedChatID == chat.id { selectedChatID = nil }
+    deleteChatWithUndo(s, chat)
+  }
+
+  func deleteChatTitle(_ chat: Chat) -> String { chat.status == .working ? "Delete chat…" : "Delete chat" }
+
+  /// The sessions, but for those archived that Undo can still bring back.
+  func staying(_ sessions: [Session]) -> [Session] {
+    leaving.isEmpty ? sessions : sessions.filter { !leaving.contains($0.id) }
+  }
+
+  func staying(_ list: ChatList) -> ChatList {
+    guard !leaving.isEmpty else { return list }
+    var list = list
+    list.chats.removeAll { leaving.contains($0.id) }
+    return list
+  }
+
+  /// A header button's tooltip: what it does and its key. While a chat or a terminal shows, letters
+  /// are typed into it, so no key is named.
+  func tip(_ action: SessionAction, on s: Session) -> String {
+    let label = action.label(for: s)
+    return action.key.isEmpty || detailTab != .proof ? label : "\(label) (\(action.key))"
+  }
+
   /// ⋯'s Verify again, on a session with a pull request. It is the Mac's alone, so not a
   /// SessionAction the web shares.
   public static let verifyAgainKey = "v"
@@ -50,7 +90,7 @@ extension AppModel {
     guard !Self.isTypingText else { return false }
     if let action = SessionAction(key: key) {
       guard applies(action, to: s) else { return false }
-      perform(action, on: s)
+      act(action, on: s)
       return true
     }
     switch key {

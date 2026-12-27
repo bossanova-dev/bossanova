@@ -144,6 +144,11 @@ func (f *fakeTmuxClient) SendMessageWithHooks(_ context.Context, sessionName, te
 // PanePID returns a configured per-session pane pid (panePIDByName), else the
 // default panePID, so tests can model distinct sibling panes. panePIDErr, when
 // set, simulates a tmux failure (caller falls back to pane pid 0).
+// CheckFreeComposer sees an empty composer; heldPane overrides it.
+func (f *fakeTmuxClient) CheckFreeComposer(context.Context, string, string, domain.ModalDetector) error {
+	return nil
+}
+
 func (f *fakeTmuxClient) PanePID(_ context.Context, sessionName string) (int, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

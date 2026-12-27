@@ -1,0 +1,161 @@
+import BossApp
+import BossClient
+import BossCore
+import BossCrypto
+import BossNotice
+import Foundation
+import Observation
+import UIKit
+import UserNotifications
+
+/// Has this iPhone notified when a session starts needing the person: asks iOS for permission,
+/// gives the cloud the token Apple issues, opens the session a tapped notification names, and sends
+/// an answer picked on the notification itself.
+@MainActor @Observable
+public final class PushRegistration: NSObject {
+  /// The parts of iOS a test stands in for.
+  struct System {
+    var status: @MainActor () async -> UNAuthorizationStatus
+    var ask: @MainActor () async -> Void
+    var register: @MainActor () -> Void
+    var unregister: @MainActor () -> Void
+    /// Leaves the notification extension the keys that open a question; none takes them back.
+    var share: @MainActor ([KeyRef: Data]) -> Void = { _ in }
+    /// Tells the person an answer did not go, as a notification of its own.
+    var warn: @MainActor (_ title: String, _ body: String, _ sessionID: String) -> Void = { _, _, _ in }
+
+    static let live = System(
+      status: { await UNUserNotificationCenter.current().notificationSettings().authorizationStatus },
+      ask: { _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) },
+      register: { UIApplication.shared.registerForRemoteNotifications() },
+      unregister: { UIApplication.shared.unregisterForRemoteNotifications() },
+      share: { SharedContentKeys().save($0) },
+      warn: { title, body, sessionID in
+        let content = UNMutableNotificationContent()
+        (content.title, content.body, content.sound) = (title, body, .default)
+        content.userInfo = ["session_id": sessionID]
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "unanswered:\(sessionID)", content: content, trigger: nil))
+      })
+  }
+
+  /// iOS refuses this app's notifications, which only the person can change, in iOS Settings.
+  private(set) var isRefused = false
+
+  @ObservationIgnored private let model: AppModel
+  @ObservationIgnored private let system: System
+  @ObservationIgnored private let isSignedIn: @MainActor () -> Bool
+  @ObservationIgnored private var token: String?
+  @ObservationIgnored let live: LiveStatus
+
+  #if DEBUG
+    private static let isSandbox = true
+  #else
+    private static let isSandbox = false
+  #endif
+
+  public convenience init(model: AppModel) {
+    self.init(model: model, system: .live, isSignedIn: { model.account?.isSignedIn == true })
+  }
+
+  init(model: AppModel, system: System, cards: any LiveStatus.Cards = SystemCards(), isSignedIn: @escaping @MainActor () -> Bool) {
+    self.model = model
+    live = LiveStatus(model: model, cards: cards, isSandbox: Self.isSandbox)
+    self.system = system
+    self.isSignedIn = isSignedIn
+  }
+
+  /// Registers or withdraws this phone to match the account and the setting. Called at sign-in, when
+  /// the setting changes and on each return to the app, as Apple may issue a new token at any time.
+  func refresh() async {
+    guard isSignedIn() else {
+      system.unregister()
+      system.share([:])
+      return await live.stop()
+    }
+    guard model.notifyWhenNeeded else { return await withdraw() }
+    if await system.status() == .notDetermined { await system.ask() }
+    isRefused = await system.status() == .denied
+    if !isRefused { system.register() }
+    await live.opened(isOn: !isRefused && model.showsLiveStatus)
+    await shareKeys()
+  }
+
+  private func shareKeys() async {
+    guard !isRefused, model.answersFromNotification else { return system.share([:]) }
+    // An error leaves the keys from last time: the phone may only be offline.
+    if let keys = try? await model.router.current.contentKeys(), isSignedIn(), model.answersFromNotification { system.share(keys) }
+  }
+
+  /// Apple's answer to registering. A failed send is made again on the next return to the app.
+  public func received(_ deviceToken: Data) async {
+    let token = deviceToken.hex
+    guard isSignedIn(), model.notifyWhenNeeded else { return }
+    self.token = token
+    try? await model.router.current.registerPushDevice(token: token, isSandbox: Self.isSandbox, purpose: .notification)
+  }
+
+  /// Stops notifications to this phone. Unregistering with iOS also kills the token, so an account
+  /// that could not be reached still stops.
+  func withdraw() async {
+    system.unregister()
+    system.share([:])
+    let (backend, token) = (model.router.current, token)
+    self.token = nil
+    let send = Task {
+      await live.stop()
+      if let token { try? await backend.unregisterPushDevice(token: token) }
+    }
+    let limit = Task {
+      try? await Task.sleep(for: .seconds(3))
+      send.cancel()
+    }
+    _ = await send.value
+    limit.cancel()
+  }
+
+  /// Sends the answer picked on a notification. The app may be running only for this, so what goes
+  /// wrong is said in another notification.
+  func answer(_ answer: QuestionAnswer, sessionID: String, chatID: String, questionID: String) async {
+    do {
+      try await model.router.current.answerQuestion(sessionID: sessionID, chatID: chatID, questionID: questionID, answer: answer)
+    } catch {
+      let title = SessionTitles.shared?.title(of: sessionID) ?? "Bossanova"
+      system.warn(title, "Your answer didn’t go through. Tap to answer in Bossanova.", sessionID)
+    }
+  }
+
+  func open(_ userInfo: [AnyHashable: Any]) {
+    guard let id = userInfo["session_id"] as? String, !id.isEmpty else { return }
+    model.open(sessionID: id)
+  }
+}
+
+extension PushRegistration: UNUserNotificationCenterDelegate {
+  public nonisolated func userNotificationCenter(
+    _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse
+  ) async {
+    let info = response.notification.request.content.userInfo
+    let id = info["session_id"] as? String ?? ""
+    let words = (response as? UNTextInputNotificationResponse)?.userText
+    if let chat = info["chat_id"] as? String, let question = info["question_id"] as? String,
+      let answer = QuestionNotice.answer(actionID: response.actionIdentifier, reply: words)
+    {
+      return await self.answer(answer, sessionID: id, chatID: chat, questionID: question)
+    }
+    await MainActor.run { open(["session_id": id]) }
+  }
+
+  public nonisolated func userNotificationCenter(
+    _ center: UNUserNotificationCenter, willPresent notification: UNNotification
+  ) async -> UNNotificationPresentationOptions {
+    let id = notification.request.content.userInfo["session_id"] as? String
+    return await MainActor.run { presentation(about: id) }
+  }
+
+  /// Shown over the app too, except about the session already on screen. A session's title is the
+  /// cloud's word, so while a fingerprint is compared the notice only joins the list.
+  func presentation(about sessionID: String?) -> UNNotificationPresentationOptions {
+    if sessionID != nil, sessionID == model.selectedSessionID { return [] }
+    return model.comparisons.isEmpty ? [.banner, .list, .sound] : [.list]
+  }
+}

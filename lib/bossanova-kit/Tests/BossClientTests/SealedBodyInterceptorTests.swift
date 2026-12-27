@@ -462,6 +462,32 @@ private let service = "/bossanova.v1.OrchestratorService/"
     #expect(raw.session.hasSealedBody)
   }
 
+  @Test(arguments: [true, false]) func aFailedSendSaysWhyOnlyWithItsKey(hasKey: Bool) async throws {
+    let why = "send message (delivery state: blocked by modal): pane: half a draft"
+    var reason = Bossanova_V1_SealedCommandError()
+    reason.commandID = "cmd-1"
+    reason.error = why
+    let sealed = try reason.sealed(key: FakeContentKeys.organizationKey, ref: FakeContentKeys.organizationRef)
+    let detail = ConnectError.Detail(
+      type: Bossanova_V1_SealedCommandError.protoMessageName, payload: try sealed.serializedData())
+    let keys = FakeContentKeys()
+    let mac = try SignedMac(
+      session: SignedMac.session(id: "s1", daemonID: "d1", organizationID: "org-1"),
+      daemons: [SignedMac.daemon("d1", organizationID: "org-1")],
+      failures: [
+        "ProxySendChatMessage": ConnectError(code: .failedPrecondition, message: "the command failed", details: [detail])
+      ],
+      contentKeys: keys)
+    keys.hasKeys = hasKey
+
+    let error = await #expect(throws: BackendError.self) {
+      try await mac.backend.sendMessage(sessionID: "s1", chatID: "c1", text: "hello")
+    }
+
+    #expect(error?.message == (hasKey ? why : "the command failed"))
+    #expect(!UndeliveredReason.text(why).contains("half a draft"))
+  }
+
   @Test func streamMessagesOpenInArrivalOrder() async throws {
     func delta(_ id: String, title: String) throws -> Data {
       var chat = Bossanova_V1_AgentChatMetadata()

@@ -154,6 +154,7 @@ var commandAdmission = admissionTable(commandOneof, map[protoreflect.Name]admiss
 	"send_back_to_repair":    {class: AdmitSigned},
 	"get_session_timeline":   {class: AdmitSigned},
 	"stop_chat":              {class: AdmitSigned},
+	"withdraw_held_reply":    {class: AdmitSigned},
 	"start_session_serve":    {class: AdmitSigned},
 	"stop_session_serve":     {class: AdmitSigned},
 	"create_session_label":   {class: AdmitSigned},

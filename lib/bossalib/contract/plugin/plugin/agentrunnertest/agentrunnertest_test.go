@@ -2,10 +2,13 @@ package agentrunnertest
 
 import (
 	"context"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/recurser/bossalib/contract/plugin/worktreefiles"
@@ -387,5 +390,36 @@ func TestServeCancelsRPCContextAfterReturn(t *testing.T) {
 	case <-ctx.Done():
 	case <-time.After(5 * time.Second):
 		t.Fatal("server RPC context was not cancelled after return")
+	}
+}
+
+// failingDir lists one directory in its parent but fails to open it.
+type failingDir struct {
+	fstest.MapFS
+	path string
+	err  error
+}
+
+func (f failingDir) ReadDir(name string) ([]fs.DirEntry, error) {
+	if name == f.path {
+		return nil, &fs.PathError{Op: "open", Path: name, Err: f.err}
+	}
+	return f.MapFS.ReadDir(name)
+}
+
+func TestListFilesSkipsADirectoryRemovedMidWalk(t *testing.T) {
+	work := fstest.MapFS{".agent/plugins/hook.js": {}, "README.md": {}}
+	files, err := listFiles(failingDir{MapFS: work, path: ".agent/plugins", err: fs.ErrNotExist})
+	if err != nil {
+		t.Fatalf("a removed directory failed the listing: %v", err)
+	}
+	if len(files) != 1 || !files["README.md"] {
+		t.Fatalf("files = %v, want only README.md", files)
+	}
+	if _, err := listFiles(failingDir{MapFS: work, path: ".agent/plugins", err: fs.ErrPermission}); !errors.Is(err, fs.ErrPermission) {
+		t.Fatalf("unreadable directory: err = %v, want permission denied", err)
+	}
+	if _, err := filesIn(filepath.Join(t.TempDir(), "missing")); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("missing work directory: err = %v, want not found", err)
 	}
 }

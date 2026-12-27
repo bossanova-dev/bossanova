@@ -5,6 +5,7 @@ go_library(
     srcs = [
         "command.go",
         "deprecated.go",
+        "fingerprint.go",
         "recovery.go",
         "request.go",
         "trust_reset.go",
@@ -29,6 +30,7 @@ go_test(
     name = "devices_test",
     srcs = [
         "command_test.go",
+        "fingerprint_test.go",
         "poll_test.go",
         "recovery_test.go",
         "trust_reset_test.go",

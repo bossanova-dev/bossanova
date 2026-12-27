@@ -5,6 +5,7 @@ package linearurl
 
 import (
 	"encoding/json"
+	"io"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -61,6 +62,25 @@ func (c Config) Endpoint(trusted bool) (endpoint string, withhold bool) {
 	return c.URL, false
 }
 
+// WebHost returns the host that serves the issue pages of the declared API:
+// URL's host, lowercase and without a port, less a leading "api" label or "api-"
+// prefix when it has three or more labels. It is "" when URL is.
+func (c Config) WebHost() string {
+	u, err := url.Parse(c.URL)
+	if err != nil {
+		return ""
+	}
+	host := strings.ToLower(u.Hostname())
+	first, rest, _ := strings.Cut(host, ".")
+	switch {
+	case !strings.Contains(rest, "."):
+		return host
+	case first == "api":
+		return rest
+	}
+	return strings.TrimPrefix(host, "api-")
+}
+
 func usableURL(raw json.RawMessage) string {
 	var value string
 	if json.Unmarshal(raw, &value) != nil {
@@ -84,8 +104,19 @@ func readConfigFile(repoDir string) []byte {
 	if err != nil || !info.Mode().IsRegular() || info.Size() > maxConfigBytes {
 		return nil
 	}
-	data, err := os.ReadFile(path)
+	f, err := os.Open(path)
 	if err != nil {
+		return nil
+	}
+	defer func() { _ = f.Close() }()
+	return readBounded(f)
+}
+
+// readBounded returns nil when r holds more than maxConfigBytes. The size Stat
+// reports is no bound: a procfs file reports zero.
+func readBounded(r io.Reader) []byte {
+	data, err := io.ReadAll(io.LimitReader(r, maxConfigBytes+1))
+	if err != nil || len(data) > maxConfigBytes {
 		return nil
 	}
 	return data

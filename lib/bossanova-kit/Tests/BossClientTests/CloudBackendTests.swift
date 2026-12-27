@@ -91,6 +91,50 @@ import Synchronization
     #expect(store.load() == nil)
   }
 
+  @Test("asks for a new sign-in only when the token endpoint refuses the old one @device-roster.AC535901")
+  func onlyARefusalEndsTheSignIn() async throws {
+    let old = CloudTokens(accessToken: "h.eyJleHAiOjF9.s", refreshToken: "r", email: "d@acme.dev", environment: .production)
+    let store = MemoryTokenStore(old)
+    let config = URLSessionConfiguration.ephemeral
+    config.protocolClasses = [ScriptedWorkOS.self]
+    let auth = CloudAuth(store: store, session: URLSession(configuration: config))
+    func refusal(_ status: Int, _ body: String) async -> BackendError.Kind? {
+      ScriptedWorkOS.answer.withLock { $0 = (status, body) }
+      do { _ = try await auth.accessToken() } catch { return (error as? BackendError)?.kind }
+      return nil
+    }
+    for (status, body) in [
+      (503, #"{"message":"Service unavailable"}"#), (500, ""), (429, #"{"error":"rate_limited"}"#), (403, "<html>Blocked</html>"), (200, "{}"),
+    ] {
+      #expect(await refusal(status, body) == .offline, "\(status)")
+      #expect(store.load() == old, "\(status)")
+    }
+    for (status, body) in [(400, #"{"error":"invalid_grant"}"#), (401, #"{"message":"Unauthorized"}"#), (403, #"{"code":"sso_required"}"#)] {
+      #expect(await refusal(status, body) == .unauthenticated, "\(status)")
+    }
+    #expect(await refusal(200, #"{"access_token":"renewed","refresh_token":"r2"}"#) == nil)
+    #expect(store.load()?.refreshToken == "r2")
+  }
+
+  @Test("A reply that waited on a failed sign-in renewal is known never to have left")
+  func aReplyBehindAFailedRenewalNeverLeft() async throws {
+    let old = CloudTokens(accessToken: "h.eyJleHAiOjF9.s", refreshToken: "r", email: "d@acme.dev", environment: .production)
+    for workOS in [DownWorkOS.self, UnreachableWorkOS.self] as [URLProtocol.Type] {
+      let config = URLSessionConfiguration.ephemeral
+      config.protocolClasses = [workOS]
+      let recorder = RecordingHTTPClient()
+      let backend = CloudBackend(
+        environment: .production, auth: CloudAuth(store: MemoryTokenStore(old), session: URLSession(configuration: config)),
+        contentGate: .admitsAll, httpClient: recorder)
+      let error = await #expect(throws: BackendError.self) {
+        _ = try await backend.sendMessage(sessionID: "s1", chatID: "c1", text: "hello")
+      }
+      #expect(error?.kind == .offline, "\(workOS)")
+      #expect(error?.neverLeft == true, "\(workOS)")
+      #expect(recorder.paths == [], "\(workOS)")
+    }
+  }
+
   @Test func aDroppedPollKeepsTheSignInWaiting() async throws {
     let config = URLSessionConfiguration.ephemeral
     config.protocolClasses = [DroppingWorkOS.self]
@@ -118,6 +162,41 @@ final class DroppingWorkOS: URLProtocol, @unchecked Sendable {
     client?.urlProtocol(self, didLoad: Data(#"{"access_token":"renewed","refresh_token":"r2"}"#.utf8))
     client?.urlProtocolDidFinishLoading(self)
   }
+  override func stopLoading() {}
+}
+
+/// WorkOS, or something in front of it, answering with `answer`.
+final class ScriptedWorkOS: URLProtocol, @unchecked Sendable {
+  static let answer = Mutex((status: 200, body: ""))
+  override class func canInit(with request: URLRequest) -> Bool { true }
+  override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+  override func startLoading() {
+    let (status, body) = Self.answer.withLock { $0 }
+    let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!
+    client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+    client?.urlProtocol(self, didLoad: Data(body.utf8))
+    client?.urlProtocolDidFinishLoading(self)
+  }
+  override func stopLoading() {}
+}
+
+/// WorkOS answering every refresh with an outage.
+final class DownWorkOS: URLProtocol, @unchecked Sendable {
+  override class func canInit(with request: URLRequest) -> Bool { true }
+  override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+  override func startLoading() {
+    let response = HTTPURLResponse(url: request.url!, statusCode: 503, httpVersion: nil, headerFields: nil)!
+    client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+    client?.urlProtocolDidFinishLoading(self)
+  }
+  override func stopLoading() {}
+}
+
+/// WorkOS losing every connection.
+final class UnreachableWorkOS: URLProtocol, @unchecked Sendable {
+  override class func canInit(with request: URLRequest) -> Bool { true }
+  override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+  override func startLoading() { client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost)) }
   override func stopLoading() {}
 }
 
@@ -201,7 +280,7 @@ final class RenewingWorkOS: URLProtocol, @unchecked Sendable {
   @Test(arguments: [
     (Code.failedPrecondition, BackendError.Kind.refused), (.invalidArgument, .refused), (.resourceExhausted, .refused),
     (.permissionDenied, .forbidden), (.notFound, .notFound), (.unavailable, .offline), (.deadlineExceeded, .offline),
-    (.aborted, .failed), (.internalError, .failed),
+    (.aborted, .indefinite), (.internalError, .indefinite), (.alreadyExists, .failed),
   ])
   func aScheduleWritesErrorKeepsItsCodesKind(code: Code, kind: BackendError.Kind) {
     let answer = ResponseMessage<Bossanova_V1_ProxyRunCronJobNowResponse>(

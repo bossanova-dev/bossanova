@@ -116,7 +116,7 @@ private struct SessionBody: View {
       .background(Palette.content.ignoresSafeArea())
       .safeAreaBar(edge: .top, spacing: 0) {
         // The terminal keeps the room, as the web's phone gives it.
-        if screen.tab != nil { SessionButtons(session: session, model: model, screen: screen, chatCount: list.chats.count { !model.leaving.contains($0.id) }) }
+        if screen.tab != nil { SessionButtons(session: session, model: model, screen: screen, chat: shownChat, chatCount: list.chats.count { !model.leaving.contains($0.id) }) }
       }
       // Named for the back button's own menu; the two lines stand in its place.
       .navigationTitle(titles.title)
@@ -193,6 +193,8 @@ struct SessionButtons: View {
   let session: Session
   let model: AppModel
   let screen: OnePaneScreen
+  /// The chat on screen, which Stop agent is for.
+  let chat: Chat?
   let chatCount: Int
   @State private var isOpeningPage = false
 
@@ -201,7 +203,7 @@ struct SessionButtons: View {
   /// Running services keep their button whether or not it is pinned, as on the web.
   var pinned: [SessionAction] {
     SessionAction.allCases.filter {
-      !SessionAction.fixedOnPhone.contains($0) && model.applies($0, to: session)
+      !SessionAction.fixedOnPhone.contains($0) && model.applies($0, to: session, chat: chat)
         && (model.pinnedActions.contains($0.id) || ($0 == .serve && session.isServeRunning))
     }
   }
@@ -229,7 +231,7 @@ struct SessionButtons: View {
             GlassIconButton(icon: .info, label: "Details", isOn: screen.tab == .details) { model.turn(to: .details) }
           }
           ForEach(others) { a in
-            GlassIconButton(icon: a.webIcon(for: session), label: a.label(for: session)) { model.performHere(a, on: session) }
+            GlassIconButton(icon: a.webIcon(for: session), label: a.label(for: session)) { model.performHere(a, on: session, chat: chat) }
           }
           if screen.tab == .proof, model.applies(.proof, to: session), ProofLink.href(session) != nil {
             GlassIconButton(icon: .ext, label: "Open the review page in your browser") {
@@ -324,7 +326,7 @@ struct SessionMoreMenu: View {
   let chat: Chat?
 
   var body: some View {
-    let actions = SessionAction.allCases.filter { model.applies($0, to: session) }
+    let actions = SessionAction.allCases.filter { model.applies($0, to: session, chat: chat) }
     Menu {
       Section { ForEach(actions.filter { $0.kind != .act }) { row($0) } }
       // High up: the menu is longer than the screen, and its end is out of sight.
@@ -339,7 +341,7 @@ struct SessionMoreMenu: View {
         }
       }
       if let chat {
-        Section("Chat “\(list.labels(sessionTitle: session.title)[chat.id] ?? chat.title)”") { ChatMenu(session: session, chat: chat, model: model) }
+        Section("Chat “\(list.labels(sessionTitle: session.title)[chat.id] ?? chat.title)”") { ChatMenu(session: session, chat: chat, model: model, hasStop: false) }
       }
       if actions.contains(.archive) { Section { row(.archive).tint(Token.red) } }
     } label: { Image(web: .more, size: Scale.iconXl) }
@@ -353,7 +355,7 @@ struct SessionMoreMenu: View {
       case .chat: model.go(screen.chats(list.chats))
       case .details: model.turn(to: .details)
       case .proof: model.turn(to: .proof)
-      default: model.performHere(a, on: session)
+      default: model.performHere(a, on: session, chat: chat)
       }
     } label: { a.phoneLabel(for: session) }
   }
@@ -379,15 +381,16 @@ struct PinMenu: View {
   }
 }
 
-/// A chat's own actions, held down on its row or in ⋯.
+/// A chat's own actions, held down on its row or in ⋯, which has Stop agent among the ones to pin.
 struct ChatMenu: View {
   let session: Session
   let chat: Chat
   let model: AppModel
+  var hasStop = true
 
   var body: some View {
     Button { model.renamingChatID = chat.id } label: { Label(menu: "Rename chat…", .pencil) }
-    if model.capabilities.contains(.stopChats), chat.status == .working {
+    if hasStop, model.canStop(chat) {
       Button { model.askStopChat(session, chat) } label: { Label(menu: "Stop agent…", .stop) }
     }
     Button(role: .destructive) { model.askDeleteChat(session, chat) } label: { Label(menu: "Delete chat…", .trash) }.tint(Token.red)
@@ -408,7 +411,7 @@ struct ChatListScreen: View {
     List {
       Group {
         if list.isDaemonOffline {
-          Text("The daemon is offline. Waiting for it to come back…").font(Face.small).foregroundStyle(Color.bossWarning)
+          Text("The computer is offline. Waiting for it to come back…").font(Face.small).foregroundStyle(Color.bossWarning)
             .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Scale.sp4)
         }
         // With its machine offline the chats are not known, so none is not said.

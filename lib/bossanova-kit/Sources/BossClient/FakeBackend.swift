@@ -31,6 +31,8 @@ public final class FakeBackend: BossBackend, Sendable {
     public var machineSettings: [String: MachineSettings] = [:]
     /// The registry's agents, the same on every machine; one being added is ready at the next look.
     public var addableAgents: [AddableAgent] = AddableAgent.preview
+    /// What each computer runs, by machine id; one without an entry has an update to install.
+    public var software: [String: MachineSoftware] = [:]
     /// Each machine's rotation accounts, by machine id.
     public var agentAccounts: [String: [AgentAccountInfo]] = [:]
     /// The account registry; nil plays a backend that has none, as bossd has not.
@@ -904,7 +906,7 @@ public final class FakeBackend: BossBackend, Sendable {
 public struct UnconfiguredBackend: BossBackend {
   public init() {}
   public var capabilities: BackendCapabilities { [] }
-  static let error = BackendError(.offline, "Not connected to bossd or Bossanova Cloud yet")
+  static let error = BackendError(.offline, "Not connected to Bossanova yet")
   public func sessions() async throws -> SessionList { throw Self.error }
   public func session(id: String) async throws -> Session { throw Self.error }
   public func chats(sessionID: String) -> AsyncThrowingStream<ChatList, Error> { AsyncThrowingStream { $0.finish(throwing: Self.error) } }
@@ -955,6 +957,9 @@ public struct UnconfiguredBackend: BossBackend {
   public func addableAgents(machineID: String) async throws -> [AddableAgent] { throw Self.error }
   public func saveAgent(machineID: String, _ change: AgentChange) async throws -> String { throw Self.error }
   public func removeAgent(machineID: String, name: String) async throws { throw Self.error }
+  public func software(machineID: String) async throws -> MachineSoftware { throw Self.error }
+  public func updateSoftware(machineID: String) async throws -> MachineSoftware { throw Self.error }
+  public func restartMachine(id: String) async throws -> MachineSoftware { throw Self.error }
   public func updateMachineSettings(machineID: String, _ settings: MachineSettings) async throws { throw Self.error }
   public func setEncryptionRequired(machineID: String, _ on: Bool) async throws -> MachineSettings { throw Self.error }
   public func updateRepoSettings(_ repo: Repository, machineID: String, _ settings: RepoSettings) async throws { throw Self.error }

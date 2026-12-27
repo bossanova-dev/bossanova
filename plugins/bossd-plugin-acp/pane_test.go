@@ -57,6 +57,18 @@ func TestAQuestionIsReadAndAnswered_Chat_AC540502(t *testing.T) {
 	if err != nil || !slices.Equal(read.GetQuestion().GetOptions(), q.Options) || !read.GetQuestion().GetIsMultiSelect() {
 		t.Fatalf("question = %v, %v", read.GetQuestion(), err)
 	}
+	// Asked before the agent's first word, it still waits for an answer.
+	chat, _ := s.runner.dir.Chat(chatID)
+	transcript, err := chat.OpenTranscript()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := transcript.Add(state.Record{Kind: state.RecordUser, Text: "hello"}); err != nil {
+		t.Fatal(err)
+	}
+	if last, err := s.LastTurnIsUser(t.Context(), &bossanovav1.LastTurnIsUserRequest{AgentSessionId: chatID}); err != nil || last.GetIsUser() {
+		t.Errorf("question counts as answered: %v, %v", last, err)
+	}
 	plan := func(id string) *bossanovav1.PlanQuestionAnswerResponse {
 		resp, err := s.PlanQuestionAnswer(t.Context(), &bossanovav1.PlanQuestionAnswerRequest{
 			PaneContent: pane, QuestionId: id,

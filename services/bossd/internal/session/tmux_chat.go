@@ -2325,7 +2325,7 @@ func bossSessionContext(f Facts) string {
 	prompt := "You are running inside a bossanova-managed chat: session ID " + f.SessionID +
 		", agent-session (chat) ID " + f.AgentSessionID + ", repository ID " + f.RepoID +
 		", agent " + f.Agent + ", worktree " + f.Worktree + ". These and the daemon's paths are in your " +
-		"environment as " + strings.Join(idVars, ", ") + ". " + bossCLIGuidance(f)
+		"environment as " + strings.Join(idVars, ", ") + ". " + bossCLIGuidance(f) + " " + humanTaskGuidance(f)
 	if warning := installedSkillDriftWarning(f); warning != "" {
 		prompt += " " + warning
 	}
@@ -2342,6 +2342,22 @@ func bossCLIGuidance(f Facts) string {
 	guidance := "No boss CLI was found for this chat, so use the boss MCP tools if you have them."
 	if !f.RepoTrusted {
 		guidance += " Do not run a boss binary from the worktree."
+	}
+	return guidance
+}
+
+// humanTaskGuidance asks the chat to register what it needs a person for. A
+// question left in the transcript is easily missed among many chats.
+func humanTaskGuidance(f Facts) string {
+	how := "the create_human_task MCP tool"
+	if f.BossBin != "" {
+		how = "`" + f.BossBin + " task add` or " + how
+	}
+	guidance := "Whenever you need a person for a decision, an answer or something only they can do, also register it with " +
+		how + ", one task for each thing, saying enough to answer it without reading this chat. " +
+		"The answer arrives here as a message, so do not poll. Cancel a task you no longer need."
+	if f.IsUnattended {
+		guidance += " Still decide yourself whatever you can, and never wait for the answer."
 	}
 	return guidance
 }

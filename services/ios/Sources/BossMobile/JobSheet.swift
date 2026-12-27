@@ -75,7 +75,7 @@ struct JobSheet: View {
     TokenForm {
       if !job.disabledReason.isEmpty { FootNote(ScheduleWords.pausedBecause(job.disabledReason)) }
       if readOnly {
-        FootNote("This schedule comes from the repository’s .boss-project.json. Change it there; the daemon picks it up on its next sync.")
+        FootNote("This schedule comes from the repository’s .boss-project.json. Change it there, and the computer picks it up at its next sync.")
       }
       whatRuns.disabled(readOnly)
       when.disabled(readOnly)
@@ -126,7 +126,7 @@ struct JobSheet: View {
       }
       SetPicker(
         "Time zone", selection: $job.timezone,
-        options: ScheduledJob.timezoneChoices(current: job.timezone).map { ($0, $0.isEmpty ? "Daemon’s time zone" : $0) })
+        options: ScheduledJob.timezoneChoices(current: job.timezone).map { ($0, $0.isEmpty ? "Computer’s time zone" : $0) })
       SetToggle("Paused", isOn: Binding(get: { !job.isEnabled }, set: { job.isEnabled = !$0 }))
     } header: {
       CardTitle("When")

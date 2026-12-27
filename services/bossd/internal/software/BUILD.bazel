@@ -1,0 +1,24 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "software",
+    srcs = [
+        "boss.go",
+        "software.go",
+    ],
+    importpath = "github.com/recurser/bossd/internal/software",
+    visibility = ["//services/bossd:__subpackages__"],
+    deps = [
+        "//lib/bossalib/kit/buildinfo",
+        "//lib/bossalib/kit/safego",
+        "@com_github_rs_zerolog//:zerolog",
+        "@org_golang_x_mod//semver",
+    ],
+)
+
+go_test(
+    name = "software_test",
+    srcs = ["software_test.go"],
+    embed = [":software"],
+    deps = ["@com_github_rs_zerolog//:zerolog"],
+)

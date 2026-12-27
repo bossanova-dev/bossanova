@@ -12,6 +12,7 @@ var (
 	_ bossmcp.RepoFactoryBackend = (*Backend)(nil)
 	_ bossmcp.RepoMoveBackend    = (*Backend)(nil)
 	_ bossmcp.RepoSetupBackend   = (*Backend)(nil)
+	_ bossmcp.HumanTaskBackend   = (*Backend)(nil)
 )
 
 func (b *Backend) ResolveContext(ctx context.Context, workingDir string) (*pb.ResolveContextResponse, error) {

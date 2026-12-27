@@ -67,6 +67,9 @@ func (s *SQLiteAgentChatStore) Create(ctx context.Context, params CreateAgentCha
 		if err := q.UpdateHeldRepliesChat(ctx, sqlcgen.UpdateHeldRepliesChatParams{OldAgentSessionID: params.ReplacesAgentSessionID, NewAgentSessionID: params.AgentSessionID}); err != nil {
 			return nil, fmt.Errorf("move held replies to the new agent_chat: %w", err)
 		}
+		if err := q.UpdateHumanTasksChat(ctx, sqlcgen.UpdateHumanTasksChatParams{OldAgentSessionID: params.ReplacesAgentSessionID, NewAgentSessionID: params.AgentSessionID}); err != nil {
+			return nil, fmt.Errorf("move human tasks to the new agent_chat: %w", err)
+		}
 	}
 	if err := execCommit(ctx, conn); err != nil {
 		return nil, fmt.Errorf("commit agent_chat insert: %w", err)

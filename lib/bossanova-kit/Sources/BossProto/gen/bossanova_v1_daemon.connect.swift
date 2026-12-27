@@ -865,6 +865,22 @@ public protocol Bossanova_V1_DaemonServiceClientInterface: Sendable {
     @available(iOS 13, *)
     func `removeAgent`(request: Bossanova_V1_RemoveAgentRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_RemoveAgentResponse>
 
+    /// GetDaemonSoftware reports the version this daemon runs, the newest stable
+    /// release, and where an update stands.
+    @available(iOS 13, *)
+    func `getDaemonSoftware`(request: Bossanova_V1_GetDaemonSoftwareRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_GetDaemonSoftwareResponse>
+
+    /// UpdateDaemonSoftware installs the newest stable release and restarts the
+    /// daemon into it. It replies once the update has started;
+    /// GetDaemonSoftware follows it. Chats in tmux carry on through the restart.
+    @available(iOS 13, *)
+    func `updateDaemonSoftware`(request: Bossanova_V1_UpdateDaemonSoftwareRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_UpdateDaemonSoftwareResponse>
+
+    /// RestartDaemon restarts the daemon on the version it has. It replies before
+    /// the restart begins.
+    @available(iOS 13, *)
+    func `restartDaemon`(request: Bossanova_V1_RestartDaemonRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_RestartDaemonResponse>
+
     /// CheckAgentLogins reports whether each loaded agent runner's CLI is logged in
     /// with its ambient login, the one a session started from this daemon would use.
     /// It shares the per-agent probe with `boss repair doctor`. It fails open: only
@@ -1713,6 +1729,21 @@ public final class Bossanova_V1_DaemonServiceClient: Bossanova_V1_DaemonServiceC
     }
 
     @available(iOS 13, *)
+    public func `getDaemonSoftware`(request: Bossanova_V1_GetDaemonSoftwareRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_GetDaemonSoftwareResponse> {
+        return await self.client.unary(path: "/bossanova.v1.DaemonService/GetDaemonSoftware", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
+    public func `updateDaemonSoftware`(request: Bossanova_V1_UpdateDaemonSoftwareRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_UpdateDaemonSoftwareResponse> {
+        return await self.client.unary(path: "/bossanova.v1.DaemonService/UpdateDaemonSoftware", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
+    public func `restartDaemon`(request: Bossanova_V1_RestartDaemonRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_RestartDaemonResponse> {
+        return await self.client.unary(path: "/bossanova.v1.DaemonService/RestartDaemon", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
     public func `checkAgentLogins`(request: Bossanova_V1_CheckAgentLoginsRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_CheckAgentLoginsResponse> {
         return await self.client.unary(path: "/bossanova.v1.DaemonService/CheckAgentLogins", idempotencyLevel: .unknown, request: request, headers: headers)
     }
@@ -1904,6 +1935,9 @@ public final class Bossanova_V1_DaemonServiceClient: Bossanova_V1_DaemonServiceC
             public static let listAddableAgents = Connect.MethodSpec(name: "ListAddableAgents", service: "bossanova.v1.DaemonService", type: .unary)
             public static let saveAgent = Connect.MethodSpec(name: "SaveAgent", service: "bossanova.v1.DaemonService", type: .unary)
             public static let removeAgent = Connect.MethodSpec(name: "RemoveAgent", service: "bossanova.v1.DaemonService", type: .unary)
+            public static let getDaemonSoftware = Connect.MethodSpec(name: "GetDaemonSoftware", service: "bossanova.v1.DaemonService", type: .unary)
+            public static let updateDaemonSoftware = Connect.MethodSpec(name: "UpdateDaemonSoftware", service: "bossanova.v1.DaemonService", type: .unary)
+            public static let restartDaemon = Connect.MethodSpec(name: "RestartDaemon", service: "bossanova.v1.DaemonService", type: .unary)
             public static let checkAgentLogins = Connect.MethodSpec(name: "CheckAgentLogins", service: "bossanova.v1.DaemonService", type: .unary)
             public static let listPlugins = Connect.MethodSpec(name: "ListPlugins", service: "bossanova.v1.DaemonService", type: .unary)
             public static let getDaemonCapabilities = Connect.MethodSpec(name: "GetDaemonCapabilities", service: "bossanova.v1.DaemonService", type: .unary)

@@ -112,6 +112,12 @@ const (
 	// OrchestratorServiceProxyAnswerChatQuestionProcedure is the fully-qualified name of the
 	// OrchestratorService's ProxyAnswerChatQuestion RPC.
 	OrchestratorServiceProxyAnswerChatQuestionProcedure = "/bossanova.v1.OrchestratorService/ProxyAnswerChatQuestion"
+	// OrchestratorServiceProxyAnswerHumanTaskProcedure is the fully-qualified name of the
+	// OrchestratorService's ProxyAnswerHumanTask RPC.
+	OrchestratorServiceProxyAnswerHumanTaskProcedure = "/bossanova.v1.OrchestratorService/ProxyAnswerHumanTask"
+	// OrchestratorServiceProxyCancelHumanTaskProcedure is the fully-qualified name of the
+	// OrchestratorService's ProxyCancelHumanTask RPC.
+	OrchestratorServiceProxyCancelHumanTaskProcedure = "/bossanova.v1.OrchestratorService/ProxyCancelHumanTask"
 	// OrchestratorServiceProxyWithdrawHeldReplyProcedure is the fully-qualified name of the
 	// OrchestratorService's ProxyWithdrawHeldReply RPC.
 	OrchestratorServiceProxyWithdrawHeldReplyProcedure = "/bossanova.v1.OrchestratorService/ProxyWithdrawHeldReply"
@@ -136,6 +142,15 @@ const (
 	// OrchestratorServiceProxyRemoveAgentProcedure is the fully-qualified name of the
 	// OrchestratorService's ProxyRemoveAgent RPC.
 	OrchestratorServiceProxyRemoveAgentProcedure = "/bossanova.v1.OrchestratorService/ProxyRemoveAgent"
+	// OrchestratorServiceProxyGetDaemonSoftwareProcedure is the fully-qualified name of the
+	// OrchestratorService's ProxyGetDaemonSoftware RPC.
+	OrchestratorServiceProxyGetDaemonSoftwareProcedure = "/bossanova.v1.OrchestratorService/ProxyGetDaemonSoftware"
+	// OrchestratorServiceProxyUpdateDaemonSoftwareProcedure is the fully-qualified name of the
+	// OrchestratorService's ProxyUpdateDaemonSoftware RPC.
+	OrchestratorServiceProxyUpdateDaemonSoftwareProcedure = "/bossanova.v1.OrchestratorService/ProxyUpdateDaemonSoftware"
+	// OrchestratorServiceProxyRestartDaemonProcedure is the fully-qualified name of the
+	// OrchestratorService's ProxyRestartDaemon RPC.
+	OrchestratorServiceProxyRestartDaemonProcedure = "/bossanova.v1.OrchestratorService/ProxyRestartDaemon"
 	// OrchestratorServiceProxyGetDaemonSettingsProcedure is the fully-qualified name of the
 	// OrchestratorService's ProxyGetDaemonSettings RPC.
 	OrchestratorServiceProxyGetDaemonSettingsProcedure = "/bossanova.v1.OrchestratorService/ProxyGetDaemonSettings"
@@ -824,6 +839,13 @@ type OrchestratorServiceClient interface {
 	// otherwise the daemon types nothing and the call fails FailedPrecondition.
 	// Routes by session_id with the chat scoped to that session.
 	ProxyAnswerChatQuestion(context.Context, *connect.Request[v1.ProxyAnswerChatQuestionRequest]) (*connect.Response[v1.ProxyAnswerChatQuestionResponse], error)
+	// Answers an open human task (Session.human_tasks); see
+	// DaemonService.AnswerHumanTask. Routes by session_id with the chat scoped to
+	// that session. A daemon too old to have tasks fails Unimplemented.
+	ProxyAnswerHumanTask(context.Context, *connect.Request[v1.ProxyAnswerHumanTaskRequest]) (*connect.Response[v1.ProxyAnswerHumanTaskResponse], error)
+	// Closes an open human task without an answer; the chat is told. Routes as
+	// ProxyAnswerHumanTask does.
+	ProxyCancelHumanTask(context.Context, *connect.Request[v1.ProxyCancelHumanTaskRequest]) (*connect.Response[v1.ProxyCancelHumanTaskResponse], error)
 	// Takes back a reply the daemon holds for a chat; see
 	// DaemonService.WithdrawHeldReply. Routes by session_id with the chat scoped
 	// to that session. A daemon too old to hold replies fails Unimplemented.
@@ -846,6 +868,12 @@ type OrchestratorServiceClient interface {
 	ProxyListAddableAgents(context.Context, *connect.Request[v1.ProxyListAddableAgentsRequest]) (*connect.Response[v1.ProxyListAddableAgentsResponse], error)
 	ProxySaveAgent(context.Context, *connect.Request[v1.ProxySaveAgentRequest]) (*connect.Response[v1.ProxySaveAgentResponse], error)
 	ProxyRemoveAgent(context.Context, *connect.Request[v1.ProxyRemoveAgentRequest]) (*connect.Response[v1.ProxyRemoveAgentResponse], error)
+	// Reads what Bossanova software a daemon runs, updates it to the newest
+	// stable release, and restarts it. The daemon refuses the last two unless its
+	// operator lets the cloud control it.
+	ProxyGetDaemonSoftware(context.Context, *connect.Request[v1.ProxyGetDaemonSoftwareRequest]) (*connect.Response[v1.ProxyGetDaemonSoftwareResponse], error)
+	ProxyUpdateDaemonSoftware(context.Context, *connect.Request[v1.ProxyUpdateDaemonSoftwareRequest]) (*connect.Response[v1.ProxyUpdateDaemonSoftwareResponse], error)
+	ProxyRestartDaemon(context.Context, *connect.Request[v1.ProxyRestartDaemonRequest]) (*connect.Response[v1.ProxyRestartDaemonResponse], error)
 	// Reads and edits the web-editable subset of a daemon's settings.json. The
 	// daemon enforces the allowlist; cloud control and operator tuning stay
 	// local.
@@ -1717,6 +1745,18 @@ func NewOrchestratorServiceClient(httpClient connect.HTTPClient, baseURL string,
 			connect.WithSchema(orchestratorServiceMethods.ByName("ProxyAnswerChatQuestion")),
 			connect.WithClientOptions(opts...),
 		),
+		proxyAnswerHumanTask: connect.NewClient[v1.ProxyAnswerHumanTaskRequest, v1.ProxyAnswerHumanTaskResponse](
+			httpClient,
+			baseURL+OrchestratorServiceProxyAnswerHumanTaskProcedure,
+			connect.WithSchema(orchestratorServiceMethods.ByName("ProxyAnswerHumanTask")),
+			connect.WithClientOptions(opts...),
+		),
+		proxyCancelHumanTask: connect.NewClient[v1.ProxyCancelHumanTaskRequest, v1.ProxyCancelHumanTaskResponse](
+			httpClient,
+			baseURL+OrchestratorServiceProxyCancelHumanTaskProcedure,
+			connect.WithSchema(orchestratorServiceMethods.ByName("ProxyCancelHumanTask")),
+			connect.WithClientOptions(opts...),
+		),
 		proxyWithdrawHeldReply: connect.NewClient[v1.ProxyWithdrawHeldReplyRequest, v1.ProxyWithdrawHeldReplyResponse](
 			httpClient,
 			baseURL+OrchestratorServiceProxyWithdrawHeldReplyProcedure,
@@ -1763,6 +1803,24 @@ func NewOrchestratorServiceClient(httpClient connect.HTTPClient, baseURL string,
 			httpClient,
 			baseURL+OrchestratorServiceProxyRemoveAgentProcedure,
 			connect.WithSchema(orchestratorServiceMethods.ByName("ProxyRemoveAgent")),
+			connect.WithClientOptions(opts...),
+		),
+		proxyGetDaemonSoftware: connect.NewClient[v1.ProxyGetDaemonSoftwareRequest, v1.ProxyGetDaemonSoftwareResponse](
+			httpClient,
+			baseURL+OrchestratorServiceProxyGetDaemonSoftwareProcedure,
+			connect.WithSchema(orchestratorServiceMethods.ByName("ProxyGetDaemonSoftware")),
+			connect.WithClientOptions(opts...),
+		),
+		proxyUpdateDaemonSoftware: connect.NewClient[v1.ProxyUpdateDaemonSoftwareRequest, v1.ProxyUpdateDaemonSoftwareResponse](
+			httpClient,
+			baseURL+OrchestratorServiceProxyUpdateDaemonSoftwareProcedure,
+			connect.WithSchema(orchestratorServiceMethods.ByName("ProxyUpdateDaemonSoftware")),
+			connect.WithClientOptions(opts...),
+		),
+		proxyRestartDaemon: connect.NewClient[v1.ProxyRestartDaemonRequest, v1.ProxyRestartDaemonResponse](
+			httpClient,
+			baseURL+OrchestratorServiceProxyRestartDaemonProcedure,
+			connect.WithSchema(orchestratorServiceMethods.ByName("ProxyRestartDaemon")),
 			connect.WithClientOptions(opts...),
 		),
 		proxyGetDaemonSettings: connect.NewClient[v1.ProxyGetDaemonSettingsRequest, v1.ProxyGetDaemonSettingsResponse](
@@ -2978,6 +3036,8 @@ type orchestratorServiceClient struct {
 	proxyGetChatTranscript                 *connect.Client[v1.ProxyGetChatTranscriptRequest, v1.ProxyGetChatTranscriptResponse]
 	proxySendChatMessage                   *connect.Client[v1.ProxySendChatMessageRequest, v1.ProxySendChatMessageResponse]
 	proxyAnswerChatQuestion                *connect.Client[v1.ProxyAnswerChatQuestionRequest, v1.ProxyAnswerChatQuestionResponse]
+	proxyAnswerHumanTask                   *connect.Client[v1.ProxyAnswerHumanTaskRequest, v1.ProxyAnswerHumanTaskResponse]
+	proxyCancelHumanTask                   *connect.Client[v1.ProxyCancelHumanTaskRequest, v1.ProxyCancelHumanTaskResponse]
 	proxyWithdrawHeldReply                 *connect.Client[v1.ProxyWithdrawHeldReplyRequest, v1.ProxyWithdrawHeldReplyResponse]
 	proxyStopChat                          *connect.Client[v1.ProxyStopChatRequest, v1.ProxyStopChatResponse]
 	proxyListReposAggregated               *connect.Client[v1.ProxyListReposAggregatedRequest, v1.ProxyListReposAggregatedResponse]
@@ -2986,6 +3046,9 @@ type orchestratorServiceClient struct {
 	proxyListAddableAgents                 *connect.Client[v1.ProxyListAddableAgentsRequest, v1.ProxyListAddableAgentsResponse]
 	proxySaveAgent                         *connect.Client[v1.ProxySaveAgentRequest, v1.ProxySaveAgentResponse]
 	proxyRemoveAgent                       *connect.Client[v1.ProxyRemoveAgentRequest, v1.ProxyRemoveAgentResponse]
+	proxyGetDaemonSoftware                 *connect.Client[v1.ProxyGetDaemonSoftwareRequest, v1.ProxyGetDaemonSoftwareResponse]
+	proxyUpdateDaemonSoftware              *connect.Client[v1.ProxyUpdateDaemonSoftwareRequest, v1.ProxyUpdateDaemonSoftwareResponse]
+	proxyRestartDaemon                     *connect.Client[v1.ProxyRestartDaemonRequest, v1.ProxyRestartDaemonResponse]
 	proxyGetDaemonSettings                 *connect.Client[v1.ProxyGetDaemonSettingsRequest, v1.ProxyGetDaemonSettingsResponse]
 	proxyUpdateDaemonSettings              *connect.Client[v1.ProxyUpdateDaemonSettingsRequest, v1.ProxyUpdateDaemonSettingsResponse]
 	proxyListRepoPRs                       *connect.Client[v1.ProxyListRepoPRsRequest, v1.ProxyListRepoPRsResponse]
@@ -3319,6 +3382,16 @@ func (c *orchestratorServiceClient) ProxyAnswerChatQuestion(ctx context.Context,
 	return c.proxyAnswerChatQuestion.CallUnary(ctx, req)
 }
 
+// ProxyAnswerHumanTask calls bossanova.v1.OrchestratorService.ProxyAnswerHumanTask.
+func (c *orchestratorServiceClient) ProxyAnswerHumanTask(ctx context.Context, req *connect.Request[v1.ProxyAnswerHumanTaskRequest]) (*connect.Response[v1.ProxyAnswerHumanTaskResponse], error) {
+	return c.proxyAnswerHumanTask.CallUnary(ctx, req)
+}
+
+// ProxyCancelHumanTask calls bossanova.v1.OrchestratorService.ProxyCancelHumanTask.
+func (c *orchestratorServiceClient) ProxyCancelHumanTask(ctx context.Context, req *connect.Request[v1.ProxyCancelHumanTaskRequest]) (*connect.Response[v1.ProxyCancelHumanTaskResponse], error) {
+	return c.proxyCancelHumanTask.CallUnary(ctx, req)
+}
+
 // ProxyWithdrawHeldReply calls bossanova.v1.OrchestratorService.ProxyWithdrawHeldReply.
 func (c *orchestratorServiceClient) ProxyWithdrawHeldReply(ctx context.Context, req *connect.Request[v1.ProxyWithdrawHeldReplyRequest]) (*connect.Response[v1.ProxyWithdrawHeldReplyResponse], error) {
 	return c.proxyWithdrawHeldReply.CallUnary(ctx, req)
@@ -3357,6 +3430,21 @@ func (c *orchestratorServiceClient) ProxySaveAgent(ctx context.Context, req *con
 // ProxyRemoveAgent calls bossanova.v1.OrchestratorService.ProxyRemoveAgent.
 func (c *orchestratorServiceClient) ProxyRemoveAgent(ctx context.Context, req *connect.Request[v1.ProxyRemoveAgentRequest]) (*connect.Response[v1.ProxyRemoveAgentResponse], error) {
 	return c.proxyRemoveAgent.CallUnary(ctx, req)
+}
+
+// ProxyGetDaemonSoftware calls bossanova.v1.OrchestratorService.ProxyGetDaemonSoftware.
+func (c *orchestratorServiceClient) ProxyGetDaemonSoftware(ctx context.Context, req *connect.Request[v1.ProxyGetDaemonSoftwareRequest]) (*connect.Response[v1.ProxyGetDaemonSoftwareResponse], error) {
+	return c.proxyGetDaemonSoftware.CallUnary(ctx, req)
+}
+
+// ProxyUpdateDaemonSoftware calls bossanova.v1.OrchestratorService.ProxyUpdateDaemonSoftware.
+func (c *orchestratorServiceClient) ProxyUpdateDaemonSoftware(ctx context.Context, req *connect.Request[v1.ProxyUpdateDaemonSoftwareRequest]) (*connect.Response[v1.ProxyUpdateDaemonSoftwareResponse], error) {
+	return c.proxyUpdateDaemonSoftware.CallUnary(ctx, req)
+}
+
+// ProxyRestartDaemon calls bossanova.v1.OrchestratorService.ProxyRestartDaemon.
+func (c *orchestratorServiceClient) ProxyRestartDaemon(ctx context.Context, req *connect.Request[v1.ProxyRestartDaemonRequest]) (*connect.Response[v1.ProxyRestartDaemonResponse], error) {
+	return c.proxyRestartDaemon.CallUnary(ctx, req)
 }
 
 // ProxyGetDaemonSettings calls bossanova.v1.OrchestratorService.ProxyGetDaemonSettings.
@@ -4452,6 +4540,13 @@ type OrchestratorServiceHandler interface {
 	// otherwise the daemon types nothing and the call fails FailedPrecondition.
 	// Routes by session_id with the chat scoped to that session.
 	ProxyAnswerChatQuestion(context.Context, *connect.Request[v1.ProxyAnswerChatQuestionRequest]) (*connect.Response[v1.ProxyAnswerChatQuestionResponse], error)
+	// Answers an open human task (Session.human_tasks); see
+	// DaemonService.AnswerHumanTask. Routes by session_id with the chat scoped to
+	// that session. A daemon too old to have tasks fails Unimplemented.
+	ProxyAnswerHumanTask(context.Context, *connect.Request[v1.ProxyAnswerHumanTaskRequest]) (*connect.Response[v1.ProxyAnswerHumanTaskResponse], error)
+	// Closes an open human task without an answer; the chat is told. Routes as
+	// ProxyAnswerHumanTask does.
+	ProxyCancelHumanTask(context.Context, *connect.Request[v1.ProxyCancelHumanTaskRequest]) (*connect.Response[v1.ProxyCancelHumanTaskResponse], error)
 	// Takes back a reply the daemon holds for a chat; see
 	// DaemonService.WithdrawHeldReply. Routes by session_id with the chat scoped
 	// to that session. A daemon too old to hold replies fails Unimplemented.
@@ -4474,6 +4569,12 @@ type OrchestratorServiceHandler interface {
 	ProxyListAddableAgents(context.Context, *connect.Request[v1.ProxyListAddableAgentsRequest]) (*connect.Response[v1.ProxyListAddableAgentsResponse], error)
 	ProxySaveAgent(context.Context, *connect.Request[v1.ProxySaveAgentRequest]) (*connect.Response[v1.ProxySaveAgentResponse], error)
 	ProxyRemoveAgent(context.Context, *connect.Request[v1.ProxyRemoveAgentRequest]) (*connect.Response[v1.ProxyRemoveAgentResponse], error)
+	// Reads what Bossanova software a daemon runs, updates it to the newest
+	// stable release, and restarts it. The daemon refuses the last two unless its
+	// operator lets the cloud control it.
+	ProxyGetDaemonSoftware(context.Context, *connect.Request[v1.ProxyGetDaemonSoftwareRequest]) (*connect.Response[v1.ProxyGetDaemonSoftwareResponse], error)
+	ProxyUpdateDaemonSoftware(context.Context, *connect.Request[v1.ProxyUpdateDaemonSoftwareRequest]) (*connect.Response[v1.ProxyUpdateDaemonSoftwareResponse], error)
+	ProxyRestartDaemon(context.Context, *connect.Request[v1.ProxyRestartDaemonRequest]) (*connect.Response[v1.ProxyRestartDaemonResponse], error)
 	// Reads and edits the web-editable subset of a daemon's settings.json. The
 	// daemon enforces the allowlist; cloud control and operator tuning stay
 	// local.
@@ -5341,6 +5442,18 @@ func NewOrchestratorServiceHandler(svc OrchestratorServiceHandler, opts ...conne
 		connect.WithSchema(orchestratorServiceMethods.ByName("ProxyAnswerChatQuestion")),
 		connect.WithHandlerOptions(opts...),
 	)
+	orchestratorServiceProxyAnswerHumanTaskHandler := connect.NewUnaryHandler(
+		OrchestratorServiceProxyAnswerHumanTaskProcedure,
+		svc.ProxyAnswerHumanTask,
+		connect.WithSchema(orchestratorServiceMethods.ByName("ProxyAnswerHumanTask")),
+		connect.WithHandlerOptions(opts...),
+	)
+	orchestratorServiceProxyCancelHumanTaskHandler := connect.NewUnaryHandler(
+		OrchestratorServiceProxyCancelHumanTaskProcedure,
+		svc.ProxyCancelHumanTask,
+		connect.WithSchema(orchestratorServiceMethods.ByName("ProxyCancelHumanTask")),
+		connect.WithHandlerOptions(opts...),
+	)
 	orchestratorServiceProxyWithdrawHeldReplyHandler := connect.NewUnaryHandler(
 		OrchestratorServiceProxyWithdrawHeldReplyProcedure,
 		svc.ProxyWithdrawHeldReply,
@@ -5387,6 +5500,24 @@ func NewOrchestratorServiceHandler(svc OrchestratorServiceHandler, opts ...conne
 		OrchestratorServiceProxyRemoveAgentProcedure,
 		svc.ProxyRemoveAgent,
 		connect.WithSchema(orchestratorServiceMethods.ByName("ProxyRemoveAgent")),
+		connect.WithHandlerOptions(opts...),
+	)
+	orchestratorServiceProxyGetDaemonSoftwareHandler := connect.NewUnaryHandler(
+		OrchestratorServiceProxyGetDaemonSoftwareProcedure,
+		svc.ProxyGetDaemonSoftware,
+		connect.WithSchema(orchestratorServiceMethods.ByName("ProxyGetDaemonSoftware")),
+		connect.WithHandlerOptions(opts...),
+	)
+	orchestratorServiceProxyUpdateDaemonSoftwareHandler := connect.NewUnaryHandler(
+		OrchestratorServiceProxyUpdateDaemonSoftwareProcedure,
+		svc.ProxyUpdateDaemonSoftware,
+		connect.WithSchema(orchestratorServiceMethods.ByName("ProxyUpdateDaemonSoftware")),
+		connect.WithHandlerOptions(opts...),
+	)
+	orchestratorServiceProxyRestartDaemonHandler := connect.NewUnaryHandler(
+		OrchestratorServiceProxyRestartDaemonProcedure,
+		svc.ProxyRestartDaemon,
+		connect.WithSchema(orchestratorServiceMethods.ByName("ProxyRestartDaemon")),
 		connect.WithHandlerOptions(opts...),
 	)
 	orchestratorServiceProxyGetDaemonSettingsHandler := connect.NewUnaryHandler(
@@ -6625,6 +6756,10 @@ func NewOrchestratorServiceHandler(svc OrchestratorServiceHandler, opts ...conne
 			orchestratorServiceProxySendChatMessageHandler.ServeHTTP(w, r)
 		case OrchestratorServiceProxyAnswerChatQuestionProcedure:
 			orchestratorServiceProxyAnswerChatQuestionHandler.ServeHTTP(w, r)
+		case OrchestratorServiceProxyAnswerHumanTaskProcedure:
+			orchestratorServiceProxyAnswerHumanTaskHandler.ServeHTTP(w, r)
+		case OrchestratorServiceProxyCancelHumanTaskProcedure:
+			orchestratorServiceProxyCancelHumanTaskHandler.ServeHTTP(w, r)
 		case OrchestratorServiceProxyWithdrawHeldReplyProcedure:
 			orchestratorServiceProxyWithdrawHeldReplyHandler.ServeHTTP(w, r)
 		case OrchestratorServiceProxyStopChatProcedure:
@@ -6641,6 +6776,12 @@ func NewOrchestratorServiceHandler(svc OrchestratorServiceHandler, opts ...conne
 			orchestratorServiceProxySaveAgentHandler.ServeHTTP(w, r)
 		case OrchestratorServiceProxyRemoveAgentProcedure:
 			orchestratorServiceProxyRemoveAgentHandler.ServeHTTP(w, r)
+		case OrchestratorServiceProxyGetDaemonSoftwareProcedure:
+			orchestratorServiceProxyGetDaemonSoftwareHandler.ServeHTTP(w, r)
+		case OrchestratorServiceProxyUpdateDaemonSoftwareProcedure:
+			orchestratorServiceProxyUpdateDaemonSoftwareHandler.ServeHTTP(w, r)
+		case OrchestratorServiceProxyRestartDaemonProcedure:
+			orchestratorServiceProxyRestartDaemonHandler.ServeHTTP(w, r)
 		case OrchestratorServiceProxyGetDaemonSettingsProcedure:
 			orchestratorServiceProxyGetDaemonSettingsHandler.ServeHTTP(w, r)
 		case OrchestratorServiceProxyUpdateDaemonSettingsProcedure:
@@ -7148,6 +7289,14 @@ func (UnimplementedOrchestratorServiceHandler) ProxyAnswerChatQuestion(context.C
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.ProxyAnswerChatQuestion is not implemented"))
 }
 
+func (UnimplementedOrchestratorServiceHandler) ProxyAnswerHumanTask(context.Context, *connect.Request[v1.ProxyAnswerHumanTaskRequest]) (*connect.Response[v1.ProxyAnswerHumanTaskResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.ProxyAnswerHumanTask is not implemented"))
+}
+
+func (UnimplementedOrchestratorServiceHandler) ProxyCancelHumanTask(context.Context, *connect.Request[v1.ProxyCancelHumanTaskRequest]) (*connect.Response[v1.ProxyCancelHumanTaskResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.ProxyCancelHumanTask is not implemented"))
+}
+
 func (UnimplementedOrchestratorServiceHandler) ProxyWithdrawHeldReply(context.Context, *connect.Request[v1.ProxyWithdrawHeldReplyRequest]) (*connect.Response[v1.ProxyWithdrawHeldReplyResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.ProxyWithdrawHeldReply is not implemented"))
 }
@@ -7178,6 +7327,18 @@ func (UnimplementedOrchestratorServiceHandler) ProxySaveAgent(context.Context, *
 
 func (UnimplementedOrchestratorServiceHandler) ProxyRemoveAgent(context.Context, *connect.Request[v1.ProxyRemoveAgentRequest]) (*connect.Response[v1.ProxyRemoveAgentResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.ProxyRemoveAgent is not implemented"))
+}
+
+func (UnimplementedOrchestratorServiceHandler) ProxyGetDaemonSoftware(context.Context, *connect.Request[v1.ProxyGetDaemonSoftwareRequest]) (*connect.Response[v1.ProxyGetDaemonSoftwareResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.ProxyGetDaemonSoftware is not implemented"))
+}
+
+func (UnimplementedOrchestratorServiceHandler) ProxyUpdateDaemonSoftware(context.Context, *connect.Request[v1.ProxyUpdateDaemonSoftwareRequest]) (*connect.Response[v1.ProxyUpdateDaemonSoftwareResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.ProxyUpdateDaemonSoftware is not implemented"))
+}
+
+func (UnimplementedOrchestratorServiceHandler) ProxyRestartDaemon(context.Context, *connect.Request[v1.ProxyRestartDaemonRequest]) (*connect.Response[v1.ProxyRestartDaemonResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.ProxyRestartDaemon is not implemented"))
 }
 
 func (UnimplementedOrchestratorServiceHandler) ProxyGetDaemonSettings(context.Context, *connect.Request[v1.ProxyGetDaemonSettingsRequest]) (*connect.Response[v1.ProxyGetDaemonSettingsResponse], error) {

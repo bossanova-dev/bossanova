@@ -20,13 +20,13 @@ import Testing
   private static let encryptionFailedMessage =
     "The terminal's encryption check failed, so it was closed."
   private static let oldDaemonMessage =
-    "This machine's boss is too old to open an encrypted terminal. Update boss on that machine."
+    "Bossanova on that computer is too old to open an encrypted terminal. Update it there."
   private static let unknownDeviceMessage =
-    "This Mac is approved, but this computer doesn’t know it yet, or is signed in to another account. Run boss devices list on the computer, then try again."
+    "This Mac is approved, but this computer doesn’t know it yet, or is signed in to another account. Check on that computer that Bossanova is signed in to this account, then try again."
   private static let approvalRequiredMessage =
     "Approve this Mac under Settings › Security & access to open this computer's encrypted content."
   private static let daemonNotOnRosterMessage =
-    "This computer isn't on your devices yet. Run boss devices request on it, then approve it."
+    "This computer isn’t one of your devices yet. It asks to join by itself: approve it on another of your devices, or on the web under Settings › Devices."
 
   private static let uuidV4Pattern =
     #"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"#

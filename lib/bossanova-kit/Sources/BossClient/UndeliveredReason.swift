@@ -6,7 +6,7 @@ public enum UndeliveredReason {
     (
       cause: "worktree directory missing",
       text:
-        "This session’s worktree is gone, so its agent can’t start. Archiving a session removes its worktree. Restore the session with boss trash restore, then retry."
+        "This session’s files are gone from the computer, so its agent can’t start. If the session was archived, restore it from Archived, then try again."
     ),
     (
       cause: "(delivery state: blocked by modal)",

@@ -17,6 +17,11 @@ extension LocalDaemonBackend: LocalDeviceApprover {
     let roster = try call(await client.listRosterDevices(request: .init(), headers: [:]))
     return roster.ownDeviceID.isEmpty ? nil : roster.ownDeviceID
   }
+
+  public func ownFingerprint() async throws -> String? {
+    let own = DisplayText.clean(try call(await client.listRosterDevices(request: .init(), headers: [:])).ownFingerprint)
+    return own.isEmpty ? nil : own
+  }
 }
 
 extension LocalDaemonBackend: DeviceJoinApprovals {

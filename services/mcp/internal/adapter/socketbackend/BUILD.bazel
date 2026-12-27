@@ -10,6 +10,7 @@ go_library(
         "client.go",
         "cron.go",
         "devices.go",
+        "human_tasks.go",
         "notes.go",
         "organization_notes.go",
         "project.go",

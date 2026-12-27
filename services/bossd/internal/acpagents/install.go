@@ -48,7 +48,7 @@ func (in Installer) Install(ctx context.Context, e Entry, dir string) (acpagent.
 		if err != nil {
 			return a, fmt.Errorf("install %s: %w", e.Name, err)
 		}
-		a.Command, a.Args, a.Env = command, b.Args, b.Env
+		a.Command, a.Args, a.Env = command, b.Args, agentEnv(e.ID, b.Env)
 		return a, nil
 	case e.Distribution.NPX != nil:
 		return in.packaged(a, "npx", []string{"-y"}, *e.Distribution.NPX)
@@ -64,7 +64,7 @@ func (in Installer) packaged(a acpagent.Agent, runner string, flags []string, p 
 	if _, err := in.LookPath(runner); err != nil {
 		return a, fmt.Errorf("%w: %s", errNoRunner, runner)
 	}
-	a.Command, a.Env = runner, p.Env
+	a.Command, a.Env = runner, agentEnv(a.RegistryID, p.Env)
 	a.Args = append(append(append(a.Args, flags...), p.Package), p.Args...)
 	return a, nil
 }

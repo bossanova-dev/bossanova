@@ -73,7 +73,7 @@ import Testing
       MachineEncryptionState.resolve(capabilities: cloudCaps, isEncryptionRequired: true, machineName: "studio")
     )
     #expect(onState.control == .readOnly(text: "On"))
-    #expect(onState.description == "Turn it off on that computer (TUI, CLI or local MCP)")
+    #expect(onState.description == "Turn it off on that computer")
     #expect(onState.confirmation == nil)
   }
 

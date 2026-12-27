@@ -62,7 +62,7 @@ struct AgentAccountsPage: View {
         ListNote(text: AccountGroups.note(
           isLoaded: isLoaded, total: display.count, synced: groups.synced.count, readFailed: !readErrors.isEmpty, onlineDaemons: online.count))
       }
-      if !groups.local.isEmpty { Section(titled: "Local to one daemon") { ForEach(groups.local) { row($0) } } }
+      if !groups.local.isEmpty { Section(titled: "On one computer only") { ForEach(groups.local) { row($0) } } }
     }
     .toolbar {
       AddButton(label: "Add account", isOff: online.isEmpty) { isAdding = true }
@@ -90,7 +90,7 @@ struct AgentAccountsPage: View {
       ForEach([s.first, s.second]) { a in
         Button("\(AccountSuggestion.name(a, machines)): \(AccountSuggestion.settings(a))") { link(s, keep: a) }
       }
-    } message: { _ in Text("The chosen account’s status and priority will apply to every daemon in the chosen sync scope.") }
+    } message: { _ in Text("The chosen account’s status and priority will apply to every computer in the chosen sync scope.") }
   }
 
   func row(_ d: AccountDisplayRow) -> some View {
@@ -240,7 +240,7 @@ private struct AddAccountSheet: View {
         Section {
           SetPicker("Provider", selection: $provider, options: [("antigravity", "Antigravity"), ("claude", "Claude"), ("codex", "Codex"), ("grok", "Grok")])
           if machines.count > 1 {
-            SetPicker("Daemon", selection: Binding(get: { machine }, set: { machineID = $0 }), options: machines.map { ($0.id, $0.hostname) })
+            SetPicker("Computer", selection: Binding(get: { machine }, set: { machineID = $0 }), options: machines.map { ($0.id, $0.hostname) })
           }
         }
         if provider == "claude" {
@@ -249,11 +249,11 @@ private struct AddAccountSheet: View {
             FieldRow(title: "Setup token", text: $token, isSecret: true, prompt: "sk-ant-oat…")
             FieldRow(title: "Priority", detail: "Lower is preferred; blank is 0", text: $priority, prompt: "0")
           } footer: {
-            FootNote("Generate the token with claude setup-token. It goes once to the daemon’s keyring and is never stored on this iPhone.")
+            FootNote("Generate the token with claude setup-token. It goes once to the computer’s keychain and is never stored on this iPhone.")
           }
         } else if provider == "grok" {
           Section {
-            FootNote("Start a Grok chat on this daemon and open the sign-in link it shows. The daemon then uses that account for every Grok chat.")
+            FootNote("Start a Grok chat on this computer and open the sign-in link it shows. The computer then uses that account for every Grok chat.")
           } header: {
             Text("Sign in from a chat")
           }
@@ -274,7 +274,7 @@ private struct AddAccountSheet: View {
     let secret = token.trimmingCharacters(in: .whitespacesAndNewlines)
     if label.isEmpty { return error = "Give the account a label." }
     if secret.isEmpty { return error = "Paste the setup token." }
-    if machine.isEmpty { return error = "No connected daemon to add the account to." }
+    if machine.isEmpty { return error = "No computer is online to add the account to." }
     error = nil
     isWorking = true
     let (provider, machine, priority) = (provider, machine, AgentAccountEdit.parsePriority(priority))
@@ -353,7 +353,7 @@ private struct EditAccountSheet: View {
           SetPicker("Status", selection: $status, options: [("active", "Active"), ("disabled", "Disabled")])
           FieldRow(title: "Allowed models", detail: "Separate model ids with spaces. Leave blank to keep the current set.", text: $models, prompt: "Unchanged")
         } footer: {
-          FootNote(isSynced ? "Priority and status apply to every synced daemon; label and models to \(row.machineName) only." : "On \(row.machineName).")
+          FootNote(isSynced ? "Priority and status apply to every synced computer; label and models to \(row.machineName) only." : "On \(row.machineName).")
         }
         if let synced { sync(synced) }
         Section(titled: "Usage") {
@@ -376,7 +376,7 @@ private struct EditAccountSheet: View {
     return Section(titled: "Sync") {
       SetPicker(
         "Sync to", selection: $scope,
-        options: [(SyncedAgentAccount.allDaemons, "All my daemons"), (SyncedAgentAccount.selectedDaemons, "Only these daemons")])
+        options: [(SyncedAgentAccount.allDaemons, "All my computers"), (SyncedAgentAccount.selectedDaemons, "Only these computers")])
       if scope == SyncedAgentAccount.selectedDaemons {
         ForEach(daemons, id: \.self) { id in
           SetToggle(

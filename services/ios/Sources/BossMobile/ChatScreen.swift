@@ -789,7 +789,7 @@ struct HiddenPromptCard: View {
       }
       .font(Face.miniMedium)
       .foregroundStyle(Token.link)
-      Text(isHolding ? "Your message goes by itself once the prompt is answered." : "It could not be shown here. Answer it in the terminal.")
+      Text(isHolding ? "Your message goes by itself once the prompt is answered." : "It can’t be shown here. Open the terminal to answer it with the keys on screen.")
         .font(Face.small)
         .foregroundStyle(Palette.body)
         .fixedSize(horizontal: false, vertical: true)
@@ -895,7 +895,7 @@ struct QuestionCard: View {
     VStack(alignment: .leading, spacing: Scale.sp10) {
       if !question.title.isEmpty { Text(question.title).font(Face.body.weight(.semibold)).foregroundStyle(Palette.title) }
       if question.isDetailTruncated {
-        ErrorNote("The top of this command was cut off in the terminal capture. Read it in full in the terminal before approving.")
+        ErrorNote("The top of this command was cut off. Open the terminal and read it in full before you approve it.")
       }
       if !question.detail.isEmpty {
         ScrollView {

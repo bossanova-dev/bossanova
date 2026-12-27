@@ -26,7 +26,7 @@ struct NewChatSheet: View {
         VStack(alignment: .leading, spacing: Scale.sp16) {
           MessageField(title: "First message to the agent", prompt: "Ask \(agentName) to…", text: model.draft(.newChat(session.id)), focus: $isFocused)
           Flow(spacing: Scale.sp8) { AgentPills(choice: $agent, options: options, fallbackAgent: session.agentName) }
-          Text("Runs in this session’s worktree on \(machineName), on its branch.").font(Face.small).foregroundStyle(Palette.secondary)
+          Text("Runs in this session’s own copy of the repository on \(machineName), on its branch.").font(Face.small).foregroundStyle(Palette.secondary)
         }
         .padding(Phone.gutter)
       }
@@ -237,7 +237,7 @@ private struct NewSessionComposer: View {
       title: repo?.displayName ?? "Repository", icon: .repo, heading: "Repository", selected: repo?.id,
       groups: { q in PickGroups.menu(repositories.map { PickRow(value: $0.id, label: $0.displayName) }, query: q) }, pick: { repoID = $0 })
     PickPill(
-      title: onlineMachines.first { $0.id == machine }?.hostname ?? "No daemon online", icon: .device, heading: "Daemon", selected: machine,
+      title: onlineMachines.first { $0.id == machine }?.hostname ?? "No computer online", icon: .device, heading: "Computer", selected: machine,
       groups: { q in PickGroups.menu(onlineMachines.map { PickRow(value: $0.id, label: $0.hostname) }, query: q) }, pick: { machineID = $0 })
     switch kind {
     case .existingPullRequest:

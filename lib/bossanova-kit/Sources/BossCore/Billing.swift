@@ -46,6 +46,13 @@ public struct OrgBilling: Sendable, Equatable {
     return "Free plan. Start Cloud for more than \(freeMachineCount) machines, teams, triggers and webhooks."
   }
 
+  /// The same row on a phone. Apple takes no app that sells a plan outside its own payments, so it
+  /// neither offers one nor says where to get it.
+  public var planlessPhoneNote: String {
+    guard let freeMachineCount else { return "No plan" }
+    return "Free plan, with up to \(freeMachineCount) computers"
+  }
+
   /// What Cloud access covers beyond the plan the account is on.
   public var cloudFeatures: String {
     guard let freeMachineCount else { return "Daemons, scheduler, triggers, webhooks and hosted review pages" }

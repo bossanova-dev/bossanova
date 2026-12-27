@@ -327,7 +327,7 @@ import Testing
       defer { try? FileManager.default.removeItem(at: url) }
       chat.files.add([url])
       try await until { !chat.files.isUploading }
-      #expect(chat.files.items.map(\.phase) == [.failed("File attachments need a newer boss on this machine.")])
+      #expect(chat.files.items.map(\.phase) == [.failed("File attachments need a newer Bossanova on that computer.")])
 
       isUpdated.withLock { $0 = true }
       let refused = chat.files

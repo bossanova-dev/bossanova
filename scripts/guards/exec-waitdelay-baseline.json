@@ -1,3 +1,4 @@
 [
-  "services/boss/internal/scenario/apply.go:applyOffline:response — response is a realstack.GHResponse fixture; Stdout is serialized response text, not an exec.Cmd pipe writer"
+  "services/boss/internal/scenario/apply.go:applyOffline:response — response is a realstack.GHResponse fixture; Stdout is serialized response text, not an exec.Cmd pipe writer",
+  "services/bossd/internal/software/boss.go:Detached:cmd — output goes to a file, which Wait never copies, and the update has to outlive the daemon rather than be cut short"
 ]

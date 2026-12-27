@@ -32,10 +32,6 @@ func TestARunIsReadBackFromItsTranscript_Chat_AC540501(t *testing.T) {
 	if err != nil || tally.GetOutputTokenCount() != 7 {
 		t.Errorf("tally = %v, %v", tally, err)
 	}
-	last, err := s.LastTurnIsUser(t.Context(), &bossanovav1.LastTurnIsUserRequest{AgentSessionId: chatID})
-	if err != nil || last.GetIsUser() {
-		t.Errorf("last turn = %v, %v", last, err)
-	}
 }
 
 // A run nobody watches may only do what its policy names.

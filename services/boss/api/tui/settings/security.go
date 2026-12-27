@@ -81,6 +81,7 @@ type SecurityModel struct {
 	// resetNotice says the account's roster was reset past this daemon's pin
 	// and how to trust it; empty when nothing is pending.
 	resetNotice         string
+	ownFingerprint      string
 	joins               []*pb.LocalDeviceJoinRequest
 	dismissed           map[string]bool
 	deviceRows          []deviceRow

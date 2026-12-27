@@ -58,6 +58,16 @@ type FixFact struct {
 	WorktreeGone bool
 }
 
+// TaskFact is an open human task: what an agent chat registered that it needs a
+// person for.
+type TaskFact struct {
+	ID string
+	// ChatID is the chat that asked.
+	ChatID string
+	Title  string
+	At     time.Time
+}
+
 // Evidence is the verify stage's evidence for a parked PR.
 type Evidence struct {
 	// URL is the evidence (video) location; empty when there is none.
@@ -156,6 +166,9 @@ type Input struct {
 	// StateSince.
 	QuestionAt time.Time
 
+	// Task is the session's oldest open human task, or nil.
+	Task *TaskFact
+
 	Fix               *FixFact
 	DismissedAlertKey string
 
@@ -228,7 +241,7 @@ func NeedsYou(kind pb.AttentionKind) bool {
 const VerifyMergeGrace = 30 * time.Minute
 
 // Compute returns the session's attention. Precedence:
-// fix > question > verify park > merge-ready > done > in_progress. A verify
+// fix > question > human task > verify park > merge-ready > done > in_progress. A verify
 // park whose codes all ask for a sign-off is a REVIEW whose MERGE records the
 // operator's approval and merges; one with any failure or unknown code is
 // blocked, a FIX that never offers MERGE. A merge-ready PR outside a factory
@@ -263,6 +276,14 @@ func computeKind(in Input) *pb.SessionAttention {
 	}
 	if hasQuestion(in) {
 		return computeQuestion(in)
+	}
+	// A task needs the person even while its chat works on something else.
+	//
+	// No dated apiversion bump: a human task is new, so no client had an answer
+	// for a session with one, and QUESTION is a kind every pin knows. See
+	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+	if in.Task != nil {
+		return computeTask(*in.Task)
 	}
 	// An admission hold stays the operator's however busy the chat is: no
 	// turn changes the ticket selection that holds the PR out of verify.
@@ -418,6 +439,17 @@ func computeFix(in Input) *pb.SessionAttention {
 		Since:        timestamp(in.Fix.Since),
 		AlertKey:     in.Fix.AlertKey,
 		TargetChatId: in.Fix.ChatID,
+	}
+}
+
+func computeTask(task TaskFact) *pb.SessionAttention {
+	return &pb.SessionAttention{
+		Kind:         pb.AttentionKind_ATTENTION_KIND_QUESTION,
+		Sentence:     capRunes(singleLine(task.Title), questionMaxRunes),
+		Actions:      []pb.AttentionAction{pb.AttentionAction_ATTENTION_ACTION_ANSWER},
+		Since:        timestamp(task.At),
+		TargetChatId: task.ChatID,
+		HumanTaskId:  task.ID,
 	}
 }
 

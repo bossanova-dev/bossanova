@@ -30,7 +30,7 @@ public struct MachineEncryptionState: Equatable, Sendable {
 
   public static let localOffConfirmationMessage =
     "Cloud browsers and apps without keys can then read and type into this Mac's terminals."
-  public static let cloudOnDescription = "Turn it off on that computer (TUI, CLI or local MCP)"
+  public static let cloudOnDescription = "Turn it off on that computer"
   public static let cloudTurnOnButtonLabel = "Turn on…"
   public static let cloudConfirmActionLabel = "Require encryption"
   public static let cloudConfirmMessage =

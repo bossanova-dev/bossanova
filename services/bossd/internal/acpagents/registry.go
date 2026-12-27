@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"runtime"
 	"slices"
@@ -57,6 +58,28 @@ var builtIn = map[string]string{
 	"grok-build":      "grok",
 	"opencode":        "opencode",
 	"opencode-v2":     "opencode",
+}
+
+// neededEnv is what an agent needs to work in a chat and its registry entry
+// leaves out.
+var neededEnv = map[string]map[string]string{
+	"kilo": {
+		// Its question tool waits forever for an answer the protocol has no way
+		// to give it. As this client it does not offer that tool.
+		"KILO_CLIENT": "acp",
+		// It opens no session in a repository when Linux has no file watcher left.
+		"KILO_EXPERIMENTAL_DISABLE_FILEWATCHER": "true",
+	},
+}
+
+// agentEnv adds what the agent called id needs to env, which wins.
+func agentEnv(id string, env map[string]string) map[string]string {
+	needed := maps.Clone(neededEnv[id])
+	if needed == nil {
+		return env
+	}
+	maps.Copy(needed, env)
+	return needed
 }
 
 // installable reports why the entry cannot be installed here, or nil.

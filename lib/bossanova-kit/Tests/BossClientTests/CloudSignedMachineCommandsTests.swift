@@ -105,6 +105,18 @@ import Testing
     }
   }
 
+  @Test func aSoftwareUpdateAndARestartAreSignedForTheNamedMachine() async throws {
+    let mac = try SignedMac()
+    _ = try await mac.backend.updateSoftware(machineID: "dmn_studio")
+    _ = try await mac.backend.restartMachine(id: "dmn_studio")
+
+    let update = try mac.statement(of: try mac.request("ProxyUpdateDaemonSoftware"))
+    #expect(update.command == ViewerCommand.updateDaemonSoftware(.init()))
+    let restart = try mac.statement(of: try mac.request("ProxyRestartDaemon"))
+    #expect(restart.command == ViewerCommand.restartDaemon(.init()))
+    #expect(update.daemonID == "dmn_studio" && restart.daemonID == "dmn_studio")
+  }
+
   /// bosso fans these out and each machine takes the signature naming it (`AttachViewerSignature`
   /// in `services/bosso/internal/daemonproxy/command_results.go`), so one header carries a
   /// signature per machine of the caller.

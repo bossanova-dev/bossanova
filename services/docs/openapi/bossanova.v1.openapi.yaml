@@ -3499,6 +3499,45 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/bossanova.v1.ProxyAnswerChatQuestionResponse'
+  /bossanova.v1.OrchestratorService/ProxyAnswerHumanTask:
+    post:
+      tags:
+        - bossanova.v1.OrchestratorService
+      summary: ProxyAnswerHumanTask
+      description: |-
+        Answers an open human task (Session.human_tasks); see
+         DaemonService.AnswerHumanTask. Routes by session_id with the chat scoped to
+         that session. A daemon too old to have tasks fails Unimplemented.
+      operationId: bossanova.v1.OrchestratorService.ProxyAnswerHumanTask
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/bossanova.v1.ProxyAnswerHumanTaskRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/bossanova.v1.ProxyAnswerHumanTaskResponse'
   /bossanova.v1.OrchestratorService/ProxyArchiveSession:
     post:
       tags:
@@ -3536,6 +3575,44 @@ paths:
               schema:
                 $ref: '#/components/schemas/bossanova.v1.ProxyArchiveSessionResponse'
   /bossanova.v1.OrchestratorService/ProxyAttachSession: {}
+  /bossanova.v1.OrchestratorService/ProxyCancelHumanTask:
+    post:
+      tags:
+        - bossanova.v1.OrchestratorService
+      summary: ProxyCancelHumanTask
+      description: |-
+        Closes an open human task without an answer; the chat is told. Routes as
+         ProxyAnswerHumanTask does.
+      operationId: bossanova.v1.OrchestratorService.ProxyCancelHumanTask
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/bossanova.v1.ProxyCancelHumanTaskRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/bossanova.v1.ProxyCancelHumanTaskResponse'
   /bossanova.v1.OrchestratorService/ProxyCloseSession:
     post:
       tags:
@@ -4138,6 +4215,45 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/bossanova.v1.ProxyGetDaemonSettingsResponse'
+  /bossanova.v1.OrchestratorService/ProxyGetDaemonSoftware:
+    post:
+      tags:
+        - bossanova.v1.OrchestratorService
+      summary: ProxyGetDaemonSoftware
+      description: |-
+        Reads what Bossanova software a daemon runs, updates it to the newest
+         stable release, and restarts it. The daemon refuses the last two unless its
+         operator lets the cloud control it.
+      operationId: bossanova.v1.OrchestratorService.ProxyGetDaemonSoftware
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/bossanova.v1.ProxyGetDaemonSoftwareRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/bossanova.v1.ProxyGetDaemonSoftwareResponse'
   /bossanova.v1.OrchestratorService/ProxyGetNote:
     post:
       tags:
@@ -5577,6 +5693,41 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/bossanova.v1.ProxyReportChatStatusResponse'
+  /bossanova.v1.OrchestratorService/ProxyRestartDaemon:
+    post:
+      tags:
+        - bossanova.v1.OrchestratorService
+      summary: ProxyRestartDaemon
+      operationId: bossanova.v1.OrchestratorService.ProxyRestartDaemon
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/bossanova.v1.ProxyRestartDaemonRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/bossanova.v1.ProxyRestartDaemonResponse'
   /bossanova.v1.OrchestratorService/ProxyRestoreChat:
     post:
       tags:
@@ -6306,6 +6457,41 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/bossanova.v1.ProxyUpdateDaemonSettingsResponse'
+  /bossanova.v1.OrchestratorService/ProxyUpdateDaemonSoftware:
+    post:
+      tags:
+        - bossanova.v1.OrchestratorService
+      summary: ProxyUpdateDaemonSoftware
+      operationId: bossanova.v1.OrchestratorService.ProxyUpdateDaemonSoftware
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/bossanova.v1.ProxyUpdateDaemonSoftwareRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/bossanova.v1.ProxyUpdateDaemonSoftwareResponse'
   /bossanova.v1.OrchestratorService/ProxyUpdateNote:
     post:
       tags:
@@ -9957,6 +10143,60 @@ components:
           description: False when the agent's menu still showed the question after the answer.
       title: AnswerChatResponse
       additionalProperties: false
+    bossanova.v1.AnswerHumanTaskCommand:
+      type: object
+      properties:
+        agentSessionId:
+          type: string
+          title: agent_session_id
+        humanTaskId:
+          type: string
+          title: human_task_id
+        answer:
+          type: string
+          title: answer
+        sealedBody:
+          title: sealed_body
+          description: |-
+            Set when the sender sealed this message's body fields; bossd opens it
+             under the content key of the organization it records for the target.
+          $ref: '#/components/schemas/bossanova.v1.SealedBody'
+        confidenceReason:
+          type: string
+          title: confidence_reason
+          description: 'As AnswerHumanTaskRequest.confidence_reason: set when an agent answers.'
+      title: AnswerHumanTaskCommand
+      additionalProperties: false
+      description: AnswerHumanTaskCommand answers one open human task of a chat.
+    bossanova.v1.AnswerHumanTaskRequest:
+      type: object
+      properties:
+        id:
+          type: string
+          title: id
+        answer:
+          type: string
+          title: answer
+        confidenceReason:
+          type: string
+          title: confidence_reason
+          description: |-
+            Why an agent is sure of what the person wants. Required from an agent chat;
+             empty when a person answers.
+        agentSessionId:
+          type: string
+          title: agent_session_id
+          description: When set, the daemon answers NotFound unless the task belongs to this chat.
+      title: AnswerHumanTaskRequest
+      additionalProperties: false
+    bossanova.v1.AnswerHumanTaskResponse:
+      type: object
+      properties:
+        humanTask:
+          title: human_task
+          $ref: '#/components/schemas/bossanova.v1.HumanTask'
+      title: AnswerHumanTaskResponse
+      additionalProperties: false
     bossanova.v1.AppendDaemonDeviceRosterEntryRequest:
       type: object
       properties:
@@ -11185,6 +11425,38 @@ components:
         - CALLER_KIND_AGENT_CHAT
         - CALLER_KIND_DAEMON_CHILD
       description: CallerKind is the provenance bossd attests for a socket caller.
+    bossanova.v1.CancelHumanTaskCommand:
+      type: object
+      properties:
+        agentSessionId:
+          type: string
+          title: agent_session_id
+        humanTaskId:
+          type: string
+          title: human_task_id
+      title: CancelHumanTaskCommand
+      additionalProperties: false
+      description: CancelHumanTaskCommand closes one open human task of a chat unanswered.
+    bossanova.v1.CancelHumanTaskRequest:
+      type: object
+      properties:
+        id:
+          type: string
+          title: id
+        agentSessionId:
+          type: string
+          title: agent_session_id
+          description: When set, the daemon answers NotFound unless the task belongs to this chat.
+      title: CancelHumanTaskRequest
+      additionalProperties: false
+    bossanova.v1.CancelHumanTaskResponse:
+      type: object
+      properties:
+        humanTask:
+          title: human_task
+          $ref: '#/components/schemas/bossanova.v1.HumanTask'
+      title: CancelHumanTaskResponse
+      additionalProperties: false
     bossanova.v1.CancelWorkflowRequest:
       type: object
       properties:
@@ -12092,6 +12364,15 @@ components:
                 - daemonSettings
             - type: object
               properties:
+                daemonSoftware:
+                  title: daemon_software
+                  description: Reply to get_daemon_software, update_daemon_software and restart_daemon.
+                  $ref: '#/components/schemas/bossanova.v1.DaemonSoftware'
+              title: daemon_software
+              required:
+                - daemonSoftware
+            - type: object
+              properties:
                 emptyTrash:
                   title: empty_trash
                   description: |-
@@ -12182,6 +12463,15 @@ components:
               title: get_session_timeline
               required:
                 - getSessionTimeline
+            - type: object
+              properties:
+                humanTask:
+                  title: human_task
+                  description: Reply to answer_human_task and cancel_human_task.
+                  $ref: '#/components/schemas/bossanova.v1.HumanTaskResult'
+              title: human_task
+              required:
+                - humanTask
             - type: object
               properties:
                 launchTriggerSession:
@@ -13242,6 +13532,38 @@ components:
              loser stays armed until it expires. The callback is still created; this is
              never an error. Suppressed by is_independent_watch.
       title: CreateGitHubCallbackResponse
+      additionalProperties: false
+    bossanova.v1.CreateHumanTaskRequest:
+      type: object
+      properties:
+        agentSessionId:
+          type: string
+          title: agent_session_id
+          description: The chat that asks. Ignored for an agent chat, which asks as itself.
+        title:
+          type: string
+          title: title
+        body:
+          type: string
+          title: body
+        options:
+          type: array
+          items:
+            type: string
+          title: options
+        idempotencyKey:
+          type: string
+          title: idempotency_key
+          description: Scoped to the chat. Empty never matches.
+      title: CreateHumanTaskRequest
+      additionalProperties: false
+    bossanova.v1.CreateHumanTaskResponse:
+      type: object
+      properties:
+        humanTask:
+          title: human_task
+          $ref: '#/components/schemas/bossanova.v1.HumanTask'
+      title: CreateHumanTaskResponse
       additionalProperties: false
     bossanova.v1.CreateNoteCommand:
       type: object
@@ -15153,6 +15475,46 @@ components:
         DaemonSnapshot is the required first event on every stream connect. It
          carries slim metadata only (IDs, state, timestamps, preview strings) — full
          chat transcripts are fetched on demand via AttachSessionCommand (decision #5).
+    bossanova.v1.DaemonSoftware:
+      type: object
+      properties:
+        version:
+          type: string
+          title: version
+          description: What the running daemon is, such as v1.237.0.
+        latestVersion:
+          type: string
+          title: latest_version
+          description: The newest stable release; empty until the machine has looked.
+        state:
+          title: state
+          $ref: '#/components/schemas/bossanova.v1.DaemonSoftwareState'
+        interruptedRunCount:
+          type: integer
+          title: interrupted_run_count
+          format: int32
+          description: Runs with no terminal of their own, which a restart cuts off.
+        failure:
+          type: string
+          title: failure
+          description: |-
+            Why the last attempt failed, in words the daemon defines. Never a path or
+             anything else about the machine.
+      title: DaemonSoftware
+      additionalProperties: false
+      description: DaemonSoftware is the Bossanova software one machine runs.
+    bossanova.v1.DaemonSoftwareState:
+      type: string
+      title: DaemonSoftwareState
+      enum:
+        - DAEMON_SOFTWARE_STATE_UNSPECIFIED
+        - DAEMON_SOFTWARE_STATE_CURRENT
+        - DAEMON_SOFTWARE_STATE_UPDATE_AVAILABLE
+        - DAEMON_SOFTWARE_STATE_UPDATING
+        - DAEMON_SOFTWARE_STATE_RESTARTING
+        - DAEMON_SOFTWARE_STATE_FAILED
+        - DAEMON_SOFTWARE_STATE_MANAGED_ELSEWHERE
+      description: DaemonSoftwareState is where a machine stands with its own Bossanova software.
     bossanova.v1.DeleteBroadcastRequest:
       type: object
       properties:
@@ -16896,6 +17258,22 @@ components:
       title: GetDaemonSettingsCommand
       additionalProperties: false
       description: GetDaemonSettingsCommand asks the daemon for its web-editable settings.
+    bossanova.v1.GetDaemonSoftwareCommand:
+      type: object
+      title: GetDaemonSoftwareCommand
+      additionalProperties: false
+    bossanova.v1.GetDaemonSoftwareRequest:
+      type: object
+      title: GetDaemonSoftwareRequest
+      additionalProperties: false
+    bossanova.v1.GetDaemonSoftwareResponse:
+      type: object
+      properties:
+        software:
+          title: software
+          $ref: '#/components/schemas/bossanova.v1.DaemonSoftware'
+      title: GetDaemonSoftwareResponse
+      additionalProperties: false
     bossanova.v1.GetDeviceJoinRequestRequest:
       type: object
       properties:
@@ -17080,6 +17458,22 @@ components:
       description: |-
         GetHostedProofLimitsResponse leaves limits unset when bosso has returned none
          for the repository in the last hour.
+    bossanova.v1.GetHumanTaskRequest:
+      type: object
+      properties:
+        id:
+          type: string
+          title: id
+      title: GetHumanTaskRequest
+      additionalProperties: false
+    bossanova.v1.GetHumanTaskResponse:
+      type: object
+      properties:
+        humanTask:
+          title: human_task
+          $ref: '#/components/schemas/bossanova.v1.HumanTask'
+      title: GetHumanTaskResponse
+      additionalProperties: false
     bossanova.v1.GetLocalDeviceJoinRequestRequest:
       type: object
       properties:
@@ -18554,6 +18948,102 @@ components:
       description: |-
         HostedProofPageLimits are bosso's page-shape limits for a hosted proof page.
          A zero field is a limit bosso has not reported.
+    bossanova.v1.HumanTask:
+      type: object
+      properties:
+        id:
+          type: string
+          title: id
+        repoId:
+          type: string
+          title: repo_id
+        sessionId:
+          type: string
+          title: session_id
+        agentSessionId:
+          type: string
+          title: agent_session_id
+          description: The chat that asked, which gets the answer.
+        title:
+          type: string
+          title: title
+          description: One line saying what is needed.
+        body:
+          type: string
+          title: body
+          description: |-
+            What the person needs to know to answer, as Markdown. Agent-written, so it
+             is untrusted: clients render no images or raw HTML.
+        options:
+          type: array
+          items:
+            type: string
+          title: options
+          description: Answers to offer. Free text is always allowed too.
+        state:
+          title: state
+          $ref: '#/components/schemas/bossanova.v1.HumanTaskState'
+        createdAt:
+          title: created_at
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+        answer:
+          type: string
+          title: answer
+        answeredAt:
+          title: answered_at
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+        answeredByAgentSessionId:
+          type: string
+          title: answered_by_agent_session_id
+          description: The agent chat that answered. Empty when a person did.
+        confidenceReason:
+          type: string
+          title: confidence_reason
+          description: Why an agent chat was sure enough to answer. Empty when a person did.
+        deliveryState:
+          title: delivery_state
+          $ref: '#/components/schemas/bossanova.v1.HumanTaskDeliveryState'
+        deliveryReason:
+          type: string
+          title: delivery_reason
+          description: Why delivery_state is not DELIVERED, in words for a person.
+      title: HumanTask
+      additionalProperties: false
+      description: |-
+        HumanTask is one request from an agent chat to a person. It stays until it is
+         answered or canceled, and the answer goes back to the chat as a message.
+    bossanova.v1.HumanTaskDeliveryState:
+      type: string
+      title: HumanTaskDeliveryState
+      enum:
+        - HUMAN_TASK_DELIVERY_STATE_UNSPECIFIED
+        - HUMAN_TASK_DELIVERY_STATE_WAITING
+        - HUMAN_TASK_DELIVERY_STATE_DELIVERED
+        - HUMAN_TASK_DELIVERY_STATE_FAILED
+        - HUMAN_TASK_DELIVERY_STATE_UNCONFIRMED
+      description: |-
+        HumanTaskDeliveryState says what became of an answer on its way to the chat
+         that asked. The answer is kept whatever this says.
+    bossanova.v1.HumanTaskResult:
+      type: object
+      properties:
+        state:
+          title: state
+          $ref: '#/components/schemas/bossanova.v1.HumanTaskState'
+      title: HumanTaskResult
+      additionalProperties: false
+      description: |-
+        HumanTaskResult is what a command left a human task as. The task's words
+         reach the viewer with its session, sealed, so they are not repeated here.
+    bossanova.v1.HumanTaskState:
+      type: string
+      title: HumanTaskState
+      enum:
+        - HUMAN_TASK_STATE_UNSPECIFIED
+        - HUMAN_TASK_STATE_OPEN
+        - HUMAN_TASK_STATE_ANSWERED
+        - HUMAN_TASK_STATE_CANCELED
+      description: HumanTaskState says whether a human task still waits for an answer.
     bossanova.v1.InstalledPlugin:
       type: object
       properties:
@@ -19641,6 +20131,28 @@ components:
             $ref: '#/components/schemas/bossanova.v1.GitHubCallback'
           title: github_callbacks
       title: ListGitHubCallbacksResponse
+      additionalProperties: false
+    bossanova.v1.ListHumanTasksRequest:
+      type: object
+      properties:
+        sessionId:
+          type: string
+          title: session_id
+          description: Empty lists every session on the machine.
+        shouldIncludeClosed:
+          type: boolean
+          title: should_include_closed
+      title: ListHumanTasksRequest
+      additionalProperties: false
+    bossanova.v1.ListHumanTasksResponse:
+      type: object
+      properties:
+        humanTasks:
+          type: array
+          items:
+            $ref: '#/components/schemas/bossanova.v1.HumanTask'
+          title: human_tasks
+      title: ListHumanTasksResponse
       additionalProperties: false
     bossanova.v1.ListIgnoredDirtyFilesRequest:
       type: object
@@ -21875,6 +22387,19 @@ components:
                 - answerChatQuestion
             - type: object
               properties:
+                answerHumanTask:
+                  title: answer_human_task
+                  description: |-
+                    bosso → daemon: answer a human task. Replies CommandResult{human_task}.
+                     This command and the next are additive: bosso answers UNIMPLEMENTED for a
+                     daemon that does not know them; no dated API version bump. See
+                     docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+                  $ref: '#/components/schemas/bossanova.v1.AnswerHumanTaskCommand'
+              title: answer_human_task
+              required:
+                - answerHumanTask
+            - type: object
+              properties:
                 applyAgentAccountSync:
                   title: apply_agent_account_sync
                   $ref: '#/components/schemas/bossanova.v1.ApplyAgentAccountSyncCommand'
@@ -21923,6 +22448,17 @@ components:
               title: broadcast
               required:
                 - broadcast
+            - type: object
+              properties:
+                cancelHumanTask:
+                  title: cancel_human_task
+                  description: |-
+                    bosso → daemon: close a human task without an answer. Replies
+                     CommandResult{human_task}.
+                  $ref: '#/components/schemas/bossanova.v1.CancelHumanTaskCommand'
+              title: cancel_human_task
+              required:
+                - cancelHumanTask
             - type: object
               properties:
                 closeSession:
@@ -22109,6 +22645,20 @@ components:
               title: get_daemon_settings
               required:
                 - getDaemonSettings
+            - type: object
+              properties:
+                getDaemonSoftware:
+                  title: get_daemon_software
+                  description: |-
+                    bosso → daemon: what Bossanova software runs here. This command and the
+                     next two reply CommandResult{daemon_software} and are additive: bosso
+                     answers UNIMPLEMENTED for a daemon that does not advertise them; no dated
+                     API version bump. See
+                     docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+                  $ref: '#/components/schemas/bossanova.v1.GetDaemonSoftwareCommand'
+              title: get_daemon_software
+              required:
+                - getDaemonSoftware
             - type: object
               properties:
                 getNote:
@@ -22472,6 +23022,15 @@ components:
                 - reportChatStatus
             - type: object
               properties:
+                restartDaemon:
+                  title: restart_daemon
+                  description: 'bosso → daemon: restart on the version there is.'
+                  $ref: '#/components/schemas/bossanova.v1.RestartDaemonCommand'
+              title: restart_daemon
+              required:
+                - restartDaemon
+            - type: object
+              properties:
                 restoreChat:
                   title: restore_chat
                   description: |-
@@ -22725,6 +23284,15 @@ components:
               title: update_daemon_settings
               required:
                 - updateDaemonSettings
+            - type: object
+              properties:
+                updateDaemonSoftware:
+                  title: update_daemon_software
+                  description: 'bosso → daemon: install the newest release and restart into it.'
+                  $ref: '#/components/schemas/bossanova.v1.UpdateDaemonSoftwareCommand'
+              title: update_daemon_software
+              required:
+                - updateDaemonSoftware
             - type: object
               properties:
                 updateNote:
@@ -24520,6 +25088,50 @@ components:
       title: ProxyAnswerChatQuestionResponse
       additionalProperties: false
       description: ProxyAnswerChatQuestionResponse mirrors AnswerChatQuestionResult.
+    bossanova.v1.ProxyAnswerHumanTaskRequest:
+      type: object
+      properties:
+        sessionId:
+          type: string
+          title: session_id
+        agentSessionId:
+          type: string
+          title: agent_session_id
+        humanTaskId:
+          type: string
+          title: human_task_id
+        answer:
+          type: string
+          title: answer
+        organizationId:
+          type: string
+          title: organization_id
+          description: |-
+            The organization whose content key sealed sealed_body. Required with
+             sealed_body; bosso refuses one that differs from the resolved target.
+        sealedBody:
+          title: sealed_body
+          description: |-
+            Set when the sender sealed this message's body fields; bossd opens it
+             under the content key of the organization it records for the target.
+          $ref: '#/components/schemas/bossanova.v1.SealedBody'
+        confidenceReason:
+          type: string
+          title: confidence_reason
+          description: 'As AnswerHumanTaskRequest.confidence_reason: set when an agent answers.'
+      title: ProxyAnswerHumanTaskRequest
+      additionalProperties: false
+      description: |-
+        ProxyAnswerHumanTaskRequest mirrors AnswerHumanTaskCommand. The first
+         four fields are required; a sealed request leaves answer empty.
+    bossanova.v1.ProxyAnswerHumanTaskResponse:
+      type: object
+      properties:
+        state:
+          title: state
+          $ref: '#/components/schemas/bossanova.v1.HumanTaskState'
+      title: ProxyAnswerHumanTaskResponse
+      additionalProperties: false
     bossanova.v1.ProxyArchiveSessionRequest:
       type: object
       properties:
@@ -24580,6 +25192,31 @@ components:
       description: |-
         ProxyAttachSessionResponse is streamed from orchestrator to remote CLI.
          Reuses the streaming event types defined in daemon.proto.
+    bossanova.v1.ProxyCancelHumanTaskRequest:
+      type: object
+      properties:
+        sessionId:
+          type: string
+          title: session_id
+        agentSessionId:
+          type: string
+          title: agent_session_id
+        humanTaskId:
+          type: string
+          title: human_task_id
+      title: ProxyCancelHumanTaskRequest
+      additionalProperties: false
+      description: |-
+        ProxyCancelHumanTaskRequest mirrors CancelHumanTaskCommand. Every field is
+         required.
+    bossanova.v1.ProxyCancelHumanTaskResponse:
+      type: object
+      properties:
+        state:
+          title: state
+          $ref: '#/components/schemas/bossanova.v1.HumanTaskState'
+      title: ProxyCancelHumanTaskResponse
+      additionalProperties: false
     bossanova.v1.ProxyChatListEvent:
       type: object
       oneOf:
@@ -25447,6 +26084,22 @@ components:
           title: settings
           $ref: '#/components/schemas/bossanova.v1.DaemonSettings'
       title: ProxyGetDaemonSettingsResponse
+      additionalProperties: false
+    bossanova.v1.ProxyGetDaemonSoftwareRequest:
+      type: object
+      properties:
+        daemonId:
+          type: string
+          title: daemon_id
+      title: ProxyGetDaemonSoftwareRequest
+      additionalProperties: false
+    bossanova.v1.ProxyGetDaemonSoftwareResponse:
+      type: object
+      properties:
+        software:
+          title: software
+          $ref: '#/components/schemas/bossanova.v1.DaemonSoftware'
+      title: ProxyGetDaemonSoftwareResponse
       additionalProperties: false
     bossanova.v1.ProxyGetNoteRequest:
       type: object
@@ -26758,6 +27411,22 @@ components:
       type: object
       title: ProxyReportChatStatusResponse
       additionalProperties: false
+    bossanova.v1.ProxyRestartDaemonRequest:
+      type: object
+      properties:
+        daemonId:
+          type: string
+          title: daemon_id
+      title: ProxyRestartDaemonRequest
+      additionalProperties: false
+    bossanova.v1.ProxyRestartDaemonResponse:
+      type: object
+      properties:
+        software:
+          title: software
+          $ref: '#/components/schemas/bossanova.v1.DaemonSoftware'
+      title: ProxyRestartDaemonResponse
+      additionalProperties: false
     bossanova.v1.ProxyRestoreChatRequest:
       type: object
       properties:
@@ -27421,6 +28090,22 @@ components:
           title: is_restart_needed
           description: True when a saved change takes effect only after the daemon restarts.
       title: ProxyUpdateDaemonSettingsResponse
+      additionalProperties: false
+    bossanova.v1.ProxyUpdateDaemonSoftwareRequest:
+      type: object
+      properties:
+        daemonId:
+          type: string
+          title: daemon_id
+      title: ProxyUpdateDaemonSoftwareRequest
+      additionalProperties: false
+    bossanova.v1.ProxyUpdateDaemonSoftwareResponse:
+      type: object
+      properties:
+        software:
+          title: software
+          $ref: '#/components/schemas/bossanova.v1.DaemonSoftware'
+      title: ProxyUpdateDaemonSoftwareResponse
       additionalProperties: false
     bossanova.v1.ProxyUpdateNoteRequest:
       type: object
@@ -29912,6 +30597,22 @@ components:
           $ref: '#/components/schemas/bossanova.v1.DeviceJoinRequest'
       title: RespondDeviceJoinRequestResponse
       additionalProperties: false
+    bossanova.v1.RestartDaemonCommand:
+      type: object
+      title: RestartDaemonCommand
+      additionalProperties: false
+    bossanova.v1.RestartDaemonRequest:
+      type: object
+      title: RestartDaemonRequest
+      additionalProperties: false
+    bossanova.v1.RestartDaemonResponse:
+      type: object
+      properties:
+        software:
+          title: software
+          $ref: '#/components/schemas/bossanova.v1.DaemonSoftware'
+      title: RestartDaemonResponse
+      additionalProperties: false
     bossanova.v1.RestoreChatCommand:
       type: object
       properties:
@@ -32323,6 +33024,17 @@ components:
             Why an automatic archive last left this session alone. Header, like the
              reason above: a closed set of names. The paths stay in the daemon's log.
           $ref: '#/components/schemas/bossanova.v1.AutoArchiveHold'
+        humanTasks:
+          type: array
+          items:
+            $ref: '#/components/schemas/bossanova.v1.HumanTask'
+          title: human_tasks
+          description: |-
+            The open human tasks of the session's chats, oldest first. While there is
+             one, attention is at least a QUESTION naming the oldest. Sealed: the
+             orchestrator routes and notifies on attention alone. No dated API bump:
+             additive output field older clients ignore, and they show the QUESTION. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
       title: Session
       additionalProperties: false
       description: Session represents a coding-agent session.
@@ -32505,6 +33217,14 @@ components:
              the row has more to say than status_phrase: every review area, the proof
              state and open items of a review, the full blocker tally and its files,
              or why a merge is unverified. Empty otherwise.
+        humanTaskId:
+          type: string
+          title: human_task_id
+          description: |-
+            The open human task a QUESTION names, one of the session's human_tasks.
+             Empty for a question the chat itself waits on. No dated API bump: additive
+             output field older clients ignore. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
       title: SessionAttention
       additionalProperties: false
       description: SessionAttention is the computed attention answer for one session.
@@ -36641,6 +37361,22 @@ components:
         UpdateDaemonSettingsCommand changes allowlisted settings. The message can
          only name allowlisted keys; the daemon still refuses a permission bypass
          unless its cloud control is full.
+    bossanova.v1.UpdateDaemonSoftwareCommand:
+      type: object
+      title: UpdateDaemonSoftwareCommand
+      additionalProperties: false
+    bossanova.v1.UpdateDaemonSoftwareRequest:
+      type: object
+      title: UpdateDaemonSoftwareRequest
+      additionalProperties: false
+    bossanova.v1.UpdateDaemonSoftwareResponse:
+      type: object
+      properties:
+        software:
+          title: software
+          $ref: '#/components/schemas/bossanova.v1.DaemonSoftware'
+      title: UpdateDaemonSoftwareResponse
+      additionalProperties: false
     bossanova.v1.UpdateNoteCommand:
       type: object
       properties:

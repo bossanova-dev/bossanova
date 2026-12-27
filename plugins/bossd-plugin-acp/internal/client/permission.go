@@ -3,6 +3,7 @@ package client
 import (
 	"encoding/json"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -134,7 +135,7 @@ func pick(options []acp.PermissionOption, v verdict) (acp.PermissionOptionId, bo
 func (c *toolCall) permissionQuestion(agent, workDir string, options []acp.PermissionOption) state.Question {
 	q := state.Question{Kind: state.KindPermission, Text: "Do you want to allow this?"}
 	for _, o := range options {
-		q.Options = append(q.Options, strings.TrimSpace(o.Name))
+		q.Options = append(q.Options, optionWords(o))
 	}
 	switch c.kind {
 	case acp.ToolKindSwitchMode:
@@ -154,6 +155,28 @@ func (c *toolCall) permissionQuestion(agent, workDir string, options []acp.Permi
 		q.Detail = c.inputText()
 	}
 	return q
+}
+
+var codeName = regexp.MustCompile(`^[a-z]+(_[a-z]+)+$`)
+
+// optionWords is an option's name. Some agents send only a code for it, such as
+// "allow_once".
+func optionWords(o acp.PermissionOption) string {
+	name := strings.TrimSpace(o.Name)
+	if name != "" && !codeName.MatchString(name) {
+		return name
+	}
+	switch o.Kind {
+	case acp.PermissionOptionKindAllowOnce:
+		return "Allow once"
+	case acp.PermissionOptionKindAllowAlways:
+		return "Always allow"
+	case acp.PermissionOptionKindRejectOnce:
+		return "Reject once"
+	case acp.PermissionOptionKindRejectAlways:
+		return "Always reject"
+	}
+	return name
 }
 
 func (c *toolCall) diffText(workDir string) string {
@@ -176,11 +199,18 @@ func (c *toolCall) inputText() string {
 	if json.Unmarshal(c.input, &fields) != nil || len(fields) == 0 {
 		return ""
 	}
-	text, err := json.MarshalIndent(fields, "", "  ")
-	if err != nil {
+	if command := c.command(); command != "" && len(fields) == 1 {
+		return command
+	}
+	var text strings.Builder
+	out := json.NewEncoder(&text)
+	// A person reads this, so ">" stays ">".
+	out.SetEscapeHTML(false)
+	out.SetIndent("", "  ")
+	if out.Encode(fields) != nil {
 		return ""
 	}
-	return string(text)
+	return strings.TrimSpace(text.String())
 }
 
 func firstNonEmpty(values ...string) string {

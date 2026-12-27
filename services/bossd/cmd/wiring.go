@@ -133,6 +133,7 @@ type daemonWiring struct {
 	ghUsageShim                    *ghusage.Shim
 	githubCallbacks                *db.SQLiteGitHubCallbackStore
 	heldReplies                    *db.SQLiteHeldReplyStore
+	humanTasks                     *db.SQLiteHumanTaskStore
 	githubCredentials              *ghtoken.Source
 	goroutineBudget                time.Duration
 	hookSrv                        *hooks.HookServer

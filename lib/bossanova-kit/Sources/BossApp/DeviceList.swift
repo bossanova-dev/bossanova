@@ -69,14 +69,11 @@ public final class DeviceList {
     }
   }
 
-  /// The one command whose output the cloud has no say in. `boss devices list` can be made to show
-  /// any fingerprint as the computer's own.
-  public static let comparisonCommand = "boss devices fingerprint"
-
   /// What a person compares a fingerprint with. The cloud decides which computers are listed and
-  /// what they are called, so only what a computer prints about its own key proves anything.
+  /// what they are called, so only what a computer says about its own key proves anything: its own
+  /// bossd reads that fingerprint, for the Mac app and the terminal alike.
   public static let comparison =
-    "Run \(comparisonCommand) on the computer itself. Confirm only if it prints this fingerprint. The name shown here proves nothing. If that computer doesn’t know the command, or prints no fingerprint, update boss there first."
+    "On the computer itself, open Bossanova, then Settings and Security & access. Confirm only if its own fingerprint there is the same as this one. The name shown here proves nothing. If you see no fingerprint there, update Bossanova on that computer first."
 
   /// Why a fingerprint that was opened to compare can no longer be confirmed.
   public nonisolated static let unlisted = "This fingerprint is no longer on your device list, so it can’t be confirmed. Close this and look at the list again."

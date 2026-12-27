@@ -4,8 +4,8 @@ import Foundation
 /// shows only on sessions it applies to; the rest stay in the menu. The ids and their order are the
 /// web's (`features/personal/lib/sessionActions.ts`), since signed-in pins are shared with it.
 public enum SessionAction: String, CaseIterable, Identifiable, Sendable, Codable {
-  case proof, chat, terminal, serve, details, sendback, merge, resume, pauserepair, github, linear, copy, rename, labels,
-    orchestrator, history, chattrash, snooze, archive
+  case proof, chat, terminal, stopchat, serve, details, sendback, merge, resume, pauserepair, github, linear, copy, rename,
+    labels, orchestrator, history, chattrash, snooze, archive
 
   public enum Kind: Sendable { case view, toggle, act }
 
@@ -16,6 +16,7 @@ public enum SessionAction: String, CaseIterable, Identifiable, Sendable, Codable
     case .proof: "Review page"
     case .chat: "Chats"
     case .terminal: "Terminal"
+    case .stopchat: "Stop agent…"
     case .serve: "Services"
     case .details: "Details panel"
     case .sendback: "Send back"
@@ -42,12 +43,13 @@ public enum SessionAction: String, CaseIterable, Identifiable, Sendable, Codable
     case .proof: "proof"
     case .chat: "chat"
     case .terminal: "terminal"
+    case .stopchat: "stop"
     case .serve: "play"
     case .details: "panel"
     case .sendback: "sendback"
     case .merge: "merge"
     case .resume: "bolt"
-    case .pauserepair: "stop"
+    case .pauserepair: "pause"
     case .github: "pr"
     case .linear: "ticket"
     case .copy: "link"
@@ -70,7 +72,8 @@ public enum SessionAction: String, CaseIterable, Identifiable, Sendable, Codable
   }
 
   /// The bare key that runs the action on the open session (the web's SESSION_TOOL_KEYS). The key
-  /// handler, ⋯'s key chips and the shortcuts sheet all read it.
+  /// handler, ⋯'s key chips and the shortcuts sheet all read it. Stop agent has none: with a chat
+  /// on screen, letters are typed into it.
   public var key: String {
     switch self {
     case .proof: "1"
@@ -81,7 +84,7 @@ public enum SessionAction: String, CaseIterable, Identifiable, Sendable, Codable
     case .sendback: "s"
     case .merge: "m"
     case .resume: "r"
-    case .pauserepair: ""
+    case .pauserepair, .stopchat: ""
     case .github: "g"
     case .linear: "i"
     case .copy: "y"
@@ -103,7 +106,8 @@ public enum SessionAction: String, CaseIterable, Identifiable, Sendable, Codable
 
   /// What the action does, as the Session actions settings describe it.
   public var effect: String {
-    switch kind {
+    if self == .stopchat { return "Runs on the open chat" }
+    return switch kind {
     case .view: "Switches what the session shows"
     case .toggle: "Shows or hides the details panel"
     case .act: "Runs on the open session"

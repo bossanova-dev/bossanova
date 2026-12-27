@@ -707,11 +707,21 @@ public final class AppModel {
     push(PreferencesPatch(pinnedActions: pinnedActions))
   }
 
-  /// Whether `action` does anything for `s` here.
+  /// Whether `action` does anything for `s` here, with `chat` on screen.
+  public func applies(_ action: SessionAction, to s: Session, chat: Chat?) -> Bool {
+    action == .stopchat ? chat.map(canStop) ?? false : applies(action, to: s)
+  }
+
+  /// Whether `chat` has an agent to stop: one between replies can still be at work in the background.
+  public func canStop(_ chat: Chat) -> Bool { capabilities.contains(.stopChats) && chat.status.isRunning }
+
+  /// Whether `action` does anything for `s` here, with no chat on screen.
   public func applies(_ action: SessionAction, to s: Session) -> Bool {
     switch action {
     case .details:
       return true
+    case .stopchat:
+      return false
     case .github, .copy:
       return s.prLink != nil
     case .linear:
@@ -759,8 +769,9 @@ public final class AppModel {
     }
   }
 
-  public func perform(_ action: SessionAction, on s: Session) {
+  public func perform(_ action: SessionAction, on s: Session, chat: Chat? = nil) {
     switch action {
+    case .stopchat: if let chat { askStopChat(s, chat) }
     case .proof: detailTab = .proof
     case .chat: detailTab = .chats
     case .terminal: detailTab = .terminal
@@ -1266,7 +1277,7 @@ public final class AppModel {
 
   public func askArchive(_ s: Session) {
     confirm = Confirmation(
-      title: "Archive “\(s.title)”?", message: "The branch stays; the worktree is removed.",
+      title: "Archive “\(s.title)”?", message: "The branch stays, and the session’s copy of the files is removed.",
       actionTitle: "Archive", isDestructive: true
     ) { [weak self] in await self?.archive(s, discardFiles: false) }
   }

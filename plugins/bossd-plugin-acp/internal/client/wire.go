@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"io"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -89,10 +90,20 @@ func (t *tail) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// last is the final line that says something.
-func (t *tail) last() string {
+// reason is the line that says why the agent stopped: what npm reports when it
+// was npm that failed, and otherwise the final line.
+func (t *tail) reason() string {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	lines := strings.Split(strings.TrimSpace(string(t.data)), "\n")
+	for _, line := range lines {
+		if m := npmReason.FindStringSubmatch(strings.TrimSpace(line)); m != nil {
+			return clip(m[1])
+		}
+	}
 	return clip(strings.TrimSpace(lines[len(lines)-1]))
 }
+
+// npm puts the reason after its codes and before its advice, and ends with the
+// path of a log.
+var npmReason = regexp.MustCompile(`^npm (?:error|ERR!) (?:(?:notarget|404|network|enoent) +)?([A-Z].* .*|request to .*)$`)

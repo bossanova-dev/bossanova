@@ -194,6 +194,18 @@ public protocol Bossanova_V1_OrchestratorServiceClientInterface: Sendable {
     @available(iOS 13, *)
     func `proxyRemoveAgent`(request: Bossanova_V1_ProxyRemoveAgentRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_ProxyRemoveAgentResponse>
 
+    /// Reads what Bossanova software a daemon runs, updates it to the newest
+    /// stable release, and restarts it. The daemon refuses the last two unless its
+    /// operator lets the cloud control it.
+    @available(iOS 13, *)
+    func `proxyGetDaemonSoftware`(request: Bossanova_V1_ProxyGetDaemonSoftwareRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_ProxyGetDaemonSoftwareResponse>
+
+    @available(iOS 13, *)
+    func `proxyUpdateDaemonSoftware`(request: Bossanova_V1_ProxyUpdateDaemonSoftwareRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_ProxyUpdateDaemonSoftwareResponse>
+
+    @available(iOS 13, *)
+    func `proxyRestartDaemon`(request: Bossanova_V1_ProxyRestartDaemonRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_ProxyRestartDaemonResponse>
+
     /// Reads and edits the web-editable subset of a daemon's settings.json. The
     /// daemon enforces the allowlist; cloud control and operator tuning stay
     /// local.
@@ -1468,6 +1480,21 @@ public final class Bossanova_V1_OrchestratorServiceClient: Bossanova_V1_Orchestr
     }
 
     @available(iOS 13, *)
+    public func `proxyGetDaemonSoftware`(request: Bossanova_V1_ProxyGetDaemonSoftwareRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_ProxyGetDaemonSoftwareResponse> {
+        return await self.client.unary(path: "/bossanova.v1.OrchestratorService/ProxyGetDaemonSoftware", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
+    public func `proxyUpdateDaemonSoftware`(request: Bossanova_V1_ProxyUpdateDaemonSoftwareRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_ProxyUpdateDaemonSoftwareResponse> {
+        return await self.client.unary(path: "/bossanova.v1.OrchestratorService/ProxyUpdateDaemonSoftware", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
+    public func `proxyRestartDaemon`(request: Bossanova_V1_ProxyRestartDaemonRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_ProxyRestartDaemonResponse> {
+        return await self.client.unary(path: "/bossanova.v1.OrchestratorService/ProxyRestartDaemon", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
     public func `proxyGetDaemonSettings`(request: Bossanova_V1_ProxyGetDaemonSettingsRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_ProxyGetDaemonSettingsResponse> {
         return await self.client.unary(path: "/bossanova.v1.OrchestratorService/ProxyGetDaemonSettings", idempotencyLevel: .unknown, request: request, headers: headers)
     }
@@ -2488,6 +2515,9 @@ public final class Bossanova_V1_OrchestratorServiceClient: Bossanova_V1_Orchestr
             public static let proxyListAddableAgents = Connect.MethodSpec(name: "ProxyListAddableAgents", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let proxySaveAgent = Connect.MethodSpec(name: "ProxySaveAgent", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let proxyRemoveAgent = Connect.MethodSpec(name: "ProxyRemoveAgent", service: "bossanova.v1.OrchestratorService", type: .unary)
+            public static let proxyGetDaemonSoftware = Connect.MethodSpec(name: "ProxyGetDaemonSoftware", service: "bossanova.v1.OrchestratorService", type: .unary)
+            public static let proxyUpdateDaemonSoftware = Connect.MethodSpec(name: "ProxyUpdateDaemonSoftware", service: "bossanova.v1.OrchestratorService", type: .unary)
+            public static let proxyRestartDaemon = Connect.MethodSpec(name: "ProxyRestartDaemon", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let proxyGetDaemonSettings = Connect.MethodSpec(name: "ProxyGetDaemonSettings", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let proxyUpdateDaemonSettings = Connect.MethodSpec(name: "ProxyUpdateDaemonSettings", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let proxyListRepoPrs = Connect.MethodSpec(name: "ProxyListRepoPRs", service: "bossanova.v1.OrchestratorService", type: .unary)

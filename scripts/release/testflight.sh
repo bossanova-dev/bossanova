@@ -7,9 +7,9 @@
 #   ASC_API_KEY_ID      the key's ID
 #   ASC_API_ISSUER_ID   the key's issuer
 #   ASC_API_KEY_PATH    the .p8 file, kept outside the repository
-# APPLE_TEAM_ID overrides the team that owns dev.bossanova.ios, and MARKETING_VERSION the version in
-# project.yml. The build number is the commit count, so each upload must come from a later commit
-# than the last.
+# APPLE_TEAM_ID overrides the team that owns dev.bossanova.ios. The version is that of the latest
+# production release, the same as the downloaded Mac app's, unless MARKETING_VERSION names another.
+# The build number is the commit count, so each upload must come from a later commit than the last.
 #
 # Xcode signs nothing here. Apple signs the export with a certificate it keeps, so this works over
 # ssh, where the login keychain is locked, and never picks up another team's certificate.
@@ -33,9 +33,17 @@ done
 [ -r "$ASC_API_KEY_PATH" ] || fail "cannot read the API key at $ASC_API_KEY_PATH"
 git diff --quiet HEAD || fail "commit your changes first, so the build number names what was built"
 
+version=${MARKETING_VERSION:-}
+if [ -z "$version" ]; then
+  git fetch -q origin production --tags
+  version=$(git describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' origin/production)
+  version=${version#v}
+fi
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "$version is not a version App Store Connect accepts"
+
 team=${APPLE_TEAM_ID:-TG6HTN42C9}
-settings=(CODE_SIGNING_ALLOWED=NO DEVELOPMENT_TEAM="$team" CURRENT_PROJECT_VERSION="$(git rev-list --count HEAD)")
-[ -z "${MARKETING_VERSION:-}" ] || settings+=(MARKETING_VERSION="$MARKETING_VERSION")
+settings=(CODE_SIGNING_ALLOWED=NO DEVELOPMENT_TEAM="$team" MARKETING_VERSION="$version" CURRENT_PROJECT_VERSION="$(git rev-list --count HEAD)")
+echo "testflight: archiving $version"
 # A shell that names its own compiler would have Xcode build the packages with it.
 unset CC CXX CPP LD CFLAGS CXXFLAGS CPPFLAGS LDFLAGS MARKETING_VERSION
 

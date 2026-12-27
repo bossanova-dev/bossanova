@@ -128,7 +128,7 @@ struct SidebarPane: View {
           if model.capabilities.contains(.organizations), organizations.count > 1 {
             quick("Organizations", .organization, $organizationsOpen, organizations.map { ($0.id, $0.name) }, model.quick.organization)
           }
-          quick("Daemons", .machine, $daemonsOpen, machines.map { ($0.id, $0.hostname) }, model.quick.machine)
+          quick("Computers", .machine, $daemonsOpen, machines.map { ($0.id, $0.hostname) }, model.quick.machine)
           quick("Repositories", .repository, $repositoriesOpen, repositories.map { ($0.id, $0.displayName) }, model.quick.repository)
         }
         .padding(.horizontal, Scale.sp10)

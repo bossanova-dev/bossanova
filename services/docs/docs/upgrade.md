@@ -23,6 +23,17 @@ until you click **Relaunch** or quit, open **Settings**, then **Updates**, and c
 A version with no **Updates** page in Settings cannot update itself.
 [Download the app](https://bossanova.dev/download/mac) once more, and it will from then on. A copy from TestFlight is updated by TestFlight instead.
 
+## From your iPhone
+
+To update a computer you are away from, open **Settings**, then **Computers**, choose the
+computer, and look under **Bossanova**. It shows the version there, and **Update** when a newer one is out.
+**Restart Bossanova** is there too, for a computer that has stopped behaving.
+
+The computer goes offline for a few seconds. Open chats carry on, and the app says how many background runs
+a restart would stop. A computer that the Mac app installed is updated by that app instead.
+
+A computer needs this once: a version old enough not to have it has to be updated on the computer itself first.
+
 ## Via Homebrew (recommended)
 
 If you installed with Homebrew, upgrade with the fully qualified tap formula:

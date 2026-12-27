@@ -42,6 +42,9 @@ var callerCapabilities = map[string]domain.CallerCapability{
 	bossanovav1connect.DaemonServiceApproveAgentCredentialDeviceProcedure: domain.CapabilityDeviceTrust,
 	bossanovav1connect.DaemonServiceRevokeAgentCredentialDeviceProcedure:  domain.CapabilityDeviceTrust,
 	bossanovav1connect.DaemonServiceAnswerChatProcedure:                   domain.CapabilityChatAnswer,
+	bossanovav1connect.DaemonServiceCreateHumanTaskProcedure:              domain.CapabilityHumanTask,
+	bossanovav1connect.DaemonServiceAnswerHumanTaskProcedure:              domain.CapabilityHumanTask,
+	bossanovav1connect.DaemonServiceCancelHumanTaskProcedure:              domain.CapabilityHumanTask,
 	bossanovav1connect.DaemonServiceOpenSealedBodyProcedure:               domain.CapabilityContentOpen,
 	bossanovav1connect.DaemonServiceSealBodyProcedure:                     domain.CapabilityContentSeal,
 	bossanovav1connect.DaemonServiceHashOrganizationNoteTagsProcedure:     domain.CapabilityContentSeal,
@@ -166,6 +169,11 @@ var refusalByCapability = map[domain.CallerCapability]refusalCopy{
 		action: "answering a chat's question",
 		owner:  "the operator's call",
 		remedy: "Answer it in the Mac app, the web app or the chat's own terminal",
+	},
+	domain.CapabilityHumanTask: {
+		action: "asking a person for something, or answering for them",
+		owner:  "the operator's or an agent chat's call",
+		remedy: "Run it from your own terminal or an agent chat",
 	},
 	domain.CapabilityContentOpen: {
 		action: "opening sealed session content",

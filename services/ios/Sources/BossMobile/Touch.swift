@@ -163,8 +163,8 @@ extension AppModel {
   }
 
   /// A session's action as this phone does it: copying the link says so.
-  func performHere(_ action: SessionAction, on s: Session) {
-    if action == .copy, let url = s.prLink { copyFromMenu(url.absoluteString, "Link copied") } else { perform(action, on: s) }
+  func performHere(_ action: SessionAction, on s: Session, chat: Chat? = nil) {
+    if action == .copy, let url = s.prLink { copyFromMenu(url.absoluteString, "Link copied") } else { perform(action, on: s, chat: chat) }
   }
 }
 

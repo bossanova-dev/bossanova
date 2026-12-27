@@ -12,6 +12,8 @@ go_library(
         "recorder.go",
         "session.go",
         "steps.go",
+        "watchers_linux.go",
+        "watchers_other.go",
         "wire.go",
     ],
     importpath = "github.com/recurser/bossd-plugin-acp/internal/client",
@@ -26,6 +28,7 @@ go_library(
 go_test(
     name = "client_test",
     srcs = [
+        "errors_test.go",
         "form_test.go",
         "steps_test.go",
     ],

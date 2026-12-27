@@ -144,12 +144,23 @@ func (s *SQLiteHeldReplyStore) MarkAsleep(ctx context.Context, agentSessionID st
 	return nil
 }
 
-// UpdateChat moves every held reply of one chat, in order, to the chat that
-// replaces it.
+// UpdateChat moves every held reply of one chat, in order, and its human tasks
+// to the chat that replaces it.
 func (s *SQLiteHeldReplyStore) UpdateChat(ctx context.Context, oldAgentSessionID, newAgentSessionID string) error {
-	err := sqlcgen.New(s.db).UpdateHeldRepliesChat(ctx, sqlcgen.UpdateHeldRepliesChatParams{OldAgentSessionID: oldAgentSessionID, NewAgentSessionID: newAgentSessionID})
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
+		return fmt.Errorf("begin transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	q := sqlcgen.New(tx)
+	if err := q.UpdateHeldRepliesChat(ctx, sqlcgen.UpdateHeldRepliesChatParams{OldAgentSessionID: oldAgentSessionID, NewAgentSessionID: newAgentSessionID}); err != nil {
 		return fmt.Errorf("move held replies to another chat: %w", err)
+	}
+	if err := q.UpdateHumanTasksChat(ctx, sqlcgen.UpdateHumanTasksChatParams{OldAgentSessionID: oldAgentSessionID, NewAgentSessionID: newAgentSessionID}); err != nil {
+		return fmt.Errorf("move human tasks to another chat: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit transaction: %w", err)
 	}
 	return nil
 }
@@ -183,10 +194,23 @@ func (s *SQLiteHeldReplyStore) MarkInterrupted(ctx context.Context, reason strin
 	return nil
 }
 
-// Delete drops a delivered reply; deleting a missing one is not an error.
+// Delete drops a delivered reply and, when it answered a human task, records on
+// the task that the agent has it. Deleting a missing one is not an error.
 func (s *SQLiteHeldReplyStore) Delete(ctx context.Context, id string) error {
-	if err := sqlcgen.New(s.db).DeleteHeldReply(ctx, id); err != nil {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	q, now := sqlcgen.New(tx), sqlutil.TimeNow()
+	if err := q.MarkHumanTaskDelivered(ctx, sqlcgen.MarkHumanTaskDeliveredParams{DeliveredAt: &now, HeldReplyID: id}); err != nil {
+		return fmt.Errorf("mark human task delivered: %w", err)
+	}
+	if err := q.DeleteHeldReply(ctx, id); err != nil {
 		return fmt.Errorf("delete held reply: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit transaction: %w", err)
 	}
 	return nil
 }

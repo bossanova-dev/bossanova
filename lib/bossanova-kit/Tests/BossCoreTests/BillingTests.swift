@@ -33,4 +33,10 @@ import Testing
     #expect(free.cloudFeatures == "More than 2 machines, teams, triggers and webhooks")
     #expect(OrgBilling().planlessNote.hasPrefix("No subscription."))
   }
+
+  /// Apple takes no app that offers a plan outside its own payments, so the phone only says which one.
+  @Test func aPhoneOffersNoPlan() {
+    #expect(OrgBilling(freeMachineCount: 2).planlessPhoneNote == "Free plan, with up to 2 computers")
+    #expect(OrgBilling().planlessPhoneNote == "No plan")
+  }
 }

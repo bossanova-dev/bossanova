@@ -59,6 +59,8 @@ var viewerCommandDecisions = map[string]viewerCommandDecision{
 	bossanovav1connect.OrchestratorServiceProxySetSessionLabelsProcedure:   {arm: "set_session_labels", builder: typedCommandBuilder(buildSetSessionLabelsCommand), target: targetSessionByField[*pb.ProxySetSessionLabelsRequest](), refuseUnresolved: true},
 	bossanovav1connect.OrchestratorServiceProxyGetSessionTimelineProcedure: {arm: "get_session_timeline", builder: typedCommandBuilder(buildGetSessionTimelineCommand), target: targetSessionByField[*pb.ProxyGetSessionTimelineRequest](), refuseUnresolved: true},
 
+	bossanovav1connect.OrchestratorServiceProxyAnswerHumanTaskProcedure: {arm: "answer_human_task", builder: typedCommandBuilder(buildAnswerHumanTaskCommand), target: targetSessionByField[*pb.ProxyAnswerHumanTaskRequest](), refuseUnresolved: true},
+	bossanovav1connect.OrchestratorServiceProxyCancelHumanTaskProcedure: {arm: "cancel_human_task", builder: typedCommandBuilder(buildCancelHumanTaskCommand), target: targetSessionByField[*pb.ProxyCancelHumanTaskRequest](), refuseUnresolved: true},
 	bossanovav1connect.OrchestratorServiceProxyWakeChatProcedure:        {arm: "wake_chat", builder: typedCommandBuilder(buildWakeChatCommand), target: targetChatByField[*pb.ProxyWakeChatRequest](), refuseUnresolved: true},
 	bossanovav1connect.OrchestratorServiceProxyUpdateChatTitleProcedure: {arm: "update_chat_title", builder: typedCommandBuilder(buildUpdateChatTitleCommand), target: targetChatByField[*pb.ProxyUpdateChatTitleRequest](), refuseUnresolved: true},
 
@@ -87,6 +89,8 @@ var viewerCommandDecisions = map[string]viewerCommandDecision{
 	bossanovav1connect.OrchestratorServiceProxyAddAgentAccountProcedure:      {arm: "add_account", unsignedReason: unsignedNotSentByCLI},
 	bossanovav1connect.OrchestratorServiceProxySaveAgentProcedure:            {arm: "save_agent", unsignedReason: unsignedNotSentByCLI},
 	bossanovav1connect.OrchestratorServiceProxyRemoveAgentProcedure:          {arm: "remove_agent", unsignedReason: unsignedNotSentByCLI},
+	bossanovav1connect.OrchestratorServiceProxyUpdateDaemonSoftwareProcedure: {arm: "update_daemon_software", unsignedReason: unsignedNotSentByCLI},
+	bossanovav1connect.OrchestratorServiceProxyRestartDaemonProcedure:        {arm: "restart_daemon", unsignedReason: unsignedNotSentByCLI},
 	bossanovav1connect.OrchestratorServiceProxyRefreshAgentAccountProcedure:  {arm: "refresh_account", unsignedReason: unsignedNotSentByCLI},
 	bossanovav1connect.OrchestratorServiceProxyUpdateAgentAccountProcedure:   {arm: "update_account", unsignedReason: unsignedNotSentByCLI},
 	bossanovav1connect.OrchestratorServiceProxyRemoveAgentAccountProcedure:   {arm: "remove_account", unsignedReason: unsignedNotSentByCLI},
@@ -107,6 +111,7 @@ var viewerCommandDecisions = map[string]viewerCommandDecision{
 	bossanovav1connect.OrchestratorServiceProxyListAgentModelsProcedure:                 {arm: "list_agent_models", unsignedReason: unsignedObserveRPC},
 	bossanovav1connect.OrchestratorServiceProxyGetDaemonSettingsProcedure:               {arm: "get_daemon_settings", unsignedReason: unsignedObserveRPC},
 	bossanovav1connect.OrchestratorServiceProxyListAddableAgentsProcedure:               {arm: "list_addable_agents", unsignedReason: unsignedObserveRPC},
+	bossanovav1connect.OrchestratorServiceProxyGetDaemonSoftwareProcedure:               {arm: "get_daemon_software", unsignedReason: unsignedObserveRPC},
 	bossanovav1connect.OrchestratorServiceProxyListRepoPRsProcedure:                     {arm: "list_repo_prs", unsignedReason: unsignedObserveRPC},
 	bossanovav1connect.OrchestratorServiceProxyListTrackerIssuesProcedure:               {arm: "list_tracker_issues", unsignedReason: unsignedObserveRPC},
 	bossanovav1connect.OrchestratorServiceProxyGetRepoProcedure:                         {arm: "get_repo", unsignedReason: unsignedObserveRPC},

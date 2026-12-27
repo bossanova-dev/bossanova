@@ -53,6 +53,7 @@ func TestGroupOrderReadWhenHintsArePinned(t *testing.T) {
 		"trigger":     "Creating, testing or inspecting an inbound HTTP or GitHub trigger",
 		"broadcast":   "Sending a broadcast or registering an outcome subscription",
 		"notes":       "Recording or harvesting durable repo-scoped notes",
+		"task":        "Asking a person for a decision, an action or an answer, or answering what an agent asked",
 		"lease":       "Taking or releasing a tracker issue lease before starting work",
 		"webhook":     "Registering, testing or inspecting an outbound session webhook (Bossanova Cloud)",
 		"viewer":      "Approving or revoking local viewer device access",

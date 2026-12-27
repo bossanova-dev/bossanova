@@ -222,6 +222,21 @@ service OrchestratorService {
     option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "chats:write";
   }
+  // Answers an open human task (Session.human_tasks); see
+  // DaemonService.AnswerHumanTask. Routes by session_id with the chat scoped to
+  // that session. A daemon too old to have tasks fails Unimplemented.
+  rpc ProxyAnswerHumanTask(ProxyAnswerHumanTaskRequest) returns (ProxyAnswerHumanTaskResponse) {
+    option (bossanova.v1.authz_level) = AUTHZ_LEVEL_ORG_MEMBER;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
+    option (bossanova.v1.permission) = "chats:write";
+  }
+  // Closes an open human task without an answer; the chat is told. Routes as
+  // ProxyAnswerHumanTask does.
+  rpc ProxyCancelHumanTask(ProxyCancelHumanTaskRequest) returns (ProxyCancelHumanTaskResponse) {
+    option (bossanova.v1.authz_level) = AUTHZ_LEVEL_ORG_MEMBER;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
+    option (bossanova.v1.permission) = "chats:write";
+  }
   // Takes back a reply the daemon holds for a chat; see
   // DaemonService.WithdrawHeldReply. Routes by session_id with the chat scoped
   // to that session. A daemon too old to hold replies fails Unimplemented.
@@ -272,6 +287,24 @@ service OrchestratorService {
     option (bossanova.v1.permission) = "daemons:write";
   }
   rpc ProxyRemoveAgent(ProxyRemoveAgentRequest) returns (ProxyRemoveAgentResponse) {
+    option (bossanova.v1.authz_level) = AUTHZ_LEVEL_USER;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
+    option (bossanova.v1.permission) = "daemons:write";
+  }
+  // Reads what Bossanova software a daemon runs, updates it to the newest
+  // stable release, and restarts it. The daemon refuses the last two unless its
+  // operator lets the cloud control it.
+  rpc ProxyGetDaemonSoftware(ProxyGetDaemonSoftwareRequest) returns (ProxyGetDaemonSoftwareResponse) {
+    option (bossanova.v1.authz_level) = AUTHZ_LEVEL_USER;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
+    option (bossanova.v1.permission) = "daemons:read";
+  }
+  rpc ProxyUpdateDaemonSoftware(ProxyUpdateDaemonSoftwareRequest) returns (ProxyUpdateDaemonSoftwareResponse) {
+    option (bossanova.v1.authz_level) = AUTHZ_LEVEL_USER;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
+    option (bossanova.v1.permission) = "daemons:write";
+  }
+  rpc ProxyRestartDaemon(ProxyRestartDaemonRequest) returns (ProxyRestartDaemonResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_USER;
     option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "daemons:write";
@@ -2284,6 +2317,37 @@ message ProxyAnswerChatQuestionResponse {
   bool is_answered = 1;
 }
 
+// ProxyAnswerHumanTaskRequest mirrors AnswerHumanTaskCommand. The first
+// four fields are required; a sealed request leaves answer empty.
+message ProxyAnswerHumanTaskRequest {
+  string session_id = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string agent_session_id = 2 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string human_task_id = 3 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string answer = 4 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  // The organization whose content key sealed sealed_body. Required with
+  // sealed_body; bosso refuses one that differs from the resolved target.
+  string organization_id = 5 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // Set when the sender sealed this message's body fields; bossd opens it
+  // under the content key of the organization it records for the target.
+  SealedBody sealed_body = 6 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // As AnswerHumanTaskRequest.confidence_reason: set when an agent answers.
+  string confidence_reason = 7 [(bossanova.v1.seal) = SEAL_PART_BODY];
+}
+message ProxyAnswerHumanTaskResponse {
+  HumanTaskState state = 1;
+}
+
+// ProxyCancelHumanTaskRequest mirrors CancelHumanTaskCommand. Every field is
+// required.
+message ProxyCancelHumanTaskRequest {
+  string session_id = 1;
+  string agent_session_id = 2;
+  string human_task_id = 3;
+}
+message ProxyCancelHumanTaskResponse {
+  HumanTaskState state = 1;
+}
+
 message ProxyStopChatRequest {
   string session_id = 1;
   string agent_session_id = 2;
@@ -2553,6 +2617,30 @@ message ProxyRemoveAgentRequest {
 }
 
 message ProxyRemoveAgentResponse {}
+
+message ProxyGetDaemonSoftwareRequest {
+  string daemon_id = 1;
+}
+
+message ProxyGetDaemonSoftwareResponse {
+  DaemonSoftware software = 1;
+}
+
+message ProxyUpdateDaemonSoftwareRequest {
+  string daemon_id = 1;
+}
+
+message ProxyUpdateDaemonSoftwareResponse {
+  DaemonSoftware software = 1;
+}
+
+message ProxyRestartDaemonRequest {
+  string daemon_id = 1;
+}
+
+message ProxyRestartDaemonResponse {
+  DaemonSoftware software = 1;
+}
 
 message ProxyGetDaemonSettingsRequest {
   string daemon_id = 1;

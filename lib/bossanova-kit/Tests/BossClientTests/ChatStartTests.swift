@@ -18,7 +18,7 @@ import Testing
   @Test func onlyNotFoundWaitsForTheRoute() async throws {
     // An offline backend fails at once rather than spending the route wait.
     let started = ContinuousClock.now
-    await #expect(throws: BackendError(.offline, "Not connected to bossd or Bossanova Cloud yet")) {
+    await #expect(throws: BackendError(.offline, "Not connected to Bossanova yet")) {
       try await UnconfiguredBackend().startFirstChat(
         sessionID: "s1", firstMessage: "hi", agent: AgentChoice(), routeWait: .seconds(30))
     }

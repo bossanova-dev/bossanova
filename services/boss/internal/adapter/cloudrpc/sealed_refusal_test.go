@@ -27,6 +27,7 @@ func refusalFixtures() map[protoreflect.FullName]proto.Message {
 		"bossanova.v1.ProxyCreateSessionRequest":      &pb.ProxyCreateSessionRequest{DaemonId: "d-1", RepoId: "repo-1", OrganizationId: refusalOrg, Title: "secret title", Plan: "secret plan"},
 		"bossanova.v1.ProxySendChatMessageRequest":    &pb.ProxySendChatMessageRequest{AgentSessionId: "chat-1", OrganizationId: refusalOrg, Message: "secret message"},
 		"bossanova.v1.ProxyAnswerChatQuestionRequest": &pb.ProxyAnswerChatQuestionRequest{AgentSessionId: "chat-1", QuestionId: "q-1", OrganizationId: refusalOrg, Answer: &pb.ProxyAnswerChatQuestionRequest_Text{Text: "secret answer"}},
+		"bossanova.v1.ProxyAnswerHumanTaskRequest":    &pb.ProxyAnswerHumanTaskRequest{SessionId: "sess-1", AgentSessionId: "chat-1", HumanTaskId: "task-1", OrganizationId: refusalOrg, Answer: "secret answer", ConfidenceReason: "secret reason"},
 		"bossanova.v1.ProxyCreateCronJobRequest":      &pb.ProxyCreateCronJobRequest{RepoId: "repo-1", OrganizationId: refusalOrg, Name: "nightly", Prompt: "secret prompt"},
 		"bossanova.v1.ProxyUpdateCronJobRequest":      &pb.ProxyUpdateCronJobRequest{Id: "cron-1", OrganizationId: refusalOrg, Prompt: proto.String("secret prompt")},
 		"bossanova.v1.ProxyCreateNoteRequest":         &pb.ProxyCreateNoteRequest{RepoId: "repo-1", OrganizationId: refusalOrg, Body: "secret note", Tags: []string{"lesson"}},

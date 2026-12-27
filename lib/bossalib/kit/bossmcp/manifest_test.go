@@ -423,9 +423,12 @@ func TestToolSurfaceSizeRatchet(t *testing.T) {
 	// same method. remove_session and remove_repo gain discard_files (boss repo
 	// remove --discard-files); "Permanently" in their descriptions and argument
 	// docs that restated the argument names pay for it.
+	// RE-PINNED DOWN 2026-12-27: 98 tools / 75,134 bytes (-2 bytes), same method.
+	// The account tools accept grok; shorter subagent_pool and credential docs pay
+	// for it.
 	const (
 		maxToolCount   = 98
-		maxSchemaBytes = 75136
+		maxSchemaBytes = 75134
 	)
 
 	const perTurnCost = "Every tool's name, description and input schema is resident in the cached prompt prefix and is re-paid on EVERY turn of EVERY session, on both providers — Codex cannot even shed it to a subagent."

@@ -77,48 +77,10 @@ func (l *Lifecycle) detectStalePaneProxyPorts(ctx context.Context) {
 	if !l.failoverProxyEnabled() || l.proxyPort == 0 {
 		return
 	}
-	chats, err := l.agentChats.ListWithTmuxSession(ctx)
-	if err != nil {
-		l.logger.Warn().Err(err).Msg("bootstrap stale-proxy sweep: failed to list chats with tmux session")
-		return
-	}
-	for _, chat := range chats {
-		if chat == nil || chat.AgentSessionID == "" {
-			continue
-		}
-		// Only Claude sessions are repaired here; companion URLs in non-Claude panes
-		// survive restart through the durable registry and wait for respawn if the port changes.
-		agentName := chat.AgentName
-		if agentName == "" {
-			agentName = string(domain.AgentAccountProviderClaude)
-		}
-		if agentName != string(domain.AgentAccountProviderClaude) {
-			continue
-		}
-
-		tmuxName := persistedChatPaneName(chat)
-		if tmuxName == "" {
-			sess, serr := l.sessions.Get(ctx, chat.SessionID)
-			if serr != nil {
-				l.logger.Warn().Err(serr).
-					Str("agent_session", chat.AgentSessionID).
-					Str("session", chat.SessionID).
-					Msg("bootstrap stale-proxy sweep: failed to load session; skipping")
-				continue
-			}
-			tmuxName = tmux.ChatSessionName(sess.RepoID, chat.AgentSessionID)
-		}
-		if !l.paneIsLive(ctx, tmuxName) {
-			continue
-		}
-
-		baked, ok := l.paneBakedProxyURL(ctx, tmuxName)
-		if !ok {
-			continue
-		}
+	l.eachLiveClaudePane(ctx, func(chat *domain.AgentChat, tmuxName, baked string) {
 		bakedPort, stale := stalePaneProxyPort(baked, l.proxyPort)
 		if !stale {
-			continue
+			return
 		}
 
 		logEv := func() *zerolog.Event {
@@ -154,7 +116,82 @@ func (l *Lifecycle) detectStalePaneProxyPorts(ctx context.Context) {
 			Provider:  string(domain.AgentAccountProviderClaude),
 			Detail:    detail,
 		})
+	})
+}
+
+// eachLiveClaudePane calls visit for every live Claude pane that has a proxy URL baked into its
+// environment. Only Claude panes: companion URLs in other agents' panes survive a restart through
+// the durable registry and wait for a respawn if the port changes.
+func (l *Lifecycle) eachLiveClaudePane(ctx context.Context, visit func(chat *domain.AgentChat, tmuxName, bakedURL string)) {
+	if l.agentChats == nil {
+		return
 	}
+	chats, err := l.agentChats.ListWithTmuxSession(ctx)
+	if err != nil {
+		l.logger.Warn().Err(err).Msg("open pane sweep: failed to list chats with tmux session")
+		return
+	}
+	for _, chat := range chats {
+		if chat == nil || chat.AgentSessionID == "" {
+			continue
+		}
+		agentName := chat.AgentName
+		if agentName == "" {
+			agentName = string(domain.AgentAccountProviderClaude)
+		}
+		if agentName != string(domain.AgentAccountProviderClaude) {
+			continue
+		}
+
+		tmuxName := persistedChatPaneName(chat)
+		if tmuxName == "" {
+			sess, serr := l.sessions.Get(ctx, chat.SessionID)
+			if serr != nil {
+				l.logger.Warn().Err(serr).
+					Str("agent_session", chat.AgentSessionID).
+					Str("session", chat.SessionID).
+					Msg("open pane sweep: failed to load session; skipping")
+				continue
+			}
+			tmuxName = tmux.ChatSessionName(sess.RepoID, chat.AgentSessionID)
+		}
+		if !l.paneIsLive(ctx, tmuxName) {
+			continue
+		}
+
+		baked, ok := l.paneBakedProxyURL(ctx, tmuxName)
+		if !ok {
+			continue
+		}
+		visit(chat, tmuxName, baked)
+	}
+}
+
+// OpenPanesProxyPort returns the proxy port most open Claude panes are baked to, or zero when none
+// is. A running agent keeps the URL it started with, so a restart that binds this port keeps those
+// chats, and one that binds another has to close them (detectStalePaneProxyPorts). The two differ
+// from the configured port after a run that found it taken.
+func (l *Lifecycle) OpenPanesProxyPort(ctx context.Context) int {
+	if !l.failoverProxyEnabled() {
+		return 0
+	}
+	panes := map[int]int{}
+	best := 0
+	l.eachLiveClaudePane(ctx, func(_ *domain.AgentChat, _, baked string) {
+		u, err := url.Parse(baked)
+		if err != nil || u.Hostname() != "127.0.0.1" {
+			return
+		}
+		port, err := strconv.Atoi(u.Port())
+		if err != nil || port < 1024 || port > 65535 {
+			return
+		}
+		panes[port]++
+		if panes[port] > panes[best] || (panes[port] == panes[best] && port < best) {
+			best = port
+		}
+	})
+	return best
 }
 
 // killStalePane tears down a stale-port pane while keeping its chat row

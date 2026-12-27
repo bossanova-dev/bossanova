@@ -186,6 +186,28 @@ func TestStartTmuxChat_CodexLateRolloutConfirms(t *testing.T) {
 	}
 }
 
+// Grok runs under bossd's own id and has no receipt hook, so its transcript is
+// the receipt.
+func TestStartTmuxChat_AdoptedIDTranscriptConfirms(t *testing.T) {
+	h := newDeliveryHarness(t, 2*time.Second)
+	h.agentFake.CanConfirmDeliveryViaTranscript = true
+	h.agentFake.ResolveInteractiveSessionIDFunc = func(req *bossanovav1.ResolveInteractiveSessionIDRequest) (*bossanovav1.ResolveInteractiveSessionIDResponse, error) {
+		return &bossanovav1.ResolveInteractiveSessionIDResponse{Found: true, SessionId: req.GetRequestedSessionId()}, nil
+	}
+	h.agentFake.ReadTranscriptFunc = func(*bossanovav1.ReadTranscriptRequest) (*bossanovav1.ReadTranscriptResponse, error) {
+		return &bossanovav1.ReadTranscriptResponse{Exists: true, Messages: []*bossanovav1.ChatMessage{
+			{Role: "user", Text: "implement the plan", Timestamp: time.Now().UTC().Format(time.RFC3339Nano)},
+		}}, nil
+	}
+
+	if _, err := h.lc.StartTmuxChat(context.Background(), "sess-1", submitInput("implement the plan"), "T", HookOpts{}); err != nil {
+		t.Fatalf("StartTmuxChat: %v", err)
+	}
+	if len(h.startFailures()) != 0 {
+		t.Fatalf("the transcript must confirm the start: %+v", h.startFailures())
+	}
+}
+
 // A resumed rollout already holds older user turns; they never confirm the new
 // launch's input.
 func TestStartTmuxChat_CodexResumedRolloutWithOnlyOlderTurnsIsReceiptMissing(t *testing.T) {

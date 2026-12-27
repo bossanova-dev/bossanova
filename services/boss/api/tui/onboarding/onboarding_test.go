@@ -1,6 +1,7 @@
 package onboarding
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -112,6 +113,7 @@ func TestOnboardingDoesNotAdvanceWithNoSelectedProviders(t *testing.T) {
 		"claude":      false,
 		"codex":       false,
 		"antigravity": false,
+		"grok":        false,
 	})
 
 	updated, _ := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter, Text: "enter"})
@@ -138,8 +140,8 @@ func TestOnboardingDoneReturnsSelectedPlugins(t *testing.T) {
 		t.Fatalf("expected Done() = true after enter; m = %+v", m)
 	}
 	got := m.SelectedPlugins()
-	if len(got) != 3 || got[0] != "claude" || got[1] != "codex" || got[2] != "antigravity" {
-		t.Fatalf("SelectedPlugins() = %v, want [claude codex antigravity]", got)
+	if want := []string{"claude", "codex", "antigravity", "grok"}; !slices.Equal(got, want) {
+		t.Fatalf("SelectedPlugins() = %v, want %v", got, want)
 	}
 }
 

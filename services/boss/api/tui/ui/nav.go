@@ -72,7 +72,7 @@ type SwitchViewMsg struct {
 	// reauthentication for that account instead of adding a new one
 	// (BOS-1142): the provider chooser is skipped and the flow replaces the
 	// existing row's credential. ReauthProvider selects the matching provider
-	// reauth flow (e.g. "codex", "antigravity").
+	// reauth flow (e.g. "codex", "grok").
 	ReauthAccountID string
 	ReauthProvider  string
 	// JoinRequestID selects a pending join request on ViewSecurityAccess when

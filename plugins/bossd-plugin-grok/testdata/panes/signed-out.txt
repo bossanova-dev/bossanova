@@ -1,0 +1,40 @@
+Approve in your browser to finish signing in.
+
+Open this URL in your browser to approve:
+https://accounts.x.ai/oauth2/device?user_code=ABCD-1234
+
+ABCD-1234
+
+Make sure your browser shows this code.
+
+Waiting for approval…
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

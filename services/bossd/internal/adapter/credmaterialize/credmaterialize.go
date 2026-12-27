@@ -1073,8 +1073,8 @@ func (m *Materializer) MaterializeClaude(ctx context.Context, accountID string) 
 	}, nil
 }
 
-// RemoveAgentAccount deletes the on-disk materialization for an account. For codex
-// it removes the per-account dir; for claude it is a no-op. An absent dir is a
+// RemoveAgentAccount deletes the on-disk materialization for an account: its
+// per-account dir, or nothing for claude. An absent dir is a
 // no-op. It is not called during normal materialize or persist-back.
 func (m *Materializer) RemoveAgentAccount(ctx context.Context, provider, accountID string) error {
 	// ctx is accepted for signature symmetry with the Materialize* methods and
@@ -1084,36 +1084,30 @@ func (m *Materializer) RemoveAgentAccount(ctx context.Context, provider, account
 	if err := validateAccountID(accountID); err != nil {
 		return err
 	}
+	var dir string
 	switch provider {
 	case providerCodex:
-		unlock := m.locks.Lock(lockKey(providerCodex, accountID))
-		defer unlock()
-		dir := m.codexAccountDir(accountID)
-		// RemoveAll follows a symlinked parent; the leaf itself is safe (RemoveAll
-		// unlinks a symlink rather than following it), so only guard the parents.
-		if err := m.assertNoSymlinkChain(m.baseDir, m.accountsRoot(), filepath.Dir(dir)); err != nil {
-			return err
-		}
-		if err := os.RemoveAll(dir); err != nil {
-			return fmt.Errorf("remove codex account dir for %q: %w", accountID, err)
-		}
-		return nil
+		dir = m.codexAccountDir(accountID)
 	case providerAntigravity:
-		unlock := m.locks.Lock(lockKey(providerAntigravity, accountID))
-		defer unlock()
-		dir := m.antigravityAccountDir(accountID)
-		if err := m.assertNoSymlinkChain(m.baseDir, m.accountsRoot(), filepath.Dir(dir)); err != nil {
-			return err
-		}
-		if err := os.RemoveAll(dir); err != nil {
-			return fmt.Errorf("remove antigravity account dir for %q: %w", accountID, err)
-		}
-		return nil
+		dir = m.antigravityAccountDir(accountID)
+	case providerGrok:
+		dir = m.grokAccountDir(accountID)
 	case providerClaude:
 		return nil
 	default:
 		return fmt.Errorf("unknown provider %q", provider)
 	}
+	unlock := m.locks.Lock(lockKey(provider, accountID))
+	defer unlock()
+	// RemoveAll follows a symlinked parent; the leaf itself is safe (RemoveAll
+	// unlinks a symlink rather than following it), so only guard the parents.
+	if err := m.assertNoSymlinkChain(m.baseDir, m.accountsRoot(), filepath.Dir(dir)); err != nil {
+		return err
+	}
+	if err := os.RemoveAll(dir); err != nil {
+		return fmt.Errorf("remove %s account dir for %q: %w", provider, accountID, err)
+	}
+	return nil
 }
 
 // assertNoSymlinkChain rejects any existing symlink among the ordered

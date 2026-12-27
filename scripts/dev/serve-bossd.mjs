@@ -20,6 +20,7 @@ const AGENT_PLUGINS = [
   { name: 'codex', bin: 'bossd-plugin-codex' },
   { name: 'opencode', bin: 'bossd-plugin-opencode' },
   { name: 'antigravity', bin: 'bossd-plugin-antigravity' },
+  { name: 'grok', bin: 'bossd-plugin-grok' },
   { name: 'stub', bin: 'bossd-plugin-stub-runner' },
 ]
 

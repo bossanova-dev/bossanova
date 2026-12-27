@@ -31,8 +31,8 @@ struct AccountFormSheet<Content: View>: View {
   }
 }
 
-/// Registers an account on a daemon: Claude from a setup token; Antigravity and Codex only from a
-/// terminal on the daemon's machine.
+/// Registers an account on a daemon: Claude from a setup token; Grok from a chat's sign-in link;
+/// Antigravity and Codex only from a terminal on the daemon's machine.
 struct AddAgentAccountView: View {
   let model: AppModel
   /// The online daemons; the daemon row shows when there is more than one.
@@ -48,7 +48,7 @@ struct AddAgentAccountView: View {
   @State var error: String?
   @State var isWorking = false
 
-  static let providers = [("antigravity", "Antigravity"), ("claude", "Claude"), ("codex", "Codex")]
+  static let providers = [("antigravity", "Antigravity"), ("claude", "Claude"), ("codex", "Codex"), ("grok", "Grok")]
 
   var machine: String { machineID.isEmpty ? machines.first?.id ?? "" : machineID }
 
@@ -81,6 +81,11 @@ struct AddAgentAccountView: View {
         }
         if provider == "claude" {
           claudeFields
+        } else if provider == "grok" {
+          SettingsRow(
+            "Sign in from a chat",
+            description:
+              "Start a Grok chat on this daemon and open the sign-in link it shows. The daemon then uses that account for every Grok chat.")
         } else {
           SettingsRow(
             "Add it from a terminal",
@@ -184,7 +189,7 @@ struct EditAgentAccountView: View {
   /// `max · on delta`: what the account is, and the machine whose keyring holds this copy.
   var lede: String {
     let a = row.account
-    let plan = a.tier.isEmpty ? (a.provider == "claude" ? "Claude" : a.provider == "codex" ? "Codex" : a.provider) : a.tier
+    let plan = a.tier.isEmpty ? AgentChoice.agentLabel(a.provider) : a.tier
     return "\(plan) · on \(row.machineName.isEmpty ? row.machineID : row.machineName)"
   }
 

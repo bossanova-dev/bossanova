@@ -29,6 +29,8 @@ func DeriveIdentity(ctx context.Context, provider, label string, credential []by
 		return deriveClaudeIdentity(ctx, label, credential, org)
 	case domain.AgentAccountProviderAntigravity:
 		return deriveAntigravityIdentity(credential)
+	case domain.AgentAccountProviderGrok:
+		return deriveGrokIdentity(credential)
 	default:
 		return noIdentity()
 	}
@@ -50,6 +52,17 @@ func deriveAntigravityIdentity(credential []byte) domain.AgentAccountIdentity {
 		Kind:   domain.AgentAccountIdentityKindAntigravityUser,
 		Digest: hex.EncodeToString(digest[:]),
 	}
+}
+
+// deriveGrokIdentity tells a person's own login from the same person signed in
+// for a team, since each has its own allowance.
+func deriveGrokIdentity(credential []byte) domain.AgentAccountIdentity {
+	auth, err := agentcred.ParseGrokAuth(credential)
+	if err != nil || auth.UserID == "" {
+		return noIdentity()
+	}
+	digest := sha256.Sum256([]byte("grok\x00" + auth.UserID + "\x00" + auth.TeamID))
+	return domain.AgentAccountIdentity{Kind: domain.AgentAccountIdentityKindGrokUser, Digest: hex.EncodeToString(digest[:])}
 }
 
 func noIdentity() domain.AgentAccountIdentity {

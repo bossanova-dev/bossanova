@@ -21,6 +21,7 @@ func AgentCLIs() []AgentCLI {
 		{Agent: AgentCodex, Name: "Codex", Command: "codex"},
 		{Agent: AgentHermes, Name: "Hermes", Command: "hermes"},
 		{Agent: AgentAntigravity, Name: "Antigravity", Command: "agy"},
+		{Agent: AgentGrok, Name: "Grok", Command: "grok"},
 	}
 }
 

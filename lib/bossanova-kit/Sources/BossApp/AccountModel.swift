@@ -38,6 +38,9 @@ public final class AccountModel {
   /// The account scope used for enrolment and anchor persistence.
   public var accountScope: String? { (activeTokens ?? auth.tokens).flatMap(Self.accountScope(for:)) }
   public var error: String?
+  /// The cloud whose sign-in ended by itself, while the app shows this Mac's sessions instead and
+  /// says so; nil once the person signs in or dismisses the note.
+  public var expiredSignIn: CloudEnvironment?
   @ObservationIgnored let auth: CloudAuth
   @ObservationIgnored public let local: @Sendable () -> any BossBackend
   /// Moves the views saved here while signed out into the account just signed in to.
@@ -58,10 +61,12 @@ public final class AccountModel {
   @ObservationIgnored var refreshTask: Task<Void, Never>?
   @ObservationIgnored @Dependency(\.backend) var router
 
-  /// `local` builds the signed-out backend; the Mac app passes its daemon backend.
+  /// `local` builds the signed-out backend; the Mac app passes its daemon backend. `worksSignedOut`
+  /// says that backend has sessions to show, so a sign-in the cloud no longer renews gives way to it.
   public init(
     auth: CloudAuth = CloudAuth(),
     local: @escaping @Sendable () -> any BossBackend,
+    worksSignedOut: Bool = false,
     moveViews: @escaping @Sendable (any BossBackend) async -> Void = { await LocalSavedViews().moveAll(to: $0) },
     enrolmentStore: any DeviceEnrolmentStore = KeychainDeviceEnrolmentStore(),
     deviceKeyStore: @escaping DeviceKeyStoreFactory = { KeychainDeviceKeyStore(environment: $0) },
@@ -81,6 +86,17 @@ public final class AccountModel {
     self.localDeviceApprover = localDeviceApprover
     self.enrolmentRefresher = enrolmentRefresher
     self.resetTruster = resetTruster
+    if worksSignedOut {
+      auth.onRefusal { [weak self] token in Task { @MainActor in self?.signInExpired(refreshToken: token) } }
+    }
+  }
+
+  /// Leaves a sign-in the cloud refused for this Mac's own sessions. A sign-in newer than the
+  /// refused token stands.
+  func signInExpired(refreshToken: String) {
+    guard isSignedIn, let stored = auth.tokens, stored.refreshToken == refreshToken else { return }
+    signOut()
+    expiredSignIn = stored.environment
   }
 
   public static func accountScope(for tokens: CloudTokens) -> String? {
@@ -258,6 +274,7 @@ public final class AccountModel {
     name = t.name ?? ""
     activeTokens = t
     isRosterUpgradeRequired = false
+    expiredSignIn = nil
     SessionSnapshot.clear()
     let stored = Self.accountScope(for: t).flatMap { enrolmentStore.load(environment: t.environment, accountScope: $0) }
     let resolved = (try? resolvedGate(for: stored, environment: t.environment)) ?? (nil, .keyless)

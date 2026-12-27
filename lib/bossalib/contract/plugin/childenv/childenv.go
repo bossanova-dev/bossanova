@@ -67,6 +67,7 @@ var pluginPolicies = map[string]Policy{
 		Prefixes: []string{"ANTHROPIC_", "CLAUDE_CODE_", "AWS_", "VERTEX_REGION_"},
 	},
 	"codex": {Prefixes: []string{"OPENAI_", "CODEX_", "AZURE_OPENAI_"}},
+	"grok":  {Names: []string{"XAI_API_KEY"}, Prefixes: []string{"GROK_"}},
 	// OpenCode's provider authentication names are documented at
 	// https://opencode.ai/docs/providers/; use exact names so one provider does
 	// not implicitly grant unrelated credentials with the same vendor prefix.

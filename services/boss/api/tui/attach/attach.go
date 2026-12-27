@@ -845,17 +845,15 @@ func agentDisplayName(name string) string {
 	switch strings.ToLower(name) {
 	case "claude":
 		return "Claude Code"
-	case "codex":
-		return "Codex"
 	case "opencode":
 		return "OpenCode"
-	case "antigravity":
-		return "Antigravity"
 	case "":
 		return "agent"
-	default:
-		return name
 	}
+	if p, ok := ui.ProviderFor(strings.ToLower(name)); ok {
+		return p.Name
+	}
+	return name
 }
 
 func (m Model) displayAgentName() string {

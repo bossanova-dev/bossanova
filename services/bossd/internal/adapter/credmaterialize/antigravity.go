@@ -68,26 +68,16 @@ func (m *Materializer) MaterializeAntigravity(ctx context.Context, accountID str
 		cliDir := filepath.Join(geminiDir, antigravityCLIDirName)
 		tokenPath = filepath.Join(cliDir, antigravityTokenFileName)
 
-		if err := m.assertNoSymlinkChain(m.baseDir, m.accountsRoot(), filepath.Dir(accountHome), accountHome, geminiDir, cliDir); err != nil {
+		if err := m.privateDirs(filepath.Dir(accountHome), accountHome, geminiDir, cliDir); err != nil {
 			return err
 		}
-		if err := os.MkdirAll(cliDir, 0o700); err != nil {
-			return fmt.Errorf("create antigravity account dir: %w", err)
-		}
-		for _, d := range []string{m.accountsRoot(), filepath.Dir(accountHome), accountHome, geminiDir, cliDir} {
-			// #nosec G302 -- Chmod(d, 0o700) on the credential dir chain; 0700 is the tightest usable dir mode
-			if err := os.Chmod(d, 0o700); err != nil {
-				return fmt.Errorf("enforce 0700 on antigravity dir %q: %w", d, err)
-			}
-		}
-		m.writeCacheDirTag()
 
 		if err := m.projectAntigravityBaseHome(ctx, accountHome); err != nil {
 			return fmt.Errorf("project antigravity base home: %w", err)
 		}
 
 		toWrite := blob
-		if reconciled, ok := m.reconcileAntigravityToken(ctx, accountID, tokenPath, blob); ok {
+		if reconciled, ok := m.reconcileTokenFile(ctx, antigravityTokenFile(accountID, tokenPath), blob); ok {
 			toWrite = reconciled
 		}
 		if err := atomicWriteFile(tokenPath, toWrite); err != nil {
@@ -98,25 +88,17 @@ func (m *Materializer) MaterializeAntigravity(ctx context.Context, accountID str
 		return nil
 	}
 
-	if locker, ok := m.store.(CredentialStoreLocker); ok {
-		if err := locker.WithCredentialLock(accountID, work); err != nil {
-			return Materialized{}, nil, err
-		}
-	} else if err := work(); err != nil {
+	if err := m.withCredentialLock(accountID, work); err != nil {
 		return Materialized{}, nil, err
 	}
 
-	recorded := writtenHash
-	persist := func(pctx context.Context) error {
-		return m.persistAntigravityBack(pctx, accountID, tokenPath, &recorded)
-	}
 	return Materialized{
 		Env: map[string]string{
 			"HOME":       accountHome,
 			"SSH_CLIENT": "1",
 		},
 		HomeDir: accountHome,
-	}, persist, nil
+	}, m.persistTokenFile(antigravityTokenFile(accountID, tokenPath), writtenHash), nil
 }
 
 func (m *Materializer) projectAntigravityBaseHome(ctx context.Context, accountHome string) error {
@@ -235,83 +217,8 @@ func projectDirectoryEntries(srcDir, dstDir string, skip map[string]bool) error 
 	return nil
 }
 
-func (m *Materializer) readSafeAntigravityToken(tokenPath string) ([]byte, bool, error) {
-	info, err := os.Lstat(tokenPath)
-	if err != nil {
-		return nil, false, err
-	}
-	if !info.Mode().IsRegular() {
-		m.logger.Warn().Str("path", tokenPath).
-			Msg("credmaterialize: antigravity token is not a regular file; ignoring it")
-		return nil, false, nil
-	}
-	if authFileHasMultipleLinks(tokenPath, info) {
-		m.logger.Warn().Str("path", tokenPath).
-			Msg("credmaterialize: antigravity token has multiple hard links; ignoring it")
-		return nil, false, nil
-	}
-	// #nosec G304 -- reads account-local antigravity token file under lock; internally-derived path
-	current, err := os.ReadFile(tokenPath)
-	if err != nil {
-		return nil, false, err
-	}
-	return current, true, nil
-}
-
-func (m *Materializer) reconcileAntigravityToken(ctx context.Context, accountID, tokenPath string, stored []byte) ([]byte, bool) {
-	lastSum, ok := m.lastAuthWrite(tokenPath)
-	if !ok {
-		return nil, false
-	}
-	if sha256.Sum256(stored) != lastSum {
-		// Store was updated externally (e.g. reauth or cloud sync); prefer stored.
-		return nil, false
-	}
-	current, ok, err := m.readSafeAntigravityToken(tokenPath)
-	if err != nil || !ok {
-		return nil, false
-	}
-	if sha256.Sum256(current) == lastSum || !validAntigravityBlob(current) {
-		return nil, false
-	}
-	if err := m.store.SaveCredential(ctx, accountID, current); err != nil {
-		m.logger.Warn().Err(err).Str("account_id", accountID).
-			Msg("credmaterialize: failed to persist refreshed antigravity token; using stored copy")
-		return nil, false
-	}
-	return current, true
-}
-
-func (m *Materializer) persistAntigravityBack(ctx context.Context, accountID, tokenPath string, recorded *[sha256.Size]byte) error {
-	unlock := m.locks.Lock(lockKey(providerAntigravity, accountID))
-	defer unlock()
-
-	persist := func() error {
-		current, ok, err := m.readSafeAntigravityToken(tokenPath)
-		if err != nil {
-			return fmt.Errorf("read antigravity token at %q for persist-back: %w", tokenPath, err)
-		}
-		if !ok {
-			return nil
-		}
-		currentHash := sha256.Sum256(current)
-		if currentHash == *recorded {
-			return nil
-		}
-		if !validAntigravityBlob(current) {
-			return nil
-		}
-		if err := m.store.SaveCredential(ctx, accountID, current); err != nil {
-			return fmt.Errorf("save refreshed antigravity credential: %w", err)
-		}
-		*recorded = currentHash
-		m.recordAuthWrite(tokenPath, currentHash)
-		return nil
-	}
-	if locker, ok := m.store.(CredentialStoreLocker); ok {
-		return locker.WithCredentialLock(accountID, persist)
-	}
-	return persist()
+func antigravityTokenFile(accountID, path string) tokenFile {
+	return tokenFile{provider: providerAntigravity, accountID: accountID, path: path, isValid: validAntigravityBlob}
 }
 
 func validAntigravityBlob(blob []byte) bool {

@@ -157,6 +157,9 @@ func bossdPluginProcessMatcher(plugins []config.PluginConfig) func(string) bool 
 		}
 	}
 	return func(commandLine string) bool {
+		if isACPClient(commandLine) {
+			return false
+		}
 		for configuredPath := range configuredPaths {
 			if !strings.HasPrefix(filepath.Base(configuredPath), "bossd-plugin-") {
 				continue
@@ -167,6 +170,12 @@ func bossdPluginProcessMatcher(plugins []config.PluginConfig) func(string) bool 
 		}
 		return commandLineStartsWithBossdPluginExecutable(commandLine)
 	}
+}
+
+// isACPClient reports whether a process is a chat or a run of an ACP agent. It
+// is the plugin's own binary, but tmux holds it and it outlives the daemon.
+func isACPClient(commandLine string) bool {
+	return strings.Contains(commandLine, "bossd-plugin-acp chat ") || strings.Contains(commandLine, "bossd-plugin-acp run ")
 }
 
 func commandLineStartsWithBossdPluginExecutable(commandLine string) bool {

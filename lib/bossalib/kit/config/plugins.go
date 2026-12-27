@@ -257,7 +257,10 @@ var platformSuffixes = []string{
 // live-validated the launch path (StartAgentRun/StopRun/IsRunning/ExitStatus drive a
 // real opencode session), so the binary is now a functional agent runner and is
 // discovered like claude/codex. It is intentionally NO LONGER listed here.
+//
+// bossd-plugin-acp serves the agents a person adds and is no agent by itself.
 var nonDiscoverablePlugins = []string{
+	acpPluginBinary,
 	"bossd-plugin-stub-runner",
 }
 

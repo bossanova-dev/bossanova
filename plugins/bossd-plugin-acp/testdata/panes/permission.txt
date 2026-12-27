@@ -1,0 +1,40 @@
+
+[36m▌[39m [1mWhich colour did I choose earlier? One word.[0m
+
+Green
+
+[36m▌[39m [1mUse AskUserQuestion to ask which sizes, multi-select (Small, Medium, Large), then run: touch b.txt[0m
+
+[2m  ? Sizes → Small, Large, extra large[0m
+[2m  ✓ Used Which sizes would you like?[0m
+
+  │ touch b.txt
+[1m Claude over ACP wants to run a command[0m
+ Do you want to allow this?
+
+[36m ▸ 1. Yes[39m
+   2. No
+[2m #qbv88b · ↑↓ to choose · enter to answer · esc to stop
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

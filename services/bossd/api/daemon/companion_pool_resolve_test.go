@@ -51,7 +51,7 @@ func TestResolveSessionSubagentPool_Refusals_Accounts_AC301530(t *testing.T) {
 	})
 	t.Run("an agent with no Claude children", func(t *testing.T) {
 		_, err := f.srv.resolveSessionSubagentPool(ctx, "opencode", "", "zai", "")
-		if codeOf(err) != connect.CodeInvalidArgument || !strings.Contains(err.Error(), "only for Claude, Codex and Antigravity sessions; this one runs opencode") {
+		if codeOf(err) != connect.CodeInvalidArgument || !strings.Contains(err.Error(), "only for Claude, Codex, Antigravity and Grok sessions; this one runs opencode") {
 			t.Fatalf("err = %v", err)
 		}
 	})

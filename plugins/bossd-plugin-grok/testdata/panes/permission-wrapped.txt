@@ -1,0 +1,40 @@
+╭────────────────────────────────────────────────────────────────────╮
+│                                                                    │
+│                             ⠀⠀⠀⣀⣤⣤⣀⠀⠀⡠                             │
+│                             ⠀⢀⡾⠋⠁⠀⢁⢴⡎⠀                             │
+│                             ⠀⢸⡇⠀⠀⠐⠁⢀⣿⠀                             │
+│                             ⠀⢈⠗⢀⣀⣀⣠⡾⠃⠀                             │
+│                             ⠐⠁⠀⠈⠉⠉⠉⠀⠀⠀                             │
+│                                                                    │
+│ Grok Build  1.0.116                                                │
+│ /h/u/.c/boss-grok/work                                             │
+│ Model · Scripted                                                   │
+│ /help for commands                                                 │
+│                                                                    │
+╰────────────────────────────────────────────────────────────────────╯
+
+❯ SHELL[python3 -c "print(1)" --with-a-very-long-argument-that-
+  wraps=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  ]
+
+◆ Running the requested command
+$ python3 -c "print(1)"
+  --with-a-very-long-argument-that-wraps=aaaaaaaaaaaaaaaaaaaaaaaaaaa
+  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+◆ Run the requested command… 5.8s                            6.3s ⇣120
+┃
+┃  ›  Run the requested command
+┃  │ python3 -c "print(1)"·
+┃  ┆ --with-a-very-long-argument-that-wraps=aaaaaaaaaaaaaaaaaaaaaaaa
+┃  ┆ aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+┃  e edit pattern
+┃
+┃  1 (○) Always allow: python3 -c print(1) --with-a-very-long-argu…
+┃  3 (●) Yes, proceed
+┃  4 (○) No, reject (type to add feedback)
+┃  5 (○) Never allow: python3 -c
+┃    (○) Yes, and don't ask again for anything (always-approve mode)
+┃
+
+
+

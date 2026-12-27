@@ -1,0 +1,40 @@
+╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│                                                                                                                      │
+│                                                      ⠀⠀⠀⣀⣤⣤⣀⠀⠀⡠                                                      │
+│                                                      ⠀⢀⡾⠋⠁⠀⢁⢴⡎⠀                                                      │
+│                                                      ⠀⢸⡇⠀⠀⠐⠁⢀⣿⠀                                                      │
+│                                                      ⠀⢈⠗⢀⣀⣀⣠⡾⠃⠀                                                      │
+│                                                      ⠐⠁⠀⠈⠉⠉⠉⠀⠀⠀                                                      │
+│                                                                                                                      │
+│ Grok Build  1.0.116                                                                                                  │
+│ /h/u/.c/boss-grok/work                                                                                               │
+│ Model · Scripted                                                                                                     │
+│ /help for commands                                                                                                   │
+│                                                                                                                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+❯ WRITE[/home/user/.cache/boss-grok/work/new.txt]
+
+◆ Create new.txt
+
+  1  alpha
+  2  beta
+◆ Running Write `/home/user/.cache/boss-grok/work/new.txt` 5.8s                                                6.3s ⇣120
+┃
+┃  ›  Allow Edit to /home/user/.cache/boss-grok/work/new.txt?
+┃
+┃  2 (○) Yes, allow edits in work/ and memory for this session
+┃  3 (●) Yes
+┃  4 (○) No, reject (type to add feedback)
+┃    (○) Yes, and don't ask again for anything (always-approve mode)
+┃
+
+
+
+
+
+
+
+
+
+

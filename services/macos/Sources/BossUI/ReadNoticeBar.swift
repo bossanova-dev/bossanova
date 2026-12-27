@@ -1,4 +1,5 @@
 import BossApp
+import BossClient
 import BossCore
 import Dependencies
 import SwiftUI
@@ -22,6 +23,31 @@ struct ReadNoticeBar: View {
       .padding(.horizontal, Scale.sp16)
       .padding(.bottom, Scale.sp12)
     }
+  }
+}
+
+/// Over this Mac's sessions, when the cloud sign-in ended by itself: why other machines are gone,
+/// and the way back. It shows the code to approve, since signing in finishes in the browser.
+struct SignInExpiredLine: View {
+  let account: AccountModel
+  let cloud: CloudEnvironment
+
+  var body: some View {
+    HStack(spacing: Scale.sp12) {
+      if case .waiting(let code, _) = account.state {
+        Text("Approve code \(code) in your browser to finish signing in.")
+        Button("Cancel") { account.cancel() }.linkButton()
+      } else {
+        Text(account.error ?? "Your Bossanova Cloud sign-in expired, so these are this Mac’s sessions.")
+        Button("Sign in") { account.signIn(cloud) }.linkButton()
+        Button("Dismiss") { account.expiredSignIn = nil }.linkButton()
+      }
+      Spacer(minLength: 0)
+    }
+    .font(.system(size: Scale.fsSmall))
+    .foregroundStyle(Palette.secondary)
+    .padding(.horizontal, Scale.sp16)
+    .padding(.bottom, Scale.sp12)
   }
 }
 

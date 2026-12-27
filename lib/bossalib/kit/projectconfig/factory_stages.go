@@ -50,6 +50,7 @@ const (
 	agentClaude      = "claude"
 	agentCodex       = "codex"
 	agentAntigravity = "antigravity"
+	agentGrok        = "grok"
 )
 
 // FactoryAgent is one coding agent a factory stage can run under: its daemon
@@ -63,6 +64,7 @@ var factoryAgents = []FactoryAgent{
 	{Name: agentClaude, CLI: "claude"},
 	{Name: agentCodex, CLI: "codex"},
 	{Name: agentAntigravity, CLI: "agy"},
+	{Name: agentGrok, CLI: "grok"},
 }
 
 // FactoryAgents returns a copy of the supported factory agents in

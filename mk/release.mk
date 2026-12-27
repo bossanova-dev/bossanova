@@ -63,7 +63,7 @@ db-staging:
 db-production:
 	$(call db_proxy,bossanova_production,production)
 
-## macos-release: Build, sign, notarize and upload Bossanova.app to the latest production release (run on a Mac after it finishes)
+## macos-release: Build Bossanova.app for the latest production release, have GitHub sign it, and publish it (run on any Mac after the release finishes)
 macos-release:
 	scripts/release/macos-release.sh
 

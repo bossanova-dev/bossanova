@@ -49,7 +49,7 @@ const (
 )
 
 // registerProviders is the ordered provider chooser (alphabetical).
-var registerProviders = []string{"antigravity", "claude", "codex"}
+var registerProviders = []string{"antigravity", "claude", "codex", "grok"}
 
 // vendorChoiceLabel is the provider chooser's last row, after registerProviders:
 // Claude with a third-party Anthropic-compatible key instead of an Anthropic
@@ -375,8 +375,8 @@ func (m AgentAccountRegisterModel) startFlow(provider string) (AgentAccountRegis
 
 	// Pick the subprocess seam. An injected exec (tests) always wins verbatim.
 	//
-	// In production the two providers diverge deliberately. Codex keeps the
-	// DevNull-stdin exec: its device flow only prints a URL and polls, and
+	// In production the providers diverge deliberately. Codex and Grok keep the
+	// DevNull-stdin exec: a device flow only prints a URL and polls, and
 	// codexCapture depends on LIVE line streaming for disabled-device-auth
 	// detection and its timeout kill, so it must not be wrapped in a handoff
 	// that blocks the render loop. Claude goes through the tea.Exec bridge,
@@ -426,21 +426,21 @@ func (m AgentAccountRegisterModel) startFlow(provider string) (AgentAccountRegis
 			} else {
 				err = accountflow.RunCodexAdd(flowCtx, opts)
 			}
-		case "antigravity":
+		case "antigravity", "grok":
 			if remote != "" {
-				donec <- antigravityRemoteRefusal(remote, reauthID)
+				donec <- loginRemoteRefusal(prov, remote, reauthID)
 				return
 			}
-			opts := accountflow.AntigravityOptions{
+			opts := accountflow.LoginOptions{
 				Exec:     exec,
 				Prompter: prompter,
 				Client:   client,
 				HomeDir:  home,
 			}
 			if reauthID != "" {
-				err = accountflow.RunAntigravityReauth(flowCtx, opts, reauthID)
+				err = accountflow.RunLoginReauth(flowCtx, prov, opts, reauthID)
 			} else {
-				err = accountflow.RunAntigravityAdd(flowCtx, opts)
+				err = accountflow.RunLoginAdd(flowCtx, prov, opts)
 			}
 		default: // claude
 			opts := accountflow.ClaudeOptions{
@@ -515,15 +515,16 @@ func codexRemoteRefusal(destination, reauthAccountID string) error {
 		destination, remedy, destination)}
 }
 
-func antigravityRemoteRefusal(destination, reauthAccountID string) error {
-	remedy := "boss account add antigravity"
+// loginRemoteRefusal is codexRemoteRefusal for the agents RunLoginAdd signs in.
+func loginRemoteRefusal(provider, destination, reauthAccountID string) error {
+	remedy := "boss account add " + provider
 	if reauthAccountID != "" {
 		remedy = "boss account reauth " + reauthAccountID
 	}
 	return &registrationRefusedError{msg: fmt.Sprintf(
-		"antigravity registration runs `agy` on this machine, not on %s, and this machine need not have the agy CLI at all. "+
-			"Run `%s` in a shell on %s instead.",
-		destination, remedy, destination)}
+		"%s registration runs `%s` on this machine, not on %s, and this machine need not have the %[2]s CLI at all. "+
+			"Run `%[4]s` in a shell on %[3]s instead.",
+		provider, accountflow.LoginBinary(provider), destination, remedy)}
 }
 
 // claudeRemotePasteNotice is the line shown before the token prompt in a --host

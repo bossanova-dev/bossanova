@@ -171,6 +171,8 @@ type ProxyServer struct {
 	// port and fell back to an ephemeral one (BOS-1563). Written once in
 	// Listen before Serve starts; read via FixedPortLost.
 	fixedPortLost bool
+	// openPanesPort is ProxyServerConfig.OpenPanesPort.
+	openPanesPort int
 
 	listener net.Listener
 	srv      *http.Server
@@ -330,6 +332,9 @@ type ProxyServerConfig struct {
 	// falls back to an ephemeral port (non-fatal). 0 keeps today's ephemeral
 	// (":0") behavior as an explicit opt-out.
 	Port int
+	// OpenPanesPort is the port open panes are baked to, when a previous run lost Port and served
+	// from another. Listen prefers it, since moving back to Port would close those chats.
+	OpenPanesPort int
 	// Now overrides the clock used by the pass-through Warn rate-limiter and the
 	// minute-bucket counters. Defaults to time.Now; set by tests to advance the
 	// one-minute window deterministically. Production leaves it nil.
@@ -371,6 +376,7 @@ func NewProxyServer(cfg ProxyServerConfig) (*ProxyServer, error) {
 		upstream:         u,
 		transport:        transport,
 		port:             cfg.Port,
+		openPanesPort:    cfg.OpenPanesPort,
 		ssePeekByteCap:   sseErrorPeekByteCap,
 		ssePeekDeadline:  sseErrorPeekDeadline,
 		hashToTarget:     map[string]string{},
@@ -410,18 +416,36 @@ func NewProxyServer(cfg ProxyServerConfig) (*ProxyServer, error) {
 // ephemeral fallback (BOS-1530). The probe and bind run under a per-port
 // cross-process lock (BOS-1617).
 //
+// The port open panes are baked to comes first when it differs from the fixed one (OpenPanesPort).
+//
 // p.port == 0 keeps today's OS-assigned ephemeral bind as an explicit opt-out.
 func (p *ProxyServer) Listen() error {
 	lc := net.ListenConfig{Control: reusableSocketControl}
 
 	var ln net.Listener
 	var err error
-	if p.port > 0 {
-		ln, p.fixedPortLost, err = p.listenFixed(&lc)
-		if p.fixedPortLost {
+	if p.port > 0 && p.openPanesPort > 0 && p.openPanesPort != p.port {
+		if ln, err = p.listenFixed(&lc, p.openPanesPort); err != nil {
+			p.logger.Warn().Err(err).Int("configured_port", p.port).Int("open_panes_port", p.openPanesPort).
+				Msg("failover proxy: the port open chats use is unavailable; those chats restart on the port bound next")
+		} else {
+			p.logger.Info().Int("configured_port", p.port).Int("open_panes_port", p.openPanesPort).
+				Msg("failover proxy: kept the port open chats use")
+		}
+	}
+	if ln == nil && p.port > 0 {
+		if ln, err = p.listenFixed(&lc, p.port); err != nil {
+			p.fixedPortLost = true
+			if errors.Is(err, errFixedPortHeld) {
+				p.logger.Error().Int("configured_port", p.port).
+					Msg("failover proxy: another listener already holds the fixed port (likely a second bossd, such as a verify stack or dev daemon, or a foreign process); refusing to co-bind, falling back to an ephemeral port")
+			} else {
+				p.logger.Error().Err(err).Int("configured_port", p.port).
+					Msg("failover proxy: fixed port unavailable, falling back to an ephemeral port")
+			}
 			ln, err = lc.Listen(context.Background(), "tcp", "127.0.0.1:0")
 		}
-	} else {
+	} else if ln == nil {
 		ln, err = lc.Listen(context.Background(), "tcp", "127.0.0.1:0")
 	}
 	if err != nil {
@@ -437,34 +461,6 @@ func (p *ProxyServer) Listen() error {
 		ReadHeaderTimeout: proxyReadHeaderTimeout,
 	}
 	return nil
-}
-
-// listenFixed releases the port lock before the caller's ephemeral fallback.
-func (p *ProxyServer) listenFixed(lc *net.ListenConfig) (net.Listener, bool, error) {
-	release, err := acquireFixedPortLock(p.port, fixedPortLockWait)
-	if err != nil {
-		p.logger.Warn().Err(err).Int("configured_port", p.port).
-			Msg("failover proxy: fixed port lock unavailable; probing and binding without serialization")
-	} else {
-		defer release()
-	}
-	addr := fmt.Sprintf("127.0.0.1:%d", p.port)
-	held := fixedPortHeldByLiveListener(addr, fixedPortProbeTimeout)
-	if afterFixedPortProbe != nil {
-		afterFixedPortProbe(addr)
-	}
-	if held {
-		p.logger.Error().Int("configured_port", p.port).
-			Msg("failover proxy: another listener already holds the fixed port (likely a second bossd, such as a verify stack or dev daemon, or a foreign process); refusing to co-bind, falling back to an ephemeral port")
-		return nil, true, nil
-	}
-	ln, err := lc.Listen(context.Background(), "tcp", addr)
-	if err != nil {
-		p.logger.Error().Err(err).Int("configured_port", p.port).
-			Msg("failover proxy: fixed port unavailable, falling back to an ephemeral port")
-		return nil, true, err
-	}
-	return ln, false, nil
 }
 
 // ConfiguredPort returns the requested port, or zero for explicit ephemeral binding.

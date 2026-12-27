@@ -1129,7 +1129,7 @@ func (c *Client) captureVisibleStyled(ctx context.Context, sessionName string) (
 	if err != nil {
 		return "", fmt.Errorf("capture styled pane %q: %w", sessionName, err)
 	}
-	return string(out), nil
+	return boxGrokComposer(string(out), grokStyledMarker), nil
 }
 
 // sendPlanOpts customizes SendPlan timing. Production callers never build one
@@ -1675,6 +1675,8 @@ func (c *Client) sendPlan(ctx context.Context, sessionName, plan string, opts se
 			settled := c.awaitComposerSettled(ctx, sessionName, before, opts.pasteSettleWait, opts.submitVerifyTick)
 			if drawn.collapsed {
 				drawn.placeholder = placeholderIn(settled, drawn.text)
+				// Grok shows some pastes that Claude would collapse.
+				drawn.collapsed = !composerHoldsExactly(settled, drawn.text)
 			}
 		}
 		return nil

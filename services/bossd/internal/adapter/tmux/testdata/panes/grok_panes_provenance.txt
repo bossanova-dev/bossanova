@@ -1,0 +1,6 @@
+Grok Build CLI 1.0.116 run as `grok --minimal --trust` against a scripted model, capture-pane -p -e.
+composer_idle, draft, paste, menu, shell: 100x30 pane. scroll: 60x16 pane holding a 900-word paste.
+queued_midturn: 120x40 pane, a message sent while an earlier turn ran.
+paste: a 14-line paste, which Grok folds. menu: "/boss-plan" typed, its menu open.
+plan_approval: a plan prompt opened by a message sent through bossd, cut above that message.
+Not edited otherwise.

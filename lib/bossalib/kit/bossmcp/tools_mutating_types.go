@@ -175,7 +175,7 @@ type CreateSessionArgs struct {
 	Agent            string  `json:"agent,omitempty" jsonschema:"agent runner plugin name (empty = server default)"`
 	Account          *string `json:"account,omitempty" jsonschema:"account id or label; empty = system default"`
 	Pool             *string `json:"pool,omitempty" jsonschema:"main agent pool: name or anthropic; Claude only; not with account"`
-	SubagentPool     *string `json:"subagent_pool,omitempty" jsonschema:"subagent pool: name or anthropic. Claude: no-model subagents, not the main pool. Codex/antigravity: all Claude children. Omitted = repo default; empty = none"`
+	SubagentPool     *string `json:"subagent_pool,omitempty" jsonschema:"subagent pool: name or anthropic. Claude: no-model subagents, not the main pool. Others: all Claude children. Omitted = repo default; empty = none"`
 	BaseBranch       string  `json:"base_branch,omitempty" jsonschema:"base branch to create the session from (empty = repo default)"`
 	BranchName       *string `json:"branch_name,omitempty" jsonschema:"explicit branch name; an active owner is attached (see DEDUP)"`
 	ForceBranch      bool    `json:"force_branch,omitempty" jsonschema:"remove any existing branch with the same name before creating"`
@@ -318,10 +318,10 @@ type UpdateCronJobArgs struct {
 // add request sent as the credential. The credential is inbound only — no
 // response ever returns it.
 type AddAgentAccountArgs struct {
-	Provider   string            `json:"provider" jsonschema:"account provider (antigravity|claude|codex)"`
+	Provider   string            `json:"provider" jsonschema:"account provider (antigravity|claude|codex|grok)"`
 	Label      string            `json:"label" jsonschema:"label, unique per provider"`
 	Priority   int32             `json:"priority,omitempty" jsonschema:"lower = preferred"`
-	Credential string            `json:"credential,omitempty" jsonschema:"Claude setup token, Codex auth.json, antigravity-oauth-token JSON, or upstream API key; never returned"`
+	Credential string            `json:"credential,omitempty" jsonschema:"Claude setup token, Codex or Grok auth.json, antigravity-oauth-token, or upstream key; never returned"`
 	Preset     string            `json:"preset,omitempty" jsonschema:"claude only: deepseek|zai|kimi|openrouter|custom; fills base_url, auth_scheme, model"`
 	Upstream   string            `json:"upstream,omitempty" jsonschema:"claude only: pool to add the key to; an existing pool needs only this"`
 	NewPool    bool              `json:"new_pool,omitempty" jsonschema:"needed to start a new pool once any exists"`

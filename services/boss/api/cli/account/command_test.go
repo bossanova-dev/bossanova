@@ -76,7 +76,7 @@ func TestAccountLSProviderHelpMatchesAdd_Accounts_AC262201(t *testing.T) {
 	lsHelp := runHelp("ls")
 	addHelp := runHelp("add")
 
-	const wantLSUsage = "Filter by provider (antigravity|claude|codex)"
+	const wantLSUsage = "Filter by provider (antigravity|claude|codex|grok)"
 	if !strings.Contains(lsHelp, wantLSUsage) {
 		t.Fatalf("ls --help missing %q:\n%s", wantLSUsage, lsHelp)
 	}

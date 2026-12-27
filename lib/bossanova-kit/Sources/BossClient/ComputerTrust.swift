@@ -78,7 +78,7 @@ public enum ComputerTrust: Sendable, Equatable {
 public struct KeychainComputerPinStore: ComputerPinStore {
   public let service: String
 
-  public init(service: String = "dev.bossanova.app.computer-pin") { self.service = service }
+  public init(service: String = KeychainScope.service("dev.bossanova.app.computer-pin")) { self.service = service }
 
   private func query(_ cloudID: String, _ environment: CloudEnvironment, _ accountScope: String) -> [String: Any] {
     [

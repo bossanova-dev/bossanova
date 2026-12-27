@@ -1,0 +1,35 @@
+[1m[36m❯ [39mPLANFULL now[0m
+
+◆ [1mPlan mode entered[0m
+
+[2mPlan file: /tmp/gk-e2e/home/.grok/sessions/%2Ftmp%2Fgk-e2e%2Fwt%2Fdemo%2Fhello/7566bec1-c556-4e4f-a790-c191f3be5418/plan.md[0m
+[2mAgent entered plan mode · active permission mode: auto-review · file edits outside session plan.md blocked until plan mode exits[0m
+◆ [1mCreate [0m[36m/tmp/gk-e2e/home/.grok/sessions/%2Ftmp%2Fgk-e2e%2Fwt%2Fdemo%2Fhello/7566bec1-c556-4e4f-a790-c191f3be5418/plan.md[39m
+
+  [32m1[39m  [32m# Ship the widget[39m
+  [32m2[39m
+  [32m3[39m  [32m1. Add the table[39m
+  [32m4[39m  [32m2. Wire the API[39m
+[1;4mShip the widget[0m
+
+1. Add the table
+2. Wire the API
+[38;5;5m◆ [1m[39mPlan [0mExit
+
+
+
+
+
+
+[38;5;2m⠼ [39mRunning [38;5;4mPlan: Exit[39m 34s                                                                                                                                                                        34s ⇣120
+[1mWaiting for plan approval[0m
+[2ma approve · s request changes · q quit plan
+
+
+
+
+
+
+
+
+

@@ -87,5 +87,36 @@ func fallbackAgentInfos() []rpc.AgentInfo {
 				},
 			},
 		},
+		{
+			Name: "grok",
+			UserSettings: []rpc.UserSetting{
+				{
+					Key:          "dangerously_skip_permissions",
+					Label:        "Skip permission prompts",
+					Description:  "Run Grok with --always-approve. Use only in trusted worktrees.",
+					Type:         rpc.SettingTypeBool,
+					DefaultValue: "false",
+				},
+				{
+					Key:           "permission_mode",
+					Label:         "Permission mode",
+					Description:   "What Grok asks about before it acts. Empty uses Grok's own setting.",
+					Type:          rpc.SettingTypeEnum,
+					AllowedValues: []string{"", "default", "acceptEdits", "auto", "plan"},
+				},
+				{
+					Key:         "model",
+					Label:       "Model",
+					Description: "Used when a chat doesn't choose its own model. Empty uses Grok's default.",
+					Type:        rpc.SettingTypeString,
+				},
+				{
+					Key:         "effort",
+					Label:       "Reasoning effort",
+					Description: "Used when a chat doesn't choose its own effort. Empty uses the model's default.",
+					Type:        rpc.SettingTypeString,
+				},
+			},
+		},
 	}
 }

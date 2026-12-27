@@ -6,6 +6,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/recurser/boss/api/tui/ui"
+	"github.com/recurser/boss/internal/accountflow"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 )
 
@@ -185,7 +186,7 @@ func accountReauthSupported(a *pb.AgentAccount) bool {
 		return false
 	}
 	p := a.GetProvider()
-	return p == accountReauthProvider || p == "antigravity"
+	return p == accountReauthProvider || accountflow.LoginBinary(p) != ""
 }
 
 // accountReauthUnsupportedStatus is the in-place refusal shown when [R] is

@@ -13,6 +13,7 @@ const (
 	AgentAccountProviderClaude      AgentAccountProvider = "claude"
 	AgentAccountProviderCodex       AgentAccountProvider = "codex"
 	AgentAccountProviderAntigravity AgentAccountProvider = "antigravity"
+	AgentAccountProviderGrok        AgentAccountProvider = "grok"
 )
 
 // AgentAccountStatus is the enabled/disabled state of an account.
@@ -151,6 +152,7 @@ const (
 	AgentAccountIdentityKindNone            AgentAccountIdentityKind = "none"
 	AgentAccountIdentityKindCodexUser       AgentAccountIdentityKind = "codex_user"
 	AgentAccountIdentityKindAntigravityUser AgentAccountIdentityKind = "antigravity_user"
+	AgentAccountIdentityKindGrokUser        AgentAccountIdentityKind = "grok_user"
 	// AgentAccountIdentityKindClaudeOrganizationLabel digests the Anthropic organization
 	// id together with the normalized account label. The org alone names an
 	// organization, not a person, so the label keeps two seats on one Team org
@@ -171,6 +173,7 @@ type AgentAccountIdentity struct {
 func (i AgentAccountIdentity) IsConfident() bool {
 	return i.Kind == AgentAccountIdentityKindCodexUser ||
 		i.Kind == AgentAccountIdentityKindAntigravityUser ||
+		i.Kind == AgentAccountIdentityKindGrokUser ||
 		i.Kind == AgentAccountIdentityKindClaudeOrganizationLabel
 }
 

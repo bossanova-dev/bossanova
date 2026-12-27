@@ -1,0 +1,40 @@
+╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│                                                                                                                      │
+│                                                      ⠀⠀⠀⣀⣤⣤⣀⠀⠀⡠                                                      │
+│                                                      ⠀⢀⡾⠋⠁⠀⢁⢴⡎⠀                                                      │
+│                                                      ⠀⢸⡇⠀⠀⠐⠁⢀⣿⠀                                                      │
+│                                                      ⠀⢈⠗⢀⣀⣀⣠⡾⠃⠀                                                      │
+│                                                      ⠐⠁⠀⠈⠉⠉⠉⠀⠀⠀                                                      │
+│                                                                                                                      │
+│ Grok Build  1.0.116                                                                                                  │
+│ /h/u/.c/boss-grok/work                                                                                               │
+│ Model · Scripted                                                                                                     │
+│ /help for commands                                                                                                   │
+│                                                                                                                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+❯ BG[sleep 20; echo finished]
+
+◆ Task started: Run it in the background
+Done: <task-id>668520a3-b5fa-4081-abcb-f408a269ecbd</task-id>
+<task-type>bash</task-type>
+<output-file>/home/user/.cache/boss-grok/home/sessions/%2Fhome%2Fuser%2F.cac
+Worked for 0.9s
+○ 1 command still running
+❯
+Scripted · always-approve · 120 / 128k (0%) · ctrl+o transcript
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

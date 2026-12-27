@@ -72,6 +72,7 @@ var questionHookOptOutAgents = map[string]bool{
 	"antigravity": true,
 	"claude":      true,
 	"codex":       true,
+	"grok":        true,
 }
 
 // withQuestionHookEnv overlays the loopback question-hook context onto a

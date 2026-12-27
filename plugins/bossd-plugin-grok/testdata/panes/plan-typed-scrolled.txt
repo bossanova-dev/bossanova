@@ -1,0 +1,40 @@
+│                             ⠐⠁⠀⠈⠉⠉⠉⠀⠀⠀                             │
+│                                                                    │
+│ Grok Build  1.0.116                                                │
+│ /h/u/.c/boss-grok/work                                             │
+│ Model · Scripted                                                   │
+│ /help for commands                                                 │
+│                                                                    │
+╰────────────────────────────────────────────────────────────────────╯
+
+❯ PLANFULL
+
+◆ Plan mode entered
+
+Plan file: /home/user/.cache/boss-grok/home/sessions/
+%2Fhome%2Fuser%2F.cache%2Fboss-grok%2Fwork/01a2b57e-0e75-74f3-b9f3-
+009227c1b3d6/plan.md
+Agent entered plan mode · active permission mode: always-approve ·
+file edits outside session plan.md blocked until plan mode exits
+◆ Create /home/user/.cache/boss-grok/home/sessions/
+         %2Fhome%2Fuser%2F.cache%2Fboss-grok%2Fwork/01a2b57e-0e75-
+         74f3-b9f3-009227c1b3d6/plan.md
+
+  1  # Ship the widget
+  2
+  3  1. Add the table
+  4  2. Wire the API
+Ship the widget
+
+1. Add the table
+2. Wire the API
+◆ Plan Exit
+
+
+
+
+
+⠴ Running Plan: Exit 2.0s                                    2.6s ⇣120
+Waiting for plan approval
+enter request changes · tab plan · esc back
+being quick to roll back                                             █

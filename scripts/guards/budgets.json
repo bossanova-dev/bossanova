@@ -112,7 +112,6 @@
       "services/bossd/internal/session:Lifecycle.StartTmuxChat": 131,
       "services/bossd/internal/session:Lifecycle.SwitchAgentAccount": 46,
       "services/bossd/internal/session:Lifecycle.adoptSurvivingPaneProxyTokens": 35,
-      "services/bossd/internal/session:Lifecycle.awaitDeliveryReceipt": 32,
       "services/bossd/internal/session:Lifecycle.finalizeAdvanced": 38,
       "services/bossd/internal/session:Lifecycle.reapExpiredKeptWorktrees": 55,
       "services/bossd/internal/session:Lifecycle.relaunchDroppedRun": 43,

@@ -5,6 +5,7 @@ go_library(
     srcs = [
         "agentcred.go",
         "codex.go",
+        "grok.go",
         "label.go",
         "upstream.go",
         "upstream_add.go",
@@ -21,6 +22,7 @@ go_test(
         "agentcred_test.go",
         "codex_identity_test.go",
         "codex_test.go",
+        "grok_test.go",
         "label_test.go",
         "upstream_add_test.go",
         "upstream_pool_test.go",

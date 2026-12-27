@@ -1,0 +1,35 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "terminal",
+    srcs = [
+        "chat.go",
+        "composer.go",
+        "menu.go",
+        "model.go",
+    ],
+    importpath = "github.com/recurser/bossd-plugin-acp/internal/terminal",
+    visibility = ["//plugins/bossd-plugin-acp:__subpackages__"],
+    deps = [
+        "//plugins/bossd-plugin-acp/internal/client",
+        "//plugins/bossd-plugin-acp/internal/state",
+        "@com_github_charmbracelet_x_ansi//:ansi",
+        "@land_charm_bubbletea_v2//:bubbletea",
+        "@land_charm_lipgloss_v2//:lipgloss",
+    ],
+)
+
+go_test(
+    name = "terminal_test",
+    srcs = [
+        "chat_test.go",
+        "model_test.go",
+    ],
+    embed = [":terminal"],
+    deps = [
+        "//plugins/bossd-plugin-acp/internal/client",
+        "//plugins/bossd-plugin-acp/internal/state",
+        "@com_github_charmbracelet_x_ansi//:ansi",
+        "@land_charm_bubbletea_v2//:bubbletea",
+    ],
+)

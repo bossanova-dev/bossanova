@@ -1,0 +1,40 @@
+╭────────────────────────────────────────────────────────────────────╮
+│                                                                    │
+│                             ⠀⠀⠀⣀⣤⣤⣀⠀⠀⡠                             │
+│                             ⠀⢀⡾⠋⠁⠀⢁⢴⡎⠀                             │
+│                             ⠀⢸⡇⠀⠀⠐⠁⢀⣿⠀                             │
+│                             ⠀⢈⠗⢀⣀⣀⣠⡾⠃⠀                             │
+│                             ⠐⠁⠀⠈⠉⠉⠉⠀⠀⠀                             │
+│                                                                    │
+│ Grok Build  1.0.116                                                │
+│ ~/.c/boss-grok/work                                                │
+│ Model · Scripted                                                   │
+│ /help for commands                                                 │
+│                                                                    │
+╰────────────────────────────────────────────────────────────────────╯
+
+❯ ASKMANY
+
+◆ Ask Which of these twelve regions should the first deployment target
+◆ Waiting for answers: Which of these twelve regions shou…   0.6s ⇣120
+┃
+┃  Which of these twelve regions should the first deployment target,
+┃  given that latency to the primary database matters more than cost
+┃  for this particular service?
+┃
+┃
+┃  1 (○) Region 1   Zone 1
+┃  2 (○) Region 2   A deliberately long description that has to wr…
+┃  3 (○) Region 3   Zone 3
+┃  4 (○) Region 4   Zone 4
+┃  5 (○) Region 5   Zone 5
+┃  6 (○) Region 6   Zone 6
+┃  7 (○) Region 7   Zone 7
+┃  8 (○) Region 8   Zone 8
+┃  9 (○) Region 9   Zone 9
+┃  a (○) Region 10  Zone 10
+┃  b (○) Region 11  Zone 11
+┃  c (○) Region 12  Zone 12
+┃  z (○) Type your answer here
+
+

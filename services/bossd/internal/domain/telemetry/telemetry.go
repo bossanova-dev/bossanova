@@ -15,7 +15,7 @@ import (
 // customer plugin's name never becomes an event property value.
 func AgentName(name string) string {
 	switch name {
-	case "claude", "codex", "opencode", "antigravity":
+	case "claude", "codex", "opencode", "antigravity", "grok":
 		return name
 	default:
 		return "other"

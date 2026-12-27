@@ -12,8 +12,8 @@ type Provider struct {
 }
 
 // Providers is the static list rendered by the onboarding screen.
-// Order matches the install order recommended in docs (Claude, Codex, then
-// Antigravity).
+// Order matches the install order recommended in docs (Claude, Codex,
+// Antigravity, then Grok).
 var Providers = []Provider{
 	{
 		Name:        "Claude",
@@ -38,6 +38,14 @@ var Providers = []Provider{
 		InstallCmd:  "curl -fsSL https://antigravity.google/cli/install.sh | bash",
 		InstallURL:  "https://antigravity.google/docs/getting-started?tab=cli",
 		Description: "Google's Antigravity CLI",
+	},
+	{
+		Name:        "Grok",
+		Plugin:      "grok",
+		Command:     "grok",
+		InstallCmd:  "curl -fsSL https://x.ai/cli/install.sh | bash",
+		InstallURL:  "https://x.ai/cli",
+		Description: "xAI's Grok Build CLI",
 	},
 }
 

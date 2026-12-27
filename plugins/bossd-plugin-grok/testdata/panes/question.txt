@@ -1,0 +1,40 @@
+╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│                                                                                                                      │
+│                                                      ⠀⠀⠀⣀⣤⣤⣀⠀⠀⡠                                                      │
+│                                                      ⠀⢀⡾⠋⠁⠀⢁⢴⡎⠀                                                      │
+│                                                      ⠀⢸⡇⠀⠀⠐⠁⢀⣿⠀                                                      │
+│                                                      ⠀⢈⠗⢀⣀⣀⣠⡾⠃⠀                                                      │
+│                                                      ⠐⠁⠀⠈⠉⠉⠉⠀⠀⠀                                                      │
+│                                                                                                                      │
+│ Grok Build  1.0.116                                                                                                  │
+│ ~/.c/boss-grok/work                                                                                                  │
+│ Model · Scripted                                                                                                     │
+│ /help for commands                                                                                                   │
+│                                                                                                                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+❯ ASKONE please
+
+◆ Ask Which colour should the button be?
+
+◆ Waiting for answers: Which colour should the button be?…                                                     0.6s ⇣120
+┃
+┃  Which colour should the button be?
+┃
+┃
+┃  1 (○) Blue   Matches the header
+┃  2 (○) Green  Matches the logo
+┃  z (○) Type your answer here
+
+
+
+
+
+
+
+
+
+
+
+
+

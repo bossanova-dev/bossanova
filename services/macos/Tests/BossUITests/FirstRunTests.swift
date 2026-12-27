@@ -1,5 +1,6 @@
 import BossClient
 import BossCore
+import Dependencies
 import Testing
 
 @testable import BossApp
@@ -24,6 +25,26 @@ import Testing
   @Test func aRunThatOpensSignedInStartsAfterTheAccountStep() {
     #expect(FirstRunView.steps(asksAccount: false, skills: missing) == [.skills, .agents, .repositories, .firstSession])
     #expect(FirstRunView.steps(asksAccount: false, skills: nil) == [.agents, .repositories, .firstSession])
+  }
+
+  /// A first launch reads the list before bossd is up, which used to look like a failure.
+  @Test("a list read while bossd starts is getting ready, not failing @onboarding-auth.AC541203")
+  func aListReadWhileBossdStartsIsGettingReady() {
+    let router = BackendRouter(FakeBackend(crossesNetwork: false))
+    withDependencies { $0.backend = router } operation: {
+      let model = AppModel()
+      let state = LoadErrorState(error: BackendError(.offline, "bossd is not responding"), model: model)
+      #expect(!state.isStarting, "an app that starts no bossd has nothing to wait for")
+      model.runBoss = { _ in }
+      #expect(state.isStarting)
+      model.daemon = AppModel.DaemonInfo(phase: .starting, isManagedByApp: true)
+      #expect(state.isStarting)
+      model.daemon = AppModel.DaemonInfo(phase: .running, isManagedByApp: true)
+      #expect(!state.isStarting)
+      model.daemon = AppModel.DaemonInfo(phase: .starting, isManagedByApp: true)
+      router.set(FakeBackend(crossesNetwork: true))
+      #expect(!state.isStarting, "the cloud does not wait for this Mac’s bossd")
+    }
   }
 
   @Test func onlyBossFixCommandsRunFromTheApp() {

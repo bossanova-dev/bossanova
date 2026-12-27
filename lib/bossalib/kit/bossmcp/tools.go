@@ -801,7 +801,7 @@ type ListBroadcastSubscriptionsArgs struct {
 
 // ListAgentAccountsArgs is the typed argument struct for list_accounts.
 type ListAgentAccountsArgs struct {
-	Provider string `json:"provider,omitempty" jsonschema:"provider filter (antigravity|claude|codex); empty returns all"`
+	Provider string `json:"provider,omitempty" jsonschema:"provider filter (antigravity|claude|codex|grok); empty returns all"`
 	Refresh  bool   `json:"refresh,omitempty" jsonschema:"force a live usage probe first (default: cached values plus age)"`
 }
 

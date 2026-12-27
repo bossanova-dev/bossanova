@@ -7,7 +7,7 @@ import CommandTabs from '@site/src/components/CommandTabs';
 
 # Account Rotation
 
-Coding-agent subscriptions (Claude, Codex and Antigravity) have usage caps. When
+Coding-agent subscriptions (Claude, Codex, Antigravity and Grok) have usage caps. When
 a session hits one, it stalls until the cap resets. If you have more than one
 account for a provider, Bossanova can detect the cap, put the exhausted account
 on cooldown, and move the session onto another account automatically, so
@@ -22,7 +22,7 @@ behaves, and how to turn it off.
 An **account** is a registered provider credential that Bossanova can run
 sessions under. Each account has:
 
-- a **provider** (`claude`, `codex` or `antigravity`),
+- a **provider** (`claude`, `codex`, `antigravity` or `grok`),
 - a human **label** (unique per provider),
 - a **status** (`active` or `disabled`),
 - a **priority** (lower is preferred when selecting the next account), and
@@ -74,9 +74,18 @@ cli="boss account add antigravity"
 mcp="add_account"
 />
 
+Grok runs `grok login --device-auth` under an isolated temporary home and shows
+the link and code to approve in any browser:
+
+<CommandTabs
+chat='"add a new grok account"'
+cli="boss account add grok"
+mcp="add_account"
+/>
+
 The MCP `add_account` tool is **not** the interactive walkthrough: it registers
 a credential you have already obtained (a Claude setup-token string, the
-contents of a Codex `auth.json`, or the contents of an Antigravity
+contents of a Codex or Grok `auth.json`, or the contents of an Antigravity
 `antigravity-oauth-token` JSON file) and stores it in the keyring. Run the CLI
 or the TUI to obtain one.
 
@@ -85,7 +94,7 @@ Useful flags (see `boss account add --help`):
 - `--label` — a human label for the account (unique per provider).
 - `--priority` — sort order; lower is preferred.
 - `--token-stdin` — **claude only**: read the setup token from stdin instead of
-  running the walkthrough. Neither Codex nor Antigravity has a stdin path (both
+  running the walkthrough. Codex, Antigravity and Grok have no stdin path (their
   flows need an interactive browser round-trip).
 
 Manage the registry with the sibling commands:
@@ -170,7 +179,7 @@ whichever you prefer. To manage accounts inside the TUI:
    footer hint mean the account looks like one on another daemon, which you
    link or keep separate in **Settings → Accounts** in the web app.
 2. In the accounts list, use these keys:
-   - **`a`** — register a new account. An `antigravity | claude | codex` chooser
+   - **`a`** — register a new account. An `antigravity | claude | codex | grok` chooser
      runs the same interactive login walkthrough as `boss account add`
      (setup-token, device flow, or Google OAuth), right inside the TUI
      (credentials stay masked).
@@ -524,9 +533,9 @@ never stops a session from starting: if the pool has since been removed, has no
 usable key, or the session's agent cannot use one, the session starts without a
 subagent pool and the daemon log says why. `boss repo show` prints the default.
 
-#### Claude children of a Codex or antigravity session
+#### Claude children of a Codex, Antigravity or Grok session
 
-A Codex or antigravity session starts Claude children of its own (`claude -p`).
+A Codex, Antigravity or Grok session starts Claude children of its own (`claude -p`).
 `--subagent-pool` on such a session (the MCP `create_session` `agent` and
 `subagent_pool` fields too) runs all of them on that pool:
 
@@ -539,11 +548,11 @@ see its key, and rotate only inside the pool. With no key left the child gets
 the error, a removed key gives it the proxy's own 401, and a pool that needs
 the proxy while it is off refuses the session's start. Nothing falls back to an
 Anthropic account. Without the flag, or with `anthropic`, the children use your
-Anthropic accounts as before. A chat cannot choose its own: a Codex or
-antigravity chat follows its session's pool.
+Anthropic accounts as before. A chat cannot choose its own: a Codex,
+Antigravity or Grok chat follows its session's pool.
 
-The new session screens in the TUI and the web ask for it too: choosing Codex or
-antigravity shows one picker, headed as where the agent's Claude subagents run,
+The new session screens in the TUI and the web ask for it too: choosing Codex,
+Antigravity or Grok shows one picker, headed as where the agent's Claude subagents run,
 with Anthropic (default) first and each vendor pool after it. There is no
 main-agent pool for these agents, because they run on their own account.
 
@@ -816,7 +825,7 @@ record account **labels only**, never credentials.
 
 Multi-account rotation is a personal-use, opt-in feature. Whether running
 more than one subscription account (and rotating between them) is acceptable
-under your Claude, Codex or Antigravity provider's terms of service is **your
+under your Claude, Codex, Antigravity or Grok provider's terms of service is **your
 responsibility**. Bossanova does not register or import any account you have not
 explicitly added, and it **never shares accounts between users**: every
 registered credential stays in your own OS keyring on your own machine.

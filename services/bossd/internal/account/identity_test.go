@@ -41,6 +41,23 @@ func TestDeriveIdentity(t *testing.T) {
 	}
 }
 
+func TestDeriveGrokIdentity(t *testing.T) {
+	derive := func(key, user, team string) domain.AgentAccountIdentity {
+		blob := fmt.Sprintf(`{"https://auth.x.ai::client":{"key":%q,"refresh_token":"r","user_id":%q,"team_id":%q}}`, key, user, team)
+		return DeriveIdentity(t.Context(), "grok", "label", []byte(blob), nil)
+	}
+	first := derive("key-1", "user-1", "team-1")
+	if !first.IsConfident() || first.Kind != domain.AgentAccountIdentityKindGrokUser {
+		t.Fatalf("identity = %+v, want a Grok user", first)
+	}
+	if again := derive("key-2", "user-1", "team-1"); again != first {
+		t.Error("signing in again reads as another account")
+	}
+	if team := derive("key-1", "user-1", "team-2"); team == first {
+		t.Error("the same person's other team reads as the same account")
+	}
+}
+
 // stubbedOrganizations maps tokens to organizations; an unknown token fails.
 type stubbedOrganizations struct {
 	orgs  map[string]string

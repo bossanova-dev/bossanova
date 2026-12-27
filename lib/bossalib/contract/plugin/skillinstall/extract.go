@@ -43,6 +43,7 @@ const (
 	AgentCodex       Agent = "codex"
 	AgentHermes      Agent = "hermes"
 	AgentAntigravity Agent = "antigravity"
+	AgentGrok        Agent = "grok"
 )
 
 // DefaultDir returns the global Claude skills directory (~/.claude/skills).
@@ -83,6 +84,9 @@ func DirForAgent(agent Agent) (string, error) {
 		// agy's documented global skill directory; it follows the top-level
 		// symlinks into the bossanova namespace.
 		return filepath.Join(home, ".gemini", "config", "skills"), nil
+	case AgentGrok:
+		// Grok also reads ~/.claude/skills and lists a skill in both once.
+		return filepath.Join(home, ".grok", "skills"), nil
 	default:
 		return "", fmt.Errorf("unsupported agent %q", agent)
 	}

@@ -71,7 +71,7 @@ public struct KeychainTokenStore: TokenStore {
   let service: String
   let account = "cloud-tokens"
 
-  public init(service: String = "dev.bossanova.app.cloud") {
+  public init(service: String = KeychainScope.service("dev.bossanova.app.cloud")) {
     self.service = service
   }
 
@@ -130,6 +130,8 @@ public actor CloudAuth {
   private var refreshing: Task<CloudTokens, Error>?
   /// Bumped by each sign-out, so a refresh that was in flight then does not write tokens back.
   private nonisolated let signOuts = Mutex(0)
+  /// Told the refresh token WorkOS refused, which no retry can mend.
+  private nonisolated let refused = Mutex<(@Sendable (String) -> Void)?>(nil)
 
   public init(store: TokenStore = KeychainTokenStore(), session: URLSession = .shared) {
     self.store = store
@@ -137,6 +139,8 @@ public actor CloudAuth {
   }
 
   public nonisolated var tokens: CloudTokens? { store.load() }
+
+  public nonisolated func onRefusal(_ act: @escaping @Sendable (String) -> Void) { refused.withLock { $0 = act } }
 
   func post(_ path: String, _ form: [String: String]) async throws -> (Int, [String: Any]) {
     var req = URLRequest(url: workOS.appendingPathComponent(path))
@@ -223,6 +227,7 @@ public actor CloudAuth {
     // Only WorkOS itself refuses a sign-in, and it answers in JSON. A page from something on the way,
     // an outage or a rate limit passes, and the stored sign-in still counts.
     if [400, 401, 403].contains(status), !j.isEmpty {
+      refused.withLock { $0 }?(t.refreshToken)
       throw BackendError(.unauthenticated, "Your session could not be renewed. Sign in again to continue.")
     }
     guard status == 200, let access = j["access_token"] as? String, let refresh = j["refresh_token"] as? String else {

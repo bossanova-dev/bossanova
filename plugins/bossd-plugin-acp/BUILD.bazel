@@ -1,0 +1,78 @@
+load("@rules_go//go:def.bzl", "go_binary", "go_library", "go_test")
+
+# Production sources consumed by the host environment-policy guard.
+filegroup(
+    name = "env_policy_sources",
+    srcs = glob(
+        ["**/*.go"],
+        exclude = ["**/*_test.go"],
+    ),
+    visibility = ["//services/bossd/internal/plugin:__pkg__"],
+)
+
+go_library(
+    name = "bossd-plugin-acp_lib",
+    srcs = [
+        "clientmode.go",
+        "main.go",
+        "oneshot.go",
+        "pane.go",
+        "plugin.go",
+        "runner.go",
+        "server.go",
+        "transcript.go",
+    ],
+    importpath = "github.com/recurser/bossd-plugin-acp",
+    visibility = ["//visibility:private"],
+    deps = [
+        "//lib/bossalib/contract/plugin/agenterr",
+        "//lib/bossalib/contract/plugin/agentruntime",
+        "//lib/bossalib/contract/plugin/agentsession",
+        "//lib/bossalib/contract/plugin/answertext",
+        "//lib/bossalib/contract/plugin/childenv",
+        "//lib/bossalib/contract/plugin/loginshell",
+        "//lib/bossalib/contract/plugin/plugin",
+        "//lib/bossalib/contract/plugin/prtitle",
+        "//lib/bossalib/contract/plugin/statusdetect",
+        "//lib/bossalib/contract/plugin/userturn",
+        "//lib/bossalib/contract/plugin/workdirs",
+        "//lib/bossalib/gen/bossanova/v1:bossanova",
+        "//plugins/bossd-plugin-acp/internal/client",
+        "//plugins/bossd-plugin-acp/internal/state",
+        "//plugins/bossd-plugin-acp/internal/terminal",
+        "@com_github_google_uuid//:uuid",
+        "@com_github_hashicorp_go_plugin//:go-plugin",
+        "@com_github_rs_zerolog//:zerolog",
+        "@org_golang_google_grpc//codes",
+        "@org_golang_google_grpc//status",
+        "@org_golang_google_protobuf//proto",
+        "@org_golang_google_protobuf//types/known/timestamppb",
+    ],
+)
+
+go_binary(
+    name = "bossd-plugin-acp",
+    embed = [":bossd-plugin-acp_lib"],
+    visibility = ["//visibility:public"],
+)
+
+go_test(
+    name = "bossd-plugin-acp_test",
+    srcs = [
+        "conformance_test.go",
+        "helpers_test.go",
+        "pane_test.go",
+        "run_test.go",
+    ],
+    data = glob(["testdata/**"]),
+    embed = [":bossd-plugin-acp_lib"],
+    deps = [
+        "//lib/bossalib/contract/plugin/plugin/agentrunnertest",
+        "//lib/bossalib/gen/bossanova/v1:bossanova",
+        "//plugins/bossd-plugin-acp/internal/state",
+        "@com_github_coder_acp_go_sdk//:acp-go-sdk",
+        "@com_github_rs_zerolog//:zerolog",
+        "@org_golang_google_grpc//codes",
+        "@org_golang_google_grpc//status",
+    ],
+)

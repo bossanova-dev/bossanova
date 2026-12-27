@@ -1,0 +1,30 @@
+│                             ⠀⢈⠗⢀⣀⣀⣠⡾⠃⠀                             │
+│                             ⠐⠁⠀⠈⠉⠉⠉⠀⠀⠀                             │
+│                                                                    │
+│ Grok Build  1.0.116                                                │
+│ /h/u/.c/boss-grok/work                                             │
+│ Model · Scripted                                                   │
+│ /help for commands                                                 │
+│                                                                    │
+╰────────────────────────────────────────────────────────────────────╯
+
+❯ ASKONE
+
+◆ Ask Which colour should the button be?
+◆ Waiting for answers: Which colour should the button be?…   0.4s ⇣120
+┃
+┃  Which colour should the button be?
+┃
+┃
+┃  1 (○) Blue   Matches the header
+┃  2 (○) Green  Matches the logo
+   z (●) ❯ word26 and more word27 and more word28 and more word29
+           and more word30 and more word31 and more word32 and more
+           word33 and more word34 and more word35 and more word36
+           and more word37 and more word38 and more word39 and more
+           word40 and more word41 and more word42 and more word43    ▇
+           and more word44 and more word45 and more word46 and more  █
+           word47 and more word48 and more word49 and more word50    █
+           and more word51 and more word52 and more word53 and more  █
+           word54 and more word55 and more word56 and more word57    █
+           and more word58 and more word59 and more word60 and more  █

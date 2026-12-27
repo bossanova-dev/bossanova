@@ -133,7 +133,7 @@ public protocol DeviceKeyStore: Sendable {
 /// Stores one device key pair per cloud environment in the login keychain as a single
 /// non-synchronizable generic-password item (64 raw bytes: sealing then signing).
 public struct KeychainDeviceKeyStore: DeviceKeyStore {
-  public static let defaultService = "dev.bossanova.app.device"
+  public static let defaultService = KeychainScope.service("dev.bossanova.app.device")
 
   public let service: String
   public let account: String

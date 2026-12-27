@@ -710,6 +710,9 @@ func validateCredentialBlob(provider string, blob []byte) error {
 			return fmt.Errorf("antigravity credential missing token.refresh_token or token.access_token")
 		}
 		return nil
+	case domain.AgentAccountProviderGrok:
+		_, err := agentcred.ParseGrokAuth(blob)
+		return err
 	default:
 		return fmt.Errorf("unknown provider: %s", provider)
 	}
@@ -756,6 +759,10 @@ func sameCredential(provider string, left, right []byte) bool {
 		leftTokens, leftOK := antigravityCredentialTokens(left)
 		rightTokens, rightOK := antigravityCredentialTokens(right)
 		return leftOK && rightOK && leftTokens == rightTokens
+	case domain.AgentAccountProviderGrok:
+		leftAuth, leftErr := agentcred.ParseGrokAuth(left)
+		rightAuth, rightErr := agentcred.ParseGrokAuth(right)
+		return leftErr == nil && rightErr == nil && leftAuth == rightAuth
 	default:
 		leftTokens, leftOK := codexCredentialTokens(left)
 		rightTokens, rightOK := codexCredentialTokens(right)
@@ -846,7 +853,8 @@ func isReservedAccountLabel(label string) bool {
 
 func validAccountProvider(p string) bool {
 	switch domain.AgentAccountProvider(p) {
-	case domain.AgentAccountProviderClaude, domain.AgentAccountProviderCodex, domain.AgentAccountProviderAntigravity:
+	case domain.AgentAccountProviderClaude, domain.AgentAccountProviderCodex,
+		domain.AgentAccountProviderAntigravity, domain.AgentAccountProviderGrok:
 		return true
 	default:
 		return false

@@ -2,10 +2,12 @@ go 1.26.7
 
 use (
 	./lib/bossalib
+	./plugins/bossd-plugin-acp
 	./plugins/bossd-plugin-antigravity
 	./plugins/bossd-plugin-claude
 	./plugins/bossd-plugin-codex
 	./plugins/bossd-plugin-dependabot
+	./plugins/bossd-plugin-grok
 	./plugins/bossd-plugin-linear
 	./plugins/bossd-plugin-opencode
 	./plugins/bossd-plugin-repair

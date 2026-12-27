@@ -1079,6 +1079,8 @@ func fixedPortCheck(provider fixedPortStatusProvider) *bossanovav1.RepairDoctorC
 	configured := provider.ConfiguredPort()
 	if configured == 0 {
 		check.Detail = "proxy configured ephemeral — panes bake an ephemeral port that changes on restart"
+	} else if !provider.FixedPortLost() && provider.Port() != configured {
+		check.Detail = fmt.Sprintf("kept port %d, which open chats use, instead of the fixed port %d; a restart with those chats closed goes back to it", provider.Port(), configured)
 	} else if !provider.FixedPortLost() {
 		check.Detail = fmt.Sprintf("bound fixed port %d", configured)
 	} else {

@@ -136,14 +136,13 @@ extension SyncedAgentAccount {
 
 extension AccountDisplayRow {
   static let allDaemonsScope = "All your daemons"
-  static let providerNames = ["claude": "Claude", "codex": "Codex"]
 
   public var name: String { row.account.label.isEmpty ? row.account.id : row.account.label }
 
   /// `name · plan`; an account with no recorded plan names its provider.
   public var title: String {
     let a = row.account
-    let plan = a.tier.isEmpty ? (Self.providerNames[a.provider] ?? a.provider) : a.tier
+    let plan = a.tier.isEmpty ? (a.provider.isEmpty ? "" : AgentChoice.agentLabel(a.provider)) : a.tier
     return plan.isEmpty ? name : "\(name) · \(plan)"
   }
 

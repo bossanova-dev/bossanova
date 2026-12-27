@@ -112,7 +112,7 @@ func (s *Server) resolveSubagentBinding(ctx context.Context, agentName, mainAcco
 	}
 	if agentName != string(domain.AgentAccountProviderClaude) {
 		return models.SubagentBinding{}, connect.NewError(connect.CodeInvalidArgument,
-			fmt.Errorf("a subagent pool here is only for Claude sessions and chats; this one runs %s, which has no subagent model setting. A Codex or Antigravity session's Claude children follow the subagent pool set when the session was created", agentName))
+			fmt.Errorf("a subagent pool here is only for Claude sessions and chats; this one runs %s, which has no subagent model setting. A Codex, Antigravity or Grok session's Claude children follow the subagent pool set when the session was created", agentName))
 	}
 	if s.accounts == nil || s.resolver == nil {
 		return models.SubagentBinding{}, connect.NewError(connect.CodeFailedPrecondition, errors.New("no account registry is configured, so a subagent pool cannot be chosen"))

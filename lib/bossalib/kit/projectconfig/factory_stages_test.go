@@ -149,6 +149,7 @@ func TestFactoryAgents(t *testing.T) {
 		{Name: "claude", CLI: "claude"},
 		{Name: "codex", CLI: "codex"},
 		{Name: "antigravity", CLI: "agy"},
+		{Name: "grok", CLI: "grok"},
 	}
 	got := FactoryAgents()
 	if !slices.Equal(got, want) {

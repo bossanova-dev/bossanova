@@ -35,6 +35,7 @@ go_library(
         "//lib/bossalib/contract/plugin/loginshell",
         "//lib/bossalib/contract/plugin/plugin",
         "//lib/bossalib/contract/plugin/plugin/hostclient",
+        "//lib/bossalib/contract/plugin/prtitle",
         "//lib/bossalib/contract/plugin/workdirs",
         "//lib/bossalib/gen/bossanova/v1:bossanova",
         "@com_github_google_uuid//:uuid",

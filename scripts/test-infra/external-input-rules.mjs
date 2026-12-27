@@ -70,9 +70,11 @@ export const externalInputRules = [
     match: (f) => f.startsWith('lib/bossalib/contract/plugin/plugin/agentrunnertest/'),
     samplePath: 'lib/bossalib/contract/plugin/plugin/agentrunnertest/agentrunnertest.go',
     patterns: [
+      '//plugins/bossd-plugin-acp/...',
       '//plugins/bossd-plugin-antigravity/...',
       '//plugins/bossd-plugin-claude/...',
       '//plugins/bossd-plugin-codex/...',
+      '//plugins/bossd-plugin-grok/...',
       '//plugins/bossd-plugin-opencode/...',
       '//plugins/bossd-plugin-stub-runner/...',
     ],

@@ -31,7 +31,11 @@ There are three flavors:
 | `claude`      | Available             | Owns the [Claude Code](https://claude.ai/download) subprocess for each session.                                        |
 | `codex`       | Available             | Owns the [OpenAI Codex CLI](https://help.openai.com/en/articles/11096431-openai-codex-cli-getting-started) subprocess. |
 | `antigravity` | Available             | Owns the [Antigravity CLI](https://antigravity.google/docs/getting-started?tab=cli) (`agy`) subprocess.                |
+| `grok`        | Available             | Owns the [Grok Build CLI](https://x.ai/cli) (`grok`) subprocess for each session.                                      |
 | `opencode`    | Experimental (opt-in) | Owns the [OpenCode](https://opencode.ai) CLI subprocess for each session.                                              |
+
+One more binary, `bossd-plugin-acp`, runs the agents you
+[add yourself](./guides/agent-plugins.md#other-agents) over the Agent Client Protocol.
 
 `opencode` is installed but not loaded by default; it is still alpha. Add it to
 `experimental_plugins` in `settings.json` and restart the daemon to turn it on:

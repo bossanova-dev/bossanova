@@ -1,6 +1,6 @@
 ---
 title: Agent Plugins
-description: Choose and configure the Claude Code, OpenAI Codex, Antigravity, or OpenCode agent plugin.
+description: Choose and configure the Claude Code, OpenAI Codex, Antigravity, Grok, or OpenCode agent plugin, or add any agent that speaks the Agent Client Protocol.
 slug: /guides/agent-runners
 ---
 
@@ -19,7 +19,11 @@ creation, repo setup, PR polling, and plugin dispatch.
 | Claude      | `bossd-plugin-claude`      | `claude`   | Available             |
 | Codex       | `bossd-plugin-codex`       | `codex`    | Available             |
 | Antigravity | `bossd-plugin-antigravity` | `agy`      | Available             |
+| Grok        | `bossd-plugin-grok`        | `grok`     | Available             |
 | OpenCode    | `bossd-plugin-opencode`    | `opencode` | Experimental (opt-in) |
+
+Bossanova also runs any agent that speaks the
+[Agent Client Protocol](https://agentclientprotocol.com): see [Other agents](#other-agents).
 
 `bossd-plugin-opencode` is installed with bossanova but is **not loaded** by
 default; it is still alpha. Opt in by adding it to `experimental_plugins` in
@@ -48,6 +52,8 @@ Install and authenticate the CLI for the agent you intend to use:
   [Antigravity CLI quickstart](https://antigravity.google/docs/getting-started?tab=cli)),
   then confirm `agy` works in a terminal. The plugin is named `antigravity`;
   its CLI is `agy`.
+- Grok Build CLI: install with `curl -fsSL https://x.ai/cli/install.sh | bash`
+  (see [x.ai/cli](https://x.ai/cli)), then confirm `grok` works in a terminal.
 - OpenCode: install from [opencode.ai](https://opencode.ai), then confirm
   `opencode` works in a terminal.
 
@@ -66,7 +72,8 @@ Unattended sessions:
 ```
 
 Use `claude` to make Claude Code the default, `codex` to make OpenAI Codex
-CLI the default, or `antigravity` to make the Antigravity CLI the default. The daemon refuses to start sessions when no agent plugin is
+CLI the default, `antigravity` to make the Antigravity CLI the default, or `grok` to make the
+Grok Build CLI the default. The daemon refuses to start sessions when no agent plugin is
 loaded.
 
 ## Verify plugins are loaded
@@ -87,6 +94,7 @@ which bossd
 which bossd-plugin-claude
 which bossd-plugin-codex
 which bossd-plugin-antigravity
+which bossd-plugin-grok
 which bossd-plugin-opencode
 ```
 
@@ -112,6 +120,86 @@ Antigravity accounts for automatic rotation and cross-daemon syncing with
 `boss account add antigravity`. A Gemini API key (`GEMINI_API_KEY`) or
 Application Default Credentials (`AGY_ADC_AUTH`) also reach the CLI. Boss skills
 for Antigravity install to `~/.gemini/config/skills`.
+
+## Grok
+
+The Grok plugin (`bossd-plugin-grok`) drives xAI's
+[Grok Build CLI](https://x.ai/cli). Select it with the agent name `grok`. Chats
+run Grok's own terminal interface in its minimal mode; unattended runs use its
+headless mode.
+
+Its settings, under `plugins[]` with `"name": "grok"`:
+
+| Key                            | Effect                                                                   |
+| ------------------------------ | ------------------------------------------------------------------------ |
+| `dangerously_skip_permissions` | Passes `--always-approve` to `grok`.                                     |
+| `permission_mode`              | Passes `--permission-mode` (`default`, `acceptEdits`, `auto` or `plan`). |
+| `model`                        | Fallback `--model` for runs without their own.                           |
+| `effort`                       | Fallback `--effort` for runs without their own.                          |
+
+Sign in by starting a Grok chat and approving the link it shows, or register
+managed Grok accounts for automatic rotation and cross-daemon syncing with
+`boss account add grok`. An xAI API key (`XAI_API_KEY`) also reaches the CLI,
+and a signed-in account wins over it.
+
+Grok runs only in a repository you have trusted in Bossanova, because it loads
+the repository's own hooks and MCP servers. Bossanova turns off two Grok
+features in its chats: Claude Code hooks, which would report a Claude chat's
+turns as finished, and suggested prompts, which read as text you typed. Boss
+skills for Grok install to `~/.grok/skills`.
+
+## Other agents
+
+Bossanova runs any agent that speaks the
+[Agent Client Protocol](https://agentclientprotocol.com) (ACP), such as Goose,
+Gemini CLI, Qwen Code or Mistral Vibe. The protocol's public registry lists
+them:
+
+```bash
+boss plugin acp available
+boss plugin acp add goose
+boss daemon restart
+```
+
+The agent then has a name like any other: pick it for a session, make it the
+`default_agent`, or give it to a schedule. Its chats show its questions,
+permission prompts and plans in the chat view, to answer there.
+
+For an agent the registry does not list, or lists without a checksum, give the
+command that starts it:
+
+```bash
+boss plugin acp add --name my-agent -- my-agent acp
+```
+
+Bossanova downloads an agent's program only when the registry gives a checksum,
+and refuses a download that does not match it. Agents published as npm or Python
+packages run through `npx` or `uvx` at the registry's pinned version. Adding an
+agent again updates it. The registry also lists agents Bossanova has its own
+plugin for; use those, which do more than the protocol allows.
+
+Sign in to the agent as its own documentation says. To give it an API key, set
+the variable in your shell and name it; Bossanova keeps the value in a file that
+only you have access to, not in `settings.json`:
+
+```bash
+boss plugin acp add gemini --env GEMINI_API_KEY
+```
+
+Its settings, under `plugins[]` with the agent's name:
+
+| Key                            | Effect                                                     |
+| ------------------------------ | ---------------------------------------------------------- |
+| `dangerously_skip_permissions` | Answers yes to every permission request.                   |
+| `mode`                         | The mode a chat starts in, by the agent's own name for it. |
+| `model`                        | Fallback model for runs without their own.                 |
+| `effort`                       | Fallback reasoning effort for runs without their own.      |
+
+The features depend on the agent. Bossanova picks a stopped chat up again only
+if the agent loads old sessions, and lists models and efforts
+only if the agent offers them. Account rotation and Boss skills are for the
+bundled agents only. Like Grok, these agents run only in a repository you have
+trusted, because some load the repository's own settings.
 
 ## OpenCode
 

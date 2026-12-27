@@ -238,7 +238,7 @@ private struct AddAccountSheet: View {
     SheetFrame(title: "Add account", isUnsaved: !(label + token).isEmpty) {
       TokenForm {
         Section {
-          SetPicker("Provider", selection: $provider, options: [("antigravity", "Antigravity"), ("claude", "Claude"), ("codex", "Codex")])
+          SetPicker("Provider", selection: $provider, options: [("antigravity", "Antigravity"), ("claude", "Claude"), ("codex", "Codex"), ("grok", "Grok")])
           if machines.count > 1 {
             SetPicker("Daemon", selection: Binding(get: { machine }, set: { machineID = $0 }), options: machines.map { ($0.id, $0.hostname) })
           }
@@ -250,6 +250,12 @@ private struct AddAccountSheet: View {
             FieldRow(title: "Priority", detail: "Lower is preferred; blank is 0", text: $priority, prompt: "0")
           } footer: {
             FootNote("Generate the token with claude setup-token. It goes once to the daemon’s keyring and is never stored on this iPhone.")
+          }
+        } else if provider == "grok" {
+          Section {
+            FootNote("Start a Grok chat on this daemon and open the sign-in link it shows. The daemon then uses that account for every Grok chat.")
+          } header: {
+            Text("Sign in from a chat")
           }
         } else {
           Section {

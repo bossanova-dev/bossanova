@@ -7,6 +7,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -2357,7 +2358,8 @@ func installedSkillDriftWarning(f Facts) string {
 		return ""
 	}
 	agent := libskillinstall.AgentClaude
-	if a := libskillinstall.Agent(f.Agent); a == libskillinstall.AgentCodex || a == libskillinstall.AgentAntigravity {
+	ownSkills := []libskillinstall.Agent{libskillinstall.AgentCodex, libskillinstall.AgentAntigravity, libskillinstall.AgentGrok}
+	if a := libskillinstall.Agent(f.Agent); slices.Contains(ownSkills, a) {
 		agent = a
 	}
 	dir, err := libskillinstall.DirForAgent(agent)

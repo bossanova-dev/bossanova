@@ -179,10 +179,10 @@ func applyDaemonScalars(settings *config.Settings, update *pb.DaemonSettingsUpda
 
 func (s *Server) applyAgentSettingsUpdate(ctx context.Context, settings *config.Settings, upd *pb.DaemonAgentSettingsUpdate) error {
 	name := strings.TrimSpace(upd.GetName())
-	if !slices.Contains(s.agentRunnerNames(), name) {
+	if !slices.Contains(s.loadedAgentNames(), name) {
 		return connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("agent %q is not a loaded agent runner", name))
 	}
-	keys := agentSettingKeysByName[name]
+	keys := agentSettingKeysOf(*settings, name)
 	if upd.Model != nil {
 		model := strings.TrimSpace(upd.GetModel())
 		if model != "" && !webModelID.MatchString(model) {
@@ -265,22 +265,6 @@ func validDaemonWorktreeBaseDir(raw string) (string, error) {
 	return dir, nil
 }
 
-// agentRunnerNames lists the loaded agent runners, from the same registry
-// validateExplicitAgentName consults.
-func (s *Server) agentRunnerNames() []string {
-	var names []string
-	switch {
-	case len(s.agentClients) > 0:
-		for name := range s.agentClients {
-			names = append(names, name)
-		}
-	case s.pluginHost != nil:
-		names = append(names, s.pluginHost.AgentClientNames()...)
-	}
-	slices.Sort(names)
-	return names
-}
-
 func (s *Server) daemonSettingsToProto(settings config.Settings) *pb.DaemonSettings {
 	out := &pb.DaemonSettings{
 		DaemonName:               settings.DaemonName,
@@ -297,11 +281,17 @@ func (s *Server) daemonSettingsToProto(settings config.Settings) *pb.DaemonSetti
 		CloudControl:             cloudControlToProto(config.MachineCloudControl(settings)),
 		IsEncryptionRequired:     config.ResolveEncryptionRequired(settings),
 	}
-	for _, name := range s.agentRunnerNames() {
-		keys := agentSettingKeysByName[name]
+	added := map[string]string{}
+	for _, a := range config.ACPAgents(settings) {
+		added[a.Name] = a.Title()
+	}
+	for _, name := range s.loadedAgentNames() {
+		keys := agentSettingKeysOf(settings, name)
 		agent := &pb.DaemonAgentSettings{
-			Name:  name,
-			Model: config.PluginConfigString(&settings, name, agentModelKey),
+			Name:        name,
+			DisplayName: added[name],
+			IsAdded:     added[name] != "",
+			Model:       config.PluginConfigString(&settings, name, agentModelKey),
 		}
 		if keys.sandbox != "" {
 			agent.Sandbox = config.PluginConfigString(&settings, name, keys.sandbox)

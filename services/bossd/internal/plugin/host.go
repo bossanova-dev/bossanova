@@ -150,6 +150,7 @@ type Host struct {
 	// restartState tracks per-plugin relaunch backoff, keyed by plugin name.
 	// All access is under h.mu. Niled by Stop alongside plugins/misses.
 	restartState map[string]*restartInfo
+	launching    nameLocks // taken before mu
 	// launchPluginFn is the launcher restartPlugin invokes. nil in production
 	// (restartPlugin falls back to h.launchPlugin); a test seam so the restart
 	// path's shutdown-cancellation behavior can be driven without spawning a
@@ -521,7 +522,7 @@ func (h *Host) EnsureWorkflowRunning(ctx context.Context, name string) (bossanov
 	return info.GetStatus(), true, nil
 }
 
-// launchPlugin spawns a single plugin subprocess, performs the go-plugin
+// launchPluginWith spawns a single plugin subprocess, performs the go-plugin
 // handshake, and dispenses+probes each service interface it implements.
 //
 // It MUST NOT be called while holding h.mu: client.Client() blocks on the
@@ -538,8 +539,8 @@ func (h *Host) EnsureWorkflowRunning(ctx context.Context, name string) (bossanov
 // (client.Client()) is bounded by go-plugin's own StartTimeout; the restart
 // path additionally abandons the whole launch on cancellation (see
 // restartPlugin) so daemon shutdown never waits on it.
-func (h *Host) launchPlugin(ctx context.Context, cfg config.PluginConfig) (managedPlugin, error) {
-	cfg = preparePluginConfigForStart(cfg, h.settings)
+func (h *Host) launchPluginWith(ctx context.Context, cfg config.PluginConfig, settings config.Settings) (managedPlugin, error) {
+	cfg = preparePluginConfigForStart(cfg, settings)
 
 	// #nosec G204 -- runs an operator-configured plugin binary path (cfg.Path); local-trust, not attacker-controlled
 	// owner=@recurser review-by=2027-01-18 issue=BOS-28
@@ -990,9 +991,8 @@ const pingTimeout = 5 * time.Second
 // handshake) would deadlock shutdown because Stop also takes h.mu, so a hung
 // plugin would wedge the whole daemon.
 //
-// There is exactly one healthCheckLoop goroutine, so pingAll never races
-// itself; the only competing actor is Stop, guarded by the ctx checks and the
-// swap-by-identity inside restartPlugin.
+// Only one healthCheckLoop runs, so pingAll never races itself. restartPlugin
+// guards against Stop, and restartIfLive against LoadAgent and Unload.
 func (h *Host) pingAll(ctx context.Context) {
 	h.mu.Lock()
 	snapshot := make([]managedPlugin, len(h.plugins))
@@ -1011,7 +1011,7 @@ func (h *Host) pingAll(ctx context.Context) {
 				Str("plugin", p.cfg.Name).
 				Int("pid", pluginPID(p.client)).
 				Msg("plugin process exited; attempting restart")
-			h.restartPlugin(ctx, p)
+			h.restartIfLive(ctx, p)
 			continue
 		}
 

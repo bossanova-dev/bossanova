@@ -1,7 +1,6 @@
 package chatpicker
 
 import (
-	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -9,283 +8,28 @@ import (
 	"unicode/utf8"
 
 	"github.com/charmbracelet/x/ansi"
-)
-
-var (
-	markdownRule        = regexp.MustCompile(`^\s*(?:[-*_]\s*){3,}$`)
-	markdownBlockMarker = regexp.MustCompile(`^\s*(?:(?:#{1,6}|>|[-*+])(?:\s+|$))+`)
-	markdownNumbered    = regexp.MustCompile(`^\s*\d+[.)]\s`)
-	markdownFence       = regexp.MustCompile("^\\s*(`{3,}|~{3,})")
-	markdownTableRule   = regexp.MustCompile(`^\s*\|?(?:\s*:?-+:?\s*\|)+\s*:?-*:?\s*$`)
-	// markdownHeadingCloser is a heading's closing hashes and any quotes or
-	// brackets after them.
-	markdownHeadingCloser = regexp.MustCompile(`\s+#+(["'”’)\]」』）]*)\s*$`)
-	// markdownEmphasis pairs, longest delimiter first so "***x***" is one pair.
-	markdownEmphasis = []*regexp.Regexp{
-		regexp.MustCompile(`\*\*\*(\S(?:.*?\S)?)\*\*\*`),
-		regexp.MustCompile(`\*\*(\S(?:.*?\S)?)\*\*`),
-		regexp.MustCompile(`__(\S(?:.*?\S)?)__`),
-		regexp.MustCompile(`\*([^\s*](?:[^*]*?[^\s*])?)\*`),
-	}
+	"github.com/recurser/bossalib/plainmd"
 )
 
 // sentenceStops end a sentence: the ASCII ones before a space or the end, the
 // CJK full-width ones wherever they fall, since CJK puts no space after them.
 const (
-	sentenceStops     = ".?!。？！"
-	sentenceClosers   = `"'”’)]」』）`
-	questionMarks     = "?？"
-	quoteOpenerRunes  = `"“「『`
-	ellipsisDangling  = " ,;:—-•"
-	codeSpanCharStart = 0xE000
+	sentenceStops    = ".?!。？！"
+	sentenceClosers  = `"'”’)]」』）`
+	questionMarks    = "?？"
+	quoteOpenerRunes = `"“「『`
+	ellipsisDangling = " ,;:—-•"
 	// signOffMaxWidth is the widest a closing line after the ask can be, such
 	// as "Let me know how you'd like to proceed."
 	signOffMaxWidth = 60
-)
-
-// plainParagraph is one blank-line-separated paragraph of a markdown message
-// as plain words.
-type plainParagraph struct {
-	text string
-	kind paragraphKind
-	// code is where each inline code span sits in text, in order.
-	code []byteRange
-}
-
-type paragraphKind int
-
-const (
-	proseParagraph paragraphKind = iota
-	// listParagraph opens with a bullet or a number.
-	listParagraph
-	tableParagraph
-	// headingParagraph is a heading that ends in a question mark.
-	headingParagraph
 )
 
 // signOff reports whether p is short running text that may close a message
 // after its ask, such as "Thanks!" or "Never mind, I fixed it." It does not
 // end the message for the ask, and it shows with an ask that ends just
 // before it, so a line that withdraws the questions is never hidden.
-func (p plainParagraph) signOff() bool {
-	return p.kind == proseParagraph && ansi.StringWidth(p.text) <= signOffMaxWidth
-}
-
-// byteRange is text[from:to].
-type byteRange struct{ from, to int }
-
-// plainMarkdown is an agent's markdown message as one run of plain words.
-func plainMarkdown(text string) string {
-	paragraphs := plainParagraphs(text)
-	texts := make([]string, 0, len(paragraphs))
-	for _, p := range paragraphs {
-		texts = append(texts, p.text)
-	}
-	return strings.Join(texts, " ")
-}
-
-// plainParagraphs is an agent's markdown message as plain words for a terminal
-// summary. Quote markers, rules and fenced code go, and an unclosed fence
-// drops only its own line; headings go too unless they are all the message
-// has or ask a question; bullets become "•", numbered items keep their numbers
-// and a table's rows read as bullets of their cells; emphasis loses its
-// asterisks and underscores and code its backticks, while the text inside
-// backticks and a word such as __init__.py stay as written.
-func plainParagraphs(text string) []plainParagraph {
-	var paragraphs []plainParagraph
-	var headings, words []string
-	kind := proseParagraph
-	flush := func() {
-		if plain, code := plainInline(strings.Join(words, " ")); plain != "" {
-			paragraphs = append(paragraphs, plainParagraph{plain, kind, code})
-		}
-		words = nil
-	}
-	lines := strings.Split(text, "\n")
-	for i := 0; i < len(lines); i++ {
-		line := lines[i]
-		if fence := markdownFence.FindStringSubmatch(line); fence != nil {
-			if end := closingFence(lines[i+1:], fence[1]); end >= 0 {
-				i += end + 1
-			}
-			flush()
-			continue
-		}
-		if markdownRule.MatchString(line) || markdownTableRule.MatchString(line) {
-			continue
-		}
-		if strings.TrimSpace(line) == "" {
-			flush()
-			continue
-		}
-		if cells, ok := tableCells(line); ok {
-			if len(words) == 0 {
-				kind = tableParagraph
-			}
-			words = append(words, "•", strings.Join(cells, ", "))
-			continue
-		}
-		marker := markdownBlockMarker.FindString(line)
-		if strings.Contains(marker, "#") {
-			heading := strings.Fields(markdownHeadingCloser.ReplaceAllString(line[len(marker):], "$1"))
-			headings = append(headings, heading...)
-			if len(heading) > 0 && strings.ContainsAny(lastRune(strings.TrimRight(heading[len(heading)-1], sentenceClosers)), questionMarks) {
-				flush()
-				words, kind = heading, headingParagraph
-				flush()
-			}
-			continue
-		}
-		bullet := strings.ContainsAny(marker, "-*+")
-		if len(words) == 0 {
-			kind = proseParagraph
-			if bullet || markdownNumbered.MatchString(line) {
-				kind = listParagraph
-			}
-		}
-		if bullet {
-			words = append(words, "•")
-		}
-		words = append(words, strings.Fields(line[len(marker):])...)
-	}
-	flush()
-	if len(paragraphs) == 0 {
-		words, kind = headings, proseParagraph
-		if len(words) == 0 {
-			for _, line := range lines {
-				if !markdownFence.MatchString(line) && !markdownRule.MatchString(line) {
-					words = append(words, strings.Fields(line)...)
-				}
-			}
-		}
-		flush()
-	}
-	return paragraphs
-}
-
-// closingFence is the index in lines of the fence that closes one opened with
-// open, or -1 when the message never closes it.
-func closingFence(lines []string, open string) int {
-	for i, line := range lines {
-		if fence := markdownFence.FindStringSubmatch(line); fence != nil && fence[1][0] == open[0] && len(fence[1]) >= len(open) {
-			return i
-		}
-	}
-	return -1
-}
-
-// tableCells is a markdown table row's non-empty cells.
-func tableCells(line string) ([]string, bool) {
-	row := strings.TrimSpace(line)
-	if !strings.HasPrefix(row, "|") {
-		return nil, false
-	}
-	var cells []string
-	for _, cell := range strings.Split(strings.Trim(row, "|"), "|") {
-		if cell = strings.TrimSpace(cell); cell != "" {
-			cells = append(cells, cell)
-		}
-	}
-	return cells, true
-}
-
-// plainInline drops emphasis's asterisks and underscores and code's
-// backticks, leaving the text inside backticks as written and a space where
-// the backticks held one, and collapses runs of spaces. An emphasis pair
-// counts only outside a word, so __init__.py and *.go stay; a stray "**"
-// goes. code is where each code span sits in the text.
-func plainInline(text string) (string, []byteRange) {
-	spans := strings.Split(text, "`")
-	var code []codeSpan
-	var b strings.Builder
-	for i, span := range spans {
-		if i%2 == 1 && i != len(spans)-1 {
-			words := strings.Join(strings.Fields(span), " ")
-			if words == "" {
-				if span != "" {
-					b.WriteByte(' ')
-				}
-				continue
-			}
-			b.WriteRune(rune(codeSpanCharStart + len(code)))
-			code = append(code, codeSpan{words, strings.HasPrefix(span, " "), strings.HasSuffix(span, " ")})
-			continue
-		}
-		b.WriteString(span)
-	}
-	plain := b.String()
-	for _, pair := range markdownEmphasis {
-		plain = replaceEmphasis(plain, pair)
-	}
-	return expandCodeSpans(strings.Join(strings.Fields(strings.ReplaceAll(plain, "**", "")), " "), code)
-}
-
-// codeSpan is an inline code span's words, and whether a space stood inside
-// its opening or closing backtick.
-type codeSpan struct {
-	words       string
-	lead, trail bool
-}
-
-// expandCodeSpans puts each code span back where its placeholder rune stands,
-// with a space for the padding inside its backticks unless one is there
-// already, and says where each now sits. The padding stays out of the text
-// until now so emphasis around the backticks still pairs.
-func expandCodeSpans(text string, code []codeSpan) (string, []byteRange) {
-	if len(code) == 0 {
-		return text, nil
-	}
-	var b strings.Builder
-	var at []byteRange
-	pad := false
-	for _, r := range text {
-		if pad && r != ' ' {
-			b.WriteByte(' ')
-		}
-		pad = false
-		if i := int(r) - codeSpanCharStart; i >= 0 && i < len(code) {
-			if s := b.String(); code[i].lead && s != "" && !strings.HasSuffix(s, " ") {
-				b.WriteByte(' ')
-			}
-			at = append(at, byteRange{b.Len(), b.Len() + len(code[i].words)})
-			b.WriteString(code[i].words)
-			pad = code[i].trail
-			continue
-		}
-		b.WriteRune(r)
-	}
-	return b.String(), at
-}
-
-// replaceEmphasis drops the delimiters of each pair that sits outside a word:
-// nothing word-like before it, and after it only the end, a space, or
-// punctuation that is itself followed by the end or a space.
-func replaceEmphasis(text string, pair *regexp.Regexp) string {
-	var b strings.Builder
-	last := 0
-	for _, m := range pair.FindAllStringSubmatchIndex(text, -1) {
-		if !emphasisBoundary(text[:m[0]], text[m[1]:]) {
-			continue
-		}
-		b.WriteString(text[last:m[0]])
-		b.WriteString(text[m[2]:m[3]])
-		last = m[1]
-	}
-	b.WriteString(text[last:])
-	return b.String()
-}
-
-func emphasisBoundary(before, after string) bool {
-	if r, _ := utf8.DecodeLastRuneInString(before); before != "" && isWordRune(r) {
-		return false
-	}
-	rest := strings.TrimLeftFunc(after, unicode.IsPunct)
-	r, _ := utf8.DecodeRuneInString(rest)
-	return rest == "" || unicode.IsSpace(r) || (rest == after && !isWordRune(r))
-}
-
-func isWordRune(r rune) bool {
-	return unicode.IsLetter(r) || unicode.IsDigit(r) || r == '_' || unicode.Is(unicode.Co, r)
+func signOff(p plainmd.Paragraph) bool {
+	return p.Kind == plainmd.Prose && ansi.StringWidth(p.Text) <= signOffMaxWidth
 }
 
 // plainSummary is a markdown message as one run of plain words, with the
@@ -319,15 +63,15 @@ type summaryCut struct {
 func newPlainSummary(markdown string) plainSummary {
 	var s plainSummary
 	var b strings.Builder
-	paragraphs := plainParagraphs(markdown)
+	paragraphs := plainmd.Paragraphs(markdown)
 	last := len(paragraphs) - 1
-	if last > 0 && paragraphs[last].signOff() {
+	if last > 0 && signOff(paragraphs[last]) {
 		last--
 	}
 	// A heading question asks when it ends the message or introduces the
 	// closing list.
 	headingAsks := func(n int) bool {
-		return n == last || n == last-1 && paragraphs[last].kind == listParagraph
+		return n == last || n == last-1 && paragraphs[last].Kind == plainmd.List
 	}
 	introduction, lastEnd := -1, 0
 	for n, p := range paragraphs {
@@ -335,22 +79,22 @@ func newPlainSummary(markdown string) plainSummary {
 			b.WriteByte(' ')
 		}
 		start := b.Len()
-		b.WriteString(p.text)
-		ends := sentenceEnds(p.text, p.code)
+		b.WriteString(p.Text)
+		ends := sentenceEnds(p.Text, p.Code)
 		next := 0
-		for i := 0; i < len(p.text); i++ {
+		for i := 0; i < len(p.Text); i++ {
 			sentence := next < len(ends) && ends[next].at == i
 			if sentence {
 				next++
 			}
-			if sentence || (p.text[i] == ' ' && !afterBullet(p.text[:i])) {
+			if sentence || (p.Text[i] == ' ' && !afterBullet(p.Text[:i])) {
 				s.cuts = append(s.cuts, summaryCut{at: start + i, sentence: sentence})
 			}
 		}
-		s.cuts = append(s.cuts, summaryCut{at: b.Len(), sentence: next < len(ends), paragraph: p.kind == proseParagraph && !strings.HasSuffix(p.text, ":")})
+		s.cuts = append(s.cuts, summaryCut{at: b.Len(), sentence: next < len(ends), paragraph: p.Kind == plainmd.Prose && !strings.HasSuffix(p.Text, ":")})
 		from, asking, listAsks := start, false, false
 		for _, end := range ends {
-			question := end.question && (p.kind == proseParagraph || p.kind == headingParagraph && headingAsks(n))
+			question := end.question && (p.Kind == plainmd.Prose || p.Kind == plainmd.Heading && headingAsks(n))
 			listAsks = listAsks || end.question
 			if question {
 				if !asking {
@@ -359,16 +103,16 @@ func newPlainSummary(markdown string) plainSummary {
 				s.asks, s.askEnd = append(s.asks, from), start+end.at
 			}
 			asking = question
-			from = start + end.at + len(p.text[end.at:]) - len(strings.TrimLeft(p.text[end.at:], " "))
+			from = start + end.at + len(p.Text[end.at:]) - len(strings.TrimLeft(p.Text[end.at:], " "))
 		}
-		if p.kind == listParagraph && listAsks && n == last {
+		if p.Kind == plainmd.List && listAsks && n == last {
 			s.asks, s.askEnd = []int{start}, b.Len()
 			if introduction >= 0 {
 				s.asks = []int{introduction, start}
 			}
 		}
 		introduction = -1
-		if p.kind == proseParagraph && strings.HasSuffix(p.text, ":") {
+		if p.Kind == plainmd.Prose && strings.HasSuffix(p.Text, ":") {
 			introduction = from
 		}
 		if n == last {
@@ -404,7 +148,7 @@ var quoteOpeners = map[rune]rune{'"': '"', '”': '“', '」': '「', '』': '�
 // quotation that opened partway through its sentence, as in `asked "retry?"
 // and`. A "?" ends none when a space comes before it, as in "ok ? a : b", or
 // it ends a URL.
-func sentenceEnds(text string, code []byteRange) []sentenceEnd {
+func sentenceEnds(text string, code []plainmd.ByteRange) []sentenceEnd {
 	var ends []sentenceEnd
 	// wordStart is where the word at i starts, firstWord the first word rune
 	// at or after start, and opened where each quote opener last stood.
@@ -430,10 +174,10 @@ func sentenceEnds(text string, code []byteRange) []sentenceEnd {
 		case firstWord < start && i >= start && isWordRune(r):
 			firstWord = i
 		}
-		for len(code) > 0 && code[0].to <= i {
+		for len(code) > 0 && code[0].To <= i {
 			code = code[1:]
 		}
-		if !strings.ContainsRune(sentenceStops, r) || (len(code) > 0 && code[0].from <= i) {
+		if !strings.ContainsRune(sentenceStops, r) || (len(code) > 0 && code[0].From <= i) {
 			continue
 		}
 		end := i + utf8.RuneLen(r)
@@ -597,4 +341,8 @@ func ellipsize(text string, sentence bool) string {
 		return text + " …"
 	}
 	return text + "…"
+}
+
+func isWordRune(r rune) bool {
+	return unicode.IsLetter(r) || unicode.IsDigit(r) || r == '_'
 }

@@ -1177,6 +1177,38 @@ public nonisolated struct Bossanova_V1_OrchestratorCommand: @unchecked Sendable 
     set {_uniqueStorage()._cmd = .withdrawHeldReply(newValue)}
   }
 
+  /// bosso → daemon: the agents that can be added here, and how far each is.
+  /// Replies CommandResult{list_addable_agents}. This command and the next two
+  /// are additive: bosso answers UNIMPLEMENTED for a daemon that does not
+  /// advertise them; no dated API version bump. See
+  /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  public var listAddableAgents: Bossanova_V1_ListAddableAgentsCommand {
+    get {
+      if case .listAddableAgents(let v)? = _storage._cmd {return v}
+      return Bossanova_V1_ListAddableAgentsCommand()
+    }
+    set {_uniqueStorage()._cmd = .listAddableAgents(newValue)}
+  }
+
+  /// bosso → daemon: add an agent, or save a variable for one. Replies
+  /// CommandResult{save_agent}.
+  public var saveAgent: Bossanova_V1_SaveAgentCommand {
+    get {
+      if case .saveAgent(let v)? = _storage._cmd {return v}
+      return Bossanova_V1_SaveAgentCommand()
+    }
+    set {_uniqueStorage()._cmd = .saveAgent(newValue)}
+  }
+
+  /// bosso → daemon: take away an added agent. Replies with a bare ok.
+  public var removeAgent: Bossanova_V1_RemoveAgentCommand {
+    get {
+      if case .removeAgent(let v)? = _storage._cmd {return v}
+      return Bossanova_V1_RemoveAgentCommand()
+    }
+    set {_uniqueStorage()._cmd = .removeAgent(newValue)}
+  }
+
   /// Signed authorization from a locally approved viewer device (BOS-2511).
   public var viewerSignature: Bossanova_V1_ViewerCommandSignature {
     get {_storage._viewerSignature ?? Bossanova_V1_ViewerCommandSignature()}
@@ -1421,6 +1453,17 @@ public nonisolated struct Bossanova_V1_OrchestratorCommand: @unchecked Sendable 
     /// API version bump. See
     /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
     case withdrawHeldReply(Bossanova_V1_WithdrawHeldReplyCommand)
+    /// bosso → daemon: the agents that can be added here, and how far each is.
+    /// Replies CommandResult{list_addable_agents}. This command and the next two
+    /// are additive: bosso answers UNIMPLEMENTED for a daemon that does not
+    /// advertise them; no dated API version bump. See
+    /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+    case listAddableAgents(Bossanova_V1_ListAddableAgentsCommand)
+    /// bosso → daemon: add an agent, or save a variable for one. Replies
+    /// CommandResult{save_agent}.
+    case saveAgent(Bossanova_V1_SaveAgentCommand)
+    /// bosso → daemon: take away an added agent. Replies with a bare ok.
+    case removeAgent(Bossanova_V1_RemoveAgentCommand)
 
   }
 
@@ -2644,6 +2687,24 @@ public nonisolated struct Bossanova_V1_CommandResult: @unchecked Sendable {
     set {_uniqueStorage()._payload = .withdrawHeldReply(newValue)}
   }
 
+  /// Reply to list_addable_agents (reuses daemon.proto type).
+  public var listAddableAgents: Bossanova_V1_ListAddableAgentsResponse {
+    get {
+      if case .listAddableAgents(let v)? = _storage._payload {return v}
+      return Bossanova_V1_ListAddableAgentsResponse()
+    }
+    set {_uniqueStorage()._payload = .listAddableAgents(newValue)}
+  }
+
+  /// Reply to save_agent (reuses daemon.proto type). Never the variable.
+  public var saveAgent: Bossanova_V1_SaveAgentResponse {
+    get {
+      if case .saveAgent(let v)? = _storage._payload {return v}
+      return Bossanova_V1_SaveAgentResponse()
+    }
+    set {_uniqueStorage()._payload = .saveAgent(newValue)}
+  }
+
   /// Populated when ok == false. Lets bosso map structured failures
   /// (CodeNotFound, CodeFailedPrecondition, …) without string-prefix games.
   public var errorCode: Bossanova_V1_CommandResult.ErrorCode {
@@ -2811,6 +2872,10 @@ public nonisolated struct Bossanova_V1_CommandResult: @unchecked Sendable {
     case getRepoSetup(Bossanova_V1_GetRepoSetupResponse)
     /// Reply to withdraw_held_reply (reuses daemon.proto type).
     case withdrawHeldReply(Bossanova_V1_WithdrawHeldReplyResponse)
+    /// Reply to list_addable_agents (reuses daemon.proto type).
+    case listAddableAgents(Bossanova_V1_ListAddableAgentsResponse)
+    /// Reply to save_agent (reuses daemon.proto type). Never the variable.
+    case saveAgent(Bossanova_V1_SaveAgentResponse)
 
   }
 
@@ -6667,6 +6732,61 @@ public nonisolated struct Bossanova_V1_ListAgentModelsCommand: Sendable {
   public init() {}
 }
 
+public nonisolated struct Bossanova_V1_ListAddableAgentsCommand: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// SaveAgentCommand mirrors daemon.proto's SaveAgentRequest.
+public nonisolated struct Bossanova_V1_SaveAgentCommand: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var name: String = String()
+
+  public var isFromRegistry: Bool = false
+
+  public var command: String = String()
+
+  public var variableName: String = String()
+
+  /// inbound only; never echoed
+  public var variableValue: String = String()
+
+  public var sealedBody: Bossanova_V1_SealedBody {
+    get {_sealedBody ?? Bossanova_V1_SealedBody()}
+    set {_sealedBody = newValue}
+  }
+  /// Returns true if `sealedBody` has been explicitly set.
+  public var hasSealedBody: Bool {self._sealedBody != nil}
+  /// Clears the value of `sealedBody`. Subsequent reads from it will return its default value.
+  public mutating func clearSealedBody() {self._sealedBody = nil}
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _sealedBody: Bossanova_V1_SealedBody? = nil
+}
+
+public nonisolated struct Bossanova_V1_RemoveAgentCommand: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var name: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
 public nonisolated struct Bossanova_V1_AgentModelsResult: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -7267,7 +7387,7 @@ nonisolated extension Bossanova_V1_DaemonEvent: SwiftProtobuf.Message, SwiftProt
 
 nonisolated extension Bossanova_V1_OrchestratorCommand: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".OrchestratorCommand"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}command_id\0\u{1}stop\0\u{1}pause\0\u{1}resume\0\u{1}transfer\0\u{1}webhook\0\u{1}attach\0\u{3}transfer_confirmed\0\u{3}transfer_cancel\0\u{3}wake_chat\0\u{1}merge\0\u{1}archive\0\u{3}record_chat\0\u{3}delete_chat\0\u{3}create_session\0\u{3}list_repos\0\u{3}list_agents\0\u{3}list_repo_prs\0\u{3}list_tracker_issues\0\u{3}get_chat_transcript\0\u{3}send_chat_message\0\u{3}switch_account\0\u{3}list_accounts\0\u{3}get_repo\0\u{3}update_repo\0\u{3}remove_repo\0\u{3}list_cron_jobs\0\u{3}create_cron_job\0\u{3}update_cron_job\0\u{3}delete_cron_job\0\u{3}run_cron_job_now\0\u{3}add_account\0\u{3}refresh_account\0\u{3}update_account\0\u{3}remove_account\0\u{3}test_account\0\u{3}list_chats\0\u{3}get_session_statuses\0\u{3}list_check_snapshots\0\u{3}list_plugins\0\u{3}get_cron_job\0\u{3}repair_doctor\0\u{3}close_session\0\u{3}resurrect_session\0\u{3}remove_session\0\u{3}empty_trash\0\u{3}retry_session\0\u{3}update_session\0\u{3}link_session_pr\0\u{3}update_chat_title\0\u{3}report_chat_status\0\u{3}create_github_callback\0\u{3}list_github_callbacks\0\u{3}delete_github_callback\0\u{3}create_note\0\u{3}get_note\0\u{3}list_notes\0\u{3}update_note\0\u{3}delete_note\0\u{1}broadcast\0\u{3}get_chat_statuses\0\u{3}command_cancel\0\u{3}move_session\0\u{3}launch_trigger_session\0\u{3}run_trigger_gate\0\u{4}\u{3}dismiss_session_alert\0\u{3}resume_session_run\0\u{3}operator_merge_session\0\u{3}apply_agent_account_sync\0\u{3}apply_agent_account_usage\0\u{3}agent_credential_available\0\u{3}agent_credential_devices_changed\0\u{3}send_back_to_repair\0\u{3}get_session_timeline\0\u{3}get_daemon_settings\0\u{3}update_daemon_settings\0\u{3}list_agent_models\0\u{4}\u{b}answer_chat_question\0\u{3}stop_chat\0\u{3}start_session_serve\0\u{3}stop_session_serve\0\u{3}list_session_labels\0\u{3}create_session_label\0\u{3}update_session_label\0\u{3}delete_session_label\0\u{3}set_session_labels\0\u{3}list_trashed_chats\0\u{3}restore_chat\0\u{3}device_roster_changed\0\u{3}device_join_requested\0\u{3}viewer_signature\0\u{3}get_proof_page_key\0\u{3}get_repo_setup\0\u{3}organization_roster_head\0\u{3}sync_session_webhook_full_orgs\0\u{3}remove_synced_agent_account\0\u{3}withdraw_held_reply\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}command_id\0\u{1}stop\0\u{1}pause\0\u{1}resume\0\u{1}transfer\0\u{1}webhook\0\u{1}attach\0\u{3}transfer_confirmed\0\u{3}transfer_cancel\0\u{3}wake_chat\0\u{1}merge\0\u{1}archive\0\u{3}record_chat\0\u{3}delete_chat\0\u{3}create_session\0\u{3}list_repos\0\u{3}list_agents\0\u{3}list_repo_prs\0\u{3}list_tracker_issues\0\u{3}get_chat_transcript\0\u{3}send_chat_message\0\u{3}switch_account\0\u{3}list_accounts\0\u{3}get_repo\0\u{3}update_repo\0\u{3}remove_repo\0\u{3}list_cron_jobs\0\u{3}create_cron_job\0\u{3}update_cron_job\0\u{3}delete_cron_job\0\u{3}run_cron_job_now\0\u{3}add_account\0\u{3}refresh_account\0\u{3}update_account\0\u{3}remove_account\0\u{3}test_account\0\u{3}list_chats\0\u{3}get_session_statuses\0\u{3}list_check_snapshots\0\u{3}list_plugins\0\u{3}get_cron_job\0\u{3}repair_doctor\0\u{3}close_session\0\u{3}resurrect_session\0\u{3}remove_session\0\u{3}empty_trash\0\u{3}retry_session\0\u{3}update_session\0\u{3}link_session_pr\0\u{3}update_chat_title\0\u{3}report_chat_status\0\u{3}create_github_callback\0\u{3}list_github_callbacks\0\u{3}delete_github_callback\0\u{3}create_note\0\u{3}get_note\0\u{3}list_notes\0\u{3}update_note\0\u{3}delete_note\0\u{1}broadcast\0\u{3}get_chat_statuses\0\u{3}command_cancel\0\u{3}move_session\0\u{3}launch_trigger_session\0\u{3}run_trigger_gate\0\u{4}\u{3}dismiss_session_alert\0\u{3}resume_session_run\0\u{3}operator_merge_session\0\u{3}apply_agent_account_sync\0\u{3}apply_agent_account_usage\0\u{3}agent_credential_available\0\u{3}agent_credential_devices_changed\0\u{3}send_back_to_repair\0\u{3}get_session_timeline\0\u{3}get_daemon_settings\0\u{3}update_daemon_settings\0\u{3}list_agent_models\0\u{4}\u{b}answer_chat_question\0\u{3}stop_chat\0\u{3}start_session_serve\0\u{3}stop_session_serve\0\u{3}list_session_labels\0\u{3}create_session_label\0\u{3}update_session_label\0\u{3}delete_session_label\0\u{3}set_session_labels\0\u{3}list_trashed_chats\0\u{3}restore_chat\0\u{3}device_roster_changed\0\u{3}device_join_requested\0\u{3}viewer_signature\0\u{3}get_proof_page_key\0\u{3}get_repo_setup\0\u{3}organization_roster_head\0\u{3}sync_session_webhook_full_orgs\0\u{3}remove_synced_agent_account\0\u{3}withdraw_held_reply\0\u{3}list_addable_agents\0\u{3}save_agent\0\u{3}remove_agent\0")
 
   fileprivate class _StorageClass {
     var _commandID: String = String()
@@ -8541,6 +8661,45 @@ nonisolated extension Bossanova_V1_OrchestratorCommand: SwiftProtobuf.Message, S
             _storage._cmd = .withdrawHeldReply(v)
           }
         }()
+        case 110: try {
+          var v: Bossanova_V1_ListAddableAgentsCommand?
+          var hadOneofValue = false
+          if let current = _storage._cmd {
+            hadOneofValue = true
+            if case .listAddableAgents(let m) = current {v = m}
+          }
+          try decoder.decodeSingularMessageField(value: &v)
+          if let v = v {
+            if hadOneofValue {try decoder.handleConflictingOneOf()}
+            _storage._cmd = .listAddableAgents(v)
+          }
+        }()
+        case 111: try {
+          var v: Bossanova_V1_SaveAgentCommand?
+          var hadOneofValue = false
+          if let current = _storage._cmd {
+            hadOneofValue = true
+            if case .saveAgent(let m) = current {v = m}
+          }
+          try decoder.decodeSingularMessageField(value: &v)
+          if let v = v {
+            if hadOneofValue {try decoder.handleConflictingOneOf()}
+            _storage._cmd = .saveAgent(v)
+          }
+        }()
+        case 112: try {
+          var v: Bossanova_V1_RemoveAgentCommand?
+          var hadOneofValue = false
+          if let current = _storage._cmd {
+            hadOneofValue = true
+            if case .removeAgent(let m) = current {v = m}
+          }
+          try decoder.decodeSingularMessageField(value: &v)
+          if let v = v {
+            if hadOneofValue {try decoder.handleConflictingOneOf()}
+            _storage._cmd = .removeAgent(v)
+          }
+        }()
         default: break
         }
       }
@@ -8942,6 +9101,18 @@ nonisolated extension Bossanova_V1_OrchestratorCommand: SwiftProtobuf.Message, S
       case .withdrawHeldReply?: try {
         guard case .withdrawHeldReply(let v)? = _storage._cmd else { preconditionFailure() }
         try visitor.visitSingularMessageField(value: v, fieldNumber: 109)
+      }()
+      case .listAddableAgents?: try {
+        guard case .listAddableAgents(let v)? = _storage._cmd else { preconditionFailure() }
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 110)
+      }()
+      case .saveAgent?: try {
+        guard case .saveAgent(let v)? = _storage._cmd else { preconditionFailure() }
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 111)
+      }()
+      case .removeAgent?: try {
+        guard case .removeAgent(let v)? = _storage._cmd else { preconditionFailure() }
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 112)
       }()
       default: break
       }
@@ -9847,7 +10018,7 @@ nonisolated extension Bossanova_V1_WebhookAck: SwiftProtobuf.Message, SwiftProto
 
 nonisolated extension Bossanova_V1_CommandResult: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".CommandResult"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}command_id\0\u{1}ok\0\u{1}error\0\u{1}session\0\u{3}transfer_confirmed\0\u{3}wake_chat\0\u{3}error_code\0\u{3}record_chat\0\u{3}list_repos\0\u{3}list_agents\0\u{3}list_repo_prs\0\u{3}list_tracker_issues\0\u{3}get_chat_transcript\0\u{3}send_chat_message\0\u{3}switch_account\0\u{3}list_accounts\0\u{3}get_repo\0\u{3}update_repo\0\u{3}list_cron_jobs\0\u{3}create_cron_job\0\u{3}update_cron_job\0\u{3}run_cron_job_now\0\u{3}add_account\0\u{3}refresh_account\0\u{3}update_account\0\u{3}test_account\0\u{3}list_chats\0\u{3}get_session_statuses\0\u{3}list_check_snapshots\0\u{3}list_plugins\0\u{3}get_cron_job\0\u{3}repair_doctor\0\u{3}empty_trash\0\u{3}create_github_callback\0\u{3}list_github_callbacks\0\u{3}create_note\0\u{3}get_note\0\u{3}list_notes\0\u{3}update_note\0\u{3}get_chat_statuses\0\u{3}move_session\0\u{3}launch_trigger_session\0\u{3}run_trigger_gate\0\u{3}operator_merge_session\0\u{3}is_stream_closed\0\u{3}send_back_to_repair\0\u{3}get_session_timeline\0\u{3}daemon_settings\0\u{3}agent_models\0\u{4}\u{b}answer_chat_question\0\u{3}session_serve\0\u{3}list_session_labels\0\u{3}create_session_label\0\u{3}update_session_label\0\u{3}list_trashed_chats\0\u{3}restore_chat\0\u{3}get_proof_page_key\0\u{3}get_repo_setup\0\u{3}sealed_error\0\u{3}archive_refusal\0\u{3}withdraw_held_reply\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}command_id\0\u{1}ok\0\u{1}error\0\u{1}session\0\u{3}transfer_confirmed\0\u{3}wake_chat\0\u{3}error_code\0\u{3}record_chat\0\u{3}list_repos\0\u{3}list_agents\0\u{3}list_repo_prs\0\u{3}list_tracker_issues\0\u{3}get_chat_transcript\0\u{3}send_chat_message\0\u{3}switch_account\0\u{3}list_accounts\0\u{3}get_repo\0\u{3}update_repo\0\u{3}list_cron_jobs\0\u{3}create_cron_job\0\u{3}update_cron_job\0\u{3}run_cron_job_now\0\u{3}add_account\0\u{3}refresh_account\0\u{3}update_account\0\u{3}test_account\0\u{3}list_chats\0\u{3}get_session_statuses\0\u{3}list_check_snapshots\0\u{3}list_plugins\0\u{3}get_cron_job\0\u{3}repair_doctor\0\u{3}empty_trash\0\u{3}create_github_callback\0\u{3}list_github_callbacks\0\u{3}create_note\0\u{3}get_note\0\u{3}list_notes\0\u{3}update_note\0\u{3}get_chat_statuses\0\u{3}move_session\0\u{3}launch_trigger_session\0\u{3}run_trigger_gate\0\u{3}operator_merge_session\0\u{3}is_stream_closed\0\u{3}send_back_to_repair\0\u{3}get_session_timeline\0\u{3}daemon_settings\0\u{3}agent_models\0\u{4}\u{b}answer_chat_question\0\u{3}session_serve\0\u{3}list_session_labels\0\u{3}create_session_label\0\u{3}update_session_label\0\u{3}list_trashed_chats\0\u{3}restore_chat\0\u{3}get_proof_page_key\0\u{3}get_repo_setup\0\u{3}sealed_error\0\u{3}archive_refusal\0\u{3}withdraw_held_reply\0\u{3}list_addable_agents\0\u{3}save_agent\0")
 
   fileprivate class _StorageClass {
     var _commandID: String = String()
@@ -10603,6 +10774,32 @@ nonisolated extension Bossanova_V1_CommandResult: SwiftProtobuf.Message, SwiftPr
             _storage._payload = .withdrawHeldReply(v)
           }
         }()
+        case 72: try {
+          var v: Bossanova_V1_ListAddableAgentsResponse?
+          var hadOneofValue = false
+          if let current = _storage._payload {
+            hadOneofValue = true
+            if case .listAddableAgents(let m) = current {v = m}
+          }
+          try decoder.decodeSingularMessageField(value: &v)
+          if let v = v {
+            if hadOneofValue {try decoder.handleConflictingOneOf()}
+            _storage._payload = .listAddableAgents(v)
+          }
+        }()
+        case 73: try {
+          var v: Bossanova_V1_SaveAgentResponse?
+          var hadOneofValue = false
+          if let current = _storage._payload {
+            hadOneofValue = true
+            if case .saveAgent(let m) = current {v = m}
+          }
+          try decoder.decodeSingularMessageField(value: &v)
+          if let v = v {
+            if hadOneofValue {try decoder.handleConflictingOneOf()}
+            _storage._payload = .saveAgent(v)
+          }
+        }()
         default: break
         }
       }
@@ -10857,9 +11054,21 @@ nonisolated extension Bossanova_V1_CommandResult: SwiftProtobuf.Message, SwiftPr
       try { if let v = _storage._archiveRefusal {
         try visitor.visitSingularMessageField(value: v, fieldNumber: 70)
       } }()
-      try { if case .withdrawHeldReply(let v)? = _storage._payload {
+      switch _storage._payload {
+      case .withdrawHeldReply?: try {
+        guard case .withdrawHeldReply(let v)? = _storage._payload else { preconditionFailure() }
         try visitor.visitSingularMessageField(value: v, fieldNumber: 71)
-      } }()
+      }()
+      case .listAddableAgents?: try {
+        guard case .listAddableAgents(let v)? = _storage._payload else { preconditionFailure() }
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 72)
+      }()
+      case .saveAgent?: try {
+        guard case .saveAgent(let v)? = _storage._payload else { preconditionFailure() }
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 73)
+      }()
+      default: break
+      }
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -16534,6 +16743,114 @@ nonisolated extension Bossanova_V1_ListAgentModelsCommand: SwiftProtobuf.Message
 
   public static func ==(lhs: Bossanova_V1_ListAgentModelsCommand, rhs: Bossanova_V1_ListAgentModelsCommand) -> Bool {
     if lhs.agentName != rhs.agentName {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Bossanova_V1_ListAddableAgentsCommand: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ListAddableAgentsCommand"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap()
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    // Load everything into unknown fields
+    while try decoder.nextFieldNumber() != nil {}
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Bossanova_V1_ListAddableAgentsCommand, rhs: Bossanova_V1_ListAddableAgentsCommand) -> Bool {
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Bossanova_V1_SaveAgentCommand: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".SaveAgentCommand"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}name\0\u{3}is_from_registry\0\u{1}command\0\u{3}variable_name\0\u{3}variable_value\0\u{3}sealed_body\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.name) }()
+      case 2: try { try decoder.decodeSingularBoolField(value: &self.isFromRegistry) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.command) }()
+      case 4: try { try decoder.decodeSingularStringField(value: &self.variableName) }()
+      case 5: try { try decoder.decodeSingularStringField(value: &self.variableValue) }()
+      case 6: try { try decoder.decodeSingularMessageField(value: &self._sealedBody) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if !self.name.isEmpty {
+      try visitor.visitSingularStringField(value: self.name, fieldNumber: 1)
+    }
+    if self.isFromRegistry != false {
+      try visitor.visitSingularBoolField(value: self.isFromRegistry, fieldNumber: 2)
+    }
+    if !self.command.isEmpty {
+      try visitor.visitSingularStringField(value: self.command, fieldNumber: 3)
+    }
+    if !self.variableName.isEmpty {
+      try visitor.visitSingularStringField(value: self.variableName, fieldNumber: 4)
+    }
+    if !self.variableValue.isEmpty {
+      try visitor.visitSingularStringField(value: self.variableValue, fieldNumber: 5)
+    }
+    try { if let v = self._sealedBody {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 6)
+    } }()
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Bossanova_V1_SaveAgentCommand, rhs: Bossanova_V1_SaveAgentCommand) -> Bool {
+    if lhs.name != rhs.name {return false}
+    if lhs.isFromRegistry != rhs.isFromRegistry {return false}
+    if lhs.command != rhs.command {return false}
+    if lhs.variableName != rhs.variableName {return false}
+    if lhs.variableValue != rhs.variableValue {return false}
+    if lhs._sealedBody != rhs._sealedBody {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Bossanova_V1_RemoveAgentCommand: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".RemoveAgentCommand"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}name\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.name) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.name.isEmpty {
+      try visitor.visitSingularStringField(value: self.name, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Bossanova_V1_RemoveAgentCommand, rhs: Bossanova_V1_RemoveAgentCommand) -> Bool {
+    if lhs.name != rhs.name {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

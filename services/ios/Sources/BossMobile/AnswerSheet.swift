@@ -101,7 +101,7 @@ struct QuestionPane: View {
   /// A question asked only in words takes words back.
   var reply: some View {
     VStack(alignment: .leading, spacing: Scale.sp10) {
-      if let ask = session.ask, !ask.reason.isEmpty { Text(ask.reason).font(Face.body).foregroundStyle(Palette.title) }
+      if let reason = session.ask?.reason(beside: transcript.lastSaid), !reason.isEmpty { Text(reason).font(Face.body).foregroundStyle(Palette.title) }
       MessageField(title: "Reply", prompt: "Reply to \(agent)…", text: model.draft(.reply(chatID: chatID)), focus: $isFocused)
       Button("Send") {
         let text = typed

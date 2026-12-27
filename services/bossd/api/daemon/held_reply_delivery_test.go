@@ -346,7 +346,7 @@ func TestHeldReply_ABlockedTerminalCostsNoReads_Chat_AC534615(t *testing.T) {
 		if _, err := w.database.ExecContext(w.ctx, `UPDATE agent_chats SET agent_name = 'codex'`); err != nil {
 			t.Fatalf("make it a Codex chat: %v", err)
 		}
-		w.srv.agentClients = map[string]agent.RunnerClient{"codex": w.client}
+		w.srv.agentClients = agent.NewClients(map[string]agent.RunnerClient{"codex": w.client})
 		store := &deskStore{heldReplyStore: w.replies}
 		w.keep(store)
 		w.pane.show(panePermission)

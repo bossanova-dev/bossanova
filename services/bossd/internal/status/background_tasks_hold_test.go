@@ -210,9 +210,9 @@ func TestTmuxStatusPoller_ChatPicker_AC281602_BackgroundTasksRow(t *testing.T) {
 		for _, tc := range []struct {
 			name    string
 			agent   string
-			clients map[string]agent.RunnerClient
+			clients *agent.Clients
 		}{
-			{"codex chat", "codex", map[string]agent.RunnerClient{"codex": &codexNoWorkingIndicatorClient{}}},
+			{"codex chat", "codex", agent.NewClients(map[string]agent.RunnerClient{"codex": &codexNoWorkingIndicatorClient{}})},
 			{"missing plugin", "claude", nil},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
@@ -255,7 +255,7 @@ func TestTmuxStatusPoller_ChatPicker_AC281602_BackgroundTasksRow(t *testing.T) {
 			captures: map[string]string{tmuxName: pane},
 		}
 		poller := NewTmuxStatusPoller(tracker, store, nil, tmux.NewClient(tmux.WithCommandFactory(factory.factory)),
-			map[string]agent.RunnerClient{"claude": &claudeFakeClient{}}, zerolog.Nop())
+			agent.NewClients(map[string]agent.RunnerClient{"claude": &claudeFakeClient{}}), zerolog.Nop())
 
 		seedAgedCapture(poller, pane, time.Now().Add(-(BackgroundWorkHoldMax + time.Hour)))
 		poller.pollOnce(context.Background())

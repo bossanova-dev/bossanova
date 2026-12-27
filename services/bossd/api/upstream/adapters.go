@@ -235,6 +235,7 @@ type CommandHandlerAdapter struct {
 	Waker          ChatWaker
 	Commands       SessionCommandServer
 	Settings       DaemonSettingsHandler
+	AddedAgents    AddedAgentServer
 	// AgentModels answers ListAgentModelsCommand; wired post-hoc with the server.
 	AgentModels AgentModelLister
 	// Broadcasts materialises an inbound cross-daemon broadcast locally

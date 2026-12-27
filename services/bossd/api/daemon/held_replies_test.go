@@ -303,11 +303,11 @@ func (w *heldWorld) boot() {
 	lifecycle := session.NewLifecycle(sessions, repos, chats, nil, nil, nil, w.pane.tmuxClient(), nil, logger)
 	lifecycle.SetHeldReplies(w.replies)
 	lifecycle.SetAgentLogsDir(w.logsDir)
-	lifecycle.SetAgents(map[string]agent.RunnerClient{"claude": w.client})
-	lifecycle.SetAgentAccountSwitchDeps(nil, map[string]agent.RunnerClient{"claude": w.client}, nil)
+	lifecycle.SetAgents(agent.NewClients(map[string]agent.RunnerClient{"claude": w.client}))
+	lifecycle.SetAgentAccountSwitchDeps(nil, agent.NewClients(map[string]agent.RunnerClient{"claude": w.client}), nil)
 	w.srv = New(Config{Repos: repos, Sessions: sessions, AgentChats: chats, ChatTrash: chats, Lifecycle: lifecycle, EnvironmentOverlay: dotenv.OverlayWithRepo, Logger: logger})
 	w.srv.chatStatus = status.NewTracker()
-	w.srv.agentClients = map[string]agent.RunnerClient{"claude": w.client}
+	w.srv.agentClients = agent.NewClients(map[string]agent.RunnerClient{"claude": w.client})
 	w.srv.chatTmux = w.pane
 	w.srv.wakeHook = wakeHook{spawner: w.pane, transcripts: &fakeTranscriptOracle{}, argv: claudeArgvBuilder()}
 	w.keep(w.replies)

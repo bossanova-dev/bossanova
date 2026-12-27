@@ -56,9 +56,7 @@ public struct LocalDaemonBackend: BossBackend {
     case .unavailable, .deadlineExceeded:
       return BackendError(.offline, "bossd is not responding. Is the daemon running?", neverLeft: e.exception is DialFailure)
     default:
-      if let upgrade = Self.rosterUpgradeMessage(for: message) {
-        return BackendError(.failed, upgrade)
-      }
+      if needsUpdate(message) { return .updateNeeded }
       return .other(e.code, message)
     }
   }
@@ -665,7 +663,7 @@ public struct LocalDaemonBackend: BossBackend {
     MachineSettings(
       worktreeBaseDir: g.worktreeBaseDir, pollIntervalSeconds: Int(g.pollIntervalSeconds), defaultAgent: g.defaultAgent,
       isErrorTrackingEnabled: g.errorTrackingEnabled, isEventTracingEnabled: g.eventTracingEnabled,
-      isEncryptionRequired: g.isEncryptionRequired)
+      isEncryptionRequired: g.isEncryptionRequired, addedAgents: addedAgents(g))
   }
 
   static func settingsUpdateRequest(_ s: MachineSettings) -> Bossanova_V1_UpdateSettingsRequest {

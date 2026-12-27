@@ -82,6 +82,7 @@ var wantSections = []struct {
 }{
 	{key: "g", label: "General", description: "Worktree location, polling, notifications, agents, tracing", target: ui.ViewGeneralSettings},
 	{key: "s", label: "Security & access", description: "What the cloud can do here, approved devices, join requests", target: ui.ViewSecurityAccess},
+	{key: "n", label: "Add agent", description: "Goose, Gemini CLI, GitHub Copilot and more", target: ui.ViewAddAgent},
 	{key: "r", label: "Repositories", description: "Registered repos and their per-repo options", target: ui.ViewRepoList},
 	{key: "c", label: "Cron jobs", description: "Scheduled skill runs", target: ui.ViewCron},
 	{key: "a", label: "Accounts", description: "Agent provider accounts and rotation", target: ui.ViewAgentAccounts},
@@ -145,14 +146,14 @@ func TestSettings_BillingSectionOnlyWithCloudAccess(t *testing.T) {
 func TestSettings_CursorMovesAndEnterOpensSectionUnderCursor(t *testing.T) {
 	m := newMenuSettingsModel(t)
 
-	// down three times → Cron jobs (index 3); one up → Repositories (index 2).
-	keys := []tea.KeyPressMsg{keyPress('j'), keyPress('j'), keyPress('j'), {Code: tea.KeyUp}}
+	// down four times → Cron jobs (index 4); one up → Repositories (index 3).
+	keys := []tea.KeyPressMsg{keyPress('j'), keyPress('j'), keyPress('j'), keyPress('j'), {Code: tea.KeyUp}}
 	for _, key := range keys {
 		updated, _ := m.Update(key)
 		m = updated.(Model)
 	}
-	if m.cursor != 2 {
-		t.Fatalf("cursor after down/down/down/up = %d, want 2", m.cursor)
+	if m.cursor != 3 {
+		t.Fatalf("cursor after down/down/down/down/up = %d, want 3", m.cursor)
 	}
 
 	_, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
@@ -166,7 +167,7 @@ func TestSettings_CursorMovesAndEnterOpensSectionUnderCursor(t *testing.T) {
 }
 
 // TestSettings_CursorClampsAtBothEnds runs against BOTH menu shapes. The
-// conditional Billing row is appended after the six fixed sections, so a
+// conditional Billing row is appended after the fixed sections, so a
 // clamp that used a fixed bound instead of len(m.sections()) would leave the
 // user able to see the Billing row but never move the cursor onto it — a bug
 // the no-cloud shape cannot expose.
@@ -176,8 +177,8 @@ func TestSettings_CursorClampsAtBothEnds(t *testing.T) {
 		withCloud bool
 		wantLast  int
 	}{
-		{name: "without a cloud client", wantLast: 5},
-		{name: "with the Billing row", withCloud: true, wantLast: 6},
+		{name: "without a cloud client", wantLast: 6},
+		{name: "with the Billing row", withCloud: true, wantLast: 7},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			m := newMenuSettingsModel(t)

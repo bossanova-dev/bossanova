@@ -332,7 +332,7 @@ func TestWaitChatRunWatchdog_TranscriptEvidence(t *testing.T) {
 				}
 				return resp, nil
 			}
-			srv.agentClients = map[string]agent.RunnerClient{"codex": client}
+			srv.agentClients = agent.NewClients(map[string]agent.RunnerClient{"codex": client})
 			stops := &watchdogStopStore{}
 			srv.agentRuns = stops
 			srv.registerRun("sess-1", "agent-x", "tok")

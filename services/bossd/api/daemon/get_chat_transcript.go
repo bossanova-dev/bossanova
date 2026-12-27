@@ -91,7 +91,7 @@ func (s *Server) readChatTranscript(ctx context.Context, req *connect.Request[pb
 	if agentName == "" {
 		agentName = defaultLegacyAgent
 	}
-	client, ok := s.agentClients[agentName]
+	client, ok := s.agentClients.Lookup(agentName)
 	if !ok {
 		return nil, transcriptSource{}, connect.NewError(connect.CodeFailedPrecondition, agent.RunnerNotLoaded(agentName, s.agentClients))
 	}

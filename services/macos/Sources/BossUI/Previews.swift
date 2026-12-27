@@ -1,3 +1,4 @@
+import BossApp
 import BossClient
 import BossCore
 import BossCrypto
@@ -186,12 +187,30 @@ public struct MachineSettingsPreview: View {
   }
 }
 
+/// One step of adding an agent, as its sheet shows it.
+public struct AddAgentPreview: View {
+  @State var adder: AgentAdder
+  public init(model: AppModel, step: AgentAdder.Step) {
+    let adder = AgentAdder(machineID: FakeBackend.design.world.machines[0].id, backend: { model.router.current }, changed: {}, say: { _, _ in })
+    adder.show(step)
+    _adder = State(initialValue: adder)
+  }
+  public var body: some View {
+    AddAgentSheet(adder: adder, machine: FakeBackend.design.world.machines[0].hostname, startSession: { _ in }).background(Palette.content)
+  }
+}
+
 public struct MachinesListPreview: View {
   let model: AppModel
   public init(model: AppModel) { self.model = model }
   public var body: some View {
     SettingsPreviewFrame { MachinesPage(model: model) }
   }
+}
+
+public struct UpdatesPreview: View {
+  public init() {}
+  public var body: some View { SettingsPreviewFrame { UpdatesPage() } }
 }
 
 public struct AgentAccountsPreview: View {

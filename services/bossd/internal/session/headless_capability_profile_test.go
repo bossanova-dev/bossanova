@@ -335,7 +335,7 @@ func TestStartTmuxChat_AutonomousGithubCodexSkipsCapabilityProfile_Sessions_AC10
 	}
 	h := newStartTmuxChatHarness(t)
 	h.sessions.sessions["sess-1"].AgentName = "codex"
-	h.lc.SetAgents(map[string]agent.RunnerClient{"codex": h.agentFake})
+	h.lc.SetAgents(agent.NewClients(map[string]agent.RunnerClient{"codex": h.agentFake}))
 	h.sessions.sessions["sess-1"].WorktreePath = t.TempDir()
 	if err := os.WriteFile(filepath.Join(h.sessions.sessions["sess-1"].WorktreePath, ".boss-skills.json"), []byte(`{"adapters":{"tracker":"github"}}`), 0o600); err != nil {
 		t.Fatal(err)
@@ -361,7 +361,7 @@ func TestSwitchAccount_GithubCodexRespawnSkipsCapabilityProfile_Sessions_AC109(t
 				h.chats.chatsBySession["sess-1"][0].Role = domain.AgentChatRoleRepair
 			}
 			h.chats.chatsBySession["sess-1"][0].AgentName = "codex"
-			h.lc.SetAgents(map[string]agent.RunnerClient{"claude": h.agentFake, "codex": h.agentFake})
+			h.lc.SetAgents(agent.NewClients(map[string]agent.RunnerClient{"claude": h.agentFake, "codex": h.agentFake}))
 			h.lc.accountSwitchRegistry = stubSwitchRegistry{acct: switchAccount{ID: "acct-2", Provider: "codex", Label: "Codex Work", Status: AgentAccountActive}}
 			h.sessions.sessions["sess-1"].WorktreePath = t.TempDir()
 			if err := os.WriteFile(filepath.Join(h.sessions.sessions["sess-1"].WorktreePath, ".boss-skills.json"), []byte(`{"adapters":{"tracker":"github"}}`), 0o600); err != nil {

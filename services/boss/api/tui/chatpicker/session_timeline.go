@@ -18,6 +18,7 @@ import (
 	"github.com/recurser/boss/internal/domain/prverdict"
 	"github.com/recurser/bossalib/attention"
 	"github.com/recurser/bossalib/kit/vcs"
+	"github.com/recurser/bossalib/plainmd"
 
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"google.golang.org/protobuf/proto"
@@ -142,7 +143,7 @@ func (m Model) neededAsk() string {
 	}
 	switch a.GetKind() {
 	case pb.AttentionKind_ATTENTION_KIND_QUESTION:
-		if text := strings.TrimSpace(m.fullQuestion); plainMarkdown(text) != "" {
+		if text := strings.TrimSpace(m.fullQuestion); plainmd.Words(text) != "" {
 			return text
 		}
 		return strings.Trim(a.GetSentence(), "“”")
@@ -195,7 +196,7 @@ func (m Model) timelineSteps() []*pb.TimelineStep {
 		title := map[pb.AttentionKind]string{pb.AttentionKind_ATTENTION_KIND_FIX: "Waiting for a fix", pb.AttentionKind_ATTENTION_KIND_QUESTION: "Waiting for your answer", pb.AttentionKind_ATTENTION_KIND_REVIEW: "Parked for you", pb.AttentionKind_ATTENTION_KIND_MERGE: "Waiting for merge"}[a.GetKind()]
 		detail := a.GetSentence()
 		if a.GetKind() == pb.AttentionKind_ATTENTION_KIND_QUESTION {
-			detail = plainMarkdown(detail)
+			detail = plainmd.Words(detail)
 		}
 		wait := &pb.TimelineStep{At: a.GetSince(), Title: title, Detail: detail, State: pb.TimelineStepState_TIMELINE_STEP_STATE_CURRENT}
 		steps = placeWait(steps, wait, a.GetKind() != pb.AttentionKind_ATTENTION_KIND_REVIEW)
@@ -466,7 +467,8 @@ func timelineStepRows(steps []*pb.TimelineStep, days []string, titleWidth, avail
 		if avail > 0 {
 			parts = wordWrap(detail, avail-indent-ansi.StringWidth(title), avail-indent)
 		}
-		row := []string{strings.TrimRight(head+title+parts[0], " ")}
+		row := make([]string, 0, len(parts))
+		row = append(row, strings.TrimRight(head+title+parts[0], " "))
 		for _, part := range parts[1:] {
 			row = append(row, strings.Repeat(" ", indent)+part)
 		}

@@ -28,7 +28,7 @@ func TestCheckAgentLoginsMapsEachState_DaemonLifecycle_AC274701(t *testing.T) {
 			Remedy: "should not be probed",
 		},
 	}
-	srv.agentClients = map[string]agent.RunnerClient{
+	srv.agentClients = agent.NewClients(map[string]agent.RunnerClient{
 		"zebra": &loginProbeRunnerClient{
 			err: grpcstatus.Error(codes.Unavailable, "secret-backend-diagnostic-xyz"),
 		},
@@ -55,7 +55,7 @@ func TestCheckAgentLoginsMapsEachState_DaemonLifecycle_AC274701(t *testing.T) {
 				Status: pb.AgentLoginStatus_AGENT_LOGIN_STATUS_UNKNOWN,
 			},
 		},
-	}
+	})
 
 	resp, err := srv.CheckAgentLogins(context.Background(), connect.NewRequest(&pb.CheckAgentLoginsRequest{}))
 	if err != nil {

@@ -99,7 +99,7 @@ func TestAttentionMenuQuestion_Sessions_AC262001(t *testing.T) {
 			s := newListSessionsDisplayStatusTestServer([]*models.Session{row}, map[string][]*domain.AgentChat{"s": {chat}}, nil, tracker)
 			s.sessions = &attentionSessionStore{row: row}
 			s.agentChats = &chatStoreFake{chat: chat}
-			s.agentClients = map[string]agent.RunnerClient{"antigravity": tc.newClient()}
+			s.agentClients = agent.NewClients(map[string]agent.RunnerClient{"antigravity": tc.newClient()})
 			s.chatTmux = tc.pane
 
 			p := SessionToProto(row)
@@ -146,7 +146,7 @@ func TestAttentionMenuQuestion_Sessions_AC262001(t *testing.T) {
 				AgentChats: chats,
 				ChatStatus: rpcTracker,
 			})
-			rpcServer.agentClients = map[string]agent.RunnerClient{"antigravity": tc.newClient()}
+			rpcServer.agentClients = agent.NewClients(map[string]agent.RunnerClient{"antigravity": tc.newClient()})
 			rpcServer.chatTmux = tc.pane
 
 			listed, err := rpcServer.ListSessions(ctx, connect.NewRequest(&pb.ListSessionsRequest{}))
@@ -177,7 +177,7 @@ func TestAttentionMenuQuestionCache(t *testing.T) {
 		transcriptAgentClient: transcriptAgentClient{resp: &pb.ReadTranscriptResponse{Exists: true, FinalAssistantText: "4"}},
 		menu:                  &pb.ChatQuestion{Id: "agy-approval-1", Text: "Allow creation of this file?"},
 	}
-	s.agentClients = map[string]agent.RunnerClient{"antigravity": client}
+	s.agentClients = agent.NewClients(map[string]agent.RunnerClient{"antigravity": client})
 	s.chatTmux = &fakeChatPane{live: true, pane: "approval menu"}
 
 	for range 2 {

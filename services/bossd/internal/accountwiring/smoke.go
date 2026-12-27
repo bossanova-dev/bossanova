@@ -94,7 +94,7 @@ func WithSmokeAntigravityMCPRepos(fn func(context.Context) ([]credmaterialize.An
 // SmokeRunner runs a short live provider invocation using a registered account's
 // materialized credentials.
 type SmokeRunner struct {
-	clients      map[string]agent.RunnerClient
+	clients      *agent.Clients
 	materializer *credmaterialize.Materializer
 	creds        credentialStoreAdapter
 	saves        *credentialSaveCounter
@@ -109,7 +109,7 @@ type SmokeRunner struct {
 // NewSmokeRunner builds an account provider verification runner. It materializes credentials
 // using the same on-disk executor that spawn paths use for Codex CODEX_HOME.
 func NewSmokeRunner(
-	clients map[string]agent.RunnerClient,
+	clients *agent.Clients,
 	store SmokeCredentialStore,
 	logger zerolog.Logger,
 	opts ...SmokeRunnerOption,
@@ -242,7 +242,7 @@ func (r *SmokeRunner) verify(ctx context.Context, accountID, provider string, _ 
 	if r == nil {
 		return SmokeResult{}, fmt.Errorf("credential verification runner not configured")
 	}
-	client := r.clients[provider]
+	client := r.clients.Client(provider)
 	if client == nil {
 		return SmokeResult{}, fmt.Errorf("credential verification unavailable: %w", agent.RunnerNotLoaded(provider, r.clients))
 	}

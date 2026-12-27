@@ -136,7 +136,7 @@ func TestStartTmuxChat_Sessions_AC103_AC104_RepairInstructionDelivery(t *testing
 				sess := h.sessions.sessions["sess-1"]
 				sess.AgentName = "codex"
 				sess.IsTmuxUnattended = parent == "unattended"
-				h.lc.SetAgents(map[string]agent.RunnerClient{"codex": h.agentFake})
+				h.lc.SetAgents(agent.NewClients(map[string]agent.RunnerClient{"codex": h.agentFake}))
 				h.agentFake.ConsumesInitialInput = true
 				h.agentFake.AppendSystemPromptSupport = support
 				var logs bytes.Buffer

@@ -305,6 +305,33 @@ extension ViewerCommand {
     return command
   }
 
+  // MARK: Added agents (`services/bosso/api/orchestrator/daemons/added_agents.go`)
+
+  /// Mirrors `ProxySaveAgent`: a sealed request relays no command or key in the clear.
+  public static func saveAgent(_ request: Bossanova_V1_ProxySaveAgentRequest) -> Bossanova_V1_OrchestratorCommand {
+    var arm = Bossanova_V1_SaveAgentCommand()
+    arm.name = request.name
+    arm.isFromRegistry = request.isFromRegistry
+    if request.hasSealedBody {
+      arm.sealedBody = request.sealedBody
+    } else {
+      arm.command = request.command
+      arm.variableName = request.variableName
+      arm.variableValue = request.variableValue
+    }
+    var command = Bossanova_V1_OrchestratorCommand()
+    command.saveAgent = arm
+    return command
+  }
+
+  public static func removeAgent(_ request: Bossanova_V1_ProxyRemoveAgentRequest) -> Bossanova_V1_OrchestratorCommand {
+    var arm = Bossanova_V1_RemoveAgentCommand()
+    arm.name = request.name
+    var command = Bossanova_V1_OrchestratorCommand()
+    command.removeAgent = arm
+    return command
+  }
+
   // MARK: Agent accounts (`services/bosso/api/orchestrator/agentaccounts/proxy.go`)
 
   /// Mirrors `ProxyAddAgentAccount`: a sealed request relays no label or credential in the clear.

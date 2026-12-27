@@ -244,7 +244,7 @@ type Lifecycle struct {
 	// Populated via SetAgents during daemon startup. An empty map is valid
 	// (sessions without HookToken still work); the map is read-only after
 	// SetAgents and lookups must not mutate it.
-	agents map[string]agent.RunnerClient
+	agents *agent.Clients
 
 	// agentRuns records per-agent run-cost rows for lifecycle-owned tmux runs
 	// and finalizes lifecycle-owned headless rows on natural completion. Nil
@@ -826,7 +826,7 @@ func (l *Lifecycle) watchHeadlessRunStatus(agentName, agentSessionID string) {
 //
 // Concurrency: called exactly once during daemon startup, before serving
 // begins. Not safe for concurrent re-injection alongside in-flight RPCs.
-func (l *Lifecycle) SetAgents(m map[string]agent.RunnerClient) { l.agents = m }
+func (l *Lifecycle) SetAgents(m *agent.Clients) { l.agents = m }
 
 // SetTelemetry installs the optional daemon telemetry sink.
 func (l *Lifecycle) SetTelemetry(client libtelemetry.Client) { l.telemetry = client }
@@ -960,7 +960,7 @@ func (l *Lifecycle) reArmSurvivingTmuxChats(ctx context.Context) {
 		if !ok {
 			continue
 		}
-		client, ok := l.agents[chat.AgentName]
+		client, ok := l.agents.Lookup(chat.AgentName)
 		if !ok || client == nil {
 			l.logger.Warn().
 				Str("agent", chat.AgentName).
@@ -1667,7 +1667,7 @@ func firstNonEmpty(values ...string) string {
 // data, and callers can use errors.Is to distinguish this from real RPC
 // failures.
 func (l *Lifecycle) agentClientFor(sess *models.Session) (agent.RunnerClient, error) {
-	if c, ok := l.agents[sess.AgentName]; ok && c != nil {
+	if c, ok := l.agents.Lookup(sess.AgentName); ok && c != nil {
 		return c, nil
 	}
 	return nil, fmt.Errorf("agent %q not loaded for session %s: %w", sess.AgentName, sess.ID, agent.ErrAgentNotLoaded)
@@ -1678,7 +1678,7 @@ func (l *Lifecycle) agentClientFor(sess *models.Session) (agent.RunnerClient, er
 // spawn paths that resolve the chat's provider dispatch by the chat's agent, not
 // the session's). Mirrors agentClientFor's not-loaded error.
 func (l *Lifecycle) clientForAgentName(agentName string) (agent.RunnerClient, error) {
-	if c, ok := l.agents[agentName]; ok && c != nil {
+	if c, ok := l.agents.Lookup(agentName); ok && c != nil {
 		return c, nil
 	}
 	return nil, fmt.Errorf("agent %q not loaded: %w", agentName, agent.ErrAgentNotLoaded)

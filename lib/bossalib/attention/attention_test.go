@@ -644,6 +644,14 @@ func TestCompute_QuestionIsDatedFromItsAsk(t *testing.T) {
 	}
 }
 
+func TestCompute_QuestionQuotesPlainWords(t *testing.T) {
+	text := "**Backup finished.** I rechecked `every job`.\n\n1. **Renew** the account\n\n[PR #930](https://github.com/a/b/pull/930) is open."
+	got := attention.Compute(attention.Input{QuestionChatID: "c", QuestionText: text})
+	if want := "“Backup finished. I rechecked every job. 1. Renew the account PR #930 is open.”"; got.GetSentence() != want {
+		t.Errorf("sentence = %q, want %q", got.GetSentence(), want)
+	}
+}
+
 func TestCompute_QuestionWithoutText(t *testing.T) {
 	got := attention.Compute(attention.Input{QuestionChatID: "chat-q", QuestionText: " \n "})
 	if got.GetKind() != pb.AttentionKind_ATTENTION_KIND_QUESTION {

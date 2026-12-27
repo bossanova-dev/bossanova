@@ -15,14 +15,25 @@ import (
 	"github.com/recurser/bossalib/contract/plugin/acpagent"
 )
 
-// ErrNotInstallable means the registry has no version of the agent that can be
-// checked and run here. The person can still add its command themselves.
-var ErrNotInstallable = errors.New("cannot be installed from the registry")
+var (
+	errNoChecksum       = errors.New("the registry gives no checksum for its download")
+	errNotForPlatform   = errors.New("the registry has no version for this machine")
+	errNoRunner         = errors.New("the command that runs it is not installed")
+	errChecksumMismatch = errors.New("the download does not match the registry's checksum")
+	errDownload         = errors.New("download")
+)
+
+// versionsDir holds an agent's downloads, in its state directory.
+const versionsDir = "versions"
+
+const maxRedirects = 10
 
 // Installer turns a registry entry into a command on this machine.
 type Installer struct {
 	Client   *http.Client
 	LookPath func(string) (string, error)
+	// Progress, when set, is told how much of a download has arrived, 0 to 100.
+	Progress func(percent int)
 }
 
 // Install prepares e under dir. A packaged agent is fetched by npx or uvx when
@@ -33,7 +44,7 @@ func (in Installer) Install(ctx context.Context, e Entry, dir string) (acpagent.
 	b, hasBinary := e.Distribution.Binary[platform()]
 	switch {
 	case hasBinary && b.SHA256 != "":
-		command, err := in.download(ctx, b, filepath.Join(dir, "versions", fileName(e.Version)))
+		command, err := in.download(ctx, b, filepath.Join(dir, versionsDir, fileName(e.Version)))
 		if err != nil {
 			return a, fmt.Errorf("install %s: %w", e.Name, err)
 		}
@@ -44,14 +55,14 @@ func (in Installer) Install(ctx context.Context, e Entry, dir string) (acpagent.
 	case e.Distribution.UVX != nil:
 		return in.packaged(a, "uvx", nil, *e.Distribution.UVX)
 	case hasBinary:
-		return a, fmt.Errorf("%s %w: its download has no checksum", e.Name, ErrNotInstallable)
+		return a, errNoChecksum
 	}
-	return a, fmt.Errorf("%s %w: it has no version for %s", e.Name, ErrNotInstallable, platform())
+	return a, errNotForPlatform
 }
 
 func (in Installer) packaged(a acpagent.Agent, runner string, flags []string, p pkg) (acpagent.Agent, error) {
 	if _, err := in.LookPath(runner); err != nil {
-		return a, fmt.Errorf("%s needs %s, which is not installed", a.Title(), runner)
+		return a, fmt.Errorf("%w: %s", errNoRunner, runner)
 	}
 	a.Command, a.Env = runner, p.Env
 	a.Args = append(append(append(a.Args, flags...), p.Package), p.Args...)
@@ -79,11 +90,7 @@ func (in Installer) download(ctx context.Context, b binary, dir string) (string,
 	}
 	defer func() { _ = os.RemoveAll(staging) }()
 	if err := unpack(archive, b.Archive, staging, command); err != nil {
-		return "", fmt.Errorf("unpack: %w", err)
-	}
-	// #nosec G302 -- the agent's own program, which must be executable
-	if err := os.Chmod(filepath.Join(staging, command), 0o700); err != nil {
-		return "", fmt.Errorf("the download has no %s: %w", command, err)
+		return "", err
 	}
 	if err := os.RemoveAll(dir); err != nil {
 		return "", err
@@ -94,14 +101,25 @@ func (in Installer) download(ctx context.Context, b binary, dir string) (string,
 	return filepath.Join(dir, command), nil
 }
 
+// onlySecure refuses to follow a download to an address that isn't encrypted.
+func onlySecure(req *http.Request, via []*http.Request) error {
+	if req.URL.Scheme != "https" {
+		return errors.New("the download moved to an insecure address")
+	}
+	if len(via) >= maxRedirects {
+		return errors.New("the download moved too many times")
+	}
+	return nil
+}
+
 // fetch downloads the archive and refuses it unless its checksum matches.
 func (in Installer) fetch(ctx context.Context, b binary, dir string) (path string, err error) {
 	if !strings.HasPrefix(b.Archive, "https://") {
 		return "", fmt.Errorf("refusing to download over an insecure address: %s", b.Archive)
 	}
-	body, err := get(ctx, in.Client, b.Archive)
+	body, size, err := get(ctx, in.Client, b.Archive)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("%w: %w", errDownload, err)
 	}
 	defer func() { _ = body.Close() }()
 	f, err := os.CreateTemp(dir, ".download-")
@@ -117,17 +135,37 @@ func (in Installer) fetch(ctx context.Context, b binary, dir string) (path strin
 		}
 	}()
 	sum := sha256.New()
-	n, err := io.Copy(io.MultiWriter(f, sum), io.LimitReader(body, maxUnpackedBytes+1))
+	progress := &progressWriter{size: size, report: in.Progress}
+	n, err := io.Copy(io.MultiWriter(f, sum, progress), io.LimitReader(body, maxUnpackedBytes+1))
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("%w: %w", errDownload, err)
 	}
 	if n > maxUnpackedBytes {
 		return "", errTooLarge
 	}
 	if got := hex.EncodeToString(sum.Sum(nil)); !strings.EqualFold(got, b.SHA256) {
-		return "", fmt.Errorf("the download does not match the registry's checksum (got %s)", got)
+		return "", fmt.Errorf("%w (got %s)", errChecksumMismatch, got)
 	}
 	return f.Name(), nil
+}
+
+// progressWriter reports each whole percent of size that is written to it.
+type progressWriter struct {
+	size, written int64
+	percent       int
+	report        func(int)
+}
+
+func (w *progressWriter) Write(p []byte) (int, error) {
+	w.written += int64(len(p))
+	if w.report == nil || w.size <= 0 {
+		return len(p), nil
+	}
+	if percent := int(min(w.written*100/w.size, 100)); percent > w.percent {
+		w.percent = percent
+		w.report(percent)
+	}
+	return len(p), nil
 }
 
 // fileName makes a registry version safe to name a folder.

@@ -41,7 +41,7 @@ func TestStartSession_DetachedExistingPRRunsPlan_Sessions_AC128(t *testing.T) {
 				BaseBranch: "main", PRNumber: ptr(42), AgentName: "claude", State: machine.CreatingWorktree,
 			}
 			lc := newTestLifecycle(sessions, repos, chats, nil, wt, runner, tx, provider, zerolog.Nop())
-			lc.SetAgents(map[string]agent.RunnerClient{"claude": newFakeAgent()})
+			lc.SetAgents(agent.NewClients(map[string]agent.RunnerClient{"claude": newFakeAgent()}))
 			lc.SetAgentLogsDir(t.TempDir())
 
 			if err := lc.StartSession(context.Background(), "sess-1", StartSessionOpts{

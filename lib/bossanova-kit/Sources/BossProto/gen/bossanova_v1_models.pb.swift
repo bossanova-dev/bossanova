@@ -2314,6 +2314,65 @@ public nonisolated enum Bossanova_V1_CloudControl: SwiftProtobuf.Enum, Swift.Cas
 
 }
 
+/// AgentInstallState is where a machine stands with one agent of the Agent
+/// Client Protocol's registry.
+public nonisolated enum Bossanova_V1_AgentInstallState: SwiftProtobuf.Enum, Swift.CaseIterable {
+  public typealias RawValue = Int
+  case unspecified // = 0
+
+  /// Can be added with one call.
+  case available // = 1
+  case installing // = 2
+  case added // = 3
+
+  /// The last attempt failed; failure says why. It can be tried again.
+  case failed // = 4
+
+  /// The registry has no download the machine can check, so it can only be
+  /// added by its command.
+  case commandOnly // = 5
+  case UNRECOGNIZED(Int)
+
+  public init() {
+    self = .unspecified
+  }
+
+  public init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .unspecified
+    case 1: self = .available
+    case 2: self = .installing
+    case 3: self = .added
+    case 4: self = .failed
+    case 5: self = .commandOnly
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  public var rawValue: Int {
+    switch self {
+    case .unspecified: return 0
+    case .available: return 1
+    case .installing: return 2
+    case .added: return 3
+    case .failed: return 4
+    case .commandOnly: return 5
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  public static let allCases: [Bossanova_V1_AgentInstallState] = [
+    .unspecified,
+    .available,
+    .installing,
+    .added,
+    .failed,
+    .commandOnly,
+  ]
+
+}
+
 /// RotationEvent is one audit record of a rotation decision (BOS-176).
 /// AgentAccount fields carry labels/ids only — never credentials.
 public nonisolated struct Bossanova_V1_RotationEvent: Sendable {
@@ -7406,6 +7465,46 @@ public nonisolated struct Bossanova_V1_DaemonAgentSettings: Sendable {
   /// daemon's cloud control is full.
   public var isPermissionBypassEnabled: Bool = false
 
+  /// The agent's own name for itself, set for an agent the person added.
+  /// Additive field: older clients ignore it; no dated API bump. See
+  /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  public var displayName: String = String()
+
+  /// True for an agent the person added (SaveAgent), which RemoveAgent takes
+  /// away again. Additive field: older clients ignore it; no dated API bump. See
+  /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  public var isAdded: Bool = false
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// AddableAgent is one agent of the Agent Client Protocol's public registry
+/// that has no plugin of its own in Bossanova.
+public nonisolated struct Bossanova_V1_AddableAgent: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// The registry's id, which is the agent's name once added.
+  public var name: String = String()
+
+  public var displayName: String = String()
+
+  public var description_p: String = String()
+
+  public var version: String = String()
+
+  public var state: Bossanova_V1_AgentInstallState = .unspecified
+
+  /// How much of the download has arrived, 0 to 100, while INSTALLING.
+  public var downloadPercent: Int32 = 0
+
+  /// Why the last attempt failed, in words the daemon defines. Never a path or
+  /// anything else about the machine.
+  public var failure: String = String()
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -7786,6 +7885,10 @@ nonisolated extension Bossanova_V1_TrackerIssueLeaseScope: SwiftProtobuf._ProtoN
 
 nonisolated extension Bossanova_V1_CloudControl: SwiftProtobuf._ProtoNameProviding {
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0CLOUD_CONTROL_UNSPECIFIED\0\u{1}CLOUD_CONTROL_READ_ONLY\0\u{1}CLOUD_CONTROL_FULL\0\u{1}CLOUD_CONTROL_PRIVATE\0\u{1}CLOUD_CONTROL_SIGNED\0")
+}
+
+nonisolated extension Bossanova_V1_AgentInstallState: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0AGENT_INSTALL_STATE_UNSPECIFIED\0\u{1}AGENT_INSTALL_STATE_AVAILABLE\0\u{1}AGENT_INSTALL_STATE_INSTALLING\0\u{1}AGENT_INSTALL_STATE_ADDED\0\u{1}AGENT_INSTALL_STATE_FAILED\0\u{1}AGENT_INSTALL_STATE_COMMAND_ONLY\0")
 }
 
 nonisolated extension Bossanova_V1_RotationEvent: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
@@ -14266,7 +14369,7 @@ nonisolated extension Bossanova_V1_DaemonSettings: SwiftProtobuf.Message, SwiftP
 
 nonisolated extension Bossanova_V1_DaemonAgentSettings: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".DaemonAgentSettings"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}name\0\u{1}model\0\u{1}sandbox\0\u{1}approval\0\u{3}is_permission_bypass_enabled\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}name\0\u{1}model\0\u{1}sandbox\0\u{1}approval\0\u{3}is_permission_bypass_enabled\0\u{3}display_name\0\u{3}is_added\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -14279,6 +14382,8 @@ nonisolated extension Bossanova_V1_DaemonAgentSettings: SwiftProtobuf.Message, S
       case 3: try { try decoder.decodeSingularStringField(value: &self.sandbox) }()
       case 4: try { try decoder.decodeSingularStringField(value: &self.approval) }()
       case 5: try { try decoder.decodeSingularBoolField(value: &self.isPermissionBypassEnabled) }()
+      case 6: try { try decoder.decodeSingularStringField(value: &self.displayName) }()
+      case 7: try { try decoder.decodeSingularBoolField(value: &self.isAdded) }()
       default: break
       }
     }
@@ -14300,6 +14405,12 @@ nonisolated extension Bossanova_V1_DaemonAgentSettings: SwiftProtobuf.Message, S
     if self.isPermissionBypassEnabled != false {
       try visitor.visitSingularBoolField(value: self.isPermissionBypassEnabled, fieldNumber: 5)
     }
+    if !self.displayName.isEmpty {
+      try visitor.visitSingularStringField(value: self.displayName, fieldNumber: 6)
+    }
+    if self.isAdded != false {
+      try visitor.visitSingularBoolField(value: self.isAdded, fieldNumber: 7)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -14309,6 +14420,68 @@ nonisolated extension Bossanova_V1_DaemonAgentSettings: SwiftProtobuf.Message, S
     if lhs.sandbox != rhs.sandbox {return false}
     if lhs.approval != rhs.approval {return false}
     if lhs.isPermissionBypassEnabled != rhs.isPermissionBypassEnabled {return false}
+    if lhs.displayName != rhs.displayName {return false}
+    if lhs.isAdded != rhs.isAdded {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Bossanova_V1_AddableAgent: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".AddableAgent"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}name\0\u{3}display_name\0\u{1}description\0\u{1}version\0\u{1}state\0\u{3}download_percent\0\u{1}failure\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.name) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.displayName) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.description_p) }()
+      case 4: try { try decoder.decodeSingularStringField(value: &self.version) }()
+      case 5: try { try decoder.decodeSingularEnumField(value: &self.state) }()
+      case 6: try { try decoder.decodeSingularInt32Field(value: &self.downloadPercent) }()
+      case 7: try { try decoder.decodeSingularStringField(value: &self.failure) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.name.isEmpty {
+      try visitor.visitSingularStringField(value: self.name, fieldNumber: 1)
+    }
+    if !self.displayName.isEmpty {
+      try visitor.visitSingularStringField(value: self.displayName, fieldNumber: 2)
+    }
+    if !self.description_p.isEmpty {
+      try visitor.visitSingularStringField(value: self.description_p, fieldNumber: 3)
+    }
+    if !self.version.isEmpty {
+      try visitor.visitSingularStringField(value: self.version, fieldNumber: 4)
+    }
+    if self.state != .unspecified {
+      try visitor.visitSingularEnumField(value: self.state, fieldNumber: 5)
+    }
+    if self.downloadPercent != 0 {
+      try visitor.visitSingularInt32Field(value: self.downloadPercent, fieldNumber: 6)
+    }
+    if !self.failure.isEmpty {
+      try visitor.visitSingularStringField(value: self.failure, fieldNumber: 7)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Bossanova_V1_AddableAgent, rhs: Bossanova_V1_AddableAgent) -> Bool {
+    if lhs.name != rhs.name {return false}
+    if lhs.displayName != rhs.displayName {return false}
+    if lhs.description_p != rhs.description_p {return false}
+    if lhs.version != rhs.version {return false}
+    if lhs.state != rhs.state {return false}
+    if lhs.downloadPercent != rhs.downloadPercent {return false}
+    if lhs.failure != rhs.failure {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

@@ -447,7 +447,7 @@ func TestLiveArgvBuilder_MapsTrustDecisionToRequest(t *testing.T) {
 		{bossanovav1.ProjectTrustDecision_PROJECT_TRUST_DECISION_DENY},
 	} {
 		client := &trustRecordingAgentClient{listAgentsFakeClient: &listAgentsFakeClient{}}
-		builder := liveArgvBuilder{clients: map[string]agent.RunnerClient{"codex": client}}
+		builder := liveArgvBuilder{clients: agent.NewClients(map[string]agent.RunnerClient{"codex": client})}
 		if _, err := builder.BuildInteractive(context.Background(), "codex", "a1", false, t.TempDir(), "", "", "", "", nil, false, tc.trust, nil, ""); err != nil {
 			t.Fatalf("trust=%v: BuildInteractive: %v", tc.trust, err)
 		}
@@ -1280,11 +1280,11 @@ func TestLiveInteractiveSessionResolver(t *testing.T) {
 
 	t.Run("empty agent name resolves through the claude default registry key", func(t *testing.T) {
 		t.Parallel()
-		r := liveInteractiveSessionResolver{clients: map[string]agent.RunnerClient{
+		r := liveInteractiveSessionResolver{clients: agent.NewClients(map[string]agent.RunnerClient{
 			"claude": stubResolverAgentClient{
 				resolveResp: &bossanovav1.ResolveInteractiveSessionIDResponse{Found: true, SessionId: "sess-1"},
 			},
-		}}
+		})}
 		// agentName "" must fall through to defaultLegacyAgent ("claude"); a
 		// non-nil registry and a non-nil response must each be carried past
 		// their guard clauses so the resolved SessionID survives.
@@ -1302,11 +1302,11 @@ func TestLiveInteractiveSessionResolver(t *testing.T) {
 
 	t.Run("ambiguous response is surfaced", func(t *testing.T) {
 		t.Parallel()
-		r := liveInteractiveSessionResolver{clients: map[string]agent.RunnerClient{
+		r := liveInteractiveSessionResolver{clients: agent.NewClients(map[string]agent.RunnerClient{
 			"claude": stubResolverAgentClient{
 				resolveResp: &bossanovav1.ResolveInteractiveSessionIDResponse{Ambiguous: true, Reason: "two matches"},
 			},
-		}}
+		})}
 		got, err := r.ResolveInteractiveSessionID(context.Background(), "claude", "/work", "", time.Time{}, time.Time{}, false, 0)
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
@@ -1318,9 +1318,9 @@ func TestLiveInteractiveSessionResolver(t *testing.T) {
 
 	t.Run("client error is wrapped and returned", func(t *testing.T) {
 		t.Parallel()
-		r := liveInteractiveSessionResolver{clients: map[string]agent.RunnerClient{
+		r := liveInteractiveSessionResolver{clients: agent.NewClients(map[string]agent.RunnerClient{
 			"claude": stubResolverAgentClient{resolveErr: errors.New("boom")},
-		}}
+		})}
 		got, err := r.ResolveInteractiveSessionID(context.Background(), "claude", "/work", "", time.Time{}, time.Time{}, false, 0)
 		if err == nil {
 			t.Fatalf("expected error, got resolution %+v", got)
@@ -1344,11 +1344,11 @@ func TestLiveInteractiveSessionResolver(t *testing.T) {
 
 	t.Run("unknown agent returns an empty resolution", func(t *testing.T) {
 		t.Parallel()
-		r := liveInteractiveSessionResolver{clients: map[string]agent.RunnerClient{
+		r := liveInteractiveSessionResolver{clients: agent.NewClients(map[string]agent.RunnerClient{
 			"claude": stubResolverAgentClient{
 				resolveResp: &bossanovav1.ResolveInteractiveSessionIDResponse{Found: true, SessionId: "sess-1"},
 			},
-		}}
+		})}
 		got, err := r.ResolveInteractiveSessionID(context.Background(), "codex", "/work", "", time.Time{}, time.Time{}, false, 0)
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
@@ -1364,11 +1364,11 @@ func TestLiveTranscriptOracle(t *testing.T) {
 
 	t.Run("empty agent name probes through the claude default registry key", func(t *testing.T) {
 		t.Parallel()
-		o := liveTranscriptOracle{clients: map[string]agent.RunnerClient{
+		o := liveTranscriptOracle{clients: agent.NewClients(map[string]agent.RunnerClient{
 			"claude": stubResolverAgentClient{
 				transcriptResp: &bossanovav1.TranscriptExistsResponse{Exists: true},
 			},
-		}}
+		})}
 		// "" must map to claude; a non-nil registry and a (nil err, non-nil
 		// resp) pair must each pass their guards so Exists survives as true.
 		if !o.TranscriptExists(context.Background(), "", "/work", "sid") {
@@ -1386,9 +1386,9 @@ func TestLiveTranscriptOracle(t *testing.T) {
 
 	t.Run("unknown agent reports not-exists", func(t *testing.T) {
 		t.Parallel()
-		o := liveTranscriptOracle{clients: map[string]agent.RunnerClient{
+		o := liveTranscriptOracle{clients: agent.NewClients(map[string]agent.RunnerClient{
 			"claude": stubResolverAgentClient{transcriptResp: &bossanovav1.TranscriptExistsResponse{Exists: true}},
-		}}
+		})}
 		if o.TranscriptExists(context.Background(), "codex", "/work", "sid") {
 			t.Fatal("unregistered agent must report not-exists")
 		}
@@ -1396,9 +1396,9 @@ func TestLiveTranscriptOracle(t *testing.T) {
 
 	t.Run("client error reports not-exists", func(t *testing.T) {
 		t.Parallel()
-		o := liveTranscriptOracle{clients: map[string]agent.RunnerClient{
+		o := liveTranscriptOracle{clients: agent.NewClients(map[string]agent.RunnerClient{
 			"claude": stubResolverAgentClient{transcriptErr: errors.New("boom")},
-		}}
+		})}
 		if o.TranscriptExists(context.Background(), "claude", "/work", "sid") {
 			t.Fatal("client error must report not-exists")
 		}
@@ -1406,9 +1406,9 @@ func TestLiveTranscriptOracle(t *testing.T) {
 
 	t.Run("present transcript reports exists", func(t *testing.T) {
 		t.Parallel()
-		o := liveTranscriptOracle{clients: map[string]agent.RunnerClient{
+		o := liveTranscriptOracle{clients: agent.NewClients(map[string]agent.RunnerClient{
 			"claude": stubResolverAgentClient{transcriptResp: &bossanovav1.TranscriptExistsResponse{Exists: true}},
-		}}
+		})}
 		if !o.TranscriptExists(context.Background(), "claude", "/work", "sid") {
 			t.Fatal("present transcript must report exists")
 		}
@@ -1416,9 +1416,9 @@ func TestLiveTranscriptOracle(t *testing.T) {
 
 	t.Run("absent transcript reports not-exists", func(t *testing.T) {
 		t.Parallel()
-		o := liveTranscriptOracle{clients: map[string]agent.RunnerClient{
+		o := liveTranscriptOracle{clients: agent.NewClients(map[string]agent.RunnerClient{
 			"claude": stubResolverAgentClient{transcriptResp: &bossanovav1.TranscriptExistsResponse{Exists: false}},
-		}}
+		})}
 		if o.TranscriptExists(context.Background(), "claude", "/work", "sid") {
 			t.Fatal("absent transcript must report not-exists")
 		}

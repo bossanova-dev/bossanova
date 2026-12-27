@@ -10,6 +10,7 @@ let package = Package(
   products: [
     .library(name: "BossDaemon", targets: ["BossDaemon"]),
     .library(name: "BossUI", targets: ["BossUI"]),
+    .library(name: "BossUpdate", targets: ["BossUpdate"]),
     .executable(name: "bossanova-snapshots", targets: ["BossSnapshots"]),
     .executable(name: "bossanova-window-watch", targets: ["BossWindowWatch"]),
   ],
@@ -24,9 +25,11 @@ let package = Package(
     .package(url: "https://github.com/migueldeicaza/SwiftTerm.git", exact: "1.11.2"),
   ],
   targets: [
+    .target(name: "BossUpdate"),
     .target(
       name: "BossDaemon",
       dependencies: [
+        "BossUpdate",
         .product(name: "BossClient", package: "bossanova-kit"),
         .product(name: "BossCore", package: "bossanova-kit"),
         .product(name: "BossCrypto", package: "bossanova-kit"),
@@ -37,6 +40,7 @@ let package = Package(
     .target(
       name: "BossUI",
       dependencies: [
+        "BossUpdate",
         .product(name: "BossApp", package: "bossanova-kit"),
         .product(name: "BossClient", package: "bossanova-kit"),
         .product(name: "BossCore", package: "bossanova-kit"),
@@ -51,16 +55,19 @@ let package = Package(
       name: "BossSnapshots",
       dependencies: [
         "BossUI",
+        "BossUpdate",
         .product(name: "BossApp", package: "bossanova-kit"),
         .product(name: "BossClient", package: "bossanova-kit"),
         .product(name: "Dependencies", package: "swift-dependencies"),
       ]
     ),
     .executableTarget(name: "BossWindowWatch"),
+    .testTarget(name: "BossUpdateTests", dependencies: ["BossUpdate"]),
     .testTarget(
       name: "BossUITests",
       dependencies: [
         "BossUI",
+        "BossUpdate",
         .product(name: "BossApp", package: "bossanova-kit"),
         .product(name: "BossClient", package: "bossanova-kit"),
         .product(name: "BossCore", package: "bossanova-kit"),
@@ -72,6 +79,7 @@ let package = Package(
       name: "BossDaemonTests",
       dependencies: [
         "BossDaemon",
+        "BossUpdate",
         .product(name: "BossApp", package: "bossanova-kit"),
         .product(name: "BossClient", package: "bossanova-kit"),
         .product(name: "BossCore", package: "bossanova-kit"),

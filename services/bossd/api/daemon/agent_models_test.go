@@ -49,9 +49,9 @@ func modelIDs(models []*pb.AgentModel) []string {
 
 func TestListAgentModelsReturnsAgentListAndRecentModels(t *testing.T) {
 	usage := &recentModelUsage{byAgent: map[string][]string{"codex": {"gpt-6-luna", "gpt-6.2-sol"}, "claude": {"opus"}}}
-	srv := New(Config{Logger: zerolog.Nop(), ModelUsage: usage, AgentClients: map[string]agent.RunnerClient{
+	srv := New(Config{Logger: zerolog.Nop(), ModelUsage: usage, AgentClients: agent.NewClients(map[string]agent.RunnerClient{
 		"codex": &modelListingAgent{models: []*pb.AgentModel{{Id: "gpt-6.2-sol", IsDefault: true}, {Id: "gpt-6-luna"}}},
-	}})
+	})})
 
 	got, err := srv.ListAgentModels(context.Background(), "codex")
 	if err != nil {
@@ -75,7 +75,7 @@ func TestListAgentModelsTreatsAnAgentWithoutAListAsEmpty(t *testing.T) {
 		"client lacks the capability":  &struct{ agent.RunnerClient }{},
 	} {
 		t.Run(name, func(t *testing.T) {
-			srv := New(Config{Logger: zerolog.Nop(), ModelUsage: usage, AgentClients: map[string]agent.RunnerClient{"opencode": client}})
+			srv := New(Config{Logger: zerolog.Nop(), ModelUsage: usage, AgentClients: agent.NewClients(map[string]agent.RunnerClient{"opencode": client})})
 			got, err := srv.ListAgentModels(context.Background(), "opencode")
 			if err != nil {
 				t.Fatalf("ListAgentModels: %v", err)
@@ -88,9 +88,9 @@ func TestListAgentModelsTreatsAnAgentWithoutAListAsEmpty(t *testing.T) {
 }
 
 func TestListAgentModelsErrors(t *testing.T) {
-	srv := New(Config{Logger: zerolog.Nop(), AgentClients: map[string]agent.RunnerClient{
+	srv := New(Config{Logger: zerolog.Nop(), AgentClients: agent.NewClients(map[string]agent.RunnerClient{
 		"codex": &modelListingAgent{err: status.Error(codes.DeadlineExceeded, "app-server did not answer")},
-	}})
+	})})
 
 	if _, err := srv.ListAgentModels(context.Background(), "nope"); connect.CodeOf(err) != connect.CodeNotFound {
 		t.Fatalf("unknown agent error = %v, want NotFound", err)
@@ -101,9 +101,9 @@ func TestListAgentModelsErrors(t *testing.T) {
 }
 
 func TestListAgentModelsKeepsModelsWhenHistoryFails(t *testing.T) {
-	srv := New(Config{Logger: zerolog.Nop(), ModelUsage: &recentModelUsage{err: errors.New("database is locked")}, AgentClients: map[string]agent.RunnerClient{
+	srv := New(Config{Logger: zerolog.Nop(), ModelUsage: &recentModelUsage{err: errors.New("database is locked")}, AgentClients: agent.NewClients(map[string]agent.RunnerClient{
 		"claude": &modelListingAgent{models: []*pb.AgentModel{{IsDefault: true}, {Id: "opus"}}},
-	}})
+	})})
 	got, err := srv.ListAgentModels(context.Background(), "claude")
 	if err != nil {
 		t.Fatalf("ListAgentModels: %v", err)

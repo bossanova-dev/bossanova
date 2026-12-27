@@ -3,6 +3,7 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 go_library(
     name = "daemonrpc",
     srcs = [
+        "added_agents.go",
         "agent_account_writes.go",
         "agent_login.go",
         "create_policy_ref.go",

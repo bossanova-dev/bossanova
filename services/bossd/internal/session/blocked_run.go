@@ -110,7 +110,7 @@ func (l *Lifecycle) runChatTookTurn(ctx context.Context, s *models.Session, run 
 	if l.blockedRun.working == nil || !l.blockedRun.working.IsWorking(run.AgentSessionID) {
 		return false
 	}
-	client, ok := l.agents[run.AgentName]
+	client, ok := l.agents.Lookup(run.AgentName)
 	return ok && client != nil && transcriptAdvancedSince(ctx, client, s.WorktreePath, run, *s.StateEnteredAt)
 }
 

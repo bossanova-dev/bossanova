@@ -208,7 +208,7 @@ func TestRestoreLiveOrphansLeavesRealOrphansOrphaned(t *testing.T) {
 // auto-resume from starting a second agent beside a live one.
 func TestResumeOrphanedHeadlessRunsSkipsRunWhoseChatPaneIsLive(t *testing.T) {
 	f := newOrphanResumeFixture(t)
-	f.lc.SetAgents(map[string]agent.RunnerClient{"claude": newFakeAgent()})
+	f.lc.SetAgents(agent.NewClients(map[string]agent.RunnerClient{"claude": newFakeAgent()}))
 	f.lc.agentChats = &mockAgentChatStore{chatsBySession: map[string][]*domain.AgentChat{
 		f.sessionID: {
 			{ID: "chat-primary", SessionID: f.sessionID, AgentSessionID: "agent-old"},
@@ -232,7 +232,7 @@ func TestResumeOrphanedHeadlessRunsSkipsRunWhoseChatPaneIsLive(t *testing.T) {
 // auto-resume path with tmux wired: no live pane, so the real orphan resumes.
 func TestResumeOrphanedHeadlessRunsStillResumesWhenPaneIsGone(t *testing.T) {
 	f := newOrphanResumeFixture(t)
-	f.lc.SetAgents(map[string]agent.RunnerClient{"claude": newFakeAgent()})
+	f.lc.SetAgents(agent.NewClients(map[string]agent.RunnerClient{"claude": newFakeAgent()}))
 	f.lc.agentChats = &mockAgentChatStore{chatsBySession: map[string][]*domain.AgentChat{
 		f.sessionID: {
 			{ID: "chat-primary", SessionID: f.sessionID, AgentSessionID: "agent-old"},

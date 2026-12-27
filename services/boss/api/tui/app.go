@@ -74,6 +74,7 @@ type App struct {
 	settings              settings.Model
 	generalSettings       settings.GeneralSettingsModel
 	securityAccess        settings.SecurityModel
+	addAgent              settings.AddAgentModel
 	attach                attach.Model
 	login                 LoginModel
 	bugReport             BugReportModel
@@ -577,6 +578,8 @@ func (a *App) backKeyAliasEligible() bool {
 		return !a.sessionSettings.TextEntryActive()
 	case ui.ViewGeneralSettings:
 		return !a.generalSettings.TextEntryActive()
+	case ui.ViewAddAgent:
+		return !a.addAgent.TextEntryActive()
 	case ui.ViewAgentAccountEdit:
 		return !a.accountEdit.TextEntryActive()
 	case ui.ViewAgentAccountRegister:

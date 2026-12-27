@@ -11,6 +11,7 @@ shows every machine through Bossanova Cloud.
 | ------------------------- | -------------------------------------------------------------------------------------------------------- |
 | `../../lib/bossanova-kit` | BossanovaKit, shared with the iOS app: generated bindings, models, the backends' interface, crypto.      |
 | `Sources/BossDaemon`      | The signed-out backend: Connect over bossd's socket, and the supervisor that keeps bossd running.        |
+| `Sources/BossUpdate`      | The updater: finds a new version, checks its signature, swaps it in and moves the app to Applications.   |
 | `Sources/BossUI`          | Every screen, the app model, Settings, the menu bar item, notifications, Spotlight.                      |
 | `Sources/BossSnapshots`   | The screenshot driver: draws every native screen from a fixed world, light and dark.                     |
 | `App`                     | The `@main` shell, App Intents, the asset catalog and Info.plist.                                        |

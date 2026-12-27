@@ -257,7 +257,7 @@ func TestAgentLoginsSkipManagedAccount_RepairDoctor_AC274602(t *testing.T) {
 			Remedy: "should not be probed",
 		},
 	}
-	srv.agentClients = map[string]agent.RunnerClient{"claude": probe}
+	srv.agentClients = agent.NewClients(map[string]agent.RunnerClient{"claude": probe})
 
 	results := srv.agentLogins(context.Background())
 	if len(results) != 1 {
@@ -298,7 +298,7 @@ func TestAgentLoginsProbeWhenResolverFails_RepairDoctor_AC274602(t *testing.T) {
 	srv := &Server{
 		logger:       zerolog.Nop(),
 		resolver:     account.NewResolver(&failingLoginAccountRegistry{err: errors.New("registry read failed")}, nil, zerolog.Nop()),
-		agentClients: map[string]agent.RunnerClient{"codex": probe},
+		agentClients: agent.NewClients(map[string]agent.RunnerClient{"codex": probe}),
 	}
 
 	results := srv.agentLogins(context.Background())
@@ -381,11 +381,11 @@ func TestAgentLoginsProbesConcurrently(t *testing.T) {
 
 	srv := &Server{
 		logger: zerolog.Nop(),
-		agentClients: map[string]agent.RunnerClient{
+		agentClients: agent.NewClients(map[string]agent.RunnerClient{
 			"zebra":  makeClient(),
 			"claude": makeClient(),
 			"codex":  makeClient(),
-		},
+		}),
 	}
 
 	results := srv.agentLogins(t.Context())
@@ -414,7 +414,7 @@ func TestRepairDoctorIncludesAgentLoginChecks_RepairDoctor_AC274601(t *testing.T
 	t.Setenv("PATH", stubBin)
 
 	srv := New(Config{PluginHost: &plugin.Host{}})
-	srv.agentClients = map[string]agent.RunnerClient{
+	srv.agentClients = agent.NewClients(map[string]agent.RunnerClient{
 		"claude": &loginProbeRunnerClient{
 			resp: &bossanovav1.CheckLoginResponse{
 				Status: bossanovav1.AgentLoginStatus_AGENT_LOGIN_STATUS_LOGGED_IN,
@@ -426,7 +426,7 @@ func TestRepairDoctorIncludesAgentLoginChecks_RepairDoctor_AC274601(t *testing.T
 				Remedy: "run codex login",
 			},
 		},
-	}
+	})
 
 	resp, err := srv.RepairDoctor(context.Background(), connect.NewRequest(&bossanovav1.RepairDoctorRequest{}))
 	if err != nil {

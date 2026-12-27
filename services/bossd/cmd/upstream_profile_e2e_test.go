@@ -127,7 +127,7 @@ func newE2EDaemon(t *testing.T) *e2eDaemon {
 	repos := db.NewRepoStore(database)
 	creds := accountcred.NewWithKeyring(keyring.NewArrayKeyring(nil))
 	materializer := accountwiring.NewMaterializer(
-		map[string]agent.RunnerClient{"claude": e2eClaudeRunner{}}, accounts, creds, zerolog.Nop())
+		agent.NewClients(map[string]agent.RunnerClient{"claude": e2eClaudeRunner{}}), accounts, creds, zerolog.Nop())
 
 	chats := db.NewAgentChatStore(database)
 	lc := session.NewLifecycle(sessions, repos, chats, db.NewCronJobStore(database),

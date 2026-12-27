@@ -19,6 +19,7 @@ import (
 	"github.com/recurser/bossd/api/upstream"
 	"github.com/recurser/bossd/internal/account"
 	"github.com/recurser/bossd/internal/accountwiring"
+	"github.com/recurser/bossd/internal/acpagents"
 	"github.com/recurser/bossd/internal/adapter/accountcred"
 	"github.com/recurser/bossd/internal/adapter/anthropicorg"
 	"github.com/recurser/bossd/internal/adapter/factoryskills"
@@ -78,10 +79,12 @@ type daemonWiring struct {
 	accountSpawnEnv                *accountwiring.SpawnEnvResolver
 	accountUsageProbe              server.UsageProbeRecorder
 	accounts                       *db.SQLiteAgentAccountStore
+	acpAgents                      *acpagents.Manager
 	agentChats                     *upstream.NotifyingAgentChatStore
-	agentClients                   map[string]agent.RunnerClient
+	agentClients                   *agent.Clients
 	agentLogsDir                   string
-	agentRunner                    agent.RoutingRunner
+	agentRunner                    *agent.Dispatcher
+	agentTailer                    *agent.Tailer
 	agentRuns                      *db.SQLiteAgentRunStore
 	appDataDir                     string
 	archiveSeam                    atomic.Pointer[server.Server]

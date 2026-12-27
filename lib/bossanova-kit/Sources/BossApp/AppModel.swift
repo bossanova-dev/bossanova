@@ -237,6 +237,8 @@ public final class AppModel {
   @ObservationIgnored var isAdopting = false
   @ObservationIgnored let prefs: UserDefaults
   public var isNewSessionShown = false
+  /// The machine and agent New session opens on, when it was opened for one.
+  public var newSessionStart: NewSessionStart?
   /// A request to open New chat for this session in its own window, answered by the main window.
   public var newChatSessionID: String?
   /// The chat list's arrow keys move through chats without taking the keyboard from the list;
@@ -334,6 +336,17 @@ public final class AppModel {
     public var undo: (@MainActor @Sendable () -> Void)?
     /// What the Mac's Edit menu calls the thing Undo takes back, as in "Undo Archive".
     public var undoName = ""
+    /// A button that leads somewhere, such as What's new, where there is nothing to undo.
+    public struct Link: Sendable {
+      public var title: String
+      public var open: @MainActor @Sendable () -> Void
+
+      public init(_ title: String, open: @escaping @MainActor @Sendable () -> Void) {
+        self.title = title
+        self.open = open
+      }
+    }
+    public var link: Link?
     /// Does it again, once undone.
     public var redo: (@MainActor @Sendable () -> Void)?
     /// What the phone does in the hand as the banner shows.

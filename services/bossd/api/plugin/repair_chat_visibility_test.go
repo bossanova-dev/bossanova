@@ -148,7 +148,7 @@ func TestStartChatRun_RepairChatVisibleInListChats(t *testing.T) {
 
 	srv := newTestHostServiceServer(&mockVCSProvider{})
 	srv.SetSessionDeps(repos, sessions, chats, status.NewDisplayTracker(), status.NewTracker())
-	srv.SetAgentClients(map[string]agent.RunnerClient{"claude": newFakeAgentClient()})
+	srv.SetAgentClients(agent.NewClients(map[string]agent.RunnerClient{"claude": newFakeAgentClient()}))
 	srv.SetAgentLogsDir(t.TempDir())
 	srv.SetLifecycle(lc)
 
@@ -260,7 +260,7 @@ func TestRepairChatVisibility_EndToEnd_HookCompletesRun(t *testing.T) {
 	displayTracker := status.NewDisplayTracker()
 	srv := newTestHostServiceServer(&mockVCSProvider{})
 	srv.SetSessionDeps(repos, sessions, chats, displayTracker, status.NewTracker())
-	srv.SetAgentClients(map[string]agent.RunnerClient{"claude": newFakeAgentClient()})
+	srv.SetAgentClients(agent.NewClients(map[string]agent.RunnerClient{"claude": newFakeAgentClient()}))
 	srv.SetAgentLogsDir(t.TempDir())
 	srv.SetLifecycle(lc)
 
@@ -394,7 +394,7 @@ func TestStartChatRun_IdleGate_HasActiveChatVisibleViaHostListSessions(t *testin
 	chatTracker := status.NewTracker()
 	srv := newTestHostServiceServer(&mockVCSProvider{})
 	srv.SetSessionDeps(repos, sessions, chats, displayTracker, chatTracker)
-	srv.SetAgentClients(map[string]agent.RunnerClient{"claude": newFakeAgentClient()})
+	srv.SetAgentClients(agent.NewClients(map[string]agent.RunnerClient{"claude": newFakeAgentClient()}))
 	srv.SetAgentLogsDir(t.TempDir())
 	srv.SetLifecycle(lc)
 

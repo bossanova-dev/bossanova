@@ -43,6 +43,7 @@ var sealedArms = map[protoreflect.FullName]sealedArm{
 	"bossanova.v1.UpdateNoteCommand":             {as: (&pb.ProxyUpdateNoteRequest{}).ProtoReflect().Type(), fields: []string{"id"}},
 	"bossanova.v1.AddAgentAccountCommand":        {as: (&pb.ProxyAddAgentAccountRequest{}).ProtoReflect().Type(), fields: []string{"provider"}, userScoped: true},
 	"bossanova.v1.UpdateAgentAccountCommand":     {as: (&pb.ProxyUpdateAgentAccountRequest{}).ProtoReflect().Type(), fields: []string{"id"}, userScoped: true},
+	"bossanova.v1.SaveAgentCommand":              {as: (&pb.ProxySaveAgentRequest{}).ProtoReflect().Type(), fields: []string{"name"}, userScoped: true},
 	"bossanova.v1.ApplyAgentAccountUsageCommand": {as: (&pb.AgentAccountUsageReport{}).ProtoReflect().Type(), fields: nil, userScoped: true, allowUnopenedHeaders: true},
 }
 

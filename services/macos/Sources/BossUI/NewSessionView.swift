@@ -1,5 +1,6 @@
 import BossClient
 import BossCore
+import BossUpdate
 import Dependencies
 import Sharing
 import SwiftUI
@@ -69,10 +70,21 @@ private struct NewSessionComposer: View {
   @State var error: String?
   @State var createMore = false
   @State var isBranchShown = false
+  /// What the composer was opened for, whose machine picks the repository until one is chosen.
+  @State var start: NewSessionStart?
+
+  init(model: AppModel, isInWindow: Bool) {
+    self.model = model
+    self.isInWindow = isInWindow
+    let start = model.newSessionStart
+    _start = State(initialValue: start)
+    _machineID = State(initialValue: start?.machineID)
+    _agent = State(initialValue: AgentChoice(agent: start?.agent ?? ""))
+  }
 
   var repo: Repository? {
     repositories.first { $0.id == repoID }
-      ?? NewSessionDefaults.repository(repositories, sessions: list.sessions, filteredTo: model.quick.repository)
+      ?? NewSessionDefaults.repository(NewSessionDefaults.offered(repositories, on: start), sessions: list.sessions, filteredTo: model.quick.repository)
   }
   var onlineMachines: [Machine] {
     machines.filter { m in m.isOnline && (repo?.machineRepoIDs[m.id] != nil || repo?.machineRepoIDs.isEmpty == true) }
@@ -147,7 +159,15 @@ private struct NewSessionComposer: View {
     .frame(width: 640)
     .background(Palette.content)
     .task(id: "\(kind.rawValue)|\(repo?.id ?? "")|\(machine ?? "")|\(issueQuery)") { await loadOptions() }
-    .task(id: machine) {
+    .onAppear { model.newSessionStart = nil }
+    // The window was open already.
+    .onChange(of: model.newSessionStart) { _, start in
+      guard let start else { return }
+      (self.start, repoID, machineID, agent) = (start, nil, start.machineID, AgentChoice(agent: start.agent))
+      model.newSessionStart = nil
+    }
+    // Read again when it is asked to start on an agent, which can have been added just now.
+    .task(id: "\(machine ?? "")|\(start?.agent ?? "")") {
       guard let machine else { return }
       agents = (try? await router.current.agents(machineID: machine)) ?? []
       if !agent.agent.isEmpty && !agents.contains(agent.agent) { agent = AgentChoice() }
@@ -309,6 +329,7 @@ struct CommandPalette: View {
   @Environment(\.openSettings) var openSettings
   @State var query = ""
   @State var highlight = 0
+  @Environment(AppUpdater.self) var updater: AppUpdater?
 
   struct Command: Identifiable {
     let id: String
@@ -342,6 +363,13 @@ struct CommandPalette: View {
         openSettings()
       },
     ]
+    if let updater, updater.isRelease {
+      navigation.append(Command(id: "updates", title: "Check for updates", icon: .undo) {
+        updater.check()
+        model.requestedSettingsPage = .updates
+        openSettings()
+      })
+    }
     let sessionCommands = session.map { s in
       SessionAction.allCases.filter { model.applies($0, to: s) }.map { action in
         Command(id: "session-\(action.id)", title: action.label(for: s), icon: action.webIcon(for: s), key: action.key.isEmpty ? nil : action.key) { model.act(action, on: s) }

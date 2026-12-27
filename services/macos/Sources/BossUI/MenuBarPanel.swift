@@ -40,6 +40,7 @@ public struct MenuBarContent: View {
       FrameHeader {
         ConnectionLine(state: connection, text: connection.text(host: machines.first?.hostname ?? "bossd"))
         Spacer(minLength: 0)
+        UpdateReadyLine()
       }
       content
       foot

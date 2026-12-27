@@ -76,7 +76,7 @@ func TestStartTmuxChatNamesAntigravityFolderTrust(t *testing.T) {
 	}
 	h := newStartTmuxChatHarness(t)
 	h.sessions.sessions["sess-1"].AgentName = "antigravity"
-	h.lc.SetAgents(map[string]agent.RunnerClient{"antigravity": h.agentFake})
+	h.lc.SetAgents(agent.NewClients(map[string]agent.RunnerClient{"antigravity": h.agentFake}))
 	h.agentFake.ReadyMarker = ">"
 	h.tmuxFake.capturePaneOutput = "Accessing workspace:\n\n/tmp/repo\n\nDo you trust the contents of this project?\n\n" +
 		"Antigravity CLI requires permission to read, edit, and execute files here.\n\n> Yes, I trust this folder\n  No, exit\n\n" +

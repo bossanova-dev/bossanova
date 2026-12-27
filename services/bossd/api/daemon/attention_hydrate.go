@@ -366,7 +366,7 @@ func (s *Server) questionAskedAt(ctx context.Context, row *models.Session, chats
 	if agentName == "" {
 		agentName = defaultLegacyAgent
 	}
-	prober, ok := s.agentClients[agentName].(interface {
+	prober, ok := s.agentClients.Client(agentName).(interface {
 		ProbeProgressLiveness(context.Context, *pb.ProbeProgressLivenessRequest) (*pb.ProbeProgressLivenessResponse, error)
 	})
 	if !ok {

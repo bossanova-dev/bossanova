@@ -4394,6 +4394,44 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/bossanova.v1.ProxyLinkSessionPRResponse'
+  /bossanova.v1.OrchestratorService/ProxyListAddableAgents:
+    post:
+      tags:
+        - bossanova.v1.OrchestratorService
+      summary: ProxyListAddableAgents
+      description: |-
+        Lists the agents that can be added to a daemon from the Agent Client
+         Protocol's public registry, adds one, and takes one away again.
+      operationId: bossanova.v1.OrchestratorService.ProxyListAddableAgents
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/bossanova.v1.ProxyListAddableAgentsRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/bossanova.v1.ProxyListAddableAgentsResponse'
   /bossanova.v1.OrchestratorService/ProxyListAgentAccounts:
     post:
       tags:
@@ -5324,6 +5362,41 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/bossanova.v1.ProxyRefreshAgentAccountResponse'
+  /bossanova.v1.OrchestratorService/ProxyRemoveAgent:
+    post:
+      tags:
+        - bossanova.v1.OrchestratorService
+      summary: ProxyRemoveAgent
+      operationId: bossanova.v1.OrchestratorService.ProxyRemoveAgent
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/bossanova.v1.ProxyRemoveAgentRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/bossanova.v1.ProxyRemoveAgentResponse'
   /bossanova.v1.OrchestratorService/ProxyRemoveAgentAccount:
     post:
       tags:
@@ -5725,6 +5798,41 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/bossanova.v1.ProxyRunCronJobNowResponse'
+  /bossanova.v1.OrchestratorService/ProxySaveAgent:
+    post:
+      tags:
+        - bossanova.v1.OrchestratorService
+      summary: ProxySaveAgent
+      operationId: bossanova.v1.OrchestratorService.ProxySaveAgent
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/bossanova.v1.ProxySaveAgentRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/bossanova.v1.ProxySaveAgentResponse'
   /bossanova.v1.OrchestratorService/ProxySendBackToRepair:
     post:
       tags:
@@ -8710,6 +8818,41 @@ components:
           $ref: '#/components/schemas/bossanova.v1.AgentAccount'
       title: AddAgentAccountResponse
       additionalProperties: false
+    bossanova.v1.AddableAgent:
+      type: object
+      properties:
+        name:
+          type: string
+          title: name
+          description: The registry's id, which is the agent's name once added.
+        displayName:
+          type: string
+          title: display_name
+        description:
+          type: string
+          title: description
+        version:
+          type: string
+          title: version
+        state:
+          title: state
+          $ref: '#/components/schemas/bossanova.v1.AgentInstallState'
+        downloadPercent:
+          type: integer
+          title: download_percent
+          format: int32
+          description: How much of the download has arrived, 0 to 100, while INSTALLING.
+        failure:
+          type: string
+          title: failure
+          description: |-
+            Why the last attempt failed, in words the daemon defines. Never a path or
+             anything else about the machine.
+      title: AddableAgent
+      additionalProperties: false
+      description: |-
+        AddableAgent is one agent of the Agent Client Protocol's public registry
+         that has no plugin of its own in Bossanova.
     bossanova.v1.AgentAccount:
       type: object
       properties:
@@ -9253,6 +9396,19 @@ components:
           description: user_settings imported from plugin.proto.
       title: AgentInfo
       additionalProperties: false
+    bossanova.v1.AgentInstallState:
+      type: string
+      title: AgentInstallState
+      enum:
+        - AGENT_INSTALL_STATE_UNSPECIFIED
+        - AGENT_INSTALL_STATE_AVAILABLE
+        - AGENT_INSTALL_STATE_INSTALLING
+        - AGENT_INSTALL_STATE_ADDED
+        - AGENT_INSTALL_STATE_FAILED
+        - AGENT_INSTALL_STATE_COMMAND_ONLY
+      description: |-
+        AgentInstallState is where a machine stands with one agent of the Agent
+         Client Protocol's registry.
     bossanova.v1.AgentLogin:
       type: object
       properties:
@@ -12050,6 +12206,15 @@ components:
                 - listAccounts
             - type: object
               properties:
+                listAddableAgents:
+                  title: list_addable_agents
+                  description: Reply to list_addable_agents (reuses daemon.proto type).
+                  $ref: '#/components/schemas/bossanova.v1.ListAddableAgentsResponse'
+              title: list_addable_agents
+              required:
+                - listAddableAgents
+            - type: object
+              properties:
                 listAgents:
                   title: list_agents
                   description: ListAgents returns the daemon's installed agents (reuses daemon.proto type).
@@ -12239,6 +12404,15 @@ components:
               title: run_trigger_gate
               required:
                 - runTriggerGate
+            - type: object
+              properties:
+                saveAgent:
+                  title: save_agent
+                  description: Reply to save_agent (reuses daemon.proto type). Never the variable.
+                  $ref: '#/components/schemas/bossanova.v1.SaveAgentResponse'
+              title: save_agent
+              required:
+                - saveAgent
             - type: object
               properties:
                 sendBackToRepair:
@@ -14281,6 +14455,20 @@ components:
             The agent's permission bypass (Claude dangerously_skip_permissions, Codex
              dangerously_bypass_approvals_and_sandbox). Writable only while the
              daemon's cloud control is full.
+        displayName:
+          type: string
+          title: display_name
+          description: |-
+            The agent's own name for itself, set for an agent the person added.
+             Additive field: older clients ignore it; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+        isAdded:
+          type: boolean
+          title: is_added
+          description: |-
+            True for an agent the person added (SaveAgent), which RemoveAgent takes
+             away again. Additive field: older clients ignore it; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
       title: DaemonAgentSettings
       additionalProperties: false
       description: DaemonAgentSettings is the web-editable part of one agent plugin's config.
@@ -18788,6 +18976,25 @@ components:
           title: tokens
       title: ListAPITokensResponse
       additionalProperties: false
+    bossanova.v1.ListAddableAgentsCommand:
+      type: object
+      title: ListAddableAgentsCommand
+      additionalProperties: false
+    bossanova.v1.ListAddableAgentsRequest:
+      type: object
+      title: ListAddableAgentsRequest
+      additionalProperties: false
+    bossanova.v1.ListAddableAgentsResponse:
+      type: object
+      properties:
+        agents:
+          type: array
+          items:
+            $ref: '#/components/schemas/bossanova.v1.AddableAgent'
+          title: agents
+          description: Ordered by name.
+      title: ListAddableAgentsResponse
+      additionalProperties: false
     bossanova.v1.ListAgentAccountsCommand:
       type: object
       properties:
@@ -21996,6 +22203,20 @@ components:
                 - listAccounts
             - type: object
               properties:
+                listAddableAgents:
+                  title: list_addable_agents
+                  description: |-
+                    bosso → daemon: the agents that can be added here, and how far each is.
+                     Replies CommandResult{list_addable_agents}. This command and the next two
+                     are additive: bosso answers UNIMPLEMENTED for a daemon that does not
+                     advertise them; no dated API version bump. See
+                     docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+                  $ref: '#/components/schemas/bossanova.v1.ListAddableAgentsCommand'
+              title: list_addable_agents
+              required:
+                - listAddableAgents
+            - type: object
+              properties:
                 listAgentModels:
                   title: list_agent_models
                   description: 'bosso → daemon: list one agent''s models. Replies CommandResult{agent_models}.'
@@ -22192,6 +22413,15 @@ components:
                 - removeAccount
             - type: object
               properties:
+                removeAgent:
+                  title: remove_agent
+                  description: 'bosso → daemon: take away an added agent. Replies with a bare ok.'
+                  $ref: '#/components/schemas/bossanova.v1.RemoveAgentCommand'
+              title: remove_agent
+              required:
+                - removeAgent
+            - type: object
+              properties:
                 removeRepo:
                   title: remove_repo
                   description: 'bosso → daemon: remove a repo. Replies CommandResult{Ok}.'
@@ -22306,6 +22536,17 @@ components:
               title: run_trigger_gate
               required:
                 - runTriggerGate
+            - type: object
+              properties:
+                saveAgent:
+                  title: save_agent
+                  description: |-
+                    bosso → daemon: add an agent, or save a variable for one. Replies
+                     CommandResult{save_agent}.
+                  $ref: '#/components/schemas/bossanova.v1.SaveAgentCommand'
+              title: save_agent
+              required:
+                - saveAgent
             - type: object
               properties:
                 sendBackToRepair:
@@ -25345,6 +25586,25 @@ components:
           $ref: '#/components/schemas/bossanova.v1.Session'
       title: ProxyLinkSessionPRResponse
       additionalProperties: false
+    bossanova.v1.ProxyListAddableAgentsRequest:
+      type: object
+      properties:
+        daemonId:
+          type: string
+          title: daemon_id
+      title: ProxyListAddableAgentsRequest
+      additionalProperties: false
+    bossanova.v1.ProxyListAddableAgentsResponse:
+      type: object
+      properties:
+        agents:
+          type: array
+          items:
+            $ref: '#/components/schemas/bossanova.v1.AddableAgent'
+          title: agents
+          description: Ordered by name.
+      title: ProxyListAddableAgentsResponse
+      additionalProperties: false
     bossanova.v1.ProxyListAgentAccountsRequest:
       type: object
       properties:
@@ -26395,6 +26655,21 @@ components:
       type: object
       title: ProxyRemoveAgentAccountResponse
       additionalProperties: false
+    bossanova.v1.ProxyRemoveAgentRequest:
+      type: object
+      properties:
+        daemonId:
+          type: string
+          title: daemon_id
+        name:
+          type: string
+          title: name
+      title: ProxyRemoveAgentRequest
+      additionalProperties: false
+    bossanova.v1.ProxyRemoveAgentResponse:
+      type: object
+      title: ProxyRemoveAgentResponse
+      additionalProperties: false
     bossanova.v1.ProxyRemoveRepoRequest:
       type: object
       properties:
@@ -26591,6 +26866,47 @@ components:
           title: delivered_chat_id
           description: The chat the prompt was posted into, for a job with a target chat.
       title: ProxyRunCronJobNowResponse
+      additionalProperties: false
+    bossanova.v1.ProxySaveAgentRequest:
+      type: object
+      properties:
+        daemonId:
+          type: string
+          title: daemon_id
+        name:
+          type: string
+          title: name
+        isFromRegistry:
+          type: boolean
+          title: is_from_registry
+        command:
+          type: string
+          title: command
+        variableName:
+          type: string
+          title: variable_name
+        variableValue:
+          type: string
+          title: variable_value
+          description: 'Inbound only, and only sealed: bosso refuses a variable it could read.'
+        sealedBody:
+          title: sealed_body
+          $ref: '#/components/schemas/bossanova.v1.SealedBody'
+      title: ProxySaveAgentRequest
+      additionalProperties: false
+      description: |-
+        ProxySaveAgentRequest adds an agent to the named daemon, or saves a variable
+         for one already added. Fields mirror daemon.proto's SaveAgentRequest.
+    bossanova.v1.ProxySaveAgentResponse:
+      type: object
+      properties:
+        name:
+          type: string
+          title: name
+        state:
+          title: state
+          $ref: '#/components/schemas/bossanova.v1.AgentInstallState'
+      title: ProxySaveAgentResponse
       additionalProperties: false
     bossanova.v1.ProxySendBackToRepairRequest:
       type: object
@@ -28374,6 +28690,26 @@ components:
     bossanova.v1.RemoveAgentAccountResponse:
       type: object
       title: RemoveAgentAccountResponse
+      additionalProperties: false
+    bossanova.v1.RemoveAgentCommand:
+      type: object
+      properties:
+        name:
+          type: string
+          title: name
+      title: RemoveAgentCommand
+      additionalProperties: false
+    bossanova.v1.RemoveAgentRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          title: name
+      title: RemoveAgentRequest
+      additionalProperties: false
+    bossanova.v1.RemoveAgentResponse:
+      type: object
+      title: RemoveAgentResponse
       additionalProperties: false
     bossanova.v1.RemoveAgentRunHookRequest:
       type: object
@@ -30478,6 +30814,72 @@ components:
       description: |-
         RunTriggerGateResult is the reply to RunTriggerGateCommand
          (run_trigger_gate = 43).
+    bossanova.v1.SaveAgentCommand:
+      type: object
+      properties:
+        name:
+          type: string
+          title: name
+        isFromRegistry:
+          type: boolean
+          title: is_from_registry
+        command:
+          type: string
+          title: command
+        variableName:
+          type: string
+          title: variable_name
+        variableValue:
+          type: string
+          title: variable_value
+          description: inbound only; never echoed
+        sealedBody:
+          title: sealed_body
+          $ref: '#/components/schemas/bossanova.v1.SealedBody'
+      title: SaveAgentCommand
+      additionalProperties: false
+      description: SaveAgentCommand mirrors daemon.proto's SaveAgentRequest.
+    bossanova.v1.SaveAgentRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          title: name
+          description: The registry's id, or for a command the name the person chose.
+        isFromRegistry:
+          type: boolean
+          title: is_from_registry
+          description: Take the agent from the registry.
+        command:
+          type: string
+          title: command
+          description: |-
+            Run the agent with this command, already on the machine. Unset with
+             is_from_registry; both unset saves the variable for an added agent.
+        variableName:
+          type: string
+          title: variable_name
+          description: |-
+            One environment variable for the agent, such as its API key. The value is
+             inbound only: it is kept in a file only the machine's owner can read, and
+             never echoed.
+        variableValue:
+          type: string
+          title: variable_value
+      title: SaveAgentRequest
+      additionalProperties: false
+    bossanova.v1.SaveAgentResponse:
+      type: object
+      properties:
+        name:
+          type: string
+          title: name
+          description: The name the agent runs under, as in AgentInfo.name.
+        state:
+          title: state
+          $ref: '#/components/schemas/bossanova.v1.AgentInstallState'
+      title: SaveAgentResponse
+      additionalProperties: false
     bossanova.v1.SavedView:
       type: object
       properties:

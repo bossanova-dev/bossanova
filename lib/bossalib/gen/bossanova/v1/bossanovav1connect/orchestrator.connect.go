@@ -127,6 +127,15 @@ const (
 	// OrchestratorServiceProxyListAgentModelsProcedure is the fully-qualified name of the
 	// OrchestratorService's ProxyListAgentModels RPC.
 	OrchestratorServiceProxyListAgentModelsProcedure = "/bossanova.v1.OrchestratorService/ProxyListAgentModels"
+	// OrchestratorServiceProxyListAddableAgentsProcedure is the fully-qualified name of the
+	// OrchestratorService's ProxyListAddableAgents RPC.
+	OrchestratorServiceProxyListAddableAgentsProcedure = "/bossanova.v1.OrchestratorService/ProxyListAddableAgents"
+	// OrchestratorServiceProxySaveAgentProcedure is the fully-qualified name of the
+	// OrchestratorService's ProxySaveAgent RPC.
+	OrchestratorServiceProxySaveAgentProcedure = "/bossanova.v1.OrchestratorService/ProxySaveAgent"
+	// OrchestratorServiceProxyRemoveAgentProcedure is the fully-qualified name of the
+	// OrchestratorService's ProxyRemoveAgent RPC.
+	OrchestratorServiceProxyRemoveAgentProcedure = "/bossanova.v1.OrchestratorService/ProxyRemoveAgent"
 	// OrchestratorServiceProxyGetDaemonSettingsProcedure is the fully-qualified name of the
 	// OrchestratorService's ProxyGetDaemonSettings RPC.
 	OrchestratorServiceProxyGetDaemonSettingsProcedure = "/bossanova.v1.OrchestratorService/ProxyGetDaemonSettings"
@@ -832,6 +841,11 @@ type OrchestratorServiceClient interface {
 	// Lists the models one agent on a daemon offers, for the model and effort
 	// pickers. The daemon asks the agent plugin; Bossanova keeps no model list.
 	ProxyListAgentModels(context.Context, *connect.Request[v1.ProxyListAgentModelsRequest]) (*connect.Response[v1.ProxyListAgentModelsResponse], error)
+	// Lists the agents that can be added to a daemon from the Agent Client
+	// Protocol's public registry, adds one, and takes one away again.
+	ProxyListAddableAgents(context.Context, *connect.Request[v1.ProxyListAddableAgentsRequest]) (*connect.Response[v1.ProxyListAddableAgentsResponse], error)
+	ProxySaveAgent(context.Context, *connect.Request[v1.ProxySaveAgentRequest]) (*connect.Response[v1.ProxySaveAgentResponse], error)
+	ProxyRemoveAgent(context.Context, *connect.Request[v1.ProxyRemoveAgentRequest]) (*connect.Response[v1.ProxyRemoveAgentResponse], error)
 	// Reads and edits the web-editable subset of a daemon's settings.json. The
 	// daemon enforces the allowlist; cloud control and operator tuning stay
 	// local.
@@ -1731,6 +1745,24 @@ func NewOrchestratorServiceClient(httpClient connect.HTTPClient, baseURL string,
 			httpClient,
 			baseURL+OrchestratorServiceProxyListAgentModelsProcedure,
 			connect.WithSchema(orchestratorServiceMethods.ByName("ProxyListAgentModels")),
+			connect.WithClientOptions(opts...),
+		),
+		proxyListAddableAgents: connect.NewClient[v1.ProxyListAddableAgentsRequest, v1.ProxyListAddableAgentsResponse](
+			httpClient,
+			baseURL+OrchestratorServiceProxyListAddableAgentsProcedure,
+			connect.WithSchema(orchestratorServiceMethods.ByName("ProxyListAddableAgents")),
+			connect.WithClientOptions(opts...),
+		),
+		proxySaveAgent: connect.NewClient[v1.ProxySaveAgentRequest, v1.ProxySaveAgentResponse](
+			httpClient,
+			baseURL+OrchestratorServiceProxySaveAgentProcedure,
+			connect.WithSchema(orchestratorServiceMethods.ByName("ProxySaveAgent")),
+			connect.WithClientOptions(opts...),
+		),
+		proxyRemoveAgent: connect.NewClient[v1.ProxyRemoveAgentRequest, v1.ProxyRemoveAgentResponse](
+			httpClient,
+			baseURL+OrchestratorServiceProxyRemoveAgentProcedure,
+			connect.WithSchema(orchestratorServiceMethods.ByName("ProxyRemoveAgent")),
 			connect.WithClientOptions(opts...),
 		),
 		proxyGetDaemonSettings: connect.NewClient[v1.ProxyGetDaemonSettingsRequest, v1.ProxyGetDaemonSettingsResponse](
@@ -2951,6 +2983,9 @@ type orchestratorServiceClient struct {
 	proxyListReposAggregated               *connect.Client[v1.ProxyListReposAggregatedRequest, v1.ProxyListReposAggregatedResponse]
 	proxyListAgents                        *connect.Client[v1.ProxyListAgentsRequest, v1.ProxyListAgentsResponse]
 	proxyListAgentModels                   *connect.Client[v1.ProxyListAgentModelsRequest, v1.ProxyListAgentModelsResponse]
+	proxyListAddableAgents                 *connect.Client[v1.ProxyListAddableAgentsRequest, v1.ProxyListAddableAgentsResponse]
+	proxySaveAgent                         *connect.Client[v1.ProxySaveAgentRequest, v1.ProxySaveAgentResponse]
+	proxyRemoveAgent                       *connect.Client[v1.ProxyRemoveAgentRequest, v1.ProxyRemoveAgentResponse]
 	proxyGetDaemonSettings                 *connect.Client[v1.ProxyGetDaemonSettingsRequest, v1.ProxyGetDaemonSettingsResponse]
 	proxyUpdateDaemonSettings              *connect.Client[v1.ProxyUpdateDaemonSettingsRequest, v1.ProxyUpdateDaemonSettingsResponse]
 	proxyListRepoPRs                       *connect.Client[v1.ProxyListRepoPRsRequest, v1.ProxyListRepoPRsResponse]
@@ -3307,6 +3342,21 @@ func (c *orchestratorServiceClient) ProxyListAgents(ctx context.Context, req *co
 // ProxyListAgentModels calls bossanova.v1.OrchestratorService.ProxyListAgentModels.
 func (c *orchestratorServiceClient) ProxyListAgentModels(ctx context.Context, req *connect.Request[v1.ProxyListAgentModelsRequest]) (*connect.Response[v1.ProxyListAgentModelsResponse], error) {
 	return c.proxyListAgentModels.CallUnary(ctx, req)
+}
+
+// ProxyListAddableAgents calls bossanova.v1.OrchestratorService.ProxyListAddableAgents.
+func (c *orchestratorServiceClient) ProxyListAddableAgents(ctx context.Context, req *connect.Request[v1.ProxyListAddableAgentsRequest]) (*connect.Response[v1.ProxyListAddableAgentsResponse], error) {
+	return c.proxyListAddableAgents.CallUnary(ctx, req)
+}
+
+// ProxySaveAgent calls bossanova.v1.OrchestratorService.ProxySaveAgent.
+func (c *orchestratorServiceClient) ProxySaveAgent(ctx context.Context, req *connect.Request[v1.ProxySaveAgentRequest]) (*connect.Response[v1.ProxySaveAgentResponse], error) {
+	return c.proxySaveAgent.CallUnary(ctx, req)
+}
+
+// ProxyRemoveAgent calls bossanova.v1.OrchestratorService.ProxyRemoveAgent.
+func (c *orchestratorServiceClient) ProxyRemoveAgent(ctx context.Context, req *connect.Request[v1.ProxyRemoveAgentRequest]) (*connect.Response[v1.ProxyRemoveAgentResponse], error) {
+	return c.proxyRemoveAgent.CallUnary(ctx, req)
 }
 
 // ProxyGetDaemonSettings calls bossanova.v1.OrchestratorService.ProxyGetDaemonSettings.
@@ -4419,6 +4469,11 @@ type OrchestratorServiceHandler interface {
 	// Lists the models one agent on a daemon offers, for the model and effort
 	// pickers. The daemon asks the agent plugin; Bossanova keeps no model list.
 	ProxyListAgentModels(context.Context, *connect.Request[v1.ProxyListAgentModelsRequest]) (*connect.Response[v1.ProxyListAgentModelsResponse], error)
+	// Lists the agents that can be added to a daemon from the Agent Client
+	// Protocol's public registry, adds one, and takes one away again.
+	ProxyListAddableAgents(context.Context, *connect.Request[v1.ProxyListAddableAgentsRequest]) (*connect.Response[v1.ProxyListAddableAgentsResponse], error)
+	ProxySaveAgent(context.Context, *connect.Request[v1.ProxySaveAgentRequest]) (*connect.Response[v1.ProxySaveAgentResponse], error)
+	ProxyRemoveAgent(context.Context, *connect.Request[v1.ProxyRemoveAgentRequest]) (*connect.Response[v1.ProxyRemoveAgentResponse], error)
 	// Reads and edits the web-editable subset of a daemon's settings.json. The
 	// daemon enforces the allowlist; cloud control and operator tuning stay
 	// local.
@@ -5314,6 +5369,24 @@ func NewOrchestratorServiceHandler(svc OrchestratorServiceHandler, opts ...conne
 		OrchestratorServiceProxyListAgentModelsProcedure,
 		svc.ProxyListAgentModels,
 		connect.WithSchema(orchestratorServiceMethods.ByName("ProxyListAgentModels")),
+		connect.WithHandlerOptions(opts...),
+	)
+	orchestratorServiceProxyListAddableAgentsHandler := connect.NewUnaryHandler(
+		OrchestratorServiceProxyListAddableAgentsProcedure,
+		svc.ProxyListAddableAgents,
+		connect.WithSchema(orchestratorServiceMethods.ByName("ProxyListAddableAgents")),
+		connect.WithHandlerOptions(opts...),
+	)
+	orchestratorServiceProxySaveAgentHandler := connect.NewUnaryHandler(
+		OrchestratorServiceProxySaveAgentProcedure,
+		svc.ProxySaveAgent,
+		connect.WithSchema(orchestratorServiceMethods.ByName("ProxySaveAgent")),
+		connect.WithHandlerOptions(opts...),
+	)
+	orchestratorServiceProxyRemoveAgentHandler := connect.NewUnaryHandler(
+		OrchestratorServiceProxyRemoveAgentProcedure,
+		svc.ProxyRemoveAgent,
+		connect.WithSchema(orchestratorServiceMethods.ByName("ProxyRemoveAgent")),
 		connect.WithHandlerOptions(opts...),
 	)
 	orchestratorServiceProxyGetDaemonSettingsHandler := connect.NewUnaryHandler(
@@ -6562,6 +6635,12 @@ func NewOrchestratorServiceHandler(svc OrchestratorServiceHandler, opts ...conne
 			orchestratorServiceProxyListAgentsHandler.ServeHTTP(w, r)
 		case OrchestratorServiceProxyListAgentModelsProcedure:
 			orchestratorServiceProxyListAgentModelsHandler.ServeHTTP(w, r)
+		case OrchestratorServiceProxyListAddableAgentsProcedure:
+			orchestratorServiceProxyListAddableAgentsHandler.ServeHTTP(w, r)
+		case OrchestratorServiceProxySaveAgentProcedure:
+			orchestratorServiceProxySaveAgentHandler.ServeHTTP(w, r)
+		case OrchestratorServiceProxyRemoveAgentProcedure:
+			orchestratorServiceProxyRemoveAgentHandler.ServeHTTP(w, r)
 		case OrchestratorServiceProxyGetDaemonSettingsProcedure:
 			orchestratorServiceProxyGetDaemonSettingsHandler.ServeHTTP(w, r)
 		case OrchestratorServiceProxyUpdateDaemonSettingsProcedure:
@@ -7087,6 +7166,18 @@ func (UnimplementedOrchestratorServiceHandler) ProxyListAgents(context.Context, 
 
 func (UnimplementedOrchestratorServiceHandler) ProxyListAgentModels(context.Context, *connect.Request[v1.ProxyListAgentModelsRequest]) (*connect.Response[v1.ProxyListAgentModelsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.ProxyListAgentModels is not implemented"))
+}
+
+func (UnimplementedOrchestratorServiceHandler) ProxyListAddableAgents(context.Context, *connect.Request[v1.ProxyListAddableAgentsRequest]) (*connect.Response[v1.ProxyListAddableAgentsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.ProxyListAddableAgents is not implemented"))
+}
+
+func (UnimplementedOrchestratorServiceHandler) ProxySaveAgent(context.Context, *connect.Request[v1.ProxySaveAgentRequest]) (*connect.Response[v1.ProxySaveAgentResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.ProxySaveAgent is not implemented"))
+}
+
+func (UnimplementedOrchestratorServiceHandler) ProxyRemoveAgent(context.Context, *connect.Request[v1.ProxyRemoveAgentRequest]) (*connect.Response[v1.ProxyRemoveAgentResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.ProxyRemoveAgent is not implemented"))
 }
 
 func (UnimplementedOrchestratorServiceHandler) ProxyGetDaemonSettings(context.Context, *connect.Request[v1.ProxyGetDaemonSettingsRequest]) (*connect.Response[v1.ProxyGetDaemonSettingsResponse], error) {

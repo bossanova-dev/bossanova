@@ -57,3 +57,7 @@ func replaceConnectErrorMessage(source *connect.Error, message string) *connect.
 	}
 	return opened
 }
+
+type rotationPendingError struct{}
+
+func (rotationPendingError) Error() string { return rotationPendingMessage }

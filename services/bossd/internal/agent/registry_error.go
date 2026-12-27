@@ -3,7 +3,6 @@ package agent
 import (
 	"errors"
 	"fmt"
-	"sort"
 	"strings"
 )
 
@@ -19,14 +18,9 @@ var ErrAgentRunnerNotLoaded = errors.New("agent runner not loaded")
 // captured registry then came up empty — so the fix is to restart bossd. A
 // non-empty registry means the specific agent is missing; the message lists what
 // IS loaded (sorted for determinism).
-func RunnerNotLoaded(name string, registry map[string]RunnerClient) error {
-	if len(registry) == 0 {
+func RunnerNotLoaded(name string, registry *Clients) error {
+	if registry.Len() == 0 {
 		return fmt.Errorf("%w for agent %q: no agent plugins are loaded — restart bossd (a recent upgrade may have moved the plugin binaries)", ErrAgentRunnerNotLoaded, name)
 	}
-	loaded := make([]string, 0, len(registry))
-	for k := range registry {
-		loaded = append(loaded, k)
-	}
-	sort.Strings(loaded)
-	return fmt.Errorf("%w for agent %q; loaded agents: %s", ErrAgentRunnerNotLoaded, name, strings.Join(loaded, ", "))
+	return fmt.Errorf("%w for agent %q; loaded agents: %s", ErrAgentRunnerNotLoaded, name, strings.Join(registry.Names(), ", "))
 }

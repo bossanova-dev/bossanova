@@ -26,7 +26,7 @@ type agentModelLister interface {
 // own list, empty when its plugin cannot list models, and the models this
 // daemon recently ran it with.
 func (s *Server) ListAgentModels(ctx context.Context, agentName string) (*pb.AgentModelsResult, error) {
-	client, ok := s.agentClients[agentName]
+	client, ok := s.agentClients.Lookup(agentName)
 	if !ok {
 		return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("agent %q is not loaded on this machine", agentName))
 	}

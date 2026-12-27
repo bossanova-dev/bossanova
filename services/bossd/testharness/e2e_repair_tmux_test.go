@@ -162,7 +162,7 @@ func setupRepairE2E(t *testing.T, fake agent.RunnerClient) (*testharness.Harness
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(tmpHome, ".config"))
 
 	h := testharness.NewWithOptions(t, realTmuxOptions(t))
-	h.SetAgentClientsForTest(map[string]agent.RunnerClient{"codex": fake})
+	h.SetAgentClientsForTest(agent.NewClients(map[string]agent.RunnerClient{"codex": fake}))
 
 	ctx := context.Background()
 	repoDir := testharness.TempRepoDir(t)

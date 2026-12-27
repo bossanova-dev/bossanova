@@ -90,6 +90,7 @@ var commandAdmission = admissionTable(commandOneof, map[protoreflect.Name]admiss
 	"repair_doctor":        {class: AdmitHeaderObserve},
 	"get_chat_statuses":    {class: AdmitHeaderObserve},
 	"list_agent_models":    {class: AdmitHeaderObserve},
+	"list_addable_agents":  {class: AdmitHeaderObserve},
 	"list_session_labels":  {class: AdmitHeaderObserve},
 	// Handler verifies viewer_signature itself (consuming its nonce once) and
 	// returns only a box sealed to that approved viewer device.
@@ -105,6 +106,7 @@ var commandAdmission = admissionTable(commandOneof, map[protoreflect.Name]admiss
 	"update_note":          {class: AdmitSignedSealed},
 	"add_account":          {class: AdmitSignedSealed},
 	"update_account":       {class: AdmitSignedSealed},
+	"save_agent":           {class: AdmitSignedSealed},
 
 	"attach":                 {class: AdmitSigned},
 	"list_tracker_issues":    {class: AdmitSigned},
@@ -134,6 +136,7 @@ var commandAdmission = admissionTable(commandOneof, map[protoreflect.Name]admiss
 	"run_cron_job_now":       {class: AdmitSigned},
 	"refresh_account":        {class: AdmitSigned},
 	"remove_account":         {class: AdmitSigned},
+	"remove_agent":           {class: AdmitSigned},
 	"test_account":           {class: AdmitSigned},
 	"close_session":          {class: AdmitSigned},
 	"resurrect_session":      {class: AdmitSigned},

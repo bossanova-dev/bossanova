@@ -90,7 +90,7 @@ func (s *Server) AnswerChatQuestion(ctx context.Context, cmd *pb.AnswerChatQuest
 	}
 	s.recordPersonReply(ctx, sess.ID, "")
 	agentName := accountAgentName(chat.AgentName)
-	planner, ok := s.agentClients[agentName].(questionAnswerPlanner)
+	planner, ok := s.agentClients.Client(agentName).(questionAnswerPlanner)
 	if !ok {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("agent %q cannot take an answer to its question from here; answer it in the terminal", agentName))
 	}

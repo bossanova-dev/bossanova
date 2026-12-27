@@ -159,6 +159,7 @@ func TestAdmissionOfSignedSealedArms(t *testing.T) {
 		"create_cron_job",
 		"create_note",
 		"create_session",
+		"save_agent",
 		"send_chat_message",
 		"update_account",
 		"update_cron_job",

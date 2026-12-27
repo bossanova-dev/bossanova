@@ -2,6 +2,7 @@ import AppKit
 import BossClient
 import BossDaemon
 import BossUI
+import BossUpdate
 import Dependencies
 import SwiftUI
 
@@ -13,6 +14,9 @@ struct BossanovaApp: App {
   @State private var notifier: NeedsYouNotifier
   @State private var deviceJoinNotifier: DeviceJoinNotifier
   @State private var supervisor = DaemonSupervisor()
+  /// Keeps the downloaded app current. TestFlight updates its own copy, and the preview world has
+  /// nothing to update.
+  @State private var updater: AppUpdater?
   /// The preview world never touches this Mac: no saved snapshot, Spotlight index, dock badge,
   /// notifications or daemon, so a later real launch shows only real sessions.
   private let isFake: Bool
@@ -52,6 +56,7 @@ struct BossanovaApp: App {
     // This Mac's bossd approves the app's own enrolment when it is a trusted roster device.
     if !fake, !Self.isSandboxed { model.localDeviceApprover = LocalDaemonBackend() }
     model.isCloudOnly = Self.isSandboxed
+    _updater = State(initialValue: fake || Self.isSandboxed ? nil : MainActor.assumeIsolated { AppUpdater() })
     _model = State(initialValue: model)
     _notifier = State(initialValue: NeedsYouNotifier(model: model))
     _deviceJoinNotifier = State(initialValue: DeviceJoinNotifier(model: model))
@@ -63,8 +68,12 @@ struct BossanovaApp: App {
     // than opening another.
     Window("Bossanova", id: "main") {
       RootView(model: model)
+        .environment(updater)
         .task {
+          // Before anything this copy would start, which the one in Applications starts instead.
+          if let updater, AppMover.offerMove(updater) { return }
           (delegate.model, delegate.showMain) = (model, { openWindow(id: "main") })
+          delegate.willTerminate = { [updater] in updater?.applicationWillTerminate() }
           notifier.showMain = delegate.showMain
           if Self.launchesInBackground { NSApp.setActivationPolicy(.regular) }
           AppIcon.apply(.current)
@@ -74,6 +83,7 @@ struct BossanovaApp: App {
           if !isFake, !Self.isSandboxed {
             deviceJoinNotifier.start()
             supervisor.start()
+            startUpdates()
             model.startPollingDeviceJoins()
             model.startRecoveryPhraseCheck()
           }
@@ -85,6 +95,7 @@ struct BossanovaApp: App {
           }
           model.startFollowingBackend()
           if !isFake { model.startAutomaticEnrolment() }
+          if !isFake { LastPlace.reopen(in: model) }
         }
         .onChange(of: IntentRouter.shared.pending, initial: true) { _, request in
           switch request {
@@ -111,10 +122,11 @@ struct BossanovaApp: App {
     .defaultSize(width: 1440, height: 900)
     // Things' window: no title bar; the panes run to the top edge under the window's buttons.
     .windowStyle(.hiddenTitleBar)
-    .commands { BossCommands() }
+    .commands { BossCommands(app: model, updater: updater) }
 
     Settings {
       SettingsView(model: model)
+        .environment(updater)
     }
 
     // The dialogs open as windows of their own, sized to what they hold, centred, and never
@@ -135,11 +147,29 @@ struct BossanovaApp: App {
 
     MenuBarExtra {
       MenuBarContent(model: model)
+        .environment(updater)
     } label: {
       MenuBarLabel()
     }
     .menuBarExtraStyle(.window)
   }
+
+  /// Follows releases of the app, and brings this Mac's bossd up to the app that is running.
+  private func startUpdates() {
+    guard let updater else { return }
+    supervisor.agentsChanged = { [updater] in updater.agents = $0 }
+    updater.retryAgents = { [supervisor] in supervisor.updateNow() }
+    // None of these is kept by a relaunch.
+    updater.isBusy = { [model] in
+      model.holdsUnsavedReply || NSApp.modalWindow != nil
+        || NSApp.windows.contains { w in w.isVisible && (w.attachedSheet != nil || Self.dialogs.contains { w.identifier?.rawValue.contains($0) == true }) }
+    }
+    updater.willRelaunch = { [model] in LastPlace.save(model) }
+    updater.start()
+    supervisor.keepCurrent()
+  }
+
+  private static let dialogs = [NewSessionWindow.id, NewChatWindow.id]
 }
 
 extension AppModel.DaemonInfo {

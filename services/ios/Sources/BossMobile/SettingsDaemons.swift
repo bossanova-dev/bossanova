@@ -100,6 +100,11 @@ struct MachinePage: View {
   @State private var isAskingEncryption = false
 
   @State private var agents: [String] = []
+  @State private var adder: AgentAdder?
+  @State private var removing: AddedAgent?
+  /// Set as the agent's sheet closes, and opened once it has.
+  @State private var start: NewSessionStart?
+  @State private var isNewSessionShown = false
 
   var body: some View {
     if model.capabilities.contains(.machineContent) { form } else { NotVerifiedNote(model: model).navigationTitle(machine.hostname) }
@@ -112,7 +117,51 @@ struct MachinePage: View {
     }
     .toolbar { SaveButton(isShown: settings != saved, isBusy: isSaving, action: save) }
     .asksBeforeLeaving(settings != saved) { settings = saved }
+    .onChange(of: machine.id, initial: true) { makeAdder() }
     .task(id: machine.id) { await load() }
+    .phoneSheet(
+      isPresented: Binding(get: { adder?.step != nil }, set: { if !$0 { adder?.step = nil } }), detents: [.large],
+      onDismiss: { isNewSessionShown = start != nil }
+    ) {
+      if let adder { AddAgentSheet(adder: adder, machine: machine.hostname, startSession: startSession) }
+    }
+    .phoneSheet(isPresented: $isNewSessionShown, detents: [.large]) { NewSessionSheet(model: model, start: start).onDisappear { start = nil } }
+    .confirmationDialog(
+      "Remove \(removing?.title ?? "")?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+      titleVisibility: .visible, presenting: removing
+    ) { a in
+      Button("Remove agent", role: .destructive) { remove(a) }
+    } message: { Text(AgentAdder.removalWarning($0, machine: machine.hostname)) }
+  }
+
+  func startSession(_ agent: AddedAgent) {
+    start = NewSessionStart(machineID: machine.id, agent: agent.name)
+    adder?.step = nil
+  }
+
+  func remove(_ agent: AddedAgent) {
+    Task {
+      do {
+        try await adder?.remove(agent)
+        model.banner = AppModel.Banner(text: "Removed \(agent.title)", isError: false)
+      } catch { model.banner = AppModel.Banner(text: error.localizedDescription, isError: true) }
+    }
+  }
+
+  /// Made here and not in init, where its callbacks would hold a page not yet on screen.
+  func makeAdder() {
+    guard adder?.machineID != machine.id else { return }
+    adder = AgentAdder(
+      machineID: machine.id, backend: { model.router.current }, changed: { await readAgents() },
+      say: { model.banner = AppModel.Banner(text: $0, isError: $1) })
+  }
+
+  /// The agents alone changed, so what is typed elsewhere on the page stays.
+  func readAgents() async {
+    guard let fresh = try? await model.router.current.machineSettings(machineID: machine.id), adder?.machineID == machine.id else { return }
+    settings?.adoptAgents(of: fresh)
+    saved?.adoptAgents(of: fresh)
+    agents = (try? await model.router.current.agents(machineID: machine.id)) ?? agents
   }
 
   @ViewBuilder func sections(_ s: Binding<MachineSettings>) -> some View {
@@ -129,7 +178,18 @@ struct MachinePage: View {
     Section(titled: "Agents") {
       SetPicker(
         "Default agent", selection: s.defaultAgent,
-        options: AgentChoice.defaults(reported: agents, current: s.wrappedValue.defaultAgent).map { ($0, $0.isEmpty ? "Choose…" : AgentChoice.agentLabel($0)) })
+        options: AgentChoice.defaults(reported: agents, current: s.wrappedValue.defaultAgent).map { ($0, $0.isEmpty ? "Choose…" : s.wrappedValue.title(ofAgent: $0)) })
+      ForEach(s.wrappedValue.addedAgents) { a in
+        Button { adder?.show(.key(a)) } label: {
+          SetRow(a.title, "Swipe to remove") { Image(systemName: "chevron.forward").font(Face.micro.weight(.semibold)).foregroundStyle(Palette.tertiary) }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Gives it an API key")
+        .accessibilityAction(named: "Remove") { removing = a }
+        .swipeActions(allowsFullSwipe: false) { Button { removing = a } label: { Label(menu: "Remove…", .x) }.tint(Token.redFill) }
+      }
+      RowButton("Add agent…") { adder?.show(.list) }
       if let on = Binding(s.isAccountRotationEnabled) { SetToggle("Rotate accounts", isOn: on) }
     }
     if let on = Binding(s.isProofPagesEnabled) { Section(titled: "Review pages") { SetToggle("Publish review pages", isOn: on) } }

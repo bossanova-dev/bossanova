@@ -27,7 +27,7 @@ func (l *Lifecycle) sessionTurnErrored(ctx context.Context, s *models.Session) (
 	if chat == nil {
 		return "", false
 	}
-	client := l.agents[chat.AgentName]
+	client := l.agents.Client(chat.AgentName)
 	if client == nil {
 		return "", false
 	}

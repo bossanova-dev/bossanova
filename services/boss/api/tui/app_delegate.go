@@ -81,6 +81,9 @@ func (a App) delegateToActiveView(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a.updateGeneralSettings(msg)
 	case ui.ViewSecurityAccess:
 		return a.updateSecurityAccess(msg)
+	case ui.ViewAddAgent:
+		cmd := updateSettingsScreen(&a, &a.addAgent, msg)
+		return a, cmd
 	case ui.ViewAttach:
 		return a.updateAttach(msg)
 	case ui.ViewLogin:

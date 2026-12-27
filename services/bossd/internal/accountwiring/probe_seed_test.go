@@ -186,7 +186,7 @@ func TestProbeUsageSnapshotCleansTemporaryHome_Accounts_AC12(t *testing.T) {
 			t.Setenv("TMPDIR", tmp)
 			t.Setenv("CODEX_HOME", t.TempDir())
 			client := &fakeRotationClient{homeDirKey: "CODEX_HOME", files: []*bossanovav1.MaterializedFile{{RelativePath: tc.path, Content: []byte("credential")}}, probeErr: tc.probeErr, probe: &bossanovav1.RateLimitStatus{}}
-			m := NewMaterializer(map[string]agent.RunnerClient{"codex": client}, &spyStore{accounts: map[string]*domain.AgentAccount{"codex-1": newCodexAccount()}}, &fakeCreds{blob: []byte("secret")}, zerolog.Nop())
+			m := NewMaterializer(agent.NewClients(map[string]agent.RunnerClient{"codex": client}), &spyStore{accounts: map[string]*domain.AgentAccount{"codex-1": newCodexAccount()}}, &fakeCreds{blob: []byte("secret")}, zerolog.Nop())
 			_, err := m.(interface {
 				ProbeUsageSnapshot(context.Context, string) (domain.UsageSnapshot, error)
 			}).ProbeUsageSnapshot(context.Background(), "codex-1")

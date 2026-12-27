@@ -170,6 +170,20 @@ public struct RowAsk: Sendable, Equatable {
   public var primary: AskAction
   public var secondary: [AskAction]
 
+  /// The reason, unless it only quotes `said`, the agent's words shown beside it. A daemon quotes
+  /// them short and without their formatting, or with it when it is older, so the first words decide.
+  public func reason(beside said: String) -> String {
+    // A link's address is no part of its words.
+    func words(_ s: String) -> [String] {
+      s.replacingOccurrences(of: #"\]\([^()\s]*\)"#, with: "]", options: .regularExpression)
+        .split { !$0.isLetter && !$0.isNumber }.map(String.init)
+    }
+    let quoted = words(reason)
+    // The last word may be cut short.
+    let first = Array((reason.hasSuffix("…”") ? quoted.dropLast() : quoted[...]).prefix(8))
+    return first.isEmpty || words(said).contains(first) ? "" : reason
+  }
+
   /// A merge or a review is judged by its proof, so its card shows the proof's picture and the size
   /// of the change.
   public var showsProof: Bool { kind == .merge || kind == .review }

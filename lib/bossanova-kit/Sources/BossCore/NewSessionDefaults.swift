@@ -1,10 +1,27 @@
 import Foundation
 
+/// The machine and agent a new session starts on, as chosen before its composer opened.
+public struct NewSessionStart: Sendable, Equatable {
+  public var machineID: String
+  public var agent: String
+
+  public init(machineID: String, agent: String) {
+    self.machineID = machineID
+    self.agent = agent
+  }
+}
+
 /// What a new session starts on until something is picked (draftDefaults.ts resolveDraft): the
 /// repository the list is filtered to, else the one last started in here, else the one any session
 /// last started in, else the first;
 /// then the daemon and the agent that repository's newest session used, else the first offered.
 public enum NewSessionDefaults {
+  /// The repositories to pick a default from: a composer opened for one machine starts on one of its own.
+  public static func offered(_ repositories: [Repository], on start: NewSessionStart?) -> [Repository] {
+    let there = repositories.filter { r in start.map { r.machineRepoIDs[$0.machineID] != nil } ?? true }
+    return there.isEmpty ? repositories : there
+  }
+
   public static func repository(_ repositories: [Repository], sessions: [Session], filteredTo: String?, lastUsed: String = "") -> Repository? {
     func keyed(_ key: String) -> Repository? {
       key.isEmpty ? nil : repositories.first { Repository.key(originURL: $0.originURL) == key }

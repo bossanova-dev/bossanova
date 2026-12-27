@@ -690,14 +690,17 @@ public struct MachineSettings: Sendable, Equatable, Codable {
   public var hasOwnProofBucket: Bool?
   /// Whether unverified cloud clients are refused; nil when the daemon does not report it.
   public var isEncryptionRequired: Bool?
+  /// The agents a person added to it, which it can also lose again.
+  public var addedAgents: [AddedAgent]
 
   public init(
     name: String? = nil, worktreeBaseDir: String = "", pollIntervalSeconds: Int = 0, defaultAgent: String = "",
     isNotificationsEnabled: Bool? = nil, isAccountRotationEnabled: Bool? = nil, isProofPagesEnabled: Bool? = nil,
     isErrorTrackingEnabled: Bool = false, isEventTracingEnabled: Bool = false, cloudControl: String? = nil,
-    hasOwnProofBucket: Bool? = nil, isEncryptionRequired: Bool? = nil
+    hasOwnProofBucket: Bool? = nil, isEncryptionRequired: Bool? = nil, addedAgents: [AddedAgent] = []
   ) {
     self.name = name
+    self.addedAgents = addedAgents
     self.worktreeBaseDir = worktreeBaseDir
     self.pollIntervalSeconds = pollIntervalSeconds
     self.defaultAgent = defaultAgent

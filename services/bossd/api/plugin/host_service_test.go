@@ -580,7 +580,7 @@ func newRepairTestServer(client agent.RunnerClient, sessions ...*models.Session)
 	}
 	return NewHostServiceServer(Config{
 		Provider: &mockVCSProvider{}, Sessions: store,
-		AgentClients: map[string]agent.RunnerClient{"claude": client}, AgentLogsDir: "/tmp/agent-logs",
+		AgentClients: agent.NewClients(map[string]agent.RunnerClient{"claude": client}), AgentLogsDir: "/tmp/agent-logs",
 		ProofEnv: proofenv.NewNoop(), EnvOverlay: dotenv.OverlayWithRepo,
 	})
 }
@@ -783,10 +783,10 @@ func TestStartAgentRun_RoutesByAgentName(t *testing.T) {
 		"sess-opencode": {ID: "sess-opencode", WorktreePath: "/tmp/wt", AgentName: "opencode"},
 	}}
 	srv.sessionStore = store
-	srv.agentClients = map[string]agent.RunnerClient{
+	srv.agentClients = agent.NewClients(map[string]agent.RunnerClient{
 		"claude":   claudeClient,
 		"opencode": openCodeClient,
-	}
+	})
 	srv.agentLogsDir = "/tmp/agent-logs"
 
 	resp, err := srv.StartAgentRun(t.Context(), &bossanovav1.StartAgentRunHostRequest{
@@ -821,7 +821,7 @@ func TestStartAgentRun_UnknownAgent(t *testing.T) {
 		"sess-1": {ID: "sess-1", WorktreePath: "/tmp/wt", AgentName: "ghost"},
 	}}
 	srv.sessionStore = store
-	srv.agentClients = map[string]agent.RunnerClient{"claude": client}
+	srv.agentClients = agent.NewClients(map[string]agent.RunnerClient{"claude": client})
 	srv.agentLogsDir = "/tmp/agent-logs"
 
 	_, err := srv.StartAgentRun(t.Context(), &bossanovav1.StartAgentRunHostRequest{
@@ -868,7 +868,7 @@ func TestStartAgentRun_ProofEnvOnlyForTrustedRepo(t *testing.T) {
 				"sess-1": {ID: "sess-1", RepoID: "repo-1", WorktreePath: t.TempDir(), AgentName: "claude"},
 			}}
 			srv.repoStore = &fakeRepoStore{repos: []*models.Repo{{ID: "repo-1", IsTrusted: trusted}}}
-			srv.agentClients = map[string]agent.RunnerClient{"claude": client}
+			srv.agentClients = agent.NewClients(map[string]agent.RunnerClient{"claude": client})
 			srv.agentLogsDir = t.TempDir()
 
 			if _, err := srv.StartAgentRun(t.Context(), &bossanovav1.StartAgentRunHostRequest{
@@ -2132,7 +2132,7 @@ func TestHostServiceReclaimRepairChat_RefusesActiveRunState(t *testing.T) {
 		return session.ReclaimRepairChatResult{}, nil
 	}
 	srv := newChatRunTestServer(lc, &models.Session{ID: "sess-1", AgentName: "claude", WorktreePath: "/tmp/wt"})
-	client := srv.agentClients["claude"].(*fakeAgentClient)
+	client := srv.agentClients.Client("claude").(*fakeAgentClient)
 	client.running["agent-active-1"] = true
 
 	srv.runMu.Lock()
@@ -2358,7 +2358,7 @@ func newChatRunTestServer(lc *fakeChatLifecycle, sessions ...*models.Session) *H
 	// agentClients is required for StartChatRun's precondition check; the
 	// fake has no methods that get called from StartChatRun directly, but
 	// the existence check must pass.
-	srv.agentClients = map[string]agent.RunnerClient{"claude": newFakeAgentClient()}
+	srv.agentClients = agent.NewClients(map[string]agent.RunnerClient{"claude": newFakeAgentClient()})
 	srv.agentLogsDir = "/tmp/agent-logs"
 	srv.lifecycle = lc
 	srv.displayTracker = status.NewDisplayTracker()
@@ -2438,7 +2438,7 @@ func TestStartChatRunRecordsRoutedChatAgentRun(t *testing.T) {
 		EffectiveEffort: "high",
 		WorktreePath:    "/tmp/wt",
 	})
-	srv.agentClients["codex"] = newFakeAgentClient()
+	srv.agentClients.Set("codex", newFakeAgentClient())
 	srv.agentChats = &fakeAgentChatStore{
 		chatsByAgent: map[string]*domain.AgentChat{
 			"agent-abc": {
@@ -2624,7 +2624,7 @@ func TestWaitChatRunRecordsCodexTelemetryFromProviderRollouts(t *testing.T) {
 		AgentName:    "codex",
 		WorktreePath: filepath.Join(home, "wt"),
 	})
-	srv.agentClients["codex"] = newFakeAgentClient()
+	srv.agentClients.Set("codex", newFakeAgentClient())
 	srv.agentLogsDir = t.TempDir()
 	runs := &fakeRunTelemetryStore{}
 	srv.SetAgentRunStore(runs)
@@ -2710,7 +2710,7 @@ func TestWaitChatRunRecordsCodexTelemetryFromProviderRollouts(t *testing.T) {
 func TestStartChatRun_MarksLaunchAutonomous(t *testing.T) {
 	lc := &fakeChatLifecycle{startResp: "agent-codex"}
 	srv := newChatRunTestServer(lc, &models.Session{ID: "sess-1", AgentName: "codex", WorktreePath: "/tmp/wt"})
-	srv.agentClients["codex"] = newFakeAgentClient()
+	srv.agentClients.Set("codex", newFakeAgentClient())
 
 	if _, err := srv.StartChatRun(t.Context(), &bossanovav1.StartChatRunHostRequest{
 		SessionId: "sess-1",
@@ -2897,7 +2897,7 @@ func TestStartChatRun_NoAgentLogsDir(t *testing.T) {
 func TestStartChatRun_NoAgentClients(t *testing.T) {
 	lc := &fakeChatLifecycle{startResp: "agent-x"}
 	srv := newChatRunTestServer(lc, &models.Session{ID: "sess-1", WorktreePath: "/tmp/wt"})
-	srv.agentClients = map[string]agent.RunnerClient{} // empty
+	srv.agentClients = agent.NewClients(map[string]agent.RunnerClient{}) // empty
 
 	_, err := srv.StartChatRun(t.Context(), &bossanovav1.StartChatRunHostRequest{
 		SessionId: "sess-1",
@@ -2928,7 +2928,7 @@ func TestStartChatRun_NoLifecycle(t *testing.T) {
 	srv.sessionStore = &fakeSessionStore{sessions: map[string]*models.Session{
 		"sess-1": {ID: "sess-1", WorktreePath: "/tmp/wt", AgentName: "claude"},
 	}}
-	srv.agentClients = map[string]agent.RunnerClient{"claude": newFakeAgentClient()}
+	srv.agentClients = agent.NewClients(map[string]agent.RunnerClient{"claude": newFakeAgentClient()})
 	srv.agentLogsDir = "/tmp/agent-logs"
 	// Deliberately don't call SetLifecycle.
 
@@ -2960,9 +2960,9 @@ func TestStartChatRun_ConcurrentSecondReturnsAlreadyExists(t *testing.T) {
 
 	// Make IsRunning report the first run as still active so the
 	// activeRuns precondition fires AlreadyExists.
-	srv.agentClients["claude"].(*fakeAgentClient).mu.Lock()
-	srv.agentClients["claude"].(*fakeAgentClient).running["agent-1"] = true
-	srv.agentClients["claude"].(*fakeAgentClient).mu.Unlock()
+	srv.agentClients.Client("claude").(*fakeAgentClient).mu.Lock()
+	srv.agentClients.Client("claude").(*fakeAgentClient).running["agent-1"] = true
+	srv.agentClients.Client("claude").(*fakeAgentClient).mu.Unlock()
 
 	_, err := srv.StartChatRun(t.Context(), &bossanovav1.StartChatRunHostRequest{
 		SessionId: "sess-1", Prompt: "p", Title: "T",
@@ -2992,9 +2992,9 @@ func TestHostServiceStartChatRun_ReplacesActiveRunGuardForRepair(t *testing.T) {
 	srv.runMu.Lock()
 	oldDone := srv.runCompletion["agent-blocking"].done
 	srv.runMu.Unlock()
-	srv.agentClients["claude"].(*fakeAgentClient).mu.Lock()
-	srv.agentClients["claude"].(*fakeAgentClient).running["agent-blocking"] = true
-	srv.agentClients["claude"].(*fakeAgentClient).mu.Unlock()
+	srv.agentClients.Client("claude").(*fakeAgentClient).mu.Lock()
+	srv.agentClients.Client("claude").(*fakeAgentClient).running["agent-blocking"] = true
+	srv.agentClients.Client("claude").(*fakeAgentClient).mu.Unlock()
 	observed := time.Now().Add(-6 * time.Minute)
 	srv.chatTracker.Update("agent-blocking", bossanovav1.ChatStatus_CHAT_STATUS_IDLE, observed)
 
@@ -3062,9 +3062,9 @@ func TestHostServiceStartChatRun_RejectsNonRepairReplaceExistingChat(t *testing.
 	}); err != nil {
 		t.Fatalf("first StartChatRun: %v", err)
 	}
-	srv.agentClients["claude"].(*fakeAgentClient).mu.Lock()
-	srv.agentClients["claude"].(*fakeAgentClient).running["agent-blocking"] = true
-	srv.agentClients["claude"].(*fakeAgentClient).mu.Unlock()
+	srv.agentClients.Client("claude").(*fakeAgentClient).mu.Lock()
+	srv.agentClients.Client("claude").(*fakeAgentClient).running["agent-blocking"] = true
+	srv.agentClients.Client("claude").(*fakeAgentClient).mu.Unlock()
 
 	_, err := srv.StartChatRun(t.Context(), &bossanovav1.StartChatRunHostRequest{
 		SessionId:             "sess-1",
@@ -3101,9 +3101,9 @@ func TestHostServiceStartChatRun_ActiveRunReplacementDoesNotReplaceAgainOnLifecy
 	}); err != nil {
 		t.Fatalf("first StartChatRun: %v", err)
 	}
-	srv.agentClients["claude"].(*fakeAgentClient).mu.Lock()
-	srv.agentClients["claude"].(*fakeAgentClient).running["agent-blocking"] = true
-	srv.agentClients["claude"].(*fakeAgentClient).mu.Unlock()
+	srv.agentClients.Client("claude").(*fakeAgentClient).mu.Lock()
+	srv.agentClients.Client("claude").(*fakeAgentClient).running["agent-blocking"] = true
+	srv.agentClients.Client("claude").(*fakeAgentClient).mu.Unlock()
 	observed := time.Now().Add(-6 * time.Minute)
 	srv.chatTracker.Update("agent-blocking", bossanovav1.ChatStatus_CHAT_STATUS_IDLE, observed)
 
@@ -3617,7 +3617,7 @@ func TestWaitChatRun_DiscoversCodexProviderSessionIDBeforeResponse(t *testing.T)
 		Found:     true,
 		SessionId: "codex-provider-456",
 	}
-	srv.agentClients = map[string]agent.RunnerClient{"codex": client}
+	srv.agentClients = agent.NewClients(map[string]agent.RunnerClient{"codex": client})
 	srv.sessionStore = &fakeSessionStore{
 		sessions: map[string]*models.Session{
 			"sess-1": {ID: "sess-1", WorktreePath: "/tmp/worktree"},
@@ -3681,7 +3681,7 @@ func newCodexDiscoveryServer(t *testing.T) (*HostServiceServer, *domain.AgentCha
 
 	srv := newRunCompleteServer()
 	client := newFakeAgentClient()
-	srv.agentClients = map[string]agent.RunnerClient{"codex": client}
+	srv.agentClients = agent.NewClients(map[string]agent.RunnerClient{"codex": client})
 	srv.sessionStore = &fakeSessionStore{
 		sessions: map[string]*models.Session{
 			"sess-1": {ID: "sess-1", WorktreePath: "/tmp/worktree"},
@@ -4701,7 +4701,7 @@ func TestHostServiceStartChatRun_ReplacementSurvivesDelayedWaiter(t *testing.T) 
 				t.Fatalf("StartChatRun: %v", err)
 			}
 			srv.displayTracker.SetRepairing("sess-1", true)
-			fake := srv.agentClients["claude"].(*fakeAgentClient)
+			fake := srv.agentClients.Client("claude").(*fakeAgentClient)
 			fake.mu.Lock()
 			hooksBefore := len(fake.removeHookReqs)
 			fake.mu.Unlock()

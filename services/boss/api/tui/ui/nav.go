@@ -51,6 +51,8 @@ const (
 	// ViewRecoveryPrompt asks the person to set up a recovery phrase while
 	// their verified roster has none (BOS-3019).
 	ViewRecoveryPrompt
+	// ViewAddAgent is Settings › Add agent, reached from the Settings hub.
+	ViewAddAgent
 )
 
 // switchViewMsg requests the app to switch to a different view.

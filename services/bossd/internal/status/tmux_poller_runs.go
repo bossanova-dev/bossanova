@@ -54,7 +54,7 @@ func (p *TmuxStatusPoller) recordAgentRunTelemetry(ctx context.Context, chat *do
 	if err != nil || sess == nil || sess.WorktreePath == "" {
 		return
 	}
-	counts, err := tallyInteractiveAgentRun(ctx, p.agentClients[chat.AgentName], sess.WorktreePath, chat, run.StartedAt)
+	counts, err := tallyInteractiveAgentRun(ctx, p.agentClients.Client(chat.AgentName), sess.WorktreePath, chat, run.StartedAt)
 	if err != nil {
 		if !errors.Is(err, os.ErrNotExist) {
 			p.logger.Warn().Err(err).Str("agent_session", chat.AgentSessionID).Msg("pollOnce: failed to tally interactive agent run telemetry")

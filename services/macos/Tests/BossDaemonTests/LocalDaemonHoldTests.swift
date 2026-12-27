@@ -138,7 +138,7 @@ private final class SocketDaemon: Sendable {
 }
 
 /// bossd's socket, answering each procedure with a fixed body and keeping what was asked of it.
-private final class ScriptedDaemon: HTTPClientInterface, Sendable {
+final class ScriptedDaemon: HTTPClientInterface, Sendable {
   private let answers: [String: Data]
   private let requests = Mutex<[HTTPRequest<Data?>]>([])
 

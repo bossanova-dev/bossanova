@@ -125,7 +125,7 @@ func (s *Server) recordInteractiveAgentRunTelemetry(ctx context.Context, sess *m
 func (s *Server) tallyInteractiveAgentRun(ctx context.Context, worktreePath string, chat *domain.AgentChat, since, until time.Time) (agenttelemetry.Counts, error) {
 	var client agent.RunnerClient
 	if chat != nil {
-		client = s.agentClients[chat.AgentName]
+		client = s.agentClients.Client(chat.AgentName)
 	}
 	return tallyInteractiveAgentRunForServer(ctx, client, worktreePath, chat, since, until)
 }

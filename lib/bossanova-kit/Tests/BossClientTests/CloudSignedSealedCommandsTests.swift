@@ -225,4 +225,23 @@ import Testing
     #expect(update.command.updateAccount.hasStatus && update.command.updateAccount.status == "disabled")
     #expect(!update.command.updateAccount.hasLabel && update.command.updateAccount.allowedModels.isEmpty)
   }
+
+  @Test func anAddedAgentsKeyIsSealedAndNeverLeavesInTheClear() async throws {
+    let mac = try Self.mac()
+    _ = try await mac.backend.saveAgent(machineID: "d1", .key(name: "goose", variable: "OPENAI_API_KEY", value: "sk-marker-key"))
+    let request = try mac.request("ProxySaveAgent")
+    let statement = try mac.statement(of: request)
+    let sent = try mac.sent(Bossanova_V1_ProxySaveAgentRequest.self, request)
+    #expect(statement.command == ViewerCommand.saveAgent(sent))
+    let arm = statement.command.saveAgent
+    try Self.expectSignedOverSealedBody(
+      statement, sealedBody: arm.sealedBody, hasSealedBody: sent.hasSealedBody && arm.hasSealedBody, plaintext: ["sk-marker-key"])
+    #expect(arm.name == "goose")
+
+    let keyless = try SignedMac(daemons: [SignedMac.daemon("d1")])
+    await #expect(throws: (any Error).self) {
+      _ = try await keyless.backend.saveAgent(machineID: "d1", .key(name: "goose", variable: "OPENAI_API_KEY", value: "sk-marker-key"))
+    }
+    #expect(keyless.requests("ProxySaveAgent").isEmpty)
+  }
 }

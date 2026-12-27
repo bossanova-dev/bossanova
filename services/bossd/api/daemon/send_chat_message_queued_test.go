@@ -77,7 +77,7 @@ func newQueuedTestServer(t *testing.T, pane string, registerRunner bool) *Server
 		}))),
 	}
 	if registerRunner {
-		s.agentClients = map[string]agent.RunnerClient{"claude": &agentClientStub{}}
+		s.agentClients = agent.NewClients(map[string]agent.RunnerClient{"claude": &agentClientStub{}})
 	}
 	return s
 }

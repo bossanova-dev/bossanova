@@ -2532,6 +2532,45 @@ message DaemonAgentSettings {
   // dangerously_bypass_approvals_and_sandbox). Writable only while the
   // daemon's cloud control is full.
   bool is_permission_bypass_enabled = 5;
+  // The agent's own name for itself, set for an agent the person added.
+  // Additive field: older clients ignore it; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  string display_name = 6;
+  // True for an agent the person added (SaveAgent), which RemoveAgent takes
+  // away again. Additive field: older clients ignore it; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  bool is_added = 7;
+}
+
+// AgentInstallState is where a machine stands with one agent of the Agent
+// Client Protocol's registry.
+enum AgentInstallState {
+  AGENT_INSTALL_STATE_UNSPECIFIED = 0;
+  // Can be added with one call.
+  AGENT_INSTALL_STATE_AVAILABLE = 1;
+  AGENT_INSTALL_STATE_INSTALLING = 2;
+  AGENT_INSTALL_STATE_ADDED = 3;
+  // The last attempt failed; failure says why. It can be tried again.
+  AGENT_INSTALL_STATE_FAILED = 4;
+  // The registry has no download the machine can check, so it can only be
+  // added by its command.
+  AGENT_INSTALL_STATE_COMMAND_ONLY = 5;
+}
+
+// AddableAgent is one agent of the Agent Client Protocol's public registry
+// that has no plugin of its own in Bossanova.
+message AddableAgent {
+  // The registry's id, which is the agent's name once added.
+  string name = 1;
+  string display_name = 2;
+  string description = 3;
+  string version = 4;
+  AgentInstallState state = 5;
+  // How much of the download has arrived, 0 to 100, while INSTALLING.
+  int32 download_percent = 6;
+  // Why the last attempt failed, in words the daemon defines. Never a path or
+  // anything else about the machine.
+  string failure = 7;
 }
 
 // DaemonSettingsUpdate changes only the fields that are present.

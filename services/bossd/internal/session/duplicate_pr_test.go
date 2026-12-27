@@ -545,7 +545,7 @@ func revivalPaths() []revivalPath {
 			onWrite:    onRevivalCAS,
 			setup: func(t *testing.T) (*mockSessionStore, func() bool) {
 				f := newOrphanResumeFixture(t)
-				f.lc.SetAgents(map[string]agent.RunnerClient{"claude": newFakeAgent()})
+				f.lc.SetAgents(agent.NewClients(map[string]agent.RunnerClient{"claude": newFakeAgent()}))
 				f.lc.agentChats = &mockAgentChatStore{chatsBySession: map[string][]*domain.AgentChat{
 					f.sessionID: {{ID: "chat-primary", SessionID: f.sessionID, AgentSessionID: "agent-old"}},
 				}}

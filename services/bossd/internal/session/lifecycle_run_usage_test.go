@@ -83,7 +83,7 @@ func TestTallyAgentRunLogAsksPlugin_DaemonLifecycle_AC261801(t *testing.T) {
 		lc := newTestLifecycle(sessions, nil, chats, nil, nil, nil, nil, nil, zerolog.Nop())
 		lc.SetAgentLogsDir(t.TempDir())
 		lc.SetAgentRunStore(runs)
-		lc.SetAgents(map[string]agent.RunnerClient{"antigravity": agyFake})
+		lc.SetAgents(agent.NewClients(map[string]agent.RunnerClient{"antigravity": agyFake}))
 
 		lc.recordAgentRunCompletion(context.Background(), "sess-1", "agy-conv-1", "")
 
@@ -144,7 +144,7 @@ func TestTallyAgentRunLogAsksPlugin_DaemonLifecycle_AC261801(t *testing.T) {
 
 		lc := newTestLifecycle(sessions, nil, nil, nil, nil, nil, nil, nil, zerolog.Nop())
 		lc.SetAgentRunStore(runs)
-		lc.SetAgents(map[string]agent.RunnerClient{"antigravity": agyFake})
+		lc.SetAgents(agent.NewClients(map[string]agent.RunnerClient{"antigravity": agyFake}))
 
 		lc.recordAgentRunCompletion(context.Background(), "sess-2", "agy-conv-2", "")
 
@@ -181,7 +181,7 @@ func TestTallyAgentRunLogAsksPlugin_DaemonLifecycle_AC261801(t *testing.T) {
 		lc := newTestLifecycle(sessions, nil, nil, nil, nil, nil, nil, nil, zerolog.Nop())
 		lc.SetAgentLogsDir(logsDir)
 		lc.SetAgentRunStore(runs)
-		lc.SetAgents(map[string]agent.RunnerClient{"codex": codexFake})
+		lc.SetAgents(agent.NewClients(map[string]agent.RunnerClient{"codex": codexFake}))
 
 		lc.recordAgentRunCompletion(context.Background(), "sess-3", "codex-run-1", "")
 

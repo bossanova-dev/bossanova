@@ -186,7 +186,7 @@ func NewWithOptions(t *testing.T, opts Options) *Harness {
 // SetAgentClientsForTest injects the agent runner registry used by HostService
 // StartChatRun/WaitChatRun. Tests use it to bind a deterministic fake agent
 // without loading plugin subprocesses.
-func (h *Harness) SetAgentClientsForTest(m map[string]agent.RunnerClient) {
+func (h *Harness) SetAgentClientsForTest(m *agent.Clients) {
 	h.HostService.SetAgentClients(m)
 	h.Lifecycle.SetAgents(m)
 }
@@ -346,10 +346,10 @@ func newHarness(t *testing.T, opts Options) *Harness {
 		// = "codex") can be exercised end-to-end via RecordChat. The
 		// default for legacy chats with empty AgentName routes to claude
 		// (see liveArgvBuilder's "" → "claude" fallback).
-		AgentClients: map[string]agent.RunnerClient{
+		AgentClients: agent.NewClients(map[string]agent.RunnerClient{
 			"claude": mockAgentClient,
 			"codex":  mockCodexClient,
-		},
+		}),
 		Worktrees:       gitMock,
 		FindUnsavedWork: noUnsavedWork,
 		Provider:        vcsMock,
@@ -456,10 +456,10 @@ func newHarness(t *testing.T, opts Options) *Harness {
 		t.Fatalf("hook server listen: %v", err)
 	}
 	lifecycle.SetHookPort(hookSrv.Port())
-	lifecycle.SetAgents(map[string]agent.RunnerClient{
+	lifecycle.SetAgents(agent.NewClients(map[string]agent.RunnerClient{
 		"claude": mockAgentClient,
 		"codex":  mockCodexClient,
-	})
+	}))
 	// StartTmuxChat (extracted from startTmuxChat) requires a non-empty
 	// agentLogsDir so it can resolve a per-agent-session log path to feed
 	// into BuildInteractiveCommand. Use t.TempDir so each harness run has

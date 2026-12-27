@@ -621,6 +621,19 @@ service DaemonService {
   // step, (c) render the settings page's per-plugin sections.
   rpc ListAgents(ListAgentsRequest) returns (ListAgentsResponse);
 
+  // ListAddableAgents returns the agents of the Agent Client Protocol's public
+  // registry that Bossanova has no plugin for, and how far each is with being
+  // added here.
+  rpc ListAddableAgents(ListAddableAgentsRequest) returns (ListAddableAgentsResponse);
+
+  // SaveAgent adds an agent that speaks the Agent Client Protocol, or saves a
+  // variable for one already added. It takes effect without a restart. A
+  // download runs on after the reply; ListAddableAgents follows it.
+  rpc SaveAgent(SaveAgentRequest) returns (SaveAgentResponse);
+
+  // RemoveAgent takes away an agent that was added. Its chats stay on disk.
+  rpc RemoveAgent(RemoveAgentRequest) returns (RemoveAgentResponse);
+
   // CheckAgentLogins reports whether each loaded agent runner's CLI is logged in
   // with its ambient login, the one a session started from this daemon would use.
   // It shares the per-agent probe with `boss repair doctor`. It fails open: only
@@ -3415,6 +3428,40 @@ message AgentInfo {
   // user_settings imported from plugin.proto.
   repeated UserSetting user_settings = 3;
 }
+
+message ListAddableAgentsRequest {}
+
+message ListAddableAgentsResponse {
+  // Ordered by name.
+  repeated AddableAgent agents = 1;
+}
+
+message SaveAgentRequest {
+  // The registry's id, or for a command the name the person chose.
+  string name = 1;
+  // Take the agent from the registry.
+  bool is_from_registry = 2;
+  // Run the agent with this command, already on the machine. Unset with
+  // is_from_registry; both unset saves the variable for an added agent.
+  string command = 3;
+  // One environment variable for the agent, such as its API key. The value is
+  // inbound only: it is kept in a file only the machine's owner can read, and
+  // never echoed.
+  string variable_name = 4;
+  string variable_value = 5;
+}
+
+message SaveAgentResponse {
+  // The name the agent runs under, as in AgentInfo.name.
+  string name = 1;
+  AgentInstallState state = 2;
+}
+
+message RemoveAgentRequest {
+  string name = 1;
+}
+
+message RemoveAgentResponse {}
 
 message CheckAgentLoginsRequest {}
 

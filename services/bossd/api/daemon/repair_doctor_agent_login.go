@@ -64,8 +64,8 @@ func (s *Server) agentLogins(ctx context.Context) []agentLoginResult {
 }
 
 func (s *Server) agentLoginClient(name string) any {
-	if len(s.agentClients) > 0 {
-		return s.agentClients[name]
+	if s.agentClients.Len() > 0 {
+		return s.agentClients.Client(name)
 	}
 	if s.pluginHost != nil {
 		return s.pluginHost.AgentRunnerByName(name)

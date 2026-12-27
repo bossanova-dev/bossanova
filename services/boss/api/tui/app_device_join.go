@@ -198,6 +198,8 @@ func (a App) updatePopUpBackground(previous ui.View, msg tea.Msg) (App, tea.Cmd)
 		return a, updateSub(&a.generalSettings, msg)
 	case ui.ViewSecurityAccess:
 		return a, updateSub(&a.securityAccess, msg)
+	case ui.ViewAddAgent:
+		return a, updateSub(&a.addAgent, msg)
 	case ui.ViewCron:
 		return a, updateSub(&a.cronList, msg)
 	case ui.ViewAgentAccounts:
@@ -231,6 +233,7 @@ func (a *App) canOpenDeviceJoinPrompt() bool {
 		ui.ViewRepoAdd,
 		ui.ViewRepoSetup,
 		ui.ViewCronForm,
+		ui.ViewAddAgent,
 		ui.ViewAgentAccountEdit,
 		ui.ViewAgentAccountRegister:
 		return false

@@ -341,11 +341,13 @@ public struct DeviceJoinSheet: View {
   let autoBegin: Bool
   let onComplete: () -> Void
   let onDisappear: () -> Void
+  private var model: AppModel?
   @Environment(\.dismiss) var dismiss
 
   public init(request: PendingDeviceJoin, model: AppModel) {
     let sheet = DeviceJoinSheetModel(request: request, model: model)
     _sheetModel = State(initialValue: sheet)
+    self.model = model
     self.autoBegin = false
     self.onComplete = { model.completeDeviceJoin(request) }
     self.onDisappear = {
@@ -593,10 +595,13 @@ public struct DeviceJoinSheet: View {
               .font(.system(size: Scale.fsSmall))
               .foregroundStyle(Color.bossDanger)
               .fixedSize(horizontal: false, vertical: true)
-            Button("Try again") {
-              sheetModel.startRetry()
+            HStack(spacing: Scale.sp6) {
+              if message == BackendError.updateNeeded.message { UpdateButton(model: model) }
+              Button("Try again") {
+                sheetModel.startRetry()
+              }
+              .pillButton(small: true)
             }
-            .pillButton(small: true)
           }
         }
       }

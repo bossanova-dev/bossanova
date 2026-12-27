@@ -35,6 +35,17 @@ import Testing
     #expect(offSettings.isEncryptionRequired == false)
   }
 
+  @Test func machineSettingsNamesTheAgentsAPersonAdded() {
+    var agent = Bossanova_V1_AgentSettings()
+    agent.name = "goose"
+    agent.config = ["agent": #"{"display_name":"Goose","command":"goose","args":["acp"]}"#]
+    var builtIn = Bossanova_V1_AgentSettings()
+    builtIn.name = "claude"
+    var g = Bossanova_V1_GlobalSettings()
+    g.agents = [builtIn, agent]
+    #expect(LocalDaemonBackend.machineSettings(from: g).addedAgents == [AddedAgent(name: "goose", title: "Goose")])
+  }
+
   @Test func encryptionUpdateRequestSetsOnlyIsEncryptionRequired() {
     for on in [true, false] {
       let req = LocalDaemonBackend.encryptionUpdateRequest(on)

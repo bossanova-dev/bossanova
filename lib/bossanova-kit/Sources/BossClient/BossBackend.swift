@@ -225,6 +225,14 @@ public protocol BossBackend: Sendable {
   /// The models an agent offers on a machine; empty where the backend cannot list them.
   func agentModels(machineID: String, agent: String) async throws -> [AgentModel]
 
+  /// The public registry's agents this machine can add, and where it stands with each.
+  func addableAgents(machineID: String) async throws -> [AddableAgent]
+  /// Adds an agent, or gives one a key; returns the name it runs under. A download goes on after
+  /// this returns, and `addableAgents` says how far it is.
+  func saveAgent(machineID: String, _ change: AgentChange) async throws -> String
+  /// Takes an added agent and its keys away. Its open chats end; their history stays.
+  func removeAgent(machineID: String, name: String) async throws
+
   func pullRequests(_ repo: Repository, machineID: String) async throws -> [PullRequestOption]
   func issues(_ repo: Repository, machineID: String, query: String) async throws -> [IssueOption]
 
@@ -383,6 +391,10 @@ public struct BackendError: Error, Sendable, Equatable, LocalizedError {
   public static func unsupported(_ what: String) -> BackendError {
     BackendError(.unsupported, "\(what) is not available here")
   }
+
+  /// Another of the person's devices wrote something this Mac's version cannot read.
+  public static let updateNeeded = BackendError(
+    .failed, "Another of your devices is on a newer version of Bossanova. Update this Mac, then try again.")
 
   public static let questionStillShown = BackendError(
     .failed, "The answer was sent, but the agent still shows the question. Check its terminal.")
@@ -544,6 +556,9 @@ extension BossBackend {
   public func inviteMember(organizationID: String, email: String, isOwner: Bool) async throws { throw BackendError.unsupported("Members") }
   public func createOrganization(name: String) async throws -> Organization { throw BackendError.unsupported("Organizations") }
   public func agentAccounts(machineID: String) async throws -> [AgentAccountInfo] { try await agentAccounts(machineID: machineID, refresh: false) }
+  public func addableAgents(machineID: String) async throws -> [AddableAgent] { throw BackendError.unsupported("Adding agents") }
+  public func saveAgent(machineID: String, _ change: AgentChange) async throws -> String { throw BackendError.unsupported("Adding agents") }
+  public func removeAgent(machineID: String, name: String) async throws { throw BackendError.unsupported("Removing agents") }
   public func syncedAgentAccounts() async throws -> SyncedAccounts { throw BackendError.unsupported("Synced accounts") }
   public func addAgentAccount(machineID: String, provider: String, label: String, priority: Int, credential: Data) async throws {
     throw BackendError.unsupported("Adding accounts")

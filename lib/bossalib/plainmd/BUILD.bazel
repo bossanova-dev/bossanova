@@ -1,0 +1,14 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "plainmd",
+    srcs = ["plainmd.go"],
+    importpath = "github.com/recurser/bossalib/plainmd",
+    visibility = ["//visibility:public"],
+)
+
+go_test(
+    name = "plainmd_test",
+    srcs = ["plainmd_test.go"],
+    embed = [":plainmd"],
+)

@@ -163,7 +163,7 @@ func TestSendChatMessage_IsNotHeldForAChatThatJustMoved_Chat_AC534613(t *testing
 func TestAnswerChatQuestion_IsRefusedWhenItsChatIsReplaced_Chat_AC534613(t *testing.T) {
 	inHeldWorld(t, func(w *heldWorld) {
 		w.pane.show(paneQuestion)
-		w.srv.agentClients = map[string]agent.RunnerClient{"claude": &fakePlanner{RunnerClient: w.client, plans: []*pb.PlanQuestionAnswerResponse{pendingPlan(answerKeyTwo...)}}}
+		w.srv.agentClients = agent.NewClients(map[string]agent.RunnerClient{"claude": &fakePlanner{RunnerClient: w.client, plans: []*pb.PlanQuestionAnswerResponse{pendingPlan(answerKeyTwo...)}}})
 		endSend, err := w.srv.lifecycle.ChatPanes().Turn("agent-1").Acquire(w.ctx, time.Second)
 		if err != nil {
 			t.Fatalf("take the pane as a send does: %v", err)

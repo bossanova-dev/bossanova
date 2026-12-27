@@ -259,6 +259,23 @@ service OrchestratorService {
     option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "daemons:read";
   }
+  // Lists the agents that can be added to a daemon from the Agent Client
+  // Protocol's public registry, adds one, and takes one away again.
+  rpc ProxyListAddableAgents(ProxyListAddableAgentsRequest) returns (ProxyListAddableAgentsResponse) {
+    option (bossanova.v1.authz_level) = AUTHZ_LEVEL_USER;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
+    option (bossanova.v1.permission) = "daemons:read";
+  }
+  rpc ProxySaveAgent(ProxySaveAgentRequest) returns (ProxySaveAgentResponse) {
+    option (bossanova.v1.authz_level) = AUTHZ_LEVEL_USER;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
+    option (bossanova.v1.permission) = "daemons:write";
+  }
+  rpc ProxyRemoveAgent(ProxyRemoveAgentRequest) returns (ProxyRemoveAgentResponse) {
+    option (bossanova.v1.authz_level) = AUTHZ_LEVEL_USER;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
+    option (bossanova.v1.permission) = "daemons:write";
+  }
   // Reads and edits the web-editable subset of a daemon's settings.json. The
   // daemon enforces the allowlist; cloud control and operator tuning stay
   // local.
@@ -2500,6 +2517,42 @@ message ProxyListAgentModelsResponse {
   // sessions and schedules. May name models absent from models.
   repeated string recent_model_ids = 2;
 }
+
+message ProxyListAddableAgentsRequest {
+  string daemon_id = 1;
+}
+
+message ProxyListAddableAgentsResponse {
+  // Ordered by name.
+  repeated AddableAgent agents = 1;
+}
+
+// ProxySaveAgentRequest adds an agent to the named daemon, or saves a variable
+// for one already added. Fields mirror daemon.proto's SaveAgentRequest.
+message ProxySaveAgentRequest {
+  option (bossanova.v1.seal_scope) = SEAL_SCOPE_USER;
+
+  string daemon_id = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string name = 2 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  bool is_from_registry = 3 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string command = 4 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  string variable_name = 5 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  // Inbound only, and only sealed: bosso refuses a variable it could read.
+  string variable_value = 6 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  SealedBody sealed_body = 7 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+}
+
+message ProxySaveAgentResponse {
+  string name = 1;
+  AgentInstallState state = 2;
+}
+
+message ProxyRemoveAgentRequest {
+  string daemon_id = 1;
+  string name = 2;
+}
+
+message ProxyRemoveAgentResponse {}
 
 message ProxyGetDaemonSettingsRequest {
   string daemon_id = 1;

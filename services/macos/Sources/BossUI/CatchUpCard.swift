@@ -196,8 +196,8 @@ private struct CardQuestion: View {
         openTerminal: { model.open(sessionID: session.id, tab: .terminal, chatID: chatID) }, answer: answer)
         .id(question.id)
         .disabled(isAnswering)
-    } else if let ask = session.ask, !ask.reason.isEmpty {
-      Text(ask.reason).font(.system(size: Scale.fs14)).foregroundStyle(Palette.body)
+    } else if let reason = session.ask?.reason(beside: transcript.lastSaid), !reason.isEmpty {
+      Text(reason).font(.system(size: Scale.fs14)).foregroundStyle(Palette.body)
     }
     CardActions(sessionID: session.id, actions: actions, hasPrimary: false, keys: keys, digits: digits)
   }

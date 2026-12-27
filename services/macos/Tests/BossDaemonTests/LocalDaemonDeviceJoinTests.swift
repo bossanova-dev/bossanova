@@ -229,10 +229,7 @@ import Testing
     ]
     for connectError in deviceCases {
       let mapped = try #require(LocalDaemonBackend.mapDeviceJoinError(connectError) as? BackendError)
-      #expect(mapped.kind == .failed)
-      #expect(mapped.message.contains("Upgrade Bossanova on this machine: your device roster uses a newer format"))
-      #expect(mapped.message.contains("restart the daemon"))
-      #expect(!mapped.message.localizedCaseInsensitiveContains("unknown kind"))
+      #expect(mapped == .updateNeeded)
 
       let mappedDirect = LocalDaemonBackend.map(connectError)
       #expect(mappedDirect == mapped)
@@ -258,10 +255,7 @@ import Testing
     ]
     for connectError in orgCases {
       let mapped = try #require(LocalDaemonBackend.mapDeviceJoinError(connectError) as? BackendError)
-      #expect(mapped.kind == .failed)
-      #expect(mapped.message.contains("Upgrade Bossanova on this machine: your organization roster uses a newer format"))
-      #expect(mapped.message.contains("restart the daemon"))
-      #expect(!mapped.message.localizedCaseInsensitiveContains("unknown kind"))
+      #expect(mapped == .updateNeeded)
     }
   }
 
@@ -279,7 +273,7 @@ import Testing
       "deviceroster: invalid entry: bad field referencing unknown kind",
     ]
     for raw in spoofedMessages {
-      #expect(LocalDaemonBackend.rosterUpgradeMessage(for: raw) == nil, "spoofed message matched: \(raw)")
+      #expect(!LocalDaemonBackend.needsUpdate(raw), "spoofed message matched: \(raw)")
       let connectError = ConnectError(code: .failedPrecondition, message: raw)
       let mapped = LocalDaemonBackend.map(connectError)
       #expect(mapped == BackendError(.failed, raw))

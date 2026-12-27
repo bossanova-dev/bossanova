@@ -102,7 +102,7 @@ func TestStartChatRun_RepeatedRepairStartFailuresLeaveOneFailedChat(t *testing.T
 
 	srv := newTestHostServiceServer(&mockVCSProvider{})
 	srv.SetSessionDeps(repos, sessions, chats, status.NewDisplayTracker(), status.NewTracker())
-	srv.SetAgentClients(map[string]agent.RunnerClient{"claude": newFakeAgentClient()})
+	srv.SetAgentClients(agent.NewClients(map[string]agent.RunnerClient{"claude": newFakeAgentClient()}))
 	srv.SetAgentLogsDir(t.TempDir())
 	srv.SetAgentRunStore(runs)
 	lc := &failingStartChatLifecycle{chats: chats}

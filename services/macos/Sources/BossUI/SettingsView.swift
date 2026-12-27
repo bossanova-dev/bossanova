@@ -1,6 +1,7 @@
 import AppKit
 import BossClient
 import BossCore
+import BossUpdate
 import Dependencies
 import Sharing
 import SwiftUI
@@ -16,6 +17,7 @@ public struct SettingsView: View {
   /// Organization groups the person opened or closed; the rest follow the page shown.
   @State var folds: [String: Bool] = [:]
   @State var crumb = SettingsCrumb()
+  @Environment(AppUpdater.self) var updater: AppUpdater?
   /// Moving on rebuilds the page's stack, which is how the breadcrumb leads back to a list.
   @State var generation = 0
 
@@ -45,8 +47,11 @@ public struct SettingsView: View {
     ].compactMap { $0 }
   }
 
-  /// What only the Mac has: its sign-in, and the daemon it runs, with its repositories and jobs.
-  static let thisMac = [
+  /// What only the Mac has: its sign-in, the daemon it runs, with its repositories and jobs, and
+  /// the downloaded app's updates, which TestFlight's copy leaves to TestFlight.
+  var thisMac: [Entry] { Self.machine + (updater == nil ? [] : [Entry(page: .updates, label: "Updates", icon: .undo)]) }
+
+  static let machine = [
     Entry(page: .account, label: "Account", icon: .user), Entry(page: .machines, label: "Daemons", icon: .device),
     Entry(page: .repositories, label: "Repositories", icon: .repo), Entry(page: .scheduler, label: "Scheduler", icon: .clock),
   ]
@@ -119,13 +124,21 @@ public struct SettingsView: View {
         SettingsSidebarSearch(text: $search)
           .padding(.top, Metrics.trafficLightsHeight + Scale.sp4)
         group("Personal", personal, isFirst: true)
-        group("This Mac", Self.thisMac)
+        group("This Mac", thisMac)
         if model.capabilities.contains(.organizations) {
           ForEach(organizations) { org in orgGroup(org) }
           if matches("New organization") {
             SettingsSidebarRow(label: "New organization", icon: .plus, isOn: page == .newOrganization) { open(.newOrganization) }
               .padding(.top, Scale.sp10)
           }
+        }
+        if let updater, query.isEmpty {
+          Text("Version \(updater.version)")
+            .font(.system(size: Scale.fsMicro))
+            .foregroundStyle(Palette.tertiary)
+            .textSelection(.enabled)
+            .padding(.leading, Scale.sp10)
+            .padding(.top, Scale.sp18)
         }
       }
       // The settings sidebar's insets (services/web/src/app/settings/SettingsSidebar.css).
@@ -186,7 +199,7 @@ public struct SettingsView: View {
       return (org?.name ?? "Organization", .org(id, "general"), label)
     }
     if shown == .newOrganization { return ("Settings", .preferences, "New organization") }
-    if let e = Self.thisMac.first(where: { $0.page == shown }) { return ("This Mac", .account, e.label) }
+    if let e = thisMac.first(where: { $0.page == shown }) { return ("This Mac", .account, e.label) }
     return ("Settings", .preferences, personal.first { $0.page == shown }?.label ?? "Preferences")
   }
 
@@ -209,6 +222,7 @@ public struct SettingsView: View {
     case .repositories: RepositoriesPage(model: model)
     case .scheduler: SchedulerPage(model: model)
     case .agentAccounts: AgentAccountsPage(model: model)
+    case .updates: UpdatesPage()
     case .newOrganization: WebSettingsPage(path: "settings/new-organization", model: model)
     case .org(let id, "general"): OrgGeneralPage(model: model, organizationID: id) { open(.preferences) }
     case .org(let id, "notes"): NotesPage(model: model, organizationID: id)

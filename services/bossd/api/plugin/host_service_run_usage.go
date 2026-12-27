@@ -16,7 +16,7 @@ func (s *HostServiceServer) tallyChatRunUsage(ctx context.Context, agentSessionI
 	worktreePath := s.chatRunWorktreePath(ctx, agentSessionID)
 	agentName, usageSessionID := s.chatRunAgentAndSessionID(ctx, agentSessionID, telemetrySessionID)
 	if agentName != "" {
-		if client := s.agentClients[agentName]; client != nil {
+		if client := s.agentClients.Client(agentName); client != nil {
 			if counts, ok := agent.TallyRunUsage(ctx, client, worktreePath, usageSessionID, since, time.Time{}); ok {
 				return counts, nil
 			}

@@ -573,7 +573,7 @@ func (s *Server) chatSpawnDeps() spawnDeps {
 }
 
 type liveInteractiveSessionResolver struct {
-	clients map[string]agent.RunnerClient
+	clients *agent.Clients
 }
 
 func (r liveInteractiveSessionResolver) ResolveInteractiveSessionID(ctx context.Context, agentName, workDir, requestedSessionID string, launchedAfter, chatCreatedAt time.Time, allowLegacyBackfill bool, panePID int) (interactiveSessionResolution, error) {
@@ -584,7 +584,7 @@ func (r liveInteractiveSessionResolver) ResolveInteractiveSessionID(ctx context.
 	if r.clients == nil {
 		return interactiveSessionResolution{}, nil
 	}
-	client, ok := r.clients[name]
+	client, ok := r.clients.Lookup(name)
 	if !ok {
 		return interactiveSessionResolution{}, nil
 	}
@@ -627,7 +627,7 @@ func (r liveInteractiveSessionResolver) ResolveInteractiveSessionID(ctx context.
 // resume that would fail). The map is read-only after construction so
 // concurrent reads from spawnChatTmux callers are race-free.
 type liveTranscriptOracle struct {
-	clients map[string]agent.RunnerClient
+	clients *agent.Clients
 }
 
 // TranscriptExists asks the per-agent plugin whether a transcript for the
@@ -643,7 +643,7 @@ func (o liveTranscriptOracle) TranscriptExists(ctx context.Context, agentName, w
 	if name == "" {
 		name = defaultLegacyAgent
 	}
-	client, ok := o.clients[name]
+	client, ok := o.clients.Lookup(name)
 	if !ok {
 		return false
 	}
@@ -664,7 +664,7 @@ func (o liveTranscriptOracle) TranscriptExists(ctx context.Context, agentName, w
 // launching the wrong agent — that is exactly the bug PR #254 set out to
 // fix.
 type liveArgvBuilder struct {
-	clients map[string]agent.RunnerClient
+	clients *agent.Clients
 }
 
 // BuildInteractive resolves argv for (agentName, resume) by calling the
@@ -678,7 +678,7 @@ func (b liveArgvBuilder) BuildInteractive(ctx context.Context, agentName, agentS
 	if b.clients == nil {
 		return nil, fmt.Errorf("agent runner registry not configured for agent %q", name)
 	}
-	client, ok := b.clients[name]
+	client, ok := b.clients.Lookup(name)
 	if !ok {
 		return nil, agent.RunnerNotLoaded(name, b.clients)
 	}

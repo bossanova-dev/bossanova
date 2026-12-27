@@ -102,7 +102,7 @@ func TestGetChatTranscript_ForwardsAndReturnsPayload(t *testing.T) {
 	s := &Server{
 		agentChats:   &chatStoreFake{chat: chat},
 		sessions:     &sessionStoreFake{sess: sess},
-		agentClients: map[string]agent.RunnerClient{"claude": fakeClient},
+		agentClients: agent.NewClients(map[string]agent.RunnerClient{"claude": fakeClient}),
 	}
 
 	resp, err := s.GetChatTranscript(context.Background(), connect.NewRequest(&pb.GetChatTranscriptRequest{
@@ -155,7 +155,7 @@ func TestGetChatTranscript_ExistsFalseIsNotError(t *testing.T) {
 	s := &Server{
 		agentChats:   &chatStoreFake{chat: chat},
 		sessions:     &sessionStoreFake{sess: sess},
-		agentClients: map[string]agent.RunnerClient{"claude": fakeClient},
+		agentClients: agent.NewClients(map[string]agent.RunnerClient{"claude": fakeClient}),
 	}
 
 	resp, err := s.GetChatTranscript(context.Background(), connect.NewRequest(&pb.GetChatTranscriptRequest{
@@ -178,7 +178,7 @@ func TestGetChatTranscript_SessionScopeCheckPassesWhenMatch(t *testing.T) {
 	s := &Server{
 		agentChats:   &chatStoreFake{chat: chat},
 		sessions:     &sessionStoreFake{sess: sess},
-		agentClients: map[string]agent.RunnerClient{"claude": fakeClient},
+		agentClients: agent.NewClients(map[string]agent.RunnerClient{"claude": fakeClient}),
 	}
 
 	_, err := s.GetChatTranscript(context.Background(), connect.NewRequest(&pb.GetChatTranscriptRequest{
@@ -226,7 +226,7 @@ func TestGetChatTranscript_FallsBackToSessionWhenNoChatRow(t *testing.T) {
 	s := &Server{
 		agentChats:   &chatStoreFake{chat: nil}, // GetByAgentSessionID -> domain.ErrNotFound
 		sessions:     &sessionStoreFake{sess: sess},
-		agentClients: map[string]agent.RunnerClient{"codex": fakeClient},
+		agentClients: agent.NewClients(map[string]agent.RunnerClient{"codex": fakeClient}),
 	}
 
 	resp, err := s.GetChatTranscript(context.Background(), connect.NewRequest(&pb.GetChatTranscriptRequest{
@@ -251,7 +251,7 @@ func TestGetChatTranscript_NotFoundWithoutChatRowOrSessionID(t *testing.T) {
 	s := &Server{
 		agentChats:   &chatStoreFake{chat: nil},
 		sessions:     &sessionStoreFake{sess: nil},
-		agentClients: map[string]agent.RunnerClient{},
+		agentClients: agent.NewClients(map[string]agent.RunnerClient{}),
 	}
 	_, err := s.GetChatTranscript(context.Background(), connect.NewRequest(&pb.GetChatTranscriptRequest{
 		AgentSessionId: "agent-1", // no session_id
@@ -361,7 +361,7 @@ func TestGetChatTranscript_ProviderSessionFallback(t *testing.T) {
 			s := &Server{
 				agentChats:   &chatStoreFake{chat: chat},
 				sessions:     &sessionStoreFake{sess: sess},
-				agentClients: map[string]agent.RunnerClient{agentName: fakeClient},
+				agentClients: agent.NewClients(map[string]agent.RunnerClient{agentName: fakeClient}),
 			}
 
 			resp, err := s.GetChatTranscript(context.Background(), connect.NewRequest(&pb.GetChatTranscriptRequest{
@@ -425,7 +425,7 @@ func TestGetChatTranscript_BindsFirstTurnProviderSessionFromLivePane(t *testing.
 			s := &Server{
 				agentChats:   store,
 				sessions:     &sessionStoreFake{sess: sess},
-				agentClients: map[string]agent.RunnerClient{agentName: client},
+				agentClients: agent.NewClients(map[string]agent.RunnerClient{agentName: client}),
 				logger:       zerolog.Nop(),
 				wakeHook:     wakeHook{spawner: &fakeTmuxClient{available: true, hasSession: true, panePID: panePID}, resolver: resolver},
 			}
@@ -457,7 +457,7 @@ func TestGetChatTranscript_FirstTurnBindAsksOnlyALivePaneAndNotOnEveryRead(t *te
 		return &Server{
 			agentChats:   &chatStoreFake{chat: chat},
 			sessions:     &sessionStoreFake{sess: sess},
-			agentClients: map[string]agent.RunnerClient{agentName: &transcriptAgentClient{respByID: map[string]*pb.ReadTranscriptResponse{}}},
+			agentClients: agent.NewClients(map[string]agent.RunnerClient{agentName: &transcriptAgentClient{respByID: map[string]*pb.ReadTranscriptResponse{}}}),
 			logger:       zerolog.Nop(),
 			wakeHook:     wakeHook{spawner: &fakeTmuxClient{available: true, hasSession: true, panePID: panePID}, resolver: resolver},
 		}, resolver

@@ -1,8 +1,11 @@
 package config
 
 import (
+	"encoding/json"
 	"path/filepath"
 	"slices"
+
+	"github.com/recurser/bossalib/contract/plugin/acpagent"
 )
 
 // acpPluginBinary serves every agent that speaks the Agent Client Protocol.
@@ -26,6 +29,34 @@ func IsACPAgent(p PluginConfig) bool {
 // IsACPAgentName reports whether name is an ACP agent in s.
 func IsACPAgentName(s Settings, name string) bool {
 	return slices.ContainsFunc(s.Plugins, func(p PluginConfig) bool { return p.Name == name && IsACPAgent(p) })
+}
+
+// ACPAgents returns the agents the person added, in their order in s.
+func ACPAgents(s Settings) []acpagent.Agent {
+	var agents []acpagent.Agent
+	for _, p := range s.Plugins {
+		if !IsACPAgent(p) {
+			continue
+		}
+		var a acpagent.Agent
+		if err := json.Unmarshal([]byte(p.Config[ACPAgentKey]), &a); err != nil {
+			a = acpagent.Agent{}
+		}
+		a.Name = p.Name
+		agents = append(agents, a)
+	}
+	return agents
+}
+
+// CopyACPAgents makes the added agents in dst the ones in src, in place of an
+// older copy of the settings.
+func CopyACPAgents(dst *Settings, src Settings) {
+	dst.Plugins = slices.DeleteFunc(slices.Clone(dst.Plugins), IsACPAgent)
+	for _, p := range src.Plugins {
+		if IsACPAgent(p) {
+			dst.Plugins = append(dst.Plugins, p)
+		}
+	}
 }
 
 // ACPPluginPath is where the ACP plugin is: beside the discovered plugins.

@@ -29,7 +29,7 @@ func TestMaterializer_RecordUsageProbeStoresMetadataOnly_Accounts_AC5(t *testing
 		},
 	}
 	creds := &fakeCreds{blob: []byte("secret-blob")}
-	m := NewMaterializer(map[string]agent.RunnerClient{"claude": client}, store, creds, zerolog.Nop())
+	m := NewMaterializer(agent.NewClients(map[string]agent.RunnerClient{"claude": client}), store, creds, zerolog.Nop())
 	probeCache := m.(interface {
 		RecordUsageProbe(context.Context, string) error
 	})

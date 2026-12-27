@@ -106,6 +106,7 @@ func (a *App) handleWindowSize(msg tea.WindowSizeMsg) {
 	a.settings.SetWidth(msg.Width)
 	a.generalSettings.SetWidth(msg.Width)
 	a.securityAccess.SetWidth(msg.Width)
+	a.addAgent.SetSize(msg.Width, msg.Height)
 	a.sessionSettings.SetWidth(msg.Width)
 	a.login.SetWidth(msg.Width)
 	a.bugReport.SetSize(msg.Width, msg.Height)

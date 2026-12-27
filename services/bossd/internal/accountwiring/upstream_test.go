@@ -50,7 +50,7 @@ func newMaterializerForProfile(t *testing.T, pool string, in agentcred.UpstreamP
 	acct.UpstreamName = pool
 	client := &fakeRotationClient{supports: true, env: map[string]string{"CLAUDE_CODE_OAUTH_TOKEN": "oauth"}}
 	m := NewMaterializer(
-		map[string]agent.RunnerClient{"claude": client},
+		agent.NewClients(map[string]agent.RunnerClient{"claude": client}),
 		&spyStore{accounts: map[string]*domain.AgentAccount{"a1": acct}},
 		&fakeCreds{blob: blob},
 		zerolog.Nop(),
@@ -105,7 +105,7 @@ func TestUpstreamAuth_returnsTheProfileForAProfileAccount(t *testing.T) {
 func TestUpstreamAuth_returnsTheBearerForAnOAuthAccount(t *testing.T) {
 	client := &fakeRotationClient{supports: true, env: map[string]string{"CLAUDE_CODE_OAUTH_TOKEN": "oauth-token"}}
 	m := NewMaterializer(
-		map[string]agent.RunnerClient{"claude": client},
+		agent.NewClients(map[string]agent.RunnerClient{"claude": client}),
 		&spyStore{accounts: map[string]*domain.AgentAccount{"a1": newClaudeAccount()}},
 		&fakeCreds{blob: []byte("sk-ant-oat01-token")},
 		zerolog.Nop(),

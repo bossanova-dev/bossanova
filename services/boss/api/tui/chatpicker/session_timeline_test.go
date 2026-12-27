@@ -25,6 +25,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
+	"github.com/recurser/bossalib/plainmd"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -617,7 +618,7 @@ func neededRows(t *testing.T, m Model) []string {
 // chat table's width, ending in an ellipsis, then the question it ends on, in
 // at most summaryMaxRows rows.
 func TestChatPickerNeededFromYouSummarisesAMarkdownQuestion(t *testing.T) {
-	plain := plainMarkdown(operatorMarkdownQuestion)
+	plain := plainmd.Words(operatorMarkdownQuestion)
 	for _, width := range []int{40, 80, 120} {
 		t.Run(fmt.Sprint(width), func(t *testing.T) {
 			m := questionTimelineModel(width, 40, operatorQuestion)
@@ -656,8 +657,8 @@ func TestChatPickerNeededFromYouShowsAShortQuestionWhole(t *testing.T) {
 		m := questionTimelineModel(80, 40, operatorQuestion)
 		m.fullQuestion = question
 		rows := neededRows(t, m)
-		if got := strings.Join(rows, " "); got != plainMarkdown(question) || strings.Contains(got, "…") {
-			t.Fatalf("answer = %q, want %q whole", got, plainMarkdown(question))
+		if got := strings.Join(rows, " "); got != plainmd.Words(question) || strings.Contains(got, "…") {
+			t.Fatalf("answer = %q, want %q whole", got, plainmd.Words(question))
 		}
 	}
 }
@@ -713,23 +714,6 @@ func TestSummaryLinesCutsAtAParagraphSentenceOrWord(t *testing.T) {
 				t.Fatalf("summaryLines(%q, %d, %d) = %q, want %q", tt.text, tt.width, tt.most, got, tt.want)
 			}
 		})
-	}
-}
-
-// TestPlainMarkdown: the markers a terminal would show raw are gone, bullets
-// read as "•", and the words stay in order.
-func TestPlainMarkdown(t *testing.T) {
-	for _, tt := range []struct{ in, want string }{
-		{"**Keep** the `cache`?", "Keep the cache?"},
-		{"## Next steps\n\n1. **Keep it**\n   - one review\n   * two merges\n2. Split", "1. Keep it • one review • two merges 2. Split"},
-		{"> quoted\n\n---\n\n```go\nx := 1\n```\nupdate `__init__.py` and __bold__", "quoted update __init__.py and bold"},
-		{"## Done", "Done"},
-		{"a **b** `c", "a b c"},
-		{"plain words\nacross lines", "plain words across lines"},
-	} {
-		if got := plainMarkdown(tt.in); got != tt.want {
-			t.Errorf("plainMarkdown(%q) = %q, want %q", tt.in, got, tt.want)
-		}
 	}
 }
 

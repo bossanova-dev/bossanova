@@ -2,19 +2,64 @@ package plugins
 
 import (
 	"bytes"
-	"encoding/json"
-	"os"
+	"context"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
-	"github.com/recurser/boss/internal/domain/acpagents"
+	"github.com/spf13/cobra"
+
+	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/kit/config"
 )
 
-func runACP(t *testing.T, args ...string) (string, error) {
+// The other plugin commands' stub adds nothing.
+func (s *agentsListStub) ListAddableAgents(context.Context) ([]*pb.AddableAgent, error) {
+	return nil, s.err
+}
+
+func (s *agentsListStub) SaveAgent(context.Context, *pb.SaveAgentRequest) (*pb.SaveAgentResponse, error) {
+	return nil, s.err
+}
+func (s *agentsListStub) RemoveAgent(context.Context, string) error { return s.err }
+
+// acpDaemon installs an agent in the states given, one for each look at it.
+type acpDaemon struct {
+	agentsListStub
+	states  []*pb.AddableAgent
+	saved   []*pb.SaveAgentRequest
+	removed string
+}
+
+func (d *acpDaemon) ListAddableAgents(context.Context) ([]*pb.AddableAgent, error) {
+	next := d.states[0]
+	if len(d.states) > 1 {
+		d.states = d.states[1:]
+	}
+	return []*pb.AddableAgent{next}, nil
+}
+
+func (d *acpDaemon) SaveAgent(_ context.Context, req *pb.SaveAgentRequest) (*pb.SaveAgentResponse, error) {
+	d.saved = append(d.saved, req)
+	state := pb.AgentInstallState_AGENT_INSTALL_STATE_ADDED
+	if req.GetIsFromRegistry() {
+		state = pb.AgentInstallState_AGENT_INSTALL_STATE_INSTALLING
+	}
+	return &pb.SaveAgentResponse{Name: req.GetName(), State: state}, nil
+}
+
+func (d *acpDaemon) RemoveAgent(_ context.Context, name string) error {
+	d.removed = name
+	return nil
+}
+
+func runACP(t *testing.T, daemon *acpDaemon, args ...string) (string, error) {
 	t.Helper()
-	cmd := New(nil).ACPCommand()
+	poll := acpPoll
+	acpPoll = time.Millisecond
+	t.Cleanup(func() { acpPoll = poll })
+	cmd := New(func(*cobra.Command) (Client, error) { return daemon, nil }).ACPCommand()
 	var out bytes.Buffer
 	cmd.SetOut(&out)
 	cmd.SetErr(&out)
@@ -23,44 +68,56 @@ func runACP(t *testing.T, args ...string) (string, error) {
 	return out.String(), err
 }
 
-func TestAnAgentIsAddedByItsCommandAndRemoved(t *testing.T) {
-	dir := t.TempDir()
-	for _, name := range []string{"bossd-plugin-claude", "bossd-plugin-acp"} {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte("#!/bin/sh\n"), 0o700); err != nil {
-			t.Fatal(err)
-		}
-	}
-	settings, err := json.Marshal(map[string]any{
-		"app_data_dir": dir,
-		"plugins":      []config.PluginConfig{{Name: "claude", Path: filepath.Join(dir, "bossd-plugin-claude"), Enabled: true}},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	path := filepath.Join(dir, "settings.json")
-	if err := os.WriteFile(path, settings, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("BOSS_SETTINGS_PATH", path)
-	t.Setenv("MY_AGENT_KEY", "private")
+func goose(state pb.AgentInstallState, failure string) *pb.AddableAgent {
+	return &pb.AddableAgent{Name: "goose", DisplayName: "Goose", State: state, Failure: failure}
+}
 
-	if out, err := runACP(t, "add", "--name", "my-agent", "--env", "MY_AGENT_KEY", "--", "sh", "-c", "agent"); err != nil {
+func TestAnAgentFromTheRegistryIsAwaitedThenGivenItsKeys(t *testing.T) {
+	t.Setenv("GOOSE_KEY", "private")
+	t.Setenv("GOOSE_MODE", "auto")
+	daemon := &acpDaemon{states: []*pb.AddableAgent{
+		goose(pb.AgentInstallState_AGENT_INSTALL_STATE_INSTALLING, ""), goose(pb.AgentInstallState_AGENT_INSTALL_STATE_ADDED, ""),
+	}}
+	out, err := runACP(t, daemon, "add", "--env", "GOOSE_KEY", "--env", "GOOSE_MODE", "goose")
+	if err != nil || out != "Added goose.\n" {
+		t.Fatalf("%q, %v", out, err)
+	}
+	if len(daemon.saved) != 3 || !daemon.saved[0].GetIsFromRegistry() || daemon.saved[1].GetVariableValue() != "private" || daemon.saved[2].GetVariableName() != "GOOSE_MODE" {
+		t.Fatalf("saved %v", daemon.saved)
+	}
+
+	daemon.states = []*pb.AddableAgent{goose(pb.AgentInstallState_AGENT_INSTALL_STATE_FAILED, "Install uv there.")}
+	if _, err := runACP(t, daemon, "add", "goose"); err == nil || err.Error() != "Install uv there." {
+		t.Fatalf("a failed install gave %v", err)
+	}
+	daemon.states = []*pb.AddableAgent{goose(pb.AgentInstallState_AGENT_INSTALL_STATE_AVAILABLE, "")}
+	if out, err := runACP(t, daemon, "add", "goose"); err == nil {
+		t.Fatalf("an install that vanished gave %q", out)
+	}
+	if _, err := runACP(t, daemon, "remove", "goose"); err != nil || daemon.removed != "goose" {
+		t.Fatalf("removed %q, %v", daemon.removed, err)
+	}
+}
+
+func TestAnAgentsCommandKeepsItsWords(t *testing.T) {
+	daemon := &acpDaemon{}
+	if out, err := runACP(t, daemon, "add", "--name", "my-agent", "--", "sh", "-c", "it's here"); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	saved, err := config.Load()
-	if err != nil {
+	if got := daemon.saved[0].GetCommand(); got != `'sh' '-c' 'it'\''s here'` {
+		t.Fatalf("command = %s", got)
+	}
+}
+
+func TestTheAddedAgentsAreListedWithTheirCommands(t *testing.T) {
+	t.Setenv("BOSS_SETTINGS_PATH", filepath.Join(t.TempDir(), "settings.json"))
+	if err := config.Save(config.Settings{Plugins: []config.PluginConfig{{
+		Name: "my-agent", Path: "/plugins/bossd-plugin-acp",
+		Config: map[string]string{config.ACPAgentKey: `{"command":"sh","args":["-c","agent"]}`},
+	}}}); err != nil {
 		t.Fatal(err)
 	}
-	if agents := acpagents.List(saved); len(agents) != 1 || agents[0].Name != "my-agent" || strings.Join(agents[0].Args, " ") != "-c agent" {
-		t.Fatalf("agents = %+v", agents)
-	}
-	if data, err := os.ReadFile(path); err != nil || bytes.Contains(data, []byte("private")) {
-		t.Fatalf("the settings hold the agent's key, or: %v", err)
-	}
-	if out, err := runACP(t, "remove", "my-agent"); err != nil {
-		t.Fatalf("%v\n%s", err, out)
-	}
-	if out, err := runACP(t, "list"); err != nil || !strings.HasPrefix(out, "No agents added") {
+	if out, err := runACP(t, &acpDaemon{}, "list"); err != nil || !strings.Contains(out, "sh -c agent") {
 		t.Fatalf("list = %q, %v", out, err)
 	}
 }

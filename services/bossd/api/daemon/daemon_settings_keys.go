@@ -65,6 +65,16 @@ var agentSettingKeysByName = map[string]agentSettingKeys{
 	"codex":  {bypass: "dangerously_bypass_approvals_and_sandbox", sandbox: "sandbox", approval: "approval"},
 }
 
+// addedAgentSettingKeys are what the ACP plugin reads for each agent it serves.
+var addedAgentSettingKeys = agentSettingKeys{bypass: "dangerously_skip_permissions"}
+
+func agentSettingKeysOf(s config.Settings, name string) agentSettingKeys {
+	if config.IsACPAgentName(s, name) {
+		return addedAgentSettingKeys
+	}
+	return agentSettingKeysByName[name]
+}
+
 func (k agentSettingKeys) all() []string {
 	return slices.DeleteFunc([]string{agentModelKey, k.bypass, k.sandbox, k.approval}, func(key string) bool { return key == "" })
 }
@@ -89,7 +99,7 @@ func writeDaemonSettingChanges(doc *config.Document, before, after config.Settin
 		}
 	}
 	for _, name := range agents {
-		for _, key := range agentSettingKeysByName[name].all() {
+		for _, key := range agentSettingKeysOf(after, name).all() {
 			now := config.PluginConfigString(&after, name, key)
 			if config.PluginConfigString(&before, name, key) == now {
 				continue

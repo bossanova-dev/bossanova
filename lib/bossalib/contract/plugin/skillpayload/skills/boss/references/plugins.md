@@ -51,7 +51,7 @@ List the agents you added
 
 ### `boss plugin acp remove <name>`
 
-Remove an agent you added; its chats stay on disk
+Remove an agent you added, with its keys; its open chats end and stay on disk
 
 ### `boss plugin list`
 

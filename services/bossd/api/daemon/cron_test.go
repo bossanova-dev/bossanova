@@ -30,10 +30,10 @@ func TestCronJobAPIsPreserveAgentName(t *testing.T) {
 		cronJobs:      cronJobs,
 		sessions:      sessions,
 		cronScheduler: scheduler,
-		agentClients: map[string]agent.RunnerClient{
+		agentClients: agent.NewClients(map[string]agent.RunnerClient{
 			"codex":    nil,
 			"opencode": nil,
-		},
+		}),
 		logger: zerolog.Nop(),
 	}
 	ctx := context.Background()
@@ -114,9 +114,9 @@ func newCronTestServer(t *testing.T) (*Server, string, context.Context) {
 		sessions:      sessions,
 		agentChats:    db.NewAgentChatStore(sqlDB),
 		cronScheduler: scheduler,
-		agentClients: map[string]agent.RunnerClient{
+		agentClients: agent.NewClients(map[string]agent.RunnerClient{
 			"codex": nil,
-		},
+		}),
 		logger: zerolog.Nop(),
 	}
 	ctx := context.Background()
@@ -333,9 +333,9 @@ func TestCronJobAPIsRejectUnknownAgentName(t *testing.T) {
 		cronJobs:      cronJobs,
 		sessions:      sessions,
 		cronScheduler: scheduler,
-		agentClients: map[string]agent.RunnerClient{
+		agentClients: agent.NewClients(map[string]agent.RunnerClient{
 			"codex": nil,
-		},
+		}),
 		logger: zerolog.Nop(),
 	}
 	ctx := context.Background()

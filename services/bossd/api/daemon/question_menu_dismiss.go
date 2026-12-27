@@ -23,7 +23,7 @@ func (s *Server) dismissQuestionMenu(ctx context.Context, chat *domain.AgentChat
 	if !isClaudeChat(chat.AgentName) {
 		return
 	}
-	reader, ok := s.agentClients[accountAgentName(chat.AgentName)].(questionMenuReader)
+	reader, ok := s.agentClients.Client(accountAgentName(chat.AgentName)).(questionMenuReader)
 	pane, isPane := s.chatTmux.(ChatPane)
 	if !ok || !isPane || !showsQuestionMenu(ctx, reader, pane, tmuxName) {
 		return

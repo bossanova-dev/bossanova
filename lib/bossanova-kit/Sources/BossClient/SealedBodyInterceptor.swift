@@ -202,6 +202,7 @@ extension Bossanova_V1_ProxyCreateCronJobRequest: OrganizationSealedRequest {}
 extension Bossanova_V1_ProxyUpdateCronJobRequest: OrganizationSealedRequest {}
 extension Bossanova_V1_ProxyAddAgentAccountRequest: SealedBodyCarrier {}
 extension Bossanova_V1_ProxyUpdateAgentAccountRequest: SealedBodyCarrier {}
+extension Bossanova_V1_ProxySaveAgentRequest: SealedBodyCarrier {}
 extension Bossanova_V1_ProxyGetChatTranscriptResponse: SealedBodyCarrier {}
 extension Bossanova_V1_GetChatTranscriptResponse: SealedBodyCarrier {}
 extension Bossanova_V1_CreateOrganizationNoteRequest: OrganizationSealedRequest, SessionRoutedRequest {}
@@ -236,6 +237,7 @@ public final class SealedBodySealer: Sendable {
     Bossanova_V1_ProxyUpdateCronJobRequest.protoMessageName: .envelope,
     Bossanova_V1_ProxyAddAgentAccountRequest.protoMessageName: .envelope,
     Bossanova_V1_ProxyUpdateAgentAccountRequest.protoMessageName: .envelope,
+    Bossanova_V1_ProxySaveAgentRequest.protoMessageName: .envelope,
     Bossanova_V1_CreateOrganizationNoteRequest.protoMessageName: .organizationNote,
     Bossanova_V1_UpdateOrganizationNoteRequest.protoMessageName: .organizationNote,
     Bossanova_V1_CreateSavedViewRequest.protoMessageName: .userSettings,

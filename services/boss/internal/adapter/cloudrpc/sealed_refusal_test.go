@@ -35,6 +35,7 @@ func refusalFixtures() map[protoreflect.FullName]proto.Message {
 		"bossanova.v1.UpdateSavedViewRequest":         &pb.UpdateSavedViewRequest{Id: "view-1", Name: proto.String("secret view")},
 		"bossanova.v1.UpdateUserPreferencesRequest":   &pb.UpdateUserPreferencesRequest{IsIdleShown: proto.Bool(true)},
 		"bossanova.v1.ProxyAddAgentAccountRequest":    &pb.ProxyAddAgentAccountRequest{Provider: "claude", Label: "secret label", Credential: []byte("secret credential")},
+		"bossanova.v1.ProxySaveAgentRequest":          &pb.ProxySaveAgentRequest{DaemonId: "d-1", Name: "goose", VariableName: "KEY", VariableValue: "secret key"},
 		"bossanova.v1.ProxyUpdateAgentAccountRequest": &pb.ProxyUpdateAgentAccountRequest{Id: "acct-1", Label: proto.String("secret label")},
 		"bossanova.v1.CreateOrganizationNoteRequest":  &pb.CreateOrganizationNoteRequest{OrganizationId: refusalOrg, Body: "secret note", Tags: []string{"secret-tag"}},
 		"bossanova.v1.UpdateOrganizationNoteRequest":  &pb.UpdateOrganizationNoteRequest{OrganizationId: refusalOrg, Id: "note-1", Body: proto.String("secret note"), Tags: &pb.NoteTagSet{Tags: []string{"secret-tag"}}},

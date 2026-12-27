@@ -414,9 +414,10 @@ extension View {
   }
 
   func phoneSheet<C: View>(
-    isPresented: Binding<Bool>, detents: Set<PresentationDetent> = [.medium, .large], @ViewBuilder content: @escaping () -> C
+    isPresented: Binding<Bool>, detents: Set<PresentationDetent> = [.medium, .large], onDismiss: (() -> Void)? = nil,
+    @ViewBuilder content: @escaping () -> C
   ) -> some View {
-    sheet(isPresented: isPresented) { content().presentationDetents(detents).presentationDragIndicator(.visible) }
+    sheet(isPresented: isPresented, onDismiss: onDismiss) { content().presentationDetents(detents).presentationDragIndicator(.visible) }
   }
 
   /// A menu whose icons are the colour of its words, as the system's own are, and not the accent.

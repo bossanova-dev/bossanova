@@ -19,7 +19,7 @@ func TestWaitingQuestionFitsANotificationAndSaysWhenItCutACommand(t *testing.T) 
 	s := &Server{
 		agentChats:   &chatStoreFake{chat: &domain.AgentChat{ID: "c1", AgentSessionID: "agent-1", SessionID: "s1", AgentName: "claude"}},
 		sessions:     &sessionStoreFake{sess: &models.Session{ID: "s1", RepoID: "r1", WorktreePath: t.TempDir()}},
-		agentClients: map[string]agent.RunnerClient{"claude": client},
+		agentClients: agent.NewClients(map[string]agent.RunnerClient{"claude": client}),
 		chatTmux:     &fakeChatPane{live: true, pane: "the menu"},
 	}
 	got := s.WaitingQuestion(t.Context(), "s1", "agent-1")

@@ -127,3 +127,7 @@ func UpstreamAddNeedsEncryptionText(hostname string) string {
 // refused and the key should be treated as exposed.
 const UpstreamAddUnsealedText = "a third-party model key must arrive sealed end to end and this one did not, so nothing was stored; " +
 	"add the key with the CLI or TUI on the machine instead: boss account add claude --preset <preset>"
+
+// AgentVariableUnsealedText is the same refusal for an added agent's key.
+const AgentVariableUnsealedText = "an agent’s key must arrive sealed end to end and this one did not, so nothing was stored; " +
+	"treat it as exposed, and add the agent from an approved device"

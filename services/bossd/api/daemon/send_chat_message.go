@@ -107,7 +107,7 @@ func (s *Server) expectRolloutReceipt(ctx context.Context, chat *domain.AgentCha
 	if strings.HasPrefix(strings.TrimSpace(message), "/") {
 		return nil
 	}
-	client, ok := s.agentClients[chat.AgentName]
+	client, ok := s.agentClients.Lookup(chat.AgentName)
 	if !ok || client == nil {
 		s.warnPaneOnlyCodexSubmit(chat, "no codex agent runner is loaded", nil)
 		return nil
@@ -241,7 +241,7 @@ func receiptOverridesOutcome(err error, submitted func() bool) bool {
 // only the capture that resolved a composer row, or the last capture on the
 // deadline path — not one per poll tick.
 func (s *Server) modalDetectorFor(agentName string) domain.ModalDetector {
-	client, ok := s.agentClients[agentName]
+	client, ok := s.agentClients.Lookup(agentName)
 	if !ok {
 		return nil
 	}
@@ -252,7 +252,7 @@ func (s *Server) modalDetectorFor(agentName string) domain.ModalDetector {
 // the check fails. The checker's warning says that a message was delivered
 // without the check, so it is not logged here.
 func (s *Server) heldModalDetectorFor(agentName string) domain.ModalDetector {
-	client, ok := s.agentClients[accountAgentName(agentName)]
+	client, ok := s.agentClients.Lookup(accountAgentName(agentName))
 	if !ok {
 		return nil
 	}

@@ -16,7 +16,6 @@ func TestAgentRunnerConformance(t *testing.T) {
 		Unsupported: []string{
 			bossanovav1.AgentRunnerService_PreflightHeadlessRun_FullMethodName,
 			bossanovav1.AgentRunnerService_ListModels_FullMethodName,
-			bossanovav1.AgentRunnerService_PlanQuestionAnswer_FullMethodName,
 			bossanovav1.AgentRunnerService_CheckLogin_FullMethodName,
 		},
 	})

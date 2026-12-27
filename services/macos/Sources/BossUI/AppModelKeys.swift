@@ -42,6 +42,7 @@ extension AppModel {
 
   /// Runs an action from the Mac's own controls, saying what a copy left nowhere to see.
   func act(_ action: SessionAction, on s: Session) {
+    LookedAt.shared.did(s.id)
     if action == .archive { return archive(s) }
     perform(action, on: s)
     if action == .copy, s.prLink != nil { banner = Banner(text: "Link copied", isError: false) }

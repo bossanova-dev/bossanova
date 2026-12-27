@@ -1,13 +1,19 @@
-#if os(iOS)
+#if os(iOS) || os(macOS)
 import BossCore
 import UserNotifications
 
-// iOS looks up a notification's answers by the name of a category the app registered, so each
+// The system looks up a notification's answers by the name of a category the app registered, so each
 // question gets a category of its own, registered just before its notification shows.
 extension UNNotificationCategory {
   private static let prefix = "question:"
   /// How many questions keep their answers. Older notifications still open the app.
   private static let kept = 20
+
+  #if os(iOS)
+  private static var unlockIcon: UNNotificationActionIcon? { UNNotificationActionIcon(systemImageName: "faceid") }
+  #else
+  private static var unlockIcon: UNNotificationActionIcon? { nil }
+  #endif
 
   /// Nil when the question can only be answered in the app.
   public convenience init?(_ notice: QuestionNotice, questionID: String) {
@@ -21,7 +27,7 @@ extension UNNotificationCategory {
       case .option:
         UNNotificationAction(
           identifier: action.id, title: action.title, options: action.needsUnlock ? .authenticationRequired : [],
-          icon: action.needsUnlock ? UNNotificationActionIcon(systemImageName: "faceid") : nil)
+          icon: action.needsUnlock ? Self.unlockIcon : nil)
       }
     }
     // The time leads the name, so sorting finds the oldest.
@@ -35,7 +41,7 @@ extension UNNotificationCategory {
     let questions = others.filter { $0.identifier.hasPrefix(Self.prefix) }.sorted { $0.identifier > $1.identifier }
     center.setNotificationCategories(
       others.filter { !$0.identifier.hasPrefix(Self.prefix) }.union(questions.prefix(Self.kept - 1)).union([self]))
-    // Setting returns before iOS has stored them; reading back waits for it.
+    // Setting returns before the system has stored them; reading back waits for it.
     _ = await center.notificationCategories()
   }
 }

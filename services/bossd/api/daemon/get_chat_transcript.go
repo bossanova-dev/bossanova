@@ -167,14 +167,23 @@ type questionMenuReader interface {
 	ReadQuestionMenu(context.Context, *pb.ReadQuestionMenuRequest) (*pb.ReadQuestionMenuResponse, error)
 }
 
-func (s *Server) menuQuestion(ctx context.Context, source transcriptSource) *pb.ChatQuestion {
-	reader, ok := source.client.(questionMenuReader)
+// sourcePane captures the terminal of a chat that is running.
+func (s *Server) sourcePane(ctx context.Context, source transcriptSource) (string, bool) {
 	chatPane, isPane := s.chatTmux.(ChatPane)
-	if !ok || !isPane || source.tmuxName == "" || !chatPane.HasSession(ctx, source.tmuxName) {
-		return nil
+	if !isPane || source.tmuxName == "" || !chatPane.HasSession(ctx, source.tmuxName) {
+		return "", false
 	}
 	pane, err := chatPane.CapturePane(ctx, source.tmuxName)
-	if err != nil {
+	return pane, err == nil
+}
+
+func (s *Server) menuQuestion(ctx context.Context, source transcriptSource) *pb.ChatQuestion {
+	reader, ok := source.client.(questionMenuReader)
+	if !ok {
+		return nil
+	}
+	pane, ok := s.sourcePane(ctx, source)
+	if !ok {
 		return nil
 	}
 	read, err := reader.ReadQuestionMenu(ctx, &pb.ReadQuestionMenuRequest{PaneContent: []byte(pane)})
@@ -188,13 +197,16 @@ func (s *Server) menuQuestion(ctx context.Context, source transcriptSource) *pb.
 // When resp already ends on that question, the menu's reading replaces the
 // transcript's: the pane is what an answer is planned against, so it says
 // whether the question can be answered from here and what is ticked or typed.
+// A prompt no reader knows is shown as its terminal draws it (unreadPrompt).
+// The terminal is read whether or not a transcript was found, since a prompt
+// can be waiting before the agent has recorded anything.
 // Best effort: a chat that is not running, an agent with no question menu, or
 // a pane that cannot be read leaves resp as the transcript has it.
 func (s *Server) withMenuQuestion(ctx context.Context, resp *pb.GetChatTranscriptResponse, source transcriptSource) {
-	if !resp.GetExists() {
-		return
-	}
 	question := s.menuQuestion(ctx, source)
+	if question == nil && !endsOnQuestion(resp.GetMessages()) {
+		question = s.unreadPrompt(ctx, source)
+	}
 	if question == nil {
 		return
 	}

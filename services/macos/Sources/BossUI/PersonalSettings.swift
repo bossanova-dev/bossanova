@@ -197,6 +197,10 @@ struct NotificationsPage: View {
               .disabled(!model.notifyWhenNeeded)
           }
         }
+        SettingsRow("Answer from the notification", description: "Shows the agent’s question and its answers in the notification") {
+          SettingsToggle(label: "Answer from the notification", isOn: $model.answersFromNotification)
+            .disabled(!model.notifyWhenNeeded)
+        }
         SettingsRow("System notifications", description: "Whether macOS shows Bossanova’s alerts, and how") {
           Button("Open Notification Settings…") {
             NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension")!)

@@ -56,6 +56,8 @@ public enum WebIconName: String, CaseIterable, Sendable {
   case user
   case bell
   case computer
+  case file
+  case image
   case device
   case repo
   case key
@@ -288,6 +290,15 @@ enum WebIconData {
       WebIconPart(tag: "rect", attributes: ["height": "14", "rx": "2", "width": "20", "x": "2", "y": "3"]),
       WebIconPart(tag: "path", attributes: ["d": "M8 21h8"]),
       WebIconPart(tag: "path", attributes: ["d": "M12 17v4"]),
+    ],
+    .file: [
+      WebIconPart(tag: "path", attributes: ["d": "M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z"]),
+      WebIconPart(tag: "path", attributes: ["d": "M14 2v4a2 2 0 0 0 2 2h4"]),
+    ],
+    .image: [
+      WebIconPart(tag: "rect", attributes: ["height": "18", "rx": "2", "width": "18", "x": "3", "y": "3"]),
+      WebIconPart(tag: "circle", attributes: ["cx": "9", "cy": "9", "r": "2"]),
+      WebIconPart(tag: "path", attributes: ["d": "m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"]),
     ],
     .device: [
       WebIconPart(tag: "rect", attributes: ["height": "20", "rx": "2", "width": "14", "x": "5", "y": "2"]),

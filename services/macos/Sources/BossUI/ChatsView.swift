@@ -343,6 +343,8 @@ struct TranscriptView: View {
   /// The files beside the draft, kept on the model with it.
   let files: ReplyFiles
   @State var isSending = false
+  /// What is later than this came while the person was away.
+  @State var newSince: Date?
   @FocusState var isInputFocused: Bool
   /// Where Escape in the reply box sends the keyboard: the chat list, where there is one.
   let leave: (() -> Void)?
@@ -367,14 +369,23 @@ struct TranscriptView: View {
   /// Over a transcript cut to its newest messages, as the web's `.chat-tx-note`.
   static let earlierTurnsNote = "Earlier turns are not shown here. Open the terminal for all of them."
 
-  /// What an empty conversation says: why its last read failed, that it is still loading, why the
-  /// read has no transcript (a miss, or one this Mac cannot open), that the transcript is on its
-  /// way, or that nothing has been said yet.
+  /// Its first read has not answered, and there is nothing to show meanwhile: the conversation's
+  /// shape stands in, under a line that says so.
+  var isLoadingConversation: Bool {
+    compose?.start == nil && pending.isEmpty && Self.isLoading(transcript, loadError: $transcript.loadError)
+  }
+
+  static func isLoading(_ transcript: Transcript, loadError: (any Error)?) -> Bool {
+    transcript.isAwaitingAnswer && transcript.messages.isEmpty && loadError == nil
+  }
+
+  /// What an empty conversation says: why its last read failed, why the read has no transcript (a
+  /// miss, or one this Mac cannot open), that the transcript is on its way, or that nothing has
+  /// been said yet.
   var emptyTranscriptCopy: String { Self.emptyCopy(transcript, loadError: $transcript.loadError) }
 
   static func emptyCopy(_ transcript: Transcript, loadError: (any Error)?) -> String {
     if let loadError { return loadError.localizedDescription }
-    if transcript.isAwaitingAnswer { return loadingCopy }
     if !transcript.reason.isEmpty { return transcript.reason }
     return transcript.exists ? "Catching up…" : emptyChatCopy
   }
@@ -409,6 +420,7 @@ struct TranscriptView: View {
 
   var body: some View {
     transcriptBody
+      .modifier(FindsNew(chatID: chat.id, transcript: transcript, isLoading: $transcript.isLoading, since: $newSince))
       // Agent text is untrusted: its links open only when they are http, https or mailto.
       .environment(\.openURL, OpenURLAction { url in isSafeProseLink(url) ? .systemAction : .discarded })
       // Opening a chat puts the cursor in its message box, so the reader can type at once. Beside
@@ -433,7 +445,7 @@ struct TranscriptView: View {
           LazyVStack(alignment: .leading, spacing: 0) {
             if let start = compose?.start {
               start.empty
-            } else if transcript.messages.isEmpty, pending.isEmpty {
+            } else if transcript.messages.isEmpty, pending.isEmpty, !isLoadingConversation {
               Text(emptyTranscriptCopy)
                 .foregroundStyle(Palette.secondary)
                 .padding(.top, 40)
@@ -457,13 +469,15 @@ struct TranscriptView: View {
             let running = chat.status == .working
             let shown = TranscriptFolding.blocks(transcript.messages, role: chat.role, running: running)
             let liveWork = running ? shown.last { if case .work = $0 { true } else { false } }?.id : nil
+            let firstNew = TranscriptFolding.firstNew(shown, since: newSince)
             ForEach(shown) { block in
-              TranscriptBlockView(block: block, isLive: block.id == liveWork, now: now) { quoteInReply($0) }.id(block.id)
+              if block.id == firstNew { NewLine() }
+              TranscriptBlockView(block: spoken(block), isLive: block.id == liveWork, now: now, files: sentFiles(block)) { quoteInReply($0) }.id(block.id)
             }
             // At work before its next step shows, where that step will show.
-            if running, liveWork == nil { WorkingRow(since: transcript.messages.last.flatMap { TranscriptFolding.time($0.timestamp) }) }
+            if running, liveWork == nil, !isLoadingConversation { WorkingRow(since: transcript.messages.last.flatMap { TranscriptFolding.time($0.timestamp) }) }
             ForEach(pending) { entry in
-              PendingReplyRow(entry: entry, isAnswerableHere: isAnswerableHere, isAgentWorking: running) { action in
+              PendingReplyRow(entry: entry, files: model.sentFiles.files(of: entry), isAnswerableHere: isAnswerableHere, isAgentWorking: running) { action in
                 Task {
                   await model.perform(action, on: entry.id, session: session, chatID: chat.id)
                   isInputFocused = true
@@ -482,9 +496,16 @@ struct TranscriptView: View {
           .padding(.horizontal, inset.side)
           .padding(.bottom, inset.bottom)
         }
+        .overlay(alignment: .top) {
+          if isLoadingConversation { ChatSkeleton().padding(.top, inset.top).padding(.horizontal, inset.side) }
+        }
         // A chat opens at its newest turn and follows the turns that arrive, as the web's does.
         .defaultScrollAnchor(.top, for: .alignment)
         .defaultScrollAnchor(.bottom, for: .initialOffset)
+        .modifier(StaysAtEnd(proxy: proxy, page: [chat.id, "\(transcript.messages.count)"]))
+        .onChange(of: transcript.messages, initial: true) {
+          model.sentFiles.settle(TranscriptFolding.turns(TranscriptFolding.blocks(transcript.messages, role: chat.role)), in: chat.id)
+        }
         .onChange(of: transcript.messages.count) { proxy.scrollTo("end", anchor: .bottom) }
         .onChange(of: pending.count) { proxy.scrollTo("end", anchor: .bottom) }
         .tracksReplies(
@@ -499,7 +520,9 @@ struct TranscriptView: View {
       // The reply column: what the chat is doing, a docked question, then the reply box.
       VStack(alignment: .leading, spacing: Scale.sp10) {
         // The conversation's own last line says that the agent is working.
-        if let activity = ChatActivity.of(status: chat.status, isSending: isSending, isRecorded: isRecorded), activity != .working {
+        if isLoadingConversation, !isSending {
+          ActivityLine(text: Self.loadingCopy, isSpinning: true)
+        } else if let activity = ChatActivity.of(status: chat.status, isSending: isSending, isRecorded: isRecorded), activity != .working {
           ActivityLine(text: activity.text(agent: AgentChoice.agentLabel(chat.agentName)), isSpinning: activity != .asleep)
         }
         if let q = openQuestion {
@@ -524,6 +547,17 @@ struct TranscriptView: View {
       .padding(.bottom, Scale.sp12)
     }
     .onDisappear { files.leave() }
+  }
+
+  /// A message without the paths and marks its files show as.
+  func spoken(_ block: TranscriptBlock) -> TranscriptBlock {
+    guard case .user(let key, let text) = block else { return block }
+    return .user(key: key, text: model.sentFiles.words(ofTurn: key, text: text, in: chat.id))
+  }
+
+  func sentFiles(_ block: TranscriptBlock) -> [ShownFile] {
+    guard case .user(let key, let text) = block else { return [] }
+    return model.sentFiles.files(ofTurn: key, recorded: RecordedFiles(text).files, in: chat.id)
   }
 
   /// Recorded as the activity line counts it: the review page's chat once it has a row, a chat in
@@ -582,6 +616,32 @@ struct TranscriptView: View {
       await sending.value
       isSending = false
     }
+  }
+}
+
+/// Keeps the end of the conversation above the reply column as that grows and shrinks, as with a
+/// quote put in the box, for a reader who is at the end. One who has scrolled up stays there.
+private struct StaysAtEnd: ViewModifier {
+  let proxy: ScrollViewProxy
+  /// The chat and its length: either changing takes the page to its end.
+  let page: [String]
+  @State private var isAway = false
+
+  func body(content: Content) -> some View {
+    content
+      // Read as the person's own scroll ends, and not from every change of the page: the rows out of
+      // sight are measured by estimate, so its length moves by itself.
+      .onScrollPhaseChange { before, now, context in
+        guard now == .idle, before != .animating else { return }
+        isAway = context.geometry.contentSize.height - context.geometry.visibleRect.maxY > Scale.sp48 * 2
+      }
+      .onChange(of: page) { isAway = false }
+      .onScrollGeometryChange(for: CGFloat.self, of: \.containerSize.height) { _, _ in
+        guard !isAway else { return }
+        proxy.scrollTo("end", anchor: .bottom)
+        // Once more when the rows it brought in have their real heights.
+        Task { proxy.scrollTo("end", anchor: .bottom) }
+      }
   }
 }
 

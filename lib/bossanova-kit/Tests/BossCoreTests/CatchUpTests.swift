@@ -20,6 +20,14 @@ import Testing
     #expect(pass.summary == "1 answered, 1 merged.\nYou skipped 2. They still need you.")
   }
 
+  @Test func whatWasPutAsideOrResumedIsNotCountedAsStillWaiting() {
+    var pass = CatchUp(sessionIDs: ["a", "b", "c"])
+    pass.finish("a", .later)
+    pass.finish("b", .resumed)
+    pass.finish("c", .merged)
+    #expect(pass.summary == "1 merged, 1 resumed, 1 for later." && !pass.canGoBack)
+  }
+
   @Test func goingBackStopsOnlyAtWhatWasSkipped() {
     var pass = CatchUp(sessionIDs: ["a", "b", "c"])
     #expect(!pass.canGoBack)

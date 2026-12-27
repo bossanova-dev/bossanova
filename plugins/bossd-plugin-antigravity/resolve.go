@@ -28,9 +28,10 @@ const fallbackWindow = 2 * time.Minute
 // resolveInteractiveSession finds the conversation an interactive agy launch
 // is using.
 //
-// agy creates the conversation on the first submitted input and keeps
-// conversations/<id>.db open for as long as the process runs, idle included, so
-// a live pane's process tree names its own conversation even when sibling chats
+// agy creates the conversation on the first submitted input and holds a file
+// named after it open for as long as the process runs, idle included:
+// conversations/<id>.db, or from agy 1.6 presence/<id>.lock. So a live pane's
+// process tree names its own conversation even when sibling chats
 // share a worktree, and a live pane holding none has none yet. Only when there
 // is no pane to ask does cache/last_conversations.json stand in, accepted when
 // its first user turn falls within fallbackWindow of the launch (or, for legacy
@@ -58,21 +59,36 @@ func resolveInteractiveSession(store agyStore, procs processFiles, req *bossanov
 	if notBefore == nil {
 		return &bossanovav1.ResolveInteractiveSessionIDResponse{Reason: reasonNoLaunchTime}
 	}
-	id := store.lastConversation(req.GetWorkDir())
+	var started []string
+	for _, id := range store.lastConversations(req.GetWorkDir()) {
+		if startedJustAfter(store, id, secondFloor(notBefore)) {
+			started = append(started, id)
+		}
+	}
+	switch len(started) {
+	case 0:
+		return &bossanovav1.ResolveInteractiveSessionIDResponse{Reason: reasonNoRecentConversation}
+	case 1:
+		path, _ := store.transcriptPath(started[0])
+		return &bossanovav1.ResolveInteractiveSessionIDResponse{Found: true, SessionId: started[0], TranscriptPath: path}
+	default:
+		return &bossanovav1.ResolveInteractiveSessionIDResponse{Ambiguous: true, Reason: reasonManyConversations}
+	}
+}
+
+// startedJustAfter reports whether conversation id's first user turn falls
+// within fallbackWindow of floor.
+func startedJustAfter(store agyStore, id string, floor time.Time) bool {
 	path, ok := store.transcriptPath(id)
 	if !ok {
-		return &bossanovav1.ResolveInteractiveSessionIDResponse{Reason: reasonNoRecentConversation}
+		return false
 	}
 	steps, err := readTranscriptSteps(path)
 	if err != nil {
-		return &bossanovav1.ResolveInteractiveSessionIDResponse{Reason: reasonNoRecentConversation}
+		return false
 	}
 	first, ok := firstUserAt(steps)
-	floor := secondFloor(notBefore)
-	if !ok || first.Before(floor) || first.After(floor.Add(fallbackWindow)) {
-		return &bossanovav1.ResolveInteractiveSessionIDResponse{Reason: reasonNoRecentConversation}
-	}
-	return &bossanovav1.ResolveInteractiveSessionIDResponse{Found: true, SessionId: id, TranscriptPath: path}
+	return ok && !first.Before(floor) && !first.After(floor.Add(fallbackWindow))
 }
 
 // secondFloor truncates t to the second, the precision of agy's created_at.
@@ -104,18 +120,24 @@ func activeConversations(store agyStore, ids []string, notBefore *timestamppb.Ti
 	return active
 }
 
+// openConversations lists the conversations files names: the databases and
+// presence locks agy holds open in one of its state folders.
 func openConversations(store agyStore, files []string) []string {
-	if store.root == "" {
-		return nil
-	}
-	dirs := []string{store.conversationsDir()}
-	if real, err := filepath.EvalSymlinks(store.conversationsDir()); err == nil {
-		dirs = append(dirs, real)
+	suffixByDir := map[string]string{}
+	for _, root := range store.roots() {
+		for name, suffix := range map[string]string{"conversations": ".db", "presence": ".lock"} {
+			dir := filepath.Join(root, name)
+			suffixByDir[dir] = suffix
+			if real, err := filepath.EvalSymlinks(dir); err == nil {
+				suffixByDir[real] = suffix
+			}
+		}
 	}
 	var ids []string
 	for _, f := range files {
-		id, isDB := strings.CutSuffix(filepath.Base(f), ".db")
-		if !isDB || !slices.Contains(dirs, filepath.Dir(f)) || !canonicalConversationID(id) || slices.Contains(ids, id) {
+		suffix, isState := suffixByDir[filepath.Dir(f)]
+		id, isConversation := strings.CutSuffix(filepath.Base(f), suffix)
+		if !isState || !isConversation || !canonicalConversationID(id) || slices.Contains(ids, id) {
 			continue
 		}
 		ids = append(ids, id)

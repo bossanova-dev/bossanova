@@ -1,4 +1,5 @@
 import AppKit
+import BossClient
 import BossCore
 import SwiftUI
 
@@ -10,11 +11,13 @@ struct TranscriptBlockView: View {
   /// The fold still running, which reads "Working for".
   let isLive: Bool
   let now: Date
+  /// The files a message of the person's went with.
+  var files: [ShownFile] = []
   let quote: (String) -> Void
 
   var body: some View {
     switch block {
-    case .user(_, let text): UserBubble(text: text)
+    case .user(_, let text): UserBubble(text: text, files: files)
     case .prose(_, let text): AgentReply(text: text, quote: quote)
     case .work(_, let rows, let startedAt, let endedAt):
       WorkFold(rows: rows, label: TranscriptFolding.workLabel(startedAt: startedAt, endedAt: endedAt, live: isLive, now: now), isLive: isLive)
@@ -27,6 +30,7 @@ struct TranscriptBlockView: View {
 /// the column wide. A reply to a review page shows as its quotes and replies, never its tags.
 struct UserBubble: View {
   let text: String
+  var files: [ShownFile] = []
   /// The space under it, before the next turn.
   var gap: CGFloat = Scale.sp24
   @State var isExpanded = false
@@ -39,6 +43,14 @@ struct UserBubble: View {
   var isLong: Bool { text.utf8.count > 4_000 || text.utf8.lazy.filter { $0 == UInt8(ascii: "\n") }.count >= 40 }
 
   var body: some View {
+    VStack(alignment: .trailing, spacing: Scale.sp6) {
+      if !text.isEmpty { words }
+      if !files.isEmpty { TrailingFraction(fraction: 0.75) { SentFilesView(files: files) } }
+    }
+    .padding(.bottom, gap)
+  }
+
+  var words: some View {
     TrailingFraction(fraction: 0.75) {
       Group {
         if let quoted = QuotedReply.parse(text) {
@@ -64,7 +76,6 @@ struct UserBubble: View {
       .padding(.horizontal, Scale.sp12)
       .background(RoundedRectangle(cornerRadius: Scale.rControl).fill(Token.bubble))
     }
-    .padding(.bottom, gap)
   }
 }
 

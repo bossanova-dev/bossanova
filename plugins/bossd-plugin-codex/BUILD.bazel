@@ -15,6 +15,7 @@ go_library(
     name = "bossd-plugin-codex_lib",
     srcs = [
         "app_server.go",
+        "approval_menu.go",
         "auth.go",
         "cap.go",
         "capability_cache.go",
@@ -76,6 +77,7 @@ go_binary(
 go_test(
     name = "bossd-plugin-codex_test",
     srcs = [
+        "approval_menu_test.go",
         "auth_test.go",
         "cap_test.go",
         "capability_cache_test.go",

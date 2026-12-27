@@ -55,6 +55,7 @@ struct SessionBoard: View {
         Text(group.label).fontWeight(.medium).foregroundStyle(Palette.body).padding(.leading, Scale.sp2)
         Text(SessionGrouping.groupCount(group, filtered: isFiltered)).foregroundStyle(Palette.secondary)
         Spacer(minLength: 0)
+        if grouping == .status, group.id == SessionGroup.needs.rawValue { CatchUpButton(sessions: group.sessions, model: model) }
         if isFiltered, shownAgain.contains(group.id), group.items.isEmpty {
           Button { shownAgain.remove(group.id) } label: { Label("Hide this column", web: .x, size: Scale.iconMd) }
             .labelStyle(.iconOnly)
@@ -293,10 +294,11 @@ struct SessionCard: View {
     .padding(Scale.sp8)
     .frame(maxWidth: .infinity, alignment: .leading)
     .overlay(alignment: .topTrailing) {
-      if ask == nil {
-        StatusPill(status: session.status)
-          .padding(Scale.sp8)
+      HStack(spacing: Scale.sp8) {
+        NewMark(session: session, word: true)
+        if ask == nil { StatusPill(status: session.status) }
       }
+      .padding(Scale.sp8)
     }
     .modifier(CardGround(isSurfaced: isSurfaced, isHovered: isHovered, isSelected: isSelected))
     .contentShape(Rectangle())

@@ -123,6 +123,7 @@ public struct MenuBarContent: View {
         label: g.label, glyph: g.glyph(.status), count: SessionGrouping.groupCount(g, filtered: false),
         isFolded: folded.contains(g.id)) {
         if folded.contains(g.id) { folded.remove(g.id) } else { folded.insert(g.id) }
+      } trailing: {
       }
       .background(Palette.content)
     }

@@ -11,21 +11,51 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/recurser/bossalib/contract/plugin/agentruntime"
 	"github.com/recurser/bossalib/contract/plugin/workdirs"
 )
 
-// agyStore reads agy's on-disk state under ~/.gemini/antigravity-cli. Every
-// read is best effort: a missing or malformed file answers "unknown".
+// agyStateDir is where agy keeps its state, under the HOME it runs with.
+var agyStateDir = filepath.Join(".gemini", "antigravity-cli")
+
+// agyStore reads agy's on-disk state under ~/.gemini/antigravity-cli, and under
+// the same folder of every per-account HOME bossd runs agy with. bossd links an
+// account's state to the user's own where it can, but an account home that
+// already held its own folders keeps them, so a chat's conversation may be in
+// either. Every read is best effort: a missing or malformed file answers
+// "unknown".
 type agyStore struct {
 	root string
+	// accountHomes holds one HOME per account. Empty reads root alone.
+	accountHomes string
 }
 
 func newAgyStore() agyStore {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return agyStore{}
+	s := agyStore{accountHomes: os.Getenv("BOSS_PLUGIN_account_homes_dir")}
+	if home, err := os.UserHomeDir(); err == nil {
+		s.root = filepath.Join(home, agyStateDir)
 	}
-	return agyStore{root: filepath.Join(home, ".gemini", "antigravity-cli")}
+	return s
+}
+
+// roots are the state folders to read, the user's own first. They are listed on
+// every read because an account can be added while the plugin runs.
+func (s agyStore) roots() []string {
+	var roots []string
+	if s.root != "" {
+		roots = append(roots, s.root)
+	}
+	if s.accountHomes == "" {
+		return roots
+	}
+	accounts, err := os.ReadDir(s.accountHomes)
+	if err != nil {
+		return roots
+	}
+	for _, account := range accounts {
+		roots = append(roots, filepath.Join(s.accountHomes, account.Name(), agyStateDir))
+	}
+	return roots
 }
 
 // canonicalConversationID accepts only agy's lowercase UUID form, so an id can
@@ -35,35 +65,50 @@ func canonicalConversationID(id string) bool {
 	return err == nil && parsed.String() == id
 }
 
+// transcriptPath is where conversation id's transcript is, or where agy would
+// write it when no folder holds one yet.
 func (s agyStore) transcriptPath(id string) (string, bool) {
-	if s.root == "" || !canonicalConversationID(id) {
+	roots := s.roots()
+	if len(roots) == 0 || !canonicalConversationID(id) {
 		return "", false
 	}
-	return filepath.Join(s.root, "brain", id, ".system_generated", "logs", "transcript_full.jsonl"), true
-}
-
-func (s agyStore) conversationsDir() string { return filepath.Join(s.root, "conversations") }
-
-// lastConversation returns agy's most recent conversation for a working
-// directory. agy keys cache/last_conversations.json by the cwd exactly as its
-// process saw it, which may be either spelling of a symlinked path.
-func (s agyStore) lastConversation(workDir string) string {
-	if s.root == "" || workDir == "" {
-		return ""
-	}
-	var byDir map[string]string
-	if !readJSON(filepath.Join(s.root, "cache", "last_conversations.json"), &byDir) {
-		return ""
-	}
-	if id := byDir[workDir]; canonicalConversationID(id) {
-		return id
-	}
-	if real, err := filepath.EvalSymlinks(workDir); err == nil {
-		if id := byDir[real]; canonicalConversationID(id) {
-			return id
+	relative := filepath.Join("brain", id, ".system_generated", "logs", "transcript_full.jsonl")
+	for _, root := range roots {
+		if path := filepath.Join(root, relative); agentruntime.NonEmptyFile(path) {
+			return path, true
 		}
 	}
-	return ""
+	return filepath.Join(roots[0], relative), true
+}
+
+// lastConversations returns agy's most recent conversation for a working
+// directory in each state folder. agy keys cache/last_conversations.json by the
+// cwd exactly as its process saw it, which may be either spelling of a
+// symlinked path.
+func (s agyStore) lastConversations(workDir string) []string {
+	if workDir == "" {
+		return nil
+	}
+	spellings := []string{workDir}
+	if real, err := filepath.EvalSymlinks(workDir); err == nil && real != workDir {
+		spellings = append(spellings, real)
+	}
+	var ids []string
+	for _, root := range s.roots() {
+		var byDir map[string]string
+		if !readJSON(filepath.Join(root, "cache", "last_conversations.json"), &byDir) {
+			continue
+		}
+		for _, dir := range spellings {
+			if id := byDir[dir]; canonicalConversationID(id) {
+				if !slices.Contains(ids, id) {
+					ids = append(ids, id)
+				}
+				break
+			}
+		}
+	}
+	return ids
 }
 
 // recentWorkDirs adds each directory in cache/last_conversations.json to c,
@@ -72,30 +117,28 @@ func (s agyStore) lastConversation(workDir string) string {
 // directory, so no session count is reported. It reports whether cancellation
 // left directories unread.
 func (s agyStore) recentWorkDirs(ctx context.Context, c *workdirs.Collector) bool {
-	if s.root == "" {
-		return false
-	}
-	var byDir map[string]string
-	if !readJSON(filepath.Join(s.root, "cache", "last_conversations.json"), &byDir) {
-		return false
-	}
-	dirs := slices.Sorted(maps.Keys(byDir))
-	for _, dir := range dirs {
-		if ctx.Err() != nil {
-			return true
+	for _, root := range s.roots() {
+		var byDir map[string]string
+		if !readJSON(filepath.Join(root, "cache", "last_conversations.json"), &byDir) {
+			continue
 		}
-		if at, ok := s.conversationModTime(byDir[dir]); ok {
-			c.Add(dir, at, 0)
+		for _, dir := range slices.Sorted(maps.Keys(byDir)) {
+			if ctx.Err() != nil {
+				return true
+			}
+			if at, ok := s.conversationModTime(root, byDir[dir]); ok {
+				c.Add(dir, at, 0)
+			}
 		}
 	}
 	return false
 }
 
-func (s agyStore) conversationModTime(id string) (time.Time, bool) {
+func (s agyStore) conversationModTime(root, id string) (time.Time, bool) {
 	if !canonicalConversationID(id) {
 		return time.Time{}, false
 	}
-	if info, err := os.Stat(filepath.Join(s.conversationsDir(), id+".db")); err == nil {
+	if info, err := os.Stat(filepath.Join(root, "conversations", id+".db")); err == nil {
 		return info.ModTime(), true
 	}
 	if path, ok := s.transcriptPath(id); ok {
@@ -108,20 +151,22 @@ func (s agyStore) conversationModTime(id string) (time.Time, bool) {
 
 // conversationTitle returns the title agy stored for a conversation.
 func (s agyStore) conversationTitle(id string) string {
-	if s.root == "" {
-		return ""
+	for _, root := range s.roots() {
+		var meta struct {
+			Conversations map[string]struct {
+				Summary struct {
+					Title string `json:"Title"`
+				} `json:"summary"`
+			} `json:"conversations"`
+		}
+		if !readJSON(filepath.Join(root, "cache", "conversation_metadata.json"), &meta) {
+			continue
+		}
+		if title := meta.Conversations[id].Summary.Title; title != "" {
+			return title
+		}
 	}
-	var meta struct {
-		Conversations map[string]struct {
-			Summary struct {
-				Title string `json:"Title"`
-			} `json:"summary"`
-		} `json:"conversations"`
-	}
-	if !readJSON(filepath.Join(s.root, "cache", "conversation_metadata.json"), &meta) {
-		return ""
-	}
-	return meta.Conversations[id].Summary.Title
+	return ""
 }
 
 func readJSON(path string, v any) bool {

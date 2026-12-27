@@ -172,6 +172,7 @@ go_library(
         "tracker_merge_retry.go",
         "tracker_resolver.go",
         "tracker_teams.go",
+        "unread_prompt.go",
         "upload_evidence.go",
         "upload_evidence_hosted.go",
         "upload_evidence_page_link.go",

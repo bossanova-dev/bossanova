@@ -160,6 +160,24 @@ public enum TranscriptFolding {
     }
   }
 
+  /// When a block's first message was written, which its name holds; nil for the few with no time.
+  static func writtenAt(_ block: TranscriptBlock) -> Date? {
+    let stamp = block.id.drop { $0 != "-" }.dropFirst()
+    return time(String(stamp)) ?? stamp.lastIndex(of: "-").flatMap { time(String(stamp[..<$0])) }
+  }
+
+  /// The block the new part starts at: the first the agent or an event added after `since`. What
+  /// the person said is not news to them. Nil when it would stand over the whole conversation,
+  /// which marks nothing.
+  public static func firstNew(_ blocks: [TranscriptBlock], since: Date?) -> String? {
+    guard let since else { return nil }
+    let at = blocks.firstIndex { block in
+      if case .user = block { return false }
+      return writtenAt(block).map { $0 > since } ?? false
+    }
+    return at.flatMap { $0 > 0 ? blocks[$0].id : nil }
+  }
+
   /// "45s", "3m 10s", "41m", "1h 05m": how long a fold of work took.
   public static func duration(_ seconds: TimeInterval) -> String {
     let s = max(0, Int(seconds.rounded()))

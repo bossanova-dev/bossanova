@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rs/zerolog"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	bossanovav1 "github.com/recurser/bossalib/gen/bossanova/v1"
@@ -150,5 +151,23 @@ func TestResolveFallbackRejectsAConversationStartedLongAfterLaunch(t *testing.T)
 	})
 	if err != nil || resp.GetFound() {
 		t.Fatalf("resolve = %+v, %v; a conversation ten minutes after launch belongs to a later chat", resp, err)
+	}
+}
+
+func TestAChatRunUnderAnAccountIsFoundInTheAccountsFolder_Chat_AC538502(t *testing.T) {
+	isolateHome(t)
+	accounts := t.TempDir()
+	t.Setenv("BOSS_PLUGIN_account_homes_dir", accounts)
+	home := filepath.Join(accounts, "account-1")
+	installTranscript(t, home, conversationA, userTurnAt("2026-11-20T10:00:03Z"))
+	s := newServer(nil, zerolog.Nop())
+	s.procs = fakeProcessFiles{files: []string{filepath.Join(home, ".gemini", "antigravity-cli", "presence", conversationA+".lock")}}
+	resolved, err := s.ResolveInteractiveSessionID(context.Background(), &bossanovav1.ResolveInteractiveSessionIDRequest{WorkDir: "/work", PanePid: 4242})
+	if err != nil || resolved.GetSessionId() != conversationA {
+		t.Fatalf("resolve = %+v, %v; want %s", resolved, err, conversationA)
+	}
+	read, err := s.ReadTranscript(context.Background(), &bossanovav1.ReadTranscriptRequest{AgentSessionId: conversationA})
+	if err != nil || len(read.GetMessages()) != 1 {
+		t.Fatalf("transcript = %+v, %v; want the account's one message", read, err)
 	}
 }

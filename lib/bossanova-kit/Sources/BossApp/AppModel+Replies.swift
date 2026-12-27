@@ -51,9 +51,11 @@ extension AppModel {
       text: message, hasFiles: !uploads.isEmpty, messages: transcript.messages,
       original: OutboxEntry.Original(words: composed.message, files: sent))
     outbox[chatID, default: []].append(entry)
+    sentFiles.keep(taken.map(\.url), of: entry.id, words: message, chatID: chatID, typed: files.sendsPaths)
     let holds = transcript.canHoldReplies && !ChatOutbox.isSwitchCommand(message)
     let refused = {
       self.outbox[chatID]?.removeAll { $0.id == entry.id }
+      self.sentFiles.forget(entry.id)
       self.putBack(OutboxEntry.Original(words: text, files: sent), session: session, chatID: chatID)
       composed.giveBack()
     }
@@ -211,6 +213,7 @@ extension AppModel {
   ) {
     outbox[chatID] = ChatOutbox.removing(outbox[chatID] ?? [], entry: entry.id)
     guard action != .dismiss else { return }
+    sentFiles.forget(entry.id)
     var original =
       entry.original
       ?? OutboxEntry.Original(

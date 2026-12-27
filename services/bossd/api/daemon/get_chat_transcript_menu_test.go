@@ -16,6 +16,12 @@ type menuAgentClient struct {
 	transcriptAgentClient
 	menu *pb.ChatQuestion
 	read []string
+	// holdsPrompt says a prompt has the terminal, whether or not menu reads it.
+	holdsPrompt bool
+}
+
+func (c *menuAgentClient) HasQuestionPrompt(context.Context, *pb.HasQuestionPromptRequest) (*pb.HasQuestionPromptResponse, error) {
+	return &pb.HasQuestionPromptResponse{HasPrompt: c.holdsPrompt, BlocksInput: c.holdsPrompt}, nil
 }
 
 func (c *menuAgentClient) ReadQuestionMenu(_ context.Context, req *pb.ReadQuestionMenuRequest) (*pb.ReadQuestionMenuResponse, error) {
@@ -31,6 +37,11 @@ func readWithMenu(t *testing.T, recorded []*pb.ChatMessage, menu *pb.ChatQuestio
 		transcriptAgentClient: transcriptAgentClient{resp: &pb.ReadTranscriptResponse{Messages: recorded, Exists: true}},
 		menu:                  menu,
 	}
+	return readTranscriptWith(t, client, pane, activity), client
+}
+
+func readTranscriptWith(t *testing.T, client agent.RunnerClient, pane *fakeChatPane, activity bool) []*pb.ChatMessage {
+	t.Helper()
 	s := &Server{
 		agentChats:   &chatStoreFake{chat: &domain.AgentChat{ID: "c1", AgentSessionID: "agent-1", SessionID: "s1", AgentName: "claude"}},
 		sessions:     &sessionStoreFake{sess: &models.Session{ID: "s1", RepoID: "r1", WorktreePath: t.TempDir()}},
@@ -41,7 +52,7 @@ func readWithMenu(t *testing.T, recorded []*pb.ChatMessage, menu *pb.ChatQuestio
 	if err != nil {
 		t.Fatalf("GetChatTranscript: %v", err)
 	}
-	return resp.Msg.GetMessages(), client
+	return resp.Msg.GetMessages()
 }
 
 func TestGetChatTranscript_EndsOnTheQuestionTheMenuShows(t *testing.T) {
@@ -96,5 +107,25 @@ func TestGetChatTranscript_TheMenuDecidesWhetherItsQuestionCanBeAnswered(t *test
 	}
 	if !got[1].GetQuestion().GetIsAnswerable() {
 		t.Fatalf("last question = %v, want the menu's answerable reading", got[1].GetQuestion())
+	}
+}
+
+func TestGetChatTranscript_ShowsThePromptWhenNoTranscriptWasFound_Chat_AC538502(t *testing.T) {
+	client := &menuAgentClient{transcriptAgentClient: transcriptAgentClient{resp: &pb.ReadTranscriptResponse{}}, menu: pickColour}
+	got := readTranscriptWith(t, client, &fakeChatPane{live: true, pane: "the menu"}, true)
+	if len(got) != 1 || got[0].GetQuestion().GetId() != "menu-colour" {
+		t.Fatalf("messages = %v, want the menu's question alone", got)
+	}
+}
+
+func TestGetChatTranscript_ShowsAPromptNoReaderKnowsAsItsTerminalDrawsIt_Chat_AC538504(t *testing.T) {
+	client := &menuAgentClient{transcriptAgentClient: transcriptAgentClient{resp: &pb.ReadTranscriptResponse{Exists: true}}, holdsPrompt: true}
+	got := readTranscriptWith(t, client, &fakeChatPane{live: true, pane: "Trust this server?\n> Yes\n  No\n\n\n"}, true)
+	if len(got) != 1 {
+		t.Fatalf("messages = %v, want the prompt", got)
+	}
+	question := got[0].GetQuestion()
+	if question.GetDetail() != "Trust this server?\n> Yes\n  No" || question.GetIsAnswerable() || !isUnreadPrompt(question) {
+		t.Fatalf("question = %v, want the terminal's text, to be answered there", question)
 	}
 }

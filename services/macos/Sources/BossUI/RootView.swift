@@ -146,14 +146,21 @@ public struct RootView: View {
       Text(c.message)
     }
     .modifier(EscapeKeeps(model: model))
+    .modifier(CatchUpLayer(model: model))
     .modifier(DeleteStaysInText())
     .modifier(BannerHost(model: model))
     .onChange(of: model.banner?.id) {
       if let banner = model.banner { ActionUndo.shared.offer(banner, in: undoManager, of: model) }
     }
+    .onChange(of: model.merges) { _, merges in
+      for (id, stage) in merges where stage == .merged { LookedAt.shared.did(id) }
+    }
     // Signed out, what waits for Undo must not go as whoever signs in next.
     .onChange(of: model.account?.isSignedIn == true) { _, isSignedIn in
-      if !isSignedIn { model.forgetLeaving() }
+      if !isSignedIn {
+        model.forgetLeaving()
+        model.sentFiles.clear()
+      }
     }
     // Enrolment that needs another device opens Settings on Security & access by itself.
     .onChange(of: model.settingsOpenRequest) { openSettings() }
@@ -247,6 +254,7 @@ public struct BossCommands: Commands {
       Button("Needs You") { model?.show(.view(.needs)) }.keyboardShortcut("2")
       Button("Working") { model?.show(.view(.working)) }.keyboardShortcut("3")
       Button("Trash") { model?.show(.trash) }
+      CatchUpCommand(model: model)
       Divider()
       Button("Command Menu…") { model?.isCommandMenuShown = true }.keyboardShortcut("k")
     }

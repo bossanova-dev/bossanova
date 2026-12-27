@@ -1398,6 +1398,22 @@ func ConfiguredAppDataDir(s Settings) (string, bool, error) {
 	return dir, true, nil
 }
 
+// AgentAccountHomesDirName is the folder under the app-data dir that holds, per
+// provider, one HOME per agent account.
+const AgentAccountHomesDirName = "accounts"
+
+// AgentAccountHomesDir is the folder holding provider's account HOMEs.
+func AgentAccountHomesDir(s Settings, provider string) (string, error) {
+	dir, ok, err := ConfiguredAppDataDir(s)
+	if err != nil || !ok {
+		dir, err = DefaultAppDataDir()
+	}
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, AgentAccountHomesDirName, provider), nil
+}
+
 // ConfiguredSocketPath returns the configured Unix socket path. socket_path
 // wins when set. If only app_data_dir is set, the socket defaults to
 // app_data_dir/bossd.sock. The boolean is false when neither setting applies.

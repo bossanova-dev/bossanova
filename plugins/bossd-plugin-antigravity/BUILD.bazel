@@ -13,6 +13,7 @@ go_library(
         "plugin.go",
         "procfiles.go",
         "prtitle.go",
+        "question_answer.go",
         "question_menu.go",
         "resolve.go",
         "runner.go",
@@ -28,6 +29,7 @@ go_library(
     deps = [
         "//lib/bossalib/contract/plugin/agenterr",
         "//lib/bossalib/contract/plugin/agentruntime",
+        "//lib/bossalib/contract/plugin/answertext",
         "//lib/bossalib/contract/plugin/childenv",
         "//lib/bossalib/contract/plugin/jsonlscan",
         "//lib/bossalib/contract/plugin/loginshell",
@@ -62,6 +64,7 @@ go_test(
         "pane_test.go",
         "permission_policy_test.go",
         "prtitle_test.go",
+        "question_answer_test.go",
         "question_menu_test.go",
         "resolve_test.go",
         "rotation_test.go",

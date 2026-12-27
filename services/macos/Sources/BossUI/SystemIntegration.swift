@@ -11,7 +11,8 @@ import SwiftUI
 import UserNotifications
 
 /// Posts a notification when a session starts needing the operator, and keeps the Dock badge at
-/// the needs-you count. Clicking a notification opens that session.
+/// the needs-you count. Clicking a notification opens that session, and its buttons answer from
+/// where the person is.
 @MainActor
 public final class NeedsYouNotifier: NSObject, UNUserNotificationCenterDelegate {
   @ObservationIgnored @SharedReader(.sessions) var list
@@ -21,9 +22,19 @@ public final class NeedsYouNotifier: NSObject, UNUserNotificationCenterDelegate 
   var backends: Task<Void, Never>?
   /// Sessions already needing the operator, so only a rising edge notifies.
   var needing: Set<String>?
+  /// Opens the main window, or brings it forward.
+  public var showMain: () -> Void = {}
+  let deliver: @MainActor (NeedsYouNotice) async -> Void
+  private var posting: Task<Void, Never>?
+  /// How long a notification waits for its question before it goes without.
+  let questionWait: Duration
 
-  public init(model: AppModel) {
-    self.model = model
+  public convenience init(model: AppModel) {
+    self.init(model: model, questionWait: .seconds(5)) { await $0.post() }
+  }
+
+  init(model: AppModel, questionWait: Duration, deliver: @escaping @MainActor (NeedsYouNotice) async -> Void) {
+    (self.model, self.questionWait, self.deliver) = (model, questionWait, deliver)
   }
 
   public func start() {
@@ -55,14 +66,23 @@ public final class NeedsYouNotifier: NSObject, UNUserNotificationCenterDelegate 
     if needing == nil && sessions.isEmpty { return }
     defer { needing = ids }
     guard let before = needing, model.notifyWhenNeeded else { return }
+    // Its buttons would act on what has been dealt with since.
+    let settled = list.isAwaitingAnswer ? [] : before.subtracting(ids).map(NeedsYouNotice.identifier)
+    if !settled.isEmpty { UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: settled) }
     for s in now where !before.contains(s.id) && model.notifies(about: s) {
-      let content = UNMutableNotificationContent()
-      content.title = s.need.map { "\($0.label): \(s.displayTitle)" } ?? s.displayTitle
-      content.body = s.attention.sentence.isEmpty ? s.reference : s.attention.sentence
-      content.userInfo = ["sessionID": s.id]
-      content.threadIdentifier = s.id
-      content.sound = .default
-      UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "needs-\(s.id)", content: content, trigger: nil))
+      Task {
+        let notice = await notice(about: s)
+        if needing?.contains(s.id) == true { post(notice) }
+      }
+    }
+  }
+
+  /// One at a time, as each adds its buttons to the set macOS keeps.
+  func post(_ notice: NeedsYouNotice) {
+    let last = posting
+    posting = Task {
+      await last?.value
+      await deliver(notice)
     }
   }
 
@@ -76,12 +96,8 @@ public final class NeedsYouNotifier: NSObject, UNUserNotificationCenterDelegate 
       }
       return
     }
-    guard let id = userInfo["sessionID"] as? String else { return }
-    await MainActor.run {
-      model.sidebarSelection = .view(.all)
-      model.selectedSessionID = id
-      NSApp.activate()
-    }
+    let info = userInfo.reduce(into: [String: String]()) { if let key = $1.key as? String { $0[key] = $1.value as? String } }
+    await act(response.actionIdentifier, reply: (response as? UNTextInputNotificationResponse)?.userText, info: info)
   }
 
   public nonisolated func userNotificationCenter(

@@ -14,6 +14,7 @@ public struct ShownFile: Sendable, Equatable, Identifiable {
   public let url: URL?
   /// A picture's size once turned upright.
   public let size: CGSize?
+  public var bytes: Int?
 }
 
 /// The files sent from this device, kept so that a chat can show them: a transcript has only the
@@ -28,6 +29,8 @@ public final class SentFiles {
     var bytes: Int?
     var width: Double?
     var height: Double?
+    /// Where it was typed from, for an agent on this computer.
+    var path: String?
   }
 
   struct Send: Codable, Equatable {
@@ -38,6 +41,9 @@ public final class SentFiles {
     var files: [File]
     /// The name of the turn it became, once that shows.
     var turn: String?
+
+    /// The files went as their own paths, which `words` begins with.
+    var isTyped: Bool { files.contains { $0.path != nil } }
   }
 
   static let maxSends = 300
@@ -56,17 +62,19 @@ public final class SentFiles {
 
   private var index: URL? { directory?.appendingPathComponent("index.json") }
   private func place(_ file: File) -> URL? {
-    file.bytes == nil ? nil : directory?.appendingPathComponent(file.id.uuidString, isDirectory: true).appendingPathComponent(file.name)
+    guard file.bytes == nil else { return directory?.appendingPathComponent(file.id.uuidString, isDirectory: true).appendingPathComponent(file.name) }
+    return file.path.flatMap { FileManager.default.fileExists(atPath: $0) ? URL(fileURLWithPath: $0) : nil }
   }
 
   // MARK: Sending
 
   /// Keeps what a message carries, from the moment it is sent. `id` is its outbox entry's.
-  public func keep(_ urls: [URL], of id: UUID, words: String, chatID: String, at: Date = Date()) {
+  /// `typed` says that the files went as their own paths, which `words` begins with.
+  public func keep(_ urls: [URL], of id: UUID, words: String, chatID: String, typed: Bool = false, at: Date = Date()) {
     read()
     guard isRead, let directory, !urls.isEmpty else { return }
     let files = urls.map { url in
-      var file = File(id: UUID(), name: url.lastPathComponent)
+      var file = File(id: UUID(), name: url.lastPathComponent, path: typed ? url.path : nil)
       let bytes = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? .max
       let to = directory.appendingPathComponent(file.id.uuidString, isDirectory: true)
       guard bytes <= Self.maxFileBytes, (try? Self.makePrivate(to)) != nil,
@@ -100,7 +108,7 @@ public final class SentFiles {
       let send = next[i]
       let turn = turns.first { turn in
         !taken.contains(turn.key) && (turn.at.map { $0 > send.at.addingTimeInterval(-Self.clockSlack) } ?? true)
-          && RecordedFiles.isTurn(turn.text, words: send.words, names: send.files.map(\.name))
+          && RecordedFiles.isTurn(turn.text, words: send.words, names: send.isTyped ? [] : send.files.map(\.name))
       }
       guard let turn else { continue }
       taken.insert(turn.key)
@@ -118,8 +126,7 @@ public final class SentFiles {
 
   /// The files of a turn: this device's own where it sent them, else what the turn says of each.
   public func files(ofTurn key: String, recorded: [RecordedFiles.File], in chatID: String) -> [ShownFile] {
-    guard !recorded.isEmpty else { return [] }
-    if let send = sends.first(where: { $0.turn == key && $0.chatID == chatID }) { return shown(send) }
+    if let send = send(ofTurn: key, in: chatID), send.isTyped || !recorded.isEmpty { return shown(send) }
     return recorded.enumerated().map { at, file in
       let kind = file.fileExtension.uppercased()
       return ShownFile(
@@ -128,12 +135,31 @@ public final class SentFiles {
     }
   }
 
+  /// A turn's words, without the paths and marks its files show as.
+  public func words(ofTurn key: String, text: String, in chatID: String) -> String {
+    guard let send = send(ofTurn: key, in: chatID), send.isTyped else { return RecordedFiles(text).words }
+    return RecordedFiles.words(of: text, typed: send.files.compactMap(\.path))
+  }
+
+  /// The files of a reply that has not shown as a turn yet: this device's own, else by the names it
+  /// was sent under elsewhere.
+  public func files(of entry: OutboxEntry) -> [ShownFile] {
+    let own = files(of: entry.id)
+    guard own.isEmpty else { return own }
+    return (entry.attachments ?? []).enumerated().map { at, file in
+      ShownFile(
+        id: "\(entry.id)-\(at)", name: file.name, fileExtension: URL(fileURLWithPath: file.name).pathExtension, isPicture: false, url: nil, size: nil)
+    }
+  }
+
+  private func send(ofTurn key: String, in chatID: String) -> Send? { sends.first { $0.turn == key && $0.chatID == chatID } }
+
   private func shown(_ send: Send) -> [ShownFile] {
     send.files.map { file in
       let size = if let w = file.width, let h = file.height { CGSize(width: w, height: h) } else { CGSize?.none }
       return ShownFile(
         id: file.id.uuidString, name: file.name, fileExtension: URL(fileURLWithPath: file.name).pathExtension, isPicture: size != nil,
-        url: place(file), size: size)
+        url: place(file), size: size, bytes: file.bytes)
     }
   }
 

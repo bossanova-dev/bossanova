@@ -35,6 +35,24 @@ public struct RecordedFiles: Sendable, Equatable {
     words = files.isEmpty ? turn : String(rest)
   }
 
+  /// A turn's words without the files typed ahead of them as their own paths, as they are for an
+  /// agent on this computer. The whole turn where it does not begin with them all.
+  public static func words(of turn: String, typed paths: [String]) -> String {
+    var rest = turn[...].drop(while: \.isWhitespace)
+    for path in paths {
+      let typed = LocalAttachments.typed(path)
+      if rest.hasPrefix(typed) {
+        rest = rest.dropFirst(typed.count)
+      } else if let mark = rest.prefixMatch(of: /\[Image #\d+\](?=\s|$)/) {
+        rest = rest[mark.range.upperBound...]
+      } else {
+        return turn
+      }
+      rest = rest.drop(while: \.isWhitespace)
+    }
+    return String(rest)
+  }
+
   /// Whether a turn is the message sent with these words and files.
   public static func isTurn(_ turn: String, words: String, names: [String]) -> Bool {
     RecordedReply.matches(turn, words: words, attachments: names.map { HeldReply.Attachment(uploadID: "", name: $0) })

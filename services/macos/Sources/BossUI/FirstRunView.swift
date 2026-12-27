@@ -224,17 +224,24 @@ struct AccountStep: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 16) {
-      Text(model.isCloudOnly ? "Sign in to Bossanova Cloud" : "Where do you want to work?").font(.title.bold())
+      if model.isCloudOnly {
+        Text("Sign in to Bossanova Cloud").font(.title.bold())
+      } else {
+        Text("Welcome to Bossanova").font(.title.bold())
+        Text("Run coding agents such as Claude Code and Codex side by side, and see at a glance which one needs you.")
+          .foregroundStyle(Palette.secondary)
+          .fixedSize(horizontal: false, vertical: true)
+      }
       HStack(alignment: .top, spacing: 16) {
         if !model.isCloudOnly {
           Choice(
-            icon: .device, title: "On this Mac",
-            detail: "Start right away. Sessions run here, and nothing leaves this Mac.", action: "Use This Mac",
+            icon: .computer, title: "On this Mac",
+            detail: "Start right away. No account needed: Bossanova keeps your sessions on this Mac.", action: "Use This Mac",
             prominent: model.account?.isSignedIn != true, action: onLocal)
         }
         Choice(
           icon: .globe, title: "Every machine",
-          detail: "Sign in to Bossanova Cloud to see every machine, share with your organization and use hosted review pages.",
+          detail: (model.isCloudOnly ? "" : "Optional. ") + "Sign in to Bossanova Cloud to see every machine, share with your organization and use hosted review pages.",
           action: "Sign In…", prominent: model.isCloudOnly && model.account?.isSignedIn != true
         ) { model.account?.signIn() }
       }
@@ -281,7 +288,7 @@ struct AccountStep: View {
         Text(detail).foregroundStyle(Palette.secondary).fixedSize(horizontal: false, vertical: true)
         Spacer(minLength: 0)
         if prominent {
-          Button(actionTitle, action: run).buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+          Button(actionTitle, action: run).pillButton(.accent, small: true).keyboardShortcut(.defaultAction)
         } else {
           Button(actionTitle, action: run)
         }
@@ -315,7 +322,7 @@ struct SkillsStep: View {
       if runBoss != nil, let args = Self.arguments(finding?.fixCommand) {
         HStack(spacing: 10) {
           Button(running ? "Working…" : Self.actionTitle(args)) { run(args) }
-            .buttonStyle(.borderedProminent)
+            .pillButton(.accent, small: true)
             .keyboardShortcut(.defaultAction)
             .disabled(running)
           if running { ProgressView().controlSize(.small) }

@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -273,15 +274,8 @@ func injectSessionStartReadyDeadline(cfg map[string]string, settings config.Sett
 }
 
 func isAgentProviderPlugin(pluginName string, settings config.Settings) bool {
-	if pluginName == "codex" || pluginName == "claude" || pluginName == "antigravity" {
-		return true
-	}
-	for _, known := range settings.KnownAgentProviders {
-		if pluginName == known {
-			return true
-		}
-	}
-	return false
+	builtIn := []string{"codex", "claude", "antigravity", "grok"}
+	return slices.Contains(builtIn, pluginName) || slices.Contains(settings.KnownAgentProviders, pluginName) || config.IsACPAgentName(settings, pluginName)
 }
 
 func preparePluginConfigForStart(cfg config.PluginConfig, settings config.Settings) config.PluginConfig {
@@ -289,6 +283,12 @@ func preparePluginConfigForStart(cfg config.PluginConfig, settings config.Settin
 	// Repair is not an agent provider, but its StartChatRun ceiling must track
 	// the daemon's resolved readiness deadline too.
 	cfg.Config = injectSessionStartReadyDeadline(cfg.Config, settings)
+	if config.IsACPAgent(cfg) {
+		// Without it the plugin says its settings are incomplete.
+		if dir, err := config.ACPStateDir(settings, cfg.Name); err == nil {
+			cfg.Config[config.ACPStateDirKey] = dir
+		}
+	}
 	return cfg
 }
 

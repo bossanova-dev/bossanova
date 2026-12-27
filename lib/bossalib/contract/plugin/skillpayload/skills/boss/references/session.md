@@ -156,7 +156,7 @@ Use --json on the non-interactive path for a machine-readable envelope instead o
 **Flags:**
 
 - `--account` — Account id or label to run this session under (empty = system default)
-- `--agent` — Override default agent plugin for this session (e.g. claude, codex, antigravity)
+- `--agent` — Override default agent plugin for this session (e.g. claude, codex, antigravity, grok)
 - `--base-branch` — Branch to cut the session's worktree from and open its draft PR against (empty = the repo's default base branch). Must exist on origin. Mutually exclusive with --pr and --quick-chat. Non-interactive --repo + --prompt path only
 - `--defer-pr` — Open no draft PR up front; a PR is opened at finalize only if the run produced commits. For runs not expected to change the repository. Pair with --tmux-unattended so a restart cannot strand commits before finalize. Non-interactive --repo + --prompt path only
 - `--detach` — A no-op on the non-interactive --repo + --prompt path, which always runs unattended (BOSS_UNATTENDED=true; skills take their headless branch), prints session-id as soon as the session exists, prints chat-id later if the daemon provides one, and streams setup progress on stderr; --tmux-unattended is the distinct durable-pane option
@@ -172,7 +172,7 @@ Use --json on the non-interactive path for a machine-readable envelope instead o
 - `--prompt` — Initial prompt / plan for the session (enables non-interactive mode when combined with --repo)
 - `--quick-chat` — Create a session with no worktree, branch, or PR, in the repository checkout. The agent starts when you attach; unattended runs want --defer-pr. Mutually exclusive with --defer-pr. Non-interactive --repo + --prompt path only
 - `--repo` — Repository id, name, or local path (enables non-interactive mode when combined with --prompt)
-- `--subagent-pool` — Where the session's subagents run: a third-party pool name, or anthropic. Claude session: its no-model subagents run on this pool while the main agent keeps its own; must differ from the main pool; explicit-tier, inherit, Explore and Plan subagents stay on the main pool. Codex or antigravity session: every Claude child it starts runs on this pool, on keys of that pool only. Omitted: the repo's default subagent pool, if it has one; --subagent-pool= (empty): none, even then. Non-interactive --repo + --prompt path only
+- `--subagent-pool` — Where the session's subagents run: a third-party pool name, or anthropic. Claude session: its no-model subagents run on this pool while the main agent keeps its own; must differ from the main pool; explicit-tier, inherit, Explore and Plan subagents stay on the main pool. Codex, antigravity or grok session: every Claude child it starts runs on this pool, on keys of that pool only. Omitted: the repo's default subagent pool, if it has one; --subagent-pool= (empty): none, even then. Non-interactive --repo + --prompt path only
 - `--title` — Session title (optional, auto-derived from prompt when absent)
 - `--tmux-unattended` — Host the session in a durable tmux pane that survives a daemon restart and is attach-safe (independent of --detach, which only governs whether this command attaches a chat pane before it exits). Not needed for unattended mode: every --repo + --prompt run already gets BOSS_UNATTENDED=true
 - `--tracker-id` — External issue id to bind this session to (e.g. PROJ-42)

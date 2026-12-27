@@ -358,6 +358,7 @@ struct MachineSettingsPage: View {
   let machine: Machine
   @State var settings: MachineSettings?
   @State var saved: MachineSettings?
+  @State var agents: [String] = []
   @State var error: String?
   @State var isSaving = false
 
@@ -381,7 +382,8 @@ struct MachineSettingsPage: View {
             try await model.router.current.setEncryptionRequired(machineID: machine.id, on)
           },
           saved: $saved,
-          error: $error
+          error: $error,
+          agents: agents
         )
         SettingsFormButtons(error: error) {
           Button("Revert") { settings = saved }.pillButton().disabled(settings == saved)
@@ -406,6 +408,7 @@ struct MachineSettingsPage: View {
       settings = s
       saved = s
       error = nil
+      agents = (try? await model.router.current.agents(machineID: machine.id)) ?? []
     } catch {
       self.error = error.localizedDescription
     }
@@ -437,7 +440,7 @@ struct MachineSettingsSections: View {
   @Binding var saved: MachineSettings?
   @Binding var error: String?
 
-  static let agents = ["antigravity", "claude", "codex", "opencode"]
+  var agents: [String] = []
 
   var body: some View {
     SettingsSection("General") {
@@ -491,11 +494,8 @@ struct MachineSettingsSections: View {
     }
   }
 
-  /// The four agents, and the machine's own default when it names another.
   var agentOptions: [(value: String, label: String)] {
-    let known = Self.agents.map { ($0, AgentChoice.agentLabel($0)) }
-    let current = settings.defaultAgent
-    return (Self.agents + [""]).contains(current) ? known : known + [(current, current)]
+    AgentChoice.defaults(reported: agents, current: settings.defaultAgent).filter { !$0.isEmpty }.map { ($0, AgentChoice.agentLabel($0)) }
   }
 
   func optional(_ title: String, _ on: Bool, set: @escaping (Bool) -> Void) -> some View {

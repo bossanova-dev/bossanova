@@ -127,7 +127,7 @@ func TestInitCronAgentEligibilityAntigravity_BossInit_AC261902(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(elig) != 3 || elig[0].Name != "claude" || elig[1].Name != "codex" || elig[2].Name != "antigravity" {
+		if len(elig) != 4 || elig[0].Name != "claude" || elig[1].Name != "codex" || elig[2].Name != "antigravity" {
 			t.Fatalf("unexpected eligibility order: %+v", elig)
 		}
 		if elig[2].Eligible() || elig[2].CLIPath == "" {

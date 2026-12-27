@@ -212,14 +212,14 @@ func (g *group) runAccountAddCodex(cmd *cobra.Command) error {
 }
 
 // runAccountAddInteractive drives the interactive `boss account add` login flow
-// for providers without a --token-stdin escape hatch (codex, antigravity).
+// for providers without a --token-stdin escape hatch (codex, antigravity, grok).
 func (g *group) runAccountAddInteractive(cmd *cobra.Command, provider string) error {
-	binName, binFlag, tokenErr := "codex", "--codex-bin",
-		"--token-stdin is not supported for codex; codex registration uses an interactive device flow"
-	if provider == "antigravity" {
-		binName, binFlag, tokenErr = "agy", "",
-			"--token-stdin is not supported for antigravity; antigravity registration uses an interactive OAuth flow"
+	binName, binFlag, flow := accountflow.LoginBinary(provider), "", "browser login"
+	isCodex := binName == ""
+	if isCodex {
+		binName, binFlag, flow = "codex", "--codex-bin", "device"
 	}
+	tokenErr := fmt.Sprintf("--token-stdin is not supported for %s; %[1]s registration uses an interactive %s flow", provider, flow)
 	bin, flags, err := g.prepareInteractiveAdd(cmd, provider, binName, binFlag, tokenErr)
 	if err != nil {
 		return err
@@ -230,9 +230,9 @@ func (g *group) runAccountAddInteractive(cmd *cobra.Command, provider string) er
 	}
 	execRunner := accountflow.NewOSExec()
 	prompter := accountflow.NewIOPrompter(cmd.InOrStdin(), cmd.OutOrStdout())
-	if provider == "antigravity" {
-		return accountflow.RunAntigravityAdd(cmd.Context(), accountflow.AntigravityOptions{
-			AgyBin:   bin.Path,
+	if !isCodex {
+		return accountflow.RunLoginAdd(cmd.Context(), provider, accountflow.LoginOptions{
+			Bin:      bin.Path,
 			BinEnv:   bin.Env,
 			Exec:     execRunner,
 			Prompter: prompter,
@@ -273,19 +273,19 @@ func (g *group) runAccountReauth(cmd *cobra.Command, id string) error {
 	provider := "codex"
 	if accounts, lerr := c.ListAgentAccounts(cmd.Context(), "", false); lerr == nil {
 		for _, a := range accounts {
-			if a.GetId() == strings.TrimSpace(id) && strings.EqualFold(a.GetProvider(), "antigravity") {
-				provider = "antigravity"
+			if a.GetId() == strings.TrimSpace(id) {
+				provider = strings.ToLower(a.GetProvider())
 				break
 			}
 		}
 	}
-	if provider == "antigravity" {
-		bin, err := g.resolveAgentBin(cmd, "agy", "", id)
+	if binName := accountflow.LoginBinary(provider); binName != "" {
+		bin, err := g.resolveAgentBin(cmd, binName, "", id)
 		if err != nil {
 			return err
 		}
-		return accountflow.RunAntigravityReauth(cmd.Context(), accountflow.AntigravityOptions{
-			AgyBin:   bin.Path,
+		return accountflow.RunLoginReauth(cmd.Context(), provider, accountflow.LoginOptions{
+			Bin:      bin.Path,
 			BinEnv:   bin.Env,
 			Exec:     accountflow.NewOSExec(),
 			Prompter: accountflow.NewIOPrompter(cmd.InOrStdin(), cmd.OutOrStdout()),

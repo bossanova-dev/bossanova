@@ -1,0 +1,15 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "prtitle",
+    srcs = ["prtitle.go"],
+    importpath = "github.com/recurser/bossalib/contract/plugin/prtitle",
+    visibility = ["//visibility:public"],
+    deps = ["//lib/bossalib/gen/bossanova/v1:bossanova"],
+)
+
+go_test(
+    name = "prtitle_test",
+    srcs = ["prtitle_test.go"],
+    embed = [":prtitle"],
+)

@@ -33,7 +33,7 @@ const (
 	// PoolMainDescription and PoolSubagentDescription head the two pickers.
 	PoolMainDescription     = "Choose the pool this agent runs on."
 	PoolSubagentDescription = "Choose where subagents that do not name a model run."
-	// PoolCompanionDescription heads the only picker a Codex or Antigravity
+	// PoolCompanionDescription heads the only picker a Codex, Antigravity or Grok
 	// session has: those agents run on their own account, and the choice is
 	// where the Claude subagents they start run.
 	PoolCompanionDescription = "Choose where this agent's Claude subagents run."
@@ -52,7 +52,7 @@ const (
 
 // companionAgentNames are the agents that are not Claude but start Claude
 // subagents (`claude -p`) that can run on a vendor pool.
-var companionAgentNames = []string{"codex", "antigravity"}
+var companionAgentNames = []string{"codex", "antigravity", "grok"}
 
 // HasClaudeSubagents reports whether an agent other than Claude starts Claude
 // subagents of its own. Its session has one pool choice, for those subagents,
@@ -146,7 +146,7 @@ func SubagentPoolOptions(pools []agentcred.PoolSummary, mainPool, repoDefault st
 	return withRepoDefaultLead(opts, pools, mainPool, repoDefault, poolLabelSubagentSame)
 }
 
-// CompanionPoolOptions lists where a Codex or Antigravity session's Claude
+// CompanionPoolOptions lists where a Codex, Antigravity or Grok session's Claude
 // subagents can run: Anthropic first, which is what they use without a choice
 // and sends nothing, then the vendor pools alphabetically. A repo default
 // leads instead, and Anthropic then becomes an explicit row.

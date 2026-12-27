@@ -5,6 +5,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -34,7 +35,7 @@ func TestRunAntigravityAddCapturesAndStoresToken(t *testing.T) {
 		testResult: &pb.TestAgentAccountResponse{LiveSmokeRan: true, Account: &pb.AgentAccount{Id: "acc-agy-1", Provider: "antigravity", Label: "work", Status: "active", Health: "ok"}},
 	}
 
-	err := RunAntigravityAdd(context.Background(), AntigravityOptions{
+	err := RunLoginAdd(context.Background(), "antigravity", LoginOptions{
 		Exec:     exec,
 		Prompter: prompter,
 		Client:   client,
@@ -44,7 +45,7 @@ func TestRunAntigravityAddCapturesAndStoresToken(t *testing.T) {
 		Priority: 2,
 	})
 	if err != nil {
-		t.Fatalf("RunAntigravityAdd: %v", err)
+		t.Fatalf("RunLoginAdd: %v", err)
 	}
 	if len(exec.args) == 0 || exec.args[0] != "-p" {
 		t.Errorf("unexpected agy args: %v", exec.args)
@@ -99,7 +100,7 @@ func TestRunAntigravityReauthReplacesExistingAccount(t *testing.T) {
 		},
 	}
 
-	err := RunAntigravityReauth(context.Background(), AntigravityOptions{
+	err := RunLoginReauth(context.Background(), "antigravity", LoginOptions{
 		Exec:     exec,
 		Prompter: prompter,
 		Client:   client,
@@ -107,12 +108,58 @@ func TestRunAntigravityReauthReplacesExistingAccount(t *testing.T) {
 		Timeout:  5 * time.Second,
 	}, "acc-agy-1")
 	if err != nil {
-		t.Fatalf("RunAntigravityReauth: %v", err)
+		t.Fatalf("RunLoginReauth: %v", err)
 	}
 	if len(client.refreshReqs) != 1 || client.refreshReqs[0].GetId() != "acc-agy-1" || !client.refreshReqs[0].GetTestAfterSave() {
 		t.Fatalf("unexpected RefreshAgentAccount requests: %+v", client.refreshReqs)
 	}
 	if !strings.Contains(strings.Join(prompter.said, "\n"), reauthVerifiedMarker) {
 		t.Errorf("expected verified line in output, got: %v", prompter.said)
+	}
+}
+
+// The output is what Grok 1.0.116 prints for `grok login --device-auth` with no
+// terminal.
+func TestRunLoginAddGrokShowsTheDeviceLinkAndStoresTheLogin(t *testing.T) {
+	homeDir := t.TempDir()
+	authJSON := []byte(`{"https://auth.x.ai::client":{"key":"fake-key","auth_mode":"oidc","user_id":"user-1","refresh_token":"fake-refresh"}}`)
+	proc := newScriptedProc([]string{
+		"To sign in, open this URL in your browser:",
+		"  https://accounts.x.ai/oauth2/device?user_code=ABCD-1234",
+		"",
+		"Waiting for authorization...", // ellipsis: literal-dots ok
+	}, nil)
+	proc.waitHook = func() error {
+		return os.WriteFile(filepath.Join(homeDir, "auth.json"), authJSON, 0o600)
+	}
+	exec := &fakeExec{proc: proc}
+	prompter := &fakePrompter{}
+	client := &fakeAccountClient{
+		addResult:  &pb.AgentAccount{Id: "acc-grok-1", Provider: "grok", Label: "work"},
+		testResult: &pb.TestAgentAccountResponse{LiveSmokeRan: true, Account: &pb.AgentAccount{Id: "acc-grok-1", Provider: "grok", Label: "work", Status: "active", Health: "ok"}},
+	}
+	err := RunLoginAdd(context.Background(), "grok", LoginOptions{
+		Exec:     exec,
+		Prompter: prompter,
+		Client:   client,
+		HomeDir:  func() (string, error) { return homeDir, nil },
+		Timeout:  5 * time.Second,
+		Label:    "work",
+	})
+	if err != nil {
+		t.Fatalf("RunLoginAdd: %v", err)
+	}
+	if got := strings.Join(exec.args, " "); got != "login --device-auth" {
+		t.Errorf("grok args = %q", got)
+	}
+	if !slices.Contains(exec.extraEnv, "GROK_HOME="+homeDir) || !slices.Contains(exec.extraEnv, "GROK_AUTH_PATH=") {
+		t.Errorf("env does not isolate the login: %v", exec.extraEnv)
+	}
+	said := strings.Join(prompter.said, "\n")
+	if !strings.Contains(said, "https://accounts.x.ai/oauth2/device?user_code=ABCD-1234") || !strings.Contains(said, "code ABCD-1234") {
+		t.Errorf("the device link and code were not shown: %q", said)
+	}
+	if len(client.addReqs) != 1 || client.addReqs[0].GetProvider() != "grok" || !bytes.Equal(client.addReqs[0].GetCredential(), authJSON) {
+		t.Errorf("unexpected AddAgentAccount requests: %+v", client.addReqs)
 	}
 }

@@ -57,6 +57,13 @@ public final class DaemonSupervisor {
     }
   }
 
+  /// Tries again at once, for a person who asks, rather than at the next check.
+  public func startAgain() {
+    lastStart = nil
+    state = .starting
+    Task { await tick() }
+  }
+
   func tick() async {
     if await reachable() {
       state = .running
@@ -80,7 +87,7 @@ public final class DaemonSupervisor {
         }
         try await Task.sleep(for: .milliseconds(500))
       }
-      state = .stopped("bossd did not come up. See `boss daemon doctor`.")
+      state = .stopped("The part of Bossanova that runs your sessions did not start in time.")
     } catch {
       state = .stopped(error.localizedDescription)
     }

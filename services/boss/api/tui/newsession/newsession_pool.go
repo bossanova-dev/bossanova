@@ -89,7 +89,7 @@ func (m *Model) subagentPoolOptions() []ui.PoolOption {
 }
 
 // enterPoolStep opens the first pool step the agent has: the main-agent pool
-// for Claude, the subagent pool alone for a Codex or Antigravity session.
+// for Claude, the subagent pool alone for a Codex, Antigravity or Grok session.
 func (m *Model) enterPoolStep() {
 	if m.mainPoolStepApplies() {
 		m.enterPoolSelect()

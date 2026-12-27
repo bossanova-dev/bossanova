@@ -137,7 +137,7 @@ func (g *Group) NewCmd() *cobra.Command {
 			return g.runNew(cmd)
 		},
 	}
-	cmd.Flags().String("agent", "", "Override default agent plugin for this session (e.g. claude, codex, antigravity)")
+	cmd.Flags().String("agent", "", "Override default agent plugin for this session (e.g. claude, codex, antigravity, grok)")
 	cmd.Flags().String("repo", "", "Repository id, name, or local path (enables non-interactive mode when combined with --prompt)")
 	cmd.Flags().String("prompt", "", "Initial prompt / plan for the session (enables non-interactive mode when combined with --repo)")
 	cmd.Flags().String("base-branch", "",
@@ -153,7 +153,7 @@ func (g *Group) NewCmd() *cobra.Command {
 	cmd.Flags().String("subagent-pool", "",
 		"Where the session's subagents run: a third-party pool name, or anthropic. Claude session: its no-model subagents "+
 			"run on this pool while the main agent keeps its own; must differ from the main pool; explicit-tier, inherit, "+
-			"Explore and Plan subagents stay on the main pool. Codex or antigravity session: every Claude child it starts "+
+			"Explore and Plan subagents stay on the main pool. Codex, antigravity or grok session: every Claude child it starts "+
 			"runs on this pool, on keys of that pool only. Omitted: the repo's default subagent pool, if it has one; "+
 			"--subagent-pool= (empty): none, even then. Non-interactive --repo + --prompt path only")
 	cmd.Flags().Bool("detach", false,

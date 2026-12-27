@@ -86,7 +86,7 @@ public enum SessionFacet: String, Sendable, CaseIterable, Codable, Identifiable 
     case .needs: SessionNeed(rawValue: value)?.label ?? value
     case .reviewPage: value == "yes" ? "Has a review page" : "No review page"
     case .size: ["s": "Under 300 lines", "m": "300 to 1,000 lines", "l": "Over 1,000 lines"][value] ?? value
-    case .agent: ["claude": "Claude", "codex": "Codex"][value] ?? value
+    case .agent: AgentChoice.agentLabel(value)
     default: names[value] ?? value
     }
   }

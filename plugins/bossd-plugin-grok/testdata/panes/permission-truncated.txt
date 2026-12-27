@@ -1,0 +1,40 @@
+
+… 28 earlier lines · /transcript to view
+  make line28
+  make line29
+  make line30
+  make line31
+  make line32
+  make line33
+  make line34
+  make line35
+  make line36
+  make line37
+  make line38
+  make line39
+  make line40
+  make line41
+  make line42
+  make line43
+  make line44
+  make line45
+  make line46
+  make line47
+  make line48
+  make line49
+  make line50
+◆ Run the requested command… 5.7s                                                                              6.2s ⇣120
+┃
+┃  ›  Run the requested command
+┃  │ make line1
+┃  │ make line2
+┃  │ make line3
+┃  │ make line4
+┃  … Ctrl+F to expand
+┃  ← widen scope
+┃
+┃  2 (●) Yes, proceed
+┃  3 (○) No, reject (type to add feedback)
+┃  4 (○) Never allow: make line1
+┃    (○) Yes, and don't ask again for anything (always-approve mode)
+┃

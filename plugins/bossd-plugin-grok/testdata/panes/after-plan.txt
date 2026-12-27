@@ -1,0 +1,40 @@
+╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│                                                                                                                      │
+│                                                      ⠀⠀⠀⣀⣤⣤⣀⠀⠀⡠                                                      │
+│                                                      ⠀⢀⡾⠋⠁⠀⢁⢴⡎⠀                                                      │
+│                                                      ⠀⢸⡇⠀⠀⠐⠁⢀⣿⠀                                                      │
+│                                                      ⠀⢈⠗⢀⣀⣀⣠⡾⠃⠀                                                      │
+│                                                      ⠐⠁⠀⠈⠉⠉⠉⠀⠀⠀                                                      │
+│                                                                                                                      │
+│ Grok Build  1.0.116                                                                                                  │
+│ /h/u/.c/boss-grok/work                                                                                               │
+│ Model · Scripted                                                                                                     │
+│ /help for commands                                                                                                   │
+│                                                                                                                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+❯ PLANIT
+
+◆ Plan mode entered
+
+Plan file: /home/user/.cache/boss-grok/home-ask/sessions/%2Fhome%2Fuser%2F.cache%2Fboss-grok%2Fwork/01a2b575-db69-
+7b23-9bab-6a939ef6662e/plan.md
+Agent entered plan mode · active permission mode: ask · file edits outside session plan.md blocked until plan mode exits
+No plan written yet.
+
+Approve to leave plan mode and start implementing, request changes to send the agent back to planning, or quit to
+abandon.
+◆ Plan mode exited
+
+Plan file: /home/user/.cache/boss-grok/home-ask/sessions/%2Fhome%2Fuser%2F.cache%2Fboss-grok%2Fwork/01a2b575-db69-
+7b23-9bab-6a939ef6662e/plan.md
+Plan approved · plan mode off · active permission mode: ask
+Done: Plan mode exit approved. No plan content was found — you can proceed.
+Worked for 5.6s
+minimal · /help
+❯
+Scripted · 120 / 128k (0%) · ctrl+o transcript
+
+
+
+

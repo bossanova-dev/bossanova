@@ -1,0 +1,40 @@
+╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│                                                                                                                      │
+│                                                      ⠀⠀⠀⣀⣤⣤⣀⠀⠀⡠                                                      │
+│                                                      ⠀⢀⡾⠋⠁⠀⢁⢴⡎⠀                                                      │
+│                                                      ⠀⢸⡇⠀⠀⠐⠁⢀⣿⠀                                                      │
+│                                                      ⠀⢈⠗⢀⣀⣀⣠⡾⠃⠀                                                      │
+│                                                      ⠐⠁⠀⠈⠉⠉⠉⠀⠀⠀                                                      │
+│                                                                                                                      │
+│ Grok Build  1.0.116                                                                                                  │
+│ /h/u/.c/boss-grok/work                                                                                               │
+│ Model · Scripted                                                                                                     │
+│ /help for commands                                                                                                   │
+│                                                                                                                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+❯ SHELL[make -n zed]
+
+◆ Rejected make -n zed
+
+  User rejected the execution for tool `run_terminal_command`
+Turn cancelled because a permission was denied in 5.5s.
+
+❯ use ninja instead
+
+Done: hello from the scripted model
+Worked for 0.4s
+minimal · /help
+❯
+Scripted · 120 / 128k (0%) · ctrl+o transcript
+
+
+
+
+
+
+
+
+
+
+

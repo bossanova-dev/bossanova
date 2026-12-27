@@ -26,6 +26,7 @@ struct BossanovaApp: App {
   static let launchesInBackground = ProcessInfo.processInfo.environment["BOSS_LAUNCH_IN_BACKGROUND"] == "1"
 
   init() {
+    KeychainScope.neverAsk()
     if Self.launchesInBackground { MainActor.assumeIsolated { _ = NSApplication.shared.setActivationPolicy(.accessory) } }
     MainActor.assumeIsolated { Palette.paintWindowGrounds() }
     // UI tests and demos run against the fixed preview world with a pinned clock.
@@ -35,7 +36,7 @@ struct BossanovaApp: App {
     let account = MainActor.assumeIsolated {
       Self.isSandboxed
         ? AccountModel(local: { UnconfiguredBackend() })
-        : AccountModel(local: { LocalDaemonBackend() }, localDeviceApprover: fake ? nil : LocalDaemonBackend())
+        : AccountModel(local: { LocalDaemonBackend() }, worksSignedOut: true, localDeviceApprover: fake ? nil : LocalDaemonBackend())
     }
     let preview = fake ? FakeBackend.preview() : nil
     let backend = preview ?? MainActor.assumeIsolated { account.initialBackend() }
@@ -79,6 +80,9 @@ struct BossanovaApp: App {
           if !isFake, !Self.isSandboxed, supervisor.boss != nil {
             model.runBoss = { [supervisor] args in try await supervisor.runBoss(args) }
           }
+          if !isFake, !Self.isSandboxed, supervisor.managesDaemon {
+            model.startDaemon = { [supervisor] in supervisor.startAgain() }
+          }
           model.startFollowingBackend()
           if !isFake { model.startAutomaticEnrolment() }
         }
@@ -98,8 +102,10 @@ struct BossanovaApp: App {
         .onChange(of: model.hasCompletedFirstRun) { _, done in
           if done, !isFake, !Self.isSandboxed { model.startRecoveryPhraseCheck() }
         }
-        .onChange(of: supervisor.state, initial: true) { _, state in
+        .onChange(of: supervisor.state, initial: true) { before, state in
           model.daemon = AppModel.DaemonInfo(state, managed: supervisor.managesDaemon)
+          // The list read failed while bossd was down; it reads again now rather than at its next try.
+          if state == .running, before == .starting { model.router.readAgain() }
         }
     }
     .defaultSize(width: 1440, height: 900)

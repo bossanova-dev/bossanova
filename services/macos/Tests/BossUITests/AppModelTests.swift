@@ -707,6 +707,38 @@ import Testing
     }
   }
 
+  /// An expired sign-in used to leave a red error; the app works on this Mac without an account.
+  @Test("an expired sign-in gives way to this Mac’s sessions @onboarding-auth.AC541202")
+  func anExpiredSignInGivesWayToThisMacsSessions() async throws {
+    let fake = FakeBackend.preview()
+    let router = BackendRouter(fake)
+    let store = MemoryTokenStore(
+      CloudTokens(accessToken: "a", refreshToken: "dead", email: "d@acme.dev", environment: .staging))
+    let config = URLSessionConfiguration.ephemeral
+    config.protocolClasses = [RefusingRefresh.self]
+    try await withDependencies { $0.backend = router } operation: {
+      let auth = CloudAuth(store: store, session: URLSession(configuration: config))
+      let account = AccountModel(
+        auth: auth, local: { fake }, worksSignedOut: true,
+        enrolmentStore: MemoryDeviceEnrolmentStore(),
+        deviceKeyStore: { _ in MemoryDeviceKeyStore() },
+        joinAnchorStore: MemoryDeviceJoinAnchorStore(),
+        enrolmentRefresher: { _, _ in .empty })
+      router.set(account.initialBackend())
+      #expect(account.isSignedIn)
+
+      // An older sign-in's refusal, arriving late, leaves this one alone.
+      account.signInExpired(refreshToken: "older")
+      #expect(account.isSignedIn)
+
+      await #expect(throws: BackendError.self) { try await auth.accessToken() }
+      #expect(await eventually { account.expiredSignIn == .staging })
+      #expect(account.state == .signedOut && store.load() == nil)
+      let current = try #require(router.current as? FakeBackend)
+      #expect(current === fake)
+    }
+  }
+
   @Test func layoutAndPropertiesAreKeptBetweenLaunches() throws {
     let defaults = try #require(UserDefaults(suiteName: "display-\(UUID())"))
     let m = AppModel(preferences: defaults)
@@ -1155,4 +1187,17 @@ final class RefusingDeviceFlow: URLProtocol, @unchecked Sendable {
     }
     return data
   }
+}
+
+/// WorkOS refusing a stored sign-in, in the JSON only WorkOS itself answers with.
+final class RefusingRefresh: URLProtocol, @unchecked Sendable {
+  override class func canInit(with request: URLRequest) -> Bool { true }
+  override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+  override func startLoading() {
+    let response = HTTPURLResponse(url: request.url!, statusCode: 400, httpVersion: nil, headerFields: nil)!
+    client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+    client?.urlProtocol(self, didLoad: Data(#"{"error":"invalid_grant"}"#.utf8))
+    client?.urlProtocolDidFinishLoading(self)
+  }
+  override func stopLoading() {}
 }

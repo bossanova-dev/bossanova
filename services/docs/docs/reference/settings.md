@@ -198,6 +198,27 @@ an agent explicitly.
 | `mode`                         | string                      | `""`      | Pass `--mode` to `agy`: `accept-edits`, `auto` or `plan`. Empty passes no flag.                              |
 | `model`                        | string                      | `""`      | Fallback `--model` for runs without their own, such as `gemini-4-neon-medium`. Empty uses the `agy` default. |
 
+## `grok` plugin `config` keys
+
+| Key                            | Type                        | Default   | Description                                                                                                                                   |
+| ------------------------------ | --------------------------- | --------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `dangerously_skip_permissions` | string `"true"` / `"false"` | `"false"` | Pass `--always-approve` to the Grok CLI.                                                                                                      |
+| `permission_mode`              | string                      | `""`      | Pass `--permission-mode` to `grok`: `default`, `acceptEdits`, `auto` or `plan`. Empty passes no flag.                                         |
+| `model`                        | string                      | `""`      | Fallback `--model` for runs without their own. Empty uses Grok's default.                                                                     |
+| `effort`                       | string                      | `""`      | Fallback `--effort` for runs without their own: `none`, `minimal`, `low`, `medium`, `high`, `xhigh` or `max`. Empty uses the model's default. |
+
+## Added agents' `config` keys
+
+An agent added with `boss plugin acp add` has an entry under its own name.
+
+| Key                            | Type                        | Default   | Description                                                                |
+| ------------------------------ | --------------------------- | --------- | -------------------------------------------------------------------------- |
+| `agent`                        | string (JSON)               |           | How to start the agent. Written by `boss plugin acp add`.                  |
+| `dangerously_skip_permissions` | string `"true"` / `"false"` | `"false"` | Answer yes to every permission request.                                    |
+| `mode`                         | string                      | `""`      | The mode a chat starts in, by the agent's own name for it.                 |
+| `model`                        | string                      | `""`      | Fallback model for runs without their own. Empty uses the agent's default. |
+| `effort`                       | string                      | `""`      | Fallback reasoning effort for runs without their own.                      |
+
 ## `repair` fields
 
 | Field                    | Type   | Default       | Description                                                                                                                                                                                                                                                                                                        |

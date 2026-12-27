@@ -19,7 +19,7 @@ func (p *responseWriteRecorder) Write(b []byte) (int, error) {
 func (p *responseWriteRecorder) Close() error { return nil }
 
 // TestResponseLoopForwardsTerminalResponses verifies that responseLoop sends
-// emulator-generated terminal capability responses back to the PTY.
+// emulator-generated terminal responses back to the PTY.
 func TestResponseLoopForwardsTerminalResponses(t *testing.T) {
 	reader, writer, err := os.Pipe()
 	if err != nil {
@@ -42,9 +42,10 @@ func TestResponseLoopForwardsTerminalResponses(t *testing.T) {
 		<-d.respDone
 	}()
 
-	// CSI c asks for primary device attributes. The emulator generates a
-	// response on its input pipe, which responseLoop must forward to the PTY.
-	if _, err := emulator.Write([]byte("\x1b[c")); err != nil {
+	// CSI 6n asks for the cursor position. The emulator generates a response on
+	// its input pipe, which responseLoop must forward to the PTY. Unlike device
+	// attributes, this reply does not change as cvt gains features.
+	if _, err := emulator.Write([]byte("\x1b[3;7H\x1b[6n")); err != nil {
 		t.Fatalf("emulator.Write: %v", err)
 	}
 	if err := reader.SetReadDeadline(time.Now().Add(time.Second)); err != nil {
@@ -56,7 +57,7 @@ func TestResponseLoopForwardsTerminalResponses(t *testing.T) {
 		t.Fatalf("read forwarded terminal response: %v", err)
 	}
 
-	const want = "\x1b[?62;1;6;22c"
+	const want = "\x1b[3;7R"
 	if got := string(buf[:n]); got != want {
 		t.Errorf("forwarded response = %q, want %q", got, want)
 	}

@@ -19,10 +19,12 @@ import (
 )
 
 var pluginBins = []string{
+	"bossd-plugin-acp",
 	"bossd-plugin-antigravity",
 	"bossd-plugin-claude",
 	"bossd-plugin-codex",
 	"bossd-plugin-dependabot",
+	"bossd-plugin-grok",
 	"bossd-plugin-linear",
 	"bossd-plugin-opencode",
 	"bossd-plugin-repair",

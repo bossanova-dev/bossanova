@@ -1,0 +1,40 @@
+
+[36m▌[39m [1mWhich colour did I choose earlier? One word.[0m
+
+Green
+
+[36m▌[39m [1mUse AskUserQuestion to ask which sizes, multi-select (Small, Medium, Large), then run: touch b.txt[0m
+
+ Sizes
+
+[36m ▸ 1. [ ] Small: Include small[39m
+   2. [ ] Medium: Include medium
+   3. [ ] Large: Include large
+   4. Type your own answer
+[2m #kjhm9p · space to tick · enter to answer · esc to stop[0m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

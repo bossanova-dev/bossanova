@@ -311,3 +311,16 @@ func TestSignalBossdPluginProcessesFiltersBeforeSignaling(t *testing.T) {
 		t.Fatalf("signalled PIDs = %v, want [100 300]", signalled)
 	}
 }
+
+func TestBossdPluginProcessMatcherSparesACPChats(t *testing.T) {
+	matches := bossdPluginProcessMatcher([]config.PluginConfig{{Name: "goose", Path: "/opt/plugins/bossd-plugin-acp"}})
+	for command, want := range map[string]bool{
+		"/opt/plugins/bossd-plugin-acp":                  true,
+		"/opt/plugins/bossd-plugin-acp chat --launch {}": false,
+		"/opt/plugins/bossd-plugin-acp run --launch {}":  false,
+	} {
+		if got := matches(command); got != want {
+			t.Errorf("matches(%q) = %v, want %v", command, got, want)
+		}
+	}
+}

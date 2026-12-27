@@ -1,0 +1,17 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "state",
+    srcs = [
+        "question.go",
+        "state.go",
+        "transcript.go",
+    ],
+    importpath = "github.com/recurser/bossd-plugin-acp/internal/state",
+    visibility = ["//plugins/bossd-plugin-acp:__subpackages__"],
+    deps = [
+        "//lib/bossalib/contract/plugin/acpagent",
+        "//lib/bossalib/contract/plugin/agentsession",
+        "//lib/bossalib/contract/plugin/jsonlscan",
+    ],
+)

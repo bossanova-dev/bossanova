@@ -207,3 +207,29 @@ func TestDetectStalePaneProxyPorts(t *testing.T) {
 		})
 	}
 }
+
+// TestOpenPanesProxyPort covers the port a restart should keep: whatever open
+// Claude panes are baked to, and nothing when none is readable.
+func TestOpenPanesProxyPort(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		enabled    bool
+		hasSession bool
+		bakedURL   string
+		want       int
+	}{
+		{"open pane", true, true, "http://127.0.0.1:56249/s/tok", 56249},
+		{"no baked url", true, true, "", 0},
+		{"another host", true, true, "http://example.com:56249/s/tok", 0},
+		{"dead pane", true, false, "http://127.0.0.1:56249/s/tok", 0},
+		{"proxy disabled", false, true, "http://127.0.0.1:56249/s/tok", 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// The proxy has not bound yet when the port is asked for.
+			lc, _ := newStaleSweepLifecycle(t, 0, tc.enabled, stubTmuxForSweep(tc.hasSession, tc.bakedURL), &captureAuditStore{})
+			if got := lc.OpenPanesProxyPort(context.Background()); got != tc.want {
+				t.Fatalf("OpenPanesProxyPort() = %d, want %d", got, tc.want)
+			}
+		})
+	}
+}

@@ -48,13 +48,23 @@ public struct AgentChoice: Sendable, Equatable {
     return AgentChoice(agent: first, model: model, effort: effort)
   }
 
+  /// The agents a machine's default can be set to: the built-in ones, any it was given besides,
+  /// and the one it has now, which can be neither.
+  public static func defaults(reported: [String], current: String) -> [String] {
+    (builtIn + reported + [current]).reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
+  }
+
+  static let builtIn = ["antigravity", "claude", "codex", "grok", "opencode"]
+  /// Words an added agent's name is made of that are not plain title case.
+  static let words = ["acp": "ACP", "ai": "AI", "cli": "CLI", "github": "GitHub"]
+
   /// How an agent's name reads (agents.ts agentDisplayName): as the agent spells itself, else in
   /// title case.
   public static func agentLabel(_ name: String) -> String {
     if name.isEmpty { return "Claude" }
     if name.lowercased() == "opencode" { return "opencode" }
     return name.split { $0 == "-" || $0 == "_" || $0.isWhitespace }
-      .map { $0.prefix(1).uppercased() + $0.dropFirst() }
+      .map { words[$0.lowercased()] ?? $0.prefix(1).uppercased() + $0.dropFirst() }
       .joined(separator: " ")
   }
 

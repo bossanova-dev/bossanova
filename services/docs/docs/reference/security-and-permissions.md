@@ -145,6 +145,16 @@ no unattended policy and continue to follow your own agent settings.
   explicit Codex sandbox or approval setting.
 - **Antigravity:** passes `--mode auto` unless a mode or bypass is already
   configured.
+- **Grok:** passes `--permission-mode auto`, in which Grok's own reviewer
+  decides each call, unless a mode or bypass is already configured, plus
+  `--allow` rules for the command prefixes above and for edits inside the
+  worktree. Grok refuses an untrusted repository, because it would load that
+  repository's hooks and MCP servers.
+- **Added agents:** over the Agent Client Protocol, Bossanova answers their
+  permission requests itself. Edits inside the worktree and single commands
+  that start with one of the prefixes above are allowed. Anything else is asked
+  in a chat, and refused in a headless run. An agent that does not ask before
+  it acts is not held back by this.
 - **OpenCode:** keeps its version-gated `--auto` flag on OpenCode 1.18+.
   On older or unprobed OpenCode CLIs where `--auto` is unsupported, it
   retains its pre-existing `--dangerously-skip-permissions` fallback (full

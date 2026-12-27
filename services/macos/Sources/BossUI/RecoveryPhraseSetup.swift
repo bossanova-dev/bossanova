@@ -85,7 +85,7 @@ struct RecoveryPhraseSetupView: View {
         .foregroundStyle(Palette.secondary)
         .fixedSize(horizontal: false, vertical: true)
         Button("Set Up Recovery Phrase") { setup.start() }
-          .buttonStyle(.borderedProminent)
+          .pillButton(.accent, small: true)
           .keyboardShortcut(.defaultAction)
       case .show:
         Text(
@@ -106,7 +106,7 @@ struct RecoveryPhraseSetupView: View {
             .frame(width: 160)
             .onSubmit { Task { await setup.confirm() } }
           Button("Confirm") { Task { await setup.confirm() } }
-            .buttonStyle(.borderedProminent)
+            .pillButton(.accent, small: true)
             .keyboardShortcut(.defaultAction)
         }
         if setup.mismatch {

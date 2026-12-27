@@ -433,17 +433,13 @@ func (m *materializerAdapter) MaterializeAgentAccount(ctx context.Context, accou
 		}
 		return materialized.Env, nil
 	}
-	if string(acct.Provider) == "antigravity" {
-		if m.codex == nil {
-			return nil, fmt.Errorf("materialize antigravity account: %w: no home-dir materializer is wired",
-				account.ErrInjectionUndetermined)
-		}
-		materialized, _, err := m.codex.MaterializeAntigravity(ctx, accountID)
+	if materialize := m.loginFileMaterializer(acct.Provider); materialize != nil {
+		materialized, _, err := materialize(ctx, accountID)
 		if err != nil {
 			if isUndeterminedLocalMaterializeError(err) {
-				return nil, fmt.Errorf("materialize antigravity account: %w: %w", account.ErrInjectionUndetermined, err)
+				return nil, fmt.Errorf("materialize %s account: %w: %w", acct.Provider, account.ErrInjectionUndetermined, err)
 			}
-			return nil, fmt.Errorf("materialize antigravity account: %w", err)
+			return nil, fmt.Errorf("materialize %s account: %w", acct.Provider, err)
 		}
 		return materialized.Env, nil
 	}
@@ -610,9 +606,27 @@ func isUndeterminedLocalMaterializeError(err error) bool {
 	return !errors.Is(err, accountcred.ErrCredentialNotFound)
 }
 
+// loginFileMaterializer is the materializer of a provider whose agent keeps its
+// login in a file, or nil for the others.
+func (m *materializerAdapter) loginFileMaterializer(provider domain.AgentAccountProvider) func(context.Context, string) (credmaterialize.Materialized, credmaterialize.PersistBack, error) {
+	isLoginFile := provider == domain.AgentAccountProviderAntigravity || provider == domain.AgentAccountProviderGrok
+	switch {
+	case !isLoginFile:
+		return nil
+	case m.codex == nil:
+		return func(context.Context, string) (credmaterialize.Materialized, credmaterialize.PersistBack, error) {
+			return credmaterialize.Materialized{}, nil, fmt.Errorf("%w: no home-dir materializer is wired", account.ErrInjectionUndetermined)
+		}
+	case provider == domain.AgentAccountProviderGrok:
+		return m.codex.MaterializeGrok
+	default:
+		return m.codex.MaterializeAntigravity
+	}
+}
+
 // RemoveMaterialization deletes the on-disk credential materialization for a
 // removed account, so no plaintext credential outlives the account row. Only
-// codex and antigravity materialize credentials on disk (claude is env-only),
+// codex, antigravity and grok materialize credentials on disk (claude is env-only),
 // so every other provider — and an unconfigured materializer leg — is a
 // nil-error no-op; an unknown provider must not reach the materializer, which
 // rejects it. A real failure is returned so the caller can fail closed rather
@@ -624,7 +638,7 @@ func isUndeterminedLocalMaterializeError(err error) bool {
 // same pattern the daemon already uses for the usage-probe capability. Errors
 // carry only path components and identifiers, never credential bytes.
 func (m *materializerAdapter) RemoveMaterialization(ctx context.Context, provider, accountID string) error {
-	if (provider != "codex" && provider != "antigravity") || m.codex == nil {
+	if (provider != "codex" && provider != "antigravity" && provider != "grok") || m.codex == nil {
 		return nil
 	}
 	if err := m.codex.RemoveAgentAccount(ctx, provider, accountID); err != nil {

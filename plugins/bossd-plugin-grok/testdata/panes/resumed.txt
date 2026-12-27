@@ -1,0 +1,40 @@
+
+❯ hello there
+
+Done: hello from the scripted model
+Worked for 0.6s
+minimal · /help
+❯
+Scripted · auto-review · 1.3k / 128k (1%) · ctrl+o transcript
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

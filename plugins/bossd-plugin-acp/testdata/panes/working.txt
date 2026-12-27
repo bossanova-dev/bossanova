@@ -1,0 +1,40 @@
+
+[36m▌[39m [1mWhich colour did I choose earlier? One word.[0m
+
+Green
+
+[36m▌[39m [1mUse AskUserQuestion to ask which sizes, multi-select (Small, Medium, Large), then run: touch b.txt[0m
+
+ [36m●[39m Working… 1s · esc to stop
+[2m──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[0m❯
+[2m──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Claude over ACP[0m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

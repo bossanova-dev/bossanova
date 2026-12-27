@@ -1,0 +1,95 @@
+load("@rules_go//go:def.bzl", "go_binary", "go_library", "go_test")
+
+go_library(
+    name = "bossd-plugin-grok_lib",
+    srcs = [
+        "acpprobe.go",
+        "classify.go",
+        "interactive.go",
+        "launch.go",
+        "login.go",
+        "main.go",
+        "mcpsurface.go",
+        "models.go",
+        "oneshot.go",
+        "pane.go",
+        "plugin.go",
+        "prtitle.go",
+        "question_answer.go",
+        "question_menu.go",
+        "runner.go",
+        "server.go",
+        "steps.go",
+        "store.go",
+        "stream.go",
+        "telemetry.go",
+        "transcript.go",
+        "usage.go",
+    ],
+    importpath = "github.com/recurser/bossd-plugin-grok",
+    visibility = ["//visibility:private"],
+    deps = [
+        "//lib/bossalib/contract/plugin/agenterr",
+        "//lib/bossalib/contract/plugin/agentruntime",
+        "//lib/bossalib/contract/plugin/agentsession",
+        "//lib/bossalib/contract/plugin/answertext",
+        "//lib/bossalib/contract/plugin/childenv",
+        "//lib/bossalib/contract/plugin/jsonlscan",
+        "//lib/bossalib/contract/plugin/loginshell",
+        "//lib/bossalib/contract/plugin/plugin",
+        "//lib/bossalib/contract/plugin/plugin/hostclient",
+        "//lib/bossalib/contract/plugin/prtitle",
+        "//lib/bossalib/contract/plugin/statusdetect",
+        "//lib/bossalib/contract/plugin/userturn",
+        "//lib/bossalib/contract/plugin/workdirs",
+        "//lib/bossalib/gen/bossanova/v1:bossanova",
+        "@com_github_google_uuid//:uuid",
+        "@com_github_hashicorp_go_plugin//:go-plugin",
+        "@com_github_rs_zerolog//:zerolog",
+        "@org_golang_google_grpc//codes",
+        "@org_golang_google_grpc//status",
+        "@org_golang_google_protobuf//proto",
+        "@org_golang_google_protobuf//types/known/timestamppb",
+    ],
+)
+
+go_binary(
+    name = "bossd-plugin-grok",
+    embed = [":bossd-plugin-grok_lib"],
+    visibility = ["//visibility:public"],
+)
+
+go_test(
+    name = "bossd-plugin-grok_test",
+    srcs = [
+        "conformance_test.go",
+        "helpers_test.go",
+        "launch_test.go",
+        "live_test.go",
+        "pane_test.go",
+        "probes_test.go",
+        "question_test.go",
+        "transcript_test.go",
+    ],
+    data = glob(["testdata/**"]),
+    embed = [":bossd-plugin-grok_lib"],
+    deps = [
+        "//lib/bossalib/contract/plugin/agenterr",
+        "//lib/bossalib/contract/plugin/agentruntime",
+        "//lib/bossalib/contract/plugin/plugin/agentrunnertest",
+        "//lib/bossalib/gen/bossanova/v1:bossanova",
+        "@com_github_rs_zerolog//:zerolog",
+        "@org_golang_google_grpc//codes",
+        "@org_golang_google_grpc//status",
+    ],
+)
+
+# Production sources consumed by the host environment-policy guard.
+filegroup(
+    name = "env_policy_sources",
+    srcs = glob(
+        ["**/*.go"],
+        exclude = ["**/*_test.go"],
+    ),
+    visibility = ["//services/bossd/internal/plugin:__pkg__"],
+)

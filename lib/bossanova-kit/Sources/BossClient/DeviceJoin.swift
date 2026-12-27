@@ -532,7 +532,7 @@ func scopedKeychainAccount(environment: CloudEnvironment, accountScope: String, 
 /// Persists a verified `DeviceEnrolment` in the login keychain as a non-synchronizable
 /// generic-password item accessible after first unlock on this device only.
 public struct KeychainDeviceEnrolmentStore: DeviceEnrolmentStore {
-  public static let defaultService = "dev.bossanova.app.device-enrolment"
+  public static let defaultService = KeychainScope.service("dev.bossanova.app.device-enrolment")
 
   private struct StoredRecord: Codable, Equatable {
     var environment: String
@@ -609,7 +609,7 @@ public struct KeychainDeviceEnrolmentStore: DeviceEnrolmentStore {
 }
 
 public struct KeychainDeviceJoinAnchorStore: DeviceJoinAnchorStore {
-  public static let defaultService = "dev.bossanova.app.device-join-anchor"
+  public static let defaultService = KeychainScope.service("dev.bossanova.app.device-join-anchor")
 
   public let service: String
 

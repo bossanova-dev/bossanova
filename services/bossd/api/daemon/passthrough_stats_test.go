@@ -57,6 +57,7 @@ func TestFixedPortCheck(t *testing.T) {
 		{"unwired", nil, true, []string{"not wired"}},
 		{"ephemeral", fakeFixedPortProvider{live: 51234}, true, []string{"configured ephemeral", "changes on restart"}},
 		{"fixed", fakeFixedPortProvider{configured: 44127, live: 44127}, true, []string{"bound fixed port 44127"}},
+		{"kept for open chats", fakeFixedPortProvider{configured: 44127, live: 51234}, true, []string{"kept port 51234", "44127"}},
 		{"lost", fakeFixedPortProvider{lost: true, configured: 44127, live: 51234}, false,
 			[]string{"44127", "51234", "another listener", "startup sweep", "next restart", "lsof -nP -iTCP:44127 -sTCP:LISTEN", "restart bossd"}},
 	} {

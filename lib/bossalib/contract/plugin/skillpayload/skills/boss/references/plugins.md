@@ -24,7 +24,34 @@ boss agents --json
 
 ### `boss plugin`
 
-Inspect installed plugins
+Inspect installed plugins and add agents
+
+### `boss plugin acp`
+
+Add agents that speak the Agent Client Protocol
+
+### `boss plugin acp add <registry id> | add --name <name> -- <command> [args…] [flags]`
+
+Add or update an agent, from the registry or by its command
+
+**Flags:**
+
+- `--env` — Save this variable's current value for the agent, such as an API key (repeatable)
+- `--name` — Name the agent and run the command after --
+
+### `boss plugin acp available`
+
+List the agents in the protocol's public registry
+
+### `boss plugin acp list`
+
+Alias: `boss plugin acp ls`
+
+List the agents you added
+
+### `boss plugin acp remove <name>`
+
+Remove an agent you added; its chats stay on disk
 
 ### `boss plugin list`
 

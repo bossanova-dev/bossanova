@@ -8,7 +8,7 @@ Write a detected .boss-skills.json for this repository
 
 **Flags:**
 
-- `--agent` — Agent for the pipeline cron jobs: claude, codex or antigravity (agy) (default: the first that qualifies, in that order)
+- `--agent` — Agent for the pipeline cron jobs: claude, codex, antigravity (agy) or grok (default: the first that qualifies, in that order)
 - `--allow-branch` — Apply .boss-project.json from a checkout that is not on the repo's default branch
 - `--assignee-me` — Include only my tickets when no shared assignee filter exists
 - `--create-labels` — Create missing required tracker labels
@@ -87,7 +87,7 @@ Check installed boss skills against this binary and checkout sources
 
 **Flags:**
 
-- `--agent` — Restrict to one agent: claude, codex, hermes or agy (default: all on PATH)
+- `--agent` — Restrict to one agent: claude, codex, hermes, agy or grok (default: all on PATH)
 - `--gate` — Fail only when installed skills drift from checkout source for paths not edited by this branch
 - `--heal` — With gate, repair unedited lossless or behind drift from authenticated default-branch bytes
 
@@ -97,7 +97,7 @@ Install or refresh boss skills (fresh-installs missing trees); --force reinstall
 
 **Flags:**
 
-- `--agent` — Restrict to one agent: claude, codex, hermes or agy (default: all on PATH)
+- `--agent` — Restrict to one agent: claude, codex, hermes, agy or grok (default: all on PATH)
 - `--force` — Reinstall (Extract) unconditionally, even when current
 - `--set-aside` — Preserve installed drift in skill-backups before reinstalling (implies force)
 
@@ -107,4 +107,4 @@ Refresh installed boss skills from the selected checkout or embedded payload (up
 
 **Flags:**
 
-- `--agent` — Restrict to one agent: claude, codex, hermes or agy (default: all on PATH)
+- `--agent` — Restrict to one agent: claude, codex, hermes, agy or grok (default: all on PATH)

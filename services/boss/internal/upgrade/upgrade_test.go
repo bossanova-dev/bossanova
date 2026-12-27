@@ -887,10 +887,12 @@ func TestAssetNames(t *testing.T) {
 	want := []string{
 		"boss-darwin-arm64",
 		"bossd-darwin-arm64",
+		"bossd-plugin-acp-darwin-arm64",
 		"bossd-plugin-antigravity-darwin-arm64",
 		"bossd-plugin-claude-darwin-arm64",
 		"bossd-plugin-codex-darwin-arm64",
 		"bossd-plugin-dependabot-darwin-arm64",
+		"bossd-plugin-grok-darwin-arm64",
 		"bossd-plugin-linear-darwin-arm64",
 		"bossd-plugin-opencode-darwin-arm64",
 		"bossd-plugin-repair-darwin-arm64",

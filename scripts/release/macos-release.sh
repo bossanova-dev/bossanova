@@ -1,24 +1,26 @@
 #!/usr/bin/env bash
-# make macos-release: builds Bossanova.app for the latest production release, signs it with this
-# Mac's Developer ID, notarizes and staples it, and uploads it to that release on the public repo.
-# Run it after "Perform Production Release" has finished.
+# make macos-release: builds Bossanova.app for the latest production release, has GitHub sign and
+# notarize it, checks Gatekeeper accepts it, and publishes it. Run it on any Mac after "Perform
+# Production Release" has finished.
+#
+# This Mac only builds. The certificate stays in GitHub's secrets: the app goes to a draft release, and
+# .github/workflows/sign-macos-app.yml, on a Linux runner, adds the release's own boss, bossd and
+# plugins, signs it and returns it. The result goes to two places on the public repository:
+#   the version's release       Bossanova-<version>-macos.zip
+#   the fixed "mac" release     Bossanova.zip, the download link that never changes
 #
 # Like the other release scripts it works in the checkout that runs it: it stashes tracked changes,
 # fetches production, checks out its latest release tag, builds it, and always switches back and
 # restores the stash, even when a step fails.
 #
-# Needs: Xcode, Go, gh signed in with access to bossanova-dev/bossanova, a "Developer ID
-# Application" certificate in the keychain, and notarization credentials stored once with
-#   xcrun notarytool store-credentials bossanova-notary --key <.p8 file> --key-id <id> --issuer <issuer>
-# (MACOS_NOTARY_PROFILE names another profile; MACOS_SIGN_IDENTITY names an identity, else the one of
-# APPLE_TEAM_ID's team is used, never another team's in the same keychain).
+# Needs: Xcode, and gh signed in with write access to both repositories.
 set -euo pipefail
 
+PRIVATE_REPO=recurser/bossanova
 PUBLIC_REPO=bossanova-dev/bossanova
 RELEASE_BRANCH=production
-TEAM=${APPLE_TEAM_ID:-TG6HTN42C9}
-NOTARY_PROFILE=${MACOS_NOTARY_PROFILE:-bossanova-notary}
-ARCHES=(arm64 amd64)
+TEAM=TG6HTN42C9
+DOWNLOAD_TAG=mac
 
 fail() {
   echo "macos-release: $*" >&2
@@ -30,17 +32,10 @@ cd "$repo"
 
 # --- Preflight: everything that can be checked before the checkout is touched. ---
 [ "$(uname -s)" = Darwin ] || fail "the app builds only on macOS"
-for tool in xcodebuild xcrun go gh lipo ditto node codesign spctl; do
+for tool in xcodebuild xcrun gh ditto shasum codesign spctl; do
   command -v "$tool" >/dev/null || fail "$tool is not installed"
 done
 gh auth status >/dev/null 2>&1 || fail "gh is not signed in (gh auth login)"
-
-identity=${MACOS_SIGN_IDENTITY:-$(security find-identity -v -p codesigning |
-  sed -n "s/.*\"\(Developer ID Application: [^\"]*($TEAM)\)\".*/\1/p" | head -1)}
-[ -n "$identity" ] || fail "no \"Developer ID Application\" certificate for team $TEAM in the keychain; import the one APPLE_DEVELOPER_CERTIFICATE_P12 holds"
-
-xcrun notarytool history --keychain-profile "$NOTARY_PROFILE" >/dev/null 2>&1 ||
-  fail "no notarization credentials named $NOTARY_PROFILE; store them once with: xcrun notarytool store-credentials $NOTARY_PROFILE --key <.p8 file> --key-id <id> --issuer <issuer>"
 
 git_dir=$(git rev-parse --git-dir)
 for marker in rebase-merge rebase-apply MERGE_HEAD CHERRY_PICK_HEAD; do
@@ -51,10 +46,12 @@ done
 original=$(git symbolic-ref -q --short HEAD || git rev-parse HEAD)
 stash_message=""
 work=$(mktemp -d)
+build=""
 
 restore() {
   local status=$?
   set +e
+  [ -z "$build" ] || gh release delete "$build" --repo "$PRIVATE_REPO" --yes
   git checkout -q "$original"
   if [ -n "$stash_message" ]; then
     # Pop our own entry by its message, never whatever happens to be on top of the shared stack.
@@ -83,65 +80,56 @@ gh release view "$version" --repo "$PUBLIC_REPO" >/dev/null 2>&1 ||
 git checkout -q --detach "$version"
 echo "macos-release: building Bossanova.app $version"
 
-# --- The bundled daemon: universal boss, bossd and plugins, built as the release workflow builds them. ---
-plugins=$(sed -n 's/^ *plugins="\(bossd-plugin-[^"]*\)"$/\1/p' .github/workflows/perform-production-release.yml | head -1)
-[ -n "$plugins" ] || fail "could not read the plugin list from perform-production-release.yml"
-ldflags="-s -w -X github.com/recurser/bossalib/kit/buildinfo.Version=$version -X github.com/recurser/bossalib/kit/buildinfo.Commit=$(git rev-parse --short HEAD) -X github.com/recurser/bossalib/kit/buildinfo.Date=$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
-helpers="$work/helpers"
-mkdir -p "$helpers/plugins"
-
-universal() { # universal <output> <package>
-  local slices=()
-  for arch in "${ARCHES[@]}"; do
-    GOOS=darwin GOARCH="$arch" CGO_ENABLED=0 go build -ldflags "$ldflags" -o "$work/$(basename "$1")-$arch" "$2"
-    slices+=("$work/$(basename "$1")-$arch")
-  done
-  lipo -create -output "$1" "${slices[@]}"
-  rm -f "${slices[@]}"
-}
-universal "$helpers/boss" ./services/boss/cmd/boss
-universal "$helpers/bossd" ./services/bossd/cmd
-for plugin in $plugins; do
-  universal "$helpers/$plugin" "./plugins/$plugin"
-done
-
-# --- The app, unsigned, both architectures, carrying the helpers above. ---
+# --- Build the app for both architectures, with neither a signature nor the daemon. ---
 make -s macos-project
 xcodebuild -project services/macos/Bossanova.xcodeproj -scheme Bossanova -configuration Release \
   -derivedDataPath "$work/derived" -skipMacroValidation -skipPackagePluginValidation -quiet \
   ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO \
   MARKETING_VERSION="${version#v}" CURRENT_PROJECT_VERSION="$(git rev-list --count HEAD)" \
-  BOSS_HELPERS_DIR="$helpers" build
-app="$work/derived/Build/Products/Release/Bossanova.app"
-[ -x "$app/Contents/Helpers/bossd" ] || fail "the built app carries no bossd"
+  BOSS_HELPERS_DIR="$work/none" build
+ditto -c -k --norsrc --keepParent "$work/derived/Build/Products/Release/Bossanova.app" "$work/unsigned.zip"
 
-# --- Sign inside out. Signing rewrites the plugins, so their checksums are taken afterwards. ---
-sign() { codesign --force --options runtime --timestamp --sign "$identity" "$@"; }
-while IFS= read -r -d '' nested; do sign "$nested"; done < <(
-  find "$app/Contents/Frameworks" \( -name '*.dylib' -o -name '*.framework' \) -print0 2>/dev/null
-)
-sign "$app/Contents/Helpers/boss" "$app/Contents/Helpers/bossd" "$app"/Contents/Helpers/plugins/bossd-plugin-*
-node scripts/release/gen-plugin-sums.mjs "$app/Contents/Helpers/plugins"
-mv "$app/Contents/Helpers/plugins/plugins.sum" "$app/Contents/Resources/plugins.sum"
-sign --entitlements services/macos/App/Bossanova.entitlements "$app"
-codesign --verify --deep --strict --verbose=2 "$app"
+# --- Sign and notarize it on GitHub. ---
+build="macos-app-$version-$(date +%Y%m%d%H%M%S)"
+gh release create "$build" "$work/unsigned.zip" --repo "$PRIVATE_REPO" --draft \
+  --title "Mac app $version, waiting to be signed" --notes "make macos-release deletes this when it ends."
+gh workflow run sign-macos-app.yml --repo "$PRIVATE_REPO" --ref main -f version="$version" -f build="$build" \
+  -f sha256="$(shasum -a 256 "$work/unsigned.zip" | cut -d' ' -f1)"
+run=""
+for _ in $(seq 1 30); do
+  run=$(gh run list --repo "$PRIVATE_REPO" --workflow sign-macos-app.yml --limit 10 --json databaseId,displayTitle \
+    --jq ".[] | select(.displayTitle | contains(\"$build\")) | .databaseId" | head -1)
+  [ -z "$run" ] || break
+  sleep 2
+done
+[ -n "$run" ] || fail "GitHub started no Sign Mac App run"
+echo "macos-release: signing at https://github.com/$PRIVATE_REPO/actions/runs/$run"
+gh run watch "$run" --repo "$PRIVATE_REPO" --interval 15 --exit-status >/dev/null ||
+  fail "signing failed; see gh run view $run --log-failed"
+gh run download "$run" --repo "$PRIVATE_REPO" --name macos-app-signed --dir "$work/signed"
 
-# --- Notarize, staple, and check Gatekeeper accepts it. ---
-zip="$work/Bossanova-$version-macos.zip"
-ditto -c -k --keepParent "$app" "$zip"
-result=$(xcrun notarytool submit "$zip" --keychain-profile "$NOTARY_PROFILE" --wait --output-format json)
-status=$(printf '%s' "$result" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s).status))')
-if [ "$status" != Accepted ]; then
-  id=$(printf '%s' "$result" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s).id))')
-  xcrun notarytool log "$id" --keychain-profile "$NOTARY_PROFILE" >&2 || true
-  fail "notarization returned $status"
-fi
-xcrun stapler staple "$app"
+# --- Check on a real Mac what people will download. ---
+zip="$work/Bossanova.zip"
+mv "$work/signed/Bossanova.zip" "$zip"
+ditto -x -k "$zip" "$work/check"
+app="$work/check/Bossanova.app"
+codesign --verify --deep --strict --all-architectures --verbose=2 "$app"
+for code in "$app" "$app"/Contents/Helpers/boss "$app"/Contents/Helpers/bossd "$app"/Contents/Helpers/plugins/*; do
+  # Read it all before matching: grep -q closing the pipe early would fail codesign under pipefail.
+  details=$(codesign -dvv "$code" 2>&1)
+  grep -q "^TeamIdentifier=$TEAM$" <<<"$details" || fail "${code#"$work/check/"} is not signed by team $TEAM"
+done
 xcrun stapler validate "$app"
 spctl --assess --type execute --verbose=4 "$app"
-rm -f "$zip"
-ditto -c -k --keepParent "$app" "$zip"
+[ "$("$app/Contents/Helpers/boss" version | cut -d' ' -f2)" = "$version" ] || fail "the bundled boss is not $version"
+(cd "$app/Contents/Helpers/plugins" && shasum -a 256 --check --strict --quiet ../../Resources/plugins.sum)
 
-# --- Upload beside the release's other assets. ---
-gh release upload "$version" "$zip" --repo "$PUBLIC_REPO" --clobber
-echo "macos-release: uploaded $(basename "$zip") to https://github.com/$PUBLIC_REPO/releases/tag/$version"
+# --- Publish it. ---
+cp "$zip" "$work/Bossanova-$version-macos.zip"
+gh release upload "$version" "$work/Bossanova-$version-macos.zip" --repo "$PUBLIC_REPO" --clobber
+gh release view "$DOWNLOAD_TAG" --repo "$PUBLIC_REPO" >/dev/null 2>&1 ||
+  gh release create "$DOWNLOAD_TAG" --repo "$PUBLIC_REPO" --latest=false --title "Bossanova for Mac" --notes ""
+gh release upload "$DOWNLOAD_TAG" "$zip" --repo "$PUBLIC_REPO" --clobber
+gh release edit "$DOWNLOAD_TAG" --repo "$PUBLIC_REPO" --latest=false \
+  --notes "The newest Bossanova for Mac, now $version. Needs macOS 26 or later." >/dev/null
+echo "macos-release: published $version at https://github.com/$PUBLIC_REPO/releases/download/$DOWNLOAD_TAG/Bossanova.zip"

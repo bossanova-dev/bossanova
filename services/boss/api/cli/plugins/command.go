@@ -25,7 +25,7 @@ func New(factory cliutil.ClientFactory[Client]) *Group { return &Group{newClient
 func (g *Group) PluginCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "plugin",
-		Short: "Inspect installed plugins",
+		Short: "Inspect installed plugins and add agents",
 	}
 	list := &cobra.Command{
 		Use:     "list",
@@ -35,7 +35,7 @@ func (g *Group) PluginCommand() *cobra.Command {
 			return g.runPluginList(cmd)
 		},
 	}
-	cmd.AddCommand(list)
+	cmd.AddCommand(list, g.ACPCommand())
 	return cmd
 }
 

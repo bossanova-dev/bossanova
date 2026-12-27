@@ -22,7 +22,8 @@ name points Homebrew at the Bossanova tap during install.
   plugin requires the
   [OpenAI Codex CLI](https://help.openai.com/en/articles/11096431-openai-codex-cli-getting-started);
   the bundled `antigravity` plugin requires the
-  [Antigravity CLI](https://antigravity.google/docs/getting-started?tab=cli), `agy`.
+  [Antigravity CLI](https://antigravity.google/docs/getting-started?tab=cli), `agy`; the bundled
+  `grok` plugin requires the [Grok Build CLI](https://x.ai/cli).
   The `opencode` plugin is installed too, but it is experimental and stays off
   until you opt in via `experimental_plugins` in `settings.json`.
 - [GitHub CLI](https://cli.github.com/): required for PR operations.
@@ -73,9 +74,9 @@ Run `boss repair doctor`. It checks that the daemon can find a working
 agent plugin and reports any failures it sees.
 
 If the `agent runner client wired` check fails, confirm that at least
-one plugin binary (`bossd-plugin-claude`, `bossd-plugin-codex` or
-`bossd-plugin-antigravity`) sits next to `bossd` or in the Homebrew plugin
-directory. Then make sure the matching CLI (`claude`, `codex` or `agy`) is on
+one plugin binary (`bossd-plugin-claude`, `bossd-plugin-codex`,
+`bossd-plugin-antigravity` or `bossd-plugin-grok`) sits next to `bossd` or in the Homebrew plugin
+directory. Then make sure the matching CLI (`claude`, `codex`, `agy` or `grok`) is on
 `bossd`'s `PATH`. Re-run
 `boss repair doctor` and confirm all checks pass before launching
 `boss`.

@@ -470,7 +470,7 @@ func (c *Client) ClearComposer(ctx context.Context, sessionName, payload string)
 	// already this function's success case after a press (the loop below returns
 	// nil on both), so skipping them changes no caller-visible result; it only
 	// withholds a keystroke that could strike a running pane or a user's own text.
-	pane, err := c.CapturePane(ctx, sessionName)
+	pane, err := c.captureComposer(ctx, sessionName)
 	if err != nil {
 		return fmt.Errorf("read composer before clear on tmux session %q: %w", sessionName, err)
 	}
@@ -585,7 +585,7 @@ func (c *Client) waitForSubmissionOrReceipt(ctx context.Context, sessionName, pa
 		if receiptConfirms(submitted) {
 			return OutcomeSubmitted, nil
 		}
-		pane, err := c.CapturePane(ctx, sessionName)
+		pane, err := c.captureComposer(ctx, sessionName)
 		if err != nil {
 			// The pane could not be read, so nothing is known about whether the
 			// payload was submitted — report it as unconfirmed rather than as a
@@ -715,7 +715,7 @@ func isHorizontalRule(trimmed string) bool {
 // awaitComposerSettled to compare against. A failed capture yields
 // composerRowsUnread rather than an error: the settle wait is advisory.
 func (c *Client) composerRowsSnapshot(ctx context.Context, sessionName string) string {
-	pane, err := c.CapturePane(ctx, sessionName)
+	pane, err := c.captureComposer(ctx, sessionName)
 	if err != nil {
 		return composerRowsUnread
 	}
@@ -749,7 +749,7 @@ func (c *Client) awaitComposerSettled(ctx context.Context, sessionName, before s
 	changed := false
 	var last string
 	for {
-		if pane, err := c.CapturePane(ctx, sessionName); err == nil {
+		if pane, err := c.captureComposer(ctx, sessionName); err == nil {
 			rows := composerRows(pane)
 			switch {
 			case !changed && rows != before:
@@ -776,7 +776,7 @@ func (c *Client) awaitComposerSettled(ctx context.Context, sessionName, before s
 func placeholderIn(rows, text string) string {
 	first, rest, _ := strings.Cut(rows, "\n")
 	content, isPrompt := composerContent(strings.TrimSpace(first))
-	if !isPrompt || strings.TrimSpace(rest) != "" || !claudePlaceholderOf(content, text) {
+	if !isPrompt || strings.TrimSpace(rest) != "" || (!claudePlaceholderOf(content, text) && !grokPlaceholderOf(content, text)) {
 		return ""
 	}
 	return strings.TrimSpace(content)
@@ -806,7 +806,7 @@ func (c *Client) awaitComposerDraws(ctx context.Context, sessionName, payload st
 	longest := initialPrefix
 	want := withoutSpace(payload)
 	for {
-		pane, err := c.CapturePane(ctx, sessionName)
+		pane, err := c.captureComposer(ctx, sessionName)
 		if err != nil {
 			return draw, err
 		}
@@ -1202,7 +1202,7 @@ func (c *Client) awaitComposerFootprint(ctx context.Context, sessionName, payloa
 	}
 
 	for look := 1; ; look++ {
-		pane, err := c.CapturePane(ctx, sessionName)
+		pane, err := c.captureComposer(ctx, sessionName)
 		if err != nil {
 			return "", err
 		}
@@ -1255,7 +1255,7 @@ func (c *Client) awaitComposerCleared(ctx context.Context, sessionName, payload 
 		last  string
 	)
 	for {
-		pane, err := c.CapturePane(ctx, sessionName)
+		pane, err := c.captureComposer(ctx, sessionName)
 		if err != nil {
 			return composerClearUnknown, "", fmt.Errorf("verify composer cleared on tmux session %q: %w", sessionName, err)
 		}
@@ -1441,7 +1441,8 @@ var queuedMessagesHintRe = regexp.MustCompile(`(?i)queued messages?\b`)
 // queued.
 //
 // Codex marks its queue differently: a header row and "↳" items above a
-// composer cleared to a placeholder (codexQueueHoldsPayload).
+// composer cleared to a placeholder (codexQueueHoldsPayload). Grok counts its
+// queue in the row under the composer (grokShowsQueue).
 //
 // Every failure of either half degrades to plain OutcomeSubmitted — still
 // "delivered, do not resend" — because the caller consults this only after the
@@ -1472,7 +1473,7 @@ func paneShowsPayloadQueued(pane, payload string) bool {
 	if queuedMessagesHintRe.MatchString(hint) {
 		return payloadEchoedAbove(lines[:markerIdx], payload)
 	}
-	return !composerHoldsPayload(composer, payload) && codexQueueHoldsPayload(lines[:markerIdx], payload)
+	return !composerHoldsPayload(composer, payload) && (codexQueueHoldsPayload(lines[:markerIdx], payload) || grokShowsQueue(lines[markerIdx:]))
 }
 
 // codexQueueHeaderRe matches the header codex draws over the messages it holds
@@ -1556,13 +1557,14 @@ func lineStillAtPrompt(pane, line string) bool {
 //	❯ [Pasted text #2 +10 lines]                  claude, an 11-line payload
 //	❯ [Pasted text #5][Pasted text #6]lorem …     claude, the same line TYPED
 //	› [Pasted Content 2181 chars]                 codex-cli 0.161.0
+//	❯ [Pasted: 14 lines]                          grok 1.0.116
 //
 // It is anchored at the start of the composer content and matched only on the
 // live composer row, so transcript text that merely mentions a paste cannot
 // trip it. It is deliberately the placeholder and not "any non-empty composer":
 // a cleared codex composer renders a rotating hint, and reading that as held
 // would misreport every codex send.
-var collapsedPastePlaceholderRe = regexp.MustCompile(`^\[(?:Pasted text #\d+|Pasted Content\b)`)
+var collapsedPastePlaceholderRe = regexp.MustCompile(`^\[(?:Pasted text #\d+|Pasted Content\b|Pasted: )`)
 
 // composerHoldsPayload reports whether the live input box still holds the
 // payload the verifier is waiting on. It replaces the former glyph-only check

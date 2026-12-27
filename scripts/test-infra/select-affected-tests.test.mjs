@@ -36,15 +36,17 @@ test('selectTargets scopes bossd Go changes to the changed package', () => {
   ])
 })
 
-test('shared agent runner conformance changes rerun all five callers', () => {
+test('shared agent runner conformance changes rerun every caller', () => {
   for (const file of [
     'lib/bossalib/contract/plugin/plugin/agentrunnertest/agentrunnertest.go',
     'lib/bossalib/contract/plugin/plugin/agentrunnertest/agentrunnertest_test.go',
   ]) {
     assert.deepEqual(selectTargets([file]), [
+      { kind: 'make', target: 'test-acp', env: {} },
       { kind: 'make', target: 'test-antigravity', env: {} },
       { kind: 'make', target: 'test-claude', env: {} },
       { kind: 'make', target: 'test-codex', env: {} },
+      { kind: 'make', target: 'test-grok', env: {} },
       { kind: 'make', target: 'test-opencode', env: {} },
       { kind: 'make', target: 'test-stub-runner', env: {} },
       {
@@ -57,9 +59,11 @@ test('shared agent runner conformance changes rerun all five callers', () => {
       full: false,
       patterns: [
         '//lib/bossalib/...',
+        '//plugins/bossd-plugin-acp/...',
         '//plugins/bossd-plugin-antigravity/...',
         '//plugins/bossd-plugin-claude/...',
         '//plugins/bossd-plugin-codex/...',
+        '//plugins/bossd-plugin-grok/...',
         '//plugins/bossd-plugin-opencode/...',
         '//plugins/bossd-plugin-stub-runner/...',
       ],

@@ -99,7 +99,7 @@ struct MachinePage: View {
   @State private var isSaving = false
   @State private var isAskingEncryption = false
 
-  static let agents = ["antigravity", "claude", "codex", "opencode"]
+  @State private var agents: [String] = []
 
   var body: some View {
     if model.capabilities.contains(.machineContent) { form } else { NotVerifiedNote(model: model).navigationTitle(machine.hostname) }
@@ -127,10 +127,9 @@ struct MachinePage: View {
       encryption(s)
     }
     Section(titled: "Agents") {
-      let current = s.wrappedValue.defaultAgent
       SetPicker(
         "Default agent", selection: s.defaultAgent,
-        options: (Self.agents + (Self.agents.contains(current) ? [] : [current])).map { ($0, $0.isEmpty ? "Choose…" : AgentChoice.agentLabel($0)) })
+        options: AgentChoice.defaults(reported: agents, current: s.wrappedValue.defaultAgent).map { ($0, $0.isEmpty ? "Choose…" : AgentChoice.agentLabel($0)) })
       if let on = Binding(s.isAccountRotationEnabled) { SetToggle("Rotate accounts", isOn: on) }
     }
     if let on = Binding(s.isProofPagesEnabled) { Section(titled: "Review pages") { SetToggle("Publish review pages", isOn: on) } }
@@ -174,6 +173,7 @@ struct MachinePage: View {
     do {
       let s = try await model.router.current.machineSettings(machineID: machine.id)
       (settings, saved, error) = (s, s, nil)
+      agents = (try? await model.router.current.agents(machineID: machine.id)) ?? []
     } catch { self.error = error.localizedDescription }
   }
 

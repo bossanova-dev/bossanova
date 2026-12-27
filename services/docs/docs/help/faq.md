@@ -42,9 +42,10 @@ See [How It Works](../how-it-works.md) for the components and the worktree lifec
 
 Yes. Bring your own. The bundled `claude` plugin manages a Claude Code
 subprocess, the bundled `codex` plugin manages an OpenAI Codex CLI
-subprocess, and the bundled `antigravity` plugin manages an Antigravity CLI
-(`agy`) subprocess. They do not log in for you. If you can run `claude`,
-`codex` or `agy` from a terminal, the matching plugin can drive it. See
+subprocess, the bundled `antigravity` plugin manages an Antigravity CLI
+(`agy`) subprocess, and the bundled `grok` plugin manages a Grok Build CLI
+subprocess. They do not log in for you. If you can run `claude`, `codex`,
+`agy` or `grok` from a terminal, the matching plugin can drive it. See
 [Plugins](../plugins.md) for the contract.
 
 The same model will hold for the future OpenCode plugin: each
@@ -78,17 +79,18 @@ off rather than spin.
 
 ### Why does the daemon need an agent plugin to start sessions?
 
-Bossd itself doesn't know how to talk to Claude, Codex, Antigravity, or
+Bossd itself doesn't know how to talk to Claude, Codex, Antigravity, Grok, or
 OpenCode. That job lives in an agent plugin: `bossd-plugin-claude` for Claude
 Code, `bossd-plugin-codex` for OpenAI Codex CLI, `bossd-plugin-antigravity` for
-the Antigravity CLI, and `bossd-plugin-opencode` on the roadmap. The plugin
+the Antigravity CLI, `bossd-plugin-grok` for the Grok Build CLI, and the
+experimental `bossd-plugin-opencode`. The plugin
 satisfies the `AgentRunnerService` gRPC contract and owns the subprocess
 lifecycle for its agent.
 
 If no agent plugin loads, `bossd` stays healthy but every session-start
 attempt fails fast with `no AgentRunner plugin loaded; install
 bossd-plugin-claude (or another agent runner) and restart`.
-Bossanova ships the `claude`, `codex` and `antigravity` plugins today; install the
+Bossanova ships the `claude`, `codex`, `antigravity` and `grok` plugins today; install the
 matching agent CLI first.
 
 ## Cloud, privacy, and local-only
@@ -199,6 +201,8 @@ For step-by-step reproduction guidance, see
 ### What agents does Bossanova support?
 
 Bossanova supports Claude Code through `bossd-plugin-claude`, OpenAI Codex
-CLI through `bossd-plugin-codex`, and the Antigravity CLI through
-`bossd-plugin-antigravity`. OpenCode support is coming soon through
-`bossd-plugin-opencode`.
+CLI through `bossd-plugin-codex`, the Antigravity CLI through
+`bossd-plugin-antigravity`, and xAI's Grok Build CLI through
+`bossd-plugin-grok`. You also [add any agent](../guides/agent-plugins.md#other-agents) that speaks
+the Agent Client Protocol. OpenCode support through `bossd-plugin-opencode` is
+experimental.

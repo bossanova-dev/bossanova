@@ -21,7 +21,7 @@ Register an agent account
 - `--new-pool` — --upstream/--preset only: create the pool; required when other pools exist and the name is not one of them, so a typo cannot start a second pool
 - `--preset` — claude only: fill a third-party pool's endpoint, auth scheme and model from a preset (deepseek|zai|kimi|openrouter|custom); the pool name defaults to the preset name, plus the model for a preset with several. The key comes from --token-stdin, --credential-file or --token
 - `--priority` — Sort order; lower = preferred (default: 0)
-- `--provider` — Account provider (antigravity|claude|codex) (or pass as a positional arg)
+- `--provider` — Account provider (antigravity|claude|codex|grok) (or pass as a positional arg)
 - `--timeout` — Deadline for an interactive registration walkthrough (default: 10m0s)
 - `--token` — Credential token (prefer --credential-file - or stdin to keep it out of shell history)
 - `--token-stdin` — claude only: read the setup token from stdin instead of running the walkthrough
@@ -87,7 +87,7 @@ List accounts
 **Flags:**
 
 - `--json` — Emit a stable JSON schema instead of a table
-- `--provider` — Filter by provider (antigravity|claude|codex)
+- `--provider` — Filter by provider (antigravity|claude|codex|grok)
 - `--refresh` — Force a live usage probe of each account before listing
 
 ### `boss account reauth <account-id> [flags]`

@@ -242,6 +242,7 @@ func (s *Server) findAccountLabelProvider(ctx context.Context, requested, agentN
 		domain.AgentAccountProviderClaude,
 		domain.AgentAccountProviderCodex,
 		domain.AgentAccountProviderAntigravity,
+		domain.AgentAccountProviderGrok,
 	} {
 		if string(provider) == agentName {
 			continue

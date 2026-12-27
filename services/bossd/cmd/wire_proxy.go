@@ -1,8 +1,10 @@
 package main
 
 import (
+	"context"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/recurser/bossd/api/proxy"
 
@@ -64,13 +66,18 @@ func (w *daemonWiring) wireProxy() {
 
 	var _ proxy.Failover = (*session.Lifecycle)(nil)
 
+	panesCtx, panesCancel := context.WithTimeout(context.Background(), 10*time.Second)
+	openPanesPort := w.lifecycle.OpenPanesProxyPort(panesCtx)
+	panesCancel()
+
 	proxyCfg := proxy.ProxyServerConfig{
 		Failover: w.lifecycle,
 		Logger:   log.Logger,
 		// Bind a FIXED loopback port so a frozen ANTHROPIC_BASE_URL baked into a
 		// live tmux pane survives a daemon restart (BOS-409). Falls back to an
 		// ephemeral port on a collision; 0/unset defaults to 44127.
-		Port: w.settings.ManagedAccounts.FailoverProxyPort(),
+		Port:          w.settings.ManagedAccounts.FailoverProxyPort(),
+		OpenPanesPort: openPanesPort,
 		// Durable path-token registry (BOS-979). Without this the proxy holds the
 		// registry only in memory, so a restart 401s every surviving pane whose
 		// token the tmux-env sweep cannot reconstruct. Rebuilt in Bootstrap,

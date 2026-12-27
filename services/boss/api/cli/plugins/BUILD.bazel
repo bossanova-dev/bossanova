@@ -3,14 +3,18 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 go_library(
     name = "plugins",
     srcs = [
+        "acp.go",
         "command.go",
         "plugins.go",
     ],
     importpath = "github.com/recurser/boss/api/cli/plugins",
     visibility = ["//visibility:public"],
     deps = [
+        "//lib/bossalib/contract/plugin/acpagent",
         "//lib/bossalib/gen/bossanova/v1:bossanova",
+        "//lib/bossalib/kit/config",
         "//services/boss/api/cli/cliutil",
+        "//services/boss/internal/domain/acpagents",
         "//services/boss/internal/domain/display",
         "//services/boss/internal/domain/rpc",
         "@com_github_spf13_cobra//:cobra",
@@ -20,11 +24,16 @@ go_library(
 
 go_test(
     name = "plugins_test",
-    srcs = ["agents_test.go"],
+    srcs = [
+        "acp_test.go",
+        "agents_test.go",
+    ],
     embed = [":plugins"],
     deps = [
         "//lib/bossalib/gen/bossanova/v1:bossanova",
+        "//lib/bossalib/kit/config",
         "//services/boss/api/cli/cliutil",
+        "//services/boss/internal/domain/acpagents",
         "//services/boss/internal/domain/rpc",
         "@com_github_spf13_cobra//:cobra",
     ],

@@ -96,7 +96,7 @@ func (g *Group) initCmd() *cobra.Command {
 			"nothing written. Missing labels are reported; --create-labels creates them in\n" +
 			"the team (labels are the only thing this command ever creates in Linear).\n\n" +
 			"With --cron plan,build,verify,retro (any subset) the pipeline cron jobs from\n" +
-			"docs/skills/factory.md are created enabled for a daemon-loaded agent (--agent claude|codex|antigravity;\n" +
+			"docs/skills/factory.md are created enabled for a daemon-loaded agent (--agent claude|codex|antigravity|grok;\n" +
 			"Claude when more than one qualifies), after a gate preflight in the daemon's own environment: node on\n" +
 			"the daemon's service PATH, the installed gate script, and the installed skill-config module\n" +
 			"accepting this config. A failed preflight creates that job disabled. An existing stage job\n" +

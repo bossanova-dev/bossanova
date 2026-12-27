@@ -61,6 +61,7 @@ var installedPluginNames = []string{
 	"claude",
 	"codex",
 	"dependabot",
+	"grok",
 	"linear",
 	"repair",
 	"sentry",
@@ -397,6 +398,7 @@ func rewriteInstalledPluginPaths(settings *config.Settings, pluginDir string) {
 			settings.Plugins[i].Path = filepath.Join(pluginDir, "bossd-plugin-"+settings.Plugins[i].Name)
 		}
 	}
+	config.MoveACPAgents(settings.Plugins, pluginDir)
 	for _, name := range installedPluginNames {
 		if _, ok := seen[name]; ok {
 			continue

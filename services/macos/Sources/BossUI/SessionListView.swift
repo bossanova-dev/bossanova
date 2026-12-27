@@ -97,6 +97,7 @@ public struct SessionListView: View {
   public var body: some View {
     VStack(spacing: 0) {
       SessionsHeader(model: model, sessions: SessionGrouping.listed(model.staying(list.sessions)), names: names, crumb: crumb)
+      if let account = model.account, let cloud = account.expiredSignIn { SignInExpiredLine(account: account, cloud: cloud) }
       // Only over rows: with none, the list says why it could not load.
       if !list.sessions.isEmpty {
         ReadNoticeBar(model: model)
@@ -546,7 +547,7 @@ struct NoSessionsListed<Actions: View>: View {
     case .loading: ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
     case .noSessions: EmptyState(title: "No sessions")
     case .firstRun:
-      EmptyState(title: "No sessions are registered", message: "Start one with New session.")
+      EmptyState(title: "No sessions yet", message: "Start one, and an agent works on it in its own copy of your project.") { actions }
     }
   }
 }
@@ -560,6 +561,17 @@ struct LoadErrorState: View {
   let model: AppModel
   var isCompact = false
   @Environment(\.openSettings) var openSettings
+
+  /// This Mac's bossd is not up yet, as on a first launch, so nothing is wrong. `runBoss` tells the
+  /// moment before the first check from an app that never makes one.
+  var isStarting: Bool {
+    guard !model.router.current.crossesNetwork else { return false }
+    return model.daemon?.phase == .starting || (model.daemon == nil && model.runBoss != nil)
+  }
+
+  var title: String {
+    model.isCloudOnly && model.account?.isSignedIn != true ? "Sign in to see your sessions" : "Your sessions couldn’t be loaded"
+  }
 
   var body: some View {
     if (error as? BackendError) == .deviceNotApproved, let account = model.account, account.isSignedIn,
@@ -578,8 +590,18 @@ struct LoadErrorState: View {
       } else {
         DeviceApprovalPane(model: model, account: account, cloud: cloud)
       }
+    } else if isStarting {
+      VStack(spacing: Scale.sp12) {
+        ProgressView().controlSize(.small)
+        Text("Getting Bossanova ready…").font(.system(size: Scale.fsSmall)).foregroundStyle(Palette.secondary)
+      }
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
+    } else if !model.router.current.crossesNetwork, let start = model.startDaemon, case .stopped(let why) = model.daemon?.phase {
+      EmptyState(title: "Bossanova couldn’t start on this Mac", message: why) {
+        Button("Try Again", action: start).pillButton(.accent, small: true)
+      }
     } else {
-      EmptyState(title: "No sessions could be loaded", message: error.localizedDescription, isDanger: true) {
+      EmptyState(title: title, message: error.localizedDescription) {
         if let account = model.account, (error as? BackendError)?.kind == .unauthenticated {
           Button("Sign In Again") { account.signInAgain() }.pillButton(.accent, small: true)
         } else if model.isCloudOnly, model.account?.isSignedIn != true {

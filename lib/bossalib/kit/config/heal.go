@@ -44,6 +44,9 @@ func HealPluginPaths(configured, discovered []PluginConfig) ([]PluginConfig, []s
 			continue
 		}
 		newPath, ok := byName[out[i].Name]
+		if IsACPAgent(out[i]) {
+			newPath, ok = ACPPluginPath(discovered)
+		}
 		if !ok {
 			continue
 		}

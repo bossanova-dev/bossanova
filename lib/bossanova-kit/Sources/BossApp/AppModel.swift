@@ -435,6 +435,8 @@ public final class AppModel {
   public typealias BossRunner = @MainActor ([String]) async throws -> Void
   /// How the app runs `boss`; nil where it has none to run, such as previews and the fake backend.
   @ObservationIgnored public var runBoss: BossRunner?
+  /// Starts this Mac's bossd again at once; nil where the app does not start it.
+  @ObservationIgnored public var startDaemon: (@MainActor () -> Void)?
   @ObservationIgnored @Dependency(\.backend) public var router
   /// Whether the sessions page says its reads are failing behind the rows.
   public let sessionsNotice = ReadNotice()

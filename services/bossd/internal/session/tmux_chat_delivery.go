@@ -94,6 +94,12 @@ type deliveryWait struct {
 	knownProviderSessionID string
 }
 
+// readsTranscript reports whether the transcript under a resolved session id is
+// a receipt for this launch.
+func (w deliveryWait) readsTranscript(id string) bool {
+	return w.transcriptConfirmation || id != w.agentSessionID
+}
+
 // deliveryResult is how a wait ended, and what it learned about the provider
 // session id.
 type deliveryResult struct {
@@ -117,10 +123,10 @@ type deliveryResult struct {
 //   - the agent's own transcript (Codex's rollout): ResolveInteractiveSessionID
 //     is retried on every poll until a provider id resolves — well past the 2s
 //     foreground window of persistFreshProviderSessionID — and its transcript
-//     is then read for a user message timestamped at or after launch. Only a
-//     provider-OWNED id (one that differs from bossd's agent_session_id) is
-//     read this way; an agent that adopts bossd's id (Claude) confirms through
-//     its hook, since its transcript can carry synthetic user entries.
+//     is then read for a user message timestamped at or after launch. An agent
+//     that adopts bossd's agent_session_id is read this way only when its launch
+//     says the transcript is its receipt (Grok); otherwise (Claude) it confirms
+//     through its hook, since its transcript can carry synthetic user entries.
 //
 // The pane is checked on every poll so an agent that exits fails at once. The
 // deadline is the configured session-start readiness deadline: the argv path no
@@ -134,12 +140,12 @@ func (l *Lifecycle) awaitDeliveryReceipt(ctx context.Context, w deliveryWait) de
 	if pid, err := l.tmux.PanePID(waitCtx, w.tmuxName); err == nil && pid > 0 {
 		panePID = pid
 	}
-	resolved := w.knownProviderSessionID != ""
+	result := deliveryResult{resolved: w.knownProviderSessionID != ""}
 	transcriptID := ""
-	if resolved && w.knownProviderSessionID != w.agentSessionID {
+	if result.resolved && w.readsTranscript(w.knownProviderSessionID) {
 		transcriptID = w.knownProviderSessionID
 	}
-	result := deliveryResult{resolved: resolved, transcript: w.transcriptConfirmation || transcriptID != ""}
+	result.transcript = w.transcriptConfirmation || transcriptID != ""
 
 	ticker := time.NewTicker(deliveryReceiptPollInterval)
 	defer ticker.Stop()
@@ -152,22 +158,8 @@ func (l *Lifecycle) awaitDeliveryReceipt(ctx context.Context, w deliveryWait) de
 			result.outcome = DeliveryAgentExited
 			return result
 		}
-		if !resolved {
-			resp, err := w.client.ResolveInteractiveSessionID(waitCtx,
-				newResolveInteractiveSessionIDRequest(w.worktreePath, w.receiptKey, panePID, w.launchedAt))
-			if reason := resp.GetReason(); reason != "" {
-				result.resolveReason = reason
-			}
-			if id := resp.GetSessionId(); err == nil && resp.GetFound() && id != "" {
-				resolved = true
-				result.resolved = true
-				if id != w.agentSessionID {
-					transcriptID = id
-					result.transcript = true
-					l.bindProviderSessionID(waitCtx, w.agentSessionID, id)
-					result.boundProviderSessionID = id
-				}
-			}
+		if !result.resolved {
+			transcriptID = l.resolveReceiptTranscript(waitCtx, w, panePID, &result)
 		}
 		if transcriptID != "" && TranscriptHasUserMessageSince(waitCtx, w.client, w.worktreePath, transcriptID, w.launchedAt) {
 			result.outcome = DeliveryConfirmed
@@ -176,13 +168,38 @@ func (l *Lifecycle) awaitDeliveryReceipt(ctx context.Context, w deliveryWait) de
 		select {
 		case <-waitCtx.Done():
 			result.outcome = DeliveryReceiptMissing
-			if !resolved {
+			if !result.resolved {
 				result.outcome = DeliveryRolloutUnresolved
 			}
 			return result
 		case <-ticker.C:
 		}
 	}
+}
+
+// resolveReceiptTranscript asks once for the launch's provider session id,
+// records what it learns in result and returns the id whose transcript is the
+// receipt, or "".
+func (l *Lifecycle) resolveReceiptTranscript(ctx context.Context, w deliveryWait, panePID int, result *deliveryResult) string {
+	resp, err := w.client.ResolveInteractiveSessionID(ctx,
+		newResolveInteractiveSessionIDRequest(w.worktreePath, w.receiptKey, panePID, w.launchedAt))
+	if reason := resp.GetReason(); reason != "" {
+		result.resolveReason = reason
+	}
+	id := resp.GetSessionId()
+	if err != nil || !resp.GetFound() || id == "" {
+		return ""
+	}
+	result.resolved = true
+	if id != w.agentSessionID {
+		l.bindProviderSessionID(ctx, w.agentSessionID, id)
+		result.boundProviderSessionID = id
+	}
+	if !w.readsTranscript(id) {
+		return ""
+	}
+	result.transcript = true
+	return id
 }
 
 // confirmLaunchDelivery runs the receipt wait for a launch whose runner

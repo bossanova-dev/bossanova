@@ -20,6 +20,7 @@
   "lib/bossalib/machine:Machine.fixOrBlock",
   "lib/bossalib/machine:Machine.planCompleteDestination",
   "lib/bossalib/machine:Machine.retryOrBlock",
+  "plugins/bossd-plugin-acp/internal/terminal:model.Update",
   "plugins/bossd-plugin-repair:newEagerHostServiceClient",
   "services/boss/api/cli/diagnostics:openProofKeyring",
   "services/boss/api/cli/notes:orgNotesRemote",

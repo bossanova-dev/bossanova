@@ -17,6 +17,7 @@ const (
 	cronAgentClaude      = "claude"
 	cronAgentCodex       = "codex"
 	cronAgentAntigravity = "antigravity"
+	cronAgentGrok        = "grok"
 )
 
 type cronAgentHost struct {
@@ -29,6 +30,8 @@ var cronAgentHosts = map[string]cronAgentHost{
 	cronAgentClaude:      {harness: "Claude Code", skill: libskillinstall.AgentClaude},
 	cronAgentCodex:       {harness: "Codex", skill: libskillinstall.AgentCodex},
 	cronAgentAntigravity: {skill: libskillinstall.AgentAntigravity, trustedOnly: true},
+	// Grok reads the MCP servers a repository declares for Claude Code.
+	cronAgentGrok: {harness: "Claude Code", skill: libskillinstall.AgentGrok, trustedOnly: true},
 }
 
 type cronAgent struct {

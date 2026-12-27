@@ -70,6 +70,8 @@ go_test(
         "//plugins/bossd-plugin-dependabot:env_policy_sources",  # keep
         "//plugins/bossd-plugin-claude:env_policy_sources",  # keep
         "//plugins/bossd-plugin-codex:env_policy_sources",  # keep
+        "//plugins/bossd-plugin-acp:env_policy_sources",  # keep
+        "//plugins/bossd-plugin-grok:env_policy_sources",  # keep
         "//plugins/bossd-plugin-sentry:env_policy_sources",  # keep
         "//plugins/bossd-plugin-repair:env_policy_sources",  # keep
         "//plugins/bossd-plugin-opencode:env_policy_sources",  # keep

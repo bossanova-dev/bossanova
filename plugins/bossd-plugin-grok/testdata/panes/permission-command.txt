@@ -1,0 +1,40 @@
+╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│                                                                                                                      │
+│                                                      ⠀⠀⠀⣀⣤⣤⣀⠀⠀⡠                                                      │
+│                                                      ⠀⢀⡾⠋⠁⠀⢁⢴⡎⠀                                                      │
+│                                                      ⠀⢸⡇⠀⠀⠐⠁⢀⣿⠀                                                      │
+│                                                      ⠀⢈⠗⢀⣀⣀⣠⡾⠃⠀                                                      │
+│                                                      ⠐⠁⠀⠈⠉⠉⠉⠀⠀⠀                                                      │
+│                                                                                                                      │
+│ Grok Build  1.0.116                                                                                                  │
+│ /h/u/.c/boss-grok/work                                                                                               │
+│ Model · Scripted                                                                                                     │
+│ /help for commands                                                                                                   │
+│                                                                                                                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+❯ SHELL[make -n foo && ls]
+
+◆ Running the requested command
+$ make -n foo && ls
+◆ Run the requested command… 5.8s                                                                              6.3s ⇣120
+┃
+┃  ›  Run the requested command
+┃  │ make -n foo && ls
+┃  ←/→ widen/narrow scope · e edit pattern
+┃
+┃  1 (○) Always allow: make -n
+┃  3 (●) Yes, proceed
+┃  4 (○) No, reject (type to add feedback)
+┃  5 (○) Never allow: make -n
+┃    (○) Yes, and don't ask again for anything (always-approve mode)
+┃
+
+
+
+
+
+
+
+
+

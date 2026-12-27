@@ -27,6 +27,13 @@ import Testing
     #expect(AgentChoice.modelLabel(models, "typed-id") == "typed-id")
     #expect(AgentChoice.agentLabel("") == "Claude" && AgentChoice.agentLabel("codex") == "Codex")
     #expect(AgentChoice.agentLabel("opencode") == "opencode" && AgentChoice.agentLabel("my_agent-x") == "My Agent X")
+    #expect(AgentChoice.agentLabel("github-copilot-cli") == "GitHub Copilot CLI")
+  }
+
+  @Test func anAddedAgentCanBeTheMachinesDefault() {
+    let builtIn = ["antigravity", "claude", "codex", "grok", "opencode"]
+    #expect(AgentChoice.defaults(reported: ["claude", "goose"], current: "goose") == builtIn + ["goose"])
+    #expect(AgentChoice.defaults(reported: [], current: "") == builtIn + [""])
   }
 
   @Test func theMachinesDefaultAgentComesFirst() {

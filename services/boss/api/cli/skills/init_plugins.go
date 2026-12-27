@@ -135,6 +135,11 @@ func mergeDiscoveredPlugins(s *config.Settings, foundPlugins map[string]string) 
 
 	for name, path := range foundPlugins {
 		pluginName := strings.TrimPrefix(name, "bossd-plugin-")
+		if pluginName == "acp" {
+			// It serves the agents a person adds, and is no agent by itself.
+			config.MoveACPAgents(s.Plugins, filepath.Dir(path))
+			continue
+		}
 		if idx, ok := pluginMap[pluginName]; ok {
 			// Update existing entry path and version, but preserve Enabled state
 			// so we don't re-enable plugins the user explicitly disabled.

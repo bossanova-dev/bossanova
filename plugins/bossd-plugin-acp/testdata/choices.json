@@ -1,0 +1,7 @@
+{
+  "kind": "question",
+  "text": "Sizes",
+  "options": ["Small: Include small", "Medium: Include medium", "Large: Include large"],
+  "is_multi_select": true,
+  "has_free_text": true
+}

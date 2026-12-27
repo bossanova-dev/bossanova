@@ -251,17 +251,11 @@ func (s *Server) DetectUsageLimit(_ context.Context, req *bossanovav1.DetectUsag
 	return resp, nil
 }
 
-func (s *Server) LastTurnIsUser(_ context.Context, req *bossanovav1.LastTurnIsUserRequest) (*bossanovav1.LastTurnIsUserResponse, error) {
-	isUser := false
-	err := s.records(req.GetAgentSessionId(), func(r state.Record) {
-		switch r.Kind {
-		case state.RecordUser:
-			isUser = true
-		case state.RecordReply, state.RecordStep, state.RecordTurnEnd:
-			isUser = false
-		}
-	})
-	return &bossanovav1.LastTurnIsUserResponse{IsUser: isUser && err == nil}, nil
+// LastTurnIsUser is what bossd asks to tell a question still on screen from one
+// already answered. This client takes a question down as it is answered, so one
+// on screen always waits, even when the agent asked before it said anything.
+func (s *Server) LastTurnIsUser(context.Context, *bossanovav1.LastTurnIsUserRequest) (*bossanovav1.LastTurnIsUserResponse, error) {
+	return &bossanovav1.LastTurnIsUserResponse{}, nil
 }
 
 // records visits a chat's records. A chat with none is not an error.

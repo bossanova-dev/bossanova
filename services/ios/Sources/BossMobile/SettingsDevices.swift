@@ -127,7 +127,7 @@ struct ConfirmComputerSheet: View {
           }
         } else {
           Section {
-            CommandRow(title: "Compare it on the computer", detail: DeviceList.comparison, command: DeviceList.comparisonCommand, model: model)
+            RowWords(title: "Compare it on the computer", detail: DeviceList.comparison)
           }
           Section {
             Button("It matches") {

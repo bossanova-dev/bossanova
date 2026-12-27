@@ -628,6 +628,24 @@ func TestCompute_QuestionPrecedence(t *testing.T) {
 	}
 }
 
+// TestCompute_HumanTaskPrecedence puts a task below a question the chat stops
+// at and above everything the pull request says.
+func TestCompute_HumanTaskPrecedence(t *testing.T) {
+	asked := stateSince.Add(time.Hour)
+	in := withParks(readyPR(), "human-review:ui")
+	in.Task = &attention.TaskFact{ID: "task-1", ChatID: "chat-t", Title: "Which plan do we sell?", At: asked}
+	got := attention.Compute(in)
+	if got.GetKind() != pb.AttentionKind_ATTENTION_KIND_QUESTION || got.GetSentence() != "Which plan do we sell?" ||
+		got.GetTargetChatId() != "chat-t" || got.GetHumanTaskId() != "task-1" || !got.GetSince().AsTime().Equal(asked) ||
+		!slices.Equal(got.GetActions(), []pb.AttentionAction{pb.AttentionAction_ATTENTION_ACTION_ANSWER}) {
+		t.Fatalf("attention = %+v; want the task, dated from its ask", got)
+	}
+	in.QuestionChatID, in.QuestionText = "chat-q", "Keep the column?"
+	if got := attention.Compute(in); got.GetTargetChatId() != "chat-q" || got.GetHumanTaskId() != "" {
+		t.Fatalf("target = %q; a question that stops a chat comes first", got.GetTargetChatId())
+	}
+}
+
 // TestCompute_QuestionIsDatedFromItsAsk dates a question from when it was
 // asked, so two questions in one state differ, and from the state's start
 // when the ask time is unknown.

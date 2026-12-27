@@ -361,6 +361,17 @@ type RepoFactoryBackend interface {
 	GetRepoFactory(ctx context.Context, repoID string) (*pb.GetRepoFactoryResponse, error)
 }
 
+// HumanTaskBackend is the optional backend for what agent chats need a person
+// for. Discovered via type assertion on Backend so Backend stays within its
+// method-width budget. A task's words are its payload, so none are redacted.
+type HumanTaskBackend interface {
+	CreateHumanTask(ctx context.Context, req *pb.CreateHumanTaskRequest) (*pb.HumanTask, error)
+	GetHumanTask(ctx context.Context, id string) (*pb.HumanTask, error)
+	ListHumanTasks(ctx context.Context, req *pb.ListHumanTasksRequest) ([]*pb.HumanTask, error)
+	AnswerHumanTask(ctx context.Context, req *pb.AnswerHumanTaskRequest) (*pb.HumanTask, error)
+	CancelHumanTask(ctx context.Context, id string) (*pb.HumanTask, error)
+}
+
 // RepoMoveBackend is the optional backend that re-points a repo at a checkout
 // at a new local path. Local paths are out of the orchestrator's reach, so
 // only the local socket backend implements it.

@@ -233,6 +233,14 @@ public protocol BossBackend: Sendable {
   /// Takes an added agent and its keys away. Its open chats end; their history stays.
   func removeAgent(machineID: String, name: String) async throws
 
+  /// The Bossanova software a computer runs. It may look for a newer release first.
+  func software(machineID: String) async throws -> MachineSoftware
+  /// Starts installing the newest release, which restarts the computer's Bossanova; `software` says
+  /// how it goes.
+  func updateSoftware(machineID: String) async throws -> MachineSoftware
+  /// Restarts a computer's Bossanova on the version it has.
+  func restartMachine(id: String) async throws -> MachineSoftware
+
   func pullRequests(_ repo: Repository, machineID: String) async throws -> [PullRequestOption]
   func issues(_ repo: Repository, machineID: String, query: String) async throws -> [IssueOption]
 
@@ -397,7 +405,7 @@ public struct BackendError: Error, Sendable, Equatable, LocalizedError {
     .failed, "Another of your devices is on a newer version of Bossanova. Update this Mac, then try again.")
 
   public static let questionStillShown = BackendError(
-    .failed, "The answer was sent, but the agent still shows the question. Check its terminal.")
+    .failed, "The answer was sent, but the agent still shows the question. Open its terminal to check.")
 
   public static let deviceNotVerified = BackendError(
     .forbidden,
@@ -559,6 +567,9 @@ extension BossBackend {
   public func addableAgents(machineID: String) async throws -> [AddableAgent] { throw BackendError.unsupported("Adding agents") }
   public func saveAgent(machineID: String, _ change: AgentChange) async throws -> String { throw BackendError.unsupported("Adding agents") }
   public func removeAgent(machineID: String, name: String) async throws { throw BackendError.unsupported("Removing agents") }
+  public func software(machineID: String) async throws -> MachineSoftware { throw BackendError.unsupported("Updating a computer") }
+  public func updateSoftware(machineID: String) async throws -> MachineSoftware { throw BackendError.unsupported("Updating a computer") }
+  public func restartMachine(id: String) async throws -> MachineSoftware { throw BackendError.unsupported("Restarting a computer") }
   public func syncedAgentAccounts() async throws -> SyncedAccounts { throw BackendError.unsupported("Synced accounts") }
   public func addAgentAccount(machineID: String, provider: String, label: String, priority: Int, credential: Data) async throws {
     throw BackendError.unsupported("Adding accounts")

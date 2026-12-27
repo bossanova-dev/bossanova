@@ -215,6 +215,7 @@ func RegisterTools(server *mcp.Server, backend Backend, opts Options) {
 	registerReadTools(server, backend, opts)
 	registerSessionLabelReadTools(server, backend, opts)
 	registerProofReadTools(server, backend, opts)
+	registerHumanTaskReadTool(server, backend, opts)
 	if triggers != nil {
 		registerTriggerReadTools(server, triggers, opts)
 	}
@@ -227,6 +228,7 @@ func RegisterTools(server *mcp.Server, backend Backend, opts Options) {
 	registerMutatingTools(server, backend, opts)
 	registerSessionLabelWriteTools(server, backend, opts)
 	registerProofWriteTools(server, backend, opts)
+	registerHumanTaskWriteTools(server, backend, opts)
 	registerDestructiveTools(server, backend, opts)
 	if triggers != nil {
 		registerTriggerWriteTools(server, triggers, opts)

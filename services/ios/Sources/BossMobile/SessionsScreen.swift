@@ -704,7 +704,7 @@ private struct NoSessionsListed: View {
     case .loading: ListCover()
     case .noSessions: EmptyNote(title: "No sessions", icon: .sessions)
     case .firstRun:
-      EmptyNote(title: "No sessions yet", message: "Start one with New session, or run boss in a repository on your computer.", icon: .sessions)
+      EmptyNote(title: "No sessions yet", message: "Start one with New session.", icon: .sessions)
     }
   }
 }

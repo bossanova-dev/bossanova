@@ -25,6 +25,7 @@ const sidebars: SidebarsConfig = {
         'guides/cron-jobs',
         'guides/github-callbacks',
         'guides/hermes',
+        'guides/human-tasks',
         'guides/inbound-triggers',
         'guides/logging',
         'guides/mcp',

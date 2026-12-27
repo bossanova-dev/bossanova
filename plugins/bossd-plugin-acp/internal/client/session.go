@@ -370,7 +370,7 @@ func (s *Session) Exited() <-chan struct{} { return s.exited }
 // ExitText says why the agent ended.
 func (s *Session) ExitText() string {
 	text := s.opts.Agent.Title() + " stopped."
-	if said := s.stderr.last(); said != "" {
+	if said := s.stderr.reason(); said != "" {
 		text += " It said: " + said
 	}
 	return text
@@ -404,8 +404,16 @@ func (s *Session) explain(err error) error {
 	case <-s.exited:
 		return errors.New(s.ExitText())
 	case <-time.After(100 * time.Millisecond):
-		return agentError{err}
 	}
+	// The connection passes on only the words of a timeout.
+	if errorText(err) == context.DeadlineExceeded.Error() {
+		text := s.opts.Agent.Title() + " did not answer in time."
+		if watchersUsedUp() {
+			text += " This computer has no file watchers left, and some agents wait for one without saying so. Close some chats or other programs, then try again."
+		}
+		return errors.New(text)
+	}
+	return agentError{err}
 }
 
 func (s *Session) notice(text string) {

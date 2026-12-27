@@ -957,6 +957,62 @@ message Session {
   // Why an automatic archive last left this session alone. Header, like the
   // reason above: a closed set of names. The paths stay in the daemon's log.
   AutoArchiveHold auto_archive_hold = 122 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+
+  // The open human tasks of the session's chats, oldest first. While there is
+  // one, attention is at least a QUESTION naming the oldest. Sealed: the
+  // orchestrator routes and notifies on attention alone. No dated API bump:
+  // additive output field older clients ignore, and they show the QUESTION. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  repeated HumanTask human_tasks = 123 [(bossanova.v1.seal) = SEAL_PART_BODY];
+}
+
+// HumanTaskState says whether a human task still waits for an answer.
+enum HumanTaskState {
+  HUMAN_TASK_STATE_UNSPECIFIED = 0;
+  HUMAN_TASK_STATE_OPEN = 1;
+  HUMAN_TASK_STATE_ANSWERED = 2;
+  // Withdrawn by the chat that asked, or dismissed by a person.
+  HUMAN_TASK_STATE_CANCELED = 3;
+}
+
+// HumanTaskDeliveryState says what became of an answer on its way to the chat
+// that asked. The answer is kept whatever this says.
+enum HumanTaskDeliveryState {
+  HUMAN_TASK_DELIVERY_STATE_UNSPECIFIED = 0;
+  HUMAN_TASK_DELIVERY_STATE_WAITING = 1;
+  HUMAN_TASK_DELIVERY_STATE_DELIVERED = 2;
+  HUMAN_TASK_DELIVERY_STATE_FAILED = 3;
+  // The agent may have received it: the daemon stopped, or lost sight of the
+  // terminal, while it was typing.
+  HUMAN_TASK_DELIVERY_STATE_UNCONFIRMED = 4;
+}
+
+// HumanTask is one request from an agent chat to a person. It stays until it is
+// answered or canceled, and the answer goes back to the chat as a message.
+message HumanTask {
+  string id = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string repo_id = 2 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string session_id = 3 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // The chat that asked, which gets the answer.
+  string agent_session_id = 4 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // One line saying what is needed.
+  string title = 5 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  // What the person needs to know to answer, as Markdown. Agent-written, so it
+  // is untrusted: clients render no images or raw HTML.
+  string body = 6 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  // Answers to offer. Free text is always allowed too.
+  repeated string options = 7 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  HumanTaskState state = 8 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  google.protobuf.Timestamp created_at = 9 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string answer = 10 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  google.protobuf.Timestamp answered_at = 11 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // The agent chat that answered. Empty when a person did.
+  string answered_by_agent_session_id = 12 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // Why an agent chat was sure enough to answer. Empty when a person did.
+  string confidence_reason = 13 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  HumanTaskDeliveryState delivery_state = 14 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // Why delivery_state is not DELIVERED, in words for a person.
+  string delivery_reason = 15 [(bossanova.v1.seal) = SEAL_PART_BODY];
 }
 
 // ProofPageProblem is why verify could not publish a PR head's review page.
@@ -1412,6 +1468,11 @@ message SessionAttention {
   // state and open items of a review, the full blocker tally and its files,
   // or why a merge is unverified. Empty otherwise.
   string status_detail = 21 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // The open human task a QUESTION names, one of the session's human_tasks.
+  // Empty for a question the chat itself waits on. No dated API bump: additive
+  // output field older clients ignore. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  string human_task_id = 22 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 // BlockerTally counts one group of a PR head's standing verify blockers.
@@ -2571,6 +2632,35 @@ message AddableAgent {
   // Why the last attempt failed, in words the daemon defines. Never a path or
   // anything else about the machine.
   string failure = 7;
+}
+
+// DaemonSoftwareState is where a machine stands with its own Bossanova software.
+enum DaemonSoftwareState {
+  // The machine could not learn what the newest release is.
+  DAEMON_SOFTWARE_STATE_UNSPECIFIED = 0;
+  DAEMON_SOFTWARE_STATE_CURRENT = 1;
+  DAEMON_SOFTWARE_STATE_UPDATE_AVAILABLE = 2;
+  DAEMON_SOFTWARE_STATE_UPDATING = 3;
+  DAEMON_SOFTWARE_STATE_RESTARTING = 4;
+  // The last update or restart failed; failure says why. It can be tried again.
+  DAEMON_SOFTWARE_STATE_FAILED = 5;
+  // Something else updates this machine: the Mac app that installed it, or the
+  // person who built it from source.
+  DAEMON_SOFTWARE_STATE_MANAGED_ELSEWHERE = 6;
+}
+
+// DaemonSoftware is the Bossanova software one machine runs.
+message DaemonSoftware {
+  // What the running daemon is, such as v1.237.0.
+  string version = 1;
+  // The newest stable release; empty until the machine has looked.
+  string latest_version = 2;
+  DaemonSoftwareState state = 3;
+  // Runs with no terminal of their own, which a restart cuts off.
+  int32 interrupted_run_count = 4;
+  // Why the last attempt failed, in words the daemon defines. Never a path or
+  // anything else about the machine.
+  string failure = 5;
 }
 
 // DaemonSettingsUpdate changes only the fields that are present.

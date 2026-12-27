@@ -50,6 +50,7 @@ var readOnlyToolNames = []string{
 	"get_run_cost",
 	"get_proof_hosting",
 	"open_proof_page",
+	"list_human_tasks",
 }
 
 // writeToolNames is the canonical union of mutating + destructive tool names,
@@ -72,6 +73,7 @@ var writeToolNames = []string{
 	"decline_setup_check", "mark_setup_checks_reviewed", "apply_setup_check",
 	"save_session_label", "set_session_labels",
 	"set_proof_hosting",
+	"create_human_task", "answer_human_task", "cancel_human_task",
 	// destructive
 	"remove_repo", "close_session", "merge_session", "remove_session",
 	"archive_session", "resurrect_session", "delete_chat", "empty_trash",

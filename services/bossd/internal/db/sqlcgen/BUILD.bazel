@@ -16,6 +16,7 @@ go_library(
         "fix_attempts.sql.go",
         "github_callbacks.sql.go",
         "held_replies.sql.go",
+        "human_tasks.sql.go",
         "model_usage.sql.go",
         "models.go",
         "note_sync.sql.go",

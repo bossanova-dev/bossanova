@@ -145,7 +145,7 @@ import Testing
     let url = try file(bytes: 10)
     defer { try? FileManager.default.removeItem(at: url) }
 
-    #expect(await channel.upload(url) { _ in } == .failed("File attachments need a newer boss on this machine."))
+    #expect(await channel.upload(url) { _ in } == .failed("File attachments need a newer Bossanova on that computer."))
     guard case .uploaded = await channel.upload(url, progress: { _ in }) else {
       Issue.record("the updated computer was not asked")
       return
@@ -205,13 +205,13 @@ import Testing
   private static let approvalRequiredMessage =
     "Approve this Mac under Settings › Security & access to attach files on this computer."
   private static let unknownDeviceMessage =
-    "This Mac is approved, but this computer doesn’t know it yet, or is signed in to another account. Run boss devices list on the computer, then try again."
+    "This Mac is approved, but this computer doesn’t know it yet, or is signed in to another account. Check on that computer that Bossanova is signed in to this account, then try again."
   private static let daemonNotOnRosterMessage =
-    "This computer isn't on your devices yet. Run boss devices request on it, then approve it."
+    "This computer isn’t one of your devices yet. It asks to join by itself: approve it on another of your devices, or on the web under Settings › Devices."
   private static let cloudUnreachableMessage =
     "Could not reach Bossanova Cloud to upload."
   private static let oldDaemonMessage =
-    "File attachments need a newer boss on this machine."
+    "File attachments need a newer Bossanova on that computer."
   private static let connectionClosedMessage =
     "Connection closed before the upload finished."
   private static let uuidV4Pattern =

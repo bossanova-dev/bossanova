@@ -46,6 +46,7 @@ type fakeChatOrchestrator struct {
 	listNoteReq   *pb.ProxyListNotesRequest
 	updateNoteReq *pb.ProxyUpdateNoteRequest
 	deleteNoteReq *pb.ProxyDeleteNoteRequest
+	answerTaskReq *pb.ProxyAnswerHumanTaskRequest
 }
 
 func (f *fakeChatOrchestrator) ProxyGetChatTranscript(_ context.Context, req *connect.Request[pb.ProxyGetChatTranscriptRequest]) (*connect.Response[pb.ProxyGetChatTranscriptResponse], error) {

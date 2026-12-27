@@ -91,6 +91,7 @@ var commandAdmission = admissionTable(commandOneof, map[protoreflect.Name]admiss
 	"get_chat_statuses":    {class: AdmitHeaderObserve},
 	"list_agent_models":    {class: AdmitHeaderObserve},
 	"list_addable_agents":  {class: AdmitHeaderObserve},
+	"get_daemon_software":  {class: AdmitHeaderObserve},
 	"list_session_labels":  {class: AdmitHeaderObserve},
 	// Handler verifies viewer_signature itself (consuming its nonce once) and
 	// returns only a box sealed to that approved viewer device.
@@ -100,6 +101,7 @@ var commandAdmission = admissionTable(commandOneof, map[protoreflect.Name]admiss
 	"create_session":       {class: AdmitSignedSealed},
 	"send_chat_message":    {class: AdmitSignedSealed},
 	"answer_chat_question": {class: AdmitSignedSealed},
+	"answer_human_task":    {class: AdmitSignedSealed},
 	"create_cron_job":      {class: AdmitSignedSealed},
 	"update_cron_job":      {class: AdmitSignedSealed},
 	"create_note":          {class: AdmitSignedSealed},
@@ -137,6 +139,8 @@ var commandAdmission = admissionTable(commandOneof, map[protoreflect.Name]admiss
 	"refresh_account":        {class: AdmitSigned},
 	"remove_account":         {class: AdmitSigned},
 	"remove_agent":           {class: AdmitSigned},
+	"update_daemon_software": {class: AdmitSigned},
+	"restart_daemon":         {class: AdmitSigned},
 	"test_account":           {class: AdmitSigned},
 	"close_session":          {class: AdmitSigned},
 	"resurrect_session":      {class: AdmitSigned},
@@ -158,6 +162,7 @@ var commandAdmission = admissionTable(commandOneof, map[protoreflect.Name]admiss
 	"get_session_timeline":   {class: AdmitSigned},
 	"stop_chat":              {class: AdmitSigned},
 	"withdraw_held_reply":    {class: AdmitSigned},
+	"cancel_human_task":      {class: AdmitSigned},
 	"start_session_serve":    {class: AdmitSigned},
 	"stop_session_serve":     {class: AdmitSigned},
 	"create_session_label":   {class: AdmitSigned},

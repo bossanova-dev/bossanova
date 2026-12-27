@@ -34,6 +34,7 @@ import (
 	"github.com/recurser/bossd/internal/repoidentity"
 	"github.com/recurser/bossd/internal/rotation"
 	"github.com/recurser/bossd/internal/session"
+	"github.com/recurser/bossd/internal/software"
 	"github.com/recurser/bossd/internal/status"
 	"github.com/recurser/bossd/internal/subsession"
 	"github.com/recurser/bossd/internal/verifyjob"
@@ -144,6 +145,8 @@ type Server struct {
 	// report CodeUnavailable rather than panicking when it is absent.
 	notes         noteStore
 	sessionLabels domain.SessionLabelStore
+	// humanTasks is what agent chats asked a person for; nil when not wired.
+	humanTasks humanTaskStore
 	// noteSyncStates and noteSyncWorker back the note cloud sync (BOS-1435):
 	// the outbox the SyncNotesNow counts come from, and the worker every
 	// successful note write nudges. Both optional; the worker is nil on a
@@ -246,6 +249,7 @@ type Server struct {
 	agent                       agent.Runner
 	agentClients                *agent.Clients
 	addedAgents                 *acpagents.Manager
+	software                    *software.Manager
 	modelUsage                  ModelUsageReader
 	effortLists                 agentEffortCache
 	worktrees                   worktreeManager
@@ -605,6 +609,7 @@ type Config struct {
 	Agent              agent.Runner
 	AgentClients       *agent.Clients
 	AddedAgents        *acpagents.Manager
+	Software           *software.Manager
 	ModelUsage         ModelUsageReader
 	Worktrees          worktreeManager
 	Provider           vcs.Provider
@@ -793,6 +798,7 @@ func New(cfg Config) *Server {
 		agent:        cfg.Agent,
 		agentClients: cfg.AgentClients,
 		addedAgents:  cfg.AddedAgents,
+		software:     cfg.Software,
 		modelUsage:   cfg.ModelUsage,
 		worktrees:    cfg.Worktrees,
 		provider:     cfg.Provider,
@@ -1045,37 +1051,4 @@ func (s *Server) Shutdown(ctx context.Context) error {
 		return s.srv.Shutdown(ctx)
 	}
 	return nil
-}
-
-// ListAgents returns the names + GetInfo metadata of every AgentRunner
-// plugin currently wired into the daemon. The boss TUI uses this to
-// drive the agent picker in `boss session new` and to surface plugin
-// versions in /diagnose. A plugin whose GetInfo errors is included with
-// only Name populated rather than dropped silently — operators see the
-// failure and can still pick the plugin.
-//
-// Sourced from s.agentClients (the same registry the orchestrator and
-// status poller use) rather than the plugin host, so a future test can
-// inject fakes without spinning up a real go-plugin subprocess. Returns
-// agents in lexicographic order so callers don't see jitter run-to-run.
-func (s *Server) ListAgents(ctx context.Context, _ *connect.Request[pb.ListAgentsRequest]) (*connect.Response[pb.ListAgentsResponse], error) {
-	out := &pb.ListAgentsResponse{}
-	for _, name := range s.agentClients.Names() {
-		client, ok := s.agentClients.Lookup(name)
-		if !ok {
-			continue // removed since Names
-		}
-		info, err := client.GetInfo(ctx)
-		if err != nil || info == nil {
-			s.logger.Warn().Err(err).Str("agent", name).Msg("ListAgents: GetInfo failed; including bare name only")
-			out.Agents = append(out.Agents, &pb.AgentInfo{Name: name})
-			continue
-		}
-		out.Agents = append(out.Agents, &pb.AgentInfo{
-			Name:         info.GetName(),
-			Version:      info.GetVersion(),
-			UserSettings: info.GetUserSettings(),
-		})
-	}
-	return connect.NewResponse(out), nil
 }

@@ -293,6 +293,21 @@ const (
 	// DaemonServiceWithdrawHeldReplyProcedure is the fully-qualified name of the DaemonService's
 	// WithdrawHeldReply RPC.
 	DaemonServiceWithdrawHeldReplyProcedure = "/bossanova.v1.DaemonService/WithdrawHeldReply"
+	// DaemonServiceCreateHumanTaskProcedure is the fully-qualified name of the DaemonService's
+	// CreateHumanTask RPC.
+	DaemonServiceCreateHumanTaskProcedure = "/bossanova.v1.DaemonService/CreateHumanTask"
+	// DaemonServiceGetHumanTaskProcedure is the fully-qualified name of the DaemonService's
+	// GetHumanTask RPC.
+	DaemonServiceGetHumanTaskProcedure = "/bossanova.v1.DaemonService/GetHumanTask"
+	// DaemonServiceListHumanTasksProcedure is the fully-qualified name of the DaemonService's
+	// ListHumanTasks RPC.
+	DaemonServiceListHumanTasksProcedure = "/bossanova.v1.DaemonService/ListHumanTasks"
+	// DaemonServiceAnswerHumanTaskProcedure is the fully-qualified name of the DaemonService's
+	// AnswerHumanTask RPC.
+	DaemonServiceAnswerHumanTaskProcedure = "/bossanova.v1.DaemonService/AnswerHumanTask"
+	// DaemonServiceCancelHumanTaskProcedure is the fully-qualified name of the DaemonService's
+	// CancelHumanTask RPC.
+	DaemonServiceCancelHumanTaskProcedure = "/bossanova.v1.DaemonService/CancelHumanTask"
 	// DaemonServiceReportChatStatusProcedure is the fully-qualified name of the DaemonService's
 	// ReportChatStatus RPC.
 	DaemonServiceReportChatStatusProcedure = "/bossanova.v1.DaemonService/ReportChatStatus"
@@ -506,6 +521,15 @@ const (
 	// DaemonServiceRemoveAgentProcedure is the fully-qualified name of the DaemonService's RemoveAgent
 	// RPC.
 	DaemonServiceRemoveAgentProcedure = "/bossanova.v1.DaemonService/RemoveAgent"
+	// DaemonServiceGetDaemonSoftwareProcedure is the fully-qualified name of the DaemonService's
+	// GetDaemonSoftware RPC.
+	DaemonServiceGetDaemonSoftwareProcedure = "/bossanova.v1.DaemonService/GetDaemonSoftware"
+	// DaemonServiceUpdateDaemonSoftwareProcedure is the fully-qualified name of the DaemonService's
+	// UpdateDaemonSoftware RPC.
+	DaemonServiceUpdateDaemonSoftwareProcedure = "/bossanova.v1.DaemonService/UpdateDaemonSoftware"
+	// DaemonServiceRestartDaemonProcedure is the fully-qualified name of the DaemonService's
+	// RestartDaemon RPC.
+	DaemonServiceRestartDaemonProcedure = "/bossanova.v1.DaemonService/RestartDaemon"
 	// DaemonServiceCheckAgentLoginsProcedure is the fully-qualified name of the DaemonService's
 	// CheckAgentLogins RPC.
 	DaemonServiceCheckAgentLoginsProcedure = "/bossanova.v1.DaemonService/CheckAgentLogins"
@@ -802,6 +826,21 @@ type DaemonServiceClient interface {
 	// Fails with FailedPrecondition while the reply is being typed into the
 	// agent.
 	WithdrawHeldReply(context.Context, *connect.Request[v1.WithdrawHeldReplyRequest]) (*connect.Response[v1.WithdrawHeldReplyResponse], error)
+	// CreateHumanTask asks a person for something a chat needs. An agent chat
+	// always asks as itself, whatever agent_session_id says; an operator names
+	// the chat. Repeating an idempotency_key returns the first task.
+	CreateHumanTask(context.Context, *connect.Request[v1.CreateHumanTaskRequest]) (*connect.Response[v1.CreateHumanTaskResponse], error)
+	GetHumanTask(context.Context, *connect.Request[v1.GetHumanTaskRequest]) (*connect.Response[v1.GetHumanTaskResponse], error)
+	// ListHumanTasks returns tasks oldest first; only open ones unless asked.
+	ListHumanTasks(context.Context, *connect.Request[v1.ListHumanTasksRequest]) (*connect.Response[v1.ListHumanTasksResponse], error)
+	// AnswerHumanTask stores the answer and sends it to the chat that asked,
+	// waking it. An agent chat may answer another chat's task only when it is
+	// sure, and says why in confidence_reason. An answer is words to a chat: it
+	// approves no merge, device or permission prompt.
+	AnswerHumanTask(context.Context, *connect.Request[v1.AnswerHumanTaskRequest]) (*connect.Response[v1.AnswerHumanTaskResponse], error)
+	// CancelHumanTask closes a task without an answer. An agent chat may cancel
+	// only its own session's. The chat is told when anyone else cancels.
+	CancelHumanTask(context.Context, *connect.Request[v1.CancelHumanTaskRequest]) (*connect.Response[v1.CancelHumanTaskResponse], error)
 	// Chat status (cross-client heartbeat sharing)
 	ReportChatStatus(context.Context, *connect.Request[v1.ReportChatStatusRequest]) (*connect.Response[v1.ReportChatStatusResponse], error)
 	SetChatPhase(context.Context, *connect.Request[v1.SetChatPhaseRequest]) (*connect.Response[v1.SetChatPhaseResponse], error)
@@ -1061,6 +1100,16 @@ type DaemonServiceClient interface {
 	SaveAgent(context.Context, *connect.Request[v1.SaveAgentRequest]) (*connect.Response[v1.SaveAgentResponse], error)
 	// RemoveAgent takes away an agent that was added. Its chats stay on disk.
 	RemoveAgent(context.Context, *connect.Request[v1.RemoveAgentRequest]) (*connect.Response[v1.RemoveAgentResponse], error)
+	// GetDaemonSoftware reports the version this daemon runs, the newest stable
+	// release, and where an update stands.
+	GetDaemonSoftware(context.Context, *connect.Request[v1.GetDaemonSoftwareRequest]) (*connect.Response[v1.GetDaemonSoftwareResponse], error)
+	// UpdateDaemonSoftware installs the newest stable release and restarts the
+	// daemon into it. It replies once the update has started;
+	// GetDaemonSoftware follows it. Chats in tmux carry on through the restart.
+	UpdateDaemonSoftware(context.Context, *connect.Request[v1.UpdateDaemonSoftwareRequest]) (*connect.Response[v1.UpdateDaemonSoftwareResponse], error)
+	// RestartDaemon restarts the daemon on the version it has. It replies before
+	// the restart begins.
+	RestartDaemon(context.Context, *connect.Request[v1.RestartDaemonRequest]) (*connect.Response[v1.RestartDaemonResponse], error)
 	// CheckAgentLogins reports whether each loaded agent runner's CLI is logged in
 	// with its ambient login, the one a session started from this daemon would use.
 	// It shares the per-agent probe with `boss repair doctor`. It fails open: only
@@ -1628,6 +1677,36 @@ func NewDaemonServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(daemonServiceMethods.ByName("WithdrawHeldReply")),
 			connect.WithClientOptions(opts...),
 		),
+		createHumanTask: connect.NewClient[v1.CreateHumanTaskRequest, v1.CreateHumanTaskResponse](
+			httpClient,
+			baseURL+DaemonServiceCreateHumanTaskProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("CreateHumanTask")),
+			connect.WithClientOptions(opts...),
+		),
+		getHumanTask: connect.NewClient[v1.GetHumanTaskRequest, v1.GetHumanTaskResponse](
+			httpClient,
+			baseURL+DaemonServiceGetHumanTaskProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("GetHumanTask")),
+			connect.WithClientOptions(opts...),
+		),
+		listHumanTasks: connect.NewClient[v1.ListHumanTasksRequest, v1.ListHumanTasksResponse](
+			httpClient,
+			baseURL+DaemonServiceListHumanTasksProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("ListHumanTasks")),
+			connect.WithClientOptions(opts...),
+		),
+		answerHumanTask: connect.NewClient[v1.AnswerHumanTaskRequest, v1.AnswerHumanTaskResponse](
+			httpClient,
+			baseURL+DaemonServiceAnswerHumanTaskProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("AnswerHumanTask")),
+			connect.WithClientOptions(opts...),
+		),
+		cancelHumanTask: connect.NewClient[v1.CancelHumanTaskRequest, v1.CancelHumanTaskResponse](
+			httpClient,
+			baseURL+DaemonServiceCancelHumanTaskProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("CancelHumanTask")),
+			connect.WithClientOptions(opts...),
+		),
 		reportChatStatus: connect.NewClient[v1.ReportChatStatusRequest, v1.ReportChatStatusResponse](
 			httpClient,
 			baseURL+DaemonServiceReportChatStatusProcedure,
@@ -2060,6 +2139,24 @@ func NewDaemonServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(daemonServiceMethods.ByName("RemoveAgent")),
 			connect.WithClientOptions(opts...),
 		),
+		getDaemonSoftware: connect.NewClient[v1.GetDaemonSoftwareRequest, v1.GetDaemonSoftwareResponse](
+			httpClient,
+			baseURL+DaemonServiceGetDaemonSoftwareProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("GetDaemonSoftware")),
+			connect.WithClientOptions(opts...),
+		),
+		updateDaemonSoftware: connect.NewClient[v1.UpdateDaemonSoftwareRequest, v1.UpdateDaemonSoftwareResponse](
+			httpClient,
+			baseURL+DaemonServiceUpdateDaemonSoftwareProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("UpdateDaemonSoftware")),
+			connect.WithClientOptions(opts...),
+		),
+		restartDaemon: connect.NewClient[v1.RestartDaemonRequest, v1.RestartDaemonResponse](
+			httpClient,
+			baseURL+DaemonServiceRestartDaemonProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("RestartDaemon")),
+			connect.WithClientOptions(opts...),
+		),
 		checkAgentLogins: connect.NewClient[v1.CheckAgentLoginsRequest, v1.CheckAgentLoginsResponse](
 			httpClient,
 			baseURL+DaemonServiceCheckAgentLoginsProcedure,
@@ -2189,6 +2286,11 @@ type daemonServiceClient struct {
 	getChatTranscript                    *connect.Client[v1.GetChatTranscriptRequest, v1.GetChatTranscriptResponse]
 	sendChatMessage                      *connect.Client[v1.SendChatMessageRequest, v1.SendChatMessageResponse]
 	withdrawHeldReply                    *connect.Client[v1.WithdrawHeldReplyRequest, v1.WithdrawHeldReplyResponse]
+	createHumanTask                      *connect.Client[v1.CreateHumanTaskRequest, v1.CreateHumanTaskResponse]
+	getHumanTask                         *connect.Client[v1.GetHumanTaskRequest, v1.GetHumanTaskResponse]
+	listHumanTasks                       *connect.Client[v1.ListHumanTasksRequest, v1.ListHumanTasksResponse]
+	answerHumanTask                      *connect.Client[v1.AnswerHumanTaskRequest, v1.AnswerHumanTaskResponse]
+	cancelHumanTask                      *connect.Client[v1.CancelHumanTaskRequest, v1.CancelHumanTaskResponse]
 	reportChatStatus                     *connect.Client[v1.ReportChatStatusRequest, v1.ReportChatStatusResponse]
 	setChatPhase                         *connect.Client[v1.SetChatPhaseRequest, v1.SetChatPhaseResponse]
 	getChatStatuses                      *connect.Client[v1.GetChatStatusesRequest, v1.GetChatStatusesResponse]
@@ -2261,6 +2363,9 @@ type daemonServiceClient struct {
 	listAddableAgents                    *connect.Client[v1.ListAddableAgentsRequest, v1.ListAddableAgentsResponse]
 	saveAgent                            *connect.Client[v1.SaveAgentRequest, v1.SaveAgentResponse]
 	removeAgent                          *connect.Client[v1.RemoveAgentRequest, v1.RemoveAgentResponse]
+	getDaemonSoftware                    *connect.Client[v1.GetDaemonSoftwareRequest, v1.GetDaemonSoftwareResponse]
+	updateDaemonSoftware                 *connect.Client[v1.UpdateDaemonSoftwareRequest, v1.UpdateDaemonSoftwareResponse]
+	restartDaemon                        *connect.Client[v1.RestartDaemonRequest, v1.RestartDaemonResponse]
 	checkAgentLogins                     *connect.Client[v1.CheckAgentLoginsRequest, v1.CheckAgentLoginsResponse]
 	listPlugins                          *connect.Client[v1.ListPluginsRequest, v1.ListPluginsResponse]
 	getDaemonCapabilities                *connect.Client[v1.GetDaemonCapabilitiesRequest, v1.GetDaemonCapabilitiesResponse]
@@ -2709,6 +2814,31 @@ func (c *daemonServiceClient) WithdrawHeldReply(ctx context.Context, req *connec
 	return c.withdrawHeldReply.CallUnary(ctx, req)
 }
 
+// CreateHumanTask calls bossanova.v1.DaemonService.CreateHumanTask.
+func (c *daemonServiceClient) CreateHumanTask(ctx context.Context, req *connect.Request[v1.CreateHumanTaskRequest]) (*connect.Response[v1.CreateHumanTaskResponse], error) {
+	return c.createHumanTask.CallUnary(ctx, req)
+}
+
+// GetHumanTask calls bossanova.v1.DaemonService.GetHumanTask.
+func (c *daemonServiceClient) GetHumanTask(ctx context.Context, req *connect.Request[v1.GetHumanTaskRequest]) (*connect.Response[v1.GetHumanTaskResponse], error) {
+	return c.getHumanTask.CallUnary(ctx, req)
+}
+
+// ListHumanTasks calls bossanova.v1.DaemonService.ListHumanTasks.
+func (c *daemonServiceClient) ListHumanTasks(ctx context.Context, req *connect.Request[v1.ListHumanTasksRequest]) (*connect.Response[v1.ListHumanTasksResponse], error) {
+	return c.listHumanTasks.CallUnary(ctx, req)
+}
+
+// AnswerHumanTask calls bossanova.v1.DaemonService.AnswerHumanTask.
+func (c *daemonServiceClient) AnswerHumanTask(ctx context.Context, req *connect.Request[v1.AnswerHumanTaskRequest]) (*connect.Response[v1.AnswerHumanTaskResponse], error) {
+	return c.answerHumanTask.CallUnary(ctx, req)
+}
+
+// CancelHumanTask calls bossanova.v1.DaemonService.CancelHumanTask.
+func (c *daemonServiceClient) CancelHumanTask(ctx context.Context, req *connect.Request[v1.CancelHumanTaskRequest]) (*connect.Response[v1.CancelHumanTaskResponse], error) {
+	return c.cancelHumanTask.CallUnary(ctx, req)
+}
+
 // ReportChatStatus calls bossanova.v1.DaemonService.ReportChatStatus.
 func (c *daemonServiceClient) ReportChatStatus(ctx context.Context, req *connect.Request[v1.ReportChatStatusRequest]) (*connect.Response[v1.ReportChatStatusResponse], error) {
 	return c.reportChatStatus.CallUnary(ctx, req)
@@ -3070,6 +3200,21 @@ func (c *daemonServiceClient) RemoveAgent(ctx context.Context, req *connect.Requ
 	return c.removeAgent.CallUnary(ctx, req)
 }
 
+// GetDaemonSoftware calls bossanova.v1.DaemonService.GetDaemonSoftware.
+func (c *daemonServiceClient) GetDaemonSoftware(ctx context.Context, req *connect.Request[v1.GetDaemonSoftwareRequest]) (*connect.Response[v1.GetDaemonSoftwareResponse], error) {
+	return c.getDaemonSoftware.CallUnary(ctx, req)
+}
+
+// UpdateDaemonSoftware calls bossanova.v1.DaemonService.UpdateDaemonSoftware.
+func (c *daemonServiceClient) UpdateDaemonSoftware(ctx context.Context, req *connect.Request[v1.UpdateDaemonSoftwareRequest]) (*connect.Response[v1.UpdateDaemonSoftwareResponse], error) {
+	return c.updateDaemonSoftware.CallUnary(ctx, req)
+}
+
+// RestartDaemon calls bossanova.v1.DaemonService.RestartDaemon.
+func (c *daemonServiceClient) RestartDaemon(ctx context.Context, req *connect.Request[v1.RestartDaemonRequest]) (*connect.Response[v1.RestartDaemonResponse], error) {
+	return c.restartDaemon.CallUnary(ctx, req)
+}
+
 // CheckAgentLogins calls bossanova.v1.DaemonService.CheckAgentLogins.
 func (c *daemonServiceClient) CheckAgentLogins(ctx context.Context, req *connect.Request[v1.CheckAgentLoginsRequest]) (*connect.Response[v1.CheckAgentLoginsResponse], error) {
 	return c.checkAgentLogins.CallUnary(ctx, req)
@@ -3376,6 +3521,21 @@ type DaemonServiceHandler interface {
 	// Fails with FailedPrecondition while the reply is being typed into the
 	// agent.
 	WithdrawHeldReply(context.Context, *connect.Request[v1.WithdrawHeldReplyRequest]) (*connect.Response[v1.WithdrawHeldReplyResponse], error)
+	// CreateHumanTask asks a person for something a chat needs. An agent chat
+	// always asks as itself, whatever agent_session_id says; an operator names
+	// the chat. Repeating an idempotency_key returns the first task.
+	CreateHumanTask(context.Context, *connect.Request[v1.CreateHumanTaskRequest]) (*connect.Response[v1.CreateHumanTaskResponse], error)
+	GetHumanTask(context.Context, *connect.Request[v1.GetHumanTaskRequest]) (*connect.Response[v1.GetHumanTaskResponse], error)
+	// ListHumanTasks returns tasks oldest first; only open ones unless asked.
+	ListHumanTasks(context.Context, *connect.Request[v1.ListHumanTasksRequest]) (*connect.Response[v1.ListHumanTasksResponse], error)
+	// AnswerHumanTask stores the answer and sends it to the chat that asked,
+	// waking it. An agent chat may answer another chat's task only when it is
+	// sure, and says why in confidence_reason. An answer is words to a chat: it
+	// approves no merge, device or permission prompt.
+	AnswerHumanTask(context.Context, *connect.Request[v1.AnswerHumanTaskRequest]) (*connect.Response[v1.AnswerHumanTaskResponse], error)
+	// CancelHumanTask closes a task without an answer. An agent chat may cancel
+	// only its own session's. The chat is told when anyone else cancels.
+	CancelHumanTask(context.Context, *connect.Request[v1.CancelHumanTaskRequest]) (*connect.Response[v1.CancelHumanTaskResponse], error)
 	// Chat status (cross-client heartbeat sharing)
 	ReportChatStatus(context.Context, *connect.Request[v1.ReportChatStatusRequest]) (*connect.Response[v1.ReportChatStatusResponse], error)
 	SetChatPhase(context.Context, *connect.Request[v1.SetChatPhaseRequest]) (*connect.Response[v1.SetChatPhaseResponse], error)
@@ -3635,6 +3795,16 @@ type DaemonServiceHandler interface {
 	SaveAgent(context.Context, *connect.Request[v1.SaveAgentRequest]) (*connect.Response[v1.SaveAgentResponse], error)
 	// RemoveAgent takes away an agent that was added. Its chats stay on disk.
 	RemoveAgent(context.Context, *connect.Request[v1.RemoveAgentRequest]) (*connect.Response[v1.RemoveAgentResponse], error)
+	// GetDaemonSoftware reports the version this daemon runs, the newest stable
+	// release, and where an update stands.
+	GetDaemonSoftware(context.Context, *connect.Request[v1.GetDaemonSoftwareRequest]) (*connect.Response[v1.GetDaemonSoftwareResponse], error)
+	// UpdateDaemonSoftware installs the newest stable release and restarts the
+	// daemon into it. It replies once the update has started;
+	// GetDaemonSoftware follows it. Chats in tmux carry on through the restart.
+	UpdateDaemonSoftware(context.Context, *connect.Request[v1.UpdateDaemonSoftwareRequest]) (*connect.Response[v1.UpdateDaemonSoftwareResponse], error)
+	// RestartDaemon restarts the daemon on the version it has. It replies before
+	// the restart begins.
+	RestartDaemon(context.Context, *connect.Request[v1.RestartDaemonRequest]) (*connect.Response[v1.RestartDaemonResponse], error)
 	// CheckAgentLogins reports whether each loaded agent runner's CLI is logged in
 	// with its ambient login, the one a session started from this daemon would use.
 	// It shares the per-agent probe with `boss repair doctor`. It fails open: only
@@ -4198,6 +4368,36 @@ func NewDaemonServiceHandler(svc DaemonServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(daemonServiceMethods.ByName("WithdrawHeldReply")),
 		connect.WithHandlerOptions(opts...),
 	)
+	daemonServiceCreateHumanTaskHandler := connect.NewUnaryHandler(
+		DaemonServiceCreateHumanTaskProcedure,
+		svc.CreateHumanTask,
+		connect.WithSchema(daemonServiceMethods.ByName("CreateHumanTask")),
+		connect.WithHandlerOptions(opts...),
+	)
+	daemonServiceGetHumanTaskHandler := connect.NewUnaryHandler(
+		DaemonServiceGetHumanTaskProcedure,
+		svc.GetHumanTask,
+		connect.WithSchema(daemonServiceMethods.ByName("GetHumanTask")),
+		connect.WithHandlerOptions(opts...),
+	)
+	daemonServiceListHumanTasksHandler := connect.NewUnaryHandler(
+		DaemonServiceListHumanTasksProcedure,
+		svc.ListHumanTasks,
+		connect.WithSchema(daemonServiceMethods.ByName("ListHumanTasks")),
+		connect.WithHandlerOptions(opts...),
+	)
+	daemonServiceAnswerHumanTaskHandler := connect.NewUnaryHandler(
+		DaemonServiceAnswerHumanTaskProcedure,
+		svc.AnswerHumanTask,
+		connect.WithSchema(daemonServiceMethods.ByName("AnswerHumanTask")),
+		connect.WithHandlerOptions(opts...),
+	)
+	daemonServiceCancelHumanTaskHandler := connect.NewUnaryHandler(
+		DaemonServiceCancelHumanTaskProcedure,
+		svc.CancelHumanTask,
+		connect.WithSchema(daemonServiceMethods.ByName("CancelHumanTask")),
+		connect.WithHandlerOptions(opts...),
+	)
 	daemonServiceReportChatStatusHandler := connect.NewUnaryHandler(
 		DaemonServiceReportChatStatusProcedure,
 		svc.ReportChatStatus,
@@ -4630,6 +4830,24 @@ func NewDaemonServiceHandler(svc DaemonServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(daemonServiceMethods.ByName("RemoveAgent")),
 		connect.WithHandlerOptions(opts...),
 	)
+	daemonServiceGetDaemonSoftwareHandler := connect.NewUnaryHandler(
+		DaemonServiceGetDaemonSoftwareProcedure,
+		svc.GetDaemonSoftware,
+		connect.WithSchema(daemonServiceMethods.ByName("GetDaemonSoftware")),
+		connect.WithHandlerOptions(opts...),
+	)
+	daemonServiceUpdateDaemonSoftwareHandler := connect.NewUnaryHandler(
+		DaemonServiceUpdateDaemonSoftwareProcedure,
+		svc.UpdateDaemonSoftware,
+		connect.WithSchema(daemonServiceMethods.ByName("UpdateDaemonSoftware")),
+		connect.WithHandlerOptions(opts...),
+	)
+	daemonServiceRestartDaemonHandler := connect.NewUnaryHandler(
+		DaemonServiceRestartDaemonProcedure,
+		svc.RestartDaemon,
+		connect.WithSchema(daemonServiceMethods.ByName("RestartDaemon")),
+		connect.WithHandlerOptions(opts...),
+	)
 	daemonServiceCheckAgentLoginsHandler := connect.NewUnaryHandler(
 		DaemonServiceCheckAgentLoginsProcedure,
 		svc.CheckAgentLogins,
@@ -4844,6 +5062,16 @@ func NewDaemonServiceHandler(svc DaemonServiceHandler, opts ...connect.HandlerOp
 			daemonServiceSendChatMessageHandler.ServeHTTP(w, r)
 		case DaemonServiceWithdrawHeldReplyProcedure:
 			daemonServiceWithdrawHeldReplyHandler.ServeHTTP(w, r)
+		case DaemonServiceCreateHumanTaskProcedure:
+			daemonServiceCreateHumanTaskHandler.ServeHTTP(w, r)
+		case DaemonServiceGetHumanTaskProcedure:
+			daemonServiceGetHumanTaskHandler.ServeHTTP(w, r)
+		case DaemonServiceListHumanTasksProcedure:
+			daemonServiceListHumanTasksHandler.ServeHTTP(w, r)
+		case DaemonServiceAnswerHumanTaskProcedure:
+			daemonServiceAnswerHumanTaskHandler.ServeHTTP(w, r)
+		case DaemonServiceCancelHumanTaskProcedure:
+			daemonServiceCancelHumanTaskHandler.ServeHTTP(w, r)
 		case DaemonServiceReportChatStatusProcedure:
 			daemonServiceReportChatStatusHandler.ServeHTTP(w, r)
 		case DaemonServiceSetChatPhaseProcedure:
@@ -4988,6 +5216,12 @@ func NewDaemonServiceHandler(svc DaemonServiceHandler, opts ...connect.HandlerOp
 			daemonServiceSaveAgentHandler.ServeHTTP(w, r)
 		case DaemonServiceRemoveAgentProcedure:
 			daemonServiceRemoveAgentHandler.ServeHTTP(w, r)
+		case DaemonServiceGetDaemonSoftwareProcedure:
+			daemonServiceGetDaemonSoftwareHandler.ServeHTTP(w, r)
+		case DaemonServiceUpdateDaemonSoftwareProcedure:
+			daemonServiceUpdateDaemonSoftwareHandler.ServeHTTP(w, r)
+		case DaemonServiceRestartDaemonProcedure:
+			daemonServiceRestartDaemonHandler.ServeHTTP(w, r)
 		case DaemonServiceCheckAgentLoginsProcedure:
 			daemonServiceCheckAgentLoginsHandler.ServeHTTP(w, r)
 		case DaemonServiceListPluginsProcedure:
@@ -5361,6 +5595,26 @@ func (UnimplementedDaemonServiceHandler) WithdrawHeldReply(context.Context, *con
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.WithdrawHeldReply is not implemented"))
 }
 
+func (UnimplementedDaemonServiceHandler) CreateHumanTask(context.Context, *connect.Request[v1.CreateHumanTaskRequest]) (*connect.Response[v1.CreateHumanTaskResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.CreateHumanTask is not implemented"))
+}
+
+func (UnimplementedDaemonServiceHandler) GetHumanTask(context.Context, *connect.Request[v1.GetHumanTaskRequest]) (*connect.Response[v1.GetHumanTaskResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.GetHumanTask is not implemented"))
+}
+
+func (UnimplementedDaemonServiceHandler) ListHumanTasks(context.Context, *connect.Request[v1.ListHumanTasksRequest]) (*connect.Response[v1.ListHumanTasksResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.ListHumanTasks is not implemented"))
+}
+
+func (UnimplementedDaemonServiceHandler) AnswerHumanTask(context.Context, *connect.Request[v1.AnswerHumanTaskRequest]) (*connect.Response[v1.AnswerHumanTaskResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.AnswerHumanTask is not implemented"))
+}
+
+func (UnimplementedDaemonServiceHandler) CancelHumanTask(context.Context, *connect.Request[v1.CancelHumanTaskRequest]) (*connect.Response[v1.CancelHumanTaskResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.CancelHumanTask is not implemented"))
+}
+
 func (UnimplementedDaemonServiceHandler) ReportChatStatus(context.Context, *connect.Request[v1.ReportChatStatusRequest]) (*connect.Response[v1.ReportChatStatusResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.ReportChatStatus is not implemented"))
 }
@@ -5647,6 +5901,18 @@ func (UnimplementedDaemonServiceHandler) SaveAgent(context.Context, *connect.Req
 
 func (UnimplementedDaemonServiceHandler) RemoveAgent(context.Context, *connect.Request[v1.RemoveAgentRequest]) (*connect.Response[v1.RemoveAgentResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.RemoveAgent is not implemented"))
+}
+
+func (UnimplementedDaemonServiceHandler) GetDaemonSoftware(context.Context, *connect.Request[v1.GetDaemonSoftwareRequest]) (*connect.Response[v1.GetDaemonSoftwareResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.GetDaemonSoftware is not implemented"))
+}
+
+func (UnimplementedDaemonServiceHandler) UpdateDaemonSoftware(context.Context, *connect.Request[v1.UpdateDaemonSoftwareRequest]) (*connect.Response[v1.UpdateDaemonSoftwareResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.UpdateDaemonSoftware is not implemented"))
+}
+
+func (UnimplementedDaemonServiceHandler) RestartDaemon(context.Context, *connect.Request[v1.RestartDaemonRequest]) (*connect.Response[v1.RestartDaemonResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.RestartDaemon is not implemented"))
 }
 
 func (UnimplementedDaemonServiceHandler) CheckAgentLogins(context.Context, *connect.Request[v1.CheckAgentLoginsRequest]) (*connect.Response[v1.CheckAgentLoginsResponse], error) {

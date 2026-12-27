@@ -43,7 +43,8 @@ can also see and drive from the web.
   panel with its repository, PR, ticket, branch, size, checks and why it
   needs you. **Merge** sits beside them once the PR can merge. The round
   buttons at the top are pinned actions; every other action is under
-  **⋯**, where you can pin it too.
+  **⋯**, where you can pin it too. With a chat open, **Stop agent…** ends
+  that chat's agent; your next message starts it again.
 - **Chats.** A chat reads as a conversation: your messages on the right,
   the agent's replies as plain text, and its steps folded into one line.
   A question the agent asks docks above the reply box, with its options
@@ -279,11 +280,11 @@ its code, in the TUI, the Mac app or **Settings → Devices**.
 The browser keeps its private signing and encryption keys in its profile. **Settings → Devices**
 lists your computers and browsers with their fingerprints. Before an approved browser opens a
 computer's encrypted terminal, choose **Confirm…** on the computer's row. A dialog shows its
-fingerprint. Run `boss devices fingerprint` on the computer itself, which prints one line made from
-that computer's own keys. Choose **It matches** only if that line shows the same fingerprint. Compare
-with nothing else: device lists and computer names come from the server, so they do not prove which
-computer it is. If the computer does not know the command, or prints no fingerprint, run
-`boss upgrade` on it first.
+fingerprint. On the computer itself, open Bossanova, then **Settings → Security & access**, which
+shows that computer's own fingerprint. `boss devices fingerprint` prints the same one. Choose
+**It matches** only if the two are the same. Compare with nothing else: device lists and computer
+names come from the server, so they do not prove which computer it is. If the computer shows no
+fingerprint, update Bossanova on it first.
 
 If a computer's key later differs from the one you confirmed, its row warns you. Check the machine,
 then choose **Forget old**. If the device that approved this browser vouches for the new key, the row

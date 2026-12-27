@@ -320,6 +320,24 @@ message OrchestratorCommand {
     SaveAgentCommand save_agent = 111;
     // bosso → daemon: take away an added agent. Replies with a bare ok.
     RemoveAgentCommand remove_agent = 112;
+    // bosso → daemon: what Bossanova software runs here. This command and the
+    // next two reply CommandResult{daemon_software} and are additive: bosso
+    // answers UNIMPLEMENTED for a daemon that does not advertise them; no dated
+    // API version bump. See
+    // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+    GetDaemonSoftwareCommand get_daemon_software = 113;
+    // bosso → daemon: install the newest release and restart into it.
+    UpdateDaemonSoftwareCommand update_daemon_software = 114;
+    // bosso → daemon: restart on the version there is.
+    RestartDaemonCommand restart_daemon = 115;
+    // bosso → daemon: answer a human task. Replies CommandResult{human_task}.
+    // This command and the next are additive: bosso answers UNIMPLEMENTED for a
+    // daemon that does not know them; no dated API version bump. See
+    // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+    AnswerHumanTaskCommand answer_human_task = 120;
+    // bosso → daemon: close a human task without an answer. Replies
+    // CommandResult{human_task}.
+    CancelHumanTaskCommand cancel_human_task = 121;
   }
   // Signed authorization from a locally approved viewer device (BOS-2511).
   ViewerCommandSignature viewer_signature = 103;
@@ -790,6 +808,10 @@ message CommandResult {
     ListAddableAgentsResponse list_addable_agents = 72;
     // Reply to save_agent (reuses daemon.proto type). Never the variable.
     SaveAgentResponse save_agent = 73;
+    // Reply to get_daemon_software, update_daemon_software and restart_daemon.
+    DaemonSoftware daemon_software = 74;
+    // Reply to answer_human_task and cancel_human_task.
+    HumanTaskResult human_task = 76;
   }
   // Populated when ok == false. Lets bosso map structured failures
   // (CodeNotFound, CodeFailedPrecondition, …) without string-prefix games.
@@ -2231,6 +2253,12 @@ message RemoveAgentCommand {
   string name = 1;
 }
 
+message GetDaemonSoftwareCommand {}
+
+message UpdateDaemonSoftwareCommand {}
+
+message RestartDaemonCommand {}
+
 message AgentModelsResult {
   repeated AgentModel models = 1;
   // Model IDs the daemon recently ran this agent with, newest first.
@@ -2269,6 +2297,30 @@ message AnswerChatQuestionCommand {
 // sending it again could answer the next question.
 message AnswerChatQuestionResult {
   bool is_answered = 1;
+}
+
+// AnswerHumanTaskCommand answers one open human task of a chat.
+message AnswerHumanTaskCommand {
+  string agent_session_id = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string human_task_id = 2 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string answer = 3 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  // Set when the sender sealed this message's body fields; bossd opens it
+  // under the content key of the organization it records for the target.
+  SealedBody sealed_body = 4 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // As AnswerHumanTaskRequest.confidence_reason: set when an agent answers.
+  string confidence_reason = 5 [(bossanova.v1.seal) = SEAL_PART_BODY];
+}
+
+// CancelHumanTaskCommand closes one open human task of a chat unanswered.
+message CancelHumanTaskCommand {
+  string agent_session_id = 1;
+  string human_task_id = 2;
+}
+
+// HumanTaskResult is what a command left a human task as. The task's words
+// reach the viewer with its session, sealed, so they are not repeated here.
+message HumanTaskResult {
+  HumanTaskState state = 1;
 }
 
 // StopChatCommand stops one chat's agent, as the idle reaper puts a chat to

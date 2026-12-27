@@ -6,8 +6,8 @@ import Dependencies
 import Sharing
 import SwiftUI
 
-/// Security & access: enrolling this iPhone to read encrypted content, the commands for
-/// credential devices, and the person's API tokens.
+/// Security & access: enrolling this iPhone to read encrypted content, and the person's
+/// API tokens.
 struct SecurityPage: View {
   let model: AppModel
   @Dependency(\.date.now) var now
@@ -17,15 +17,6 @@ struct SecurityPage: View {
   @State private var isNewShown = false
   @State private var created: (name: String, plaintext: String)?
   @State private var revoking: APIToken?
-
-  static let commands: [(title: String, detail: String, command: String)] = [
-    ("See every machine and its state", "Approved, waiting for approval or revoked", "boss account devices ls"),
-    (
-      "Approve a waiting machine", "Run it on an approved machine after comparing the fingerprint",
-      "boss account devices approve <daemon-id> --fingerprint <fingerprint>"
-    ),
-    ("Revoke a machine", "It stops receiving credentials at once", "boss account devices revoke <daemon-id>"),
-  ]
 
   var body: some View {
     SettingsForm("Security & access") {
@@ -48,9 +39,6 @@ struct SecurityPage: View {
         }
         ListState(error: error, count: tokens?.count { !$0.isRevoked }, loading: "Loading tokens…", empty: "No API tokens yet.")
         RowButton("New token") { isNewShown = true }
-      }
-      Section(titled: "Credential devices") {
-        ForEach(Self.commands, id: \.command) { CommandRow(title: $0.title, detail: $0.detail, command: $0.command, model: model) }
       }
     }
     .task { await reload() }
@@ -112,11 +100,9 @@ struct EnrolCard: View {
         Button("Approve this iPhone…") { enrol.start() }.enrolAction()
       case .starting: busy("Preparing this iPhone…", "Creating a join request with this iPhone’s device keys.")
       case .approvingLocally: busy("Approving this iPhone…", "")
-      case .waiting(let requestID, let approvalURL):
+      case .waiting(_, let approvalURL):
         SetRow("Waiting for approval", enrol.waitingNote) { expiry }
-        CommandRow(
-          title: "On a computer that runs Bossanova", detail: "Run this command in a terminal there.",
-          command: "boss devices approve \(requestID)", model: model)
+        RowWords(title: "On a computer that runs Bossanova", detail: "Open Bossanova there. It asks you to approve this iPhone.")
         VStack(alignment: .leading, spacing: Scale.sp12) {
           RowWords(title: "With a phone or browser you already approved", detail: "Scan the code with its camera, or open the link in that browser.")
           JoinQRCode(text: approvalURL.absoluteString, size: 200).frame(maxWidth: .infinity)
@@ -142,7 +128,7 @@ struct EnrolCard: View {
           StatusDot(text: "Approved", intent: .success)
         }
       case .mismatch: again("The codes didn’t match", DeviceEnrolModel.mismatchMessage)
-      case .expired: again("This request expired", "Requests last 10 minutes. Start a new one and run the new command it shows.")
+      case .expired: again("This request expired", "Requests last 10 minutes. Start a new one to try again.")
       case .upgradeRequired: again(DeviceEnrolModel.upgradeTitle, DeviceEnrolModel.upgradeMessage)
       case .securityError:
         again("Verification failed", "This request was canceled to keep your sessions safe. Start again, and approve it only from a device you trust.")

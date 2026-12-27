@@ -63,6 +63,7 @@ var GroupOrder = []GroupSpec{
 	{ID: "trigger", Title: "Triggers", ReadWhen: "Creating, testing or inspecting an inbound HTTP or GitHub trigger"},
 	{ID: "broadcast", Title: "Broadcasts", ReadWhen: "Sending a broadcast or registering an outcome subscription"},
 	{ID: "notes", Title: "Notes", ReadWhen: "Recording or harvesting durable repo-scoped notes"},
+	{ID: "task", Title: "Human Tasks", ReadWhen: "Asking a person for a decision, an action or an answer, or answering what an agent asked"},
 	{ID: "lease", Title: "Tracker Issue Leases", ReadWhen: "Taking or releasing a tracker issue lease before starting work"},
 	{ID: "webhook", Title: "Session Webhooks", ReadWhen: "Registering, testing or inspecting an outbound session webhook (Bossanova Cloud)"},
 	{ID: "viewer", Title: "Viewer Devices", ReadWhen: "Approving or revoking local viewer device access"},

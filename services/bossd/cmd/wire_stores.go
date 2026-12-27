@@ -211,6 +211,7 @@ func (w *daemonWiring) wireStores() error {
 	w.proxyTokens = db.NewProxyTokenStore(database)
 	w.triggerLaunches = db.NewTriggerLaunchStore(database)
 	w.heldReplies = db.NewHeldReplyStore(database)
+	w.humanTasks = db.NewHumanTaskStore(database)
 
 	w.autoArchives = db.NewAutoArchiveStore(database)
 	w.repos = db.NewRepoStore(database, db.WithRepoSecrets(repoSecrets))

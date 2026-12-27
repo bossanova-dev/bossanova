@@ -31,28 +31,29 @@ Every `boss` command is documented in one of the reference files below, grouped 
 groups them. **Open the matching reference before using a command** — never infer a command's
 syntax, arguments or flags from an index row.
 
-| Reference                   | Read it when…                                                                    |
-| --------------------------- | -------------------------------------------------------------------------------- |
-| `references/session.md`     | Creating, listing, attaching to, merging or archiving a session                  |
-| `references/chat.md`        | Starting a chat, sending it a message, or reading a transcript                   |
-| `references/repo.md`        | Registering, cloning, updating or removing a repository                          |
-| `references/cron.md`        | Creating, editing, listing or firing a scheduled job                             |
-| `references/callback.md`    | Arming or inspecting a one-shot GitHub PR callback                               |
-| `references/trigger.md`     | Creating, testing or inspecting an inbound HTTP or GitHub trigger                |
-| `references/broadcast.md`   | Sending a broadcast or registering an outcome subscription                       |
-| `references/notes.md`       | Recording or harvesting durable repo-scoped notes                                |
-| `references/lease.md`       | Taking or releasing a tracker issue lease before starting work                   |
-| `references/webhook.md`     | Registering, testing or inspecting an outbound session webhook (Bossanova Cloud) |
-| `references/viewer.md`      | Approving or revoking local viewer device access                                 |
-| `references/account.md`     | Adding, testing, rotating or switching a provider account                        |
-| `references/trash.md`       | Resurrecting an archived session or emptying the trash                           |
-| `references/daemon.md`      | Starting, stopping or inspecting bossd                                           |
-| `references/mcp.md`         | Running or configuring the MCP server or the Hermes plugin                       |
-| `references/skills.md`      | Installing or syncing the boss skill payload                                     |
-| `references/settings.md`    | Changing global settings or authenticating                                       |
-| `references/diagnostics.md` | Running the repair doctor, checks or other diagnostics                           |
-| `references/plugins.md`     | Listing or inspecting loaded bossd plugins                                       |
-| `references/other.md`       | Anything unclassified (e.g. `boss version`)                                      |
+| Reference                   | Read it when…                                                                            |
+| --------------------------- | ---------------------------------------------------------------------------------------- |
+| `references/session.md`     | Creating, listing, attaching to, merging or archiving a session                          |
+| `references/chat.md`        | Starting a chat, sending it a message, or reading a transcript                           |
+| `references/repo.md`        | Registering, cloning, updating or removing a repository                                  |
+| `references/cron.md`        | Creating, editing, listing or firing a scheduled job                                     |
+| `references/callback.md`    | Arming or inspecting a one-shot GitHub PR callback                                       |
+| `references/trigger.md`     | Creating, testing or inspecting an inbound HTTP or GitHub trigger                        |
+| `references/broadcast.md`   | Sending a broadcast or registering an outcome subscription                               |
+| `references/notes.md`       | Recording or harvesting durable repo-scoped notes                                        |
+| `references/task.md`        | Asking a person for a decision, an action or an answer, or answering what an agent asked |
+| `references/lease.md`       | Taking or releasing a tracker issue lease before starting work                           |
+| `references/webhook.md`     | Registering, testing or inspecting an outbound session webhook (Bossanova Cloud)         |
+| `references/viewer.md`      | Approving or revoking local viewer device access                                         |
+| `references/account.md`     | Adding, testing, rotating or switching a provider account                                |
+| `references/trash.md`       | Resurrecting an archived session or emptying the trash                                   |
+| `references/daemon.md`      | Starting, stopping or inspecting bossd                                                   |
+| `references/mcp.md`         | Running or configuring the MCP server or the Hermes plugin                               |
+| `references/skills.md`      | Installing or syncing the boss skill payload                                             |
+| `references/settings.md`    | Changing global settings or authenticating                                               |
+| `references/diagnostics.md` | Running the repair doctor, checks or other diagnostics                                   |
+| `references/plugins.md`     | Listing or inspecting loaded bossd plugins                                               |
+| `references/other.md`       | Anything unclassified (e.g. `boss version`)                                              |
 
 <!-- END GENERATED -->
 
@@ -217,6 +218,26 @@ A note is repo-scoped free-text one run records so a later one can read it back:
 - **`repo_id` is required on the four id- and body-keyed tools** — `create_note`, `get_note`, `update_note`, `delete_note` — and omitting it fails schema validation before the call runs. On `list_notes` it is just another optional filter: omit it to search every repo.
 - **On `get_note`/`update_note`/`delete_note`, `repo_id` routes without scoping.** It only picks which daemon to ask; that daemon then addresses the note by **id alone** and never checks the note against `repo_id`. Naming one repo while passing an id that lives in another acts on the other note — so treat the id, not the repo, as the thing to get right before confirming a delete.
 - **Tag normalisation is lossy.** Display casing is not preserved, so file notes under tags you are willing to read back lowercased.
+
+## Human tasks — ask a person without being missed
+
+A question left in a transcript is easily missed among many chats. A human task puts it in **Needs you** and **Catch up** in every Bossanova app, and the answer comes back to the chat that asked as a message, which wakes it.
+
+`references/task.md` documents the `boss task` CLI. From an MCP-aware host the operations are four tools:
+
+- `create_human_task` — ask. `title` is one line; `body` holds what the person needs to decide without opening the chat; `options` are suggested answers. The chat that asks is always your own.
+- `list_human_tasks` — what is open, oldest first; `include_closed` adds answered and canceled ones.
+- `answer_human_task` — answer another chat's task for the person. `confidence_reason` is required.
+- `cancel_human_task` — withdraw one that no longer needs a person.
+
+### Rules
+
+- **Register every point where you need a person**, as you meet it: a decision, an answer, or something only they can do (sign in, pay, press a button, test on a phone). One task for each thing. Then go on with whatever does not depend on it.
+- **Do not poll.** The answer arrives here as a message. Cancel a task as soon as it no longer matters.
+- **Do not register what already shows.** A permission prompt, or a question your own question tool is holding open, is already in Needs you.
+- **Answer for a person only when you are sure what they want**: they said so, or a written rule decides it. Give that as the reason. Otherwise leave it. You cannot answer your own chat's task.
+- **An answer is not an approval.** It never counts for a merge, a verify sign-off, a device approval or a permission prompt; those keep their own controls.
+- **No secrets**, in the question or in the answer. Ask the person to put a credential where it belongs instead.
 
 ## Sessions that change nothing
 

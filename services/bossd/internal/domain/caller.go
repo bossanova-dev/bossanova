@@ -37,20 +37,22 @@ const (
 	CapabilityOperatorMerge  CallerCapability = "verify.operator-merge"
 	CapabilityDeviceTrust    CallerCapability = "device.trust"
 	CapabilityChatAnswer     CallerCapability = "chat.answer"
+	CapabilityHumanTask      CallerCapability = "human-task.write"
 	CapabilityContentOpen    CallerCapability = "content.open"
 	CapabilityContentSeal    CallerCapability = "content.seal"
 	CapabilityCommandSign    CallerCapability = "command.sign"
 )
 
 // capabilitiesByKind is what each attested caller kind holds. Any agent chat,
-// whatever its role, may approve a verify park and run an operator merge;
+// whatever its role, may approve a verify park, run an operator merge and write
+// human tasks (AnswerHumanTask and CancelHumanTask say which);
 // accepting a blocker, following up notes, approving or revoking trusted
 // devices, answering a chat's question (which may be a tool-permission
 // prompt), opening or sealing content, and signing viewer commands stay with
 // the operator. A daemon child or an unattested caller holds nothing.
 var capabilitiesByKind = map[CallerKind][]CallerCapability{
-	CallerOperator:  {CapabilityVerifyAccept, CapabilityVerifyApprove, CapabilityVerifyFollowUp, CapabilityOperatorMerge, CapabilityDeviceTrust, CapabilityChatAnswer, CapabilityContentOpen, CapabilityContentSeal, CapabilityCommandSign},
-	CallerAgentChat: {CapabilityVerifyApprove, CapabilityOperatorMerge},
+	CallerOperator:  {CapabilityVerifyAccept, CapabilityVerifyApprove, CapabilityVerifyFollowUp, CapabilityOperatorMerge, CapabilityDeviceTrust, CapabilityChatAnswer, CapabilityHumanTask, CapabilityContentOpen, CapabilityContentSeal, CapabilityCommandSign},
+	CallerAgentChat: {CapabilityVerifyApprove, CapabilityOperatorMerge, CapabilityHumanTask},
 }
 
 func OperatorCapabilities() []CallerCapability {

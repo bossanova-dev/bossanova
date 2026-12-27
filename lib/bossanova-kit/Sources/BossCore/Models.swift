@@ -3,6 +3,9 @@ import Foundation
 public enum ChatStatus: String, Sendable, Codable, CaseIterable {
   case unknown, working, idle, stopped, question, limited, waiting
 
+  /// Whether the chat's agent is running, mid-reply or not.
+  public var isRunning: Bool { self != .stopped && self != .unknown }
+
   /// A short word for a chat row.
   public var label: String {
     switch self {

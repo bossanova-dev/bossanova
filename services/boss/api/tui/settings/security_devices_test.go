@@ -694,3 +694,13 @@ func TestSecurityDevices_UnknownEntryKindShowsUpgradeMessage(t *testing.T) {
 		})
 	}
 }
+
+func TestSecurityDevicesShowsThisComputersFingerprint(t *testing.T) {
+	roster := rosterWith(&pb.RosterDevice{DeviceId: "own", IsActive: true})
+	roster.OwnFingerprint = "K7QN-W2FD-6XHB-M4TR"
+	m, _ := openDevicesModel(t, &fakeDevicesClient{roster: roster, joins: &pb.ListLocalDeviceJoinRequestsResponse{}})
+	m.SetWidth(200)
+	if view := stripANSI(m.View().Content); !strings.Contains(view, "Fingerprint: K7QN-W2FD-6XHB-M4TR") {
+		t.Fatalf("view has no fingerprint to compare:\n%s", view)
+	}
+}

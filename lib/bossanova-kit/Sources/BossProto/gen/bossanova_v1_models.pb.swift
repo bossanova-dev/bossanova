@@ -2373,6 +2373,68 @@ public nonisolated enum Bossanova_V1_AgentInstallState: SwiftProtobuf.Enum, Swif
 
 }
 
+/// DaemonSoftwareState is where a machine stands with its own Bossanova software.
+public nonisolated enum Bossanova_V1_DaemonSoftwareState: SwiftProtobuf.Enum, Swift.CaseIterable {
+  public typealias RawValue = Int
+
+  /// The machine could not learn what the newest release is.
+  case unspecified // = 0
+  case current // = 1
+  case updateAvailable // = 2
+  case updating // = 3
+  case restarting // = 4
+
+  /// The last update or restart failed; failure says why. It can be tried again.
+  case failed // = 5
+
+  /// Something else updates this machine: the Mac app that installed it, or the
+  /// person who built it from source.
+  case managedElsewhere // = 6
+  case UNRECOGNIZED(Int)
+
+  public init() {
+    self = .unspecified
+  }
+
+  public init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .unspecified
+    case 1: self = .current
+    case 2: self = .updateAvailable
+    case 3: self = .updating
+    case 4: self = .restarting
+    case 5: self = .failed
+    case 6: self = .managedElsewhere
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  public var rawValue: Int {
+    switch self {
+    case .unspecified: return 0
+    case .current: return 1
+    case .updateAvailable: return 2
+    case .updating: return 3
+    case .restarting: return 4
+    case .failed: return 5
+    case .managedElsewhere: return 6
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  public static let allCases: [Bossanova_V1_DaemonSoftwareState] = [
+    .unspecified,
+    .current,
+    .updateAvailable,
+    .updating,
+    .restarting,
+    .failed,
+    .managedElsewhere,
+  ]
+
+}
+
 /// RotationEvent is one audit record of a rotation decision (BOS-176).
 /// AgentAccount fields carry labels/ids only — never credentials.
 public nonisolated struct Bossanova_V1_RotationEvent: Sendable {
@@ -7510,6 +7572,32 @@ public nonisolated struct Bossanova_V1_AddableAgent: Sendable {
   public init() {}
 }
 
+/// DaemonSoftware is the Bossanova software one machine runs.
+public nonisolated struct Bossanova_V1_DaemonSoftware: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// What the running daemon is, such as v1.237.0.
+  public var version: String = String()
+
+  /// The newest stable release; empty until the machine has looked.
+  public var latestVersion: String = String()
+
+  public var state: Bossanova_V1_DaemonSoftwareState = .unspecified
+
+  /// Runs with no terminal of their own, which a restart cuts off.
+  public var interruptedRunCount: Int32 = 0
+
+  /// Why the last attempt failed, in words the daemon defines. Never a path or
+  /// anything else about the machine.
+  public var failure: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
 /// DaemonSettingsUpdate changes only the fields that are present.
 public nonisolated struct Bossanova_V1_DaemonSettingsUpdate: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
@@ -7889,6 +7977,10 @@ nonisolated extension Bossanova_V1_CloudControl: SwiftProtobuf._ProtoNameProvidi
 
 nonisolated extension Bossanova_V1_AgentInstallState: SwiftProtobuf._ProtoNameProviding {
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0AGENT_INSTALL_STATE_UNSPECIFIED\0\u{1}AGENT_INSTALL_STATE_AVAILABLE\0\u{1}AGENT_INSTALL_STATE_INSTALLING\0\u{1}AGENT_INSTALL_STATE_ADDED\0\u{1}AGENT_INSTALL_STATE_FAILED\0\u{1}AGENT_INSTALL_STATE_COMMAND_ONLY\0")
+}
+
+nonisolated extension Bossanova_V1_DaemonSoftwareState: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0DAEMON_SOFTWARE_STATE_UNSPECIFIED\0\u{1}DAEMON_SOFTWARE_STATE_CURRENT\0\u{1}DAEMON_SOFTWARE_STATE_UPDATE_AVAILABLE\0\u{1}DAEMON_SOFTWARE_STATE_UPDATING\0\u{1}DAEMON_SOFTWARE_STATE_RESTARTING\0\u{1}DAEMON_SOFTWARE_STATE_FAILED\0\u{1}DAEMON_SOFTWARE_STATE_MANAGED_ELSEWHERE\0")
 }
 
 nonisolated extension Bossanova_V1_RotationEvent: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
@@ -14481,6 +14573,56 @@ nonisolated extension Bossanova_V1_AddableAgent: SwiftProtobuf.Message, SwiftPro
     if lhs.version != rhs.version {return false}
     if lhs.state != rhs.state {return false}
     if lhs.downloadPercent != rhs.downloadPercent {return false}
+    if lhs.failure != rhs.failure {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Bossanova_V1_DaemonSoftware: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".DaemonSoftware"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}version\0\u{3}latest_version\0\u{1}state\0\u{3}interrupted_run_count\0\u{1}failure\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.version) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.latestVersion) }()
+      case 3: try { try decoder.decodeSingularEnumField(value: &self.state) }()
+      case 4: try { try decoder.decodeSingularInt32Field(value: &self.interruptedRunCount) }()
+      case 5: try { try decoder.decodeSingularStringField(value: &self.failure) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.version.isEmpty {
+      try visitor.visitSingularStringField(value: self.version, fieldNumber: 1)
+    }
+    if !self.latestVersion.isEmpty {
+      try visitor.visitSingularStringField(value: self.latestVersion, fieldNumber: 2)
+    }
+    if self.state != .unspecified {
+      try visitor.visitSingularEnumField(value: self.state, fieldNumber: 3)
+    }
+    if self.interruptedRunCount != 0 {
+      try visitor.visitSingularInt32Field(value: self.interruptedRunCount, fieldNumber: 4)
+    }
+    if !self.failure.isEmpty {
+      try visitor.visitSingularStringField(value: self.failure, fieldNumber: 5)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Bossanova_V1_DaemonSoftware, rhs: Bossanova_V1_DaemonSoftware) -> Bool {
+    if lhs.version != rhs.version {return false}
+    if lhs.latestVersion != rhs.latestVersion {return false}
+    if lhs.state != rhs.state {return false}
+    if lhs.interruptedRunCount != rhs.interruptedRunCount {return false}
     if lhs.failure != rhs.failure {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true

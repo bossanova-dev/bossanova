@@ -88,7 +88,7 @@ enum SettingsPages {
   }
 
   static let machines = [
-    Entry(page: .machines, label: "Daemons", icon: .device), Entry(page: .repositories, label: "Repositories", icon: .repo),
+    Entry(page: .machines, label: "Computers", icon: .device), Entry(page: .repositories, label: "Repositories", icon: .repo),
     Entry(page: .scheduler, label: "Scheduler", icon: .clock),
   ]
 
@@ -96,7 +96,7 @@ enum SettingsPages {
   static func organization(_ o: Organization) -> [Entry] {
     let pages: [(String, String, WebIconName)] = [
       ("general", "General", .gear), ("members", "Members", .members), ("repositories", "Repositories", .repo),
-      ("daemons", "Daemons", .device), ("scheduler", "Scheduler", .clock), ("triggers", "Triggers", .bolt),
+      ("daemons", "Computers", .device), ("scheduler", "Scheduler", .clock), ("triggers", "Triggers", .bolt),
       ("webhooks", "Webhooks", .link), ("proof-pages", "Review pages", .proof), ("notes", "Notes", .pencil),
       ("billing", "Billing", .card),
     ]

@@ -98,6 +98,7 @@ var sealedRequestIdentities = map[protoreflect.FullName][]string{
 	"bossanova.v1.ProxyCreateSessionRequest":      {"repo_id"},
 	"bossanova.v1.ProxySendChatMessageRequest":    {"agent_session_id"},
 	"bossanova.v1.ProxyAnswerChatQuestionRequest": {"agent_session_id", "question_id"},
+	"bossanova.v1.ProxyAnswerHumanTaskRequest":    {"agent_session_id", "human_task_id"},
 	"bossanova.v1.ProxyCreateCronJobRequest":      {"repo_id"},
 	"bossanova.v1.ProxyUpdateCronJobRequest":      {"id"},
 	"bossanova.v1.ProxyCreateNoteRequest":         {"repo_id"},
@@ -143,6 +144,7 @@ var sealedOpenIdentities = map[protoreflect.FullName][]string{
 	"bossanova.v1.ProxyCreateSessionRequest":      {"repo_id"},
 	"bossanova.v1.ProxySendChatMessageRequest":    {"agent_session_id"},
 	"bossanova.v1.ProxyAnswerChatQuestionRequest": {"agent_session_id", "question_id"},
+	"bossanova.v1.ProxyAnswerHumanTaskRequest":    {"agent_session_id", "human_task_id"},
 	"bossanova.v1.ProxyCreateCronJobRequest":      {"repo_id"},
 	"bossanova.v1.ProxyUpdateCronJobRequest":      {"id"},
 	"bossanova.v1.ProxyCreateNoteRequest":         {"repo_id"},
@@ -428,6 +430,8 @@ func (s *sealedInterceptor) sealRequestProtoWithSealer(ctx context.Context, msg 
 	case *pb.ProxySendChatMessageRequest:
 		return sealTypedMessage(m, ref, fields, sealer)
 	case *pb.ProxyAnswerChatQuestionRequest:
+		return sealTypedMessage(m, ref, fields, sealer)
+	case *pb.ProxyAnswerHumanTaskRequest:
 		return sealTypedMessage(m, ref, fields, sealer)
 	case *pb.ProxyCreateCronJobRequest:
 		return sealTypedMessage(m, ref, fields, sealer)
@@ -979,19 +983,4 @@ func walkRemoteChildren(message protoreflect.Message, visit func(protoreflect.Me
 		}
 		return true
 	})
-}
-
-func formatRepairLogPaths(logs []*pb.RepairLogSnapshot) []*pb.RepairLogSnapshot {
-	out := make([]*pb.RepairLogSnapshot, len(logs))
-	for i, l := range logs {
-		if l == nil {
-			continue
-		}
-		cloned := proto.CloneOf(l)
-		if h := cloned.GetHostname(); h != "" && cloned.GetPath() != "" {
-			cloned.Path = "[" + h + "] " + cloned.GetPath()
-		}
-		out[i] = cloned
-	}
-	return out
 }

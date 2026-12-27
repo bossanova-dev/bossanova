@@ -308,6 +308,24 @@ service DaemonService {
   // agent.
   rpc WithdrawHeldReply(WithdrawHeldReplyRequest) returns (WithdrawHeldReplyResponse);
 
+  // --- Human tasks ---
+
+  // CreateHumanTask asks a person for something a chat needs. An agent chat
+  // always asks as itself, whatever agent_session_id says; an operator names
+  // the chat. Repeating an idempotency_key returns the first task.
+  rpc CreateHumanTask(CreateHumanTaskRequest) returns (CreateHumanTaskResponse);
+  rpc GetHumanTask(GetHumanTaskRequest) returns (GetHumanTaskResponse);
+  // ListHumanTasks returns tasks oldest first; only open ones unless asked.
+  rpc ListHumanTasks(ListHumanTasksRequest) returns (ListHumanTasksResponse);
+  // AnswerHumanTask stores the answer and sends it to the chat that asked,
+  // waking it. An agent chat may answer another chat's task only when it is
+  // sure, and says why in confidence_reason. An answer is words to a chat: it
+  // approves no merge, device or permission prompt.
+  rpc AnswerHumanTask(AnswerHumanTaskRequest) returns (AnswerHumanTaskResponse);
+  // CancelHumanTask closes a task without an answer. An agent chat may cancel
+  // only its own session's. The chat is told when anyone else cancels.
+  rpc CancelHumanTask(CancelHumanTaskRequest) returns (CancelHumanTaskResponse);
+
   // Chat status (cross-client heartbeat sharing)
   rpc ReportChatStatus(ReportChatStatusRequest) returns (ReportChatStatusResponse);
   rpc SetChatPhase(SetChatPhaseRequest) returns (SetChatPhaseResponse);
@@ -633,6 +651,19 @@ service DaemonService {
 
   // RemoveAgent takes away an agent that was added. Its chats stay on disk.
   rpc RemoveAgent(RemoveAgentRequest) returns (RemoveAgentResponse);
+
+  // GetDaemonSoftware reports the version this daemon runs, the newest stable
+  // release, and where an update stands.
+  rpc GetDaemonSoftware(GetDaemonSoftwareRequest) returns (GetDaemonSoftwareResponse);
+
+  // UpdateDaemonSoftware installs the newest stable release and restarts the
+  // daemon into it. It replies once the update has started;
+  // GetDaemonSoftware follows it. Chats in tmux carry on through the restart.
+  rpc UpdateDaemonSoftware(UpdateDaemonSoftwareRequest) returns (UpdateDaemonSoftwareResponse);
+
+  // RestartDaemon restarts the daemon on the version it has. It replies before
+  // the restart begins.
+  rpc RestartDaemon(RestartDaemonRequest) returns (RestartDaemonResponse);
 
   // CheckAgentLogins reports whether each loaded agent runner's CLI is logged in
   // with its ambient login, the one a session started from this daemon would use.
@@ -1901,6 +1932,58 @@ message WithdrawHeldReplyResponse {
   // false.
   HeldReply reply = 2;
 }
+
+message CreateHumanTaskRequest {
+  // The chat that asks. Ignored for an agent chat, which asks as itself.
+  string agent_session_id = 1;
+  string title = 2;
+  string body = 3;
+  repeated string options = 4;
+  // Scoped to the chat. Empty never matches.
+  string idempotency_key = 5;
+}
+message CreateHumanTaskResponse {
+  HumanTask human_task = 1;
+}
+
+message GetHumanTaskRequest {
+  string id = 1;
+}
+message GetHumanTaskResponse {
+  HumanTask human_task = 1;
+}
+
+message ListHumanTasksRequest {
+  // Empty lists every session on the machine.
+  string session_id = 1;
+  bool should_include_closed = 2;
+}
+message ListHumanTasksResponse {
+  repeated HumanTask human_tasks = 1;
+}
+
+message AnswerHumanTaskRequest {
+  string id = 1;
+  string answer = 2;
+  // Why an agent is sure of what the person wants. Required from an agent chat;
+  // empty when a person answers.
+  string confidence_reason = 3;
+  // When set, the daemon answers NotFound unless the task belongs to this chat.
+  string agent_session_id = 4;
+}
+message AnswerHumanTaskResponse {
+  HumanTask human_task = 1;
+}
+
+message CancelHumanTaskRequest {
+  string id = 1;
+  // When set, the daemon answers NotFound unless the task belongs to this chat.
+  string agent_session_id = 2;
+}
+message CancelHumanTaskResponse {
+  HumanTask human_task = 1;
+}
+
 message SendChatMessageRequest {
   string agent_session_id = 1;  // target chat
   string message = 2;           // text to deliver to the agent
@@ -3462,6 +3545,24 @@ message RemoveAgentRequest {
 }
 
 message RemoveAgentResponse {}
+
+message GetDaemonSoftwareRequest {}
+
+message GetDaemonSoftwareResponse {
+  DaemonSoftware software = 1;
+}
+
+message UpdateDaemonSoftwareRequest {}
+
+message UpdateDaemonSoftwareResponse {
+  DaemonSoftware software = 1;
+}
+
+message RestartDaemonRequest {}
+
+message RestartDaemonResponse {
+  DaemonSoftware software = 1;
+}
 
 message CheckAgentLoginsRequest {}
 

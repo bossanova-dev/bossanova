@@ -261,6 +261,23 @@ type HeldReply struct {
 	UpdatedAt          string
 }
 
+type HumanTask struct {
+	ID                       string
+	AgentChatID              string
+	Title                    string
+	Body                     string
+	OptionsJson              string
+	IdempotencyKey           string
+	State                    string
+	Answer                   string
+	AnsweredByAgentSessionID string
+	ConfidenceReason         string
+	ClosedAt                 *string
+	HeldReplyID              string
+	DeliveredAt              *string
+	CreatedAt                string
+}
+
 type Note struct {
 	ID             string
 	RepoID         string

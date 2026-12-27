@@ -54,6 +54,7 @@ go_library(
         "//services/boss/api/cli/session",
         "//services/boss/api/cli/settings",
         "//services/boss/api/cli/skills",
+        "//services/boss/api/cli/task",
         "//services/boss/api/cli/trash",
         "//services/boss/api/cli/trigger",
         "//services/boss/api/cli/viewer",

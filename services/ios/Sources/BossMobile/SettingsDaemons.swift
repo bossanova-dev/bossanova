@@ -22,14 +22,14 @@ struct DaemonsPage: View {
   }
 
   var body: some View {
-    if model.capabilities.contains(.machineContent) { list } else { NotVerifiedNote(model: model).navigationTitle("Daemons") }
+    if model.capabilities.contains(.machineContent) { list } else { NotVerifiedNote(model: model).navigationTitle("Computers") }
   }
 
   var list: some View {
-    SettingsForm("Daemons") {
+    SettingsForm("Computers") {
       let online = machines.filter(\.isOnline)
       let away = machines.filter { !$0.isOnline }
-      if machines.isEmpty { ListNote(text: query.isEmpty ? "No daemon runs this account’s repositories." : "No daemons match.") }
+      if machines.isEmpty { ListNote(text: query.isEmpty ? "No computer runs this account’s repositories." : "No computers match.") }
       if !online.isEmpty {
         Section(titled: "Online") {
           ForEach(online) { m in
@@ -50,7 +50,7 @@ struct DaemonsPage: View {
               if isRegisteredOnly { Button { removing = m } label: { Label(menu: "Remove…", .x) }.tint(Token.redFill) }
             }
           }
-          if isOfflineUnread { ErrorNote("Offline machines couldn’t be read.") }
+          if isOfflineUnread { ErrorNote("Your offline computers couldn’t be read.") }
         }
       }
     }
@@ -64,14 +64,14 @@ struct DaemonsPage: View {
       "Remove \(removing?.hostname ?? "")?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
       titleVisibility: .visible, presenting: removing
     ) { m in
-      Button("Remove daemon", role: .destructive) {
+      Button("Remove computer", role: .destructive) {
         model.write("Removed \(m.hostname)") {
           try await $0.removeMachine(id: m.id)
           await readOffline()
         }
       }
     } message: { _ in
-      Text("It is signed out of the cloud; work on it keeps running. Run `boss login` on it to add it again.")
+      Text("It is signed out of Bossanova Cloud, and work on it keeps running. To add it again, sign in with Bossanova on that computer.")
     }
   }
 
@@ -114,6 +114,7 @@ struct MachinePage: View {
     SettingsForm(machine.hostname) {
       if let error { ErrorNote(error) }
       if let s = Binding($settings) { sections(s) } else if error == nil { LoadingNote() }
+      if machine.isOnline { SoftwareSection(model: model, machine: machine) }
     }
     .toolbar { SaveButton(isShown: settings != saved, isBusy: isSaving, action: save) }
     .asksBeforeLeaving(settings != saved) { settings = saved }
@@ -167,7 +168,7 @@ struct MachinePage: View {
   @ViewBuilder func sections(_ s: Binding<MachineSettings>) -> some View {
     Section(titled: "General") {
       if let name = Binding(s.name) { FieldRow(title: "Name", text: name) }
-      FieldRow(title: "Worktree folder", text: s.worktreeBaseDir, isMono: true)
+      FieldRow(title: "Folder for session copies", text: s.worktreeBaseDir, isMono: true)
       Stepper(value: s.pollIntervalSeconds, in: 10...600, step: 10) {
         RowWords(title: "Poll every \(s.wrappedValue.pollIntervalSeconds) seconds", detail: "How often it checks pull requests and checks")
       }
@@ -267,7 +268,7 @@ struct RepositoriesPage: View {
     if model.capabilities.contains(.machineContent) {
       SettingsForm("Repositories") {
         Section {
-          if shown.isEmpty { ListNote(text: query.isEmpty ? "No repositories are registered. Run `boss repo add` in one." : "No repositories match.") }
+          if shown.isEmpty { ListNote(text: query.isEmpty ? "No repositories yet." : "No repositories match.") }
           ForEach(shown) { r in
             let on = machines.filter { r.machineRepoIDs[$0.id] != nil }
             NavigationLink { RepositoryPage(model: model, repo: r, machines: on) } label: {
@@ -305,10 +306,10 @@ private struct RepositoryPage: View {
     SettingsForm(repo.displayName) {
       if machines.count > 1 {
         Section {
-          SetPicker("Daemon", selection: Binding(get: { current }, set: { machineID = $0 }), options: machines.map { (Optional($0.id), $0.hostname) })
+          SetPicker("Computer", selection: Binding(get: { current }, set: { machineID = $0 }), options: machines.map { (Optional($0.id), $0.hostname) })
             // The other daemon's settings would take the place of these.
             .disabled(settings != saved)
-        } footer: { FootNote(settings == saved ? "Each daemon keeps its own settings for the repository." : "Save your changes to see another daemon’s settings.") }
+        } footer: { FootNote(settings == saved ? "Each computer keeps its own settings for the repository." : "Save your changes to see another computer’s settings.") }
       }
       if let error { ErrorNote(error) }
       if let s = Binding($settings) { sections(s) } else if error == nil { LoadingNote() }
@@ -326,7 +327,7 @@ private struct RepositoryPage: View {
       SetRow("Trusted repository") { SetValue(text: s.wrappedValue.isTrusted ? "Yes" : "No") }
     }
     Section(titled: "Commands") {
-      FieldRow(title: "Setup", detail: "Runs in each new worktree", text: s.setupScript, isMono: true, prompt: isSealed ? "Encrypted" : "None")
+      FieldRow(title: "Setup", detail: "Runs in each new session’s copy", text: s.setupScript, isMono: true, prompt: isSealed ? "Encrypted" : "None")
       FieldRow(title: "Serve", detail: "Starts the app for a session", text: s.serveScript, isMono: true, prompt: isSealed ? "Encrypted" : "None")
     }
     .disabled(isSealed)

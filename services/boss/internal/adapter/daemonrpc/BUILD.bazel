@@ -13,6 +13,7 @@ go_library(
         "forwarded.go",
         "github_read_credential.go",
         "github_usage.go",
+        "human_tasks.go",
         "local.go",
         "local_chat_trash.go",
         "local_repo_move.go",

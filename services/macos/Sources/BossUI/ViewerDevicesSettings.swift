@@ -20,6 +20,7 @@ struct ViewerDevicesSection: View {
   @State var error: String?
   @State var approving: LocalViewerDevice?
   @State var removing: ViewerDeviceRow?
+  @State var fingerprint: String?
 
   var body: some View {
     SettingsSection("Viewer devices") {
@@ -33,6 +34,14 @@ struct ViewerDevicesSection: View {
         }
         .ghostButton()
         .help("Set up a browser on the web")
+      }
+      if let fingerprint {
+        SettingsRow("This Mac’s fingerprint", description: "Compare it when another device asks you to confirm this Mac.") {
+          Text(fingerprint)
+            .font(.system(size: Scale.fsMini, design: .monospaced))
+            .foregroundStyle(Palette.secondary)
+            .textSelection(.enabled)
+        }
       }
       if let error { SettingsEmptyRow(note: error) }
       ForEach(list?.pending ?? []) { row in
@@ -82,12 +91,12 @@ struct ViewerDevicesSection: View {
     if let statusError { return statusError }
     guard let status else { return "Loading…" }
     guard status.isAvailable else {
-      return "Browsers can’t ask this Mac for approval until bossd is signed in to Bossanova Cloud. Run boss login."
+      return "Browsers can’t ask this Mac for approval until it is signed in to Bossanova Cloud."
     }
     if list?.isEmpty ?? true {
       return "No browser has asked for approval yet. Set one up on the web and it shows here."
     }
-    return "To confirm this Mac on another device, run \(DeviceList.comparisonCommand) here and compare what it prints."
+    return "Browsers you approve here can open this Mac’s encrypted terminals."
   }
 
   func pendingNote(_ row: ViewerDeviceRow) -> String {
@@ -98,6 +107,7 @@ struct ViewerDevicesSection: View {
 
   func reload() async {
     let machine = model.thisMachine
+    fingerprint = (try? await machine.ownFingerprint()) ?? fingerprint
     do {
       status = try await machine.viewerDeviceStatus()
       statusError = nil

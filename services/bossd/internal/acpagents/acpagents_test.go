@@ -139,6 +139,15 @@ func TestAPackagedAgentRunsAtThePinnedVersion(t *testing.T) {
 	}
 }
 
+func TestKiloGetsWhatItNeedsToWorkInAChat(t *testing.T) {
+	in := Installer{LookPath: func(string) (string, error) { return "/bin/npx", nil }}
+	e := Entry{ID: "kilo", Name: "Kilo", Distribution: distribution{NPX: &pkg{Package: "kilo@1", Env: map[string]string{"KILO_CLIENT": "theirs"}}}}
+	a, err := in.Install(t.Context(), e, t.TempDir())
+	if err != nil || a.Env["KILO_CLIENT"] != "theirs" || a.Env["KILO_EXPERIMENTAL_DISABLE_FILEWATCHER"] != "true" {
+		t.Errorf("agent = %+v, %v", a, err)
+	}
+}
+
 func TestSavedVariablesArePrivateAndAddUp(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "goose")
 	for _, env := range []map[string]string{{"A": "1"}, {"B": "2"}} {

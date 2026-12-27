@@ -145,6 +145,19 @@ func buildGetSessionTimelineCommand(req *pb.ProxyGetSessionTimelineRequest) *pb.
 	}}}
 }
 
+func buildAnswerHumanTaskCommand(req *pb.ProxyAnswerHumanTaskRequest) *pb.OrchestratorCommand {
+	return &pb.OrchestratorCommand{Cmd: &pb.OrchestratorCommand_AnswerHumanTask{AnswerHumanTask: &pb.AnswerHumanTaskCommand{
+		AgentSessionId: req.GetAgentSessionId(), HumanTaskId: req.GetHumanTaskId(),
+		Answer: req.GetAnswer(), ConfidenceReason: req.GetConfidenceReason(), SealedBody: req.GetSealedBody(),
+	}}}
+}
+
+func buildCancelHumanTaskCommand(req *pb.ProxyCancelHumanTaskRequest) *pb.OrchestratorCommand {
+	return &pb.OrchestratorCommand{Cmd: &pb.OrchestratorCommand_CancelHumanTask{CancelHumanTask: &pb.CancelHumanTaskCommand{
+		AgentSessionId: req.GetAgentSessionId(), HumanTaskId: req.GetHumanTaskId(),
+	}}}
+}
+
 func buildWakeChatCommand(req *pb.ProxyWakeChatRequest) *pb.OrchestratorCommand {
 	return &pb.OrchestratorCommand{Cmd: &pb.OrchestratorCommand_WakeChat{WakeChat: &pb.WakeChatCommand{
 		AgentSessionId: req.GetAgentSessionId(),

@@ -332,6 +332,20 @@ extension ViewerCommand {
     return command
   }
 
+  // MARK: A computer's software (`services/bosso/api/orchestrator/daemons/daemon_software.go`)
+
+  public static func updateDaemonSoftware(_: Bossanova_V1_ProxyUpdateDaemonSoftwareRequest) -> Bossanova_V1_OrchestratorCommand {
+    var command = Bossanova_V1_OrchestratorCommand()
+    command.updateDaemonSoftware = .init()
+    return command
+  }
+
+  public static func restartDaemon(_: Bossanova_V1_ProxyRestartDaemonRequest) -> Bossanova_V1_OrchestratorCommand {
+    var command = Bossanova_V1_OrchestratorCommand()
+    command.restartDaemon = .init()
+    return command
+  }
+
   // MARK: Agent accounts (`services/bosso/api/orchestrator/agentaccounts/proxy.go`)
 
   /// Mirrors `ProxyAddAgentAccount`: a sealed request relays no label or credential in the clear.

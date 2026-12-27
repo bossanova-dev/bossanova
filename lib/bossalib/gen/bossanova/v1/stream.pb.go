@@ -764,6 +764,11 @@ type OrchestratorCommand struct {
 	//	*OrchestratorCommand_ListAddableAgents
 	//	*OrchestratorCommand_SaveAgent
 	//	*OrchestratorCommand_RemoveAgent
+	//	*OrchestratorCommand_GetDaemonSoftware
+	//	*OrchestratorCommand_UpdateDaemonSoftware
+	//	*OrchestratorCommand_RestartDaemon
+	//	*OrchestratorCommand_AnswerHumanTask
+	//	*OrchestratorCommand_CancelHumanTask
 	Cmd isOrchestratorCommand_Cmd `protobuf_oneof:"cmd"`
 	// Signed authorization from a locally approved viewer device (BOS-2511).
 	ViewerSignature *ViewerCommandSignature `protobuf:"bytes,103,opt,name=viewer_signature,json=viewerSignature,proto3" json:"viewer_signature,omitempty"`
@@ -1697,6 +1702,51 @@ func (x *OrchestratorCommand) GetRemoveAgent() *RemoveAgentCommand {
 	return nil
 }
 
+func (x *OrchestratorCommand) GetGetDaemonSoftware() *GetDaemonSoftwareCommand {
+	if x != nil {
+		if x, ok := x.Cmd.(*OrchestratorCommand_GetDaemonSoftware); ok {
+			return x.GetDaemonSoftware
+		}
+	}
+	return nil
+}
+
+func (x *OrchestratorCommand) GetUpdateDaemonSoftware() *UpdateDaemonSoftwareCommand {
+	if x != nil {
+		if x, ok := x.Cmd.(*OrchestratorCommand_UpdateDaemonSoftware); ok {
+			return x.UpdateDaemonSoftware
+		}
+	}
+	return nil
+}
+
+func (x *OrchestratorCommand) GetRestartDaemon() *RestartDaemonCommand {
+	if x != nil {
+		if x, ok := x.Cmd.(*OrchestratorCommand_RestartDaemon); ok {
+			return x.RestartDaemon
+		}
+	}
+	return nil
+}
+
+func (x *OrchestratorCommand) GetAnswerHumanTask() *AnswerHumanTaskCommand {
+	if x != nil {
+		if x, ok := x.Cmd.(*OrchestratorCommand_AnswerHumanTask); ok {
+			return x.AnswerHumanTask
+		}
+	}
+	return nil
+}
+
+func (x *OrchestratorCommand) GetCancelHumanTask() *CancelHumanTaskCommand {
+	if x != nil {
+		if x, ok := x.Cmd.(*OrchestratorCommand_CancelHumanTask); ok {
+			return x.CancelHumanTask
+		}
+	}
+	return nil
+}
+
 func (x *OrchestratorCommand) GetViewerSignature() *ViewerCommandSignature {
 	if x != nil {
 		return x.ViewerSignature
@@ -2244,6 +2294,39 @@ type OrchestratorCommand_RemoveAgent struct {
 	RemoveAgent *RemoveAgentCommand `protobuf:"bytes,112,opt,name=remove_agent,json=removeAgent,proto3,oneof"`
 }
 
+type OrchestratorCommand_GetDaemonSoftware struct {
+	// bosso → daemon: what Bossanova software runs here. This command and the
+	// next two reply CommandResult{daemon_software} and are additive: bosso
+	// answers UNIMPLEMENTED for a daemon that does not advertise them; no dated
+	// API version bump. See
+	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+	GetDaemonSoftware *GetDaemonSoftwareCommand `protobuf:"bytes,113,opt,name=get_daemon_software,json=getDaemonSoftware,proto3,oneof"`
+}
+
+type OrchestratorCommand_UpdateDaemonSoftware struct {
+	// bosso → daemon: install the newest release and restart into it.
+	UpdateDaemonSoftware *UpdateDaemonSoftwareCommand `protobuf:"bytes,114,opt,name=update_daemon_software,json=updateDaemonSoftware,proto3,oneof"`
+}
+
+type OrchestratorCommand_RestartDaemon struct {
+	// bosso → daemon: restart on the version there is.
+	RestartDaemon *RestartDaemonCommand `protobuf:"bytes,115,opt,name=restart_daemon,json=restartDaemon,proto3,oneof"`
+}
+
+type OrchestratorCommand_AnswerHumanTask struct {
+	// bosso → daemon: answer a human task. Replies CommandResult{human_task}.
+	// This command and the next are additive: bosso answers UNIMPLEMENTED for a
+	// daemon that does not know them; no dated API version bump. See
+	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+	AnswerHumanTask *AnswerHumanTaskCommand `protobuf:"bytes,120,opt,name=answer_human_task,json=answerHumanTask,proto3,oneof"`
+}
+
+type OrchestratorCommand_CancelHumanTask struct {
+	// bosso → daemon: close a human task without an answer. Replies
+	// CommandResult{human_task}.
+	CancelHumanTask *CancelHumanTaskCommand `protobuf:"bytes,121,opt,name=cancel_human_task,json=cancelHumanTask,proto3,oneof"`
+}
+
 func (*OrchestratorCommand_Stop) isOrchestratorCommand_Cmd() {}
 
 func (*OrchestratorCommand_Pause) isOrchestratorCommand_Cmd() {}
@@ -2439,6 +2522,16 @@ func (*OrchestratorCommand_ListAddableAgents) isOrchestratorCommand_Cmd() {}
 func (*OrchestratorCommand_SaveAgent) isOrchestratorCommand_Cmd() {}
 
 func (*OrchestratorCommand_RemoveAgent) isOrchestratorCommand_Cmd() {}
+
+func (*OrchestratorCommand_GetDaemonSoftware) isOrchestratorCommand_Cmd() {}
+
+func (*OrchestratorCommand_UpdateDaemonSoftware) isOrchestratorCommand_Cmd() {}
+
+func (*OrchestratorCommand_RestartDaemon) isOrchestratorCommand_Cmd() {}
+
+func (*OrchestratorCommand_AnswerHumanTask) isOrchestratorCommand_Cmd() {}
+
+func (*OrchestratorCommand_CancelHumanTask) isOrchestratorCommand_Cmd() {}
 
 // A control command authorized by a locally approved viewer device (BOS-2511).
 type ViewerCommandStatement struct {
@@ -3664,6 +3757,8 @@ type CommandResult struct {
 	//	*CommandResult_WithdrawHeldReply
 	//	*CommandResult_ListAddableAgents
 	//	*CommandResult_SaveAgent
+	//	*CommandResult_DaemonSoftware
+	//	*CommandResult_HumanTask
 	Payload isCommandResult_Payload `protobuf_oneof:"payload"`
 	// Populated when ok == false. Lets bosso map structured failures
 	// (CodeNotFound, CodeFailedPrecondition, …) without string-prefix games.
@@ -4250,6 +4345,24 @@ func (x *CommandResult) GetSaveAgent() *SaveAgentResponse {
 	return nil
 }
 
+func (x *CommandResult) GetDaemonSoftware() *DaemonSoftware {
+	if x != nil {
+		if x, ok := x.Payload.(*CommandResult_DaemonSoftware); ok {
+			return x.DaemonSoftware
+		}
+	}
+	return nil
+}
+
+func (x *CommandResult) GetHumanTask() *HumanTaskResult {
+	if x != nil {
+		if x, ok := x.Payload.(*CommandResult_HumanTask); ok {
+			return x.HumanTask
+		}
+	}
+	return nil
+}
+
 func (x *CommandResult) GetErrorCode() CommandResult_ErrorCode {
 	if x != nil {
 		return x.ErrorCode
@@ -4575,6 +4688,16 @@ type CommandResult_SaveAgent struct {
 	SaveAgent *SaveAgentResponse `protobuf:"bytes,73,opt,name=save_agent,json=saveAgent,proto3,oneof"`
 }
 
+type CommandResult_DaemonSoftware struct {
+	// Reply to get_daemon_software, update_daemon_software and restart_daemon.
+	DaemonSoftware *DaemonSoftware `protobuf:"bytes,74,opt,name=daemon_software,json=daemonSoftware,proto3,oneof"`
+}
+
+type CommandResult_HumanTask struct {
+	// Reply to answer_human_task and cancel_human_task.
+	HumanTask *HumanTaskResult `protobuf:"bytes,76,opt,name=human_task,json=humanTask,proto3,oneof"`
+}
+
 func (*CommandResult_Session) isCommandResult_Payload() {}
 
 func (*CommandResult_TransferConfirmed) isCommandResult_Payload() {}
@@ -4686,6 +4809,10 @@ func (*CommandResult_WithdrawHeldReply) isCommandResult_Payload() {}
 func (*CommandResult_ListAddableAgents) isCommandResult_Payload() {}
 
 func (*CommandResult_SaveAgent) isCommandResult_Payload() {}
+
+func (*CommandResult_DaemonSoftware) isCommandResult_Payload() {}
+
+func (*CommandResult_HumanTask) isCommandResult_Payload() {}
 
 // SealedCommandError carries CommandResult.error under a content key.
 // CommandResult itself is not a sealed root: its payload arms reach dozens of
@@ -12997,6 +13124,114 @@ func (x *RemoveAgentCommand) GetName() string {
 	return ""
 }
 
+type GetDaemonSoftwareCommand struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetDaemonSoftwareCommand) Reset() {
+	*x = GetDaemonSoftwareCommand{}
+	mi := &file_bossanova_v1_stream_proto_msgTypes[134]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetDaemonSoftwareCommand) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetDaemonSoftwareCommand) ProtoMessage() {}
+
+func (x *GetDaemonSoftwareCommand) ProtoReflect() protoreflect.Message {
+	mi := &file_bossanova_v1_stream_proto_msgTypes[134]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetDaemonSoftwareCommand.ProtoReflect.Descriptor instead.
+func (*GetDaemonSoftwareCommand) Descriptor() ([]byte, []int) {
+	return file_bossanova_v1_stream_proto_rawDescGZIP(), []int{134}
+}
+
+type UpdateDaemonSoftwareCommand struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UpdateDaemonSoftwareCommand) Reset() {
+	*x = UpdateDaemonSoftwareCommand{}
+	mi := &file_bossanova_v1_stream_proto_msgTypes[135]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdateDaemonSoftwareCommand) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdateDaemonSoftwareCommand) ProtoMessage() {}
+
+func (x *UpdateDaemonSoftwareCommand) ProtoReflect() protoreflect.Message {
+	mi := &file_bossanova_v1_stream_proto_msgTypes[135]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdateDaemonSoftwareCommand.ProtoReflect.Descriptor instead.
+func (*UpdateDaemonSoftwareCommand) Descriptor() ([]byte, []int) {
+	return file_bossanova_v1_stream_proto_rawDescGZIP(), []int{135}
+}
+
+type RestartDaemonCommand struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RestartDaemonCommand) Reset() {
+	*x = RestartDaemonCommand{}
+	mi := &file_bossanova_v1_stream_proto_msgTypes[136]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RestartDaemonCommand) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RestartDaemonCommand) ProtoMessage() {}
+
+func (x *RestartDaemonCommand) ProtoReflect() protoreflect.Message {
+	mi := &file_bossanova_v1_stream_proto_msgTypes[136]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RestartDaemonCommand.ProtoReflect.Descriptor instead.
+func (*RestartDaemonCommand) Descriptor() ([]byte, []int) {
+	return file_bossanova_v1_stream_proto_rawDescGZIP(), []int{136}
+}
+
 type AgentModelsResult struct {
 	state  protoimpl.MessageState `protogen:"open.v1"`
 	Models []*AgentModel          `protobuf:"bytes,1,rep,name=models,proto3" json:"models,omitempty"`
@@ -13008,7 +13243,7 @@ type AgentModelsResult struct {
 
 func (x *AgentModelsResult) Reset() {
 	*x = AgentModelsResult{}
-	mi := &file_bossanova_v1_stream_proto_msgTypes[134]
+	mi := &file_bossanova_v1_stream_proto_msgTypes[137]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13020,7 +13255,7 @@ func (x *AgentModelsResult) String() string {
 func (*AgentModelsResult) ProtoMessage() {}
 
 func (x *AgentModelsResult) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_stream_proto_msgTypes[134]
+	mi := &file_bossanova_v1_stream_proto_msgTypes[137]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13033,7 +13268,7 @@ func (x *AgentModelsResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentModelsResult.ProtoReflect.Descriptor instead.
 func (*AgentModelsResult) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_stream_proto_rawDescGZIP(), []int{134}
+	return file_bossanova_v1_stream_proto_rawDescGZIP(), []int{137}
 }
 
 func (x *AgentModelsResult) GetModels() []*AgentModel {
@@ -13078,7 +13313,7 @@ type AnswerChatQuestionCommand struct {
 
 func (x *AnswerChatQuestionCommand) Reset() {
 	*x = AnswerChatQuestionCommand{}
-	mi := &file_bossanova_v1_stream_proto_msgTypes[135]
+	mi := &file_bossanova_v1_stream_proto_msgTypes[138]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13090,7 +13325,7 @@ func (x *AnswerChatQuestionCommand) String() string {
 func (*AnswerChatQuestionCommand) ProtoMessage() {}
 
 func (x *AnswerChatQuestionCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_stream_proto_msgTypes[135]
+	mi := &file_bossanova_v1_stream_proto_msgTypes[138]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13103,7 +13338,7 @@ func (x *AnswerChatQuestionCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AnswerChatQuestionCommand.ProtoReflect.Descriptor instead.
 func (*AnswerChatQuestionCommand) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_stream_proto_rawDescGZIP(), []int{135}
+	return file_bossanova_v1_stream_proto_rawDescGZIP(), []int{138}
 }
 
 func (x *AnswerChatQuestionCommand) GetAgentSessionId() string {
@@ -13200,7 +13435,7 @@ type AnswerChatQuestionResult struct {
 
 func (x *AnswerChatQuestionResult) Reset() {
 	*x = AnswerChatQuestionResult{}
-	mi := &file_bossanova_v1_stream_proto_msgTypes[136]
+	mi := &file_bossanova_v1_stream_proto_msgTypes[139]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13212,7 +13447,7 @@ func (x *AnswerChatQuestionResult) String() string {
 func (*AnswerChatQuestionResult) ProtoMessage() {}
 
 func (x *AnswerChatQuestionResult) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_stream_proto_msgTypes[136]
+	mi := &file_bossanova_v1_stream_proto_msgTypes[139]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13225,7 +13460,7 @@ func (x *AnswerChatQuestionResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AnswerChatQuestionResult.ProtoReflect.Descriptor instead.
 func (*AnswerChatQuestionResult) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_stream_proto_rawDescGZIP(), []int{136}
+	return file_bossanova_v1_stream_proto_rawDescGZIP(), []int{139}
 }
 
 func (x *AnswerChatQuestionResult) GetIsAnswered() bool {
@@ -13233,6 +13468,185 @@ func (x *AnswerChatQuestionResult) GetIsAnswered() bool {
 		return x.IsAnswered
 	}
 	return false
+}
+
+// AnswerHumanTaskCommand answers one open human task of a chat.
+type AnswerHumanTaskCommand struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	AgentSessionId string                 `protobuf:"bytes,1,opt,name=agent_session_id,json=agentSessionId,proto3" json:"agent_session_id,omitempty"`
+	HumanTaskId    string                 `protobuf:"bytes,2,opt,name=human_task_id,json=humanTaskId,proto3" json:"human_task_id,omitempty"`
+	Answer         string                 `protobuf:"bytes,3,opt,name=answer,proto3" json:"answer,omitempty"`
+	// Set when the sender sealed this message's body fields; bossd opens it
+	// under the content key of the organization it records for the target.
+	SealedBody *SealedBody `protobuf:"bytes,4,opt,name=sealed_body,json=sealedBody,proto3" json:"sealed_body,omitempty"`
+	// As AnswerHumanTaskRequest.confidence_reason: set when an agent answers.
+	ConfidenceReason string `protobuf:"bytes,5,opt,name=confidence_reason,json=confidenceReason,proto3" json:"confidence_reason,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *AnswerHumanTaskCommand) Reset() {
+	*x = AnswerHumanTaskCommand{}
+	mi := &file_bossanova_v1_stream_proto_msgTypes[140]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AnswerHumanTaskCommand) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AnswerHumanTaskCommand) ProtoMessage() {}
+
+func (x *AnswerHumanTaskCommand) ProtoReflect() protoreflect.Message {
+	mi := &file_bossanova_v1_stream_proto_msgTypes[140]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AnswerHumanTaskCommand.ProtoReflect.Descriptor instead.
+func (*AnswerHumanTaskCommand) Descriptor() ([]byte, []int) {
+	return file_bossanova_v1_stream_proto_rawDescGZIP(), []int{140}
+}
+
+func (x *AnswerHumanTaskCommand) GetAgentSessionId() string {
+	if x != nil {
+		return x.AgentSessionId
+	}
+	return ""
+}
+
+func (x *AnswerHumanTaskCommand) GetHumanTaskId() string {
+	if x != nil {
+		return x.HumanTaskId
+	}
+	return ""
+}
+
+func (x *AnswerHumanTaskCommand) GetAnswer() string {
+	if x != nil {
+		return x.Answer
+	}
+	return ""
+}
+
+func (x *AnswerHumanTaskCommand) GetSealedBody() *SealedBody {
+	if x != nil {
+		return x.SealedBody
+	}
+	return nil
+}
+
+func (x *AnswerHumanTaskCommand) GetConfidenceReason() string {
+	if x != nil {
+		return x.ConfidenceReason
+	}
+	return ""
+}
+
+// CancelHumanTaskCommand closes one open human task of a chat unanswered.
+type CancelHumanTaskCommand struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	AgentSessionId string                 `protobuf:"bytes,1,opt,name=agent_session_id,json=agentSessionId,proto3" json:"agent_session_id,omitempty"`
+	HumanTaskId    string                 `protobuf:"bytes,2,opt,name=human_task_id,json=humanTaskId,proto3" json:"human_task_id,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *CancelHumanTaskCommand) Reset() {
+	*x = CancelHumanTaskCommand{}
+	mi := &file_bossanova_v1_stream_proto_msgTypes[141]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CancelHumanTaskCommand) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CancelHumanTaskCommand) ProtoMessage() {}
+
+func (x *CancelHumanTaskCommand) ProtoReflect() protoreflect.Message {
+	mi := &file_bossanova_v1_stream_proto_msgTypes[141]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CancelHumanTaskCommand.ProtoReflect.Descriptor instead.
+func (*CancelHumanTaskCommand) Descriptor() ([]byte, []int) {
+	return file_bossanova_v1_stream_proto_rawDescGZIP(), []int{141}
+}
+
+func (x *CancelHumanTaskCommand) GetAgentSessionId() string {
+	if x != nil {
+		return x.AgentSessionId
+	}
+	return ""
+}
+
+func (x *CancelHumanTaskCommand) GetHumanTaskId() string {
+	if x != nil {
+		return x.HumanTaskId
+	}
+	return ""
+}
+
+// HumanTaskResult is what a command left a human task as. The task's words
+// reach the viewer with its session, sealed, so they are not repeated here.
+type HumanTaskResult struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	State         HumanTaskState         `protobuf:"varint,1,opt,name=state,proto3,enum=bossanova.v1.HumanTaskState" json:"state,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HumanTaskResult) Reset() {
+	*x = HumanTaskResult{}
+	mi := &file_bossanova_v1_stream_proto_msgTypes[142]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HumanTaskResult) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HumanTaskResult) ProtoMessage() {}
+
+func (x *HumanTaskResult) ProtoReflect() protoreflect.Message {
+	mi := &file_bossanova_v1_stream_proto_msgTypes[142]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HumanTaskResult.ProtoReflect.Descriptor instead.
+func (*HumanTaskResult) Descriptor() ([]byte, []int) {
+	return file_bossanova_v1_stream_proto_rawDescGZIP(), []int{142}
+}
+
+func (x *HumanTaskResult) GetState() HumanTaskState {
+	if x != nil {
+		return x.State
+	}
+	return HumanTaskState_HUMAN_TASK_STATE_UNSPECIFIED
 }
 
 // StopChatCommand stops one chat's agent, as the idle reaper puts a chat to
@@ -13248,7 +13662,7 @@ type StopChatCommand struct {
 
 func (x *StopChatCommand) Reset() {
 	*x = StopChatCommand{}
-	mi := &file_bossanova_v1_stream_proto_msgTypes[137]
+	mi := &file_bossanova_v1_stream_proto_msgTypes[143]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13260,7 +13674,7 @@ func (x *StopChatCommand) String() string {
 func (*StopChatCommand) ProtoMessage() {}
 
 func (x *StopChatCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_stream_proto_msgTypes[137]
+	mi := &file_bossanova_v1_stream_proto_msgTypes[143]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13273,7 +13687,7 @@ func (x *StopChatCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StopChatCommand.ProtoReflect.Descriptor instead.
 func (*StopChatCommand) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_stream_proto_rawDescGZIP(), []int{137}
+	return file_bossanova_v1_stream_proto_rawDescGZIP(), []int{143}
 }
 
 func (x *StopChatCommand) GetSessionId() string {
@@ -13301,7 +13715,7 @@ type StartSessionServeCommand struct {
 
 func (x *StartSessionServeCommand) Reset() {
 	*x = StartSessionServeCommand{}
-	mi := &file_bossanova_v1_stream_proto_msgTypes[138]
+	mi := &file_bossanova_v1_stream_proto_msgTypes[144]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13313,7 +13727,7 @@ func (x *StartSessionServeCommand) String() string {
 func (*StartSessionServeCommand) ProtoMessage() {}
 
 func (x *StartSessionServeCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_stream_proto_msgTypes[138]
+	mi := &file_bossanova_v1_stream_proto_msgTypes[144]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13326,7 +13740,7 @@ func (x *StartSessionServeCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartSessionServeCommand.ProtoReflect.Descriptor instead.
 func (*StartSessionServeCommand) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_stream_proto_rawDescGZIP(), []int{138}
+	return file_bossanova_v1_stream_proto_rawDescGZIP(), []int{144}
 }
 
 func (x *StartSessionServeCommand) GetSessionId() string {
@@ -13347,7 +13761,7 @@ type StopSessionServeCommand struct {
 
 func (x *StopSessionServeCommand) Reset() {
 	*x = StopSessionServeCommand{}
-	mi := &file_bossanova_v1_stream_proto_msgTypes[139]
+	mi := &file_bossanova_v1_stream_proto_msgTypes[145]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13359,7 +13773,7 @@ func (x *StopSessionServeCommand) String() string {
 func (*StopSessionServeCommand) ProtoMessage() {}
 
 func (x *StopSessionServeCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_stream_proto_msgTypes[139]
+	mi := &file_bossanova_v1_stream_proto_msgTypes[145]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13372,7 +13786,7 @@ func (x *StopSessionServeCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StopSessionServeCommand.ProtoReflect.Descriptor instead.
 func (*StopSessionServeCommand) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_stream_proto_rawDescGZIP(), []int{139}
+	return file_bossanova_v1_stream_proto_rawDescGZIP(), []int{145}
 }
 
 func (x *StopSessionServeCommand) GetSessionId() string {
@@ -13390,7 +13804,7 @@ type ListSessionLabelsCommand struct {
 
 func (x *ListSessionLabelsCommand) Reset() {
 	*x = ListSessionLabelsCommand{}
-	mi := &file_bossanova_v1_stream_proto_msgTypes[140]
+	mi := &file_bossanova_v1_stream_proto_msgTypes[146]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13402,7 +13816,7 @@ func (x *ListSessionLabelsCommand) String() string {
 func (*ListSessionLabelsCommand) ProtoMessage() {}
 
 func (x *ListSessionLabelsCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_stream_proto_msgTypes[140]
+	mi := &file_bossanova_v1_stream_proto_msgTypes[146]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13415,7 +13829,7 @@ func (x *ListSessionLabelsCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSessionLabelsCommand.ProtoReflect.Descriptor instead.
 func (*ListSessionLabelsCommand) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_stream_proto_rawDescGZIP(), []int{140}
+	return file_bossanova_v1_stream_proto_rawDescGZIP(), []int{146}
 }
 
 type CreateSessionLabelCommand struct {
@@ -13429,7 +13843,7 @@ type CreateSessionLabelCommand struct {
 
 func (x *CreateSessionLabelCommand) Reset() {
 	*x = CreateSessionLabelCommand{}
-	mi := &file_bossanova_v1_stream_proto_msgTypes[141]
+	mi := &file_bossanova_v1_stream_proto_msgTypes[147]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13441,7 +13855,7 @@ func (x *CreateSessionLabelCommand) String() string {
 func (*CreateSessionLabelCommand) ProtoMessage() {}
 
 func (x *CreateSessionLabelCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_stream_proto_msgTypes[141]
+	mi := &file_bossanova_v1_stream_proto_msgTypes[147]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13454,7 +13868,7 @@ func (x *CreateSessionLabelCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateSessionLabelCommand.ProtoReflect.Descriptor instead.
 func (*CreateSessionLabelCommand) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_stream_proto_rawDescGZIP(), []int{141}
+	return file_bossanova_v1_stream_proto_rawDescGZIP(), []int{147}
 }
 
 func (x *CreateSessionLabelCommand) GetName() string {
@@ -13490,7 +13904,7 @@ type UpdateSessionLabelCommand struct {
 
 func (x *UpdateSessionLabelCommand) Reset() {
 	*x = UpdateSessionLabelCommand{}
-	mi := &file_bossanova_v1_stream_proto_msgTypes[142]
+	mi := &file_bossanova_v1_stream_proto_msgTypes[148]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13502,7 +13916,7 @@ func (x *UpdateSessionLabelCommand) String() string {
 func (*UpdateSessionLabelCommand) ProtoMessage() {}
 
 func (x *UpdateSessionLabelCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_stream_proto_msgTypes[142]
+	mi := &file_bossanova_v1_stream_proto_msgTypes[148]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13515,7 +13929,7 @@ func (x *UpdateSessionLabelCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateSessionLabelCommand.ProtoReflect.Descriptor instead.
 func (*UpdateSessionLabelCommand) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_stream_proto_rawDescGZIP(), []int{142}
+	return file_bossanova_v1_stream_proto_rawDescGZIP(), []int{148}
 }
 
 func (x *UpdateSessionLabelCommand) GetId() string {
@@ -13555,7 +13969,7 @@ type DeleteSessionLabelCommand struct {
 
 func (x *DeleteSessionLabelCommand) Reset() {
 	*x = DeleteSessionLabelCommand{}
-	mi := &file_bossanova_v1_stream_proto_msgTypes[143]
+	mi := &file_bossanova_v1_stream_proto_msgTypes[149]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13567,7 +13981,7 @@ func (x *DeleteSessionLabelCommand) String() string {
 func (*DeleteSessionLabelCommand) ProtoMessage() {}
 
 func (x *DeleteSessionLabelCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_stream_proto_msgTypes[143]
+	mi := &file_bossanova_v1_stream_proto_msgTypes[149]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13580,7 +13994,7 @@ func (x *DeleteSessionLabelCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteSessionLabelCommand.ProtoReflect.Descriptor instead.
 func (*DeleteSessionLabelCommand) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_stream_proto_rawDescGZIP(), []int{143}
+	return file_bossanova_v1_stream_proto_rawDescGZIP(), []int{149}
 }
 
 func (x *DeleteSessionLabelCommand) GetId() string {
@@ -13600,7 +14014,7 @@ type SetSessionLabelsCommand struct {
 
 func (x *SetSessionLabelsCommand) Reset() {
 	*x = SetSessionLabelsCommand{}
-	mi := &file_bossanova_v1_stream_proto_msgTypes[144]
+	mi := &file_bossanova_v1_stream_proto_msgTypes[150]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13612,7 +14026,7 @@ func (x *SetSessionLabelsCommand) String() string {
 func (*SetSessionLabelsCommand) ProtoMessage() {}
 
 func (x *SetSessionLabelsCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_stream_proto_msgTypes[144]
+	mi := &file_bossanova_v1_stream_proto_msgTypes[150]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13625,7 +14039,7 @@ func (x *SetSessionLabelsCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetSessionLabelsCommand.ProtoReflect.Descriptor instead.
 func (*SetSessionLabelsCommand) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_stream_proto_rawDescGZIP(), []int{144}
+	return file_bossanova_v1_stream_proto_rawDescGZIP(), []int{150}
 }
 
 func (x *SetSessionLabelsCommand) GetSessionId() string {
@@ -13655,7 +14069,7 @@ type DeviceRosterChangedCommand struct {
 
 func (x *DeviceRosterChangedCommand) Reset() {
 	*x = DeviceRosterChangedCommand{}
-	mi := &file_bossanova_v1_stream_proto_msgTypes[145]
+	mi := &file_bossanova_v1_stream_proto_msgTypes[151]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13667,7 +14081,7 @@ func (x *DeviceRosterChangedCommand) String() string {
 func (*DeviceRosterChangedCommand) ProtoMessage() {}
 
 func (x *DeviceRosterChangedCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_stream_proto_msgTypes[145]
+	mi := &file_bossanova_v1_stream_proto_msgTypes[151]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13680,7 +14094,7 @@ func (x *DeviceRosterChangedCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeviceRosterChangedCommand.ProtoReflect.Descriptor instead.
 func (*DeviceRosterChangedCommand) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_stream_proto_rawDescGZIP(), []int{145}
+	return file_bossanova_v1_stream_proto_rawDescGZIP(), []int{151}
 }
 
 func (x *DeviceRosterChangedCommand) GetHeadSeq() uint64 {
@@ -13709,7 +14123,7 @@ type DeviceJoinRequestedCommand struct {
 
 func (x *DeviceJoinRequestedCommand) Reset() {
 	*x = DeviceJoinRequestedCommand{}
-	mi := &file_bossanova_v1_stream_proto_msgTypes[146]
+	mi := &file_bossanova_v1_stream_proto_msgTypes[152]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13721,7 +14135,7 @@ func (x *DeviceJoinRequestedCommand) String() string {
 func (*DeviceJoinRequestedCommand) ProtoMessage() {}
 
 func (x *DeviceJoinRequestedCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_stream_proto_msgTypes[146]
+	mi := &file_bossanova_v1_stream_proto_msgTypes[152]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13734,7 +14148,7 @@ func (x *DeviceJoinRequestedCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeviceJoinRequestedCommand.ProtoReflect.Descriptor instead.
 func (*DeviceJoinRequestedCommand) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_stream_proto_rawDescGZIP(), []int{146}
+	return file_bossanova_v1_stream_proto_rawDescGZIP(), []int{152}
 }
 
 func (x *DeviceJoinRequestedCommand) GetJoinRequestId() string {
@@ -13755,7 +14169,7 @@ type OrganizationRosterHeadCommand struct {
 
 func (x *OrganizationRosterHeadCommand) Reset() {
 	*x = OrganizationRosterHeadCommand{}
-	mi := &file_bossanova_v1_stream_proto_msgTypes[147]
+	mi := &file_bossanova_v1_stream_proto_msgTypes[153]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13767,7 +14181,7 @@ func (x *OrganizationRosterHeadCommand) String() string {
 func (*OrganizationRosterHeadCommand) ProtoMessage() {}
 
 func (x *OrganizationRosterHeadCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_stream_proto_msgTypes[147]
+	mi := &file_bossanova_v1_stream_proto_msgTypes[153]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13780,7 +14194,7 @@ func (x *OrganizationRosterHeadCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OrganizationRosterHeadCommand.ProtoReflect.Descriptor instead.
 func (*OrganizationRosterHeadCommand) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_stream_proto_rawDescGZIP(), []int{147}
+	return file_bossanova_v1_stream_proto_rawDescGZIP(), []int{153}
 }
 
 func (x *OrganizationRosterHeadCommand) GetOrganizationId() string {
@@ -13823,7 +14237,7 @@ type SyncSessionWebhookFullOrgsCommand struct {
 
 func (x *SyncSessionWebhookFullOrgsCommand) Reset() {
 	*x = SyncSessionWebhookFullOrgsCommand{}
-	mi := &file_bossanova_v1_stream_proto_msgTypes[148]
+	mi := &file_bossanova_v1_stream_proto_msgTypes[154]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13835,7 +14249,7 @@ func (x *SyncSessionWebhookFullOrgsCommand) String() string {
 func (*SyncSessionWebhookFullOrgsCommand) ProtoMessage() {}
 
 func (x *SyncSessionWebhookFullOrgsCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_stream_proto_msgTypes[148]
+	mi := &file_bossanova_v1_stream_proto_msgTypes[154]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13848,7 +14262,7 @@ func (x *SyncSessionWebhookFullOrgsCommand) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use SyncSessionWebhookFullOrgsCommand.ProtoReflect.Descriptor instead.
 func (*SyncSessionWebhookFullOrgsCommand) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_stream_proto_rawDescGZIP(), []int{148}
+	return file_bossanova_v1_stream_proto_rawDescGZIP(), []int{154}
 }
 
 func (x *SyncSessionWebhookFullOrgsCommand) GetOrganizationIds() []string {
@@ -13886,7 +14300,7 @@ const file_bossanova_v1_stream_proto_rawDesc = "" +
 	"\x17agent_account_inventory\x18\f \x01(\v2#.bossanova.v1.AgentAccountInventoryH\x00R\x15agentAccountInventory\x12d\n" +
 	"\x1aagent_account_usage_report\x18\r \x01(\v2%.bossanova.v1.AgentAccountUsageReportH\x00R\x17agentAccountUsageReport\x12g\n" +
 	"\x1brepo_cloud_controls_changed\x18\x0e \x01(\v2&.bossanova.v1.RepoCloudControlsChangedH\x00R\x18repoCloudControlsChangedB\a\n" +
-	"\x05event\"\xfe>\n" +
+	"\x05event\"\xb0B\n" +
 	"\x13OrchestratorCommand\x12\x1d\n" +
 	"\n" +
 	"command_id\x18\x01 \x01(\tR\tcommandId\x126\n" +
@@ -14003,7 +14417,12 @@ const file_bossanova_v1_stream_proto_rawDesc = "" +
 	"\x13list_addable_agents\x18n \x01(\v2&.bossanova.v1.ListAddableAgentsCommandH\x00R\x11listAddableAgents\x12?\n" +
 	"\n" +
 	"save_agent\x18o \x01(\v2\x1e.bossanova.v1.SaveAgentCommandH\x00R\tsaveAgent\x12E\n" +
-	"\fremove_agent\x18p \x01(\v2 .bossanova.v1.RemoveAgentCommandH\x00R\vremoveAgent\x12O\n" +
+	"\fremove_agent\x18p \x01(\v2 .bossanova.v1.RemoveAgentCommandH\x00R\vremoveAgent\x12X\n" +
+	"\x13get_daemon_software\x18q \x01(\v2&.bossanova.v1.GetDaemonSoftwareCommandH\x00R\x11getDaemonSoftware\x12a\n" +
+	"\x16update_daemon_software\x18r \x01(\v2).bossanova.v1.UpdateDaemonSoftwareCommandH\x00R\x14updateDaemonSoftware\x12K\n" +
+	"\x0erestart_daemon\x18s \x01(\v2\".bossanova.v1.RestartDaemonCommandH\x00R\rrestartDaemon\x12R\n" +
+	"\x11answer_human_task\x18x \x01(\v2$.bossanova.v1.AnswerHumanTaskCommandH\x00R\x0fanswerHumanTask\x12R\n" +
+	"\x11cancel_human_task\x18y \x01(\v2$.bossanova.v1.CancelHumanTaskCommandH\x00R\x0fcancelHumanTask\x12O\n" +
 	"\x10viewer_signature\x18g \x01(\v2$.bossanova.v1.ViewerCommandSignatureR\x0fviewerSignatureB\x05\n" +
 	"\x03cmd\"\xeb\x01\n" +
 	"\x16ViewerCommandStatement\x12\x1b\n" +
@@ -14108,7 +14527,7 @@ const file_bossanova_v1_stream_proto_rawDesc = "" +
 	"\n" +
 	"command_id\x18\x01 \x01(\tR\tcommandId\x12\x0e\n" +
 	"\x02ok\x18\x02 \x01(\bR\x02ok\x12\x14\n" +
-	"\x05error\x18\x03 \x01(\tR\x05error\"\xe2'\n" +
+	"\x05error\x18\x03 \x01(\tR\x05error\"\xeb(\n" +
 	"\rCommandResult\x12\x1d\n" +
 	"\n" +
 	"command_id\x18\x01 \x01(\tR\tcommandId\x12\x0e\n" +
@@ -14182,7 +14601,10 @@ const file_bossanova_v1_stream_proto_rawDesc = "" +
 	"\x13withdraw_held_reply\x18G \x01(\v2'.bossanova.v1.WithdrawHeldReplyResponseH\x00R\x11withdrawHeldReply\x12Y\n" +
 	"\x13list_addable_agents\x18H \x01(\v2'.bossanova.v1.ListAddableAgentsResponseH\x00R\x11listAddableAgents\x12@\n" +
 	"\n" +
-	"save_agent\x18I \x01(\v2\x1f.bossanova.v1.SaveAgentResponseH\x00R\tsaveAgent\x12D\n" +
+	"save_agent\x18I \x01(\v2\x1f.bossanova.v1.SaveAgentResponseH\x00R\tsaveAgent\x12G\n" +
+	"\x0fdaemon_software\x18J \x01(\v2\x1c.bossanova.v1.DaemonSoftwareH\x00R\x0edaemonSoftware\x12>\n" +
+	"\n" +
+	"human_task\x18L \x01(\v2\x1d.bossanova.v1.HumanTaskResultH\x00R\thumanTask\x12D\n" +
 	"\n" +
 	"error_code\x18\a \x01(\x0e2%.bossanova.v1.CommandResult.ErrorCodeR\terrorCode\x12(\n" +
 	"\x10is_stream_closed\x18- \x01(\bR\x0eisStreamClosed\x12C\n" +
@@ -14930,7 +15352,10 @@ const file_bossanova_v1_stream_proto_rawDesc = "" +
 	"\vsealed_body\x18\x06 \x01(\v2\x18.bossanova.v1.SealedBodyB\x04\x90\xf4\x18\x01R\n" +
 	"sealedBody:\x04\x98\xf4\x18\x02\"(\n" +
 	"\x12RemoveAgentCommand\x12\x12\n" +
-	"\x04name\x18\x01 \x01(\tR\x04name\"o\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\"\x1a\n" +
+	"\x18GetDaemonSoftwareCommand\"\x1d\n" +
+	"\x1bUpdateDaemonSoftwareCommand\"\x16\n" +
+	"\x14RestartDaemonCommand\"o\n" +
 	"\x11AgentModelsResult\x120\n" +
 	"\x06models\x18\x01 \x03(\v2\x18.bossanova.v1.AgentModelR\x06models\x12(\n" +
 	"\x10recent_model_ids\x18\x02 \x03(\tR\x0erecentModelIds\"\xc5\x02\n" +
@@ -14946,7 +15371,19 @@ const file_bossanova_v1_stream_proto_rawDesc = "" +
 	"\x06answer\";\n" +
 	"\x18AnswerChatQuestionResult\x12\x1f\n" +
 	"\vis_answered\x18\x01 \x01(\bR\n" +
-	"isAnswered\"Z\n" +
+	"isAnswered\"\x84\x02\n" +
+	"\x16AnswerHumanTaskCommand\x12.\n" +
+	"\x10agent_session_id\x18\x01 \x01(\tB\x04\x90\xf4\x18\x01R\x0eagentSessionId\x12(\n" +
+	"\rhuman_task_id\x18\x02 \x01(\tB\x04\x90\xf4\x18\x01R\vhumanTaskId\x12\x1c\n" +
+	"\x06answer\x18\x03 \x01(\tB\x04\x90\xf4\x18\x02R\x06answer\x12?\n" +
+	"\vsealed_body\x18\x04 \x01(\v2\x18.bossanova.v1.SealedBodyB\x04\x90\xf4\x18\x01R\n" +
+	"sealedBody\x121\n" +
+	"\x11confidence_reason\x18\x05 \x01(\tB\x04\x90\xf4\x18\x02R\x10confidenceReason\"f\n" +
+	"\x16CancelHumanTaskCommand\x12(\n" +
+	"\x10agent_session_id\x18\x01 \x01(\tR\x0eagentSessionId\x12\"\n" +
+	"\rhuman_task_id\x18\x02 \x01(\tR\vhumanTaskId\"E\n" +
+	"\x0fHumanTaskResult\x122\n" +
+	"\x05state\x18\x01 \x01(\x0e2\x1c.bossanova.v1.HumanTaskStateR\x05state\"Z\n" +
 	"\x0fStopChatCommand\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12(\n" +
@@ -15008,7 +15445,7 @@ func file_bossanova_v1_stream_proto_rawDescGZIP() []byte {
 }
 
 var file_bossanova_v1_stream_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
-var file_bossanova_v1_stream_proto_msgTypes = make([]protoimpl.MessageInfo, 150)
+var file_bossanova_v1_stream_proto_msgTypes = make([]protoimpl.MessageInfo, 156)
 var file_bossanova_v1_stream_proto_goTypes = []any{
 	(TriggerGateVerdict)(0),                      // 0: bossanova.v1.TriggerGateVerdict
 	(SessionDelta_Kind)(0),                       // 1: bossanova.v1.SessionDelta.Kind
@@ -15149,95 +15586,103 @@ var file_bossanova_v1_stream_proto_goTypes = []any{
 	(*ListAddableAgentsCommand)(nil),             // 136: bossanova.v1.ListAddableAgentsCommand
 	(*SaveAgentCommand)(nil),                     // 137: bossanova.v1.SaveAgentCommand
 	(*RemoveAgentCommand)(nil),                   // 138: bossanova.v1.RemoveAgentCommand
-	(*AgentModelsResult)(nil),                    // 139: bossanova.v1.AgentModelsResult
-	(*AnswerChatQuestionCommand)(nil),            // 140: bossanova.v1.AnswerChatQuestionCommand
-	(*AnswerChatQuestionResult)(nil),             // 141: bossanova.v1.AnswerChatQuestionResult
-	(*StopChatCommand)(nil),                      // 142: bossanova.v1.StopChatCommand
-	(*StartSessionServeCommand)(nil),             // 143: bossanova.v1.StartSessionServeCommand
-	(*StopSessionServeCommand)(nil),              // 144: bossanova.v1.StopSessionServeCommand
-	(*ListSessionLabelsCommand)(nil),             // 145: bossanova.v1.ListSessionLabelsCommand
-	(*CreateSessionLabelCommand)(nil),            // 146: bossanova.v1.CreateSessionLabelCommand
-	(*UpdateSessionLabelCommand)(nil),            // 147: bossanova.v1.UpdateSessionLabelCommand
-	(*DeleteSessionLabelCommand)(nil),            // 148: bossanova.v1.DeleteSessionLabelCommand
-	(*SetSessionLabelsCommand)(nil),              // 149: bossanova.v1.SetSessionLabelsCommand
-	(*DeviceRosterChangedCommand)(nil),           // 150: bossanova.v1.DeviceRosterChangedCommand
-	(*DeviceJoinRequestedCommand)(nil),           // 151: bossanova.v1.DeviceJoinRequestedCommand
-	(*OrganizationRosterHeadCommand)(nil),        // 152: bossanova.v1.OrganizationRosterHeadCommand
-	(*SyncSessionWebhookFullOrgsCommand)(nil),    // 153: bossanova.v1.SyncSessionWebhookFullOrgsCommand
-	nil,                                  // 154: bossanova.v1.WebhookEvent.HeadersEntry
-	(*timestamppb.Timestamp)(nil),        // 155: google.protobuf.Timestamp
-	(*Session)(nil),                      // 156: bossanova.v1.Session
-	(*ChatStatusEntry)(nil),              // 157: bossanova.v1.ChatStatusEntry
-	(*AgentAccount)(nil),                 // 158: bossanova.v1.AgentAccount
-	(CloudControl)(0),                    // 159: bossanova.v1.CloudControl
-	(*SealedBody)(nil),                   // 160: bossanova.v1.SealedBody
-	(ChatStatus)(0),                      // 161: bossanova.v1.ChatStatus
-	(*ChatQuestion)(nil),                 // 162: bossanova.v1.ChatQuestion
-	(ChatRole)(0),                        // 163: bossanova.v1.ChatRole
-	(*AgentChat)(nil),                    // 164: bossanova.v1.AgentChat
-	(*ListReposResponse)(nil),            // 165: bossanova.v1.ListReposResponse
-	(*ListAgentsResponse)(nil),           // 166: bossanova.v1.ListAgentsResponse
-	(*ListRepoPRsResponse)(nil),          // 167: bossanova.v1.ListRepoPRsResponse
-	(*ListTrackerIssuesResponse)(nil),    // 168: bossanova.v1.ListTrackerIssuesResponse
-	(*GetChatTranscriptResponse)(nil),    // 169: bossanova.v1.GetChatTranscriptResponse
-	(*SendChatMessageResponse)(nil),      // 170: bossanova.v1.SendChatMessageResponse
-	(*ListAgentAccountsResponse)(nil),    // 171: bossanova.v1.ListAgentAccountsResponse
-	(*GetRepoSettingsResponse)(nil),      // 172: bossanova.v1.GetRepoSettingsResponse
-	(*UpdateRepoResponse)(nil),           // 173: bossanova.v1.UpdateRepoResponse
-	(*ListCronJobsResponse)(nil),         // 174: bossanova.v1.ListCronJobsResponse
-	(*CreateCronJobResponse)(nil),        // 175: bossanova.v1.CreateCronJobResponse
-	(*UpdateCronJobResponse)(nil),        // 176: bossanova.v1.UpdateCronJobResponse
-	(*RunCronJobNowResponse)(nil),        // 177: bossanova.v1.RunCronJobNowResponse
-	(*AddAgentAccountResponse)(nil),      // 178: bossanova.v1.AddAgentAccountResponse
-	(*RefreshAgentAccountResponse)(nil),  // 179: bossanova.v1.RefreshAgentAccountResponse
-	(*UpdateAgentAccountResponse)(nil),   // 180: bossanova.v1.UpdateAgentAccountResponse
-	(*TestAgentAccountResponse)(nil),     // 181: bossanova.v1.TestAgentAccountResponse
-	(*ListChatsResponse)(nil),            // 182: bossanova.v1.ListChatsResponse
-	(*GetSessionStatusesResponse)(nil),   // 183: bossanova.v1.GetSessionStatusesResponse
-	(*ListCheckSnapshotsResponse)(nil),   // 184: bossanova.v1.ListCheckSnapshotsResponse
-	(*ListPluginsResponse)(nil),          // 185: bossanova.v1.ListPluginsResponse
-	(*GetCronJobResponse)(nil),           // 186: bossanova.v1.GetCronJobResponse
-	(*RepairDoctorResponse)(nil),         // 187: bossanova.v1.RepairDoctorResponse
-	(*CreateGitHubCallbackResponse)(nil), // 188: bossanova.v1.CreateGitHubCallbackResponse
-	(*ListGitHubCallbacksResponse)(nil),  // 189: bossanova.v1.ListGitHubCallbacksResponse
-	(*CreateNoteResponse)(nil),           // 190: bossanova.v1.CreateNoteResponse
-	(*GetNoteResponse)(nil),              // 191: bossanova.v1.GetNoteResponse
-	(*ListNotesResponse)(nil),            // 192: bossanova.v1.ListNotesResponse
-	(*UpdateNoteResponse)(nil),           // 193: bossanova.v1.UpdateNoteResponse
-	(*GetChatStatusesResponse)(nil),      // 194: bossanova.v1.GetChatStatusesResponse
-	(*MoveSessionResponse)(nil),          // 195: bossanova.v1.MoveSessionResponse
-	(*OperatorMergeSessionResponse)(nil), // 196: bossanova.v1.OperatorMergeSessionResponse
-	(*SendBackToRepairResponse)(nil),     // 197: bossanova.v1.SendBackToRepairResponse
-	(*GetSessionTimelineResponse)(nil),   // 198: bossanova.v1.GetSessionTimelineResponse
-	(*SessionServe)(nil),                 // 199: bossanova.v1.SessionServe
-	(*ListSessionLabelsResponse)(nil),    // 200: bossanova.v1.ListSessionLabelsResponse
-	(*CreateSessionLabelResponse)(nil),   // 201: bossanova.v1.CreateSessionLabelResponse
-	(*UpdateSessionLabelResponse)(nil),   // 202: bossanova.v1.UpdateSessionLabelResponse
-	(*ListTrashedChatsResponse)(nil),     // 203: bossanova.v1.ListTrashedChatsResponse
-	(*RestoreChatResponse)(nil),          // 204: bossanova.v1.RestoreChatResponse
-	(*GetRepoSetupResponse)(nil),         // 205: bossanova.v1.GetRepoSetupResponse
-	(*WithdrawHeldReplyResponse)(nil),    // 206: bossanova.v1.WithdrawHeldReplyResponse
-	(*ListAddableAgentsResponse)(nil),    // 207: bossanova.v1.ListAddableAgentsResponse
-	(*SaveAgentResponse)(nil),            // 208: bossanova.v1.SaveAgentResponse
-	(*ArchiveRefusal)(nil),               // 209: bossanova.v1.ArchiveRefusal
-	(*OutputLine)(nil),                   // 210: bossanova.v1.OutputLine
-	(*StateChange)(nil),                  // 211: bossanova.v1.StateChange
-	(*SessionEnded)(nil),                 // 212: bossanova.v1.SessionEnded
-	(*TrackerIssue)(nil),                 // 213: bossanova.v1.TrackerIssue
-	(MoveDirection)(0),                   // 214: bossanova.v1.MoveDirection
-	(CronJobConcurrencyPolicy)(0),        // 215: bossanova.v1.CronJobConcurrencyPolicy
-	(SyncedAgentAccountRemovalScope)(0),  // 216: bossanova.v1.SyncedAgentAccountRemovalScope
-	(MergeStrategy)(0),                   // 217: bossanova.v1.MergeStrategy
-	(*SecretUpdate)(nil),                 // 218: bossanova.v1.SecretUpdate
-	(*PRListQuery)(nil),                  // 219: bossanova.v1.PRListQuery
-	(*ChatStatusReport)(nil),             // 220: bossanova.v1.ChatStatusReport
-	(*NoteTagSet)(nil),                   // 221: bossanova.v1.NoteTagSet
-	(*BroadcastSelector)(nil),            // 222: bossanova.v1.BroadcastSelector
-	(*UsageSnapshot)(nil),                // 223: bossanova.v1.UsageSnapshot
-	(*DaemonSettingsUpdate)(nil),         // 224: bossanova.v1.DaemonSettingsUpdate
-	(*DaemonSettings)(nil),               // 225: bossanova.v1.DaemonSettings
-	(*AgentModel)(nil),                   // 226: bossanova.v1.AgentModel
-	(*QuestionChoices)(nil),              // 227: bossanova.v1.QuestionChoices
+	(*GetDaemonSoftwareCommand)(nil),             // 139: bossanova.v1.GetDaemonSoftwareCommand
+	(*UpdateDaemonSoftwareCommand)(nil),          // 140: bossanova.v1.UpdateDaemonSoftwareCommand
+	(*RestartDaemonCommand)(nil),                 // 141: bossanova.v1.RestartDaemonCommand
+	(*AgentModelsResult)(nil),                    // 142: bossanova.v1.AgentModelsResult
+	(*AnswerChatQuestionCommand)(nil),            // 143: bossanova.v1.AnswerChatQuestionCommand
+	(*AnswerChatQuestionResult)(nil),             // 144: bossanova.v1.AnswerChatQuestionResult
+	(*AnswerHumanTaskCommand)(nil),               // 145: bossanova.v1.AnswerHumanTaskCommand
+	(*CancelHumanTaskCommand)(nil),               // 146: bossanova.v1.CancelHumanTaskCommand
+	(*HumanTaskResult)(nil),                      // 147: bossanova.v1.HumanTaskResult
+	(*StopChatCommand)(nil),                      // 148: bossanova.v1.StopChatCommand
+	(*StartSessionServeCommand)(nil),             // 149: bossanova.v1.StartSessionServeCommand
+	(*StopSessionServeCommand)(nil),              // 150: bossanova.v1.StopSessionServeCommand
+	(*ListSessionLabelsCommand)(nil),             // 151: bossanova.v1.ListSessionLabelsCommand
+	(*CreateSessionLabelCommand)(nil),            // 152: bossanova.v1.CreateSessionLabelCommand
+	(*UpdateSessionLabelCommand)(nil),            // 153: bossanova.v1.UpdateSessionLabelCommand
+	(*DeleteSessionLabelCommand)(nil),            // 154: bossanova.v1.DeleteSessionLabelCommand
+	(*SetSessionLabelsCommand)(nil),              // 155: bossanova.v1.SetSessionLabelsCommand
+	(*DeviceRosterChangedCommand)(nil),           // 156: bossanova.v1.DeviceRosterChangedCommand
+	(*DeviceJoinRequestedCommand)(nil),           // 157: bossanova.v1.DeviceJoinRequestedCommand
+	(*OrganizationRosterHeadCommand)(nil),        // 158: bossanova.v1.OrganizationRosterHeadCommand
+	(*SyncSessionWebhookFullOrgsCommand)(nil),    // 159: bossanova.v1.SyncSessionWebhookFullOrgsCommand
+	nil,                                  // 160: bossanova.v1.WebhookEvent.HeadersEntry
+	(*timestamppb.Timestamp)(nil),        // 161: google.protobuf.Timestamp
+	(*Session)(nil),                      // 162: bossanova.v1.Session
+	(*ChatStatusEntry)(nil),              // 163: bossanova.v1.ChatStatusEntry
+	(*AgentAccount)(nil),                 // 164: bossanova.v1.AgentAccount
+	(CloudControl)(0),                    // 165: bossanova.v1.CloudControl
+	(*SealedBody)(nil),                   // 166: bossanova.v1.SealedBody
+	(ChatStatus)(0),                      // 167: bossanova.v1.ChatStatus
+	(*ChatQuestion)(nil),                 // 168: bossanova.v1.ChatQuestion
+	(ChatRole)(0),                        // 169: bossanova.v1.ChatRole
+	(*AgentChat)(nil),                    // 170: bossanova.v1.AgentChat
+	(*ListReposResponse)(nil),            // 171: bossanova.v1.ListReposResponse
+	(*ListAgentsResponse)(nil),           // 172: bossanova.v1.ListAgentsResponse
+	(*ListRepoPRsResponse)(nil),          // 173: bossanova.v1.ListRepoPRsResponse
+	(*ListTrackerIssuesResponse)(nil),    // 174: bossanova.v1.ListTrackerIssuesResponse
+	(*GetChatTranscriptResponse)(nil),    // 175: bossanova.v1.GetChatTranscriptResponse
+	(*SendChatMessageResponse)(nil),      // 176: bossanova.v1.SendChatMessageResponse
+	(*ListAgentAccountsResponse)(nil),    // 177: bossanova.v1.ListAgentAccountsResponse
+	(*GetRepoSettingsResponse)(nil),      // 178: bossanova.v1.GetRepoSettingsResponse
+	(*UpdateRepoResponse)(nil),           // 179: bossanova.v1.UpdateRepoResponse
+	(*ListCronJobsResponse)(nil),         // 180: bossanova.v1.ListCronJobsResponse
+	(*CreateCronJobResponse)(nil),        // 181: bossanova.v1.CreateCronJobResponse
+	(*UpdateCronJobResponse)(nil),        // 182: bossanova.v1.UpdateCronJobResponse
+	(*RunCronJobNowResponse)(nil),        // 183: bossanova.v1.RunCronJobNowResponse
+	(*AddAgentAccountResponse)(nil),      // 184: bossanova.v1.AddAgentAccountResponse
+	(*RefreshAgentAccountResponse)(nil),  // 185: bossanova.v1.RefreshAgentAccountResponse
+	(*UpdateAgentAccountResponse)(nil),   // 186: bossanova.v1.UpdateAgentAccountResponse
+	(*TestAgentAccountResponse)(nil),     // 187: bossanova.v1.TestAgentAccountResponse
+	(*ListChatsResponse)(nil),            // 188: bossanova.v1.ListChatsResponse
+	(*GetSessionStatusesResponse)(nil),   // 189: bossanova.v1.GetSessionStatusesResponse
+	(*ListCheckSnapshotsResponse)(nil),   // 190: bossanova.v1.ListCheckSnapshotsResponse
+	(*ListPluginsResponse)(nil),          // 191: bossanova.v1.ListPluginsResponse
+	(*GetCronJobResponse)(nil),           // 192: bossanova.v1.GetCronJobResponse
+	(*RepairDoctorResponse)(nil),         // 193: bossanova.v1.RepairDoctorResponse
+	(*CreateGitHubCallbackResponse)(nil), // 194: bossanova.v1.CreateGitHubCallbackResponse
+	(*ListGitHubCallbacksResponse)(nil),  // 195: bossanova.v1.ListGitHubCallbacksResponse
+	(*CreateNoteResponse)(nil),           // 196: bossanova.v1.CreateNoteResponse
+	(*GetNoteResponse)(nil),              // 197: bossanova.v1.GetNoteResponse
+	(*ListNotesResponse)(nil),            // 198: bossanova.v1.ListNotesResponse
+	(*UpdateNoteResponse)(nil),           // 199: bossanova.v1.UpdateNoteResponse
+	(*GetChatStatusesResponse)(nil),      // 200: bossanova.v1.GetChatStatusesResponse
+	(*MoveSessionResponse)(nil),          // 201: bossanova.v1.MoveSessionResponse
+	(*OperatorMergeSessionResponse)(nil), // 202: bossanova.v1.OperatorMergeSessionResponse
+	(*SendBackToRepairResponse)(nil),     // 203: bossanova.v1.SendBackToRepairResponse
+	(*GetSessionTimelineResponse)(nil),   // 204: bossanova.v1.GetSessionTimelineResponse
+	(*SessionServe)(nil),                 // 205: bossanova.v1.SessionServe
+	(*ListSessionLabelsResponse)(nil),    // 206: bossanova.v1.ListSessionLabelsResponse
+	(*CreateSessionLabelResponse)(nil),   // 207: bossanova.v1.CreateSessionLabelResponse
+	(*UpdateSessionLabelResponse)(nil),   // 208: bossanova.v1.UpdateSessionLabelResponse
+	(*ListTrashedChatsResponse)(nil),     // 209: bossanova.v1.ListTrashedChatsResponse
+	(*RestoreChatResponse)(nil),          // 210: bossanova.v1.RestoreChatResponse
+	(*GetRepoSetupResponse)(nil),         // 211: bossanova.v1.GetRepoSetupResponse
+	(*WithdrawHeldReplyResponse)(nil),    // 212: bossanova.v1.WithdrawHeldReplyResponse
+	(*ListAddableAgentsResponse)(nil),    // 213: bossanova.v1.ListAddableAgentsResponse
+	(*SaveAgentResponse)(nil),            // 214: bossanova.v1.SaveAgentResponse
+	(*DaemonSoftware)(nil),               // 215: bossanova.v1.DaemonSoftware
+	(*ArchiveRefusal)(nil),               // 216: bossanova.v1.ArchiveRefusal
+	(*OutputLine)(nil),                   // 217: bossanova.v1.OutputLine
+	(*StateChange)(nil),                  // 218: bossanova.v1.StateChange
+	(*SessionEnded)(nil),                 // 219: bossanova.v1.SessionEnded
+	(*TrackerIssue)(nil),                 // 220: bossanova.v1.TrackerIssue
+	(MoveDirection)(0),                   // 221: bossanova.v1.MoveDirection
+	(CronJobConcurrencyPolicy)(0),        // 222: bossanova.v1.CronJobConcurrencyPolicy
+	(SyncedAgentAccountRemovalScope)(0),  // 223: bossanova.v1.SyncedAgentAccountRemovalScope
+	(MergeStrategy)(0),                   // 224: bossanova.v1.MergeStrategy
+	(*SecretUpdate)(nil),                 // 225: bossanova.v1.SecretUpdate
+	(*PRListQuery)(nil),                  // 226: bossanova.v1.PRListQuery
+	(*ChatStatusReport)(nil),             // 227: bossanova.v1.ChatStatusReport
+	(*NoteTagSet)(nil),                   // 228: bossanova.v1.NoteTagSet
+	(*BroadcastSelector)(nil),            // 229: bossanova.v1.BroadcastSelector
+	(*UsageSnapshot)(nil),                // 230: bossanova.v1.UsageSnapshot
+	(*DaemonSettingsUpdate)(nil),         // 231: bossanova.v1.DaemonSettingsUpdate
+	(*DaemonSettings)(nil),               // 232: bossanova.v1.DaemonSettings
+	(*AgentModel)(nil),                   // 233: bossanova.v1.AgentModel
+	(*QuestionChoices)(nil),              // 234: bossanova.v1.QuestionChoices
+	(HumanTaskState)(0),                  // 235: bossanova.v1.HumanTaskState
 }
 var file_bossanova_v1_stream_proto_depIdxs = []int32{
 	10,  // 0: bossanova.v1.DaemonEvent.snapshot:type_name -> bossanova.v1.DaemonSnapshot
@@ -15330,187 +15775,196 @@ var file_bossanova_v1_stream_proto_depIdxs = []int32{
 	132, // 87: bossanova.v1.OrchestratorCommand.get_daemon_settings:type_name -> bossanova.v1.GetDaemonSettingsCommand
 	133, // 88: bossanova.v1.OrchestratorCommand.update_daemon_settings:type_name -> bossanova.v1.UpdateDaemonSettingsCommand
 	135, // 89: bossanova.v1.OrchestratorCommand.list_agent_models:type_name -> bossanova.v1.ListAgentModelsCommand
-	140, // 90: bossanova.v1.OrchestratorCommand.answer_chat_question:type_name -> bossanova.v1.AnswerChatQuestionCommand
-	142, // 91: bossanova.v1.OrchestratorCommand.stop_chat:type_name -> bossanova.v1.StopChatCommand
-	143, // 92: bossanova.v1.OrchestratorCommand.start_session_serve:type_name -> bossanova.v1.StartSessionServeCommand
-	144, // 93: bossanova.v1.OrchestratorCommand.stop_session_serve:type_name -> bossanova.v1.StopSessionServeCommand
-	145, // 94: bossanova.v1.OrchestratorCommand.list_session_labels:type_name -> bossanova.v1.ListSessionLabelsCommand
-	146, // 95: bossanova.v1.OrchestratorCommand.create_session_label:type_name -> bossanova.v1.CreateSessionLabelCommand
-	147, // 96: bossanova.v1.OrchestratorCommand.update_session_label:type_name -> bossanova.v1.UpdateSessionLabelCommand
-	148, // 97: bossanova.v1.OrchestratorCommand.delete_session_label:type_name -> bossanova.v1.DeleteSessionLabelCommand
-	149, // 98: bossanova.v1.OrchestratorCommand.set_session_labels:type_name -> bossanova.v1.SetSessionLabelsCommand
+	143, // 90: bossanova.v1.OrchestratorCommand.answer_chat_question:type_name -> bossanova.v1.AnswerChatQuestionCommand
+	148, // 91: bossanova.v1.OrchestratorCommand.stop_chat:type_name -> bossanova.v1.StopChatCommand
+	149, // 92: bossanova.v1.OrchestratorCommand.start_session_serve:type_name -> bossanova.v1.StartSessionServeCommand
+	150, // 93: bossanova.v1.OrchestratorCommand.stop_session_serve:type_name -> bossanova.v1.StopSessionServeCommand
+	151, // 94: bossanova.v1.OrchestratorCommand.list_session_labels:type_name -> bossanova.v1.ListSessionLabelsCommand
+	152, // 95: bossanova.v1.OrchestratorCommand.create_session_label:type_name -> bossanova.v1.CreateSessionLabelCommand
+	153, // 96: bossanova.v1.OrchestratorCommand.update_session_label:type_name -> bossanova.v1.UpdateSessionLabelCommand
+	154, // 97: bossanova.v1.OrchestratorCommand.delete_session_label:type_name -> bossanova.v1.DeleteSessionLabelCommand
+	155, // 98: bossanova.v1.OrchestratorCommand.set_session_labels:type_name -> bossanova.v1.SetSessionLabelsCommand
 	69,  // 99: bossanova.v1.OrchestratorCommand.list_trashed_chats:type_name -> bossanova.v1.ListTrashedChatsCommand
 	70,  // 100: bossanova.v1.OrchestratorCommand.restore_chat:type_name -> bossanova.v1.RestoreChatCommand
-	150, // 101: bossanova.v1.OrchestratorCommand.device_roster_changed:type_name -> bossanova.v1.DeviceRosterChangedCommand
-	151, // 102: bossanova.v1.OrchestratorCommand.device_join_requested:type_name -> bossanova.v1.DeviceJoinRequestedCommand
+	156, // 101: bossanova.v1.OrchestratorCommand.device_roster_changed:type_name -> bossanova.v1.DeviceRosterChangedCommand
+	157, // 102: bossanova.v1.OrchestratorCommand.device_join_requested:type_name -> bossanova.v1.DeviceJoinRequestedCommand
 	130, // 103: bossanova.v1.OrchestratorCommand.get_proof_page_key:type_name -> bossanova.v1.GetProofPageKeyCommand
 	62,  // 104: bossanova.v1.OrchestratorCommand.get_repo_setup:type_name -> bossanova.v1.GetRepoSetupCommand
-	152, // 105: bossanova.v1.OrchestratorCommand.organization_roster_head:type_name -> bossanova.v1.OrganizationRosterHeadCommand
-	153, // 106: bossanova.v1.OrchestratorCommand.sync_session_webhook_full_orgs:type_name -> bossanova.v1.SyncSessionWebhookFullOrgsCommand
+	158, // 105: bossanova.v1.OrchestratorCommand.organization_roster_head:type_name -> bossanova.v1.OrganizationRosterHeadCommand
+	159, // 106: bossanova.v1.OrchestratorCommand.sync_session_webhook_full_orgs:type_name -> bossanova.v1.SyncSessionWebhookFullOrgsCommand
 	123, // 107: bossanova.v1.OrchestratorCommand.remove_synced_agent_account:type_name -> bossanova.v1.RemoveSyncedAgentAccountCommand
 	93,  // 108: bossanova.v1.OrchestratorCommand.withdraw_held_reply:type_name -> bossanova.v1.WithdrawHeldReplyCommand
 	136, // 109: bossanova.v1.OrchestratorCommand.list_addable_agents:type_name -> bossanova.v1.ListAddableAgentsCommand
 	137, // 110: bossanova.v1.OrchestratorCommand.save_agent:type_name -> bossanova.v1.SaveAgentCommand
 	138, // 111: bossanova.v1.OrchestratorCommand.remove_agent:type_name -> bossanova.v1.RemoveAgentCommand
-	8,   // 112: bossanova.v1.OrchestratorCommand.viewer_signature:type_name -> bossanova.v1.ViewerCommandSignature
-	155, // 113: bossanova.v1.ViewerCommandStatement.issued_at:type_name -> google.protobuf.Timestamp
-	6,   // 114: bossanova.v1.ViewerCommandStatement.command:type_name -> bossanova.v1.OrchestratorCommand
-	156, // 115: bossanova.v1.DaemonSnapshot.sessions:type_name -> bossanova.v1.Session
-	19,  // 116: bossanova.v1.DaemonSnapshot.chats:type_name -> bossanova.v1.AgentChatMetadata
-	157, // 117: bossanova.v1.DaemonSnapshot.statuses:type_name -> bossanova.v1.ChatStatusEntry
-	13,  // 118: bossanova.v1.DaemonSnapshot.callback_interests:type_name -> bossanova.v1.CallbackInterest
-	158, // 119: bossanova.v1.DaemonSnapshot.agent_accounts:type_name -> bossanova.v1.AgentAccount
-	159, // 120: bossanova.v1.DaemonSnapshot.cloud_control:type_name -> bossanova.v1.CloudControl
-	11,  // 121: bossanova.v1.DaemonSnapshot.repo_cloud_controls:type_name -> bossanova.v1.RepoCloudControlMode
-	159, // 122: bossanova.v1.RepoCloudControlMode.cloud_control:type_name -> bossanova.v1.CloudControl
-	11,  // 123: bossanova.v1.RepoCloudControlsChanged.upserted:type_name -> bossanova.v1.RepoCloudControlMode
-	13,  // 124: bossanova.v1.CallbackInterestSet.interests:type_name -> bossanova.v1.CallbackInterest
-	1,   // 125: bossanova.v1.SessionDelta.kind:type_name -> bossanova.v1.SessionDelta.Kind
-	156, // 126: bossanova.v1.SessionDelta.session:type_name -> bossanova.v1.Session
-	16,  // 127: bossanova.v1.SessionDelta.webhook_plaintext:type_name -> bossanova.v1.SessionWebhookPlaintext
-	2,   // 128: bossanova.v1.ChatDelta.kind:type_name -> bossanova.v1.ChatDelta.Kind
-	19,  // 129: bossanova.v1.ChatDelta.chat:type_name -> bossanova.v1.AgentChatMetadata
-	160, // 130: bossanova.v1.ChatDelta.sealed_body:type_name -> bossanova.v1.SealedBody
-	161, // 131: bossanova.v1.ChatStatusDelta.status:type_name -> bossanova.v1.ChatStatus
-	155, // 132: bossanova.v1.ChatStatusDelta.last_output_at:type_name -> google.protobuf.Timestamp
-	160, // 133: bossanova.v1.ChatStatusDelta.sealed_body:type_name -> bossanova.v1.SealedBody
-	162, // 134: bossanova.v1.ChatStatusDelta.question:type_name -> bossanova.v1.ChatQuestion
-	155, // 135: bossanova.v1.AgentChatMetadata.created_at:type_name -> google.protobuf.Timestamp
-	155, // 136: bossanova.v1.AgentChatMetadata.updated_at:type_name -> google.protobuf.Timestamp
-	163, // 137: bossanova.v1.AgentChatMetadata.role:type_name -> bossanova.v1.ChatRole
-	160, // 138: bossanova.v1.AgentChatMetadata.sealed_body:type_name -> bossanova.v1.SealedBody
-	156, // 139: bossanova.v1.CommandResult.session:type_name -> bossanova.v1.Session
-	95,  // 140: bossanova.v1.CommandResult.transfer_confirmed:type_name -> bossanova.v1.TransferConfirmed
-	33,  // 141: bossanova.v1.CommandResult.wake_chat:type_name -> bossanova.v1.WakeChatResult
-	164, // 142: bossanova.v1.CommandResult.record_chat:type_name -> bossanova.v1.AgentChat
-	165, // 143: bossanova.v1.CommandResult.list_repos:type_name -> bossanova.v1.ListReposResponse
-	166, // 144: bossanova.v1.CommandResult.list_agents:type_name -> bossanova.v1.ListAgentsResponse
-	167, // 145: bossanova.v1.CommandResult.list_repo_prs:type_name -> bossanova.v1.ListRepoPRsResponse
-	168, // 146: bossanova.v1.CommandResult.list_tracker_issues:type_name -> bossanova.v1.ListTrackerIssuesResponse
-	169, // 147: bossanova.v1.CommandResult.get_chat_transcript:type_name -> bossanova.v1.GetChatTranscriptResponse
-	170, // 148: bossanova.v1.CommandResult.send_chat_message:type_name -> bossanova.v1.SendChatMessageResponse
-	35,  // 149: bossanova.v1.CommandResult.switch_account:type_name -> bossanova.v1.SwitchAgentAccountResult
-	171, // 150: bossanova.v1.CommandResult.list_accounts:type_name -> bossanova.v1.ListAgentAccountsResponse
-	172, // 151: bossanova.v1.CommandResult.get_repo:type_name -> bossanova.v1.GetRepoSettingsResponse
-	173, // 152: bossanova.v1.CommandResult.update_repo:type_name -> bossanova.v1.UpdateRepoResponse
-	174, // 153: bossanova.v1.CommandResult.list_cron_jobs:type_name -> bossanova.v1.ListCronJobsResponse
-	175, // 154: bossanova.v1.CommandResult.create_cron_job:type_name -> bossanova.v1.CreateCronJobResponse
-	176, // 155: bossanova.v1.CommandResult.update_cron_job:type_name -> bossanova.v1.UpdateCronJobResponse
-	177, // 156: bossanova.v1.CommandResult.run_cron_job_now:type_name -> bossanova.v1.RunCronJobNowResponse
-	178, // 157: bossanova.v1.CommandResult.add_account:type_name -> bossanova.v1.AddAgentAccountResponse
-	179, // 158: bossanova.v1.CommandResult.refresh_account:type_name -> bossanova.v1.RefreshAgentAccountResponse
-	180, // 159: bossanova.v1.CommandResult.update_account:type_name -> bossanova.v1.UpdateAgentAccountResponse
-	181, // 160: bossanova.v1.CommandResult.test_account:type_name -> bossanova.v1.TestAgentAccountResponse
-	182, // 161: bossanova.v1.CommandResult.list_chats:type_name -> bossanova.v1.ListChatsResponse
-	183, // 162: bossanova.v1.CommandResult.get_session_statuses:type_name -> bossanova.v1.GetSessionStatusesResponse
-	184, // 163: bossanova.v1.CommandResult.list_check_snapshots:type_name -> bossanova.v1.ListCheckSnapshotsResponse
-	185, // 164: bossanova.v1.CommandResult.list_plugins:type_name -> bossanova.v1.ListPluginsResponse
-	186, // 165: bossanova.v1.CommandResult.get_cron_job:type_name -> bossanova.v1.GetCronJobResponse
-	187, // 166: bossanova.v1.CommandResult.repair_doctor:type_name -> bossanova.v1.RepairDoctorResponse
-	78,  // 167: bossanova.v1.CommandResult.empty_trash:type_name -> bossanova.v1.EmptyTrashResult
-	188, // 168: bossanova.v1.CommandResult.create_github_callback:type_name -> bossanova.v1.CreateGitHubCallbackResponse
-	189, // 169: bossanova.v1.CommandResult.list_github_callbacks:type_name -> bossanova.v1.ListGitHubCallbacksResponse
-	190, // 170: bossanova.v1.CommandResult.create_note:type_name -> bossanova.v1.CreateNoteResponse
-	191, // 171: bossanova.v1.CommandResult.get_note:type_name -> bossanova.v1.GetNoteResponse
-	192, // 172: bossanova.v1.CommandResult.list_notes:type_name -> bossanova.v1.ListNotesResponse
-	193, // 173: bossanova.v1.CommandResult.update_note:type_name -> bossanova.v1.UpdateNoteResponse
-	194, // 174: bossanova.v1.CommandResult.get_chat_statuses:type_name -> bossanova.v1.GetChatStatusesResponse
-	195, // 175: bossanova.v1.CommandResult.move_session:type_name -> bossanova.v1.MoveSessionResponse
-	43,  // 176: bossanova.v1.CommandResult.launch_trigger_session:type_name -> bossanova.v1.LaunchTriggerSessionResult
-	45,  // 177: bossanova.v1.CommandResult.run_trigger_gate:type_name -> bossanova.v1.RunTriggerGateResult
-	196, // 178: bossanova.v1.CommandResult.operator_merge_session:type_name -> bossanova.v1.OperatorMergeSessionResponse
-	197, // 179: bossanova.v1.CommandResult.send_back_to_repair:type_name -> bossanova.v1.SendBackToRepairResponse
-	198, // 180: bossanova.v1.CommandResult.get_session_timeline:type_name -> bossanova.v1.GetSessionTimelineResponse
-	134, // 181: bossanova.v1.CommandResult.daemon_settings:type_name -> bossanova.v1.DaemonSettingsResult
-	139, // 182: bossanova.v1.CommandResult.agent_models:type_name -> bossanova.v1.AgentModelsResult
-	141, // 183: bossanova.v1.CommandResult.answer_chat_question:type_name -> bossanova.v1.AnswerChatQuestionResult
-	199, // 184: bossanova.v1.CommandResult.session_serve:type_name -> bossanova.v1.SessionServe
-	200, // 185: bossanova.v1.CommandResult.list_session_labels:type_name -> bossanova.v1.ListSessionLabelsResponse
-	201, // 186: bossanova.v1.CommandResult.create_session_label:type_name -> bossanova.v1.CreateSessionLabelResponse
-	202, // 187: bossanova.v1.CommandResult.update_session_label:type_name -> bossanova.v1.UpdateSessionLabelResponse
-	203, // 188: bossanova.v1.CommandResult.list_trashed_chats:type_name -> bossanova.v1.ListTrashedChatsResponse
-	204, // 189: bossanova.v1.CommandResult.restore_chat:type_name -> bossanova.v1.RestoreChatResponse
-	131, // 190: bossanova.v1.CommandResult.get_proof_page_key:type_name -> bossanova.v1.GetProofPageKeyResult
-	205, // 191: bossanova.v1.CommandResult.get_repo_setup:type_name -> bossanova.v1.GetRepoSetupResponse
-	206, // 192: bossanova.v1.CommandResult.withdraw_held_reply:type_name -> bossanova.v1.WithdrawHeldReplyResponse
-	207, // 193: bossanova.v1.CommandResult.list_addable_agents:type_name -> bossanova.v1.ListAddableAgentsResponse
-	208, // 194: bossanova.v1.CommandResult.save_agent:type_name -> bossanova.v1.SaveAgentResponse
-	3,   // 195: bossanova.v1.CommandResult.error_code:type_name -> bossanova.v1.CommandResult.ErrorCode
-	22,  // 196: bossanova.v1.CommandResult.sealed_error:type_name -> bossanova.v1.SealedCommandError
-	209, // 197: bossanova.v1.CommandResult.archive_refusal:type_name -> bossanova.v1.ArchiveRefusal
-	160, // 198: bossanova.v1.SealedCommandError.sealed_body:type_name -> bossanova.v1.SealedBody
-	156, // 199: bossanova.v1.SessionCreateChunk.created:type_name -> bossanova.v1.Session
-	25,  // 200: bossanova.v1.SessionCreateChunk.error:type_name -> bossanova.v1.CreateError
-	210, // 201: bossanova.v1.SessionAttachChunk.output_line:type_name -> bossanova.v1.OutputLine
-	211, // 202: bossanova.v1.SessionAttachChunk.state_change:type_name -> bossanova.v1.StateChange
-	212, // 203: bossanova.v1.SessionAttachChunk.session_ended:type_name -> bossanova.v1.SessionEnded
-	213, // 204: bossanova.v1.CreateSessionCommand.tracker_issue:type_name -> bossanova.v1.TrackerIssue
-	160, // 205: bossanova.v1.CreateSessionCommand.sealed_body:type_name -> bossanova.v1.SealedBody
-	4,   // 206: bossanova.v1.WakeChatResult.outcome:type_name -> bossanova.v1.WakeChatResult.Outcome
-	214, // 207: bossanova.v1.MoveSessionCommand.direction:type_name -> bossanova.v1.MoveDirection
-	160, // 208: bossanova.v1.LaunchTriggerSessionCommand.sealed_body:type_name -> bossanova.v1.SealedBody
-	160, // 209: bossanova.v1.RunTriggerGateCommand.sealed_body:type_name -> bossanova.v1.SealedBody
-	0,   // 210: bossanova.v1.RunTriggerGateResult.verdict:type_name -> bossanova.v1.TriggerGateVerdict
-	215, // 211: bossanova.v1.CreateCronJobCommand.concurrency_policy:type_name -> bossanova.v1.CronJobConcurrencyPolicy
-	160, // 212: bossanova.v1.CreateCronJobCommand.sealed_body:type_name -> bossanova.v1.SealedBody
-	215, // 213: bossanova.v1.UpdateCronJobCommand.concurrency_policy:type_name -> bossanova.v1.CronJobConcurrencyPolicy
-	160, // 214: bossanova.v1.UpdateCronJobCommand.sealed_body:type_name -> bossanova.v1.SealedBody
-	160, // 215: bossanova.v1.AddAgentAccountCommand.sealed_body:type_name -> bossanova.v1.SealedBody
-	160, // 216: bossanova.v1.UpdateAgentAccountCommand.sealed_body:type_name -> bossanova.v1.SealedBody
-	216, // 217: bossanova.v1.RemoveAgentAccountCommand.scope:type_name -> bossanova.v1.SyncedAgentAccountRemovalScope
-	217, // 218: bossanova.v1.UpdateRepoCommand.merge_strategy:type_name -> bossanova.v1.MergeStrategy
-	218, // 219: bossanova.v1.UpdateRepoCommand.linear_key:type_name -> bossanova.v1.SecretUpdate
-	218, // 220: bossanova.v1.UpdateRepoCommand.sentry_key:type_name -> bossanova.v1.SecretUpdate
-	155, // 221: bossanova.v1.UpdateRepoCommand.expected_updated_at:type_name -> google.protobuf.Timestamp
-	219, // 222: bossanova.v1.ListRepoPRsCommand.query:type_name -> bossanova.v1.PRListQuery
-	155, // 223: bossanova.v1.EmptyTrashCommand.older_than:type_name -> google.protobuf.Timestamp
-	220, // 224: bossanova.v1.ReportChatStatusCommand.reports:type_name -> bossanova.v1.ChatStatusReport
-	155, // 225: bossanova.v1.CreateGitHubCallbackCommand.expires_at:type_name -> google.protobuf.Timestamp
-	160, // 226: bossanova.v1.CreateNoteCommand.sealed_body:type_name -> bossanova.v1.SealedBody
-	221, // 227: bossanova.v1.UpdateNoteCommand.tags:type_name -> bossanova.v1.NoteTagSet
-	160, // 228: bossanova.v1.UpdateNoteCommand.sealed_body:type_name -> bossanova.v1.SealedBody
-	160, // 229: bossanova.v1.SendChatMessageCommand.sealed_body:type_name -> bossanova.v1.SealedBody
-	154, // 230: bossanova.v1.WebhookEvent.headers:type_name -> bossanova.v1.WebhookEvent.HeadersEntry
-	222, // 231: bossanova.v1.BroadcastEgress.selector:type_name -> bossanova.v1.BroadcastSelector
-	155, // 232: bossanova.v1.BroadcastEgress.expires_at:type_name -> google.protobuf.Timestamp
-	160, // 233: bossanova.v1.BroadcastEgress.sealed_body:type_name -> bossanova.v1.SealedBody
-	222, // 234: bossanova.v1.BroadcastCommand.selector:type_name -> bossanova.v1.BroadcastSelector
-	155, // 235: bossanova.v1.BroadcastCommand.expires_at:type_name -> google.protobuf.Timestamp
-	160, // 236: bossanova.v1.BroadcastCommand.sealed_body:type_name -> bossanova.v1.SealedBody
-	100, // 237: bossanova.v1.TerminalClientMessage.attach:type_name -> bossanova.v1.TerminalAttachCommand
-	101, // 238: bossanova.v1.TerminalClientMessage.input:type_name -> bossanova.v1.TerminalInputCommand
-	102, // 239: bossanova.v1.TerminalClientMessage.resize:type_name -> bossanova.v1.TerminalResizeCommand
-	103, // 240: bossanova.v1.TerminalClientMessage.close:type_name -> bossanova.v1.TerminalCloseCommand
-	112, // 241: bossanova.v1.TerminalClientMessage.ready:type_name -> bossanova.v1.TerminalReady
-	113, // 242: bossanova.v1.TerminalClientMessage.ping:type_name -> bossanova.v1.TerminalPing
-	104, // 243: bossanova.v1.TerminalClientMessage.upload_start:type_name -> bossanova.v1.TerminalUploadStart
-	105, // 244: bossanova.v1.TerminalClientMessage.upload_chunk:type_name -> bossanova.v1.TerminalUploadChunk
-	106, // 245: bossanova.v1.TerminalClientMessage.upload_finish:type_name -> bossanova.v1.TerminalUploadFinish
-	107, // 246: bossanova.v1.TerminalClientMessage.upload_cancel:type_name -> bossanova.v1.TerminalUploadCancel
-	110, // 247: bossanova.v1.TerminalServerMessage.data:type_name -> bossanova.v1.TerminalDataChunk
-	111, // 248: bossanova.v1.TerminalServerMessage.exited:type_name -> bossanova.v1.TerminalAttachExited
-	114, // 249: bossanova.v1.TerminalServerMessage.pong:type_name -> bossanova.v1.TerminalPong
-	108, // 250: bossanova.v1.TerminalServerMessage.upload_ack:type_name -> bossanova.v1.TerminalUploadAck
-	109, // 251: bossanova.v1.TerminalServerMessage.upload_result:type_name -> bossanova.v1.TerminalUploadResult
-	116, // 252: bossanova.v1.TerminalServerMessage.sealed_key:type_name -> bossanova.v1.TerminalSealedKey
-	158, // 253: bossanova.v1.AgentAccountInventory.accounts:type_name -> bossanova.v1.AgentAccount
-	223, // 254: bossanova.v1.AgentAccountUsageReport.usage:type_name -> bossanova.v1.UsageSnapshot
-	155, // 255: bossanova.v1.AgentAccountUsageReport.throttled_until_at:type_name -> google.protobuf.Timestamp
-	160, // 256: bossanova.v1.AgentAccountUsageReport.sealed_body:type_name -> bossanova.v1.SealedBody
-	223, // 257: bossanova.v1.ApplyAgentAccountUsageCommand.usage:type_name -> bossanova.v1.UsageSnapshot
-	155, // 258: bossanova.v1.ApplyAgentAccountUsageCommand.throttled_until_at:type_name -> google.protobuf.Timestamp
-	160, // 259: bossanova.v1.ApplyAgentAccountUsageCommand.sealed_body:type_name -> bossanova.v1.SealedBody
-	224, // 260: bossanova.v1.UpdateDaemonSettingsCommand.update:type_name -> bossanova.v1.DaemonSettingsUpdate
-	225, // 261: bossanova.v1.DaemonSettingsResult.settings:type_name -> bossanova.v1.DaemonSettings
-	160, // 262: bossanova.v1.SaveAgentCommand.sealed_body:type_name -> bossanova.v1.SealedBody
-	226, // 263: bossanova.v1.AgentModelsResult.models:type_name -> bossanova.v1.AgentModel
-	227, // 264: bossanova.v1.AnswerChatQuestionCommand.choices:type_name -> bossanova.v1.QuestionChoices
-	160, // 265: bossanova.v1.AnswerChatQuestionCommand.sealed_body:type_name -> bossanova.v1.SealedBody
-	266, // [266:266] is the sub-list for method output_type
-	266, // [266:266] is the sub-list for method input_type
-	266, // [266:266] is the sub-list for extension type_name
-	266, // [266:266] is the sub-list for extension extendee
-	0,   // [0:266] is the sub-list for field type_name
+	139, // 112: bossanova.v1.OrchestratorCommand.get_daemon_software:type_name -> bossanova.v1.GetDaemonSoftwareCommand
+	140, // 113: bossanova.v1.OrchestratorCommand.update_daemon_software:type_name -> bossanova.v1.UpdateDaemonSoftwareCommand
+	141, // 114: bossanova.v1.OrchestratorCommand.restart_daemon:type_name -> bossanova.v1.RestartDaemonCommand
+	145, // 115: bossanova.v1.OrchestratorCommand.answer_human_task:type_name -> bossanova.v1.AnswerHumanTaskCommand
+	146, // 116: bossanova.v1.OrchestratorCommand.cancel_human_task:type_name -> bossanova.v1.CancelHumanTaskCommand
+	8,   // 117: bossanova.v1.OrchestratorCommand.viewer_signature:type_name -> bossanova.v1.ViewerCommandSignature
+	161, // 118: bossanova.v1.ViewerCommandStatement.issued_at:type_name -> google.protobuf.Timestamp
+	6,   // 119: bossanova.v1.ViewerCommandStatement.command:type_name -> bossanova.v1.OrchestratorCommand
+	162, // 120: bossanova.v1.DaemonSnapshot.sessions:type_name -> bossanova.v1.Session
+	19,  // 121: bossanova.v1.DaemonSnapshot.chats:type_name -> bossanova.v1.AgentChatMetadata
+	163, // 122: bossanova.v1.DaemonSnapshot.statuses:type_name -> bossanova.v1.ChatStatusEntry
+	13,  // 123: bossanova.v1.DaemonSnapshot.callback_interests:type_name -> bossanova.v1.CallbackInterest
+	164, // 124: bossanova.v1.DaemonSnapshot.agent_accounts:type_name -> bossanova.v1.AgentAccount
+	165, // 125: bossanova.v1.DaemonSnapshot.cloud_control:type_name -> bossanova.v1.CloudControl
+	11,  // 126: bossanova.v1.DaemonSnapshot.repo_cloud_controls:type_name -> bossanova.v1.RepoCloudControlMode
+	165, // 127: bossanova.v1.RepoCloudControlMode.cloud_control:type_name -> bossanova.v1.CloudControl
+	11,  // 128: bossanova.v1.RepoCloudControlsChanged.upserted:type_name -> bossanova.v1.RepoCloudControlMode
+	13,  // 129: bossanova.v1.CallbackInterestSet.interests:type_name -> bossanova.v1.CallbackInterest
+	1,   // 130: bossanova.v1.SessionDelta.kind:type_name -> bossanova.v1.SessionDelta.Kind
+	162, // 131: bossanova.v1.SessionDelta.session:type_name -> bossanova.v1.Session
+	16,  // 132: bossanova.v1.SessionDelta.webhook_plaintext:type_name -> bossanova.v1.SessionWebhookPlaintext
+	2,   // 133: bossanova.v1.ChatDelta.kind:type_name -> bossanova.v1.ChatDelta.Kind
+	19,  // 134: bossanova.v1.ChatDelta.chat:type_name -> bossanova.v1.AgentChatMetadata
+	166, // 135: bossanova.v1.ChatDelta.sealed_body:type_name -> bossanova.v1.SealedBody
+	167, // 136: bossanova.v1.ChatStatusDelta.status:type_name -> bossanova.v1.ChatStatus
+	161, // 137: bossanova.v1.ChatStatusDelta.last_output_at:type_name -> google.protobuf.Timestamp
+	166, // 138: bossanova.v1.ChatStatusDelta.sealed_body:type_name -> bossanova.v1.SealedBody
+	168, // 139: bossanova.v1.ChatStatusDelta.question:type_name -> bossanova.v1.ChatQuestion
+	161, // 140: bossanova.v1.AgentChatMetadata.created_at:type_name -> google.protobuf.Timestamp
+	161, // 141: bossanova.v1.AgentChatMetadata.updated_at:type_name -> google.protobuf.Timestamp
+	169, // 142: bossanova.v1.AgentChatMetadata.role:type_name -> bossanova.v1.ChatRole
+	166, // 143: bossanova.v1.AgentChatMetadata.sealed_body:type_name -> bossanova.v1.SealedBody
+	162, // 144: bossanova.v1.CommandResult.session:type_name -> bossanova.v1.Session
+	95,  // 145: bossanova.v1.CommandResult.transfer_confirmed:type_name -> bossanova.v1.TransferConfirmed
+	33,  // 146: bossanova.v1.CommandResult.wake_chat:type_name -> bossanova.v1.WakeChatResult
+	170, // 147: bossanova.v1.CommandResult.record_chat:type_name -> bossanova.v1.AgentChat
+	171, // 148: bossanova.v1.CommandResult.list_repos:type_name -> bossanova.v1.ListReposResponse
+	172, // 149: bossanova.v1.CommandResult.list_agents:type_name -> bossanova.v1.ListAgentsResponse
+	173, // 150: bossanova.v1.CommandResult.list_repo_prs:type_name -> bossanova.v1.ListRepoPRsResponse
+	174, // 151: bossanova.v1.CommandResult.list_tracker_issues:type_name -> bossanova.v1.ListTrackerIssuesResponse
+	175, // 152: bossanova.v1.CommandResult.get_chat_transcript:type_name -> bossanova.v1.GetChatTranscriptResponse
+	176, // 153: bossanova.v1.CommandResult.send_chat_message:type_name -> bossanova.v1.SendChatMessageResponse
+	35,  // 154: bossanova.v1.CommandResult.switch_account:type_name -> bossanova.v1.SwitchAgentAccountResult
+	177, // 155: bossanova.v1.CommandResult.list_accounts:type_name -> bossanova.v1.ListAgentAccountsResponse
+	178, // 156: bossanova.v1.CommandResult.get_repo:type_name -> bossanova.v1.GetRepoSettingsResponse
+	179, // 157: bossanova.v1.CommandResult.update_repo:type_name -> bossanova.v1.UpdateRepoResponse
+	180, // 158: bossanova.v1.CommandResult.list_cron_jobs:type_name -> bossanova.v1.ListCronJobsResponse
+	181, // 159: bossanova.v1.CommandResult.create_cron_job:type_name -> bossanova.v1.CreateCronJobResponse
+	182, // 160: bossanova.v1.CommandResult.update_cron_job:type_name -> bossanova.v1.UpdateCronJobResponse
+	183, // 161: bossanova.v1.CommandResult.run_cron_job_now:type_name -> bossanova.v1.RunCronJobNowResponse
+	184, // 162: bossanova.v1.CommandResult.add_account:type_name -> bossanova.v1.AddAgentAccountResponse
+	185, // 163: bossanova.v1.CommandResult.refresh_account:type_name -> bossanova.v1.RefreshAgentAccountResponse
+	186, // 164: bossanova.v1.CommandResult.update_account:type_name -> bossanova.v1.UpdateAgentAccountResponse
+	187, // 165: bossanova.v1.CommandResult.test_account:type_name -> bossanova.v1.TestAgentAccountResponse
+	188, // 166: bossanova.v1.CommandResult.list_chats:type_name -> bossanova.v1.ListChatsResponse
+	189, // 167: bossanova.v1.CommandResult.get_session_statuses:type_name -> bossanova.v1.GetSessionStatusesResponse
+	190, // 168: bossanova.v1.CommandResult.list_check_snapshots:type_name -> bossanova.v1.ListCheckSnapshotsResponse
+	191, // 169: bossanova.v1.CommandResult.list_plugins:type_name -> bossanova.v1.ListPluginsResponse
+	192, // 170: bossanova.v1.CommandResult.get_cron_job:type_name -> bossanova.v1.GetCronJobResponse
+	193, // 171: bossanova.v1.CommandResult.repair_doctor:type_name -> bossanova.v1.RepairDoctorResponse
+	78,  // 172: bossanova.v1.CommandResult.empty_trash:type_name -> bossanova.v1.EmptyTrashResult
+	194, // 173: bossanova.v1.CommandResult.create_github_callback:type_name -> bossanova.v1.CreateGitHubCallbackResponse
+	195, // 174: bossanova.v1.CommandResult.list_github_callbacks:type_name -> bossanova.v1.ListGitHubCallbacksResponse
+	196, // 175: bossanova.v1.CommandResult.create_note:type_name -> bossanova.v1.CreateNoteResponse
+	197, // 176: bossanova.v1.CommandResult.get_note:type_name -> bossanova.v1.GetNoteResponse
+	198, // 177: bossanova.v1.CommandResult.list_notes:type_name -> bossanova.v1.ListNotesResponse
+	199, // 178: bossanova.v1.CommandResult.update_note:type_name -> bossanova.v1.UpdateNoteResponse
+	200, // 179: bossanova.v1.CommandResult.get_chat_statuses:type_name -> bossanova.v1.GetChatStatusesResponse
+	201, // 180: bossanova.v1.CommandResult.move_session:type_name -> bossanova.v1.MoveSessionResponse
+	43,  // 181: bossanova.v1.CommandResult.launch_trigger_session:type_name -> bossanova.v1.LaunchTriggerSessionResult
+	45,  // 182: bossanova.v1.CommandResult.run_trigger_gate:type_name -> bossanova.v1.RunTriggerGateResult
+	202, // 183: bossanova.v1.CommandResult.operator_merge_session:type_name -> bossanova.v1.OperatorMergeSessionResponse
+	203, // 184: bossanova.v1.CommandResult.send_back_to_repair:type_name -> bossanova.v1.SendBackToRepairResponse
+	204, // 185: bossanova.v1.CommandResult.get_session_timeline:type_name -> bossanova.v1.GetSessionTimelineResponse
+	134, // 186: bossanova.v1.CommandResult.daemon_settings:type_name -> bossanova.v1.DaemonSettingsResult
+	142, // 187: bossanova.v1.CommandResult.agent_models:type_name -> bossanova.v1.AgentModelsResult
+	144, // 188: bossanova.v1.CommandResult.answer_chat_question:type_name -> bossanova.v1.AnswerChatQuestionResult
+	205, // 189: bossanova.v1.CommandResult.session_serve:type_name -> bossanova.v1.SessionServe
+	206, // 190: bossanova.v1.CommandResult.list_session_labels:type_name -> bossanova.v1.ListSessionLabelsResponse
+	207, // 191: bossanova.v1.CommandResult.create_session_label:type_name -> bossanova.v1.CreateSessionLabelResponse
+	208, // 192: bossanova.v1.CommandResult.update_session_label:type_name -> bossanova.v1.UpdateSessionLabelResponse
+	209, // 193: bossanova.v1.CommandResult.list_trashed_chats:type_name -> bossanova.v1.ListTrashedChatsResponse
+	210, // 194: bossanova.v1.CommandResult.restore_chat:type_name -> bossanova.v1.RestoreChatResponse
+	131, // 195: bossanova.v1.CommandResult.get_proof_page_key:type_name -> bossanova.v1.GetProofPageKeyResult
+	211, // 196: bossanova.v1.CommandResult.get_repo_setup:type_name -> bossanova.v1.GetRepoSetupResponse
+	212, // 197: bossanova.v1.CommandResult.withdraw_held_reply:type_name -> bossanova.v1.WithdrawHeldReplyResponse
+	213, // 198: bossanova.v1.CommandResult.list_addable_agents:type_name -> bossanova.v1.ListAddableAgentsResponse
+	214, // 199: bossanova.v1.CommandResult.save_agent:type_name -> bossanova.v1.SaveAgentResponse
+	215, // 200: bossanova.v1.CommandResult.daemon_software:type_name -> bossanova.v1.DaemonSoftware
+	147, // 201: bossanova.v1.CommandResult.human_task:type_name -> bossanova.v1.HumanTaskResult
+	3,   // 202: bossanova.v1.CommandResult.error_code:type_name -> bossanova.v1.CommandResult.ErrorCode
+	22,  // 203: bossanova.v1.CommandResult.sealed_error:type_name -> bossanova.v1.SealedCommandError
+	216, // 204: bossanova.v1.CommandResult.archive_refusal:type_name -> bossanova.v1.ArchiveRefusal
+	166, // 205: bossanova.v1.SealedCommandError.sealed_body:type_name -> bossanova.v1.SealedBody
+	162, // 206: bossanova.v1.SessionCreateChunk.created:type_name -> bossanova.v1.Session
+	25,  // 207: bossanova.v1.SessionCreateChunk.error:type_name -> bossanova.v1.CreateError
+	217, // 208: bossanova.v1.SessionAttachChunk.output_line:type_name -> bossanova.v1.OutputLine
+	218, // 209: bossanova.v1.SessionAttachChunk.state_change:type_name -> bossanova.v1.StateChange
+	219, // 210: bossanova.v1.SessionAttachChunk.session_ended:type_name -> bossanova.v1.SessionEnded
+	220, // 211: bossanova.v1.CreateSessionCommand.tracker_issue:type_name -> bossanova.v1.TrackerIssue
+	166, // 212: bossanova.v1.CreateSessionCommand.sealed_body:type_name -> bossanova.v1.SealedBody
+	4,   // 213: bossanova.v1.WakeChatResult.outcome:type_name -> bossanova.v1.WakeChatResult.Outcome
+	221, // 214: bossanova.v1.MoveSessionCommand.direction:type_name -> bossanova.v1.MoveDirection
+	166, // 215: bossanova.v1.LaunchTriggerSessionCommand.sealed_body:type_name -> bossanova.v1.SealedBody
+	166, // 216: bossanova.v1.RunTriggerGateCommand.sealed_body:type_name -> bossanova.v1.SealedBody
+	0,   // 217: bossanova.v1.RunTriggerGateResult.verdict:type_name -> bossanova.v1.TriggerGateVerdict
+	222, // 218: bossanova.v1.CreateCronJobCommand.concurrency_policy:type_name -> bossanova.v1.CronJobConcurrencyPolicy
+	166, // 219: bossanova.v1.CreateCronJobCommand.sealed_body:type_name -> bossanova.v1.SealedBody
+	222, // 220: bossanova.v1.UpdateCronJobCommand.concurrency_policy:type_name -> bossanova.v1.CronJobConcurrencyPolicy
+	166, // 221: bossanova.v1.UpdateCronJobCommand.sealed_body:type_name -> bossanova.v1.SealedBody
+	166, // 222: bossanova.v1.AddAgentAccountCommand.sealed_body:type_name -> bossanova.v1.SealedBody
+	166, // 223: bossanova.v1.UpdateAgentAccountCommand.sealed_body:type_name -> bossanova.v1.SealedBody
+	223, // 224: bossanova.v1.RemoveAgentAccountCommand.scope:type_name -> bossanova.v1.SyncedAgentAccountRemovalScope
+	224, // 225: bossanova.v1.UpdateRepoCommand.merge_strategy:type_name -> bossanova.v1.MergeStrategy
+	225, // 226: bossanova.v1.UpdateRepoCommand.linear_key:type_name -> bossanova.v1.SecretUpdate
+	225, // 227: bossanova.v1.UpdateRepoCommand.sentry_key:type_name -> bossanova.v1.SecretUpdate
+	161, // 228: bossanova.v1.UpdateRepoCommand.expected_updated_at:type_name -> google.protobuf.Timestamp
+	226, // 229: bossanova.v1.ListRepoPRsCommand.query:type_name -> bossanova.v1.PRListQuery
+	161, // 230: bossanova.v1.EmptyTrashCommand.older_than:type_name -> google.protobuf.Timestamp
+	227, // 231: bossanova.v1.ReportChatStatusCommand.reports:type_name -> bossanova.v1.ChatStatusReport
+	161, // 232: bossanova.v1.CreateGitHubCallbackCommand.expires_at:type_name -> google.protobuf.Timestamp
+	166, // 233: bossanova.v1.CreateNoteCommand.sealed_body:type_name -> bossanova.v1.SealedBody
+	228, // 234: bossanova.v1.UpdateNoteCommand.tags:type_name -> bossanova.v1.NoteTagSet
+	166, // 235: bossanova.v1.UpdateNoteCommand.sealed_body:type_name -> bossanova.v1.SealedBody
+	166, // 236: bossanova.v1.SendChatMessageCommand.sealed_body:type_name -> bossanova.v1.SealedBody
+	160, // 237: bossanova.v1.WebhookEvent.headers:type_name -> bossanova.v1.WebhookEvent.HeadersEntry
+	229, // 238: bossanova.v1.BroadcastEgress.selector:type_name -> bossanova.v1.BroadcastSelector
+	161, // 239: bossanova.v1.BroadcastEgress.expires_at:type_name -> google.protobuf.Timestamp
+	166, // 240: bossanova.v1.BroadcastEgress.sealed_body:type_name -> bossanova.v1.SealedBody
+	229, // 241: bossanova.v1.BroadcastCommand.selector:type_name -> bossanova.v1.BroadcastSelector
+	161, // 242: bossanova.v1.BroadcastCommand.expires_at:type_name -> google.protobuf.Timestamp
+	166, // 243: bossanova.v1.BroadcastCommand.sealed_body:type_name -> bossanova.v1.SealedBody
+	100, // 244: bossanova.v1.TerminalClientMessage.attach:type_name -> bossanova.v1.TerminalAttachCommand
+	101, // 245: bossanova.v1.TerminalClientMessage.input:type_name -> bossanova.v1.TerminalInputCommand
+	102, // 246: bossanova.v1.TerminalClientMessage.resize:type_name -> bossanova.v1.TerminalResizeCommand
+	103, // 247: bossanova.v1.TerminalClientMessage.close:type_name -> bossanova.v1.TerminalCloseCommand
+	112, // 248: bossanova.v1.TerminalClientMessage.ready:type_name -> bossanova.v1.TerminalReady
+	113, // 249: bossanova.v1.TerminalClientMessage.ping:type_name -> bossanova.v1.TerminalPing
+	104, // 250: bossanova.v1.TerminalClientMessage.upload_start:type_name -> bossanova.v1.TerminalUploadStart
+	105, // 251: bossanova.v1.TerminalClientMessage.upload_chunk:type_name -> bossanova.v1.TerminalUploadChunk
+	106, // 252: bossanova.v1.TerminalClientMessage.upload_finish:type_name -> bossanova.v1.TerminalUploadFinish
+	107, // 253: bossanova.v1.TerminalClientMessage.upload_cancel:type_name -> bossanova.v1.TerminalUploadCancel
+	110, // 254: bossanova.v1.TerminalServerMessage.data:type_name -> bossanova.v1.TerminalDataChunk
+	111, // 255: bossanova.v1.TerminalServerMessage.exited:type_name -> bossanova.v1.TerminalAttachExited
+	114, // 256: bossanova.v1.TerminalServerMessage.pong:type_name -> bossanova.v1.TerminalPong
+	108, // 257: bossanova.v1.TerminalServerMessage.upload_ack:type_name -> bossanova.v1.TerminalUploadAck
+	109, // 258: bossanova.v1.TerminalServerMessage.upload_result:type_name -> bossanova.v1.TerminalUploadResult
+	116, // 259: bossanova.v1.TerminalServerMessage.sealed_key:type_name -> bossanova.v1.TerminalSealedKey
+	164, // 260: bossanova.v1.AgentAccountInventory.accounts:type_name -> bossanova.v1.AgentAccount
+	230, // 261: bossanova.v1.AgentAccountUsageReport.usage:type_name -> bossanova.v1.UsageSnapshot
+	161, // 262: bossanova.v1.AgentAccountUsageReport.throttled_until_at:type_name -> google.protobuf.Timestamp
+	166, // 263: bossanova.v1.AgentAccountUsageReport.sealed_body:type_name -> bossanova.v1.SealedBody
+	230, // 264: bossanova.v1.ApplyAgentAccountUsageCommand.usage:type_name -> bossanova.v1.UsageSnapshot
+	161, // 265: bossanova.v1.ApplyAgentAccountUsageCommand.throttled_until_at:type_name -> google.protobuf.Timestamp
+	166, // 266: bossanova.v1.ApplyAgentAccountUsageCommand.sealed_body:type_name -> bossanova.v1.SealedBody
+	231, // 267: bossanova.v1.UpdateDaemonSettingsCommand.update:type_name -> bossanova.v1.DaemonSettingsUpdate
+	232, // 268: bossanova.v1.DaemonSettingsResult.settings:type_name -> bossanova.v1.DaemonSettings
+	166, // 269: bossanova.v1.SaveAgentCommand.sealed_body:type_name -> bossanova.v1.SealedBody
+	233, // 270: bossanova.v1.AgentModelsResult.models:type_name -> bossanova.v1.AgentModel
+	234, // 271: bossanova.v1.AnswerChatQuestionCommand.choices:type_name -> bossanova.v1.QuestionChoices
+	166, // 272: bossanova.v1.AnswerChatQuestionCommand.sealed_body:type_name -> bossanova.v1.SealedBody
+	166, // 273: bossanova.v1.AnswerHumanTaskCommand.sealed_body:type_name -> bossanova.v1.SealedBody
+	235, // 274: bossanova.v1.HumanTaskResult.state:type_name -> bossanova.v1.HumanTaskState
+	275, // [275:275] is the sub-list for method output_type
+	275, // [275:275] is the sub-list for method input_type
+	275, // [275:275] is the sub-list for extension type_name
+	275, // [275:275] is the sub-list for extension extendee
+	0,   // [0:275] is the sub-list for field type_name
 }
 
 func init() { file_bossanova_v1_stream_proto_init() }
@@ -15636,6 +16090,11 @@ func file_bossanova_v1_stream_proto_init() {
 		(*OrchestratorCommand_ListAddableAgents)(nil),
 		(*OrchestratorCommand_SaveAgent)(nil),
 		(*OrchestratorCommand_RemoveAgent)(nil),
+		(*OrchestratorCommand_GetDaemonSoftware)(nil),
+		(*OrchestratorCommand_UpdateDaemonSoftware)(nil),
+		(*OrchestratorCommand_RestartDaemon)(nil),
+		(*OrchestratorCommand_AnswerHumanTask)(nil),
+		(*OrchestratorCommand_CancelHumanTask)(nil),
 	}
 	file_bossanova_v1_stream_proto_msgTypes[16].OneofWrappers = []any{
 		(*CommandResult_Session)(nil),
@@ -15694,6 +16153,8 @@ func file_bossanova_v1_stream_proto_init() {
 		(*CommandResult_WithdrawHeldReply)(nil),
 		(*CommandResult_ListAddableAgents)(nil),
 		(*CommandResult_SaveAgent)(nil),
+		(*CommandResult_DaemonSoftware)(nil),
+		(*CommandResult_HumanTask)(nil),
 	}
 	file_bossanova_v1_stream_proto_msgTypes[19].OneofWrappers = []any{
 		(*SessionCreateChunk_SetupOutput)(nil),
@@ -15742,19 +16203,19 @@ func file_bossanova_v1_stream_proto_init() {
 		(*TerminalServerMessage_UploadResult)(nil),
 		(*TerminalServerMessage_SealedKey)(nil),
 	}
-	file_bossanova_v1_stream_proto_msgTypes[135].OneofWrappers = []any{
+	file_bossanova_v1_stream_proto_msgTypes[138].OneofWrappers = []any{
 		(*AnswerChatQuestionCommand_OptionIndex)(nil),
 		(*AnswerChatQuestionCommand_Text)(nil),
 		(*AnswerChatQuestionCommand_Choices)(nil),
 	}
-	file_bossanova_v1_stream_proto_msgTypes[142].OneofWrappers = []any{}
+	file_bossanova_v1_stream_proto_msgTypes[148].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_bossanova_v1_stream_proto_rawDesc), len(file_bossanova_v1_stream_proto_rawDesc)),
 			NumEnums:      5,
-			NumMessages:   150,
+			NumMessages:   156,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

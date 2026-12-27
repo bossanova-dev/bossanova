@@ -207,7 +207,7 @@ public actor AttachUploadChannel: ChatUploadChannel {
   private static let cloudUnreachableMessage =
     "Could not reach Bossanova Cloud to upload."
   private static let oldDaemonMessage =
-    "File attachments need a newer boss on this machine."
+    "File attachments need a newer Bossanova on that computer."
   private static let connectionClosedMessage =
     "Connection closed before the upload finished."
   private static let oldDaemonExitReason =

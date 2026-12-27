@@ -115,6 +115,8 @@ func (c *StreamClient) dispatchCommand(
 		return c.dispatchListAgentModels(ctx, cmdID, cmd.GetListAgentModels(), outbound)
 	case *pb.OrchestratorCommand_AnswerChatQuestion, *pb.OrchestratorCommand_StopChat, *pb.OrchestratorCommand_WithdrawHeldReply:
 		return c.dispatchChatAgent(ctx, cmdID, cmd, outbound)
+	case *pb.OrchestratorCommand_AnswerHumanTask, *pb.OrchestratorCommand_CancelHumanTask:
+		return c.dispatchHumanTask(ctx, cmdID, cmd, outbound)
 	case *pb.OrchestratorCommand_StartSessionServe, *pb.OrchestratorCommand_StopSessionServe:
 		return c.dispatchSessionServe(ctx, cmdID, cmd, outbound)
 	case *pb.OrchestratorCommand_ListSessionLabels, *pb.OrchestratorCommand_CreateSessionLabel, *pb.OrchestratorCommand_UpdateSessionLabel, *pb.OrchestratorCommand_DeleteSessionLabel, *pb.OrchestratorCommand_SetSessionLabels:
@@ -133,6 +135,8 @@ func (c *StreamClient) dispatchCommand(
 		return c.dispatchUpdateDaemonSettings(ctx, cmdID, cmd, outbound)
 	case *pb.OrchestratorCommand_ListAddableAgents, *pb.OrchestratorCommand_SaveAgent, *pb.OrchestratorCommand_RemoveAgent:
 		return c.dispatchAddedAgents(ctx, cmdID, cmd, outbound)
+	case *pb.OrchestratorCommand_GetDaemonSoftware, *pb.OrchestratorCommand_UpdateDaemonSoftware, *pb.OrchestratorCommand_RestartDaemon:
+		return c.dispatchDaemonSoftware(ctx, cmdID, cmd, outbound)
 	case *pb.OrchestratorCommand_RemoveRepo:
 		return c.dispatchRemoveRepo(ctx, cmdID, cmd.GetRemoveRepo(), outbound)
 	case *pb.OrchestratorCommand_ListRepoPrs:

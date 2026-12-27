@@ -3650,6 +3650,19 @@ func TestBossSessionContext_BossBinAdvertisedWhenResolved(t *testing.T) {
 	}
 }
 
+// Every chat is told to register what it needs a person for; one nobody
+// watches is also told not to wait for the answer.
+func TestBossSessionContext_AsksForHumanTasks(t *testing.T) {
+	attended := bossSessionContext(Facts{SessionID: "s", BossBin: "/trusted/boss"})
+	if !strings.Contains(attended, "`/trusted/boss task add`") || strings.Contains(attended, "never wait for the answer") {
+		t.Errorf("attended prompt = %q", attended)
+	}
+	unattended := bossSessionContext(Facts{SessionID: "s", IsUnattended: true})
+	if !strings.Contains(unattended, "create_human_task") || !strings.Contains(unattended, "never wait for the answer") {
+		t.Errorf("unattended prompt = %q", unattended)
+	}
+}
+
 // Without a resolved binary the chat is given no boss command to run, and no
 // build recipe: `make build` exists only in Bossanova's own repository.
 func TestBossSessionContext_BossBinOmittedWhenUnresolved(t *testing.T) {

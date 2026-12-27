@@ -66,7 +66,7 @@ public enum SealedAttachCustodyError: Error, Sendable, Equatable, LocalizedError
   public var errorDescription: String? {
     switch self {
     case .daemonNotOnRoster:
-      "This computer isn't on your devices yet. Run boss devices request on it, then approve it."
+      "This computer isn’t one of your devices yet. It asks to join by itself: approve it on another of your devices, or on the web under Settings › Devices."
     case .deviceNotApproved:
       "Approve \(ThisDevice.words) under Settings › Security & access to open this computer's encrypted content."
     case .daemonRemoved:
@@ -80,9 +80,9 @@ public enum SealedAttachCustodyError: Error, Sendable, Equatable, LocalizedError
     case .rosterResetPending:
       "Your account’s devices were reset. Open Settings → Security & access to check the reset."
     case .rosterUnverified:
-      "Your list of devices failed its security check: its signatures are wrong. Nothing was opened. Try again. If it keeps happening, run boss devices list on your computer."
+      "Your list of devices failed its security check: its signatures are wrong. Nothing was opened. Try again. If it keeps happening, contact support@bossanova.dev."
     case .rosterRolledBack:
-      "Bossanova Cloud sent an older list of your devices than \(ThisDevice.words) has already checked, so nothing was opened. Try again. If it keeps happening, run boss devices list on your computer."
+      "Bossanova Cloud sent an older list of your devices than \(ThisDevice.words) has already checked, so nothing was opened. Try again. If it keeps happening, contact support@bossanova.dev."
     case .keysUnreadable:
       "\(ThisDevice.subject) couldn’t read its keys. Unlock it, then try again."
     case .signInExpired:
@@ -101,7 +101,7 @@ enum UnknownDeviceRefusal {
     "cloud terminals are limited to approved devices on this machine",
   ]
   static let message =
-    "\(ThisDevice.subject) is approved, but this computer doesn’t know it yet, or is signed in to another account. Run boss devices list on the computer, then try again."
+    "\(ThisDevice.subject) is approved, but this computer doesn’t know it yet, or is signed in to another account. Check on that computer that Bossanova is signed in to this account, then try again."
 }
 
 /// Resolves viewer sealing custody and anchored daemon identity from an enrolled Mac's local state.

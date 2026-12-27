@@ -285,6 +285,8 @@ func TestViewerCommandSigningCoverage_TerminalEncryption_AC296902(t *testing.T) 
 		bossanovav1connect.OrchestratorServiceProxyAnswerChatQuestionProcedure:   true,
 		bossanovav1connect.OrchestratorServiceProxySaveAgentProcedure:            true,
 		bossanovav1connect.OrchestratorServiceProxyRemoveAgentProcedure:          true,
+		bossanovav1connect.OrchestratorServiceProxyUpdateDaemonSoftwareProcedure: true,
+		bossanovav1connect.OrchestratorServiceProxyRestartDaemonProcedure:        true,
 	}
 
 	fleetOptionalObserve := map[string]bool{

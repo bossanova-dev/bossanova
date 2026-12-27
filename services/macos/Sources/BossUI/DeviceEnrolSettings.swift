@@ -189,7 +189,7 @@ struct ConfirmComputerView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.vertical, Scale.sp16)
         if isListed {
-          SettingsCommandRow(title: "Compare it on the computer", description: DeviceList.comparison, command: DeviceList.comparisonCommand)
+          SettingsRow("Compare it on the computer", description: DeviceList.comparison)
         }
       }
       SettingsFormButtons(error: isListed ? error : DeviceList.unlisted) {

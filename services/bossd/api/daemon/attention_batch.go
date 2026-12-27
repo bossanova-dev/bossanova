@@ -19,6 +19,9 @@ type attentionBatch struct {
 	snapshots map[string]domain.CheckSnapshot
 	pageLinks map[domain.ProofPageLinkKey]domain.ProofPageLink
 	nesting   *subsession.Pass
+	// humanTasks holds every session's open tasks once hasHumanTasks is set.
+	humanTasks    map[string][]domain.HumanTask
+	hasHumanTasks bool
 }
 
 // prefetchAttention loads, for every listed session with a display entry, the
@@ -31,6 +34,17 @@ func (s *Server) prefetchAttention(ctx context.Context, sessions []*pb.Session, 
 			listed = append(listed, row)
 		}
 		b.nesting = s.nesting.NewPass(listed...)
+	}
+	if s.humanTasks != nil {
+		tasks, err := s.humanTasks.List(ctx, "", false)
+		if err != nil {
+			s.logger.Warn().Err(err).Msg("ListSessions: batch open human tasks failed; reading per session")
+		} else {
+			b.humanTasks, b.hasHumanTasks = make(map[string][]domain.HumanTask), true
+			for _, task := range tasks {
+				b.humanTasks[task.SessionID] = append(b.humanTasks[task.SessionID], task)
+			}
+		}
 	}
 	var snapshotIDs []string
 	var linkKeys []domain.ProofPageLinkKey
@@ -61,6 +75,15 @@ func (s *Server) prefetchAttention(ctx context.Context, sessions []*pb.Session, 
 		}
 	}
 	return b
+}
+
+// sessionHumanTasks reads a session's open tasks, from the prefetched batch when
+// there is one.
+func (s *Server) sessionHumanTasks(ctx context.Context, sessionID string, b *attentionBatch) []domain.HumanTask {
+	if b != nil && b.hasHumanTasks {
+		return b.humanTasks[sessionID]
+	}
+	return s.openHumanTasks(ctx, sessionID)
 }
 
 // localHeadPageKey is the proof_page_links key localHeadPage reads for a

@@ -155,6 +155,7 @@ func TestAdmissionOfSignedSealedArms(t *testing.T) {
 	want := []string{
 		"add_account",
 		"answer_chat_question",
+		"answer_human_task",
 		"broadcast",
 		"create_cron_job",
 		"create_note",

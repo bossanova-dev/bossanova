@@ -37,6 +37,7 @@ var sealedArms = map[protoreflect.FullName]sealedArm{
 	"bossanova.v1.CreateSessionCommand":          {as: (&pb.ProxyCreateSessionRequest{}).ProtoReflect().Type(), fields: []string{"repo_id"}},
 	"bossanova.v1.SendChatMessageCommand":        {as: (&pb.ProxySendChatMessageRequest{}).ProtoReflect().Type(), fields: []string{"agent_session_id"}},
 	"bossanova.v1.AnswerChatQuestionCommand":     {as: (&pb.ProxyAnswerChatQuestionRequest{}).ProtoReflect().Type(), fields: []string{"agent_session_id", "question_id"}},
+	"bossanova.v1.AnswerHumanTaskCommand":        {as: (&pb.ProxyAnswerHumanTaskRequest{}).ProtoReflect().Type(), fields: []string{"agent_session_id", "human_task_id"}},
 	"bossanova.v1.CreateCronJobCommand":          {as: (&pb.ProxyCreateCronJobRequest{}).ProtoReflect().Type(), fields: []string{"repo_id"}},
 	"bossanova.v1.UpdateCronJobCommand":          {as: (&pb.ProxyUpdateCronJobRequest{}).ProtoReflect().Type(), fields: []string{"id"}},
 	"bossanova.v1.CreateNoteCommand":             {as: (&pb.ProxyCreateNoteRequest{}).ProtoReflect().Type(), fields: []string{"repo_id"}},

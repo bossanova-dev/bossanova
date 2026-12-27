@@ -138,22 +138,12 @@ struct SessionHeader: View {
     HStack(spacing: 4) {
       SessionPager(model: model).padding(.trailing, Scale.sp4)
       // Merge has its own button whenever it applies.
-      ForEach(SessionAction.pinned(model.pinnedActions).filter { $0 != .merge && model.applies($0, to: session) }) { action in
-        Button {
-          model.act(action, on: session)
-        } label: {
-          Label(action.label(for: session), web: action.webIcon(for: session))
+      ForEach(SessionAction.pinned(model.pinnedActions).filter { $0 != .merge && ($0 == .stopchat ? isChatShown : model.applies($0, to: session)) }) { action in
+        if action == .stopchat {
+          PinnedStop(session: session, model: model)
+        } else {
+          pinnedButton(action)
         }
-        .roundItem()
-        .foregroundStyle(isOn(action) ? Palette.title : Palette.secondary)
-        .background(RoundedRectangle(cornerRadius: Metrics.corner).fill(isOn(action) ? Palette.selection : .clear))
-        .overlay(alignment: .topTrailing) {
-          if action == .proof, session.lacksProofPage {
-            Circle().fill(Color.bossWarning).frame(width: 6, height: 6).offset(x: -4, y: 4)
-          }
-        }
-        .help(model.tip(action, on: session))
-        .accessibilityAddTraits(isOn(action) ? .isSelected : [])
       }
       if hasMerged {
         MergedMark().padding(.leading, 4).transition(.opacity.combined(with: .scale(scale: 0.92)))
@@ -173,6 +163,27 @@ struct SessionHeader: View {
     .animation(.snappy(duration: 0.2), value: hasMerged)
   }
 
+  /// Whether a chat is on screen, in its conversation or its terminal.
+  var isChatShown: Bool { model.detailTab != .proof && model.capabilities.contains(.machineContent) }
+
+  func pinnedButton(_ action: SessionAction) -> some View {
+    Button {
+      model.act(action, on: session)
+    } label: {
+      Label(action.label(for: session), web: action.webIcon(for: session))
+    }
+    .roundItem()
+    .foregroundStyle(isOn(action) ? Palette.title : Palette.secondary)
+    .background(RoundedRectangle(cornerRadius: Metrics.corner).fill(isOn(action) ? Palette.selection : .clear))
+    .overlay(alignment: .topTrailing) {
+      if action == .proof, session.lacksProofPage {
+        Circle().fill(Color.bossWarning).frame(width: 6, height: 6).offset(x: -4, y: 4)
+      }
+    }
+    .help(model.tip(action, on: session))
+    .accessibilityAddTraits(isOn(action) ? .isSelected : [])
+  }
+
   var isMerging: Bool { session.isMerging || model.merges[session.id] == .merging }
 
   /// Whether a pinned view or toggle is the one showing, as the web marks its round buttons.
@@ -184,6 +195,29 @@ struct SessionHeader: View {
     case .details: model.isDetailsShown
     case .orchestrator: session.isOrchestrator
     default: false
+    }
+  }
+}
+
+/// The pinned Stop agent, for the chat on screen while its agent runs. It reads the chats itself, so
+/// the header follows them only while this is pinned.
+private struct PinnedStop: View {
+  let session: Session
+  let model: AppModel
+  @SharedReader var chats: ChatList
+
+  init(session: Session, model: AppModel) {
+    self.session = session
+    self.model = model
+    _chats = SharedReader(.chats(session.id))
+  }
+
+  var body: some View {
+    if let chat = model.shownChat(in: model.staying(chats), of: session.id), model.canStop(chat) {
+      Button { model.askStopChat(session, chat) } label: { Label(SessionAction.stopchat.label, web: .stop) }
+        .roundItem()
+        .foregroundStyle(Palette.secondary)
+        .help(SessionAction.stopchat.label)
     }
   }
 }
@@ -292,7 +326,7 @@ private struct SessionMoreMenuContent: View {
   let chats: ChatList
   let close: () -> Void
 
-  var actions: [SessionAction] { SessionAction.allCases.filter { model.applies($0, to: session) } }
+  var actions: [SessionAction] { SessionAction.allCases.filter { model.applies($0, to: session, chat: shownChat) } }
 
   /// In a one-pane window, the screen on show, where Chats and Details go as its buttons do.
   var onePaneScreen: OnePaneScreen? {
@@ -316,7 +350,7 @@ private struct SessionMoreMenuContent: View {
     switch (onePaneScreen, action) {
     case (let screen?, .chat): model.go(screen.chats(chats.chats))
     case (.some, .details): model.go(.details)
-    default: model.act(action, on: session)
+    default: model.act(action, on: session, chat: shownChat)
     }
   }
 
@@ -351,9 +385,6 @@ private struct SessionMoreMenuContent: View {
         model.selectedChatID = chat.id
         model.renamingChatID = chat.id
       }
-    }
-    if model.capabilities.contains(.stopChats), chat.status == .working {
-      MenuRow(icon: .stop, title: "Stop agent…") { run { model.askStopChat(session, chat) } }
     }
     MenuRow(icon: .trash, title: model.deleteChatTitle(chat), isDanger: true) { run { model.deleteChat(session, chat) } }
   }

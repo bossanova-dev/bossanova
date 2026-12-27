@@ -176,7 +176,7 @@ struct ChatsView: View {
 
   @ViewBuilder func chatMenu(_ chat: Chat) -> some View {
     Button("Rename chat…") { model.renamingChatID = chat.id }
-    if model.capabilities.contains(.stopChats) {
+    if model.canStop(chat) {
       Button("Stop agent…") { model.askStopChat(session, chat) }
     }
     Button(model.deleteChatTitle(chat), role: .destructive) { model.deleteChat(session, chat) }

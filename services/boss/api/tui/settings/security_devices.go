@@ -165,6 +165,7 @@ func (m SecurityModel) applyDevices(msg devicesLoadedMsg) SecurityModel {
 		m.roster = msg.roster.GetDevices()
 		m.ownDeviceID = msg.roster.GetOwnDeviceId()
 		m.resetNotice = pendingResetNotice(msg.roster)
+		m.ownFingerprint = deviceroster.DisplayText(msg.roster.GetOwnFingerprint())
 		m.joins = msg.joins.GetJoinRequests()
 	}
 	m.rebuildRows()

@@ -21,6 +21,7 @@ import (
 	"github.com/recurser/boss/api/cli/other"
 	"github.com/recurser/boss/api/cli/plugins"
 	"github.com/recurser/boss/api/cli/skills"
+	"github.com/recurser/boss/api/cli/task"
 	"github.com/recurser/boss/api/cli/trash"
 	"github.com/recurser/boss/api/cli/viewer"
 
@@ -128,6 +129,14 @@ type daemonCommands interface {
 	WarnIfDaemonBinaryStale(*cobra.Command)
 	WarnIfBossBinaryBehindCheckout(*cobra.Command)
 	WarnIfDaemonUnsupervised(*cobra.Command)
+}
+
+// newTaskClient reaches the tasks on this machine or, with --remote, the cloud's.
+var newTaskClient = func(cmd *cobra.Command) (task.Client, error) {
+	if remote := remoteURL(cmd); remote != "" {
+		return newRemoteClient(cmd, remote)
+	}
+	return newDaemonClient(cmd)
 }
 
 func rootCmdWithSkills(g *skills.Group) *cobra.Command { return rootCmdWithGroups(g, newDaemonGroup()) }
@@ -284,6 +293,7 @@ func rootCmdWithGroups(g *skills.Group, daemonGroup daemonCommands) *cobra.Comma
 	}, func(cmd *cobra.Command) (notes.OrganizationClient, error) {
 		return settingscli.NewCloudRemote(cmd, notes.ErrNotLoggedIn)
 	}, osGetenv))
+	addGrouped("task", task.New(newTaskClient, osGetenv))
 	// Daemon only: the local daemon owns the session token and the local
 	// fallback, so a lease refuses --remote rather than dropping it.
 	addGrouped("lease", lease.New(func(cmd *cobra.Command) (lease.Client, error) {

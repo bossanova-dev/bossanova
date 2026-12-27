@@ -193,6 +193,7 @@ func (w *daemonWiring) wireDaemon() {
 		Agent:                w.agentRunner,
 		AgentClients:         w.agentClients,
 		AddedAgents:          w.acpAgents,
+		Software:             w.newSoftwareManager(),
 		ModelUsage:           w.modelUsage,
 		Worktrees:            w.worktrees,
 		Provider:             w.ghProvider,
@@ -271,6 +272,7 @@ func (w *daemonWiring) wireDaemon() {
 
 	w.srv.SetHeldReplies(w.heldReplies, w.chatCloudContext())
 	w.lifecycle.SetHeldReplies(w.heldReplies)
+	w.srv.SetHumanTasks(w.humanTasks)
 	w.archiveSeam.Store(w.srv)
 	w.subagentPoolServer.Store(w.srv)
 
@@ -338,6 +340,7 @@ func (w *daemonWiring) wireDaemon() {
 		w.cmdHandlerStream.AgentModels = w.srv
 		w.cmdHandlerStream.Settings = w.srv
 		w.cmdHandlerStream.AddedAgents = w.srv
+		w.cmdHandlerStream.Software = w.srv
 		if w.cmdHandlerStream.Triggers != nil {
 			w.cmdHandlerStream.Triggers.Creator = w.srv
 		}

@@ -730,6 +730,7 @@ import Testing
       func revokeViewerDevice(id: String) async throws {}
       func recoveryPhraseNeeded() async throws -> Bool { false }
       func refusedMachineLimit() async throws -> Int? { nil }
+      func ownFingerprint() async throws -> String? { nil }
       func setRecoveryKey(publicKey: Data) async throws {}
 
       private func recordCancellation() {

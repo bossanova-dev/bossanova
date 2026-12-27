@@ -345,14 +345,14 @@ private struct NewNoteSheet: View {
   }
 }
 
-/// The plan, whether cloud features are included, and Stripe's portal.
+/// The plan and whether cloud features are included. Paying is for the web: Apple takes no app that
+/// sells a plan, or sends a person to buy one, outside its own payments.
 struct BillingPage: View {
   let model: AppModel
   let organizationID: String
   @Dependency(\.date.now) var now
   @State private var billing: OrgBilling?
   @State private var error: String?
-  @State private var isOpening = false
 
   var body: some View {
     SettingsForm("Billing") {
@@ -360,35 +360,19 @@ struct BillingPage: View {
       if let billing {
         Section(titled: "Plan") {
           if let plan = billing.summary(now: now) {
-            SetRow(plan.title, plan.detail) { Button("Manage", action: openPortal).buttonStyle(.pill).disabled(isOpening) }
+            RowWords(title: plan.title, detail: plan.detail)
           } else {
-            SetRow(billing.planlessNote) { Button("Subscribe") { model.openExternal(model.webURL("\(organizationID)/subscribe")) }.buttonStyle(.pillPrimary) }
+            RowWords(title: billing.planlessPhoneNote)
           }
           SetRow("Cloud access", billing.cloudFeatures) {
             StatusDot(text: billing.isCloudAccessActive ? "Included" : "Not included", intent: billing.isCloudAccessActive ? .success : .muted)
           }
-        }
-        if billing.hasSubscription {
-          Section { RowButton("Invoices, payment method and address", action: openPortal).disabled(isOpening) } footer: { FootNote("Managed in Stripe.") }
         }
       } else if error == nil {
         LoadingNote()
       }
     }
     .task { do { billing = try await model.router.current.billing(organizationID: organizationID) } catch { self.error = error.localizedDescription } }
-  }
-
-  func openPortal() {
-    isOpening = true
-    Task {
-      do {
-        model.openExternal(
-          try await model.router.current.billingPortalURL(
-            organizationID: organizationID, returnURL: model.webURL("\(organizationID)/settings/billing")))
-        error = nil
-      } catch { self.error = error.localizedDescription }
-      isOpening = false
-    }
   }
 }
 
@@ -423,7 +407,7 @@ struct ReviewPagesPage: View {
       }
       .disabled(!isOwner || hosting == nil || isSaving)
       Section(titled: "Your own host") {
-        if machines.isEmpty { ListNote(text: "No daemons in this organization.") }
+        if machines.isEmpty { ListNote(text: "No computers in this organization.") }
         ForEach(machines) { m in
           NavigationLink { MachinePage(model: model, machine: m) } label: {
             RowWords(title: m.hostname, detail: ProofHosting.publishing(ownBucket: ownBucket[m.id], hosting: hosting, isOnline: m.isOnline))

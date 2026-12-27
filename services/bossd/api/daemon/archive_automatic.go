@@ -44,6 +44,11 @@ func (s *Server) archiveUnlessAtRiskRecording(ctx context.Context, sessionID str
 		// Gone or already archived: ArchiveSessionAndNotify settles which.
 		return s.ArchiveSessionAndNotify(ctx, sessionID)
 	}
+	// The session already says what it waits for, so no hold is recorded. The
+	// merged sweep and the archive rules ask again once the person has answered.
+	if len(s.openHumanTasks(ctx, sessionID)) > 0 {
+		return errArchiveHeld
+	}
 	hold, detail := s.automaticArchiveHold(ctx, sess)
 	if hold != models.AutoArchiveHoldNone {
 		// The merged sweep asks every minute, so only a new reason or path is

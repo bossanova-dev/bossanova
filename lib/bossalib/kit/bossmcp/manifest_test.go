@@ -426,9 +426,13 @@ func TestToolSurfaceSizeRatchet(t *testing.T) {
 	// RE-PINNED DOWN 2026-12-27: 98 tools / 75,134 bytes (-2 bytes), same method.
 	// The account tools accept grok; shorter subagent_pool and credential docs pay
 	// for it.
+	// RAISED 2026-12-27: 102 tools / 77,039 bytes (+4 tools, +1,905 bytes), same
+	// method. Human tasks: list_human_tasks, create_human_task, answer_human_task
+	// and cancel_human_task. Answer and cancel stay separate so that an answer
+	// left out by mistake can never cancel what an agent asked a person.
 	const (
-		maxToolCount   = 98
-		maxSchemaBytes = 75134
+		maxToolCount   = 102
+		maxSchemaBytes = 77039
 	)
 
 	const perTurnCost = "Every tool's name, description and input schema is resident in the cached prompt prefix and is re-paid on EVERY turn of EVERY session, on both providers — Codex cannot even shed it to a subagent."

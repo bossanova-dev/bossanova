@@ -486,6 +486,7 @@ func (w *daemonWiring) wireUpstream() {
 			CommandHandler: cmdHandler,
 			DaemonSettings: cmdHandler,
 			AddedAgents:    func() upstream.AddedAgentServer { return cmdHandler.AddedAgents },
+			Software:       func() upstream.SoftwareServer { return cmdHandler.Software },
 			UsageShare:     w.usageShare,
 			UsageRecorder: sharedUsageCooldownRecorder{
 				store: w.accounts, logger: log.Logger, now: time.Now,

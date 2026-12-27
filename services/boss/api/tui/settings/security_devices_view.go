@@ -31,6 +31,14 @@ func (m SecurityModel) devicesSection(rows string) string {
 		return ""
 	}
 	var b strings.Builder
+	if m.ownFingerprint != "" {
+		// Apart from the devices, whose names the cloud chooses and could make look like this.
+		b.WriteString("\n")
+		b.WriteString(securityHeading.Render("This computer"))
+		b.WriteString("\n")
+		b.WriteString(faintLine(2, "Compare its fingerprint when another device asks you to confirm this computer."))
+		b.WriteString(faintLine(4, "Fingerprint: "+m.ownFingerprint))
+	}
 	b.WriteString("\n")
 	b.WriteString(securityHeading.Render("Devices"))
 	b.WriteString("\n")

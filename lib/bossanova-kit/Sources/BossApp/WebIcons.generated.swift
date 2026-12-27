@@ -41,6 +41,7 @@ public enum WebIconName: String, CaseIterable, Sendable {
   case link
   case copy
   case trash
+  case pause
   case stop
   case attach
   case up
@@ -229,6 +230,9 @@ enum WebIconData {
       WebIconPart(tag: "path", attributes: ["d": "M3 6h18"]),
       WebIconPart(tag: "path", attributes: ["d": "M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"]),
       WebIconPart(tag: "path", attributes: ["d": "M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"]),
+    ],
+    .pause: [
+      WebIconPart(tag: "path", attributes: ["d": "M8.5 5v14M15.5 5v14"]),
     ],
     .stop: [
       WebIconPart(tag: "rect", attributes: ["height": "14", "rx": "2", "width": "14", "x": "5", "y": "5"]),

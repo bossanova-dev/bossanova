@@ -58,7 +58,7 @@ struct TrashScreen: View {
           } header: {
             CardTitle(SessionTrash.count(sessions.count))
           } footer: {
-            FootNote("Restore one to bring it back on its branch with a new worktree.")
+            FootNote("Restore one to bring it back on its branch.")
           }
         }
       }

@@ -41,7 +41,7 @@ public actor AttachTerminalChannel: ChatTerminalChannel {
   private static let encryptionFailedMessage =
     "The terminal's encryption check failed, so it was closed."
   private static let oldDaemonMessage =
-    "This machine's boss is too old to open an encrypted terminal. Update boss on that machine."
+    "Bossanova on that computer is too old to open an encrypted terminal. Update it there."
 
   /// How long input typed while the connection is replaced is kept for the new one. Older
   /// keystrokes are not run later against a screen the person has not seen.
@@ -322,9 +322,9 @@ public actor AttachTerminalChannel: ChatTerminalChannel {
       activeSeal = nil
       isAttached = false
       switch s.closeCode {
-      case 4004: return end("This machine keeps its terminals private, so they open only from an approved browser or a shell.")
+      case 4004: return end("This machine keeps its terminals private, so they open only from an approved device.")
       case 4003: return end("This chat is no longer available.")
-      case 4005: return end("This machine's boss is too old to open its terminal here.")
+      case 4005: return end("Bossanova on that computer is too old to open its terminal here. Update it there.")
       case 1009: return end("The terminal sent more than the connection allows.")
       case 1011 where makeSeal != nil && !hadContext: return end(Self.oldDaemonMessage)
       case 4001: continue

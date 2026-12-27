@@ -76,6 +76,24 @@ import Testing
     }
   }
 
+  @Test("stop is for the chat on screen, while its agent runs @chat.AC542401") func stopIsForTheChatOnScreenWhileItsAgentRuns() async throws {
+    let fake = FakeBackend.preview()
+    try await withDependencies { $0.backend = BackendRouter(fake) } operation: {
+      let m = AppModel()
+      let s = try #require(fake.world.sessions.first { fake.world.chats[$0.id]?.isEmpty == false })
+      var chat = try #require(fake.world.chats[s.id]?.first)
+      #expect(!m.applies(.stopchat, to: s), "a session's own menu names no chat")
+      chat.status = .idle
+      #expect(m.applies(.stopchat, to: s, chat: chat), "an agent between replies can still be at work")
+      m.perform(.stopchat, on: s, chat: chat)
+      #expect(fake.calls.isEmpty, "it asks first")
+      await m.confirm?.action()
+      #expect(await SessionActionTests().eventually { fake.calls == ["stop \(chat.id)"] })
+      chat.status = .stopped
+      #expect(!m.applies(.stopchat, to: s, chat: chat))
+    }
+  }
+
   @Test func quickPicksCombineAndToggleOff() {
     let m = AppModel()
     m.toggleQuick(.repository, "github.com/acme/web", sessions: sessions)

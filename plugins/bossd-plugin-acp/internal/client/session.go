@@ -3,15 +3,15 @@ package client
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"os"
 	"os/exec"
-	"slices"
-	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	acp "github.com/coder/acp-go-sdk"
@@ -34,7 +34,7 @@ type Host interface {
 	// Ask shows a question until it is answered or ctx ends. code names it.
 	Ask(ctx context.Context, code string, q state.Question) (state.Answer, error)
 	// Run hands the terminal to cmd, for an agent that signs in that way.
-	Run(cmd *exec.Cmd) error
+	Run(ctx context.Context, cmd *exec.Cmd) error
 }
 
 // Options describe the chat to run.
@@ -68,6 +68,9 @@ type Session struct {
 	capabilities acp.AgentCapabilities
 	methods      []acp.AuthMethod
 	id           acp.SessionId
+	// isOpen is whether the agent has the session open, and isUnused whether it
+	// is new and has answered nothing yet.
+	isOpen, isUnused bool
 	// preamble is the context an agent with no system prompt setting is given
 	// ahead of the first message.
 	preamble string
@@ -122,6 +125,9 @@ func (s *Session) launch() error {
 	// #nosec G204 -- the command is the agent the operator added
 	s.cmd = exec.CommandContext(ctx, a.Command, a.Args...)
 	s.cmd.Dir = s.opts.WorkDir
+	// npx and uvx run the agent as a child, so the whole group is stopped.
+	s.cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	s.cmd.Cancel = s.killAll
 	s.cmd.Env = os.Environ()
 	for k, v := range a.Env {
 		s.cmd.Env = append(s.cmd.Env, k+"="+v)
@@ -141,9 +147,12 @@ func (s *Session) launch() error {
 		return fmt.Errorf("%s could not start: %w", a.Title(), err)
 	}
 	s.stdin = stdin
-	s.conn = acp.NewClientSideConnection(handler{s}, stdin, &messageReader{from: stdout, forms: s.forms})
+	conn := acp.NewClientSideConnection(handler{s}, stdin, &messageReader{from: stdout, forms: s.forms})
 	// Its default writes to stderr, which is the chat's screen.
-	s.conn.SetLogger(slog.New(slog.DiscardHandler))
+	conn.SetLogger(slog.New(slog.DiscardHandler))
+	s.mu.Lock()
+	s.conn = conn
+	s.mu.Unlock()
 	go func() {
 		<-s.conn.Done()
 		s.exit = s.cmd.Wait()
@@ -153,31 +162,39 @@ func (s *Session) launch() error {
 }
 
 func (s *Session) open(ctx context.Context) error {
-	ctx, cancel := context.WithTimeout(ctx, startTimeout)
-	defer cancel()
 	if err := s.initialize(ctx); err != nil {
 		return err
 	}
-	err := s.openSession(ctx)
-	if !isAuthRequired(err) {
-		return err
+	return s.signedIn(ctx, s.openSession)
+}
+
+// signedIn runs do, and asks the person to sign in for as long as the agent
+// refuses it for want of that.
+func (s *Session) signedIn(ctx context.Context, do func(context.Context) error) error {
+	problem := ""
+	for {
+		err := do(ctx)
+		if !isAuthRequired(err) {
+			return err
+		}
+		if err := s.signIn(ctx, problem); err != nil {
+			return err
+		}
+		problem = s.opts.Agent.Title() + " did not accept that sign-in."
 	}
-	// Signing in waits on a person, not on the clock.
-	if err := s.signIn(context.WithoutCancel(ctx)); err != nil {
-		return err
-	}
-	ctx, again := context.WithTimeout(context.WithoutCancel(ctx), startTimeout)
-	defer again()
-	return s.openSession(ctx)
 }
 
 func (s *Session) initialize(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, startTimeout)
+	defer cancel()
 	init, err := s.conn.Initialize(ctx, acp.InitializeRequest{
 		ProtocolVersion: acp.ProtocolVersionNumber,
 		ClientInfo:      &acp.Implementation{Name: clientName, Title: acp.Ptr("Bossanova"), Version: "1"},
 		// Agents read files and run commands themselves, so the client offers
 		// neither: they would do nothing the agent cannot already do.
 		ClientCapabilities: acp.ClientCapabilities{
+			// Copilot and Kilo offer a terminal sign-in only in its older form.
+			Meta:    acp.Meta{terminalAuthKey: json.RawMessage("true")},
 			Auth:    acp.AuthCapabilities{Terminal: true},
 			Session: &acp.ClientSessionCapabilities{Notices: &acp.NoticeCapabilities{}},
 			Elicitation: &acp.ElicitationCapabilities{
@@ -196,9 +213,12 @@ func (s *Session) initialize(ctx context.Context) error {
 // openSession returns to the chat's session, or starts one when there is none
 // or the agent no longer has it.
 func (s *Session) openSession(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, startTimeout)
+	defer cancel()
 	meta := s.opts.Chat.Meta()
 	if meta.AgentSessionID != "" {
 		err := s.reopen(ctx, acp.SessionId(meta.AgentSessionID))
+		s.isOpen = err == nil
 		if err == nil || isAuthRequired(err) || ctx.Err() != nil {
 			return err
 		}
@@ -216,7 +236,8 @@ func (s *Session) openSession(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	s.id = resp.SessionId
+	s.setID(resp.SessionId)
+	s.isOpen, s.isUnused = true, true
 	meta.AgentSessionID, meta.WorkDir = string(s.id), s.opts.WorkDir
 	if err := s.opts.Chat.SaveMeta(meta); err != nil {
 		return fmt.Errorf("save chat: %w", err)
@@ -228,7 +249,7 @@ func (s *Session) openSession(ctx context.Context) error {
 // reopen returns to an earlier session. The transcript already holds what was
 // said, so what the agent replays while loading is dropped.
 func (s *Session) reopen(ctx context.Context, id acp.SessionId) error {
-	s.id = id
+	s.setID(id)
 	if s.capabilities.SessionCapabilities.Resume != nil {
 		resp, err := s.conn.ResumeSession(ctx, acp.ResumeSessionRequest{SessionId: id, Cwd: s.opts.WorkDir, McpServers: []acp.McpServer{}})
 		if err == nil {
@@ -248,6 +269,12 @@ func (s *Session) reopen(ctx context.Context, id acp.SessionId) error {
 	return err
 }
 
+func (s *Session) setID(id acp.SessionId) {
+	s.mu.Lock()
+	s.id = id
+	s.mu.Unlock()
+}
+
 func (s *Session) setLoading(v bool) {
 	s.mu.Lock()
 	s.isLoading = v
@@ -263,62 +290,6 @@ func (s *Session) settle(ctx context.Context, options []acp.SessionConfigOption,
 	s.choose(ctx, options, modes)
 }
 
-// signIn asks how to sign in until one way works.
-func (s *Session) signIn(ctx context.Context) error {
-	if len(s.methods) == 0 {
-		return fmt.Errorf("%s is signed out, and offers no way to sign in from here", s.opts.Agent.Title())
-	}
-	q := state.Question{Kind: state.KindQuestion, Title: "Sign in"}
-	for _, m := range s.methods {
-		name, about := methodWords(m)
-		if about != "" {
-			name += ": " + about
-		}
-		q.Options = append(q.Options, name)
-	}
-	problem := ""
-	for {
-		q.Text = strings.TrimSpace(problem + " " + s.opts.Agent.Title() + " is signed out. How do you want to sign in?")
-		a, err := s.ask(ctx, q)
-		if err != nil {
-			return err
-		}
-		if err := s.authenticate(ctx, s.methods[a.Options[0]]); err != nil {
-			problem = "That did not work: " + strings.TrimRight(errorText(err), ".") + "."
-			continue
-		}
-		return nil
-	}
-}
-
-func methodWords(m acp.AuthMethod) (name, about string) {
-	if m.Terminal != nil {
-		return m.Terminal.Name, value(m.Terminal.Description)
-	}
-	return m.Agent.Name, value(m.Agent.Description)
-}
-
-func value(s *string) string {
-	if s == nil {
-		return ""
-	}
-	return strings.TrimSpace(*s)
-}
-
-func (s *Session) authenticate(ctx context.Context, m acp.AuthMethod) error {
-	if m.Terminal == nil {
-		_, err := s.conn.Authenticate(ctx, acp.AuthenticateRequest{MethodId: m.Agent.Id})
-		return err
-	}
-	// #nosec G204 -- the agent's own sign-in command, run with the agent's binary
-	cmd := exec.CommandContext(ctx, s.opts.Agent.Command, append(slices.Clone(s.opts.Agent.Args), m.Terminal.Args...)...)
-	cmd.Dir, cmd.Env = s.opts.WorkDir, slices.Clone(s.cmd.Env)
-	for k, v := range m.Terminal.Env {
-		cmd.Env = append(cmd.Env, k+"="+v)
-	}
-	return s.opts.Host.Run(cmd)
-}
-
 // Prompt sends one message and waits for the turn it starts to end.
 func (s *Session) Prompt(ctx context.Context, text string) state.TurnEnd {
 	s.log.add(state.Record{Kind: state.RecordUser, Text: text})
@@ -328,21 +299,25 @@ func (s *Session) Prompt(ctx context.Context, text string) state.TurnEnd {
 }
 
 func (s *Session) turn(ctx context.Context, text string) state.TurnEnd {
-	var blocks []acp.ContentBlock
-	if s.preamble != "" {
-		blocks = append(blocks, acp.TextBlock(s.preamble))
-	}
-	blocks = append(blocks, acp.TextBlock(text))
-	resp, err := s.conn.Prompt(ctx, acp.PromptRequest{SessionId: s.id, Prompt: blocks})
-	if isAuthRequired(err) {
-		if err = s.signIn(ctx); err == nil {
-			resp, err = s.conn.Prompt(ctx, acp.PromptRequest{SessionId: s.id, Prompt: blocks})
+	var resp acp.PromptResponse
+	err := s.signedIn(ctx, func(ctx context.Context) (err error) {
+		if !s.isOpen {
+			if err := s.openSession(ctx); err != nil {
+				return err
+			}
 		}
-	}
+		var blocks []acp.ContentBlock
+		if s.preamble != "" {
+			blocks = append(blocks, acp.TextBlock(s.preamble))
+		}
+		blocks = append(blocks, acp.TextBlock(text))
+		resp, err = s.conn.Prompt(ctx, acp.PromptRequest{SessionId: s.id, Prompt: blocks})
+		return err
+	})
 	if err != nil {
 		return turnError(s.explain(err), time.Now())
 	}
-	s.preamble = ""
+	s.preamble, s.isUnused = "", false
 	end := state.TurnEnd{StopReason: string(resp.StopReason)}
 	if resp.Usage != nil {
 		end.HasUsage, end.OutputTokens = true, resp.Usage.OutputTokens
@@ -358,9 +333,10 @@ func (s *Session) Cancel(ctx context.Context) {
 	s.mu.Lock()
 	s.stopAsks()
 	s.asks, s.stopAsks = context.WithCancel(context.Background())
+	conn, id := s.conn, s.id
 	s.mu.Unlock()
-	if s.id != "" {
-		_ = s.conn.Cancel(ctx, acp.CancelNotification{SessionId: s.id})
+	if id != "" {
+		_ = conn.Cancel(ctx, acp.CancelNotification{SessionId: id})
 	}
 }
 
@@ -395,7 +371,10 @@ func (s *Session) end() {
 		<-s.exited
 	}
 	s.stop()
+	_ = s.killAll()
 }
+
+func (s *Session) killAll() error { return syscall.Kill(-s.cmd.Process.Pid, syscall.SIGKILL) }
 
 // explain gives an error in the agent's own words, and a lost connection as why
 // the agent went away.

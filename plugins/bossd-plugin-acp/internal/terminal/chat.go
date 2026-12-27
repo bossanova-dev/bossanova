@@ -304,9 +304,14 @@ func detailLines(detail string, width int) []string {
 	return lines
 }
 
-// Run hands the terminal to cmd until it ends.
-func (c *chat) Run(cmd *exec.Cmd) error {
+// Run hands the terminal to cmd until it ends or the chat does.
+func (c *chat) Run(ctx context.Context, cmd *exec.Cmd) error {
 	done := make(chan error, 1)
 	c.program.Send(runMsg{cmd: cmd, done: done})
-	return <-done
+	select {
+	case err := <-done:
+		return err
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }

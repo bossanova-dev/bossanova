@@ -535,10 +535,10 @@ extension CloudBackend {
   static func machineSettings(_ d: Bossanova_V1_DaemonSettings) -> MachineSettings {
     let control: String
     switch d.cloudControl {
-    case .full: control = "Full control"
-    case .readOnly: control = "View only"
-    case .private: control = "Private"
-    default: control = "Machine default"
+    case .full: control = CloudAccess.full.label
+    case .readOnly: control = CloudAccess.viewOnly.label
+    case .private: control = CloudAccess.statusOnly.label
+    default: control = "Computer default"
     }
     return MachineSettings(
       name: d.daemonName, worktreeBaseDir: d.worktreeBaseDir, pollIntervalSeconds: Int(d.pollIntervalSeconds),

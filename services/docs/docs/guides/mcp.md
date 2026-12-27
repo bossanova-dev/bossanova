@@ -10,12 +10,12 @@ import CommandTabs from '@site/src/components/CommandTabs';
 
 Bossanova ships a local [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) server that lets AI coding agents (Claude Code, Claude Desktop, and any MCP-capable host) drive Bossanova directly: list and create sessions, manage repositories, inspect CI, and schedule cron jobs. The tool reference below describes the supported operations.
 
-The server exposes **102 tools** in three tiers:
+The server exposes **103 tools** in three tiers:
 
 | Tier        | Count | Behaviour                          |
 | ----------- | ----- | ---------------------------------- |
 | Read-only   | 39    | Always available                   |
-| Mutating    | 47    | Non-destructive writes             |
+| Mutating    | 48    | Non-destructive writes             |
 | Destructive | 16    | Require `confirm: true` to execute |
 
 ## Install
@@ -332,11 +332,11 @@ key from the daemon that published the page, so only the local server answers it
 another machine published is `not_found`; `boss proof open` then falls back to
 the PR's proof note.
 
-### Mutating (47)
+### Mutating (48)
 
 `open_setup_pr` takes `repo_id` and opens or reuses one `bossanova/setup` PR containing the repository’s live `.boss-project.json` and available `.boss-skills.json`. When given, `include_paths` adds repository-relative files from the checkout; the branch is rebuilt on every call, so pass every extra file each time. If the open setup branch carries a file the call does not name and that is still in the checkout, the tool pushes nothing and returns outcome `SETUP_PR_OUTCOME_NEEDS_INCLUDES` with `carried_paths`; name each to keep it, or remove it from the checkout to drop it. It leaves the checkout unchanged, reports the outcome and PR URL as JSON, and is unavailable through the hosted gateway.
 
-`open_setup_pr`, `register_repo`, `clone_and_register_repo`, `update_repo`, `move_repo`, `create_session`, `stop_session`, `pause_session`, `resume_session`, `retry_session`, `update_session`, `link_session_pr`, `refresh_session_pr`, `start_chat`, `record_chat`, `update_chat_title`, `wake_chat`, `report_chat_status`, `create_cron_job`, `update_cron_job`, `run_cron_job_now`, `add_account`, `refresh_account`, `update_account`, `test_account`, `send_chat_message`, `switch_account`, `update_settings`, `start_repair_workflow`, `register_github_callback`, `send_broadcast`, `register_broadcast_subscription`, `create_note`, `update_note`, `create_human_task`, `answer_human_task`, `cancel_human_task`, `create_organization_note`, `update_organization_note`, `apply_project_config`, `decline_setup_check`, `mark_setup_checks_reviewed`, `apply_setup_check`, `save_session_label`, `set_session_labels`, `set_proof_hosting`
+`open_setup_pr`, `register_repo`, `clone_and_register_repo`, `update_repo`, `move_repo`, `create_session`, `stop_session`, `pause_session`, `resume_session`, `retry_session`, `update_session`, `link_session_pr`, `refresh_session_pr`, `start_chat`, `record_chat`, `update_chat_title`, `wake_chat`, `report_chat_status`, `create_cron_job`, `update_cron_job`, `run_cron_job_now`, `add_account`, `refresh_account`, `update_account`, `test_account`, `send_chat_message`, `switch_account`, `update_settings`, `start_repair_workflow`, `register_github_callback`, `send_broadcast`, `register_broadcast_subscription`, `create_note`, `update_note`, `create_human_task`, `answer_human_task`, `cancel_human_task`, `assign_human_task`, `create_organization_note`, `update_organization_note`, `apply_project_config`, `decline_setup_check`, `mark_setup_checks_reviewed`, `apply_setup_check`, `save_session_label`, `set_session_labels`, `set_proof_hosting`
 
 `decline_setup_check` records or clears a remembered setup-check decline (matching `boss init decline`). Machine-area checks are stored in `settings.json`; all other checks are stored in the registered repository's `.boss-project.json`. Pass `check_id` and `reason` to decline, or `undo: true` to clear, supplying `repo_id` or `workspace_path` to target a specific repository. It is idempotent, non-destructive, and local-only (not listed by the hosted MCP gateway).
 

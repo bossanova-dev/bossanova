@@ -28,8 +28,13 @@ struct JobEditor: View {
     self.model = model
     self.saved = saved
     isNew = job?.id.isEmpty ?? true
-    _job = State(initialValue: job ?? ScheduledJob(id: "", name: "", schedule: "0 9 * * 1-5"))
-    _wakesChat = State(initialValue: job?.targetChatID.isEmpty == false)
+    var job = job ?? ScheduledJob(id: "", name: "", schedule: "0 9 * * 1-5")
+    if job.id.isEmpty {
+      if job.name.isEmpty { job.name = model[draft: .newScheduleName] }
+      if job.prompt.isEmpty { job.prompt = model[draft: .newSchedule] }
+    }
+    _job = State(initialValue: job)
+    _wakesChat = State(initialValue: !job.targetChatID.isEmpty)
   }
 
   var readOnly: Bool { job.isProjectFile }
@@ -37,6 +42,12 @@ struct JobEditor: View {
   /// The repositories checked out on the chosen machine.
   var machineRepos: [(name: String, id: String)] {
     repositories.compactMap { r in r.machineRepoIDs[job.machineID].map { (r.displayName, $0) } }
+  }
+
+  var missing: MissingSetup? {
+    .schedule(
+      repositories: repositories, machine: job.machineID, machines: machines,
+      isRead: !$repositories.isLoading && $repositories.loadError == nil && !$machines.isLoading && $machines.loadError == nil)
   }
 
   var canSave: Bool {
@@ -100,11 +111,14 @@ struct JobEditor: View {
             .padding(.horizontal, Scale.sp16)
         }
         if readOnly {
-          Text("This schedule comes from the repository’s .boss-project.json. Change it there; the daemon picks it up on its next sync.")
+          Text("This schedule is set by a file in the project, .boss-project.json. Change it there, and it updates here by itself.")
             .font(.system(size: Scale.fsSmall))
             .foregroundStyle(Palette.secondary)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, Scale.sp16)
+        }
+        if isNew, let missing {
+          MissingSetupNote(missing: missing, subject: "A schedule", model: model).padding(.horizontal, Scale.sp16)
         }
         Group {
           whatRuns
@@ -136,6 +150,9 @@ struct JobEditor: View {
       job.machineName = machines.first { $0.id == job.machineID }?.hostname ?? job.machineName
     }
     .onChange(of: [job.machineID, job.repoID]) { job.targetChatID = "" }
+    // A new schedule's words outlive an editor closed by mistake.
+    .onChange(of: job.name) { if isNew { model[draft: .newScheduleName] = job.name } }
+    .onChange(of: job.prompt) { if isNew { model[draft: .newSchedule] = job.prompt } }
     .task(id: ChatPlace(machineID: job.machineID, repoID: job.repoID, isRead: wakesChat)) { await readChats() }
     .onAppear {
       if isNew && job.machineID.isEmpty, let only = onlineMachines.first, onlineMachines.count == 1 {
@@ -155,9 +172,9 @@ struct JobEditor: View {
         TextField("Name", text: $job.name, prompt: Text("nightly-report")).labelsHidden().accessibilityLabel("Name").settingsField()
       }
       if isNew {
-        SettingsRow("Machine", description: whereWords) {
+        SettingsRow("Computer", description: whereWords) {
           SettingsSelect(
-            label: "Machine", selection: $job.machineID,
+            label: "Computer", selection: $job.machineID,
             options: (job.machineID.isEmpty ? [("", "Choose…")] : []) + onlineMachines.map { ($0.id, $0.hostname) })
         }
         SettingsRow("Repository") {
@@ -167,7 +184,7 @@ struct JobEditor: View {
             .disabled(job.machineID.isEmpty)
         }
       } else {
-        SettingsRow("Machine", description: whereWords) { SettingsValue(text: job.machineName) }
+        SettingsRow("Computer", description: whereWords) { SettingsValue(text: job.machineName) }
       }
       SettingsRow(ScheduleWords.runModeTitle) {
         SettingsSelect(
@@ -214,7 +231,7 @@ struct JobEditor: View {
 
   var whenItRuns: some View {
     SettingsSection("When") {
-      SettingsRow("Schedule", description: "Minute, hour, day of month, month, day of week, as cron reads them") {
+      SettingsRow("Schedule", description: "Choose a common time, or write your own: minute, hour, day of month, month, day of week") {
         HStack(spacing: Scale.sp6) {
           // The schedule in words beside its expression, as the web's form reads it back.
           SettingsValue(text: ScheduleWords.startingWords(ScheduleDescription.describe(job.schedule))).fixedSize()
@@ -240,9 +257,9 @@ struct JobEditor: View {
       SettingsRow("Timezone") {
         SettingsSelect(
           label: "Timezone", selection: $job.timezone,
-          options: ScheduledJob.timezoneChoices(current: job.timezone).map { ($0, $0.isEmpty ? "Daemon’s time zone" : $0) })
+          options: ScheduledJob.timezoneChoices(current: job.timezone).map { ($0, $0.isEmpty ? "Computer’s time zone" : $0) })
       }
-      SettingsRow("Paused", description: "Skip this job’s schedule until it is resumed.") {
+      SettingsRow("Paused", description: "It won’t run on its schedule until you turn this off.") {
         SettingsToggle(label: "Paused", isOn: Binding(get: { !job.isEnabled }, set: { job.isEnabled = !$0 }))
       }
     }
@@ -259,6 +276,7 @@ struct JobEditor: View {
     Task {
       do {
         _ = try await router.current.saveJob(draft)
+        if isNew { (model[draft: .newScheduleName], model[draft: .newSchedule]) = ("", "") }
         saved()
         dismiss()
       } catch {

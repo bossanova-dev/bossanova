@@ -330,6 +330,16 @@ message OrchestratorCommand {
     UpdateDaemonSoftwareCommand update_daemon_software = 114;
     // bosso → daemon: restart on the version there is.
     RestartDaemonCommand restart_daemon = 115;
+    // bosso → daemon: sign in to an agent's provider. These four are additive:
+    // bosso answers UNIMPLEMENTED for a daemon that does not advertise them; no
+    // dated API version bump. See
+    // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+    // All but the last reply CommandResult{agent_sign_in}.
+    StartAgentSignInCommand start_agent_sign_in = 116;
+    GetAgentSignInCommand get_agent_sign_in = 117;
+    SubmitAgentSignInCodeCommand submit_agent_sign_in_code = 118;
+    // Replies with a bare ok.
+    CancelAgentSignInCommand cancel_agent_sign_in = 119;
     // bosso → daemon: answer a human task. Replies CommandResult{human_task}.
     // This command and the next are additive: bosso answers UNIMPLEMENTED for a
     // daemon that does not know them; no dated API version bump. See
@@ -338,6 +348,14 @@ message OrchestratorCommand {
     // bosso → daemon: close a human task without an answer. Replies
     // CommandResult{human_task}.
     CancelHumanTaskCommand cancel_human_task = 121;
+    // bosso → daemon: hand an open human task to a member. Replies
+    // CommandResult{human_task}.
+    AssignHumanTaskCommand assign_human_task = 122;
+    // bosso → daemon: read part of a file sent with a message. Replies
+    // CommandResult{read_chat_file}. Additive: bosso answers UNIMPLEMENTED for a
+    // daemon that does not know it; no dated API version bump. See
+    // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+    ReadChatFileCommand read_chat_file = 123;
   }
   // Signed authorization from a locally approved viewer device (BOS-2511).
   ViewerCommandSignature viewer_signature = 103;
@@ -810,8 +828,13 @@ message CommandResult {
     SaveAgentResponse save_agent = 73;
     // Reply to get_daemon_software, update_daemon_software and restart_daemon.
     DaemonSoftware daemon_software = 74;
-    // Reply to answer_human_task and cancel_human_task.
+    // Reply to start_agent_sign_in, get_agent_sign_in and
+    // submit_agent_sign_in_code.
+    AgentSignIn agent_sign_in = 75;
+    // Reply to answer_human_task, cancel_human_task and assign_human_task.
     HumanTaskResult human_task = 76;
+    // Reply to read_chat_file (reuses daemon.proto type).
+    ReadChatFileResponse read_chat_file = 77;
   }
   // Populated when ok == false. Lets bosso map structured failures
   // (CodeNotFound, CodeFailedPrecondition, …) without string-prefix games.
@@ -1727,6 +1750,15 @@ message WithdrawHeldReplyCommand {
   string held_reply_id = 3;
 }
 
+// ReadChatFileCommand reads part of a file sent with a message; see
+// DaemonService.ReadChatFile. The chat must belong to the session.
+message ReadChatFileCommand {
+  string session_id = 1;
+  string agent_session_id = 2;
+  string file_name = 3;
+  int64 offset = 4;
+}
+
 // TransferSessionCommand asks a daemon to take part in a coordinated transfer
 // protocol (decision #14). Source daemon receives this first, pauses, emits a
 // SessionDelta with transferring_to set. Target daemon then receives it,
@@ -2258,6 +2290,24 @@ message GetDaemonSoftwareCommand {}
 message UpdateDaemonSoftwareCommand {}
 
 message RestartDaemonCommand {}
+// The sign-in commands mirror daemon.proto's requests of the same names.
+message StartAgentSignInCommand {
+  string provider = 1;
+  string account_id = 2;
+}
+
+message GetAgentSignInCommand {
+  string id = 1;
+}
+
+message SubmitAgentSignInCodeCommand {
+  string id = 1;
+  string code = 2;
+}
+
+message CancelAgentSignInCommand {
+  string id = 1;
+}
 
 message AgentModelsResult {
   repeated AgentModel models = 1;
@@ -2315,6 +2365,15 @@ message AnswerHumanTaskCommand {
 message CancelHumanTaskCommand {
   string agent_session_id = 1;
   string human_task_id = 2;
+}
+
+// AssignHumanTaskCommand hands one open human task of a chat to a member. The
+// daemon checks that the member is one.
+message AssignHumanTaskCommand {
+  string agent_session_id = 1;
+  string human_task_id = 2;
+  // As AssignHumanTaskRequest.assignee; clients send a user id.
+  string assignee = 3;
 }
 
 // HumanTaskResult is what a command left a human task as. The task's words

@@ -717,7 +717,7 @@ func TestHeldReply_KeepsItsFiles_Chat_AC534606(t *testing.T) {
 			}
 			w.pane.show(paneFree)
 			w.settle()
-			w.pane.expectTyped(t, attachmentPath1+" what is this?")
+			w.pane.expectTyped(t, "'"+attachmentPath1+"' what is this?")
 		})
 	})
 	t.Run("gone from the disk", func(t *testing.T) {

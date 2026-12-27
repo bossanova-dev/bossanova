@@ -58,7 +58,7 @@ import Testing
   @Test func theButtonNamesWhatTheFixDoes() {
     #expect(SkillsStep.actionTitle(["skills", "install"]) == "Install Skills")
     #expect(SkillsStep.actionTitle(["skills", "sync"]) == "Update Skills")
-    #expect(SkillsStep.actionTitle(["daemon", "restart"]) == "Restart bossd")
+    #expect(SkillsStep.actionTitle(["daemon", "restart"]) == "Restart Bossanova on this Mac")
   }
 }
 

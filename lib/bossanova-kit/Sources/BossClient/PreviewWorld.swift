@@ -10,6 +10,28 @@ extension FakeBackend {
 }
 
 extension FakeBackend.World {
+  /// Has the session's asking chat register two tasks, so its attention names the first.
+  public mutating func askTasks(of id: String) {
+    guard let i = sessions.firstIndex(where: { $0.id == id }) else { return }
+    let chat = sessions[i].attention.targetChatID
+    // Shared with the members, so the tasks can be handed to one.
+    for j in organizations.indices where organizations[j].id == sessions[i].organizationID {
+      organizations[j].isMemberSessionSharingEnabled = true
+    }
+    if members[sessions[i].organizationID, default: []].isEmpty {
+      members[sessions[i].organizationID] = [OrganizationMember(id: "u-sam", name: "Sam Lee", email: "sam@example.com", userID: "u-sam")]
+    }
+    sessions[i].humanTasks = [
+      HumanTask(
+        id: "task-plan", chatID: chat, title: "Which plan do we show first?",
+        body: "Both prices are live. **Pro** earns more, but most people start on **Free**.\n\n- Pro: $20 a month\n- Free: one session",
+        options: ["Pro", "Free"], createdAt: sessions[i].updatedAt),
+      HumanTask(id: "task-pay", chatID: chat, title: "Pay once with a real card, and tell me what the receipt says", createdAt: sessions[i].updatedAt),
+    ]
+    sessions[i].attention = Attention(
+      kind: .question, sentence: "Which plan do we show first?", targetChatID: chat, actions: [.answer], humanTaskID: "task-plan")
+  }
+
   /// A small, realistic fleet: every list group, a question waiting, a merge ready, an offline
   /// machine. Previews, tests and the verify driver's screenshots all use it.
   public static var preview: Self {
@@ -97,12 +119,13 @@ extension FakeBackend.World {
         machine: laptop),
     ]
     w.findings = [
-      SetupFinding(id: "agent-cli", title: "Claude Code is installed and logged in", status: .ok),
+      SetupFinding(id: "agent-cli-on-path", title: "Agent CLI on daemon PATH", status: .ok),
       SetupFinding(
-        id: "codex-login", title: "Codex is logged out", status: .missing,
-        evidence: "codex login status: not logged in", recommendation: "Log in so sessions can use Codex.",
-        fixCommand: "codex login"),
-      SetupFinding(id: "tmux", title: "tmux is on the daemon's PATH", status: .ok),
+        id: "gh-auth", title: "GitHub CLI authenticated in daemon environment", status: .missing,
+        evidence: "gh auth status: not logged in", recommendation: "Sign in with the GitHub CLI.",
+        fixCommand: "gh auth login"),
+      SetupFinding(id: "node-on-daemon-path", title: "Node.js on daemon PATH", status: .missing),
+      SetupFinding(id: "tmux-on-daemon-path", title: "tmux on daemon PATH", status: .ok),
       SetupFinding(
         id: "skills-current", title: "Installed skills match daemon version", status: .missing,
         evidence: "no Bossanova skills are installed for any supported agent",
@@ -222,8 +245,8 @@ extension FakeBackend.World {
     ]
     w.members = [
       org.id: [
-        OrganizationMember(id: "u1", name: "Dana Whitlock", email: "dana@acme.dev", isOwner: true, joinedAt: ago(90_000), lastSeenAt: ago(3)),
-        OrganizationMember(id: "u2", name: "Sam Ortiz", email: "sam@acme.dev", joinedAt: ago(40_000), lastSeenAt: ago(2000)),
+        OrganizationMember(id: "u1", name: "Dana Whitlock", email: "dana@acme.dev", isOwner: true, joinedAt: ago(90_000), lastSeenAt: ago(3), userID: "u1"),
+        OrganizationMember(id: "u2", name: "Sam Ortiz", email: "sam@acme.dev", joinedAt: ago(40_000), lastSeenAt: ago(2000), userID: "u2"),
         OrganizationMember(id: "i1", name: "", email: "lee@acme.dev", isInvitePending: true),
       ]
     ]

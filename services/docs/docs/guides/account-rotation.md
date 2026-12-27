@@ -44,9 +44,16 @@ possible once you add at least one extra account for a provider.
 
 ## Registering accounts
 
-Use `boss account add` with the provider as a positional argument. All three
-flows are interactive and register the credential on your **local** daemon (they
-cannot target a remote daemon):
+In the web app, the Mac app or the iPhone app, open **Settings → Agent
+accounts** and choose **Add account**. Pick the provider and the computer, then
+`Sign in`. The provider's own page opens in your browser, or over the form on
+the iPhone. Codex and Grok ask there for the code
+the app shows; Claude and Antigravity show a code to paste back into the app.
+This works for every connected computer. When an account stops working, choose
+`Sign in again` in its **⋯** menu.
+
+From a terminal, use `boss account add` with the provider as a positional
+argument. These flows register the credential on your **local** daemon only:
 
 Claude runs the setup-token walkthrough:
 

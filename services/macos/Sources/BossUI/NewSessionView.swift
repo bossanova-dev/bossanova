@@ -41,6 +41,23 @@ struct NewSessionView: View {
   }
 }
 
+/// How reading the pull requests or issues to choose from stands.
+enum OptionsRead: Equatable {
+  case loading, read
+  case failed(String)
+
+  var failure: String? { if case .failed(let reason) = self { reason } else { nil } }
+
+  /// What an empty picker says, or nil when they were read and none matches.
+  func words(_ noun: String) -> String? {
+    switch self {
+    case .loading: "Loading \(noun)…"
+    case .read: nil
+    case .failed(let reason): "The \(noun) couldn’t be loaded. \(reason)"
+    }
+  }
+}
+
 private struct NewSessionComposer: View {
   let model: AppModel
   @SharedReader(.repositories) var repositories
@@ -55,8 +72,6 @@ private struct NewSessionComposer: View {
   @State var repoID: String?
   @State var machineID: String?
   @State var baseBranch = ""
-  @State var title = ""
-  @State var message = ""
   @State var pullRequests: [PullRequestOption] = []
   @State var pullRequest: Int?
   @State var issueQuery = ""
@@ -68,6 +83,7 @@ private struct NewSessionComposer: View {
   @State var output: [String] = []
   @State var isCreating = false
   @State var error: String?
+  @State var options = OptionsRead.loading
   @State var createMore = false
   @State var isBranchShown = false
   /// What the composer was opened for, whose machine picks the repository until one is chosen.
@@ -82,6 +98,9 @@ private struct NewSessionComposer: View {
     _agent = State(initialValue: AgentChoice(agent: start?.agent ?? ""))
   }
 
+  var title: String { model[draft: .newSessionName] }
+  var message: String { model[draft: .newSession] }
+
   var repo: Repository? {
     repositories.first { $0.id == repoID }
       ?? NewSessionDefaults.repository(NewSessionDefaults.offered(repositories, on: start), sessions: list.sessions, filteredTo: model.quick.repository)
@@ -89,6 +108,14 @@ private struct NewSessionComposer: View {
   var onlineMachines: [Machine] {
     machines.filter { m in m.isOnline && (repo?.machineRepoIDs[m.id] != nil || repo?.machineRepoIDs.isEmpty == true) }
   }
+  var missing: MissingSetup? {
+    .session(repositories: repositories, repository: repo, machines: machines, isRead: isRead)
+  }
+  var isRead: Bool {
+    !$repositories.isLoading && $repositories.loadError == nil && !$machines.isLoading && $machines.loadError == nil
+  }
+  /// Until the repositories and computers are read, none is known to be offline.
+  var noMachine: String { repo == nil || $machines.isLoading || $machines.loadError != nil ? "Computer" : "No computer online" }
   /// The picked machine while it still has the repository, else the first that does.
   var machine: String? {
     machineID.flatMap { id in onlineMachines.first { $0.id == id }?.id }
@@ -112,14 +139,14 @@ private struct NewSessionComposer: View {
         .padding(.trailing, 12)
         .padding(.top, 12)
       }
-      TextField("Session name", text: $title, prompt: Text("Session name").foregroundStyle(Palette.tertiary))
+      TextField("Session name", text: model.draft(.newSessionName), prompt: Text("Session name").foregroundStyle(Palette.tertiary))
         .textFieldStyle(.plain)
         .font(Typography.composeTitle)
         .foregroundStyle(Palette.title)
         .padding(.horizontal, 20)
         .padding(.top, 14)
       TextField(
-        "First message to the agent", text: $message,
+        "First message to the agent", text: model.draft(.newSession),
         prompt: Text("First message to the agent (optional)").foregroundStyle(Palette.tertiary), axis: .vertical)
         .textFieldStyle(.plain)
         .font(.system(size: Scale.fsRegular))
@@ -136,8 +163,11 @@ private struct NewSessionComposer: View {
         .frame(maxHeight: 120)
         .padding(.horizontal, 20)
       }
-      if let error {
+      if let error = error ?? options.failure {
         Text(error).foregroundStyle(Color.bossDanger).padding(.horizontal, 20).padding(.top, 6)
+      }
+      if let missing {
+        MissingSetupNote(missing: missing, subject: "A session", model: model).padding(.horizontal, 20).padding(.top, 10)
       }
       FlowLayout(spacing: 8) { pills }
         .padding(.horizontal, 16)
@@ -169,7 +199,12 @@ private struct NewSessionComposer: View {
     // Read again when it is asked to start on an agent, which can have been added just now.
     .task(id: "\(machine ?? "")|\(start?.agent ?? "")") {
       guard let machine else { return }
-      agents = (try? await router.current.agents(machineID: machine)) ?? []
+      // Agents that could not be read are not agents the computer lacks: what was picked stays.
+      guard let read = try? await router.current.agents(machineID: machine) else {
+        if !Task.isCancelled { agents = agent.agent.isEmpty ? [] : [agent.agent] }
+        return
+      }
+      agents = read
       if !agent.agent.isEmpty && !agents.contains(agent.agent) { agent = AgentChoice() }
     }
     // With no agent picked, the models are those of the agent the session starts on.
@@ -201,9 +236,10 @@ private struct NewSessionComposer: View {
     PillMenu(
       title: repo?.displayName ?? "Repository", icon: .repo, placeholder: "Repository…", selected: repo?.id,
       groups: { q in PickGroups.menu(repositories.map { PickRow(value: $0.id, label: $0.displayName) }, query: q) },
+      empty: repositories.isEmpty ? $repositories.emptyNote("No repositories yet").text : nil,
       pick: { repoID = $0 })
     PillMenu(
-      title: onlineMachines.first { $0.id == machine }?.hostname ?? "No daemon online", icon: .device, placeholder: "Daemon…",
+      title: onlineMachines.first { $0.id == machine }?.hostname ?? noMachine, icon: .computer, placeholder: "Computer…",
       selected: machine,
       groups: { q in PickGroups.menu(onlineMachines.map { PickRow(value: $0.id, label: $0.hostname) }, query: q) },
       pick: { machineID = $0 })
@@ -220,6 +256,7 @@ private struct NewSessionComposer: View {
           }
           return PickGroups.menu(rows, query: q)
         },
+        empty: emptyWords("pull requests"),
         pick: { pullRequest = Int($0) })
     case .issue:
       // The issues are looked up as the words change, so the menu shows them unfiltered.
@@ -229,6 +266,7 @@ private struct NewSessionComposer: View {
         groups: { _ in
           issues.isEmpty ? [] : [PickGroup(label: nil, rows: issues.map(PickRow.init(issue:)))]
         },
+        empty: emptyWords("issues"),
         pick: { id in issue = issues.first { $0.id == id } }, query: $issueQuery)
     default:
       Button { isBranchShown.toggle() } label: { Pill(title: baseBranch.isEmpty ? (repo?.defaultBranch ?? "main") : baseBranch, icon: .branch) }
@@ -241,6 +279,11 @@ private struct NewSessionComposer: View {
     AgentPills(choice: $agent, agents: agents, models: models, fallbackAgent: defaultAgent)
   }
 
+  /// Nothing is read until a computer is chosen, so without one it is never "loading".
+  func emptyWords(_ noun: String) -> String? {
+    machine == nil && noMachine == "No computer online" ? "No computer with this repository is online." : options.words(noun)
+  }
+
   var missingPick: Bool {
     (kind == .existingPullRequest && pullRequest == nil) || (kind == .issue && issue == nil)
   }
@@ -248,6 +291,7 @@ private struct NewSessionComposer: View {
   /// The open PRs or matching issues for the chosen repository and machine.
   func loadOptions() async {
     guard let repo, let machine else { return }
+    options = .loading
     do {
       switch kind {
       case .existingPullRequest: pullRequests = try await router.current.pullRequests(repo, machineID: machine)
@@ -256,9 +300,9 @@ private struct NewSessionComposer: View {
         issues = try await router.current.issues(repo, machineID: machine, query: issueQuery)
       default: break
       }
-    } catch is CancellationError {
+      options = .read
     } catch {
-      self.error = error.localizedDescription
+      if !Task.isCancelled { options = .failed(error.localizedDescription) }
     }
   }
 
@@ -303,9 +347,9 @@ private struct NewSessionComposer: View {
             model.banner = AppModel.Banner(text: "The session started, but its first chat did not: \(error.localizedDescription)", isError: true)
           }
         }
+        model.forget(.newSessionName, sent: request.title)
+        model.forget(.newSession, sent: request.firstMessage)
         if createMore {
-          title = ""
-          message = ""
           output = []
         } else {
           dismiss()
@@ -636,6 +680,11 @@ struct Pill: View {
 struct FlowLayout: Layout {
   var spacing: CGFloat = 8
 
+  /// A view wider than the whole row is held to it, so its words wrap or end in an ellipsis.
+  private func offer(for view: LayoutSubview, width: CGFloat) -> ProposedViewSize {
+    view.sizeThatFits(.unspecified).width > width ? ProposedViewSize(width: width, height: nil) : .unspecified
+  }
+
   func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
     let rows = arrange(width: proposal.width ?? .infinity, subviews: subviews)
     let height = rows.map(\.height).reduce(0, +) + spacing * CGFloat(max(rows.count - 1, 0))
@@ -647,8 +696,9 @@ struct FlowLayout: Layout {
     for row in arrange(width: bounds.width, subviews: subviews) {
       var x = bounds.minX
       for i in row.indices {
-        let size = subviews[i].sizeThatFits(.unspecified)
-        subviews[i].place(at: CGPoint(x: x, y: y), proposal: .unspecified)
+        let offered = offer(for: subviews[i], width: bounds.width)
+        let size = subviews[i].sizeThatFits(offered)
+        subviews[i].place(at: CGPoint(x: x, y: y), proposal: offered)
         x += size.width + spacing
       }
       y += row.height + spacing
@@ -664,7 +714,7 @@ struct FlowLayout: Layout {
   func arrange(width: CGFloat, subviews: Subviews) -> [Row] {
     var rows: [Row] = [Row()]
     for (i, view) in subviews.enumerated() {
-      let size = view.sizeThatFits(.unspecified)
+      let size = view.sizeThatFits(offer(for: view, width: width))
       if !rows[rows.count - 1].indices.isEmpty, rows[rows.count - 1].width + spacing + size.width > width {
         rows.append(Row())
       }

@@ -47,12 +47,14 @@ var trackerIssueIdentityFields = []string{"external_id"}
 var repoIdentityFields = []string{"id"}
 var repoSetupFieldIdentityFields = []string{"key"}
 var transcriptIdentityFields []string
+var chatFileIdentityFields = []string{"file_name", "offset"}
 var heldReplyIdentityFields = []string{"id", "agent_session_id"}
 var timelineStepIdentityFields []string
 var sessionServeIdentityFields []string
 var checkSnapshotIdentityFields = []string{"head_sha"}
 var repairDoctorCheckIdentityFields []string
 var repairLogSnapshotIdentityFields []string
+var agentSignInIdentityFields = []string{"id", "provider"}
 
 func (r *cloudRedactor) resultScope(ctx context.Context) (contentkeys.Scope, bool) {
 	var scope contentkeys.Scope
@@ -178,6 +180,11 @@ func (r *cloudRedactor) sealRepairDoctorCheck(value *pb.RepairDoctorCheck) {
 func (r *cloudRedactor) sealRepairLogSnapshot(value *pb.RepairLogSnapshot) {
 	scope, known := r.userScope()
 	sealContent(r, value, scope, known, repairLogSnapshotIdentityFields)
+}
+
+func (r *cloudRedactor) sealAgentSignIn(value *pb.AgentSignIn) {
+	scope, known := r.userScope()
+	sealContent(r, value, scope, known, agentSignInIdentityFields)
 }
 
 func (r *cloudRedactor) contentScope(ctx context.Context, id, repoID, orgID string) (contentkeys.SessionScope, bool) {

@@ -34,7 +34,7 @@ public struct MachineEncryptionState: Equatable, Sendable {
   public static let cloudTurnOnButtonLabel = "Turn on…"
   public static let cloudConfirmActionLabel = "Require encryption"
   public static let cloudConfirmMessage =
-    "Browsers and apps that haven't been verified lose access to this machine's sessions, terminals and transcripts. You can't turn this off from the web; only someone at the machine can."
+    "Browsers and apps that haven't been verified lose access to this computer's sessions, terminals and transcripts. You can't turn this off from the web; only someone at the computer can."
 
   public static func resolve(
     capabilities: BackendCapabilities,
@@ -92,7 +92,7 @@ public struct MachineEncryptionState: Equatable, Sendable {
   }
 
   public static func olderDaemonMessage(machineName: String) -> String {
-    "\(machineName) runs a Boss version that can't turn on encryption from the web. Update Boss on that machine."
+    "\(machineName) runs a version of Bossanova that can't turn on encryption from here. Update it on that computer."
   }
 
   public static func errorMessage(for error: Error) -> String {

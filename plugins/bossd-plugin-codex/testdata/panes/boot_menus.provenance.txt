@@ -1,0 +1,10 @@
+folder_access.txt and resume_directory.txt
+==========================================
+
+codex-cli 0.179.0, 28 Dec 2026, tmux 130x50, started in a folder codex had not
+been told to trust. Typing a message and Enter at the first screen led to the
+second, for a session that already existed.
+
+Transcribed from the captured pane with its blank rows removed: the words, the
+row order and the "›" cursor are as drawn, the blank rows were put back by
+hand, and the paths were replaced.

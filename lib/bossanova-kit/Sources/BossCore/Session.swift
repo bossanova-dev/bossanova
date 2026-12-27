@@ -38,6 +38,8 @@ public struct Attention: Sendable, Equatable, Codable {
   public var actions: [AskFactAction] = []
   /// The verify sign-off codes the attention itself waits on.
   public var parkCodes: [String] = []
+  /// The task the attention names, when it is one rather than the chat's own question.
+  public var humanTaskID: String = ""
 
   public init(
     kind: AttentionKind = .unspecified, sentence: String = "", since: Date? = nil,
@@ -45,7 +47,7 @@ public struct Attention: Sendable, Equatable, Codable {
     isUnverified: Bool = false, shouldShowDisplayLabel: Bool = false,
     confidence: Confidence = .unspecified, loweredBy: [String] = [], asks: [String] = [],
     statusPhrase: String = "", statusDetail: String = "", alertKey: String = "",
-    actions: [AskFactAction] = [], parkCodes: [String] = []
+    actions: [AskFactAction] = [], parkCodes: [String] = [], humanTaskID: String = ""
   ) {
     self.kind = kind
     self.sentence = sentence
@@ -63,6 +65,7 @@ public struct Attention: Sendable, Equatable, Codable {
     self.alertKey = alertKey
     self.actions = actions
     self.parkCodes = parkCodes
+    self.humanTaskID = humanTaskID
   }
 
   public init(from decoder: any Decoder) throws {
@@ -83,6 +86,7 @@ public struct Attention: Sendable, Equatable, Codable {
     self.statusDetail = try values.decode(String.self, forKey: .statusDetail)
     self.actions = try values.decodeIfPresent([AskFactAction].self, forKey: .actions) ?? []
     self.parkCodes = try values.decodeIfPresent([String].self, forKey: .parkCodes) ?? []
+    self.humanTaskID = try values.decodeIfPresent(String.self, forKey: .humanTaskID) ?? ""
   }
 }
 
@@ -189,6 +193,12 @@ public struct Session: Sendable, Equatable, Identifiable, Codable {
   public var parentArchivedMergedCount: Int = 0
   /// Its lifecycle reached merged, whatever its status says now.
   public var isStateMerged: Bool = false
+  /// What its chats registered that they need the person for, oldest first.
+  public var humanTasks: [HumanTask] = []
+  /// Who reads the session, said only where a task was handed to a member.
+  public var callerUserID: String = ""
+  /// The account its machine is signed in to.
+  public var ownerUserID: String = ""
 
   public init(
     id: String, title: String, repoID: String = "", repoDisplayName: String = "",
@@ -306,6 +316,9 @@ public struct Session: Sendable, Equatable, Identifiable, Codable {
     self.parentTrackerID = try values.decodeIfPresent(String.self, forKey: .parentTrackerID) ?? ""
     self.parentArchivedMergedCount = try values.decodeIfPresent(Int.self, forKey: .parentArchivedMergedCount) ?? 0
     self.isStateMerged = try values.decodeIfPresent(Bool.self, forKey: .isStateMerged) ?? false
+    self.humanTasks = try values.decodeIfPresent([HumanTask].self, forKey: .humanTasks) ?? []
+    self.callerUserID = try values.decodeIfPresent(String.self, forKey: .callerUserID) ?? ""
+    self.ownerUserID = try values.decodeIfPresent(String.self, forKey: .ownerUserID) ?? ""
   }
 }
 

@@ -276,6 +276,8 @@ type HumanTask struct {
 	HeldReplyID              string
 	DeliveredAt              *string
 	CreatedAt                string
+	AssigneeUserID           string
+	AssigneeName             string
 }
 
 type Note struct {

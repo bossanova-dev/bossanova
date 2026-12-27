@@ -6,7 +6,7 @@ import Foundation
 /// daemons/hooks/useAddableAgents.ts).
 extension CloudBackend {
   static let unsealedAgentKeyMessage =
-    "This key was not sent, because it could not be encrypted on this device. Turn on Encryption required for the machine in its settings, then try again."
+    "This key was not sent, because it could not be encrypted on this device. Turn on Encryption required for the computer in its settings, then try again."
 
   public func addableAgents(machineID: String) async throws -> [AddableAgent] {
     var req = Bossanova_V1_ProxyListAddableAgentsRequest()

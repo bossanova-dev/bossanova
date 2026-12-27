@@ -96,7 +96,7 @@ public struct WebhookDraft: Sendable, Hashable {
   }
 
   public static let fullContentWarning =
-    "Full content mode sends session titles and branch names in plaintext outside the encrypted setup to the webhook endpoint, and holds them briefly in cloud storage until delivery ends."
+    "Full content sends session titles and branch names without Bossanova’s own encryption. The server at this address can read them, and Bossanova Cloud holds them briefly, until it has delivered them or given up."
 }
 
 /// One event bosso sent, or is sending, to a webhook.

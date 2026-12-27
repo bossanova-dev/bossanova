@@ -22,6 +22,7 @@ struct WebhooksPage: View {
       SettingsGroup {
         ForEach(webhooks ?? []) { w in WebhookRow(webhook: w, isSending: sending.contains(w.id), open: { opened = w }, test: { sendTest(w) }) }
         SettingsEmptyRow(note: emptyNote) {
+          if error != nil { Button("Try again") { Task { await reload() } }.pillButton(small: true) }
           Button { NSWorkspace.shared.open(orgWebURL(model, organizationID, "webhooks/new")) } label: {
             ButtonLabel(title: "New webhook", icon: .plus)
           }
@@ -107,6 +108,7 @@ struct WebhookDetailPage: View {
   @Dependency(\.date.now) var now
   @Environment(\.dismiss) var dismiss
   @State var deliveries: [WebhookDelivery]?
+  @State var deliveriesError: String?
   @State var secret: String?
   @State var error: String?
   @State var confirm: Action?
@@ -165,7 +167,7 @@ struct WebhookDetailPage: View {
           if deliveries.isEmpty { SettingsEmptyRow(note: "Nothing has been sent yet.") }
           ForEach(deliveries) { d in WebhookDeliveryRow(delivery: d, now: now) }
         } else {
-          SettingsEmptyRow(note: "Loading deliveries…")
+          SettingsReadRow(loading: "Loading deliveries…", error: deliveriesError) { await loadDeliveries() }
         }
       }
       SettingsSection("Danger zone") {
@@ -203,7 +205,10 @@ struct WebhookDetailPage: View {
   }
 
   func loadDeliveries() async {
-    deliveries = (try? await router.current.webhookDeliveries(organizationID: organizationID, id: webhook.id)) ?? []
+    deliveriesError = nil
+    do { deliveries = try await router.current.webhookDeliveries(organizationID: organizationID, id: webhook.id) } catch {
+      deliveriesError = "The deliveries could not be loaded. \(error.localizedDescription)"
+    }
   }
 
   func setEnabled(_ on: Bool) {

@@ -100,7 +100,7 @@ func (s *Server) AnswerChatQuestion(ctx context.Context, cmd *pb.AnswerChatQuest
 	}
 	tmuxName := chatTmuxName(chat, sess.RepoID)
 	if !pane.HasSession(ctx, tmuxName) {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("%w: the chat is not running", ErrQuestionNotPending))
+		return nil, connect.NewError(connect.CodeFailedPrecondition, ErrQuestionNotPending)
 	}
 	req.WorkDir = sess.WorktreePath
 	release, err := acquireChatPane(ctx, s.chatTurn(chat.AgentSessionID))
@@ -113,7 +113,12 @@ func (s *Server) AnswerChatQuestion(ctx context.Context, cmd *pb.AnswerChatQuest
 		return nil, err
 	}
 	if !plan.GetIsQuestionPending() {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("%w: %s", ErrQuestionNotPending, plan.GetReason()))
+		s.logger.Info().
+			Str("chat_id", chat.ID).
+			Str("question_id", cmd.GetQuestionId()).
+			Str("reason", plan.GetReason()).
+			Msg("chat question no longer pending")
+		return nil, connect.NewError(connect.CodeFailedPrecondition, ErrQuestionNotPending)
 	}
 	if len(plan.GetInputs()) == 0 {
 		reason := plan.GetReason()

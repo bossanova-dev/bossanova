@@ -55,6 +55,9 @@ import Testing
       "ProxyUpdateSession",
       "ProxyArchiveSession",
       "ProxyAnswerChatQuestion",
+      "ProxyAnswerHumanTask",
+      "ProxyAssignHumanTask",
+      "ProxyCancelHumanTask",
       "ProxyCreateSession",
     ] {
       #expect(!gate.admits(procedure: procedure), "expected \(procedure) to be refused")
@@ -469,6 +472,10 @@ import Testing
       ("ProxyGetDaemonSoftware", { _ = try await backend.software(machineID: "d1") }),
       ("ProxyUpdateDaemonSoftware", { _ = try await backend.updateSoftware(machineID: "d1") }),
       ("ProxyRestartDaemon", { _ = try await backend.restartMachine(id: "d1") }),
+      ("ProxyStartAgentSignIn", { _ = try await backend.startAgentSignIn(machineID: "d1", provider: "codex", accountID: "") }),
+      ("ProxyGetAgentSignIn", { _ = try await backend.agentSignIn(machineID: "d1", id: "s1") }),
+      ("ProxySubmitAgentSignInCode", { _ = try await backend.submitAgentSignInCode(machineID: "d1", id: "s1", code: "c") }),
+      ("ProxyCancelAgentSignIn", { try await backend.cancelAgentSignIn(machineID: "d1", id: "s1") }),
       ("ProxyListRepoPRs", { _ = try await backend.pullRequests(repo, machineID: "d1") }),
       ("ProxyListTrackerIssues", { _ = try await backend.issues(repo, machineID: "d1", query: "") }),
       ("ProxyGetDaemonSettings", { _ = try await backend.machineSettings(machineID: "d1") }),
@@ -504,7 +511,7 @@ import Testing
   }
 
   @Test func deviceNotVerifiedMessagePointsToEnrolSettings() {
-    #expect(BackendError.deviceNotVerified.message.contains("Settings → Security & access → Enrol this Mac"))
+    #expect(BackendError.deviceNotVerified.message.contains("Settings → Security & access → Approve this Mac"))
   }
 
   @Test func enrolledGateAdmitsOnlyEnrolledEditorViewerAndUploadAttachTokens() throws {
@@ -730,7 +737,7 @@ import Testing
     let enrolment = DeviceEnrolment(deviceID: keys.deviceID, registryID: "11111111-2222-3333-4444-555555555555")
     let enrolled = CloudContentGate.enrolled(enrolment, keys: keys)
 
-    #expect(CloudContentGate.enrolledContentProcedures.count == 49)
+    #expect(CloudContentGate.enrolledContentProcedures.count == 57)
     for procedure in CloudContentGate.enrolledContentProcedures {
       #expect(enrolled.admits(procedure: procedure), "expected enrolled gate to admit \(procedure)")
       #expect(!CloudContentGate.keyless.admits(procedure: procedure), "expected keyless gate to refuse \(procedure)")

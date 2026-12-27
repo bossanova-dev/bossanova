@@ -49,10 +49,14 @@ extension KeyboardFocusTests {
       }
     }
 
-    func begin(_ ids: [String], _ body: (Page) async throws -> Void) async throws {
+    func begin(_ ids: [String], tasks: [HumanTask] = [], _ body: (Page) async throws -> Void) async throws {
       var world = FakeBackend.World.preview
       for i in world.sessions.indices {
         world.sessions[i].attention.actions = ["s-merge": [.merge], "s-question": [.answer]][world.sessions[i].id] ?? []
+      }
+      if let i = world.sessions.firstIndex(where: { $0.id == "s-question" }), let first = tasks.first {
+        world.sessions[i].humanTasks = tasks
+        world.sessions[i].attention.humanTaskID = first.id
       }
       let fake = FakeBackend(world)
       try await withDependencies {
@@ -100,6 +104,24 @@ extension KeyboardFocusTests {
         let isNext = try await page.until { page.model.catchUp?.currentID == "s-fix" }
         #expect(isNext && merged())
         #expect(page.model.catchUp?.outcomes["s-merge"] == .merged)
+      }
+    }
+
+    @Test("a number answers a task, and Return begins an answer in words @human-tasks.AC543102")
+    func aNumberAnswersATask() async throws {
+      let tasks = [
+        HumanTask(id: "t1", chatID: "c-q1", title: "Which plan?", body: "Both are **live**.", options: ["Pro", "Free"]),
+        HumanTask(id: "t2", chatID: "c-q1", title: "Pay once with a real card"),
+      ]
+      try await begin(["s-question/t1", "s-question/t2"], tasks: tasks) { page in
+        page.press("2")
+        let isNext = try await page.until { page.model.catchUp?.currentID == "s-question/t2" }
+        #expect(isNext && page.fake.calls.contains("answer task t1 Free"))
+
+        try await Task.sleep(for: .milliseconds(400))
+        page.press("\r", 36)
+        let isTyping = try await page.until { AppModel.isTextEntry(page.window.firstResponder) }
+        #expect(isTyping)
       }
     }
 

@@ -15,6 +15,7 @@ import (
 	"github.com/recurser/bossalib/contract/plugin/agentruntime"
 	"github.com/recurser/bossalib/contract/plugin/agentsession"
 	"github.com/recurser/bossalib/contract/plugin/claudetranscript"
+	"github.com/recurser/bossalib/contract/plugin/userturn"
 	bossanovav1 "github.com/recurser/bossalib/gen/bossanova/v1"
 )
 
@@ -355,6 +356,9 @@ func readTranscript(path string, maxMessages int32) (messages []*bossanovav1.Cha
 			return
 		}
 
+		if role == "user" {
+			text = userturn.UnquoteLeadingPath(text)
+		}
 		all = append(all, &bossanovav1.ChatMessage{
 			Role:      role,
 			Text:      text,

@@ -40,7 +40,7 @@ public struct HeldMessage: Codable, Sendable, Equatable, Identifiable {
   public func waitingFor(agent: String, machine: String) -> String {
     switch reason {
     case .prompt: "Not sent yet: \(agent) is waiting on a prompt"
-    case .machineOffline: "Not sent yet: \(machine.isEmpty ? "the machine" : machine) is offline"
+    case .machineOffline: "Not sent yet: \(machine.isEmpty ? "the computer" : machine) is offline"
     case .phoneOffline: "Not sent yet: this iPhone is offline"
     }
   }

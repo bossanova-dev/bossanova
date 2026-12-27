@@ -17,7 +17,7 @@ struct SettingsScreen: View {
     NavigationStack(path: $path) {
       TokenForm {
         group("Personal", SettingsPages.personal(model))
-        group("Machines", SettingsPages.machines)
+        group("Your computers", SettingsPages.machines)
         if model.capabilities.contains(.organizations) {
           ForEach(organizations) { org in
             group(heading(org), SettingsPages.organization(org), also: org.name)
@@ -88,7 +88,7 @@ enum SettingsPages {
   }
 
   static let machines = [
-    Entry(page: .machines, label: "Computers", icon: .device), Entry(page: .repositories, label: "Repositories", icon: .repo),
+    Entry(page: .machines, label: "Computers", icon: .computer), Entry(page: .repositories, label: "Repositories", icon: .repo),
     Entry(page: .scheduler, label: "Scheduler", icon: .clock),
   ]
 
@@ -96,7 +96,7 @@ enum SettingsPages {
   static func organization(_ o: Organization) -> [Entry] {
     let pages: [(String, String, WebIconName)] = [
       ("general", "General", .gear), ("members", "Members", .members), ("repositories", "Repositories", .repo),
-      ("daemons", "Computers", .device), ("scheduler", "Scheduler", .clock), ("triggers", "Triggers", .bolt),
+      ("daemons", "Computers", .computer), ("scheduler", "Scheduler", .clock), ("triggers", "Triggers", .bolt),
       ("webhooks", "Webhooks", .link), ("proof-pages", "Review pages", .proof), ("notes", "Notes", .pencil),
       ("billing", "Billing", .card),
     ]

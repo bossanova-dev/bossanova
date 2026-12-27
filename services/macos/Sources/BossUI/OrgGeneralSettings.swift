@@ -103,8 +103,8 @@ struct OrgGeneralPage: View {
         value: Self.counted(repos, "repository", "repositories")
       ) { openPage(.org(org.id, "repositories")) }
       SettingsNavRow(
-        icon: .device, title: "Daemons", description: "Machines that run this organization’s sessions",
-        value: Self.counted(machineIDs.count, "daemon", "daemons")
+        icon: .computer, title: "Computers", description: "Computers that run this organization’s sessions",
+        value: Self.counted(machineIDs.count, "computer", "computers")
       ) { openPage(.org(org.id, "daemons")) }
       SettingsNavRow(
         icon: .clock, title: "Scheduler", description: "Runs that start on a schedule",

@@ -17,12 +17,12 @@ public struct DeviceNotVerifiedNotice: View {
   public var isEnrolled: Bool { model.account?.enrolment != nil }
 
   public var title: String {
-    isEnrolled ? "This Mac is enrolled" : "This Mac isn’t enrolled as a device"
+    isEnrolled ? "This opens in the web app" : "This Mac isn’t approved yet"
   }
 
   public var message: String {
     if isEnrolled {
-      return "This Mac is enrolled. Chats, terminals and transcripts on cloud machines open here in a later update; use the web app until then."
+      return "This Mac is approved, but it couldn’t open this one. The web app shows it."
     }
     return BackendError.deviceNotVerified.message
   }
@@ -31,7 +31,7 @@ public struct DeviceNotVerifiedNotice: View {
     if isEnrolled {
       return session == nil ? "Open web app" : "Open in browser"
     }
-    return "Enrol this Mac…"
+    return "Approve this Mac…"
   }
 
   var destination: URL {

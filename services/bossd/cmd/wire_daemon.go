@@ -194,6 +194,7 @@ func (w *daemonWiring) wireDaemon() {
 		AgentClients:         w.agentClients,
 		AddedAgents:          w.acpAgents,
 		Software:             w.newSoftwareManager(),
+		LookAgentProgram:     w.lookAgentCommand,
 		ModelUsage:           w.modelUsage,
 		Worktrees:            w.worktrees,
 		Provider:             w.ghProvider,
@@ -254,6 +255,7 @@ func (w *daemonWiring) wireDaemon() {
 	// would read as a live resolver and panic on the first attachment.
 	if w.chatUploadMgr != nil {
 		daemonConfig.ChatAttachments = w.chatUploadMgr
+		daemonConfig.ChatFiles = w.chatUploadMgr
 	}
 	w.srv = server.New(daemonConfig)
 	// Cron chat runs use the callback worker's delivery path, which is the
@@ -273,6 +275,9 @@ func (w *daemonWiring) wireDaemon() {
 	w.srv.SetHeldReplies(w.heldReplies, w.chatCloudContext())
 	w.lifecycle.SetHeldReplies(w.heldReplies)
 	w.srv.SetHumanTasks(w.humanTasks)
+	if w.teams != nil {
+		w.srv.SetTeamDirectory(w.teams)
+	}
 	w.archiveSeam.Store(w.srv)
 	w.subagentPoolServer.Store(w.srv)
 
@@ -341,6 +346,7 @@ func (w *daemonWiring) wireDaemon() {
 		w.cmdHandlerStream.Settings = w.srv
 		w.cmdHandlerStream.AddedAgents = w.srv
 		w.cmdHandlerStream.Software = w.srv
+		w.cmdHandlerStream.AgentSignIn = w.srv
 		if w.cmdHandlerStream.Triggers != nil {
 			w.cmdHandlerStream.Triggers.Creator = w.srv
 		}

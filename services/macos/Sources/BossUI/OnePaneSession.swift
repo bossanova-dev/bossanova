@@ -39,13 +39,14 @@ private struct OnePaneSessionWithChats: View {
   /// The chats, but for one deleted that Undo can still bring back.
   var list: ChatList { model.staying(stored) }
   var labels: [String: String] { list.labels(sessionTitle: session.title) }
+  var noChat: NoChat { NoChat(list, isLoading: $stored.isLoading, error: $stored.loadError) }
 
   var body: some View {
     let screen = screen
     VStack(spacing: 0) {
       OnePaneHeader(session: session, model: model, screen: screen, list: list, labels: labels)
       OnePaneButtons(session: session, model: model, screen: screen, chatCount: list.chats.count)
-      OnePaneBody(session: session, model: model, screen: screen, list: list, isLoading: $stored.isLoading, labels: labels)
+      OnePaneBody(session: session, model: model, screen: screen, list: list, noChat: noChat, labels: labels)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .modifier(MergeFinish(model: model, hasMerged: hasMerged))
     }
@@ -296,7 +297,7 @@ struct OnePaneBody: View {
   let model: AppModel
   let screen: OnePaneScreen
   let list: ChatList
-  let isLoading: Bool
+  let noChat: NoChat
   let labels: [String: String]
   @Environment(\.openWindow) var openWindow
 
@@ -310,7 +311,7 @@ struct OnePaneBody: View {
       if let chat = list.chats.first(where: { $0.id == id }) {
         TranscriptView(session: session, chat: chat, model: model).id(chat.id)
       } else {
-        NoChatState(isDaemonOffline: list.isDaemonOffline)
+        NoChatState(why: noChat, model: model)
       }
     }
   }
@@ -322,8 +323,10 @@ struct OnePaneBody: View {
         if list.isDaemonOffline {
           note("The computer is offline. Waiting for it to come back.")
         }
-        if list.chats.isEmpty, isLoading {
-          note("Loading chats…")
+        switch noChat {
+        case .loading: note(noChat.line)
+        case .unread(let reason): note("\(noChat.line). \(reason)")
+        default: EmptyView()
         }
         ForEach(list.newestFirst) { chat in
           Button { model.go(.chat(chat.id)) } label: {

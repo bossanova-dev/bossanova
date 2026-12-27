@@ -73,7 +73,12 @@ struct MembersPage: View {
         }
       }
     } content: {
-      if let error { SettingsListEmpty(text: error) }
+      if let error {
+        SettingsListEmpty(text: error, retry: reload)
+      } else if members.isEmpty {
+        // Whoever reads the list is on it, so an empty one is not read yet.
+        SettingsListEmpty(text: "Loading members…")
+      }
       if error == nil, shown.isEmpty, !members.isEmpty { SettingsListEmpty(text: "No members match.") }
       if !shown.isEmpty {
         SettingsTable(
@@ -221,6 +226,7 @@ struct SettingsConfirmSheet: View {
   let title: String
   let message: String
   let confirmLabel: String
+  var isDestructive = true
   let run: @MainActor () async throws -> Void
   @Environment(\.dismiss) var dismiss
   @State var error: String?
@@ -236,8 +242,8 @@ struct SettingsConfirmSheet: View {
         Button("Cancel") { dismiss() }
           .pillButton()
           .keyboardShortcut(.cancelAction)
-        Button(confirmLabel, role: .destructive, action: confirm)
-          .pillButton(.danger)
+        Button(confirmLabel, role: isDestructive ? .destructive : nil, action: confirm)
+          .pillButton(isDestructive ? .danger : .accent)
           .keyboardShortcut(.defaultAction)
           .disabled(isBusy)
       }

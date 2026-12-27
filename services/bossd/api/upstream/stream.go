@@ -744,6 +744,7 @@ type StreamClient struct {
 	daemonSettings     DaemonSettingsHandler
 	addedAgents        func() AddedAgentServer
 	software           func() SoftwareServer
+	agentSignIn        func() AgentSignInServer
 	usageShare         UsageShareState
 	usageRecorder      SharedUsageRecorder
 	transferHandler    TransferHandler
@@ -1038,13 +1039,11 @@ type StreamClientConfig struct {
 	DaemonSettings DaemonSettingsHandler
 	AddedAgents    func() AddedAgentServer // the server, built after the stream
 	Software       func() SoftwareServer
+	AgentSignIn    func() AgentSignInServer
 	UsageShare     UsageShareState
 	UsageRecorder  SharedUsageRecorder
-	// TransferHandler is optional. When nil, the dispatcher ACKs
-	// TransferConfirmed and TransferCancel as idempotent no-ops and fails
-	// the initial Transfer command with "not yet implemented" — preserving
-	// the T3.6 behaviour. Real daemons wire a concrete implementation in
-	// the task that lands the source/target session-lifecycle work.
+	// TransferHandler is optional. When nil, TransferConfirmed and TransferCancel
+	// are acked as no-ops and Transfer fails with "not yet implemented".
 	TransferHandler TransferHandler
 	Webhooks        WebhookCommandDispatcher
 	Attacher        SessionAttacher
@@ -1156,6 +1155,7 @@ func NewStreamClient(cfg StreamClientConfig) *StreamClient {
 		daemonSettings:   cfg.DaemonSettings,
 		addedAgents:      cfg.AddedAgents,
 		software:         cfg.Software,
+		agentSignIn:      cfg.AgentSignIn,
 		usageShare:       cfg.UsageShare,
 		usageRecorder:    cfg.UsageRecorder,
 		transferHandler:  cfg.TransferHandler,

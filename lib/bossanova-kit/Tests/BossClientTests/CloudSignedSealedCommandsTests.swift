@@ -120,6 +120,31 @@ import Testing
     }
   }
 
+  @Test func aTasksAnswerIsSignedOverItsSealedBodyAndADismissalAndAHandOverAreSigned() async throws {
+    let mac = try Self.mac()
+    let task = HumanTask(id: "t1", chatID: "c1", title: "Which plan?")
+    #expect(try await mac.backend.closeTask(task, sessionID: "s1", answer: "marker-answer"))
+    #expect(try await mac.backend.closeTask(task, sessionID: "s1", answer: nil))
+
+    let answer = try mac.request("ProxyAnswerHumanTask")
+    let sent = try mac.sent(Bossanova_V1_ProxyAnswerHumanTaskRequest.self, answer)
+    let statement = try mac.statement(of: answer)
+    #expect(statement.command == ViewerCommand.answerHumanTask(sent))
+    let arm = statement.command.answerHumanTask
+    try Self.expectSignedOverSealedBody(
+      statement, sealedBody: arm.sealedBody, hasSealedBody: sent.hasSealedBody && arm.hasSealedBody, plaintext: ["marker-answer"])
+    #expect(sent.answer.isEmpty && arm.humanTaskID == "t1" && arm.agentSessionID == "c1")
+
+    let dismissal = try mac.request("ProxyCancelHumanTask")
+    let dismissed = try mac.sent(Bossanova_V1_ProxyCancelHumanTaskRequest.self, dismissal)
+    #expect(try mac.statement(of: dismissal).command == ViewerCommand.cancelHumanTask(dismissed))
+
+    try await mac.backend.assignTask(task, sessionID: "s1", to: OrganizationMember(id: "m1", name: "Sam", email: "", userID: "u-sam"))
+    let handOver = try mac.request("ProxyAssignHumanTask")
+    let handed = try mac.sent(Bossanova_V1_ProxyAssignHumanTaskRequest.self, handOver)
+    #expect(try mac.statement(of: handOver).command == ViewerCommand.assignHumanTask(handed) && handed.assignee == "u-sam")
+  }
+
   @Test func newSessionStreamOpensSignedOverTheSealedBodyItSends() async throws {
     let mac = try Self.mac()
     let repository = Repository(

@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
-import ts from 'typescript'
+import ts from '@typescript/typescript6'
 import { isMainModule } from '../../skills-toolbox/main-module.mjs'
 import { BINARY_EXT, trackedFiles } from '../dev/tree-scan-lib.mjs'
 import { rewritePathTokens } from '../layout/move.mjs'
@@ -16,7 +16,7 @@ const generated = (file) => file.startsWith(`${SRC}gen/`)
 /** Find module strings through syntax, including Vitest calls and import types. */
 function moduleLiterals(file, source) {
   const ast = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
-  /** @type {import('typescript').StringLiteralLike[]} */
+  /** @type {import('@typescript/typescript6').StringLiteralLike[]} */
   const literals = []
   function visit(node) {
     let literal

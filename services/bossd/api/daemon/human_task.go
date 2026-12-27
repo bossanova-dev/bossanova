@@ -18,6 +18,7 @@ type humanTaskStore interface {
 	Get(ctx context.Context, id string) (domain.HumanTask, error)
 	List(ctx context.Context, sessionID string, shouldIncludeClosed bool) ([]domain.HumanTask, error)
 	MarkClosed(context.Context, domain.HumanTaskClose) (domain.HumanTask, error)
+	UpdateAssignee(context.Context, domain.HumanTaskAssignment) (domain.HumanTask, error)
 }
 
 // SetHumanTasks turns human tasks on. Call it before the server handles requests.
@@ -26,7 +27,7 @@ func (s *Server) SetHumanTasks(store humanTaskStore) { s.humanTasks = store }
 func humanTaskError(err error) error {
 	code := connect.CodeInternal
 	switch {
-	case errors.Is(err, domain.ErrHumanTaskInvalid):
+	case errors.Is(err, domain.ErrHumanTaskInvalid), errors.Is(err, domain.ErrNotTeamMember):
 		code = connect.CodeInvalidArgument
 	case errors.Is(err, domain.ErrNotFound):
 		return connect.NewError(connect.CodeNotFound, errors.New("no such task, or its chat is gone"))
@@ -34,6 +35,8 @@ func humanTaskError(err error) error {
 		code = connect.CodeFailedPrecondition
 	case errors.Is(err, domain.ErrHumanTaskAuthority), errors.Is(err, domain.ErrCloudTarget):
 		code = connect.CodePermissionDenied
+	case errors.Is(err, domain.ErrTeamUnavailable):
+		code = connect.CodeUnavailable
 	}
 	return connect.NewError(code, err)
 }
@@ -59,8 +62,13 @@ func (s *Server) CreateHumanTask(ctx context.Context, req *connect.Request[pb.Cr
 	if chatID == "" {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("agent_session_id is required: name the chat that asks"))
 	}
+	assignee, err := s.humanTaskAssigneeForChat(ctx, chatID, msg.GetAssignee())
+	if err != nil {
+		return nil, err
+	}
 	task, isNew, err := s.humanTasks.Create(ctx, domain.CreateHumanTaskParams{
 		AgentSessionID: chatID, Title: msg.GetTitle(), Body: msg.GetBody(), Options: msg.GetOptions(), IdempotencyKey: msg.GetIdempotencyKey(),
+		Assignee: assignee,
 	})
 	if errors.Is(err, domain.ErrNotFound) {
 		return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("chat not found: %s", chatID))
@@ -120,21 +128,29 @@ func (s *Server) CancelHumanTask(ctx context.Context, req *connect.Request[pb.Ca
 	return connect.NewResponse(&pb.CancelHumanTaskResponse{HumanTask: humanTaskToProto(task)}), nil
 }
 
-func (s *Server) closeHumanTask(ctx context.Context, id, chatID string, decide func(*domain.CallerPrincipal, domain.HumanTask) (domain.HumanTaskClose, error)) (domain.HumanTask, error) {
+// humanTaskToChange reads a task the request may change, and who asks.
+func (s *Server) humanTaskToChange(ctx context.Context, id string) (domain.HumanTask, *domain.CallerPrincipal, error) {
 	if err := s.requireHumanTasks(); err != nil {
-		return domain.HumanTask{}, err
+		return domain.HumanTask{}, nil, err
 	}
 	task, err := s.humanTasks.Get(ctx, strings.TrimSpace(id))
 	if err != nil {
-		return domain.HumanTask{}, humanTaskError(err)
+		return domain.HumanTask{}, nil, humanTaskError(err)
 	}
 	if !domain.CloudRepoAllowed(ctx, task.RepoID) {
-		return domain.HumanTask{}, humanTaskError(domain.ErrCloudTarget)
+		return domain.HumanTask{}, nil, humanTaskError(domain.ErrCloudTarget)
 	}
 	// A cloud command has no local principal: its signature was checked already.
-	var caller *domain.CallerPrincipal
 	if p, ok := callerFrom(ctx); ok {
-		caller = &p
+		return task, &p, nil
+	}
+	return task, nil, nil
+}
+
+func (s *Server) closeHumanTask(ctx context.Context, id, chatID string, decide func(*domain.CallerPrincipal, domain.HumanTask) (domain.HumanTaskClose, error)) (domain.HumanTask, error) {
+	task, caller, err := s.humanTaskToChange(ctx, id)
+	if err != nil {
+		return domain.HumanTask{}, err
 	}
 	closing, err := decide(caller, task)
 	if err != nil {
@@ -156,7 +172,7 @@ func (s *Server) closeHumanTask(ctx context.Context, id, chatID string, decide f
 // The change is stored, so a failure here only delays what clients see.
 func (s *Server) humanTaskChanged(ctx context.Context, task domain.HumanTask, event string) {
 	s.logger.Info().Str("human_task_id", task.ID).Str("session_id", task.SessionID).Str("agent_session_id", task.AgentSessionID).
-		Str("state", string(task.State)).Str("answered_by", task.AnsweredBy).Msg(event)
+		Str("state", string(task.State)).Str("answered_by", task.AnsweredBy).Str("assignee_user_id", task.Assignee.UserID).Msg(event)
 	if s.onSessionUpdated == nil {
 		return
 	}
@@ -210,6 +226,7 @@ func humanTaskToProto(t domain.HumanTask) *pb.HumanTask {
 		Title: t.Title, Body: t.Body, Options: t.Options, State: humanTaskStates[t.State], CreatedAt: timestamppb.New(t.CreatedAt),
 		Answer: t.Answer, AnsweredByAgentSessionId: t.AnsweredBy, ConfidenceReason: t.ConfidenceReason,
 		DeliveryState: humanTaskDeliveryStates[t.Delivery], DeliveryReason: t.DeliveryReason,
+		AssigneeUserId: t.Assignee.UserID, AssigneeName: t.Assignee.Name,
 	}
 	if t.State == domain.HumanTaskAnswered && t.ClosedAt != nil {
 		out.AnsweredAt = timestamppb.New(*t.ClosedAt)

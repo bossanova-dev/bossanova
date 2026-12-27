@@ -73,12 +73,12 @@ func wrappedStartFailure(account string) error {
 	return fmt.Errorf("start session 7537b946802ea033: start tmux chat: agent start failed after 1 attempts: %w", cause)
 }
 
-// TestFailedFiresAreCountedAndAlerted is the delta outage as the scheduler saw
+// TestFailedFiresAreCountedAndAlerted_ScheduledJobs_AC549901 is the delta outage as the scheduler saw
 // it: a codex build cron whose every fire failed before a session existed.
 // Each failure is counted on the job with its cause, the operator gets one
 // note when the streak reaches FailedFiresToAlert, the refused account is
 // failed, and the next successful spawn clears the streak.
-func TestFailedFiresAreCountedAndAlerted(t *testing.T) {
+func TestFailedFiresAreCountedAndAlerted_ScheduledJobs_AC549901(t *testing.T) {
 	store := newFakeStore()
 	job := makeJob("ab4946269cef9e75", "@every 1m", true)
 	job.Name = "bs-build"
@@ -117,6 +117,9 @@ func TestFailedFiresAreCountedAndAlerted(t *testing.T) {
 	}
 	if !strings.Contains(note.Body, "bs-build") || !strings.Contains(note.Body, "unauthorized (401)") {
 		t.Errorf("note body %q must name the cron and the cause", note.Body)
+	}
+	if strings.Contains(note.Body, "`boss ") {
+		t.Errorf("note body %q names a command, and the apps show it as it is", note.Body)
 	}
 	if _, ok := accounts.failed["c981983a4a73e555"]; !ok {
 		t.Errorf("refused account was not failed: %v", accounts.failed)

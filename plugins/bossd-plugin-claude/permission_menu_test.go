@@ -386,3 +386,13 @@ func TestPlanQuestionAnswer_PermissionDialog(t *testing.T) {
 		}
 	})
 }
+
+func TestToolDescriptionIsNotACaution_Chat_AC549001(t *testing.T) {
+	q := readMenu(t, readPane(t, "permission/mcp_tool_long_2_1_358.txt"))
+	if q.GetWarning() != "" || q.GetText() != "Do you want to proceed?" || len(q.GetOptions()) != 3 {
+		t.Fatalf("question = %v, want no caution", q)
+	}
+	if want := "text: \"milk\"\n\nAbout the notes — Add Note Tool:\nAdds a note to the shared list. "; !strings.HasPrefix(q.GetDetail(), want) || strings.Contains(q.GetDetail(), "ctrl+o") {
+		t.Fatalf("detail = %q, want the input and then the description", q.GetDetail())
+	}
+}

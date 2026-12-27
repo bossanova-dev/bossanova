@@ -1,6 +1,7 @@
 import BossApp
 import BossClient
 import BossCore
+import Sharing
 import SwiftUI
 
 // The parts every form, list and sheet is made of. A screen takes its rows, notes, pickers and
@@ -451,9 +452,26 @@ struct LoadingNote: View {
 /// What went wrong, on the row or under the field it stopped.
 struct ErrorNote: View {
   let text: String
-  init(_ text: String) { self.text = text }
+  /// Reads again, where the trouble is something that could not be read.
+  let retry: (() -> Void)?
+  init(_ text: String, retry: (() -> Void)? = nil) { (self.text, self.retry) = (text, retry) }
 
   var body: some View {
+    if let retry {
+      VStack(alignment: .leading, spacing: 0) {
+        words
+        Button("Try again", action: retry)
+          .buttonStyle(.borderless)
+          .font(Face.smallMedium)
+          .foregroundStyle(Token.link)
+          .frame(minHeight: Phone.target)
+      }
+    } else {
+      words
+    }
+  }
+
+  var words: some View {
     HStack(alignment: .firstTextBaseline, spacing: Scale.sp6) {
       Image(web: .info, size: Scale.iconMd).alignmentGuide(.firstTextBaseline) { $0.height - Scale.sp2 }
       Text(text).fixedSize(horizontal: false, vertical: true)
@@ -471,9 +489,36 @@ struct ListState: View {
   let count: Int?
   let loading: String
   let empty: String
+  var retry: (() async -> Void)?
 
   var body: some View {
-    if let error { ErrorNote(error) } else if let count { if count == 0 { ListNote(text: empty) } } else { LoadingNote(loading) }
+    if let error { ErrorNote(error, retry: retry.map { read in { Task { await read() } } }) } else if let count { if count == 0 { ListNote(text: empty) } } else { LoadingNote(loading) }
+  }
+}
+
+/// Why a list that keeps itself up to date shows no rows: it could not be read, it is on its way, or
+/// there are none. `none` also covers rows a search has hidden.
+struct NoRows<Rows: Collection & Sendable>: View {
+  let rows: SharedReader<Rows>
+  let none: String
+  let model: AppModel
+  init(_ rows: SharedReader<Rows>, _ none: String, model: AppModel) { (self.rows, self.none, self.model) = (rows, none, model) }
+
+  var body: some View {
+    switch NoRowsReason(isEmpty: rows.wrappedValue.isEmpty, isLoading: rows.isLoading, error: rows.loadError) {
+    case .unread(let why): ErrorNote(why) { model.router.readAgain() }
+    case .loading: LoadingNote()
+    case .none: ListNote(text: none)
+    }
+  }
+}
+
+enum NoRowsReason: Equatable {
+  case unread(String), loading, none
+
+  /// `isEmpty` is whether nothing was read, not whether a search has hidden it all.
+  init(isEmpty: Bool, isLoading: Bool, error: (any Error)?) {
+    self = if !isEmpty { .none } else if let error { .unread(error.localizedDescription) } else if isLoading { .loading } else { .none }
   }
 }
 
@@ -567,27 +612,6 @@ extension View {
   /// Words quoted from elsewhere, behind Linear's bar.
   func quoteBar() -> some View {
     padding(.leading, Scale.sp12).overlay(alignment: .leading) { Capsule().fill(Token.quoteBar).frame(width: Scale.sp3) }
-  }
-}
-
-/// A command to run on a machine: a tap copies it.
-struct CommandRow: View {
-  let title: String
-  let detail: String
-  let command: String
-  let model: AppModel
-
-  var body: some View {
-    VStack(alignment: .leading, spacing: Scale.sp8) {
-      RowWords(title: title, detail: detail)
-      CopyValue(text: command, value: command, model: model)
-        .font(Face.monoMini)
-        .foregroundStyle(Palette.body)
-        .padding(.horizontal, Scale.sp12)
-        .padding(.vertical, Scale.sp4)
-        .codeBox()
-    }
-    .padding(.vertical, Scale.sp4)
   }
 }
 

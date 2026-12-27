@@ -68,32 +68,25 @@ struct QuestionPane: View {
         if let error = $transcript.loadError { ErrorNote(error.localizedDescription) }
         // The chat's own status says when a question is over; until it is read, the session asks.
         if let q = transcript.lastQuestion, chat.map({ $0.status == .question }) ?? true {
-          QuestionCard(question: q, agent: agent, canAnswer: model.capabilities.contains(.answerQuestions) && !isSending,
+          QuestionCard(question: q, agent: agent, canAnswer: model.capabilities.contains(.answerQuestions),
             words: model.draft(.answer(chatID: chatID, questionID: q.id)), isFloating: false) {
             close()
             model.open(sessionID: session.id, tab: .terminal, chatID: chatID)
           } answer: { a in
-            send { await model.submit(a, to: q, session: session, chatID: chatID) }
+            Keyboard.close()
+            guard await model.submit(a, to: q, session: session, chatID: chatID) else { return false }
+            close()
+            return true
           }
-          .id(q.id)
+          .id(q.asked)
         } else {
           reply
         }
       }
-      Button {
+      OpenChatLink {
         close()
         model.open(sessionID: session.id, tab: .chats, chatID: chatID)
-      } label: {
-        HStack(spacing: Scale.sp6) {
-          Image(web: .chat, size: Scale.iconLg)
-          Text("Open the chat")
-        }
-        .font(Face.smallMedium)
-        .foregroundStyle(Token.link)
-        .frame(maxWidth: .infinity, minHeight: Phone.target)
-        .contentShape(Rectangle())
       }
-      .buttonStyle(.plain)
     }
     .safeProseLinks()
   }

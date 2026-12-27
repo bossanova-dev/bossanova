@@ -6,8 +6,7 @@ import Sharing
 import SwiftUI
 
 /// Security & access, as the web lays it out: the browsers this Mac approves for encrypted
-/// terminals, the commands that approve and revoke credential devices, and the person's API
-/// tokens.
+/// terminals, and the person's API tokens.
 struct SecurityPage: View {
   let model: AppModel
   @SharedReader(.organizations) var organizations
@@ -20,15 +19,6 @@ struct SecurityPage: View {
   @State var revoking: APIToken?
   @State var comparing: DeviceList.Device?
 
-  static let credentialCommands: [(title: String, detail: String, command: String)] = [
-    ("See every machine and its state", "Approved, waiting for approval or revoked", "boss account devices ls"),
-    (
-      "Approve a waiting machine", "Run it on an approved machine after comparing the fingerprint",
-      "boss account devices approve <daemon-id> --fingerprint <fingerprint>"
-    ),
-    ("Revoke a machine", "It stops receiving credentials at once", "boss account devices revoke <daemon-id>"),
-  ]
-
   var body: some View {
     SettingsPage("Security & access") {
       if let cloud = router.current as? CloudBackend, let account = model.account {
@@ -36,11 +26,6 @@ struct SecurityPage: View {
           .id(CloudDeviceEnrolSection.Identity(account: account, cloud: cloud))
       }
       ViewerDevicesSection(model: model, pairURL: webURL("settings/security"))
-      SettingsSection("Credential devices") {
-        ForEach(Self.credentialCommands, id: \.command) { row in
-          SettingsCommandRow(title: row.title, description: row.detail, command: row.command)
-        }
-      }
       SettingsSection("API tokens") {
         if let created {
           SettingsSecretRow(title: "Your new token \(created.name)", value: created.plaintext) { self.created = nil }
@@ -53,6 +38,7 @@ struct SecurityPage: View {
           }
         }
         SettingsEmptyRow(note: emptyNote) {
+          if tokens == nil, error != nil { Button("Try again") { Task { await reload() } }.pillButton(small: true) }
           Button { isNewShown = true } label: { ButtonLabel(title: "New token", icon: .plus) }.ghostButton()
         }
       }

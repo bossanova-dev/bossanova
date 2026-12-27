@@ -29,8 +29,8 @@ import Testing
 
   @Test func aFreeAccountIsNotToldToSubscribeForItsMachines() {
     let free = OrgBilling(freeMachineCount: 2)
-    #expect(free.planlessNote == "Free plan. Start Cloud for more than 2 machines, teams, triggers and webhooks.")
-    #expect(free.cloudFeatures == "More than 2 machines, teams, triggers and webhooks")
+    #expect(free.planlessNote == "Free plan. Start Cloud for more than 2 computers, teams, triggers and webhooks.")
+    #expect(free.cloudFeatures == "More than 2 computers, teams, triggers and webhooks")
     #expect(OrgBilling().planlessNote.hasPrefix("No subscription."))
   }
 

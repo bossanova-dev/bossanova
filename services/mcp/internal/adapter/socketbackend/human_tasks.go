@@ -47,3 +47,11 @@ func (b *Backend) CancelHumanTask(ctx context.Context, id string) (*pb.HumanTask
 	}
 	return resp.Msg.GetHumanTask(), nil
 }
+
+func (b *Backend) AssignHumanTask(ctx context.Context, id, assignee string) (*pb.HumanTask, error) {
+	resp, err := b.rpc.AssignHumanTask(ctx, connect.NewRequest(&pb.AssignHumanTaskRequest{Id: id, Assignee: assignee}))
+	if err != nil {
+		return nil, err
+	}
+	return resp.Msg.GetHumanTask(), nil
+}

@@ -380,9 +380,34 @@ For Boss Cloud:
 
 - When a daemon disconnects, Boss Cloud deletes its session rows after a short
   wait. The machine stays on your account until you remove it.
-- Bug reports persist indefinitely.
+- Bug reports stay until you delete your account.
 - Boss Cloud does not duplicate WorkOS profile storage; it re-validates
   JWTs against WorkOS on every connect.
+
+## Deleting your account
+
+In the iPhone or Mac app, or on the web, open
+**Settings → Profile → Delete account**. The page lists what happens before you
+agree. You sign in once more to show it's you, and the account is deleted
+straight away. Nobody restores it afterwards.
+
+Boss Cloud deletes your profile, devices, tokens, views, scheduled jobs,
+triggers, webhooks, bug reports, proof pages and mailing list entry, and your
+WorkOS user. Any plan you pay for ends, and the time left is not refunded. An
+organization with nobody else in it is deleted. You leave the others, and they
+carry on. If you are the only owner of an organization that has other members,
+the page asks you to give it another owner first.
+
+These stay:
+
+- **Your computers:** your sessions, agents and code. The computers are
+  signed out.
+- **Stripe:** records of past payments.
+- **PostHog, Google Analytics:** the usage events already recorded, as
+  described in [What our servers record](#what-our-servers-record).
+- **Boss Cloud:** a one-way hash of your WorkOS user ID, so that a machine
+  still holding an old sign-in does not bring the account back, and an audit
+  entry that says an account was deleted.
 
 ## The opt-out path
 

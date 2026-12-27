@@ -86,3 +86,20 @@ func (c *RemoteClient) CancelHumanTask(ctx context.Context, id string) (*pb.Huma
 	task.State = resp.Msg.GetState()
 	return task, nil
 }
+
+// AssignHumanTask gives back the name it was asked for: the cloud does not say
+// which member the machine found.
+func (c *RemoteClient) AssignHumanTask(ctx context.Context, id, assignee string) (*pb.HumanTask, error) {
+	task, err := c.GetHumanTask(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := c.rpc.ProxyAssignHumanTask(ctx, connect.NewRequest(&pb.ProxyAssignHumanTaskRequest{
+		SessionId: task.GetSessionId(), AgentSessionId: task.GetAgentSessionId(), HumanTaskId: task.GetId(), Assignee: assignee,
+	}))
+	if err != nil {
+		return nil, rpcerror.WrapError(err)
+	}
+	task.State, task.AssigneeUserId, task.AssigneeName = resp.Msg.GetState(), "", assignee
+	return task, nil
+}

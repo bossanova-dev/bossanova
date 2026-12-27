@@ -38,7 +38,7 @@ public struct MenuBarContent: View {
   public var body: some View {
     VStack(spacing: 0) {
       FrameHeader {
-        ConnectionLine(state: connection, text: connection.text(host: machines.first?.hostname ?? "bossd"))
+        ConnectionLine(state: connection, text: connection.text(host: machines.first?.hostname ?? "this Mac"))
         Spacer(minLength: 0)
         UpdateReadyLine()
       }

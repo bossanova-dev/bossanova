@@ -2,6 +2,7 @@ package terminal
 
 import (
 	"fmt"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -171,12 +172,15 @@ func (m *menu) view(width, height int) []string {
 	if m.q.Title != "" {
 		rows = append(rows, bold.Render(ansi.Truncate(" "+m.q.Title, width, "…")))
 	}
-	text := wrap(m.q.Text, width-2)
+	text := wrap(markdownLink.ReplaceAllString(m.q.Text, "$1"), width-2)
 	if most := max(1, height/3); len(text) > most {
 		text = append(text[:most-1], "…")
 	}
 	for _, line := range text {
 		rows = append(rows, " "+line)
+	}
+	for _, link := range markdownLink.FindAllStringSubmatch(m.q.Text, -1) {
+		rows = append(rows, linkRows(link[2], width)...)
 	}
 	rows = append(rows, "")
 
@@ -191,6 +195,18 @@ func (m *menu) view(width, height int) []string {
 
 	rows = append(rows, m.list(width, max(1, height-len(rows)-len(foot)))...)
 	return append(rows, foot...)
+}
+
+var markdownLink = regexp.MustCompile(`\[([^\]]+)\]\((https?://[^)\s]+)\)`)
+
+// linkRows shows a whole address with nothing added, so it can be copied, and
+// each of its rows opens it.
+func linkRows(address string, width int) []string {
+	rows := strings.Split(ansi.Hardwrap(address, width, false), "\n")
+	for i := range rows {
+		rows[i] = ansi.SetHyperlink(address) + rows[i] + ansi.ResetHyperlink()
+	}
+	return rows
 }
 
 func (m *menu) help() string {

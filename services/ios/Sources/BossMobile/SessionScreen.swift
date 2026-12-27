@@ -29,14 +29,33 @@ struct SessionScreen: View {
       if model.capabilities.contains(.machineContent) {
         SessionWithChats(step: step, session: s, model: model)
       } else {
-        SessionBody(step: step, session: s, model: model, list: ChatList(), isLoading: false) {}
+        SessionBody(step: step, session: s, model: model, list: ChatList(), isLoading: false, error: nil) {}
       }
-    } else if $alone.loadError == nil {
-      PageLoading()
+    } else if let error = $alone.loadError {
+      SessionMissing(error: error, model: model)
     } else {
-      EmptyNote(title: "Session not found", message: "It may have been archived or moved.", icon: .sessions)
-        .background(Palette.content.ignoresSafeArea())
+      PageLoading()
     }
+  }
+}
+
+/// In place of a session that does not exist, or that its computer or the cloud did not answer for,
+/// which is not the same.
+struct SessionMissing: View {
+  let error: any Error
+  let model: AppModel
+
+  var isGone: Bool { (error as? BackendError)?.kind == .notFound }
+
+  var body: some View {
+    Group {
+      if isGone {
+        EmptyNote(title: "Session not found", message: "It may have been archived or moved.", icon: .sessions)
+      } else {
+        LoadFailure(title: "The session couldn’t be loaded", error: error, model: model)
+      }
+    }
+    .background(Palette.content.ignoresSafeArea())
   }
 }
 
@@ -54,7 +73,7 @@ private struct SessionWithChats: View {
   }
 
   var body: some View { 
-    SessionBody(step: step, session: session, model: model, list: list, isLoading: $list.isLoading) { try? await $list.load() }
+    SessionBody(step: step, session: session, model: model, list: list, isLoading: $list.isLoading, error: $list.loadError) { try? await $list.load() }
       .onChange(of: list.chats, initial: true) { note() }
       .onChange(of: session, initial: true) { note() }
       .onChange(of: $list.isLoading) { note() }
@@ -71,6 +90,7 @@ private struct SessionBody: View {
   @Bindable var model: AppModel
   let list: ChatList
   let isLoading: Bool
+  let error: (any Error)?
   let reload: () async -> Void
   @Dependency(\.date.now) var now
   @State private var title = ""
@@ -163,14 +183,14 @@ private struct SessionBody: View {
     switch screen {
     case .details: DetailsScreen(session: session, model: model, chats: list)
     case .chatList where !canReadChats: NotVerifiedNote(model: model, session: session)
-    case .chatList: ChatListScreen(session: session, model: model, list: list, labels: labels, isLoading: isLoading, reload: reload)
+    case .chatList: ChatListScreen(session: session, model: model, list: list, labels: labels, isLoading: isLoading, error: error, reload: reload)
     case .proof: ReviewScreen(session: session, model: model)
-    case .terminal: TerminalScreen(session: session, model: model, chat: shownChat ?? model.shownChat(in: list, of: session.id))
+    case .terminal: TerminalScreen(session: session, model: model, chat: shownChat ?? model.shownChat(in: list, of: session.id), error: error)
     case .chat(let id):
       if let chat = list.chats.first(where: { $0.id == id }) {
         ChatScreen(session: session, chat: chat, model: model).id(chat.id)
       } else {
-        ChatListScreen(session: session, model: model, list: list, labels: labels, isLoading: isLoading, reload: reload)
+        ChatListScreen(session: session, model: model, list: list, labels: labels, isLoading: isLoading, error: error, reload: reload)
       }
     }
   }
@@ -404,6 +424,7 @@ struct ChatListScreen: View {
   let list: ChatList
   let labels: [String: String]
   let isLoading: Bool
+  let error: (any Error)?
   let reload: () async -> Void
 
   var body: some View {
@@ -416,7 +437,11 @@ struct ChatListScreen: View {
         }
         // With its machine offline the chats are not known, so none is not said.
         if chats.isEmpty, !list.isDaemonOffline {
-          Group { if isLoading { LoadingNote("Loading chats…") } else { ListNote(text: "No chats yet") } }
+          Group {
+            if let error {
+              ErrorNote(error.localizedDescription) { model.router.readAgain() }
+            } else if isLoading { LoadingNote("Loading chats…") } else { ListNote(text: "No chats yet") }
+          }
             .padding(.vertical, Scale.sp32).frame(maxWidth: .infinity)
         }
         ForEach(chats) { chat in

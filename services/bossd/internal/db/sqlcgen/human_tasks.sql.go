@@ -22,10 +22,11 @@ func (q *Queries) CountHumanTasksOpen(ctx context.Context, agentSessionID string
 }
 
 const createHumanTask = `-- name: CreateHumanTask :execrows
-INSERT INTO human_tasks (id, agent_chat_id, title, body, options_json, idempotency_key, created_at)
-SELECT ?1, c.id, ?2, ?3, ?4, ?5, ?6
+INSERT INTO human_tasks (id, agent_chat_id, title, body, options_json, idempotency_key, assignee_user_id, assignee_name, created_at)
+SELECT ?1, c.id, ?2, ?3, ?4, ?5,
+    ?6, ?7, ?8
 FROM agent_chats c JOIN sessions s ON s.id = c.session_id
-WHERE c.agent_session_id = ?7 AND c.trashed_at IS NULL AND s.archived_at IS NULL
+WHERE c.agent_session_id = ?9 AND c.trashed_at IS NULL AND s.archived_at IS NULL
 LIMIT 1
 `
 
@@ -35,6 +36,8 @@ type CreateHumanTaskParams struct {
 	Body           string
 	OptionsJson    string
 	IdempotencyKey string
+	AssigneeUserID string
+	AssigneeName   string
 	CreatedAt      string
 	AgentSessionID string
 }
@@ -46,6 +49,8 @@ func (q *Queries) CreateHumanTask(ctx context.Context, arg CreateHumanTaskParams
 		arg.Body,
 		arg.OptionsJson,
 		arg.IdempotencyKey,
+		arg.AssigneeUserID,
+		arg.AssigneeName,
 		arg.CreatedAt,
 		arg.AgentSessionID,
 	)
@@ -56,7 +61,7 @@ func (q *Queries) CreateHumanTask(ctx context.Context, arg CreateHumanTaskParams
 }
 
 const getHumanTask = `-- name: GetHumanTask :one
-SELECT t.id, t.agent_chat_id, t.title, t.body, t.options_json, t.idempotency_key, t.state, t.answer, t.answered_by_agent_session_id, t.confidence_reason, t.closed_at, t.held_reply_id, t.delivered_at, t.created_at, c.agent_session_id, c.session_id, s.repo_id,
+SELECT t.id, t.agent_chat_id, t.title, t.body, t.options_json, t.idempotency_key, t.state, t.answer, t.answered_by_agent_session_id, t.confidence_reason, t.closed_at, t.held_reply_id, t.delivered_at, t.created_at, t.assignee_user_id, t.assignee_name, c.agent_session_id, c.session_id, s.repo_id,
     CAST(COALESCE(h.state, '') AS TEXT) AS held_state, CAST(COALESCE(h.reason, '') AS TEXT) AS held_reason
 FROM human_tasks t
 JOIN agent_chats c ON c.id = t.agent_chat_id
@@ -92,6 +97,8 @@ func (q *Queries) GetHumanTask(ctx context.Context, id string) (GetHumanTaskRow,
 		&i.HumanTask.HeldReplyID,
 		&i.HumanTask.DeliveredAt,
 		&i.HumanTask.CreatedAt,
+		&i.HumanTask.AssigneeUserID,
+		&i.HumanTask.AssigneeName,
 		&i.AgentSessionID,
 		&i.SessionID,
 		&i.RepoID,
@@ -119,7 +126,7 @@ func (q *Queries) GetHumanTaskIDByIdempotencyKey(ctx context.Context, arg GetHum
 }
 
 const listHumanTasks = `-- name: ListHumanTasks :many
-SELECT t.id, t.agent_chat_id, t.title, t.body, t.options_json, t.idempotency_key, t.state, t.answer, t.answered_by_agent_session_id, t.confidence_reason, t.closed_at, t.held_reply_id, t.delivered_at, t.created_at, c.agent_session_id, c.session_id, s.repo_id,
+SELECT t.id, t.agent_chat_id, t.title, t.body, t.options_json, t.idempotency_key, t.state, t.answer, t.answered_by_agent_session_id, t.confidence_reason, t.closed_at, t.held_reply_id, t.delivered_at, t.created_at, t.assignee_user_id, t.assignee_name, c.agent_session_id, c.session_id, s.repo_id,
     CAST(COALESCE(h.state, '') AS TEXT) AS held_state, CAST(COALESCE(h.reason, '') AS TEXT) AS held_reason
 FROM human_tasks t
 JOIN agent_chats c ON c.id = t.agent_chat_id
@@ -171,6 +178,8 @@ func (q *Queries) ListHumanTasks(ctx context.Context, arg ListHumanTasksParams) 
 			&i.HumanTask.HeldReplyID,
 			&i.HumanTask.DeliveredAt,
 			&i.HumanTask.CreatedAt,
+			&i.HumanTask.AssigneeUserID,
+			&i.HumanTask.AssigneeName,
 			&i.AgentSessionID,
 			&i.SessionID,
 			&i.RepoID,
@@ -235,6 +244,25 @@ type MarkHumanTaskDeliveredParams struct {
 func (q *Queries) MarkHumanTaskDelivered(ctx context.Context, arg MarkHumanTaskDeliveredParams) error {
 	_, err := q.db.ExecContext(ctx, markHumanTaskDelivered, arg.DeliveredAt, arg.HeldReplyID)
 	return err
+}
+
+const updateHumanTaskAssignee = `-- name: UpdateHumanTaskAssignee :execrows
+UPDATE human_tasks SET assignee_user_id = ?1, assignee_name = ?2
+WHERE id = ?3 AND state = 'open'
+`
+
+type UpdateHumanTaskAssigneeParams struct {
+	AssigneeUserID string
+	AssigneeName   string
+	ID             string
+}
+
+func (q *Queries) UpdateHumanTaskAssignee(ctx context.Context, arg UpdateHumanTaskAssigneeParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, updateHumanTaskAssignee, arg.AssigneeUserID, arg.AssigneeName, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const updateHumanTasksChat = `-- name: UpdateHumanTasksChat :exec

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { fileURLToPath } from 'node:url'
-import ts from 'typescript'
+import ts from '@typescript/typescript6'
 import { isMainModule } from '../../skills-toolbox/main-module.mjs'
 import { trackedFiles, readTrackedText, assertNonVacuousScan } from '../dev/tree-scan-lib.mjs'
 

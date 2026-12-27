@@ -26,6 +26,7 @@ go_library(
         "github_callback.go",
         "held_reply.go",
         "human_task.go",
+        "human_task_assignee.go",
         "note.go",
         "organization_roster.go",
         "pending_tracker_merge.go",

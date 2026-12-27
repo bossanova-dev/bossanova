@@ -44,7 +44,11 @@ struct MarkupScreen: View {
     .padding(.horizontal, Scale.sp10)
     .padding(.vertical, Scale.sp8)
     .frame(maxWidth: .infinity, maxHeight: .infinity)
-    .background(Palette.content.ignoresSafeArea())
+    .background {
+      // Around the picture, where a finger does not draw, a pull down closes it.
+      Palette.content.ignoresSafeArea().contentShape(Rectangle())
+        .gesture(DragGesture(minimumDistance: 20).onEnded { if $0.translation.height > 80, $0.translation.height > abs($0.translation.width) { close() } })
+    }
     .environment(\.colorScheme, .dark)
     .preferredColorScheme(.dark)
     .task {
@@ -59,9 +63,11 @@ struct MarkupScreen: View {
     .sensoryFeedback(.impact(weight: .light), trigger: pins)
   }
 
+  func close() { if markup == marked.markup { dismiss() } else { isAskingToDiscard = true } }
+
   var bar: some View {
     HStack {
-      GlassIconButton(icon: .x, label: "Close") { if markup == marked.markup { dismiss() } else { isAskingToDiscard = true } }
+      GlassIconButton(icon: .x, label: "Close", action: close)
       Spacer()
       Button("Add") { add() }.buttonStyle(.pillPrimary).disabled(markup.isEmpty || picture == nil)
     }

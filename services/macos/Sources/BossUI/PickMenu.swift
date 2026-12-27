@@ -14,6 +14,8 @@ struct PillMenu: View {
   let selected: String?
   /// The groups for what is typed.
   let groups: (String) -> [PickGroup]
+  /// Why there is nothing to choose, when it is not that nothing matches.
+  var empty: String?
   let pick: (String) -> Void
   /// Where the typed words go, when the caller looks the choices up as they change.
   var query: Binding<String>?
@@ -25,7 +27,7 @@ struct PillMenu: View {
       .buttonStyle(.plain)
       .menuPanel(isPresented: $isShown) {
         PickPanel(
-          placeholder: placeholder, isWide: isWide, selected: selected, groups: groups, query: query ?? $ownQuery
+          placeholder: placeholder, isWide: isWide, selected: selected, groups: groups, empty: empty, query: query ?? $ownQuery
         ) { value in
           pick(value)
           isShown = false
@@ -39,6 +41,7 @@ struct PickPanel: View {
   let isWide: Bool
   let selected: String?
   let groups: (String) -> [PickGroup]
+  var empty: String?
   @Binding var query: String
   let pick: (String) -> Void
   @State var highlight = -1
@@ -62,9 +65,10 @@ struct PickPanel: View {
       ScrollView {
         VStack(alignment: .leading, spacing: 0) {
           if rows.isEmpty {
-            Text("No matches")
+            Text(empty ?? "No matches")
               .font(.system(size: Scale.fsSmall))
               .foregroundStyle(Palette.secondary)
+              .fixedSize(horizontal: false, vertical: true)
               .padding(.horizontal, Scale.sp14)
               .padding(.vertical, Scale.sp8)
           }

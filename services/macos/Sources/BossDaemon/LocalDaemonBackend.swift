@@ -52,9 +52,9 @@ public struct LocalDaemonBackend: BossBackend {
     case .notFound: return BackendError(.notFound, message)
     case .unauthenticated, .permissionDenied: return BackendError(.unauthenticated, message)
     case .unimplemented:
-      return BackendError(.unsupported, "This version of bossd can't do that yet. Update Bossanova to use it.")
+      return BackendError(.unsupported, "This version of Bossanova can't do that yet. Update Bossanova to use it.")
     case .unavailable, .deadlineExceeded:
-      return BackendError(.offline, "bossd is not responding. Is the daemon running?", neverLeft: e.exception is DialFailure)
+      return BackendError(.offline, "Bossanova isn’t answering on this Mac.", neverLeft: e.exception is DialFailure)
     default:
       if needsUpdate(message) { return .updateNeeded }
       return .other(e.code, message)
@@ -190,7 +190,7 @@ public struct LocalDaemonBackend: BossBackend {
         if code != .ok { throw (error as? ConnectError).map(Self.map) ?? BackendError(.failed, "Could not restore the session") }
       }
     }
-    guard let restored else { throw BackendError(.failed, "bossd ended the restore without the session") }
+    guard let restored else { throw BackendError(.failed, "The restore ended without the session") }
     return restored
   }
 
@@ -260,6 +260,16 @@ public struct LocalDaemonBackend: BossBackend {
     return r.isWithdrawn ? HeldReply(r.reply) : nil
   }
 
+  public func readChatFile(sessionID: String, chatID: String, name: String, offset: Int) async throws -> ChatFilePart {
+    var req = Bossanova_V1_ReadChatFileRequest()
+    req.sessionID = sessionID
+    req.agentSessionID = chatID
+    req.fileName = name
+    req.offset = Int64(offset)
+    let part = try call(await client.readChatFile(request: req, headers: [:])).part
+    return ChatFilePart(data: part.data, total: Int(part.totalBytes))
+  }
+
   public func uploadChannel(sessionID: String, chatID: String, daemonID: String) -> (any ChatUploadChannel)? { nil }
 
   public func trashedChats(sessionID: String) async throws -> [Chat] {
@@ -293,6 +303,20 @@ public struct LocalDaemonBackend: BossBackend {
     answer.apply(to: &req)
     if try !call(await client.answerChat(request: req, headers: [:])).isAnswered {
       throw BackendError.questionStillShown
+    }
+  }
+
+  public func closeTask(_ task: HumanTask, sessionID: String, answer: String?) async throws -> Bool {
+    try await BackendError.unlessTaskClosed {
+      guard let answer else {
+        var req = Bossanova_V1_CancelHumanTaskRequest()
+        (req.id, req.agentSessionID) = (task.id, task.chatID)
+        _ = try call(await client.cancelHumanTask(request: req, headers: [:]))
+        return
+      }
+      var req = Bossanova_V1_AnswerHumanTaskRequest()
+      (req.id, req.agentSessionID, req.answer) = (task.id, task.chatID, answer)
+      _ = try call(await client.answerHumanTask(request: req, headers: [:]))
     }
   }
 

@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/recurser/bossalib/contract/plugin/answertext"
 	bossanovav1 "github.com/recurser/bossalib/gen/bossanova/v1"
 )
 
@@ -28,18 +29,38 @@ import (
 //
 //	 Esc to cancel · Tab to amend
 //
-// A digit key selects its numbered row at once; there is no free-text row.
+// A digit key selects its numbered row at once; only a plan approval has a row
+// that takes typed words (plan_menu.go).
 //
 // Claude Code 2.1.358 draws the footer in lower case with its parts the other
 // way round, "tab to amend · … · esc to cancel", and a "ctrl+x r to report
 // unwanted prompt" hint there or, for a subagent's prompt, at the right of the
-// title. "enter to confirm · esc to cancel" is another menu's footer.
+// title.
+//
+// A web fetch's prompt ends "enter to confirm · esc to cancel", as other menus
+// do (the usage limit's): only a dashed rule over the question tells it apart.
 var (
-	permFooterRe      = regexp.MustCompile(`(?i)^\s*(?:tab to amend\s*·\s*(?:[^·]+·\s*)*)?esc to cancel(?:\s*·.*)?\s*$`)
-	permReportHintRe  = regexp.MustCompile(`\s{2,}ctrl\+x r to report\b.*$`)
-	permRuleRe        = regexp.MustCompile(`^\s*[─╌]{3,}\s*$`)
-	permGutterRe      = regexp.MustCompile(`^\s*│(?: |$)`)
+	permFooterRe     = regexp.MustCompile(`(?i)^\s*(?:tab to amend\s*·\s*(?:[^·]+·\s*)*)?esc to cancel(?:\s*·.*)?\s*$`)
+	permConfirmRe    = regexp.MustCompile(`(?i)^\s*enter to confirm\s*·\s*esc to cancel\s*$`)
+	permDashedRuleRe = regexp.MustCompile(`^\s*╌{3,}\s*$`)
+	// permAboutRe heads a connected tool's own description, which the dialog
+	// draws where a caution goes, two lines of it over permExpandHintRe.
+	permAboutRe      = regexp.MustCompile(`^\s*About the .+:\s*$`)
+	permExpandHintRe = regexp.MustCompile(`^\s*\(ctrl\+o to expand description\)\s*$`)
+	permReportHintRe = regexp.MustCompile(`\s{2,}ctrl\+x r to report\b.*$`)
+	permRuleRe       = regexp.MustCompile(`^\s*[─╌]{3,}\s*$`)
+	permGutterRe     = regexp.MustCompile(`^\s*│(?: |$)`)
+	// paneNameRe is the line under a dialog in a session that has a name, which
+	// Claude Code gives one once a plan is approved: "──── add-a-note ─".
+	paneNameRe        = regexp.MustCompile(`^\s*─+\s+\S.*\s─+\s*$`)
 	permSelectorRowRe = regexp.MustCompile(`^\s*❯\s*(\d+)\.\s+(\S.*?)\s*$`)
+	// permMoreLinesRe is the count under a dialog taller than its pane:
+	// "↑ 88 more lines".
+	permMoreLinesRe = regexp.MustCompile(`^\s*[↑↓]\s*\d+ more lines?\s*$`)
+	// permCountdownRe is the time left in the caution on an unattended
+	// session's prompt, "will automatically block this request in 1:44, to
+	// avoid holding up …". It changes every second.
+	permCountdownRe = regexp.MustCompile(`(?i)(automatically block this request in)[^,.\n]*`)
 )
 
 const (
@@ -56,14 +77,30 @@ type permissionMenu struct {
 	words     string
 	rows      []menuRow
 	truncated bool
+	// isPlan is set for the approval of a plan, whose detail is the plan.
+	isPlan bool
+	// cursor is the index into rows of the row "❯" marks.
+	cursor int
+}
+
+// dialogLines is the pane's lines down to the last one of the dialog it ends
+// on, without the session's name under it.
+func dialogLines(pane string) []string {
+	lines := strings.Split(strings.TrimRight(pane, " \t\r\n"), "\n")
+	if last := len(lines) - 1; last > 0 && paneNameRe.MatchString(normalizeSpaces(lines[last])) {
+		return strings.Split(strings.TrimRight(strings.Join(lines[:last], "\n"), " \t\r\n"), "\n")
+	}
+	return lines
 }
 
 // parsePermissionMenu reads a Claude Code permission dialog at the bottom of
 // the pane. It returns false when the pane ends on anything else.
 func parsePermissionMenu(pane string) (permissionMenu, bool) {
-	lines := strings.Split(strings.TrimRight(pane, " \t\r\n"), "\n")
+	lines := dialogLines(pane)
 	footer := len(lines) - 1
-	if footer < 0 || !permFooterRe.MatchString(normalizeSpaces(lines[footer])) {
+	footerWords := normalizeSpaces(lines[footer])
+	isPlan, isConfirm := planFooterRe.MatchString(footerWords), permConfirmRe.MatchString(footerWords)
+	if !isPlan && !isConfirm && !permFooterRe.MatchString(footerWords) {
 		return permissionMenu{}, false
 	}
 	bottomRule := -1
@@ -73,7 +110,7 @@ func parsePermissionMenu(pane string) (permissionMenu, bool) {
 			break
 		}
 	}
-	if bottomRule < 0 {
+	if bottomRule < 0 || (isConfirm && !permDashedRuleRe.MatchString(normalizeSpaces(lines[bottomRule]))) {
 		return permissionMenu{}, false
 	}
 
@@ -82,24 +119,27 @@ func parsePermissionMenu(pane string) (permissionMenu, bool) {
 	if firstRow < 0 {
 		return permissionMenu{}, false
 	}
-	rows, hasSelector := parsePermissionRows(body[firstRow:])
-	if len(rows) < 2 || !hasSelector {
+	rows, cursor := parsePermissionRows(body[firstRow:])
+	if len(rows) < 2 || cursor < 0 {
 		return permissionMenu{}, false
 	}
-	words, warning, ok := splitQuestionAndWarning(body[:firstRow])
+	caution, about := splitAbout(body[:firstRow])
+	words, warning, ok := splitQuestionAndWarning(caution)
 	if !ok {
 		return permissionMenu{}, false
 	}
 
-	title, detail, truncated := extractPermissionHeaderAndDetail(lines[:bottomRule])
-	return permissionMenu{
-		title:     title,
-		detail:    detail,
-		warning:   warning,
-		words:     words,
-		rows:      rows,
-		truncated: truncated,
-	}, true
+	menu := permissionMenu{warning: warning, words: words, rows: rows, isPlan: isPlan, cursor: cursor}
+	if isPlan {
+		menu.title = planTitle
+		menu.detail, menu.truncated = extractPlan(lines[:bottomRule])
+	} else {
+		menu.title, menu.detail, menu.truncated = extractPermissionHeaderAndDetail(lines[:bottomRule])
+	}
+	if about != "" {
+		menu.detail = strings.TrimSpace(menu.detail + "\n\n" + about)
+	}
+	return menu, true
 }
 
 func normalizeSpaces(s string) string {
@@ -116,9 +156,11 @@ func findFirstNumberedRow(lines []string) int {
 	return -1
 }
 
-func parsePermissionRows(lines []string) ([]menuRow, bool) {
+// parsePermissionRows reads the dialog's numbered rows and the index of the
+// one "❯" marks, -1 for none.
+func parsePermissionRows(lines []string) ([]menuRow, int) {
 	var rows []menuRow
-	hasSelector := false
+	cursor := -1
 	for _, raw := range lines {
 		norm := normalizeSpaces(raw)
 		trimmed := strings.TrimSpace(norm)
@@ -128,17 +170,17 @@ func parsePermissionRows(lines []string) ([]menuRow, bool) {
 		if m := menuRowRe.FindStringSubmatch(norm); m != nil {
 			if n, err := strconv.Atoi(m[1]); err == nil && n == len(rows)+1 {
 				if permSelectorRowRe.MatchString(norm) {
-					hasSelector = true
+					cursor = len(rows)
 				}
 				rows = append(rows, menuRow{first: m[2], block: m[2]})
 				continue
 			}
 		}
-		if len(rows) > 0 && !permRuleRe.MatchString(norm) {
+		if len(rows) > 0 && !permRuleRe.MatchString(norm) && !permMoreLinesRe.MatchString(norm) {
 			rows[len(rows)-1].block += " " + trimmed
 		}
 	}
-	return rows, hasSelector
+	return rows, cursor
 }
 
 // splitQuestionAndWarning splits the lines between the bottom rule and row 1
@@ -166,6 +208,26 @@ func splitQuestionAndWarning(lines []string) (words, warning string, ok bool) {
 	}
 	warning = formatWarningLines(lines[:start])
 	return words, warning, true
+}
+
+// splitAbout takes a connected tool's description out of the lines over the
+// question. It is the tool's word for itself, never a caution from the agent.
+func splitAbout(lines []string) (rest []string, about string) {
+	for i, line := range lines {
+		if !permAboutRe.MatchString(normalizeSpaces(line)) {
+			continue
+		}
+		end := i + 1
+		for end < len(lines) && permGutterRe.MatchString(normalizeSpaces(lines[end])) {
+			end++
+		}
+		about = strings.TrimSpace(normalizeSpaces(line)) + "\n" + formatWarningLines(lines[i+1:end])
+		if end < len(lines) && permExpandHintRe.MatchString(normalizeSpaces(lines[end])) {
+			end++
+		}
+		return append(append([]string{}, lines[:i]...), lines[end:]...), about
+	}
+	return lines, ""
 }
 
 func formatWarningLines(lines []string) string {
@@ -300,8 +362,12 @@ func formatPermissionDetail(lines []string) string {
 }
 
 func (m permissionMenu) question() *bossanovav1.ChatQuestion {
-	opts := make([]string, len(m.rows))
-	for i, row := range m.rows {
+	rows, feedback := m.rows, m.feedbackRow()
+	if feedback >= 0 {
+		rows = rows[:feedback]
+	}
+	opts := make([]string, len(rows))
+	for i, row := range rows {
 		opts[i] = row.block
 	}
 	return &bossanovav1.ChatQuestion{
@@ -313,19 +379,24 @@ func (m permissionMenu) question() *bossanovav1.ChatQuestion {
 		IsDetailTruncated: m.truncated,
 		Options:           opts,
 		Id:                permissionID(m.title, m.detail, m.warning, m.words, opts, m.truncated),
-		IsAnswerable:      len(opts) > 0 && len(opts) <= maxDigitMenuRow,
+		IsAnswerable:      len(opts) > 0 && len(m.rows) <= maxDigitMenuRow && m.feedbackWords() == "",
+		HasFreeText:       feedback >= 0,
+		FreeText:          m.feedbackWords(),
 	}
 }
 
 // permissionID names a permission prompt by everything the user sees to decide:
 // its title, command/diff detail, warning, question, truncation state and
 // options, so an answer meant for one command is refused if another appears.
+// The time left before Claude Code blocks the request is not part of it: a
+// prompt read a second ago is still the same prompt.
 func permissionID(title, detail, warning, words string, options []string, truncated bool) string {
 	sum := sha256.New()
 	trunc := "0"
 	if truncated {
 		trunc = "1"
 	}
+	warning = permCountdownRe.ReplaceAllString(warning, "$1")
 	parts := append([]string{questionKindPermission, title, detail, warning, words, trunc}, options...)
 	for _, part := range parts {
 		sum.Write([]byte(squash(part)))
@@ -335,10 +406,16 @@ func permissionID(title, detail, warning, words string, options []string, trunca
 }
 
 // planPermissionAnswer plans the digit key that selects an option in a
-// permission dialog, refusing typed text or rows that open a terminal editor.
+// permission dialog, refusing typed text (a plan approval takes it, as what to
+// change) or rows that open a terminal editor.
+//
+// A prompt whose command the pane cut off goes by two ids: with the whole
+// command, or with the visible part when the transcript did not have it yet.
+// An answer to either is an answer to this prompt.
 func planPermissionAnswer(menu permissionMenu, req *bossanovav1.PlanQuestionAnswerRequest) *bossanovav1.PlanQuestionAnswerResponse {
 	question := menu.question()
-	if question.GetId() != req.GetQuestionId() {
+	whole := menu.withWholeDetail(req.GetWorkDir(), req.GetAgentSessionId()).question()
+	if req.GetQuestionId() != question.GetId() && req.GetQuestionId() != whole.GetId() {
 		return notPending("the agent is no longer waiting on this permission prompt")
 	}
 	if !question.GetIsAnswerable() {
@@ -362,11 +439,21 @@ func planPermissionAnswer(menu permissionMenu, req *bossanovav1.PlanQuestionAnsw
 				Reason:            "answer this option in the terminal: it waits for typed instructions",
 			}
 		}
+		if row := menu.feedbackRow(); row >= 0 && menu.cursor == row {
+			return plannedStep(true, append(cursorMoves(row, idx), paneNamedKey("Enter"))...)
+		}
 		return &bossanovav1.PlanQuestionAnswerResponse{
 			IsQuestionPending: true,
 			Inputs:            []*bossanovav1.PaneInput{paneKey(idx + 1)},
 		}
 	case *bossanovav1.PlanQuestionAnswerRequest_Text:
+		if menu.feedbackRow() >= 0 {
+			words := answertext.OneLine(answer.Text)
+			if words == "" {
+				return stepRefused("a typed answer needs words")
+			}
+			return menu.planFeedbackStep(words)
+		}
 		return &bossanovav1.PlanQuestionAnswerResponse{
 			IsQuestionPending: true,
 			Reason:            "choose one of the permission options; this prompt does not take typed text",

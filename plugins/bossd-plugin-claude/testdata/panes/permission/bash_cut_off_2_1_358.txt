@@ -1,0 +1,40 @@
+ │  cut')
+ │ print('line 107 of a long command that the dialog has to
+ │  cut')
+ │ print('line 108 of a long command that the dialog has to
+ │  cut')
+ │ print('line 109 of a long command that the dialog has to
+ │  cut')
+ │ print('line 110 of a long command that the dialog has to
+ │  cut')
+ │ print('line 111 of a long command that the dialog has to
+ │  cut')
+ │ print('line 112 of a long command that the dialog has to
+ │  cut')
+ │ print('line 113 of a long command that the dialog has to
+ │  cut')
+ │ print('line 114 of a long command that the dialog has to
+ │  cut')
+ │ print('line 115 of a long command that the dialog has to
+ │  cut')
+ │ print('line 116 of a long command that the dialog has to
+ │  cut')
+ │ print('line 117 of a long command that the dialog has to
+ │  cut')
+ │ print('line 118 of a long command that the dialog has to
+ │  cut')
+ │ print('line 119 of a long command that the dialog has to
+ │  cut')
+ │ E
+ │ rm -rf "$X/thing" && echo done
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+ A variable in this command can't be checked before it runs
+
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles
+      these prompts for you
+   3. No
+ ↑ 219 more lines
+ tab to amend · esc to cancel

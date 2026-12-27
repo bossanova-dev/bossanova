@@ -38,6 +38,8 @@ public final class AccountModel {
   /// The account scope used for enrolment and anchor persistence.
   public var accountScope: String? { (activeTokens ?? auth.tokens).flatMap(Self.accountScope(for:)) }
   public var error: String?
+  /// Set once the account was deleted from here, until the next sign-in.
+  public private(set) var wasDeleted = false
   /// The cloud whose sign-in ended by itself, while the app shows this Mac's sessions instead and
   /// says so; nil once the person signs in or dismisses the note.
   public var expiredSignIn: CloudEnvironment?
@@ -240,6 +242,7 @@ public final class AccountModel {
 
   public func signIn(_ env: CloudEnvironment = .production) {
     error = nil
+    wasDeleted = false
     flow?.cancel()
     flow = Task {
       do {
@@ -419,6 +422,13 @@ public final class AccountModel {
     let stored = try await router.current.renameUser(newName)
     name = stored
     try? auth.setName(stored)
+  }
+
+  /// Signs out of an account that no longer exists, and drops this device's keys for it.
+  func forgetDeletedAccount() {
+    if let environment { try? deviceKeyStore(environment).delete() }
+    signOut()
+    wasDeleted = true
   }
 
   public func signOut() {

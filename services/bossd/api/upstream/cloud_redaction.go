@@ -162,6 +162,14 @@ func (r *cloudRedactor) redactContent(ctx context.Context, obj proto.Message) bo
 		}
 		sealResultContent(ctx, r, value, heldReplyIdentityFields)
 		return true
+	case *pb.ChatFilePart:
+		if r.scopePrivate(ctx) {
+			value.Data = nil
+			value.SealedBody = nil
+			return true
+		}
+		sealResultContent(ctx, r, value, chatFileIdentityFields)
+		return true
 	case *pb.TrackerIssue:
 		if r.scopePrivate(ctx) {
 			value.Title = ""
@@ -274,6 +282,9 @@ func (r *cloudRedactor) redactContent(ctx context.Context, obj proto.Message) bo
 			repo.WorktreeBaseDir = ""
 		}
 		return false
+	case *pb.AgentSignIn:
+		r.sealAgentSignIn(value)
+		return true
 	case *pb.RepairDoctorCheck:
 		// No dated apiversion bump: ProxyRepairDoctor forwards sealed_body
 		// unchanged; bosso holds no content key, so no transform can restore

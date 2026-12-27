@@ -370,6 +370,7 @@ type HumanTaskBackend interface {
 	ListHumanTasks(ctx context.Context, req *pb.ListHumanTasksRequest) ([]*pb.HumanTask, error)
 	AnswerHumanTask(ctx context.Context, req *pb.AnswerHumanTaskRequest) (*pb.HumanTask, error)
 	CancelHumanTask(ctx context.Context, id string) (*pb.HumanTask, error)
+	AssignHumanTask(ctx context.Context, id, assignee string) (*pb.HumanTask, error)
 }
 
 // RepoMoveBackend is the optional backend that re-points a repo at a checkout

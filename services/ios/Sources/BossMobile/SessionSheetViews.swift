@@ -53,19 +53,24 @@ struct HistorySheet: View {
           .padding(Phone.gutter)
         }
       } else if let error {
-        EmptyNote(title: "History could not be loaded", message: error, isDanger: true)
+        EmptyNote(title: "History couldn’t be loaded", message: error, isDanger: true) {
+          Button("Try again") { Task { await load() } }.buttonStyle(.pillPrimary)
+        }
       } else if steps != nil {
         EmptyNote(title: "No history yet", icon: .clock)
       } else {
         PageLoading()
       }
     }
-    .task {
-      guard model.capabilities.contains(.machineContent) else { return }
-      do { steps = try await model.router.current.timeline(sessionID: session.id) } catch {
-        self.error = error.localizedDescription
-      }
-    }
+    .task { await load() }
+  }
+
+  func load() async {
+    guard model.capabilities.contains(.machineContent) else { return }
+    do {
+      steps = try await model.router.current.timeline(sessionID: session.id)
+      error = nil
+    } catch { self.error = error.localizedDescription }
   }
 
   func row(_ step: TimelineStep, isLast: Bool) -> some View {
@@ -123,7 +128,9 @@ struct ChatTrashSheet: View {
       if !model.capabilities.contains(.machineContent) {
         NotVerifiedNote(model: model, session: session)
       } else if let error {
-        EmptyNote(title: "Couldn’t load deleted chats", message: error, isDanger: true)
+        EmptyNote(title: "Deleted chats couldn’t be loaded", message: error, isDanger: true) {
+          Button("Try again") { Task { await load() } }.buttonStyle(.pillPrimary)
+        }
       } else if let chats, chats.isEmpty {
         EmptyNote(title: "No deleted chats", message: "Chats you delete from this session wait here.", icon: .trash)
       } else if let chats {
@@ -149,10 +156,15 @@ struct ChatTrashSheet: View {
         PageLoading()
       }
     }
-    .task {
-      guard model.capabilities.contains(.machineContent) else { return }
-      do { chats = try await model.router.current.trashedChats(sessionID: session.id) } catch { self.error = error.localizedDescription }
-    }
+    .task { await load() }
+  }
+
+  func load() async {
+    guard model.capabilities.contains(.machineContent) else { return }
+    do {
+      chats = try await model.router.current.trashedChats(sessionID: session.id)
+      error = nil
+    } catch { self.error = error.localizedDescription }
   }
 
   func name(_ chat: Chat) -> String { chat.title.isEmpty ? "Chat" : chat.title }
@@ -178,6 +190,7 @@ struct LabelSheet: View {
   let session: Session
   let model: AppModel
   @State private var all: [SessionLabel] = []
+  @State private var error: String?
   @State private var attached: Set<String> = []
   @State private var first: Set<String> = []
   @State private var query = ""
@@ -193,8 +206,16 @@ struct LabelSheet: View {
     .task {
       attached = Set(session.labels.map(\.id))
       first = attached
-      all = (try? await model.router.current.labels(machineID: machineID)) ?? session.labels
+      all = session.labels
+      await load()
     }
+  }
+
+  func load() async {
+    do {
+      all = try await model.router.current.labels(machineID: machineID)
+      error = nil
+    } catch { self.error = "The labels couldn’t be loaded. \(error.localizedDescription)" }
   }
 
   var list: some View {
@@ -220,7 +241,9 @@ struct LabelSheet: View {
             Button { naming = name } label: { Label(menu: "Create new label “\(name)”", .plus) }
           }
         }
-        if rows.isEmpty { ListNote(text: "No labels yet. Type a name to create one.") }
+        if let error {
+          ErrorNote(error) { Task { await load() } }
+        } else if rows.isEmpty { ListNote(text: "No labels yet. Type a name to create one.") }
       }
     }
     // Picking a new label's colour has nothing to search.

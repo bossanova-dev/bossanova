@@ -62,7 +62,7 @@ func (s *SQLiteHumanTaskStore) Create(ctx context.Context, p domain.CreateHumanT
 		}
 		n, err := q.CreateHumanTask(ctx, sqlcgen.CreateHumanTaskParams{
 			ID: id, AgentSessionID: p.AgentSessionID, Title: p.Title, Body: p.Body, OptionsJson: string(options),
-			IdempotencyKey: p.IdempotencyKey, CreatedAt: sqlutil.TimeNow(),
+			IdempotencyKey: p.IdempotencyKey, AssigneeUserID: p.Assignee.UserID, AssigneeName: p.Assignee.Name, CreatedAt: sqlutil.TimeNow(),
 		})
 		if err != nil {
 			return "", fmt.Errorf("create human task: %w", err)
@@ -111,15 +111,9 @@ func (s *SQLiteHumanTaskStore) MarkClosed(ctx context.Context, c domain.HumanTas
 		return domain.HumanTask{}, fmt.Errorf("new held reply id: %w", err)
 	}
 	return s.inTx(ctx, func(q *sqlcgen.Queries) (string, error) {
-		task, err := getHumanTask(ctx, q, c.ID)
+		task, err := getOpenHumanTask(ctx, q, c.ID, c.AgentSessionID)
 		if err != nil {
 			return "", err
-		}
-		if c.AgentSessionID != "" && c.AgentSessionID != task.AgentSessionID {
-			return "", fmt.Errorf("human task of another chat: %w", domain.ErrNotFound)
-		}
-		if task.State != domain.HumanTaskOpen {
-			return "", domain.ErrHumanTaskClosed
 		}
 		now := sqlutil.TimeNow()
 		if c.Message == nil {
@@ -144,6 +138,32 @@ func (s *SQLiteHumanTaskStore) MarkClosed(ctx context.Context, c domain.HumanTas
 		}
 		return c.ID, nil
 	})
+}
+
+// UpdateAssignee hands an open task to a member, or back to the machine's owner.
+// A task that is not open is ErrHumanTaskClosed.
+func (s *SQLiteHumanTaskStore) UpdateAssignee(ctx context.Context, a domain.HumanTaskAssignment) (domain.HumanTask, error) {
+	return s.inTx(ctx, func(q *sqlcgen.Queries) (string, error) {
+		if _, err := getOpenHumanTask(ctx, q, a.ID, a.AgentSessionID); err != nil {
+			return "", err
+		}
+		if _, err := q.UpdateHumanTaskAssignee(ctx, sqlcgen.UpdateHumanTaskAssigneeParams{ID: a.ID, AssigneeUserID: a.Member.UserID, AssigneeName: a.Member.Name}); err != nil {
+			return "", fmt.Errorf("assign human task: %w", err)
+		}
+		return a.ID, nil
+	})
+}
+
+// getOpenHumanTask reads a task that may still change, as CheckOpen has it.
+func getOpenHumanTask(ctx context.Context, q *sqlcgen.Queries, id, chatID string) (domain.HumanTask, error) {
+	task, err := getHumanTask(ctx, q, id)
+	if err != nil {
+		return domain.HumanTask{}, err
+	}
+	if err := task.CheckOpen(chatID); err != nil {
+		return domain.HumanTask{}, err
+	}
+	return task, nil
 }
 
 // inTx runs do and reads back the task it returns the id of. It reads before it
@@ -177,6 +197,7 @@ func humanTaskFromRow(row sqlcgen.ListHumanTasksRow) domain.HumanTask {
 		ID: t.ID, RepoID: row.RepoID, SessionID: row.SessionID, AgentSessionID: row.AgentSessionID,
 		Title: t.Title, Body: t.Body, State: domain.HumanTaskState(t.State), CreatedAt: textTime(t.CreatedAt),
 		Answer: t.Answer, AnsweredBy: t.AnsweredByAgentSessionID, ConfidenceReason: t.ConfidenceReason,
+		Assignee: domain.TeamMember{UserID: t.AssigneeUserID, Name: t.AssigneeName},
 	}
 	// Only Create writes the column, so a decode failure means a damaged row;
 	// the task can still be answered in words.

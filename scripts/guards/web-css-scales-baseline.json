@@ -38,7 +38,7 @@
   },
   "services/web/src/features/sessions/components/SessionCard.css": {
     "size": 1,
-    "space": 2
+    "space": 1
   },
   "services/web/src/features/sessions/components/SessionChats.css": {
     "size": 1

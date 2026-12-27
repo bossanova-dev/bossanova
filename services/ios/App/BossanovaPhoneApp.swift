@@ -20,6 +20,8 @@ struct BossanovaPhoneApp: App {
   @UIApplicationDelegateAdaptor private var delegate: PhoneAppDelegate
   @State private var model: AppModel
   @State private var push: PushRegistration?
+  /// Answers the Apple Watch app, which can start this one with nothing on screen.
+  @State private var watch: WatchBridge
   /// The preview world, for screenshots and demos: no sign-in, no saved snapshot, a pinned clock.
   private let isFake: Bool
 
@@ -28,7 +30,7 @@ struct BossanovaPhoneApp: App {
     isFake = fake
     // A phone runs no bossd, so signed out there is nothing to read.
     let account = MainActor.assumeIsolated { AccountModel(local: { UnconfiguredBackend() }) }
-    let backend: any BossBackend = fake ? FakeBackend.preview() : MainActor.assumeIsolated { account.initialBackend() }
+    let backend: any BossBackend = fake ? DemoRoute.backend() : MainActor.assumeIsolated { account.initialBackend() }
     // The last list shows at once while the first read is on its way.
     if !fake, let snapshot = SessionSnapshot.load() { SessionList.launchValue = snapshot }
     prepareDependencies {
@@ -48,6 +50,7 @@ struct BossanovaPhoneApp: App {
     _model = State(initialValue: model)
     let push = fake ? nil : MainActor.assumeIsolated { PushRegistration(model: model) }
     _push = State(initialValue: push)
+    _watch = State(initialValue: MainActor.assumeIsolated { WatchBridge.live(model: model, isSignedIn: { fake || account.isSignedIn }) })
     // Before launch ends, or iOS drops the tap that launched the app.
     if let push {
       UNUserNotificationCenter.current().delegate = push
@@ -57,7 +60,7 @@ struct BossanovaPhoneApp: App {
 
   var body: some Scene {
     WindowGroup {
-      PhoneRoot(model: model, needsSignIn: !isFake, push: push)
+      PhoneRoot(model: model, needsSignIn: !isFake, push: push, watch: watch)
         .task {
           model.startFollowingBackend()
           if isFake {

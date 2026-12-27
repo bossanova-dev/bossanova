@@ -3,8 +3,10 @@ import BossCore
 import Foundation
 
 extension AppModel {
-  /// Runs a schedule now and says what happened in the banner.
+  /// Runs a schedule now and says what happened in the banner. One already starting is left to it.
   public func runScheduleNow(_ job: ScheduledJob) async {
+    guard startingSchedules.insert(job.id).inserted else { return }
+    defer { startingSchedules.remove(job.id) }
     do {
       let skipped = try await router.current.runJobNow(job)
       banner = Banner(text: ScheduleWords.ran(job, skipped: skipped), isError: skipped != nil)

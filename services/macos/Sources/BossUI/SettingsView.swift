@@ -52,7 +52,7 @@ public struct SettingsView: View {
   var thisMac: [Entry] { Self.machine + (updater == nil ? [] : [Entry(page: .updates, label: "Updates", icon: .undo)]) }
 
   static let machine = [
-    Entry(page: .account, label: "Account", icon: .user), Entry(page: .machines, label: "Daemons", icon: .device),
+    Entry(page: .account, label: "Account", icon: .user), Entry(page: .machines, label: "Computers", icon: .computer),
     Entry(page: .repositories, label: "Repositories", icon: .repo), Entry(page: .scheduler, label: "Scheduler", icon: .clock),
   ]
 
@@ -60,7 +60,7 @@ public struct SettingsView: View {
   static func orgPages(_ o: Organization) -> [(page: String, label: String, icon: WebIconName)] {
     [
       ("general", "General", .gear), ("members", "Members", .members), ("repositories", "Repositories", .repo),
-      ("daemons", "Daemons", .device), ("scheduler", "Scheduler", .clock), ("triggers", "Triggers", .bolt),
+      ("daemons", "Computers", .computer), ("scheduler", "Scheduler", .clock), ("triggers", "Triggers", .bolt),
       ("webhooks", "Webhooks", .link), ("proof-pages", "Review pages", .proof), ("notes", "Notes", .pencil),
       ("billing", "Billing", .card),
     ].filter { o.isOwner || ($0.0 != "webhooks" && $0.0 != "billing") }

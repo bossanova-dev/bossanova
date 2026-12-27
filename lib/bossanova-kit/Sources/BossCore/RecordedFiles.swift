@@ -9,6 +9,8 @@ public struct RecordedFiles: Sendable, Equatable {
     public let path: String?
     /// As typed and without its dot; empty for none.
     public let fileExtension: String
+    /// What that machine calls it.
+    public var name: String? { path.map { URL(fileURLWithPath: $0).lastPathComponent } }
     public var isPicture: Bool { path == nil || RecordedReply.isImage("." + fileExtension) }
   }
 

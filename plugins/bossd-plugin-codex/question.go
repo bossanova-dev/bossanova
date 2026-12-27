@@ -321,8 +321,13 @@ var codexBootInterstitialHeader = regexp.MustCompile(
 // own it proves nothing: "Press enter to continue" is ordinary English and
 // appears in agent prose, installer output and pasted logs. It only counts
 // alongside the menu shape below — see hasCodexBootInterstitial.
+//
+// codex 0.179 words it "enter continue · esc back · ^c quit", under the menu
+// that asks whether to trust the folder and the one that asks which directory
+// a resumed session uses (testdata/panes/folder_access.txt,
+// resume_directory.txt). A message typed at the first can open another session.
 var codexBootInterstitialFooter = regexp.MustCompile(
-	`(?m)^` + codexBootDecoration + `Press\s+enter\s+to\s+continue\b`)
+	`(?m)^` + codexBootDecoration + `(?:Press\s+enter\s+to\s+continue\b|enter\s+continue\s+·\s+esc\b)`)
 
 // codexBootInterstitialOptionRow matches ONE numbered menu row ("2. Skip").
 //

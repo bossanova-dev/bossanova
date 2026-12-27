@@ -65,3 +65,13 @@ func TestAnAnswerCountsForItsOwnQuestion(t *testing.T) {
 		t.Errorf("notices = %q, sent = %q", s.notices, s.sent)
 	}
 }
+
+// A sign-in link is copied from here, so it must be whole.
+func TestAQuestionShowsItsLinkWhole(t *testing.T) {
+	link := "https://agent.test/authorize?state=" + strings.Repeat("a", 300)
+	m := newMenu("abc123", state.Question{Text: "[Open the page](" + link + ") and sign in.", Options: []string{"Done"}}, nil)
+	screen := ansi.Strip(strings.Join(m.view(80, 24), "\n"))
+	if !strings.Contains(screen, " Open the page and sign in.\n") || !strings.Contains(strings.ReplaceAll(screen, "\n", ""), link) {
+		t.Errorf("screen =\n%s", screen)
+	}
+}

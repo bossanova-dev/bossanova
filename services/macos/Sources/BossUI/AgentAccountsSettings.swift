@@ -46,6 +46,7 @@ private struct AgentAccountsContentPage: View {
   enum Sheet: Identifiable {
     case add
     case edit(AccountRow, SyncedAgentAccount?)
+    case signIn(AccountRow)
     case remove(AccountDisplayRow)
     case test(AccountDisplayRow)
     case link(AccountSuggestion)
@@ -54,6 +55,7 @@ private struct AgentAccountsContentPage: View {
       switch self {
       case .add: "add"
       case .edit(let r, _): "edit:\(r.id)"
+      case .signIn(let r): "signIn:\(r.id)"
       case .remove(let d): "remove:\(d.id)"
       case .test(let d): "test:\(d.id)"
       case .link(let s): "link:\(s.id)"
@@ -83,11 +85,11 @@ private struct AgentAccountsContentPage: View {
           Button { sheet = .add } label: { ButtonLabel(title: "Add account", icon: .plus) }
             .ghostButton()
             .disabled(online.isEmpty)
-            .help(online.isEmpty ? "Connect a daemon to add an account" : "")
+            .help(online.isEmpty ? "Connect a computer to add an account" : "")
         }
       }
       if !groups.local.isEmpty {
-        SettingsSection("Local to one daemon", actions: { AccountUsageHeads() }) { ForEach(groups.local) { row($0) } }
+        SettingsSection("Local to one computer", actions: { AccountUsageHeads() }) { ForEach(groups.local) { row($0) } }
       }
     }
     .task(id: online.map(\.id)) {
@@ -108,7 +110,7 @@ private struct AgentAccountsContentPage: View {
   func syncedNote(_ groups: AccountGroups) -> String {
     // bossd alone keeps no registry: accounts sync only through Bossanova Cloud.
     if isLoaded, registryRead == .unsupported, groups.synced.isEmpty, !display.isEmpty {
-      return "Sign in to Bossanova Cloud to sync accounts across your daemons"
+      return "Sign in to Bossanova Cloud to sync accounts across your computers"
     }
     return AccountGroups.note(
       isLoaded: isLoaded, total: display.count, synced: groups.synced.count, readFailed: !readErrors.isEmpty,
@@ -125,6 +127,7 @@ private struct AgentAccountsContentPage: View {
           RowMenuButton(label: "Actions for \(d.name)") {
             if let editable = d.editable {
               Button("Edit") { sheet = .edit(editable, d.synced) }
+              Button("Sign in again") { sheet = .signIn(editable) }
             }
             Button("Test") { if d.isSynced { sheet = .test(d) } else { test(d.row) } }
             MenuSeparator()
@@ -142,6 +145,8 @@ private struct AgentAccountsContentPage: View {
       AddAgentAccountView(model: model, machines: online) { done("Account added") }
     case .edit(let r, let synced):
       EditAgentAccountView(model: model, row: r, synced: synced, machines: machines) { done("Account updated") }
+    case .signIn(let r):
+      SignInAgainSheet(model: model, row: r) { done("Signed in again") }
     case .remove(let d):
       SettingsConfirmSheet(title: "Remove account", message: d.removeMessage(machines), confirmLabel: "Remove") { await remove(d) }
     case .test(let d):
@@ -346,8 +351,8 @@ struct TestOnDaemonSheet: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
-      Text("Test account on a daemon").font(.headline)
-      Text("Choose the daemon whose local credential to test.")
+      Text("Test account on a computer").font(.headline)
+      Text("Choose the computer whose local credential to test.")
       HStack(spacing: Scale.sp8) {
         ForEach(choices.indices, id: \.self) { i in
           Button(choices[i].label) {
@@ -384,7 +389,7 @@ struct LinkAccountsSheet: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
       Text("Link accounts").font(.headline)
-      Text("The chosen account's status and priority will apply to every daemon in the chosen sync scope.")
+      Text("The chosen account's status and priority will apply to every computer in the chosen sync scope.")
         .fixedSize(horizontal: false, vertical: true)
       Text("Keep settings from").font(.system(size: Scale.fsSmall, weight: .medium))
       Picker("Keep settings from", selection: $keepID) {

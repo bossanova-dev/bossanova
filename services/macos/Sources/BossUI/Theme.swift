@@ -212,15 +212,33 @@ struct SecondaryWebButtonBody: View {
     HStack(spacing: Scale.sp6) { configuration.label }
       .font(.system(size: size.fontSize, weight: .medium))
       .foregroundStyle(lit ? Token.text : Palette.body)
-      .lineLimit(1)
       .padding(.horizontal, size.inset)
-      .frame(height: size.height)
+      .modifier(PillHeight(size: size))
       .background(shape.fill(Token.btn))
       .overlay(shape.strokeBorder(Token.border2, lineWidth: 1))
       .contentShape(shape)
       .opacity(isEnabled || !dims ? 1 : 0.55)
       .modifier(Pressed(isPressed: configuration.isPressed))
       .onHover { isHovered = $0 }
+  }
+}
+
+extension EnvironmentValues {
+  /// Lets a pill's words run onto more lines, for words that are not ours to keep short.
+  @Entry var pillWraps = false
+}
+
+/// One line at the button's own height, or as many as the words need where `pillWraps`.
+struct PillHeight: ViewModifier {
+  let size: WebButtonSize
+  @Environment(\.pillWraps) var wraps
+
+  func body(content: Content) -> some View {
+    if wraps {
+      content.multilineTextAlignment(.leading).padding(.vertical, Scale.sp4).frame(minHeight: size.height)
+    } else {
+      content.lineLimit(1).frame(height: size.height)
+    }
   }
 }
 
@@ -281,17 +299,18 @@ struct WebButtonBody: View {
   var body: some View {
     let lit = isEnabled && (isHovered || configuration.isPressed)
     // The danger pill keeps its red under the pointer, as the web's has no hover of its own.
-    let ground = isDanger ? Token.redFill : lit ? Token.accentHover : Token.accent
+    // A disabled one is the outlined pill faded: faded, its words on the fill can't be read.
+    let ground = !isEnabled ? Token.btn : isDanger ? Token.redFill : lit ? Token.accentHover : Token.accent
     // One under half the height: a radius of exactly half leaves slivers at the ends.
     let shape = RoundedRectangle(cornerRadius: size.height / 2 - 1)
     HStack(spacing: Scale.sp6) { configuration.label }
       .font(.system(size: size.fontSize, weight: .medium))
-      .foregroundStyle(isDanger ? Token.onDanger : Palette.onAccent)
-      .lineLimit(1)
+      .foregroundStyle(!isEnabled ? Palette.body : isDanger ? Token.onDanger : Palette.onAccent)
       .padding(.horizontal, size.inset)
       .frame(maxWidth: isFullWidth ? .infinity : nil)
-      .frame(height: size.height)
-      .background(shape.fill(ground).shadow(color: isDanger ? .clear : Palette.cardShadow, radius: 1, y: 0.5))
+      .modifier(PillHeight(size: size))
+      .background(shape.fill(ground).shadow(color: isDanger || !isEnabled ? .clear : Palette.cardShadow, radius: 1, y: 0.5))
+      .overlay(shape.strokeBorder(isEnabled ? Color.clear : Token.border2, lineWidth: 1))
       .contentShape(shape)
       .opacity(isEnabled ? 1 : 0.55)
       .modifier(Pressed(isPressed: configuration.isPressed))

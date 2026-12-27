@@ -156,11 +156,33 @@ public protocol Bossanova_V1_OrchestratorServiceClientInterface: Sendable {
     @available(iOS 13, *)
     func `proxyAnswerChatQuestion`(request: Bossanova_V1_ProxyAnswerChatQuestionRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_ProxyAnswerChatQuestionResponse>
 
+    /// Answers an open human task (Session.human_tasks); see
+    /// DaemonService.AnswerHumanTask. Routes by session_id with the chat scoped to
+    /// that session. A daemon too old to have tasks fails Unimplemented.
+    @available(iOS 13, *)
+    func `proxyAnswerHumanTask`(request: Bossanova_V1_ProxyAnswerHumanTaskRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_ProxyAnswerHumanTaskResponse>
+
+    /// Closes an open human task without an answer; the chat is told. Routes as
+    /// ProxyAnswerHumanTask does.
+    @available(iOS 13, *)
+    func `proxyCancelHumanTask`(request: Bossanova_V1_ProxyCancelHumanTaskRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_ProxyCancelHumanTaskResponse>
+
+    /// Hands an open human task to another member of the session's organization, or
+    /// back to the machine's owner. Routes as ProxyAnswerHumanTask does.
+    @available(iOS 13, *)
+    func `proxyAssignHumanTask`(request: Bossanova_V1_ProxyAssignHumanTaskRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_ProxyAssignHumanTaskResponse>
+
     /// Takes back a reply the daemon holds for a chat; see
     /// DaemonService.WithdrawHeldReply. Routes by session_id with the chat scoped
     /// to that session. A daemon too old to hold replies fails Unimplemented.
     @available(iOS 13, *)
     func `proxyWithdrawHeldReply`(request: Bossanova_V1_ProxyWithdrawHeldReplyRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_ProxyWithdrawHeldReplyResponse>
+
+    /// Reads one part of a file that was sent with a message; see
+    /// DaemonService.ReadChatFile. Routes by session_id with the chat scoped to
+    /// that session. A daemon too old to answer fails Unimplemented.
+    @available(iOS 13, *)
+    func `proxyReadChatFile`(request: Bossanova_V1_ProxyReadChatFileRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_ProxyReadChatFileResponse>
 
     /// Stops one chat's agent and leaves the session's other chats running. The
     /// chat stays, asleep, and a later message wakes it. Routes by session_id
@@ -278,6 +300,21 @@ public protocol Bossanova_V1_OrchestratorServiceClientInterface: Sendable {
 
     @available(iOS 13, *)
     func `proxyTestAgentAccount`(request: Bossanova_V1_ProxyTestAgentAccountRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_ProxyTestAgentAccountResponse>
+
+    /// Signs in to an agent's provider on a daemon, with the provider's own
+    /// program there: start one, follow it, pass on the code its page showed, and
+    /// end it.
+    @available(iOS 13, *)
+    func `proxyStartAgentSignIn`(request: Bossanova_V1_ProxyStartAgentSignInRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_ProxyStartAgentSignInResponse>
+
+    @available(iOS 13, *)
+    func `proxyGetAgentSignIn`(request: Bossanova_V1_ProxyGetAgentSignInRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_ProxyGetAgentSignInResponse>
+
+    @available(iOS 13, *)
+    func `proxySubmitAgentSignInCode`(request: Bossanova_V1_ProxySubmitAgentSignInCodeRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_ProxySubmitAgentSignInCodeResponse>
+
+    @available(iOS 13, *)
+    func `proxyCancelAgentSignIn`(request: Bossanova_V1_ProxyCancelAgentSignInRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_ProxyCancelAgentSignInResponse>
 
     /// Additive registry RPCs preserve existing proxy semantics; see
     /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
@@ -596,6 +633,17 @@ public protocol Bossanova_V1_OrchestratorServiceClientInterface: Sendable {
 
     @available(iOS 13, *)
     func `resetDeviceRoster`(request: Bossanova_V1_ResetDeviceRosterRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_ResetDeviceRosterResponse>
+
+    /// GetUserDeletion says what deleting the caller's account would do and
+    /// what stands in its way. It changes nothing. DeleteUser then deletes the
+    /// account for good; it needs an interactive login newer than the
+    /// reauthentication window. New procedures only, so no dated bump; see
+    /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+    @available(iOS 13, *)
+    func `getUserDeletion`(request: Bossanova_V1_GetUserDeletionRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_GetUserDeletionResponse>
+
+    @available(iOS 13, *)
+    func `deleteUser`(request: Bossanova_V1_DeleteUserRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_DeleteUserResponse>
 
     /// No API version bump: moving the five daemon enrollment procedures to
     /// AUTHZ_LEVEL_DAEMON_DEVICE_ENROLLMENT only turns require-mode refusals into
@@ -1440,8 +1488,28 @@ public final class Bossanova_V1_OrchestratorServiceClient: Bossanova_V1_Orchestr
     }
 
     @available(iOS 13, *)
+    public func `proxyAnswerHumanTask`(request: Bossanova_V1_ProxyAnswerHumanTaskRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_ProxyAnswerHumanTaskResponse> {
+        return await self.client.unary(path: "/bossanova.v1.OrchestratorService/ProxyAnswerHumanTask", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
+    public func `proxyCancelHumanTask`(request: Bossanova_V1_ProxyCancelHumanTaskRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_ProxyCancelHumanTaskResponse> {
+        return await self.client.unary(path: "/bossanova.v1.OrchestratorService/ProxyCancelHumanTask", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
+    public func `proxyAssignHumanTask`(request: Bossanova_V1_ProxyAssignHumanTaskRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_ProxyAssignHumanTaskResponse> {
+        return await self.client.unary(path: "/bossanova.v1.OrchestratorService/ProxyAssignHumanTask", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
     public func `proxyWithdrawHeldReply`(request: Bossanova_V1_ProxyWithdrawHeldReplyRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_ProxyWithdrawHeldReplyResponse> {
         return await self.client.unary(path: "/bossanova.v1.OrchestratorService/ProxyWithdrawHeldReply", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
+    public func `proxyReadChatFile`(request: Bossanova_V1_ProxyReadChatFileRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_ProxyReadChatFileResponse> {
+        return await self.client.unary(path: "/bossanova.v1.OrchestratorService/ProxyReadChatFile", idempotencyLevel: .unknown, request: request, headers: headers)
     }
 
     @available(iOS 13, *)
@@ -1587,6 +1655,26 @@ public final class Bossanova_V1_OrchestratorServiceClient: Bossanova_V1_Orchestr
     @available(iOS 13, *)
     public func `proxyTestAgentAccount`(request: Bossanova_V1_ProxyTestAgentAccountRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_ProxyTestAgentAccountResponse> {
         return await self.client.unary(path: "/bossanova.v1.OrchestratorService/ProxyTestAgentAccount", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
+    public func `proxyStartAgentSignIn`(request: Bossanova_V1_ProxyStartAgentSignInRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_ProxyStartAgentSignInResponse> {
+        return await self.client.unary(path: "/bossanova.v1.OrchestratorService/ProxyStartAgentSignIn", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
+    public func `proxyGetAgentSignIn`(request: Bossanova_V1_ProxyGetAgentSignInRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_ProxyGetAgentSignInResponse> {
+        return await self.client.unary(path: "/bossanova.v1.OrchestratorService/ProxyGetAgentSignIn", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
+    public func `proxySubmitAgentSignInCode`(request: Bossanova_V1_ProxySubmitAgentSignInCodeRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_ProxySubmitAgentSignInCodeResponse> {
+        return await self.client.unary(path: "/bossanova.v1.OrchestratorService/ProxySubmitAgentSignInCode", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
+    public func `proxyCancelAgentSignIn`(request: Bossanova_V1_ProxyCancelAgentSignInRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_ProxyCancelAgentSignInResponse> {
+        return await self.client.unary(path: "/bossanova.v1.OrchestratorService/ProxyCancelAgentSignIn", idempotencyLevel: .unknown, request: request, headers: headers)
     }
 
     @available(iOS 13, *)
@@ -1932,6 +2020,16 @@ public final class Bossanova_V1_OrchestratorServiceClient: Bossanova_V1_Orchestr
     @available(iOS 13, *)
     public func `resetDeviceRoster`(request: Bossanova_V1_ResetDeviceRosterRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_ResetDeviceRosterResponse> {
         return await self.client.unary(path: "/bossanova.v1.OrchestratorService/ResetDeviceRoster", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
+    public func `getUserDeletion`(request: Bossanova_V1_GetUserDeletionRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_GetUserDeletionResponse> {
+        return await self.client.unary(path: "/bossanova.v1.OrchestratorService/GetUserDeletion", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
+    public func `deleteUser`(request: Bossanova_V1_DeleteUserRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_DeleteUserResponse> {
+        return await self.client.unary(path: "/bossanova.v1.OrchestratorService/DeleteUser", idempotencyLevel: .unknown, request: request, headers: headers)
     }
 
     @available(iOS 13, *)
@@ -2507,7 +2605,11 @@ public final class Bossanova_V1_OrchestratorServiceClient: Bossanova_V1_Orchestr
             public static let proxyGetChatTranscript = Connect.MethodSpec(name: "ProxyGetChatTranscript", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let proxySendChatMessage = Connect.MethodSpec(name: "ProxySendChatMessage", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let proxyAnswerChatQuestion = Connect.MethodSpec(name: "ProxyAnswerChatQuestion", service: "bossanova.v1.OrchestratorService", type: .unary)
+            public static let proxyAnswerHumanTask = Connect.MethodSpec(name: "ProxyAnswerHumanTask", service: "bossanova.v1.OrchestratorService", type: .unary)
+            public static let proxyCancelHumanTask = Connect.MethodSpec(name: "ProxyCancelHumanTask", service: "bossanova.v1.OrchestratorService", type: .unary)
+            public static let proxyAssignHumanTask = Connect.MethodSpec(name: "ProxyAssignHumanTask", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let proxyWithdrawHeldReply = Connect.MethodSpec(name: "ProxyWithdrawHeldReply", service: "bossanova.v1.OrchestratorService", type: .unary)
+            public static let proxyReadChatFile = Connect.MethodSpec(name: "ProxyReadChatFile", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let proxyStopChat = Connect.MethodSpec(name: "ProxyStopChat", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let proxyListReposAggregated = Connect.MethodSpec(name: "ProxyListReposAggregated", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let proxyListAgents = Connect.MethodSpec(name: "ProxyListAgents", service: "bossanova.v1.OrchestratorService", type: .unary)
@@ -2537,6 +2639,10 @@ public final class Bossanova_V1_OrchestratorServiceClient: Bossanova_V1_Orchestr
             public static let proxyUpdateAgentAccount = Connect.MethodSpec(name: "ProxyUpdateAgentAccount", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let proxyRemoveAgentAccount = Connect.MethodSpec(name: "ProxyRemoveAgentAccount", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let proxyTestAgentAccount = Connect.MethodSpec(name: "ProxyTestAgentAccount", service: "bossanova.v1.OrchestratorService", type: .unary)
+            public static let proxyStartAgentSignIn = Connect.MethodSpec(name: "ProxyStartAgentSignIn", service: "bossanova.v1.OrchestratorService", type: .unary)
+            public static let proxyGetAgentSignIn = Connect.MethodSpec(name: "ProxyGetAgentSignIn", service: "bossanova.v1.OrchestratorService", type: .unary)
+            public static let proxySubmitAgentSignInCode = Connect.MethodSpec(name: "ProxySubmitAgentSignInCode", service: "bossanova.v1.OrchestratorService", type: .unary)
+            public static let proxyCancelAgentSignIn = Connect.MethodSpec(name: "ProxyCancelAgentSignIn", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let listSyncedAgentAccounts = Connect.MethodSpec(name: "ListSyncedAgentAccounts", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let updateSyncedAgentAccount = Connect.MethodSpec(name: "UpdateSyncedAgentAccount", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let linkSyncedAgentAccounts = Connect.MethodSpec(name: "LinkSyncedAgentAccounts", service: "bossanova.v1.OrchestratorService", type: .unary)
@@ -2606,6 +2712,8 @@ public final class Bossanova_V1_OrchestratorServiceClient: Bossanova_V1_Orchestr
             public static let completeDeviceJoinRequest = Connect.MethodSpec(name: "CompleteDeviceJoinRequest", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let prepareDeviceRosterReset = Connect.MethodSpec(name: "PrepareDeviceRosterReset", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let resetDeviceRoster = Connect.MethodSpec(name: "ResetDeviceRoster", service: "bossanova.v1.OrchestratorService", type: .unary)
+            public static let getUserDeletion = Connect.MethodSpec(name: "GetUserDeletion", service: "bossanova.v1.OrchestratorService", type: .unary)
+            public static let deleteUser = Connect.MethodSpec(name: "DeleteUser", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let listDaemonDeviceRoster = Connect.MethodSpec(name: "ListDaemonDeviceRoster", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let appendDaemonDeviceRosterEntry = Connect.MethodSpec(name: "AppendDaemonDeviceRosterEntry", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let createDaemonDeviceJoinRequest = Connect.MethodSpec(name: "CreateDaemonDeviceJoinRequest", service: "bossanova.v1.OrchestratorService", type: .unary)

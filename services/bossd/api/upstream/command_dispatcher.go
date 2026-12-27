@@ -115,7 +115,9 @@ func (c *StreamClient) dispatchCommand(
 		return c.dispatchListAgentModels(ctx, cmdID, cmd.GetListAgentModels(), outbound)
 	case *pb.OrchestratorCommand_AnswerChatQuestion, *pb.OrchestratorCommand_StopChat, *pb.OrchestratorCommand_WithdrawHeldReply:
 		return c.dispatchChatAgent(ctx, cmdID, cmd, outbound)
-	case *pb.OrchestratorCommand_AnswerHumanTask, *pb.OrchestratorCommand_CancelHumanTask:
+	case *pb.OrchestratorCommand_ReadChatFile:
+		return c.dispatchReadChatFile(ctx, cmdID, cmd.GetReadChatFile(), outbound)
+	case *pb.OrchestratorCommand_AnswerHumanTask, *pb.OrchestratorCommand_CancelHumanTask, *pb.OrchestratorCommand_AssignHumanTask:
 		return c.dispatchHumanTask(ctx, cmdID, cmd, outbound)
 	case *pb.OrchestratorCommand_StartSessionServe, *pb.OrchestratorCommand_StopSessionServe:
 		return c.dispatchSessionServe(ctx, cmdID, cmd, outbound)
@@ -137,6 +139,9 @@ func (c *StreamClient) dispatchCommand(
 		return c.dispatchAddedAgents(ctx, cmdID, cmd, outbound)
 	case *pb.OrchestratorCommand_GetDaemonSoftware, *pb.OrchestratorCommand_UpdateDaemonSoftware, *pb.OrchestratorCommand_RestartDaemon:
 		return c.dispatchDaemonSoftware(ctx, cmdID, cmd, outbound)
+	case *pb.OrchestratorCommand_StartAgentSignIn, *pb.OrchestratorCommand_GetAgentSignIn,
+		*pb.OrchestratorCommand_SubmitAgentSignInCode, *pb.OrchestratorCommand_CancelAgentSignIn:
+		return c.dispatchAgentSignIn(ctx, cmdID, cmd, outbound)
 	case *pb.OrchestratorCommand_RemoveRepo:
 		return c.dispatchRemoveRepo(ctx, cmdID, cmd.GetRemoveRepo(), outbound)
 	case *pb.OrchestratorCommand_ListRepoPrs:
@@ -726,14 +731,20 @@ func (c *StreamClient) dispatchArchive(ctx context.Context, cmdID string, req *p
 
 // commandFailure reports err. A refusal to delete files keeps its detail: the
 // sentence names a file or a session, so the redactor seals it, and the detail
-// travels as headers for a reader that cannot open the sentence.
+// travels as headers for a reader that cannot open the sentence. Any other
+// Connect error gives its own message, without the code in front: a person
+// reads these words.
 func commandFailure(cmdID string, err error) *pb.DaemonEvent {
 	if refusal, sentence, ok := archiverefusal.Detail(err); ok {
 		event := commandErrCode(cmdID, sentence, pb.CommandResult_ERROR_CODE_FAILED_PRECONDITION)
 		event.GetResult().ArchiveRefusal = refusal
 		return event
 	}
-	return commandErrCode(cmdID, err.Error(), classifyCommandError(err))
+	msg := err.Error()
+	if connectErr := new(connect.Error); errors.As(err, &connectErr) {
+		msg = connectErr.Message()
+	}
+	return commandErrCode(cmdID, msg, classifyCommandError(err))
 }
 
 // dispatchCloseSession routes a CloseSessionCommand to the handler and replies

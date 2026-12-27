@@ -50,3 +50,11 @@ func (c *LocalClient) CancelHumanTask(ctx context.Context, id string) (*pb.Human
 	}
 	return resp.Msg.GetHumanTask(), nil
 }
+
+func (c *LocalClient) AssignHumanTask(ctx context.Context, id, assignee string) (*pb.HumanTask, error) {
+	resp, err := c.rpc.AssignHumanTask(ctx, connect.NewRequest(&pb.AssignHumanTaskRequest{Id: id, Assignee: assignee}))
+	if err != nil {
+		return nil, rpcerror.WrapError(err)
+	}
+	return resp.Msg.GetHumanTask(), nil
+}

@@ -68,7 +68,7 @@ func (c *StreamClient) dispatchAnswerChatQuestion(ctx context.Context, cmdID str
 	return c.runAsyncCommand(ctx, outbound, func() *pb.DaemonEvent {
 		out, err := handler.AnswerChatQuestion(ctx, req)
 		if err != nil {
-			return commandErrCode(cmdID, err.Error(), classifyCommandError(err))
+			return commandFailure(cmdID, err)
 		}
 		return &pb.DaemonEvent{Event: &pb.DaemonEvent_Result{Result: &pb.CommandResult{
 			CommandId: cmdID,
@@ -86,7 +86,7 @@ func (c *StreamClient) dispatchStopChat(ctx context.Context, cmdID string, req *
 	}
 	return c.runAsyncCommand(ctx, outbound, func() *pb.DaemonEvent {
 		if err := handler.StopChat(ctx, req); err != nil {
-			return commandErrCode(cmdID, err.Error(), classifyCommandError(err))
+			return commandFailure(cmdID, err)
 		}
 		return &pb.DaemonEvent{Event: &pb.DaemonEvent_Result{Result: &pb.CommandResult{CommandId: cmdID, Ok: true}}}
 	})
@@ -106,7 +106,7 @@ func (c *StreamClient) dispatchWithdrawHeldReply(ctx context.Context, cmdID stri
 			SessionId: cmd.GetSessionId(), AgentSessionId: cmd.GetAgentSessionId(), HeldReplyId: cmd.GetHeldReplyId(),
 		}))
 		if err != nil {
-			return commandErrCode(cmdID, err.Error(), classifyCommandError(err))
+			return commandFailure(cmdID, err)
 		}
 		return &pb.DaemonEvent{Event: &pb.DaemonEvent_Result{Result: &pb.CommandResult{
 			CommandId: cmdID,

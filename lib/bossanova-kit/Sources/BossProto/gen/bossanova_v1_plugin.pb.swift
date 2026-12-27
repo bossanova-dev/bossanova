@@ -2556,6 +2556,12 @@ public nonisolated struct Bossanova_V1_ReadQuestionMenuRequest: Sendable {
 
   public var paneContent: Data = Data()
 
+  /// Where to find the chat's transcript, for the part of a prompt that did not
+  /// fit the pane. Empty from a daemon that does not send them.
+  public var workDir: String = String()
+
+  public var agentSessionID: String = String()
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -6400,7 +6406,7 @@ nonisolated extension Bossanova_V1_ListModelsResponse: SwiftProtobuf.Message, Sw
 
 nonisolated extension Bossanova_V1_ReadQuestionMenuRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".ReadQuestionMenuRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}pane_content\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}pane_content\0\u{3}work_dir\0\u{3}agent_session_id\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -6409,6 +6415,8 @@ nonisolated extension Bossanova_V1_ReadQuestionMenuRequest: SwiftProtobuf.Messag
       // enabled. https://github.com/apple/swift-protobuf/issues/1034
       switch fieldNumber {
       case 1: try { try decoder.decodeSingularBytesField(value: &self.paneContent) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.workDir) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.agentSessionID) }()
       default: break
       }
     }
@@ -6418,11 +6426,19 @@ nonisolated extension Bossanova_V1_ReadQuestionMenuRequest: SwiftProtobuf.Messag
     if !self.paneContent.isEmpty {
       try visitor.visitSingularBytesField(value: self.paneContent, fieldNumber: 1)
     }
+    if !self.workDir.isEmpty {
+      try visitor.visitSingularStringField(value: self.workDir, fieldNumber: 2)
+    }
+    if !self.agentSessionID.isEmpty {
+      try visitor.visitSingularStringField(value: self.agentSessionID, fieldNumber: 3)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Bossanova_V1_ReadQuestionMenuRequest, rhs: Bossanova_V1_ReadQuestionMenuRequest) -> Bool {
     if lhs.paneContent != rhs.paneContent {return false}
+    if lhs.workDir != rhs.workDir {return false}
+    if lhs.agentSessionID != rhs.agentSessionID {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

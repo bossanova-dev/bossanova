@@ -21,7 +21,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 
-import ts from 'typescript'
+import ts from '@typescript/typescript6'
 
 import { isMainModule } from '../../skills-toolbox/main-module.mjs'
 import { compareBaseline, formatBaseline, readBaseline } from './baseline.mjs'

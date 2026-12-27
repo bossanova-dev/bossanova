@@ -137,7 +137,7 @@ struct MembersPage: View {
 
   var body: some View {
     SettingsForm("Members") {
-      ListState(error: error, count: members == nil ? nil : shown.count, loading: "Loading members…", empty: "No members match.")
+      ListState(error: error, count: members == nil ? nil : shown.count, loading: "Loading members…", empty: "No members match.", retry: reload)
       let active = shown.filter { !$0.isInvited }
       let invited = shown.filter(\.isInvited)
       if !active.isEmpty { Section(titled: "Active") { ForEach(active) { row($0) } } }
@@ -258,7 +258,7 @@ struct NotesPage: View {
 
   var body: some View {
     SettingsForm("Notes", lede: quota?.usage) {
-      ListState(error: error, count: notes?.count, loading: "Loading notes…", empty: "No notes yet.")
+      ListState(error: error, count: notes?.count, loading: "Loading notes…", empty: "No notes yet.", retry: reload)
       ForEach(notes ?? []) { note in
         VStack(alignment: .leading, spacing: 0) {
           RowWords(title: note.parts.title, detail: note.parts.detail)
@@ -356,7 +356,7 @@ struct BillingPage: View {
 
   var body: some View {
     SettingsForm("Billing") {
-      if let error { ErrorNote(error) }
+      if let error { ErrorNote(error) { Task { await load() } } }
       if let billing {
         Section(titled: "Plan") {
           if let plan = billing.summary(now: now) {
@@ -372,7 +372,14 @@ struct BillingPage: View {
         LoadingNote()
       }
     }
-    .task { do { billing = try await model.router.current.billing(organizationID: organizationID) } catch { self.error = error.localizedDescription } }
+    .task { await load() }
+  }
+
+  func load() async {
+    do {
+      billing = try await model.router.current.billing(organizationID: organizationID)
+      error = nil
+    } catch { self.error = error.localizedDescription }
   }
 }
 
@@ -394,20 +401,25 @@ struct ReviewPagesPage: View {
 
   var body: some View {
     SettingsForm("Review pages") {
-      if let error { ErrorNote(error) }
-      Section {
-        SetToggle(
-          "Host review pages on Bossanova", isOwner ? nil : "Set by owners",
-          isOn: Binding(get: { hosting?.isEnabled ?? false }, set: { on in save { $0.isEnabled = on } }))
-        SetPicker(
-          "Who can view", selection: Binding(get: { hosting?.isLinkSharingEnabled ?? false }, set: { on in save { $0.isLinkSharingEnabled = on } }),
-          options: [(false, "Members"), (true, "Anyone with the link")])
-      } header: { CardTitle("General") } footer: {
-        FootNote("On by default; an owner can turn it off. Keeps each page for 90 days. Code from private repositories is stored on Bossanova’s servers.")
+      if let error { ErrorNote(error, retry: hosting == nil ? { Task { await load() } } : nil) }
+      // A switch not read yet would show as off.
+      if hosting != nil {
+        Section {
+          SetToggle(
+            "Host review pages on Bossanova", isOwner ? nil : "Set by owners",
+            isOn: Binding(get: { hosting?.isEnabled ?? false }, set: { on in save { $0.isEnabled = on } }))
+          SetPicker(
+            "Who can view", selection: Binding(get: { hosting?.isLinkSharingEnabled ?? false }, set: { on in save { $0.isLinkSharingEnabled = on } }),
+            options: [(false, "Members"), (true, "Anyone with the link")])
+        } header: { CardTitle("General") } footer: {
+          FootNote("On by default; an owner can turn it off. Keeps each page for 90 days. Code from private repositories is stored on Bossanova’s servers.")
+        }
+        .disabled(!isOwner || isSaving)
+      } else if error == nil {
+        LoadingNote()
       }
-      .disabled(!isOwner || hosting == nil || isSaving)
       Section(titled: "Your own host") {
-        if machines.isEmpty { ListNote(text: "No computers in this organization.") }
+        if machines.isEmpty { NoRows($all, "No computers in this organization.", model: model) }
         ForEach(machines) { m in
           NavigationLink { MachinePage(model: model, machine: m) } label: {
             RowWords(title: m.hostname, detail: ProofHosting.publishing(ownBucket: ownBucket[m.id], hosting: hosting, isOnline: m.isOnline))
@@ -416,7 +428,7 @@ struct ReviewPagesPage: View {
         }
       }
     }
-    .task { do { hosting = try await model.router.current.proofHosting(organizationID: organizationID) } catch { self.error = error.localizedDescription } }
+    .task { await load() }
     .task(id: machines.map(\.id)) {
       let backend = model.router.current
       await withTaskGroup(of: (String, Bool?).self) { group in
@@ -424,6 +436,13 @@ struct ReviewPagesPage: View {
         for await (id, own) in group { if let own { ownBucket[id] = own } }
       }
     }
+  }
+
+  func load() async {
+    do {
+      hosting = try await model.router.current.proofHosting(organizationID: organizationID)
+      error = nil
+    } catch { self.error = error.localizedDescription }
   }
 
   func save(_ change: (inout ProofHosting) -> Void) {
@@ -454,6 +473,8 @@ struct TriggersPage: View {
   @State private var triggers: [OrgTrigger]?
   @State private var eventNames: [String: String] = [:]
   @State private var error: String?
+  /// Reading again brings no plan.
+  @State private var isPlanMissing = false
   @State private var deleting: OrgTrigger?
 
   var body: some View {
@@ -461,7 +482,7 @@ struct TriggersPage: View {
       "Triggers",
       lede: "A trigger starts a session when an event arrives: an HTTP request signed with its secret, or a GitHub event on one of this organization’s repositories."
     ) {
-      ListState(error: error, count: triggers?.count, loading: "Loading triggers…", empty: "No triggers yet.")
+      ListState(error: error, count: triggers?.count, loading: "Loading triggers…", empty: "No triggers yet.", retry: isPlanMissing ? nil : { await reload() })
       ForEach((triggers ?? []).sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }) { t in
         NavigationLink { TriggerPage(model: model, organizationID: organizationID, trigger: t, eventNames: eventNames) { Task { await reload() } } } label: {
           SetRow(t.name, "\(t.typeLabel) · \(t.firesOn(eventNames: eventNames))") { StatusDot(text: "", intent: t.isEnabled ? .success : .muted) }
@@ -492,10 +513,10 @@ struct TriggersPage: View {
     let backend = model.router.current
     do {
       triggers = try await backend.triggers(organizationID: organizationID)
-      error = nil
+      (error, isPlanMissing) = (nil, false)
     } catch let e as BackendError where e.kind == .forbidden {
-      error = "Triggers need an active Bossanova Cloud plan."
-    } catch { self.error = "The triggers could not be loaded. \(error.localizedDescription)" }
+      (error, isPlanMissing) = ("Triggers need an active Bossanova Cloud plan.", true)
+    } catch { (self.error, isPlanMissing) = ("The triggers couldn’t be loaded. \(error.localizedDescription)", false) }
     eventNames = (try? await backend.triggerEventNames()) ?? [:]
   }
 }
@@ -507,6 +528,7 @@ private struct TriggerPage: View {
   let eventNames: [String: String]
   let changed: () -> Void
   @State private var runs: [TriggerRun]?
+  @State private var runsError: String?
   @State private var secret: String?
   @State private var isRotating = false
   @State private var isDeleting = false
@@ -537,14 +559,12 @@ private struct TriggerPage: View {
         }
       }
       Section(titled: "Recent runs") {
-        if let runs {
-          if runs.isEmpty { ListNote(text: "Nothing has fired it yet.") }
-          ForEach(runs) { r in
-            OutcomeRow(
-              status: r.status.label, intent: r.status.intent, event: eventNames[r.eventType] ?? r.eventType,
-              detail: [r.reasonText, r.errorDetail].filter { !$0.isEmpty }.joined(separator: " · "), at: r.receivedAt)
-          }
-        } else { LoadingNote("Loading runs…") }
+        ListState(error: runsError, count: runs?.count, loading: "Loading runs…", empty: "Nothing has fired it yet.", retry: loadRuns)
+        ForEach(runs ?? []) { r in
+          OutcomeRow(
+            status: r.status.label, intent: r.status.intent, event: eventNames[r.eventType] ?? r.eventType,
+            detail: [r.reasonText, r.errorDetail].filter { !$0.isEmpty }.joined(separator: " · "), at: r.receivedAt)
+        }
       }
       Section {
         RowButton("Edit in browser") { model.openExternal(model.webURL("\(organizationID)/settings/triggers/\(trigger.id)")) }
@@ -560,7 +580,14 @@ private struct TriggerPage: View {
           } message: { Text(OrgTrigger.deleteWarning) }
       }
     }
-    .task { runs = (try? await model.router.current.triggerRuns(id: trigger.id)) ?? [] }
+    .task { await loadRuns() }
+  }
+
+  func loadRuns() async {
+    do {
+      runs = try await model.router.current.triggerRuns(id: trigger.id)
+      runsError = nil
+    } catch { runsError = "The runs couldn’t be loaded. \(error.localizedDescription)" }
   }
 
   func setEnabled(_ on: Bool) {
@@ -616,7 +643,7 @@ struct WebhooksPage: View {
           title: "Signing secret", detail: "Copy it now: it is not shown again. The endpoint checks each delivery with it.", value: secret, model: model
         ) { self.secret = nil }
       }
-      ListState(error: error, count: webhooks?.count, loading: "Loading webhooks…", empty: "No webhooks yet.")
+      ListState(error: error, count: webhooks?.count, loading: "Loading webhooks…", empty: "No webhooks yet.", retry: reload)
       ForEach(webhooks ?? []) { w in
         NavigationLink { WebhookPage(model: model, organizationID: organizationID, webhook: w) { Task { await reload() } } } label: {
           SetRow(w.title, w.isRetireOnly ? OrgWebhook.retireOnlyExplanation : w.sortedEventTypes.joined(separator: ", ")) {
@@ -660,7 +687,7 @@ struct WebhooksPage: View {
     do {
       webhooks = try await model.router.current.webhooks(organizationID: organizationID)
       error = nil
-    } catch { self.error = "The webhooks could not be loaded. \(error.localizedDescription)" }
+    } catch { self.error = "The webhooks couldn’t be loaded. \(error.localizedDescription)" }
   }
 }
 
@@ -670,6 +697,7 @@ private struct WebhookPage: View {
   @State var webhook: OrgWebhook
   let changed: () -> Void
   @State private var deliveries: [WebhookDelivery]?
+  @State private var deliveriesError: String?
   @State private var secret: String?
   @State private var isRotating = false
   @State private var isDeleting = false
@@ -708,15 +736,14 @@ private struct WebhookPage: View {
             Text("Send a test event…").foregroundStyle(Token.link).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
           }
         }
-        if let deliveries {
-          if deliveries.isEmpty { ListNote(text: "Nothing has been sent yet.") }
-          ForEach(deliveries) { d in
-            OutcomeRow(
-              status: d.statusLabel, intent: d.statusIntent, event: d.eventType + (d.isTest ? " (test)" : ""),
-              detail: ["\(d.responseText) · \(d.attempts) \(d.attempts == 1 ? "attempt" : "attempts")", d.lastError].filter { !$0.isEmpty }.joined(separator: " · "),
-              at: d.createdAt)
-          }
-        } else { LoadingNote("Loading deliveries…") }
+        ListState(
+          error: deliveriesError, count: deliveries?.count, loading: "Loading deliveries…", empty: "Nothing has been sent yet.", retry: loadDeliveries)
+        ForEach(deliveries ?? []) { d in
+          OutcomeRow(
+            status: d.statusLabel, intent: d.statusIntent, event: d.eventType + (d.isTest ? " (test)" : ""),
+            detail: ["\(d.responseText) · \(d.attempts) \(d.attempts == 1 ? "attempt" : "attempts")", d.lastError].filter { !$0.isEmpty }.joined(separator: " · "),
+            at: d.createdAt)
+        }
       }
       Section {
         if !webhook.isRetireOnly {
@@ -740,7 +767,14 @@ private struct WebhookPage: View {
         changed()
       }
     }
-    .task { deliveries = (try? await model.router.current.webhookDeliveries(organizationID: organizationID, id: webhook.id)) ?? [] }
+    .task { await loadDeliveries() }
+  }
+
+  func loadDeliveries() async {
+    do {
+      deliveries = try await model.router.current.webhookDeliveries(organizationID: organizationID, id: webhook.id)
+      deliveriesError = nil
+    } catch { deliveriesError = "The deliveries couldn’t be loaded. \(error.localizedDescription)" }
   }
 
   func setEnabled(_ on: Bool) {

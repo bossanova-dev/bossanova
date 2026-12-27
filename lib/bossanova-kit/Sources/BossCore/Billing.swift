@@ -41,9 +41,9 @@ public struct OrgBilling: Sendable, Equatable {
   /// The plan row with no subscription, as the web words it.
   public var planlessNote: String {
     guard let freeMachineCount else {
-      return "No subscription. Subscribe to use daemons, the scheduler, triggers, webhooks and hosted review pages."
+      return "No subscription. Subscribe to use computers, the scheduler, triggers, webhooks and hosted review pages."
     }
-    return "Free plan. Start Cloud for more than \(freeMachineCount) machines, teams, triggers and webhooks."
+    return "Free plan. Start Cloud for more than \(freeMachineCount) computers, teams, triggers and webhooks."
   }
 
   /// The same row on a phone. Apple takes no app that sells a plan outside its own payments, so it
@@ -55,8 +55,8 @@ public struct OrgBilling: Sendable, Equatable {
 
   /// What Cloud access covers beyond the plan the account is on.
   public var cloudFeatures: String {
-    guard let freeMachineCount else { return "Daemons, scheduler, triggers, webhooks and hosted review pages" }
-    return "More than \(freeMachineCount) machines, teams, triggers and webhooks"
+    guard let freeMachineCount else { return "Computers, scheduler, triggers, webhooks and hosted review pages" }
+    return "More than \(freeMachineCount) computers, teams, triggers and webhooks"
   }
 
   /// The plan row's title and detail, as the web's planSummary words them; nil with no

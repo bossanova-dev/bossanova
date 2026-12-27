@@ -17,7 +17,7 @@ struct BillingPage: View {
   @State var isOpening = false
 
   var body: some View {
-    SettingsPage("Billing", lede: error) {
+    SettingsPage("Billing", lede: billing == nil ? nil : error) {
       if let billing {
         SettingsSection("Plan") {
           if let plan = billing.summary(now: now) {
@@ -49,14 +49,19 @@ struct BillingPage: View {
             }
           }
         }
+      } else {
+        SettingsGroup { SettingsReadRow(loading: "Loading…", error: error, read: load) }
       }
     }
-    .task {
-      do {
-        billing = try await router.current.billing(organizationID: organizationID)
-      } catch {
-        self.error = error.localizedDescription
-      }
+    .task { await load() }
+  }
+
+  func load() async {
+    do {
+      billing = try await router.current.billing(organizationID: organizationID)
+      error = nil
+    } catch {
+      self.error = error.localizedDescription
     }
   }
 

@@ -28,7 +28,10 @@ struct ProofPane: View {
       } else if !loaded {
         ProgressView("Loading the review page").controlSize(.small)
       } else {
-        EmptyState(title: "No review page", message: error ?? "There is no review page for this head yet.", isDanger: error != nil) {
+        EmptyState(
+          title: error == nil ? "No review page yet" : "The review page couldn’t be opened",
+          message: error ?? "There is no review page for the latest changes.", isDanger: error != nil
+        ) {
           // One primary action: Try again after a failed lookup, else Verify again.
           if error != nil { Button("Try again") { attempt += 1 }.primaryButton() }
           if session.prNumber != nil {
@@ -225,7 +228,8 @@ struct RepliesPane: View {
         if shown.isListed { replies.recordedChatID = nil }
       }
       .task {
-        agents = (try? await model.router.current.agents(machineID: machineID)) ?? []
+        // Unread agents still leave the session's own, which the chat starts on.
+        agents = (try? await model.router.current.agents(machineID: machineID)) ?? [session.agentName].filter { !$0.isEmpty }
         if agent.agent.isEmpty, agents.contains(session.agentName) { agent.agent = session.agentName }
       }
       .task(id: agent.agent) {

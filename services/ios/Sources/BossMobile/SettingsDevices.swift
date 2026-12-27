@@ -27,7 +27,7 @@ struct DevicesPage: View {
         }
         Section(titled: waiting.isEmpty ? "Devices" : "Trusted devices") {
           ForEach((list.devices ?? []).filter { !waiting.contains($0) }) { row($0) }
-          ListState(error: list.error, count: list.devices?.count, loading: "Loading your devices…", empty: "No devices yet.")
+          ListState(error: list.error, count: list.devices?.count, loading: "Loading your devices…", empty: "No devices yet.", retry: list.reload)
         }
       } else {
         Section {

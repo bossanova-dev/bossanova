@@ -136,6 +136,9 @@ public protocol BossBackend: Sendable {
   ) async throws -> SendOutcome
   /// Takes back a held reply, or clears one not sent; nil when the daemon no longer holds it.
   func withdrawHeldReply(sessionID: String, chatID: String, replyID: String) async throws -> HeldReply?
+  /// Reads one part, from `offset`, of a file sent with a message. `.notFound` when the chat's
+  /// computer no longer has it, `.unsupported` when it runs a bossd that cannot send it.
+  func readChatFile(sessionID: String, chatID: String, name: String, offset: Int) async throws -> ChatFilePart
   /// Where the chat's reply box uploads files, when the backend has `.chatUploads`.
   func uploadChannel(sessionID: String, chatID: String, daemonID: String) -> (any ChatUploadChannel)?
   /// The chat's terminal through the cloud, for a chat on another machine; nil where a terminal
@@ -146,6 +149,11 @@ public protocol BossBackend: Sendable {
   func wakeChat(sessionID: String, chatID: String) async throws -> String?
   /// Answers the question; throws when the agent still shows it afterwards.
   func answerQuestion(sessionID: String, chatID: String, questionID: String, answer: QuestionAnswer) async throws
+  /// Answers what a chat registered that it needs the person for, or with no answer dismisses it.
+  /// False when it had been answered or dismissed already.
+  func closeTask(_ task: HumanTask, sessionID: String, answer: String?) async throws -> Bool
+  /// Hands a task to a member of the session's organization.
+  func assignTask(_ task: HumanTask, sessionID: String, to member: OrganizationMember) async throws
   func stopChat(sessionID: String, chatID: String) async throws
   /// Records a chat under the given id on the chosen agent, or keeps the one already recorded
   /// under it.
@@ -240,6 +248,13 @@ public protocol BossBackend: Sendable {
   func updateSoftware(machineID: String) async throws -> MachineSoftware
   /// Restarts a computer's Bossanova on the version it has.
   func restartMachine(id: String) async throws -> MachineSoftware
+  /// Signs in to an agent's provider with the provider's own program on the machine. An
+  /// `accountID` signs in to that account again; none adds one. Follow it with `agentSignIn`.
+  func startAgentSignIn(machineID: String, provider: String, accountID: String) async throws -> AgentSignIn
+  func agentSignIn(machineID: String, id: String) async throws -> AgentSignIn
+  /// Passes on the code the provider's page showed.
+  func submitAgentSignInCode(machineID: String, id: String, code: String) async throws -> AgentSignIn
+  func cancelAgentSignIn(machineID: String, id: String) async throws
 
   func pullRequests(_ repo: Repository, machineID: String) async throws -> [PullRequestOption]
   func issues(_ repo: Repository, machineID: String, query: String) async throws -> [IssueOption]
@@ -319,6 +334,11 @@ public protocol BossBackend: Sendable {
   func githubLogin() async throws -> String?
   /// Renames the person; returns the name as stored.
   func renameUser(_ name: String) async throws -> String
+  /// What deleting the signed-in account would do. Reading it changes nothing.
+  func accountDeletion() async throws -> AccountDeletion
+  /// Deletes the account for good. `email` is the address the person was shown; the cloud refuses
+  /// when this backend is signed in to another, or signed in too long ago.
+  func deleteAccount(email: String) async throws
   /// Saves the fields the patch sets.
   func updateAccountPreferences(_ patch: PreferencesPatch) async throws
   /// Sends this phone a notification when a session starts needing the person, or, for
@@ -390,7 +410,7 @@ public struct BackendError: Error, Sendable, Equatable, LocalizedError {
 
   public init(_ kind: Kind, _ message: String, neverLeft: Bool = false) {
     self.kind = kind
-    self.message = message
+    self.message = PlainErrors.words(message)
     self.neverLeft = neverLeft
   }
 
@@ -407,9 +427,31 @@ public struct BackendError: Error, Sendable, Equatable, LocalizedError {
   public static let questionStillShown = BackendError(
     .failed, "The answer was sent, but the agent still shows the question. Open its terminal to check.")
 
+  /// The computer refused an answer because the agent no longer asks that.
+  public var isQuestionGone: Bool { message.contains("no longer waiting on this question") }
+
+  public static let questionMovedOn = BackendError(
+    .failed, "That question is no longer open, so your answer wasn’t sent. The chat shows what’s next.")
+
+  public static let answerMissed = BackendError(
+    .failed, "Your answer didn’t get through. Try again, or answer in the terminal.")
+
+  /// ErrHumanTaskClosed's words in services/bossd/internal/domain/human_task.go.
+  private static let taskClosed = "already answered or canceled"
+
+  /// Whether `close` closed the task; false when somebody or something else had.
+  public static func unlessTaskClosed(_ close: () async throws -> Void) async throws -> Bool {
+    do {
+      try await close()
+      return true
+    } catch let error as BackendError where error.message.contains(taskClosed) {
+      return false
+    }
+  }
+
   public static let deviceNotVerified = BackendError(
     .forbidden,
-    "\(ThisDevice.subject) cannot open chats, terminals or transcripts on cloud machines until it is enrolled as a device. Open Settings → Security & access → Enrol \(ThisDevice.words).")
+    "\(ThisDevice.subject) can’t open chats, terminals or transcripts on your other computers until you approve it. Open Settings → Security & access → Approve \(ThisDevice.words).")
 
   /// The account requires approved devices and none has approved this Mac yet.
   public static let deviceNotApproved = BackendError(
@@ -429,7 +471,7 @@ extension BossBackend {
   /// Only a cloud records machines that are not connected.
   public func machinePresence(isListFailing: Bool) async -> OfflineMachines { OfflineMachines(facts: .known) }
 
-  public func removeMachine(id: String) async throws { throw BackendError.unsupported("Removing a machine") }
+  public func removeMachine(id: String) async throws { throw BackendError.unsupported("Removing a computer") }
 
   public func wakeChat(sessionID: String, chatID: String) async throws -> String? { nil }
 
@@ -556,6 +598,9 @@ extension BossBackend {
   public func addNote(organizationID: String, body: String) async throws { throw BackendError.unsupported("Notes") }
   public func deleteNote(organizationID: String, id: String) async throws { throw BackendError.unsupported("Notes") }
   public func members(organizationID: String) async throws -> [OrganizationMember] { throw BackendError.unsupported("Members") }
+  public func assignTask(_ task: HumanTask, sessionID: String, to member: OrganizationMember) async throws {
+    throw BackendError.unsupported("Assigning a task")
+  }
   public func noteQuota(organizationID: String) async throws -> NoteQuota { throw BackendError.unsupported("Notes") }
   public func setMemberRole(organizationID: String, _ member: OrganizationMember, isOwner: Bool) async throws {
     throw BackendError.unsupported("Members")
@@ -570,6 +615,14 @@ extension BossBackend {
   public func software(machineID: String) async throws -> MachineSoftware { throw BackendError.unsupported("Updating a computer") }
   public func updateSoftware(machineID: String) async throws -> MachineSoftware { throw BackendError.unsupported("Updating a computer") }
   public func restartMachine(id: String) async throws -> MachineSoftware { throw BackendError.unsupported("Restarting a computer") }
+  public func startAgentSignIn(machineID: String, provider: String, accountID: String) async throws -> AgentSignIn {
+    throw BackendError.unsupported("Signing in to agents")
+  }
+  public func agentSignIn(machineID: String, id: String) async throws -> AgentSignIn { throw BackendError.unsupported("Signing in to agents") }
+  public func submitAgentSignInCode(machineID: String, id: String, code: String) async throws -> AgentSignIn {
+    throw BackendError.unsupported("Signing in to agents")
+  }
+  public func cancelAgentSignIn(machineID: String, id: String) async throws { throw BackendError.unsupported("Signing in to agents") }
   public func syncedAgentAccounts() async throws -> SyncedAccounts { throw BackendError.unsupported("Synced accounts") }
   public func addAgentAccount(machineID: String, provider: String, label: String, priority: Int, credential: Data) async throws {
     throw BackendError.unsupported("Adding accounts")
@@ -629,6 +682,8 @@ extension BossBackend {
   public func githubLogin() async throws -> String? { throw BackendError.unsupported("Profile") }
   public func agentModels(machineID: String, agent: String) async throws -> [AgentModel] { [] }
   public func renameUser(_ name: String) async throws -> String { throw BackendError.unsupported("Profile") }
+  public func accountDeletion() async throws -> AccountDeletion { throw BackendError.unsupported("Deleting an account") }
+  public func deleteAccount(email: String) async throws { throw BackendError.unsupported("Deleting an account") }
   public func accountPreferences() async throws -> AccountPreferences { throw BackendError.unsupported("Synced preferences") }
   public func updateAccountPreferences(_ patch: PreferencesPatch) async throws { throw BackendError.unsupported("Synced preferences") }
   public func registerPushDevice(token: String, isSandbox: Bool, purpose: PushPurpose) async throws { throw BackendError.unsupported("Notifications") }

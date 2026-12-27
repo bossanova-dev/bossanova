@@ -534,7 +534,7 @@ struct SessionRow: View {
       HStack(alignment: .top, spacing: Scale.sp12) {
         VStack(alignment: .leading, spacing: Scale.sp6) {
           Text(session.displayTitle).font(Face.body.weight(.semibold)).foregroundStyle(Palette.title).lineLimit(2)
-          if !ask.reason.isEmpty { Text(ask.reason).font(Face.small).foregroundStyle(Palette.body).lineLimit(3) }
+          if !session.needLine.isEmpty { Text(session.needLine).font(Face.small).foregroundStyle(Palette.body).lineLimit(3) }
           if let crumb { ParentCrumb(family: crumb) }
           waiting
         }
@@ -589,6 +589,8 @@ struct AskButtons: View {
   func run(_ action: AskAction) {
     if let url = session.page(for: action) { return model.openExternal(url) }
     switch action {
+    // A task's words and answers are on its Catch up card, with all else the session needs.
+    case .answer, .reply where !session.humanTasks.isEmpty: model.beginCatchUp(session.needs.map(\.id))
     // Over the list, where this phone can read the chat that asked.
     case .answer, .reply where model.capabilities.contains(.machineContent) && !session.attention.targetChatID.isEmpty:
       model.answeringSession = session
@@ -695,7 +697,7 @@ private struct NoSessionsListed: View {
     case .offline:
       // Reworded as the time passes.
       TimelineView(.periodic(from: .now, by: 30)) { _ in
-        EmptyNote(title: offline.title, message: offline.detail(isFiltered: model.isFiltered, now: now), icon: .device) {
+        EmptyNote(title: offline.title, message: offline.detail(isFiltered: model.isFiltered, now: now), icon: .computer) {
           if offline.isAnyConnected, model.capabilities.contains(.machineContent) {
             Button("New session") { model.isNewSessionShown = true }.buttonStyle(.pillPrimary)
           }
@@ -739,6 +741,7 @@ private struct OfflineLine: View {
 /// A list that could not load: a fresh sign-in when the cloud refuses the stored one, and this
 /// phone's approval when the account shows sessions only to approved devices.
 struct LoadFailure: View {
+  var title = "No sessions could be loaded"
   let error: any Error
   let model: AppModel
 
@@ -749,9 +752,11 @@ struct LoadFailure: View {
       ApprovalForm(account: account, cloud: cloud, model: model)
       .onAppear { model.requestDeviceApproval(cloud: cloud) }
     } else {
-      EmptyNote(title: "No sessions could be loaded", message: error.localizedDescription, icon: .info, isDanger: true) {
+      EmptyNote(title: title, message: error.localizedDescription, icon: .info, isDanger: true) {
         if kind?.kind == .unauthenticated, let account = model.account {
           Button("Sign in again") { account.signInAgain() }.buttonStyle(.pillPrimary)
+        } else {
+          Button("Try again") { model.router.readAgain() }.buttonStyle(.pillPrimary)
         }
       }
     }

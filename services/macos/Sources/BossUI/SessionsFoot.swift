@@ -132,15 +132,22 @@ struct NothingNeedsYou: View {
 /// Filters that leave nothing (the web's NoSessions in SessionsContent.tsx): the title, then the
 /// foot boxed under it.
 struct NoSessions: View {
+  /// The Find words, which the title blames before the filters.
+  var search = ""
   let hidden: Int
   let snoozed: [Session]
   let clear: () -> Void
   let unsnooze: ([Session]) async -> Void
   var canUnsnooze = true
 
+  var title: String {
+    let words = search.trimmingCharacters(in: .whitespaces)
+    return words.isEmpty ? "No sessions match the selected filters" : "No sessions match “\(words)”"
+  }
+
   var body: some View {
     VStack(spacing: Scale.sp20) {
-      Text("No sessions match the selected filters")
+      Text(title)
         .font(.system(size: Scale.fsRegular, weight: .semibold))
         .foregroundStyle(Palette.secondary)
       SessionsFoot(hidden: hidden, snoozed: snoozed, clear: clear, unsnooze: unsnooze, canUnsnooze: canUnsnooze, isBoxed: true)

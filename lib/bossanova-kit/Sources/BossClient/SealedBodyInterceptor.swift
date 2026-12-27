@@ -197,6 +197,7 @@ protocol SessionRoutedRequest {
 
 extension Bossanova_V1_ProxySendChatMessageRequest: OrganizationSealedRequest, SessionRoutedRequest {}
 extension Bossanova_V1_ProxyAnswerChatQuestionRequest: OrganizationSealedRequest, SessionRoutedRequest {}
+extension Bossanova_V1_ProxyAnswerHumanTaskRequest: OrganizationSealedRequest, SessionRoutedRequest {}
 extension Bossanova_V1_ProxyCreateSessionRequest: OrganizationSealedRequest {}
 extension Bossanova_V1_ProxyCreateCronJobRequest: OrganizationSealedRequest {}
 extension Bossanova_V1_ProxyUpdateCronJobRequest: OrganizationSealedRequest {}
@@ -232,6 +233,7 @@ public final class SealedBodySealer: Sendable {
   static let routes: [String: Route] = [
     Bossanova_V1_ProxySendChatMessageRequest.protoMessageName: .envelope,
     Bossanova_V1_ProxyAnswerChatQuestionRequest.protoMessageName: .envelope,
+    Bossanova_V1_ProxyAnswerHumanTaskRequest.protoMessageName: .envelope,
     Bossanova_V1_ProxyCreateSessionRequest.protoMessageName: .envelope,
     Bossanova_V1_ProxyCreateCronJobRequest.protoMessageName: .envelope,
     Bossanova_V1_ProxyUpdateCronJobRequest.protoMessageName: .envelope,

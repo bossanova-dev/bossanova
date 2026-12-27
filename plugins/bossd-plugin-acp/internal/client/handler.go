@@ -215,8 +215,17 @@ func (h handler) CompleteElicitation(_ context.Context, n acp.CompleteElicitatio
 // errNoAnswer means the question was withdrawn or the turn stopped.
 var errNoAnswer = errors.New("the question was not answered")
 
-// ask puts a question to the person, one at a time, and records the answer.
+// ask puts a question to the person and records the answer.
 func (s *Session) ask(ctx context.Context, q state.Question) (state.Answer, error) {
+	a, err := s.put(ctx, q)
+	if err == nil {
+		s.log.add(state.Record{Kind: state.RecordQuestion, Question: &q, Answer: answerText(q, a)})
+	}
+	return a, err
+}
+
+// put puts a question to the person, one at a time.
+func (s *Session) put(ctx context.Context, q state.Question) (state.Answer, error) {
 	s.mu.Lock()
 	turn := s.asks
 	s.mu.Unlock()
@@ -239,7 +248,6 @@ func (s *Session) ask(ctx context.Context, q state.Question) (state.Answer, erro
 	if err != nil {
 		return state.Answer{}, errNoAnswer
 	}
-	s.log.add(state.Record{Kind: state.RecordQuestion, Question: &q, Answer: answerText(q, a)})
 	return a, nil
 }
 

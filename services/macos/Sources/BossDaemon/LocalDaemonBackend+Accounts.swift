@@ -11,7 +11,7 @@ extension LocalDaemonBackend {
     if refresh { req.refresh = true }
     let r = try call(await client.listAgentAccounts(request: req, headers: [:]))
     // An older bossd ignores the refresh and lists as usual, which must not pass for a refresh.
-    if refresh && !r.hasRefreshed_p { throw BackendError(.unsupported, "This version of bossd cannot refresh account usage") }
+    if refresh && !r.hasRefreshed_p { throw BackendError(.unsupported, "This version of Bossanova can’t refresh account usage") }
     return r.accounts.map(AgentAccountInfo.init)
   }
 

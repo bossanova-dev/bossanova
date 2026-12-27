@@ -16,7 +16,7 @@ public struct NewSessionPreviewHost: View {
 public struct NewChatPreviewHost: View {
   public init() {}
   public var body: some View {
-    NewChatView(session: FakeBackend.design.world.sessions.first { $0.id == "fc-plans" }!) { _, _ in }
+    NewChatView(session: FakeBackend.design.world.sessions.first { $0.id == "fc-plans" }!, message: .constant("")) { _, _ in }
   }
 }
 
@@ -476,6 +476,12 @@ public struct ProfilePreview: View {
   public var body: some View { SettingsPreviewFrame { ProfilePage(model: model) } }
 }
 
+public struct DeleteAccountPreview: View {
+  let model: AppModel
+  public init(model: AppModel) { self.model = model }
+  public var body: some View { SettingsPreviewFrame { DeleteAccountPage(account: model.account) } }
+}
+
 public struct SessionActionsPreview: View {
   let model: AppModel
   public init(model: AppModel) { self.model = model }
@@ -496,5 +502,35 @@ public struct FilterMenuPreview: View {
       .padding(20)
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
       .background(Palette.content)
+  }
+}
+
+/// The Add repository sheet, with a repository only another computer has.
+public struct AddRepositoryPreview: View {
+  let model: AppModel
+  public init(model: AppModel) { self.model = model }
+
+  public var body: some View {
+    AddRepositorySheet(
+      mac: model.thisMacBackend,
+      known: [Repository(id: "github.com/acme/docs", displayName: "docs", originURL: "https://github.com/acme/docs", machineRepoIDs: ["delta": "r-docs"])]
+    ) {}
+  }
+}
+
+/// The Computers page of a Mac that runs its own service.
+public struct MachinesPreview: View {
+  struct Setting: CloudAccessSetting {
+    func read() async throws -> CloudAccess { .full }
+    func set(_ access: CloudAccess) async throws {}
+  }
+
+  let model: AppModel
+  public init(model: AppModel) { self.model = model }
+
+  public var body: some View {
+    let _ = model.cloudAccess = model.cloudAccess ?? Setting()
+    let _ = model.daemon = model.daemon ?? AppModel.DaemonInfo(phase: .running, isManagedByApp: true)
+    SettingsPreviewFrame { MachinesPage(model: model, organizationID: nil) }
   }
 }

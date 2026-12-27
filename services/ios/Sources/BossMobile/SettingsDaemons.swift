@@ -13,6 +13,7 @@ struct DaemonsPage: View {
   @State private var offline: [Machine] = []
   @State private var isOfflineUnread = false
   @State private var removing: Machine?
+  @State private var opened: Machine?
 
   var machines: [Machine] {
     let listed = all.filter { organizationID == nil || $0.organizationID == organizationID }
@@ -29,16 +30,23 @@ struct DaemonsPage: View {
     SettingsForm("Computers") {
       let online = machines.filter(\.isOnline)
       let away = machines.filter { !$0.isOnline }
-      if machines.isEmpty { ListNote(text: query.isEmpty ? "No computer runs this account’s repositories." : "No computers match.") }
+      if machines.isEmpty { NoRows($all, query.isEmpty ? "No computer runs this account’s repositories." : "No computers match.", model: model) }
       if !online.isEmpty {
         Section(titled: "Online") {
           ForEach(online) { m in
-            NavigationLink { MachinePage(model: model, machine: m) } label: {
-              SetRow(m.hostname, detail(m)) { StatusDot(text: "", intent: .success) }
+            Button { opened = m } label: {
+              SetRow(m.hostname, detail(m)) {
+                StatusDot(text: "", intent: .success)
+                Image(systemName: "chevron.forward").font(Face.mini.weight(.semibold)).foregroundStyle(Palette.tertiary)
+              }
+              .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
           }
         }
       }
+      // One failure is enough when neither list could be read.
+      let isOfflineUnread = isOfflineUnread && $all.loadError == nil
       if !away.isEmpty || isOfflineUnread {
         Section(titled: "Offline") {
           ForEach(away) { m in
@@ -50,11 +58,15 @@ struct DaemonsPage: View {
               if isRegisteredOnly { Button { removing = m } label: { Label(menu: "Remove…", .x) }.tint(Token.redFill) }
             }
           }
-          if isOfflineUnread { ErrorNote("Your offline computers couldn’t be read.") }
+          if isOfflineUnread { ErrorNote("Your offline computers couldn’t be read.") { Task { await readOffline() } } }
         }
       }
     }
     .searchable(text: $query, prompt: "Filter by name…")
+    // Apart from its row, which goes while the computer restarts from its own page.
+    .navigationDestination(isPresented: Binding(get: { opened != nil }, set: { if !$0 { opened = nil } })) {
+      if let opened { MachinePage(model: model, machine: opened) }
+    }
     .task { await readOffline() }
     .refreshable {
       try? await $all.load()
@@ -112,7 +124,7 @@ struct MachinePage: View {
 
   var form: some View {
     SettingsForm(machine.hostname) {
-      if let error { ErrorNote(error) }
+      if let error { ErrorNote(error, retry: settings == nil ? { Task { await load() } } : nil) }
       if let s = Binding($settings) { sections(s) } else if error == nil { LoadingNote() }
       if machine.isOnline { SoftwareSection(model: model, machine: machine) }
     }
@@ -173,7 +185,7 @@ struct MachinePage: View {
         RowWords(title: "Poll every \(s.wrappedValue.pollIntervalSeconds) seconds", detail: "How often it checks pull requests and checks")
       }
       if let on = Binding(s.isNotificationsEnabled) { SetToggle("Desktop notifications", isOn: on) }
-      if let c = s.wrappedValue.cloudControl { SetRow("Cloud control", "Set on the machine itself") { SetValue(text: c) } }
+      if let c = s.wrappedValue.cloudControl { SetRow("Cloud control", "Set on the computer itself") { SetValue(text: c) } }
       encryption(s)
     }
     Section(titled: "Agents") {
@@ -268,7 +280,7 @@ struct RepositoriesPage: View {
     if model.capabilities.contains(.machineContent) {
       SettingsForm("Repositories") {
         Section {
-          if shown.isEmpty { ListNote(text: query.isEmpty ? "No repositories yet." : "No repositories match.") }
+          if shown.isEmpty { NoRows($all, query.isEmpty ? "No repositories yet." : "No repositories match.", model: model) }
           ForEach(shown) { r in
             let on = machines.filter { r.machineRepoIDs[$0.id] != nil }
             NavigationLink { RepositoryPage(model: model, repo: r, machines: on) } label: {
@@ -311,7 +323,7 @@ private struct RepositoryPage: View {
             .disabled(settings != saved)
         } footer: { FootNote(settings == saved ? "Each computer keeps its own settings for the repository." : "Save your changes to see another computer’s settings.") }
       }
-      if let error { ErrorNote(error) }
+      if let error { ErrorNote(error, retry: settings == nil ? { Task { await load() } } : nil) }
       if let s = Binding($settings) { sections(s) } else if error == nil { LoadingNote() }
     }
     .toolbar { SaveButton(isShown: settings != saved, isBusy: isSaving, action: save) }
@@ -403,7 +415,7 @@ struct SchedulerPage: View {
 
   var list: some View {
     SettingsForm("Scheduler") {
-      if shown.isEmpty { ListNote(text: $all.loadError?.localizedDescription ?? (query.isEmpty ? "No scheduled jobs yet." : "No schedules match.")) }
+      if shown.isEmpty { NoRows($all, query.isEmpty ? "No scheduled jobs yet." : "No schedules match.", model: model) }
       ForEach([("Running", shown.filter(\.isEnabled)), ("Paused", shown.filter { !$0.isEnabled })], id: \.0) { title, jobs in
         if !jobs.isEmpty { Section(titled: title) { ForEach(jobs) { row($0) } } }
       }

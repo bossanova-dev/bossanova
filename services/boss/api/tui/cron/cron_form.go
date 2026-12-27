@@ -86,16 +86,12 @@ type cronFormData struct {
 	confirm           bool // true = save, false = cancel (mapped from the terminal Confirm field)
 }
 
-// cronZeroOutputHelp is the help text for the "Zero output" confirm. The web
-// cron form (services/web/src/features/cron/components/CronJobForm.tsx) carries the same
-// string so the two surfaces read as one product; a web-side parity test reads
-// this file and asserts they stay byte-identical.
+// cronZeroOutputHelp is the help text for the "Zero output" confirm. The web form
+// has its own words, for people who do not use a terminal.
 const cronZeroOutputHelp = "Run with no worktree, branch, or PR — for jobs that report elsewhere and change nothing in this repo. The agent runs in the repository checkout. Default off."
 
-// cronConcurrencyHelp is the help text for the "Concurrency" select. Like
-// cronZeroOutputHelp it has a byte-identical twin (CONCURRENCY_HELP in
-// services/web/src/features/cron/components/CronJobForm.tsx), and
-// CronJobForm.concurrencyHelp.test.ts fails if the two drift.
+// cronConcurrencyHelp is the help text for the "Concurrency" select. The web form
+// names its choices differently, so it has its own words.
 const cronConcurrencyHelp = "What a fire does while this job's previous run is still working. Skip (default) skips the fire. Cancel in progress stops the previous run, then starts a new one. Allow concurrent starts a new run alongside it. Use Allow concurrent for jobs that claim their own work, like boss-build."
 
 // cronConcurrencyOptions are the "Concurrency" select's choices, in display

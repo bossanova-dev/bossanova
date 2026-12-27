@@ -87,6 +87,6 @@ public enum ProofLink {
 public struct ProofKeyMissing: LocalizedError, Equatable {
   public init() {}
   public var errorDescription: String? {
-    "This review page can’t open in this app. Its key stays on the machine that runs this session."
+    "This review page can’t open in this app. Its key stays on the computer that runs this session."
   }
 }

@@ -242,10 +242,10 @@ func TestPrivateRemedySharesContentWithoutControl(t *testing.T) {
 
 func TestCloudControlPrivateTextOffersRemedy(t *testing.T) {
 	text := CloudControlPrivateText("h")
-	if !strings.Contains(text, "`"+privateRemedySetting+"`") {
+	if !strings.Contains(text, privateRemedySetting) {
 		t.Fatalf("refusal does not offer recommended setting: %q", text)
 	}
-	if strings.Contains(text, "`full`") {
+	if strings.Contains(text, "Full access") {
 		t.Fatalf("refusal offers full control: %q", text)
 	}
 }

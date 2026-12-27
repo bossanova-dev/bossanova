@@ -217,7 +217,9 @@ struct SavedViewMenu: View {
       let backend = model.router.current
       let target = view.target
       Task {
-        if starred { try? await backend.removeFavorite(target) } else { try? await backend.setFavorite(target) }
+        await model.attempt {
+          if starred { try await backend.removeFavorite(target) } else { try await backend.setFavorite(target) }
+        }
         try? await $favorites.load()
       }
     }
@@ -228,8 +230,10 @@ struct SavedViewMenu: View {
         title: "Delete the view “\(view.name)”?", message: "Its filter is removed; no sessions change.",
         actionTitle: "Delete", isDestructive: true
       ) {
-        if model.savedViewID == id { model.show(.view(.all)) }
-        try? await model.router.current.deleteSavedView(id: id)
+        await model.attempt {
+          try await model.router.current.deleteSavedView(id: id)
+          if model.savedViewID == id { model.show(.view(.all)) }
+        }
         try? await $savedViews.load()
       }
     }
@@ -372,6 +376,7 @@ struct NewViewRow: View {
   @SharedReader(.savedViews) var savedViews
   @State var name = ""
   @State var detail = ""
+  @State var isCreating = false
   @FocusState var isNameFocused: Bool
 
   var trimmed: String { name.trimmingCharacters(in: .whitespaces) }
@@ -395,7 +400,7 @@ struct NewViewRow: View {
       .onSubmit(create)
       .onExitCommand(perform: cancel)
       Button("Cancel", action: cancel).plainButton()
-      Button("Create view", action: create).primaryButton().disabled(trimmed.isEmpty)
+      Button(isCreating ? "Creating…" : "Create view", action: create).primaryButton().disabled(isCreating || trimmed.isEmpty)
     }
     .padding(.top, Scale.sp14)
     .padding(.horizontal, Scale.sp18)
@@ -407,12 +412,14 @@ struct NewViewRow: View {
   func cancel() { model.isNamingView = false }
 
   func create() {
-    guard !trimmed.isEmpty else { return }
+    guard !isCreating, !trimmed.isEmpty else { return }
     let filter = model.filter
     let display = ViewDisplayOptions(
       grouping: model.shownGrouping(savedViews), subSessions: model.shownSubSessions(savedViews))
     let (name, detail) = (trimmed, detail)
+    isCreating = true
     Task {
+      defer { isCreating = false }
       do {
         let v = try await model.router.current.createSavedView(
           name: name, description: detail, filter: filter, display: display)

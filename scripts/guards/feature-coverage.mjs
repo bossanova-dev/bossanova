@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
-import ts from 'typescript'
+import ts from '@typescript/typescript6'
 import * as prettier from 'prettier'
 import { isMainModule } from '../../skills-toolbox/main-module.mjs'
 import { compareBaseline, formatBaseline, readBaseline } from './baseline.mjs'
@@ -300,7 +300,7 @@ function collect(root, record, features, files) {
       /^(services|lib|plugins)\/.*_test\.go$/.test(file) ||
       /^services\/web\/src\/.*\.test\.tsx?$/.test(file) ||
       /^(skills-toolbox|scripts)\/.*\.test\.mjs$/.test(file) ||
-      /^(services\/macos|lib\/bossanova-kit)\/Tests\/.*\.swift$/.test(file)
+      /^(services\/(?:ios|macos)|lib\/bossanova-kit)\/Tests\/.*\.swift$/.test(file)
     )
       proofs.push(...lowerLevelProofs(file, source, features))
   }

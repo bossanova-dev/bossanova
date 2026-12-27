@@ -4,20 +4,27 @@ import Foundation
 /// Where words are typed besides a chat's reply box, whose draft goes by the chat's own id.
 public enum DraftPlace: Sendable, Equatable {
   case newSession, newSessionName
+  /// A new schedule's prompt and name.
+  case newSchedule, newScheduleName
   /// A new chat's first message, and the note a session is sent back with, by session.
   case newChat(String), sendBack(String)
   /// The words typed under a question's choices.
   case answer(chatID: String, questionID: String)
   case reply(chatID: String)
+  /// The person's own words for a task.
+  case task(String)
 
   public var key: String {
     switch self {
     case .newSession: "new-session"
     case .newSessionName: "new-session-name"
+    case .newSchedule: "new-schedule"
+    case .newScheduleName: "new-schedule-name"
     case .newChat(let id): "new-chat:\(id)"
     case .sendBack(let id): "send-back:\(id)"
     case .answer(let chat, let question): "answer:\(chat):\(question)"
     case .reply(let chat): chat
+    case .task(let id): "task:\(id)"
     }
   }
 }

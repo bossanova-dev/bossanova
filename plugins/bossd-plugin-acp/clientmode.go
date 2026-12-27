@@ -152,4 +152,6 @@ func (h *streamHost) Ask(_ context.Context, _ string, q state.Question) (state.A
 	return state.Answer{}, fmt.Errorf("nobody is here to answer: %s", q.Text)
 }
 
-func (h *streamHost) Run(*exec.Cmd) error { return errors.New("nobody is here to sign in") }
+func (h *streamHost) Run(context.Context, *exec.Cmd) error {
+	return errors.New("nobody is here to sign in")
+}

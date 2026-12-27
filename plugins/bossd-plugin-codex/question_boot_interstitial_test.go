@@ -332,3 +332,17 @@ func dropFixtureLinesContaining(pane, needle string) string {
 	}
 	return strings.Join(kept, "\n")
 }
+
+// A message typed at codex 0.179's folder question can open another session,
+// so nothing may be typed there or at the directory question that follows.
+func TestCodexBootMenusRefuseInput(t *testing.T) {
+	for _, name := range []string{"folder_access.txt", "resume_directory.txt"} {
+		data, err := os.ReadFile("testdata/panes/" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !hasCodexModalPrompt(data) {
+			t.Errorf("%s: modal = false, want the menu to refuse a message", name)
+		}
+	}
+}

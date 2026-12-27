@@ -76,6 +76,9 @@ struct ProfilePage: View {
           }
         }
       }
+      SettingsSection("Account") {
+        SettingsNavLink(icon: .trash, title: "Delete account", description: "See what is deleted before you decide") { DeleteAccountPage(account: account) }
+      }
     }
     .onAppear { draft = account?.name ?? "" }
     .task {
@@ -208,11 +211,11 @@ struct NotificationsPage: View {
           .ghostButton()
         }
       }
-      SettingsSection("Machines") {
-        if machines.isEmpty { SettingsEmptyRow(note: "No machines yet.") }
+      SettingsSection("Computers") {
+        if machines.isEmpty { SettingsEmptyRow($machines.emptyNote("No computers yet."), model: model) }
         ForEach(machines) { m in
           SettingsNavLink(
-            icon: .device, title: m.hostname,
+            icon: .computer, title: m.hostname,
             description: notifying[m.id].map { "Desktop notifications \($0 ? "on" : "off")" } ?? (m.isOnline ? "Online" : "Offline")
           ) {
             MachineSettingsPage(model: model, machine: m)
@@ -236,6 +239,7 @@ struct NotificationsPage: View {
 struct FavoritesPage: View {
   let model: AppModel
   @SharedReader(.favorites) var favorites
+  @SharedReader(.savedViews) var savedViews
   @SharedReader(.repositories) var repositories
   @SharedReader(.machines) var machines
   @SharedReader(.organizations) var organizations
@@ -252,7 +256,7 @@ struct FavoritesPage: View {
           } control: {
             Button("Remove") {
               Task {
-                try? await model.router.current.removeFavorite(target)
+                await model.attempt { try await model.router.current.removeFavorite(target) }
                 try? await $favorites.load()
               }
             }
@@ -260,13 +264,14 @@ struct FavoritesPage: View {
             .accessibilityLabel("Remove \(name(target)) from favorites")
           }
         }
-        if favorites.isEmpty { SettingsEmptyRow(note: "No favorites. Star a view to add it.") }
+        if favorites.isEmpty { SettingsEmptyRow($favorites.emptyNote("No favorites. Star a view to add it."), model: model) }
       }
     }
   }
 
   func name(_ target: String) -> String {
     if let v = BuiltinView(target: target) { return v.label }
+    if let id = SavedView.id(fromTarget: target) { return savedViews.first { $0.id == id }?.name ?? "Saved view" }
     if let q = QuickSelection(target: target) {
       return model.quickName(q, names: model.facetNames(repositories: repositories, machines: machines, organizations: organizations))
     }

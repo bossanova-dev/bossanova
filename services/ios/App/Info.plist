@@ -51,6 +51,11 @@
 	<string>To turn what you say into a message. It stays on this iPhone.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>To turn what you say into a message. It stays on this iPhone.</string>
+	<!-- Handoff, from a session open on the watch. -->
+	<key>NSUserActivityTypes</key>
+	<array>
+		<string>dev.bossanova.session</string>
+	</array>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>

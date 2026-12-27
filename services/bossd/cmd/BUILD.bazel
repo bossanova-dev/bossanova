@@ -29,6 +29,7 @@ go_library(
         "hosted_proof_adapter.go",
         "hosted_proof_limits.go",
         "hosted_proof_view_adapter.go",
+        "human_task_team.go",
         "login_shell_path.go",
         "main.go",
         "plugin_gate.go",

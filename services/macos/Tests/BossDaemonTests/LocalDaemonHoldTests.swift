@@ -60,7 +60,7 @@ import Testing
 
       #expect(model.replyDrafts["c1"] == "go on")
       #expect(model.shownReplies("c1").isEmpty)
-      #expect(model.banner?.text == "bossd is not responding. Is the daemon running?")
+      #expect(model.banner?.text == "Bossanova isn’t answering on this Mac.")
     }
   }
 

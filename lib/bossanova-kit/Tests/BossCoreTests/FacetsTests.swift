@@ -153,7 +153,7 @@ import Testing
   }
 
   @Test func valuesAreNamedAsTheWebNamesThem() {
-    #expect(SessionFacet.machine.label == "Daemon")
+    #expect(SessionFacet.machine.label == "Computer")
     #expect(SessionFacet.size.valueLabel("m") == "300 to 1,000 lines")
   }
 }

@@ -132,6 +132,12 @@ func (s *Server) CloneAndRegisterRepo(ctx context.Context, req *connect.Request[
 	originURL, _ := s.worktrees.DetectOriginURL(ctx, msg.LocalPath)
 	originURL = domain.CloneURLWithoutCredentials(originURL)
 
+	// A caller that only has an address cannot know its default branch.
+	defaultBranch := msg.DefaultBaseBranch
+	if defaultBranch == "" {
+		defaultBranch, _ = s.worktrees.DetectDefaultBranch(ctx, msg.LocalPath)
+	}
+
 	var setupScript *string
 	if msg.SetupScript != nil {
 		setupScript = msg.SetupScript
@@ -143,7 +149,7 @@ func (s *Server) CloneAndRegisterRepo(ctx context.Context, req *connect.Request[
 		DisplayName:       msg.DisplayName,
 		LocalPath:         msg.LocalPath,
 		OriginURL:         originURL,
-		DefaultBaseBranch: msg.DefaultBaseBranch,
+		DefaultBaseBranch: defaultBranch,
 		WorktreeBaseDir:   worktreeBaseDir,
 		SetupScript:       setupScript,
 		ServeScript:       serveScript,

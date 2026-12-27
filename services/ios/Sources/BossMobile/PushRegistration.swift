@@ -118,10 +118,12 @@ public final class PushRegistration: NSObject {
   func answer(_ answer: QuestionAnswer, sessionID: String, chatID: String, questionID: String) async {
     do {
       try await model.router.current.answerQuestion(sessionID: sessionID, chatID: chatID, questionID: questionID, answer: answer)
-    } catch {
-      let title = SessionTitles.shared?.title(of: sessionID) ?? "Bossanova"
-      system.warn(title, "Your answer didn’t go through. Tap to answer in Bossanova.", sessionID)
-    }
+    } catch { warn(sessionID: sessionID) }
+  }
+
+  func warn(sessionID: String) {
+    let title = SessionTitles.shared?.title(of: sessionID) ?? "Bossanova"
+    system.warn(title, "Your answer didn’t go through. Tap to answer in Bossanova.", sessionID)
   }
 
   func open(_ userInfo: [AnyHashable: Any]) {
@@ -130,27 +132,33 @@ public final class PushRegistration: NSObject {
   }
 }
 
-extension PushRegistration: UNUserNotificationCenterDelegate {
-  public nonisolated func userNotificationCenter(
-    _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse
-  ) async {
+// With completion handlers, because the async forms call back off the main thread, where iOS ends the
+// app the moment a notification is tapped.
+extension PushRegistration: @MainActor UNUserNotificationCenterDelegate {
+  public func userNotificationCenter(
+    _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler done: @escaping () -> Void
+  ) {
     let info = response.notification.request.content.userInfo
     let id = info["session_id"] as? String ?? ""
     let words = (response as? UNTextInputNotificationResponse)?.userText
-    if let chat = info["chat_id"] as? String, let question = info["question_id"] as? String,
-      let answer = QuestionNotice.answer(actionID: response.actionIdentifier, reply: words)
-    {
-      return await self.answer(answer, sessionID: id, chatID: chat, questionID: question)
+    if let chat = info["chat_id"] as? String, let question = info["question_id"] as? String {
+      let picked = QuestionNotice.read(actionID: response.actionIdentifier, about: question)
+      if let answer = QuestionNotice.answer(actionID: picked.action, reply: words) {
+        Task {
+          if picked.isCurrent { await self.answer(answer, sessionID: id, chatID: chat, questionID: question) } else { warn(sessionID: id) }
+          done()
+        }
+        return
+      }
     }
-    await MainActor.run { open(["session_id": id]) }
+    open(["session_id": id])
+    done()
   }
 
-  public nonisolated func userNotificationCenter(
-    _ center: UNUserNotificationCenter, willPresent notification: UNNotification
-  ) async -> UNNotificationPresentationOptions {
-    let id = notification.request.content.userInfo["session_id"] as? String
-    return await MainActor.run { presentation(about: id) }
-  }
+  public func userNotificationCenter(
+    _ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+    withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void
+  ) { done(presentation(about: notification.request.content.userInfo["session_id"] as? String)) }
 
   /// Shown over the app too, except about the session already on screen. A session's title is the
   /// cloud's word, so while a fingerprint is compared the notice only joins the list.

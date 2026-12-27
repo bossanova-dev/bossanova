@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"github.com/recurser/bossalib/attention"
 	"github.com/recurser/bossalib/contract/cloud/contentkey"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/kit/envelope"
@@ -122,6 +123,7 @@ var sealedOpenIdentities = map[protoreflect.FullName][]string{
 	"bossanova.v1.ChatStatusDelta":                {"session_id", "agent_session_id"},
 	"bossanova.v1.GetChatTranscriptResponse":      {},
 	"bossanova.v1.HeldReply":                      {"id", "agent_session_id"},
+	"bossanova.v1.ChatFilePart":                   {"file_name", "offset"},
 	"bossanova.v1.TimelineStep":                   {},
 	"bossanova.v1.SessionServe":                   {},
 	"bossanova.v1.CheckSnapshot":                  {"head_sha"},
@@ -133,6 +135,7 @@ var sealedOpenIdentities = map[protoreflect.FullName][]string{
 	"bossanova.v1.SyncedAgentAccount":             {"provider"},
 	"bossanova.v1.SyncedAgentAccountMember":       {"local_agent_account_id"},
 	"bossanova.v1.AgentAccount":                   {"id", "provider"},
+	"bossanova.v1.AgentSignIn":                    {"id", "provider"},
 	"bossanova.v1.OrganizationNote":               {"organization_id"},
 	"bossanova.v1.Trigger":                        {"organization_id"},
 	"bossanova.v1.Note":                           {"id", "repo_id"},
@@ -876,6 +879,9 @@ func (s *sealedInterceptor) open(ctx context.Context, message proto.Message) {
 		s.openRoot(ctx, m)
 	}
 	walkRemoteChildren(m, func(child protoreflect.Message) { s.open(ctx, child.Interface()) })
+	if sess, ok := message.(*pb.Session); ok {
+		attention.NameTask(sess)
+	}
 }
 
 func (s *sealedInterceptor) openRoot(ctx context.Context, message protoreflect.Message) {

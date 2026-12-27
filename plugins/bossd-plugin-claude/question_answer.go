@@ -123,6 +123,7 @@ func (s *Server) ReadQuestionMenu(_ context.Context, req *bossanovav1.ReadQuesti
 		return &bossanovav1.ReadQuestionMenuResponse{Question: menu.question()}, nil
 	}
 	if perm, ok := parsePermissionMenu(pane); ok {
+		perm = perm.withWholeDetail(req.GetWorkDir(), req.GetAgentSessionId())
 		return &bossanovav1.ReadQuestionMenuResponse{Question: perm.question()}, nil
 	}
 	return &bossanovav1.ReadQuestionMenuResponse{}, nil
@@ -179,7 +180,7 @@ func (s *Server) recordedQuestion(req *bossanovav1.PlanQuestionAnswerRequest) (*
 // the titled menu of one question, a tabbed menu's question tab, or its
 // review tab. It answers false when the pane ends on anything else.
 func parseQuestionMenu(pane string) (questionMenu, bool) {
-	lines := strings.Split(strings.TrimRight(pane, " \t\r\n"), "\n")
+	lines := dialogLines(pane)
 	end := footerStart(lines)
 	hasFooter := end >= 0
 	if !hasFooter {

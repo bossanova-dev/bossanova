@@ -14,6 +14,7 @@ Ask a person for something
 
 - `--body` — What the person needs to decide without opening the chat (at most 2000 characters)
 - `--chat` — The chat that asks (default: $BOSS_AGENT_SESSION_ID)
+- `--for` — Ask this member of the organization, by email address, name or user id (default: whoever started the chat)
 - `--idempotency-key` — Return the chat's existing task with this key instead of asking twice
 - `--json` — Emit a stable JSON schema
 - `--option` — A suggested answer; repeat for up to 8
@@ -27,6 +28,14 @@ Answer a task and send the answer to the chat that asked
 - `--confidence-reason` — For an agent that answers for the person: how it knows what they want
 - `--json` — Emit a stable JSON schema
 - `--option` — Answer with this option of the task, counted from 1 (default: 0)
+
+### `boss task assign <task-id> [person] [flags]`
+
+Hand a task to another member of the organization
+
+**Flags:**
+
+- `--json` — Emit a stable JSON schema
 
 ### `boss task cancel <task-id> [flags]`
 

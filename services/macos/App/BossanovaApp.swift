@@ -88,7 +88,8 @@ struct BossanovaApp: App {
             model.startRecoveryPhraseCheck()
           }
           if !isFake, !Self.isSandboxed, supervisor.boss != nil {
-            model.runBoss = { [supervisor] args in try await supervisor.runBoss(args) }
+            model.runBoss = { [supervisor] args in _ = try await supervisor.runBoss(args) }
+            model.cloudAccess = LocalCloudAccess(supervisor: supervisor)
           }
           if !isFake, !Self.isSandboxed, supervisor.managesDaemon {
             model.startDaemon = { [supervisor] in supervisor.startAgain() }

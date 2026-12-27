@@ -4,13 +4,14 @@ import Foundation
 /// (services/web/src/features/cron/lib/scheduleWords.ts);
 /// Tests/BossCoreTests/Fixtures/schedule-words.json holds both to one table.
 public enum ScheduleWords {
+  public static let noSchedules = "No schedules yet. A schedule starts an agent at a set time, such as a report every weekday morning."
   public static let runModeTitle = "What each run does"
   public static let startSession = "Start a new session"
   public static let wakeChat = "Wake an existing chat"
   public static let whereSession = "Where the session starts"
   public static let whereChat = "Where the chat is"
   public static let chatTitle = "Chat"
-  public static let chatHelp = "A coordinator chat, or one a person opened, in a session on this daemon that is not archived."
+  public static let chatHelp = "A coordinator chat, or one a person opened, in a session on this computer that is not archived."
   public static let chooseRepository = "Choose a repository first"
   public static let loadingChats = "Loading chats…"
   public static let noChats = "No chats to wake"
@@ -21,22 +22,22 @@ public enum ScheduleWords {
   public static let deleteSessionSchedule = "It stops starting sessions. Sessions it already started stay."
   public static let postedIntoChat = "Posted into the chat"
   public static let runFailed = "Couldn’t run the schedule. Try again."
-  public static let runOffline = "Couldn’t run the schedule. Check that the machine is online and try again."
+  public static let runOffline = "Couldn’t run the schedule. Check that the computer is online and try again."
   public static let pauseFailed = "Couldn’t pause the schedule. Try again."
-  public static let pauseOffline = "Couldn’t pause the schedule. Check that the machine is online and try again."
+  public static let pauseOffline = "Couldn’t pause the schedule. Check that the computer is online and try again."
   public static let resumeFailed = "Couldn’t resume the schedule. Try again."
-  public static let resumeOffline = "Couldn’t resume the schedule. Check that the machine is online and try again."
+  public static let resumeOffline = "Couldn’t resume the schedule. Check that the computer is online and try again."
   public static let chatArchived = "The schedule’s chat is in an archived session. Choose another chat."
   public static let chatMissing = "The schedule’s chat no longer exists. Choose another chat."
   public static let chatUnwakeable = "That chat can’t be woken on a schedule. Choose another chat."
   public static let scheduleMissing = "This schedule no longer exists."
   public static let notPermitted = "You don’t have permission to do this. Ask an organization admin."
-  public static let targetRefused = "The machine couldn’t check this from the cloud. Try it on the machine."
+  public static let targetRefused = "The computer couldn’t check this from the cloud. Try it on the computer."
 
   /// Why a run was not started, by the daemon's code.
   public static let skipLabels = [
     "gated": "blocked by gate command",
-    "gate_failed": "the gate command could not run; check the daemon log",
+    "gate_failed": "the gate command could not run; check the computer’s log",
     "overlap_prev_active": "previous run still active",
     "disabled": "job is paused",
     "chat_busy": "the chat is busy",

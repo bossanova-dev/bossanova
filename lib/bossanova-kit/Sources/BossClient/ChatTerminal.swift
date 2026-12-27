@@ -322,7 +322,7 @@ public actor AttachTerminalChannel: ChatTerminalChannel {
       activeSeal = nil
       isAttached = false
       switch s.closeCode {
-      case 4004: return end("This machine keeps its terminals private, so they open only from an approved device.")
+      case 4004: return end("This computer keeps its terminals private, so they open only from an approved device.")
       case 4003: return end("This chat is no longer available.")
       case 4005: return end("Bossanova on that computer is too old to open its terminal here. Update it there.")
       case 1009: return end("The terminal sent more than the connection allows.")

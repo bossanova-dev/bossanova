@@ -131,11 +131,8 @@ public struct FirstRunView: View {
     }
   }
 
-  /// Where this Mac's setup checks come from. The skills and agent CLIs live on this Mac, so a
-  /// signed-in run asks its daemon rather than the cloud, which reports no machine's checks.
-  var thisMac: any BossBackend {
-    model.account.flatMap { $0.isSignedIn ? $0.local() : nil } ?? router.current
-  }
+  /// Where this Mac's setup checks come from.
+  var thisMac: any BossBackend { model.thisMacBackend }
 
   /// Reads this Mac's setup checks once, for the skills step.
   func checkSetup() -> Task<Void, Never> {
@@ -202,22 +199,6 @@ struct StepDots: View {
   }
 }
 
-/// A shell command to run by hand, with a button that copies it.
-struct CopyableCommand: View {
-  let command: String
-
-  var body: some View {
-    HStack {
-      Text(command).font(Typography.mono).textSelection(.enabled)
-      Button("Copy") {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(command, forType: .string)
-      }
-      .linkButton()
-    }
-  }
-}
-
 struct AccountStep: View {
   let model: AppModel
   let onLocal: () -> Void
@@ -240,8 +221,8 @@ struct AccountStep: View {
             prominent: model.account?.isSignedIn != true, action: onLocal)
         }
         Choice(
-          icon: .globe, title: "Every machine",
-          detail: (model.isCloudOnly ? "" : "Optional. ") + "Sign in to Bossanova Cloud to see every machine, share with your organization and use hosted review pages.",
+          icon: .globe, title: "Every computer",
+          detail: (model.isCloudOnly ? "" : "Optional. ") + "Sign in to Bossanova Cloud to see every computer, share with your organization and use hosted review pages.",
           action: "Sign In…", prominent: model.isCloudOnly && model.account?.isSignedIn != true
         ) { model.account?.signIn() }
       }
@@ -315,7 +296,7 @@ struct SkillsStep: View {
     VStack(alignment: .leading, spacing: 12) {
       Text("Bossanova skills").font(.title.bold())
       Text(
-        "Agents run Bossanova's workflows, such as planning, building and review, through its skills. They install for every agent CLI on this Mac."
+        "Agents run Bossanova's workflows, such as planning, building and review, through its skills. They install for every agent on this Mac."
       )
       .foregroundStyle(Palette.secondary)
       .fixedSize(horizontal: false, vertical: true)
@@ -330,9 +311,6 @@ struct SkillsStep: View {
         if let error {
           Text(error).foregroundStyle(Color.bossDanger).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
         }
-      } else if let cmd = finding?.fixCommand {
-        Text("Run this in a terminal:").foregroundStyle(Palette.secondary)
-        CopyableCommand(command: cmd)
       }
     }
   }
@@ -363,8 +341,8 @@ struct SkillsStep: View {
     switch args {
     case ["skills", "install"]: "Install Skills"
     case ["skills", "sync"]: "Update Skills"
-    case ["daemon", "restart"]: "Restart bossd"
-    default: "Run boss \(args.joined(separator: " "))"
+    case ["daemon", "restart"]: "Restart Bossanova on this Mac"
+    default: "Fix it"
     }
   }
 }
@@ -373,31 +351,25 @@ struct AgentsStep: View {
   let backend: any BossBackend
   @State var findings: [SetupFinding]?
   @State var error: String?
+  @State var signer: AgentSigner?
+  @Environment(\.openURL) var openURL
 
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
       Text("Your agents").font(.title.bold())
-      Text("Bossanova runs the agent CLIs already on this Mac. Here is what it found.").foregroundStyle(Palette.secondary)
+      Text("Bossanova runs the agents already on this Mac. Here is what it found.").foregroundStyle(Palette.secondary)
       if let findings {
         if findings.isEmpty {
-          Text("Nothing to check from here. Each machine checks its own agents.").foregroundStyle(Palette.secondary)
+          Text("Nothing to check from here. Each computer checks its own agents.").foregroundStyle(Palette.secondary)
         }
         ScrollView {
           VStack(alignment: .leading, spacing: 10) {
-            ForEach(findings) { f in
-              HStack(alignment: .top, spacing: 10) {
-                Image(web: f.needsAttention ? .info : .check)
-                  .foregroundStyle(f.needsAttention ? Color.bossWarning : Color.bossSuccess)
-                VStack(alignment: .leading, spacing: 3) {
-                  Text(f.title)
-                  if f.needsAttention, !f.recommendation.isEmpty {
-                    Text(f.recommendation).font(Typography.rowSecondary).foregroundStyle(Palette.secondary)
-                  }
-                  if let cmd = f.fixCommand, f.needsAttention { CopyableCommand(command: cmd) }
-                }
-              }
+            ForEach(findings) { row($0, SetupWords($0)) }
+            if findings.contains(where: \.needsAttention) {
+              Button("Check again") { Task { await check() } }.pillButton(small: true)
             }
           }
+          .frame(maxWidth: .infinity, alignment: .leading)
         }
       } else if let error {
         Label(error, web: .info).foregroundStyle(Color.bossWarning)
@@ -405,12 +377,56 @@ struct AgentsStep: View {
         ProgressView().controlSize(.small)
       }
     }
-    .task {
-      do {
-        // The skills step owns the skills check; repeating it here only adds noise.
-        findings = try await backend.setupFindings().filter { $0.id != SkillsStep.findingID }
-      } catch { self.error = error.localizedDescription }
+    .task { await check() }
+    .onDisappear { signer?.stop() }
+  }
+
+  func row(_ f: SetupFinding, _ words: SetupWords) -> some View {
+    HStack(alignment: .top, spacing: 10) {
+      Image(web: f.needsAttention ? .info : .check)
+        .foregroundStyle(f.needsAttention ? Color.bossWarning : Color.bossSuccess)
+      VStack(alignment: .leading, spacing: 3) {
+        Text(words.title)
+        if f.needsAttention {
+          if !words.help.isEmpty {
+            Text(words.help).font(Typography.rowSecondary).foregroundStyle(Palette.secondary)
+              .fixedSize(horizontal: false, vertical: true)
+          }
+          if let link = words.link {
+            Button(link.title) { openURL(link.url) }.linkButton()
+          }
+          if words.isGitHubSignIn { gitHubSignIn }
+        }
+      }
     }
+  }
+
+  @ViewBuilder var gitHubSignIn: some View {
+    if let signer, signer.signIn != nil || signer.isBusy {
+      AgentSignInSection(signer: signer, provider: SetupWords.gitHub) { EmptyView() }
+    } else {
+      Button("Sign in to GitHub") {
+        let made =
+          signer
+          ?? AgentSigner(backend: { backend }) { _ in
+            signer = nil
+            Task { await check() }
+          }
+        signer = made
+        // This Mac's own service: it needs no machine id.
+        Task { await made.start(machineID: "", provider: SetupWords.gitHub) }
+      }
+      .pillButton(.accent, small: true)
+      if let why = signer?.error { Text(why).foregroundStyle(Color.bossDanger) }
+    }
+  }
+
+  func check() async {
+    do {
+      // The skills step owns the skills check; repeating it here only adds noise.
+      findings = try await backend.setupFindings().filter { $0.id != SkillsStep.findingID }
+      error = nil
+    } catch { self.error = error.localizedDescription }
   }
 }
 
@@ -426,7 +442,7 @@ struct RepositoriesStep: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
       Text("Repositories").font(.title.bold())
-      Text("Sessions run in a repository's own worktrees. Choose the ones to set up on this Mac; each clones into ~/Code.")
+      Text("Each session works in its own copy of a repository. Choose the ones to set up on this Mac; each downloads into ~/Code.")
         .foregroundStyle(Palette.secondary)
         .fixedSize(horizontal: false, vertical: true)
       // A row this run set up keeps its place, so it does not jump sections when it lands.
@@ -451,7 +467,7 @@ struct RepositoriesStep: View {
       .tokenList()
       .frame(minHeight: 140)
       .overlay {
-        if repositories.isEmpty { Text("No repositories yet").foregroundStyle(Palette.secondary) }
+        if repositories.isEmpty { Text($repositories.emptyNote("No repositories yet").text).foregroundStyle(Palette.secondary) }
       }
       HStack {
         Button(adding ? "Adding…" : "Add a Repository…", action: pick).disabled(adding || setup.isRunning)
@@ -480,13 +496,7 @@ struct RepositoriesStep: View {
   }
 
   func pick() {
-    let panel = NSOpenPanel()
-    panel.canChooseDirectories = true
-    panel.canChooseFiles = false
-    panel.allowsMultipleSelection = false
-    panel.prompt = "Add"
-    panel.message = "Choose a git checkout to run sessions in."
-    guard panel.runModal() == .OK, let url = panel.url else { return }
+    guard let url = RepoSetup.pickFolder() else { return }
     adding = true
     error = nil
     Task {
@@ -507,7 +517,7 @@ struct FirstSessionStep: View {
     VStack(alignment: .leading, spacing: 12) {
       Text("Start your first session").font(.title.bold())
       Text(
-        "A session is an agent working on one change in its own worktree, from a new pull request, an existing one, or a quick chat."
+        "A session is an agent working on one change in its own copy of the project, from a new pull request, an existing one, or a quick chat."
       )
       .foregroundStyle(Palette.secondary)
       .fixedSize(horizontal: false, vertical: true)

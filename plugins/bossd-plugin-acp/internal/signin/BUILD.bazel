@@ -1,0 +1,22 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "signin",
+    srcs = [
+        "program.go",
+        "view.go",
+    ],
+    importpath = "github.com/recurser/bossd-plugin-acp/internal/signin",
+    visibility = ["//plugins/bossd-plugin-acp:__subpackages__"],
+    deps = [
+        "@com_github_charmbracelet_ultraviolet//:ultraviolet",
+        "@com_github_creack_pty_v2//:pty",
+        "@land_charm_cvt//:cvt",
+    ],
+)
+
+go_test(
+    name = "signin_test",
+    srcs = ["view_test.go"],
+    embed = [":signin"],
+)

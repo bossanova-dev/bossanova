@@ -13,6 +13,7 @@ type humanTaskHandler struct {
 	*fakeCommandHandler
 	answered *pb.AnswerHumanTaskRequest
 	canceled *pb.CancelHumanTaskRequest
+	assigned *pb.AssignHumanTaskRequest
 }
 
 func (h *humanTaskHandler) AnswerHumanTask(_ context.Context, req *connect.Request[pb.AnswerHumanTaskRequest]) (*connect.Response[pb.AnswerHumanTaskResponse], error) {
@@ -23,6 +24,11 @@ func (h *humanTaskHandler) AnswerHumanTask(_ context.Context, req *connect.Reque
 func (h *humanTaskHandler) CancelHumanTask(_ context.Context, req *connect.Request[pb.CancelHumanTaskRequest]) (*connect.Response[pb.CancelHumanTaskResponse], error) {
 	h.canceled = req.Msg
 	return connect.NewResponse(&pb.CancelHumanTaskResponse{HumanTask: &pb.HumanTask{Id: "t-1", State: pb.HumanTaskState_HUMAN_TASK_STATE_CANCELED}}), nil
+}
+
+func (h *humanTaskHandler) AssignHumanTask(_ context.Context, req *connect.Request[pb.AssignHumanTaskRequest]) (*connect.Response[pb.AssignHumanTaskResponse], error) {
+	h.assigned = req.Msg
+	return connect.NewResponse(&pb.AssignHumanTaskResponse{HumanTask: &pb.HumanTask{Id: "t-1", State: pb.HumanTaskState_HUMAN_TASK_STATE_OPEN}}), nil
 }
 
 func TestHumanTaskCommands(t *testing.T) {
@@ -40,6 +46,10 @@ func TestHumanTaskCommands(t *testing.T) {
 	result = dispatchResult(t, c, &pb.OrchestratorCommand{CommandId: "c", Cmd: &pb.OrchestratorCommand_CancelHumanTask{CancelHumanTask: &pb.CancelHumanTaskCommand{AgentSessionId: "ca", HumanTaskId: "t-1"}}})
 	if result.GetHumanTask().GetState() != pb.HumanTaskState_HUMAN_TASK_STATE_CANCELED || tasks.canceled.GetId() != "t-1" {
 		t.Fatalf("cancel = %v, daemon was asked %v", result, tasks.canceled)
+	}
+	result = dispatchResult(t, c, &pb.OrchestratorCommand{CommandId: "h", Cmd: &pb.OrchestratorCommand_AssignHumanTask{AssignHumanTask: &pb.AssignHumanTaskCommand{AgentSessionId: "ca", HumanTaskId: "t-1", Assignee: "u-sam"}}})
+	if result.GetHumanTask().GetState() != pb.HumanTaskState_HUMAN_TASK_STATE_OPEN || tasks.assigned.GetAssignee() != "u-sam" || tasks.assigned.GetAgentSessionId() != "ca" {
+		t.Fatalf("assign = %v, daemon was asked %v", result, tasks.assigned)
 	}
 	// The chat is what bosso authorized, so a command without one is refused.
 	tasks.canceled = nil

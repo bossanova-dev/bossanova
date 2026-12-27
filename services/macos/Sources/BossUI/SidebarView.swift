@@ -81,7 +81,7 @@ public struct SidebarView: View {
           quickSection("Organizations", .organization, isOpen: $organizationsOpen, values: organizations.map { ($0.id, $0.name) })
         }
         if !machines.isEmpty {
-          quickSection("Daemons", .machine, isOpen: $daemonsOpen, values: machines.map { ($0.id, $0.hostname) })
+          quickSection("Computers", .machine, isOpen: $daemonsOpen, values: machines.map { ($0.id, $0.hostname) })
         }
         if !repositories.isEmpty {
           quickSection("Repositories", .repository, isOpen: $repositoriesOpen, values: repositories.map { ($0.id, $0.displayName) })

@@ -73,7 +73,7 @@ var writeToolNames = []string{
 	"decline_setup_check", "mark_setup_checks_reviewed", "apply_setup_check",
 	"save_session_label", "set_session_labels",
 	"set_proof_hosting",
-	"create_human_task", "answer_human_task", "cancel_human_task",
+	"create_human_task", "answer_human_task", "cancel_human_task", "assign_human_task",
 	// destructive
 	"remove_repo", "close_session", "merge_session", "remove_session",
 	"archive_session", "resurrect_session", "delete_chat", "empty_trash",

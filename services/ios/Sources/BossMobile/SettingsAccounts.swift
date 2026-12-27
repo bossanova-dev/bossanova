@@ -22,6 +22,7 @@ struct AgentAccountsPage: View {
   @State private var isBusy = false
   @State private var isAdding = false
   @State private var editing: Editing?
+  @State private var signingIn: AccountRow?
   @State private var removing: AccountDisplayRow?
   @State private var linking: AccountSuggestion?
 
@@ -59,8 +60,13 @@ struct AgentAccountsPage: View {
       }
       Section(titled: "Synced") {
         ForEach(groups.synced) { row($0) }
-        ListNote(text: AccountGroups.note(
-          isLoaded: isLoaded, total: display.count, synced: groups.synced.count, readFailed: !readErrors.isEmpty, onlineDaemons: online.count))
+        // With no computer read there is no account to know of either.
+        if machines.isEmpty, $machines.loadError != nil {
+          NoRows($machines, "", model: model)
+        } else {
+          ListNote(text: AccountGroups.note(
+            isLoaded: isLoaded, total: display.count, synced: groups.synced.count, readFailed: !readErrors.isEmpty, onlineDaemons: online.count))
+        }
       }
       if !groups.local.isEmpty { Section(titled: "On one computer only") { ForEach(groups.local) { row($0) } } }
     }
@@ -78,6 +84,7 @@ struct AgentAccountsPage: View {
     .phoneSheet(item: $editing, detents: [.large]) { e in
       EditAccountSheet(model: model, row: e.row, synced: e.synced, machines: machines) { done("Account updated") }
     }
+    .phoneSheet(item: $signingIn, detents: [.large]) { r in SignInAgainSheet(model: model, row: r) { done("Signed in again") } }
     .confirmationDialog(
       "Remove account?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible,
       presenting: removing
@@ -101,7 +108,10 @@ struct AgentAccountsPage: View {
         RowWords(title: d.title, detail: d.description(machines, inUse: d.inUse(sessions.sessions.accountUseCounts), status: status))
         Spacer(minLength: 0)
         MoreMenu("Actions for \(d.name)") {
-          if let editable = d.editable { Button("Edit") { editing = Editing(row: editable, synced: d.synced) } }
+          if let editable = d.editable {
+            Button("Edit") { editing = Editing(row: editable, synced: d.synced) }
+            Button("Sign in again") { signingIn = editable }
+          }
           if d.isSynced {
             Menu("Test on") {
               let choices = d.testChoices(machines)
@@ -217,12 +227,15 @@ struct UsageTrack: View {
   }
 }
 
-/// Registers a Claude account from a setup token, which lives only here: it becomes bytes once,
-/// goes to the daemon's keyring, and is cleared. Other providers sign in from a terminal.
+/// Adds an account by signing in on the provider's own page, or, for Claude, from a setup token made
+/// elsewhere. The token lives only here: it becomes bytes once, goes to the computer and is cleared.
 private struct AddAccountSheet: View {
   let model: AppModel
   let machines: [Machine]
   let added: () -> Void
+  @State private var signer: AgentSigner?
+  @State private var isPageShown = false
+  @State private var usesToken = false
   @State private var provider = "claude"
   @State private var machineID = ""
   @State private var label = ""
@@ -235,7 +248,7 @@ private struct AddAccountSheet: View {
   var machine: String { machineID.isEmpty ? machines.first?.id ?? "" : machineID }
 
   var body: some View {
-    SheetFrame(title: "Add account", isUnsaved: !(label + token).isEmpty) {
+    SheetFrame(title: "Add account", isUnsaved: usesToken && !(label + token).isEmpty) {
       TokenForm {
         Section {
           SetPicker("Provider", selection: $provider, options: [("antigravity", "Antigravity"), ("claude", "Claude"), ("codex", "Codex"), ("grok", "Grok")])
@@ -243,30 +256,46 @@ private struct AddAccountSheet: View {
             SetPicker("Computer", selection: Binding(get: { machine }, set: { machineID = $0 }), options: machines.map { ($0.id, $0.hostname) })
           }
         }
-        if provider == "claude" {
+        if usesToken {
           Section {
             FieldRow(title: "Label", text: $label, prompt: "work@example.com")
             FieldRow(title: "Setup token", text: $token, isSecret: true, prompt: "sk-ant-oat…")
             FieldRow(title: "Priority", detail: "Lower is preferred; blank is 0", text: $priority, prompt: "0")
           } footer: {
-            FootNote("Generate the token with claude setup-token. It goes once to the computer’s keychain and is never stored on this iPhone.")
+            FootNote("A token you made with Claude Code. It goes to your computer once and is never kept on this iPhone.")
           }
-        } else if provider == "grok" {
-          Section {
-            FootNote("Start a Grok chat on this computer and open the sign-in link it shows. The computer then uses that account for every Grok chat.")
-          } header: {
-            Text("Sign in from a chat")
-          }
-        } else {
-          Section {
-            CommandRow(
-              title: "Add it from a terminal", detail: "Run this on the daemon’s machine.", command: "boss account add \(provider)", model: model)
+          if let error { ErrorNote(error) }
+          Section { RowButton("Sign in instead") { leaveToken() } }
+        } else if let signer {
+          AgentSignInSection(signer: signer, provider: provider, isPageShown: $isPageShown) { signIn(signer) }
+          if provider == "claude", signer.signIn == nil, !signer.isBusy {
+            Section { RowButton("Use a setup token…") { usesToken = true } }
           }
         }
-        if let error { ErrorNote(error) }
       }
-      .toolbar { SaveButton(title: "Add", isShown: provider == "claude", isBusy: isWorking, action: add) }
+      .toolbar { SaveButton(title: "Add", isShown: usesToken, isBusy: isWorking, action: add) }
     }
+    .agentSignInPage(signer, isShown: $isPageShown)
+    .onAppear {
+      guard signer == nil else { return }
+      signer = AgentSigner(backend: { model.router.current }) { _ in
+        dismiss()
+        added()
+      }
+    }
+    .onDisappear { signer?.stop() }
+    .onChange(of: provider) { if provider != "claude" { leaveToken() } else { signer?.stop() } }
+    .onChange(of: machine) { signer?.stop() }
+  }
+
+  func signIn(_ signer: AgentSigner) {
+    let (machine, provider) = (machine, provider)
+    Task { await signer.start(machineID: machine, provider: provider) }
+  }
+
+  func leaveToken() {
+    signer?.stop()
+    (usesToken, token, error) = (false, "", nil)
   }
 
   func add() {

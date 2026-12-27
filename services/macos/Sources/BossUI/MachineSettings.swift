@@ -22,6 +22,8 @@ struct MachinesPage: View {
   /// a registration does not name one here.
   @State var offline: [Machine] = []
   @State var isOfflineUnread = false
+  /// What the cloud may do on this Mac; nil until it is read.
+  @State var cloudAccess: CloudAccess?
   @State var removing: Machine?
 
   static let columns = [
@@ -54,7 +56,7 @@ struct MachinesPage: View {
         model: model,
         webPath: organizationID.map { "\($0)/settings/daemons" } ?? "settings/daemons"
       )
-      .navigationTitle("Daemons")
+      .navigationTitle("Computers")
     }
   }
 
@@ -86,27 +88,30 @@ struct MachinesPage: View {
   func isRegisteredOnly(_ m: Machine) -> Bool { !allMachines.contains { $0.id == m.id } }
 
   var contentBody: some View {
-    SettingsListPage("Daemons") {
+    SettingsListPage("Computers") {
       SettingsTools(placeholder: "Filter by name…", query: $query) { EmptyView() }
     } content: {
       if organizationID == nil, let d = model.daemon {
-        SettingsSection("This Mac’s bossd") {
+        SettingsSection("This Mac") {
           SettingsRow("Status", description: d.phase.whyStopped) {
             StatusDot(text: d.phase.status, intent: d.phase == .running ? .success : .warning)
           }
-          SettingsRow("Kept running by") { SettingsValue(text: d.isManagedByApp ? "This app" : "The boss CLI (Homebrew)") }
+          SettingsRow("Kept running by") { SettingsValue(text: d.isManagedByApp ? "This app" : "Homebrew") }
           if let refusedMachineLimit {
             SettingsRow("Not connected to Cloud", description: FreeTier.refusedMessage(maxMachineCount: refusedMachineLimit)) {
               Button("Start Cloud") { model.openExternal(model.webURL("subscribe")) }.pillButton(.accent, small: true)
             }
           }
+          if let setting = model.cloudAccess, let access = Binding($cloudAccess) {
+            CloudAccessRow(setting: setting, access: access)
+          }
         }
         .frame(maxWidth: SettingsMetrics.column)
       }
       if machines.isEmpty {
-        SettingsListEmpty(text: "No daemon runs this account’s repositories.")
+        SettingsListEmpty($allMachines.emptyNote("No computers yet. Open Bossanova on one and sign in, and it shows here."), model: model)
       } else if shown.isEmpty {
-        SettingsListEmpty(text: "No daemons match.")
+        SettingsListEmpty(text: "No computers match.")
       } else {
         SettingsTable(
           columns: Self.columns,
@@ -114,7 +119,7 @@ struct MachinesPage: View {
           open: { m in if m.isOnline { opened = m.id } }
         ) { m in
           let registeredOnly = isRegisteredOnly(m)
-          SettingsNameCell(avatar: .icon(.device), title: m.hostname, sub: registeredOnly ? Self.lastConnected(m) : m.id)
+          SettingsNameCell(avatar: .icon(.computer), title: m.hostname, sub: registeredOnly ? Self.lastConnected(m) : m.id)
           SettingsCell(text: registeredOnly ? "" : m.activeSessions == 1 ? "1 active session" : "\(m.activeSessions) active sessions")
           SettingsCell(text: Self.encryptionLabel(m.isEncryptionRequired))
           HStack(spacing: Scale.sp10) {
@@ -125,19 +130,21 @@ struct MachinesPage: View {
           }
         }
       }
-      if isOfflineUnread {
-        SettingsListEmpty(text: "Offline machines couldn’t be read.")
+      // One failure is enough when neither list could be read.
+      if isOfflineUnread, $allMachines.loadError == nil {
+        SettingsListEmpty(text: "Offline computers couldn’t be read.", retry: readOffline)
       }
     }
     .navigationDestination(item: $opened) { id in
       if let m = machines.first(where: { $0.id == id }) { MachineSettingsPage(model: model, machine: m) }
     }
+    .task { cloudAccess = try? await model.cloudAccess?.read() }
     .task { await followMachineAdmission() }
     .tokenSheet(item: $removing) { m in
       SettingsConfirmSheet(
         title: "Remove \(m.hostname)?",
-        message: "It is signed out of the cloud; work on it keeps running. Run `boss login` on it to add it again.",
-        confirmLabel: "Remove daemon"
+        message: "It is signed out of the cloud; work on it keeps running. To add it again, open Bossanova on it and sign in.",
+        confirmLabel: "Remove computer"
       ) {
         try await model.router.current.removeMachine(id: m.id)
         await readOffline()
@@ -156,8 +163,9 @@ struct RepositoriesPage: View {
   @SharedReader(.machines) var machines
   @State var query = ""
   @State var opened: String?
+  @State var isAdding = false
 
-  static let columns = [SettingsColumn(title: "Name", weight: 3), SettingsColumn(title: "Daemons", weight: 1.5), SettingsColumn(title: "Default branch")]
+  static let columns = [SettingsColumn(title: "Name", weight: 3), SettingsColumn(title: "Computers", weight: 1.5), SettingsColumn(title: "Default branch")]
 
   var repositories: [Repository] {
     allRepositories.filter { organizationID == nil || $0.organizationID == organizationID }
@@ -185,10 +193,13 @@ struct RepositoriesPage: View {
 
   var contentBody: some View {
     SettingsListPage("Repositories") {
-      SettingsTools(placeholder: "Filter by name…", query: $query) { EmptyView() }
+      SettingsTools(placeholder: "Filter by name…", query: $query) {
+        // Only the computer that keeps a repository can add it, and a cloud-only app runs none.
+        if !model.isCloudOnly { Button("Add repository") { isAdding = true }.pillButton(.accent) }
+      }
     } content: {
       if repositories.isEmpty {
-        SettingsListEmpty(text: "No repositories are registered. Run `boss repo add` in one.")
+        SettingsListEmpty($allRepositories.emptyNote("No repositories yet."), model: model)
       } else if shown.isEmpty {
         SettingsListEmpty(text: "No repositories match.")
       } else {
@@ -203,6 +214,9 @@ struct RepositoriesPage: View {
       if let r = repositories.first(where: { $0.id == id }) {
         RepoSettingsPage(model: model, repo: r, machines: machines.filter { r.machineRepoIDs[$0.id] != nil })
       }
+    }
+    .tokenSheet(isPresented: $isAdding) {
+      AddRepositorySheet(mac: model.thisMacBackend, known: repositories) { try? await $allRepositories.load() }
     }
   }
 
@@ -223,6 +237,8 @@ struct RepoSettingsPage: View {
   @State var saved: RepoSettings?
   @State var error: String?
   @State var isSaving = false
+  /// Whether this Mac trusts the repository; nil when it does not have it.
+  @State var isTrusted: Bool?
 
   var currentMachine: String? { machineID ?? machines.first?.id ?? repo.machineRepoIDs.keys.sorted().first }
 
@@ -242,15 +258,15 @@ struct RepoSettingsPage: View {
     SettingsPage(repo.displayName) {
       if machines.count > 1 {
         SettingsGroup {
-          SettingsRow("Daemon", description: "Each daemon keeps its own settings for the repository") {
+          SettingsRow("Computer", description: "Each computer keeps its own settings for the repository") {
             SettingsSelect(
-              label: "Daemon", selection: Binding(get: { currentMachine }, set: { machineID = $0 }),
+              label: "Computer", selection: Binding(get: { currentMachine }, set: { machineID = $0 }),
               options: machines.map { (Optional($0.id), $0.hostname) })
           }
         }
       }
       if let b = Binding($settings) {
-        RepoSettingsSections(repo: repo, settings: b)
+        RepoSettingsSections(repo: repo, settings: b, trust: trustRow)
         SettingsFormButtons(error: error) {
           Button("Revert") { settings = saved }.pillButton().disabled(settings == saved)
           Button(isSaving ? "Saving…" : "Save", action: save)
@@ -258,14 +274,18 @@ struct RepoSettingsPage: View {
             .keyboardShortcut(.defaultAction)
             .disabled(settings == saved || isSaving)
         }
-      } else if let error {
-        SettingsGroup { SettingsEmptyRow(note: error) }
       } else {
-        SettingsGroup { SettingsEmptyRow(note: "Loading…") }
+        SettingsGroup { SettingsReadRow(loading: "Loading…", error: error, read: load) }
       }
     }
     .settingsDrill(repo.displayName)
     .task(id: currentMachine) { await load() }
+    .task(id: repo.id) { isTrusted = (try? await model.thisMachine.isTrusted(repositoryID: repo.id)) ?? nil }
+  }
+
+  var trustRow: AnyView {
+    guard let isTrusted = Binding($isTrusted) else { return AnyView(EmptyView()) }
+    return AnyView(TrustedRepositoryRow(machine: model.thisMachine, repo: repo, isTrusted: isTrusted))
   }
 
   func load() async {
@@ -301,15 +321,16 @@ struct RepoSettingsPage: View {
 struct RepoSettingsSections: View {
   let repo: Repository
   @Binding var settings: RepoSettings
+  var trust = AnyView(EmptyView())
 
   var body: some View {
     SettingsSection("General") {
       SettingsRow("Display name") { TextField("Display name", text: $settings.displayName).labelsHidden().accessibilityLabel("Display name").settingsField() }
       SettingsRow("Origin") { SettingsValue(text: repo.originURL) }
-      SettingsRow("Trusted repository") { SettingsValue(text: settings.isTrusted ? "Yes" : "No") }
+      trust
     }
     SettingsSection("Commands") {
-      SettingsRow("Setup", description: "Runs in each new worktree") {
+      SettingsRow("Setup", description: "Runs in each new session’s copy of the project") {
         TextField(settings.hasSealedScripts ? "Encrypted" : "Setup", text: $settings.setupScript).labelsHidden().accessibilityLabel("Setup").font(.system(size: Scale.fsSmall, design: .monospaced)).settingsField()
           .disabled(settings.hasSealedScripts)
       }
@@ -364,6 +385,8 @@ struct MachineSettingsPage: View {
   @State var isSaving = false
   @State var adder: AgentAdder?
   @State var removing: AddedAgent?
+  /// A restart takes the machine offline for a moment, and its section follows it back.
+  @State var hasBeenOnline = false
 
   var body: some View {
     if model.capabilities.contains(.machineContent) {
@@ -397,14 +420,14 @@ struct MachineSettingsPage: View {
             .keyboardShortcut(.defaultAction)
             .disabled(settings == saved || isSaving)
         }
-      } else if let error {
-        SettingsGroup { SettingsEmptyRow(note: error) }
       } else {
-        SettingsGroup { SettingsEmptyRow(note: "Loading…") }
+        SettingsGroup { SettingsReadRow(loading: "Loading…", error: error, read: load) }
       }
+      if hasBeenOnline { SoftwareSection(model: model, machine: machine, isChangeable: settings?.isChangeable ?? true) }
     }
     .settingsDrill(machine.hostname)
     .onChange(of: machine.id, initial: true) { makeAdder() }
+    .onChange(of: machine.isOnline, initial: true) { if machine.isOnline { hasBeenOnline = true } }
     .task(id: machine.id) { await load() }
     .tokenSheet(isPresented: Binding(get: { adder?.step != nil }, set: { if !$0 { adder?.step = nil } })) {
       if let adder {
@@ -486,26 +509,31 @@ struct MachineSettingsSections: View {
   var removeAgent: (AddedAgent) -> Void = { _ in }
 
   var body: some View {
+    let isLocked = !settings.isChangeable
+    if isLocked { SettingsGroup { SettingsEmptyRow(note: MachineSettings.readOnlyNote) } }
     SettingsSection("General") {
       if settings.name != nil {
         SettingsRow("Name") {
           TextField("Name", text: Binding(get: { settings.name ?? "" }, set: { settings.name = $0 })).labelsHidden().accessibilityLabel("Name").settingsField()
         }
+        .disabled(isLocked)
       }
-      SettingsRow("Worktree folder", description: "Where each session's worktree is made") {
-        TextField("Worktree folder", text: $settings.worktreeBaseDir).labelsHidden().accessibilityLabel("Worktree folder").font(.system(size: Scale.fsSmall, design: .monospaced)).settingsField()
+      SettingsRow("Folder for session copies", description: "Each new session gets its own copy of the project here") {
+        TextField("Folder for session copies", text: $settings.worktreeBaseDir).labelsHidden().accessibilityLabel("Folder for session copies").font(.system(size: Scale.fsSmall, design: .monospaced)).settingsField()
       }
+      .disabled(isLocked)
       SettingsRow("Poll every", description: "How often it checks pull requests and checks") {
         HStack(spacing: Scale.sp6) {
           SettingsValue(text: "\(settings.pollIntervalSeconds) seconds")
           Stepper("Poll every", value: $settings.pollIntervalSeconds, in: 10...600, step: 10).labelsHidden()
         }
       }
+      .disabled(isLocked)
       if let n = settings.isNotificationsEnabled {
-        optional("Desktop notifications", n) { settings.isNotificationsEnabled = $0 }
+        optional("Desktop notifications", n) { settings.isNotificationsEnabled = $0 }.disabled(isLocked)
       }
       if let c = settings.cloudControl {
-        SettingsRow("Cloud control", description: "Set on the machine itself") { SettingsValue(text: c) }
+        SettingsRow("Cloud access", description: "Changed only on that computer, in Bossanova’s settings") { SettingsValue(text: c) }
       }
       if settings.isEncryptionRequired != nil {
         MachineEncryptionRow(
@@ -527,15 +555,18 @@ struct MachineSettingsSections: View {
         optional("Rotate accounts", r) { settings.isAccountRotationEnabled = $0 }
       }
     }
+    .disabled(isLocked)
     if let p = settings.isProofPagesEnabled {
       SettingsSection("Review pages") {
         optional("Publish review pages", p) { settings.isProofPagesEnabled = $0 }
       }
+      .disabled(isLocked)
     }
     SettingsSection("Diagnostics") {
       SettingsRow("Error reports") { SettingsToggle(label: "Error reports", isOn: $settings.isErrorTrackingEnabled) }
       SettingsRow("Usage analytics") { SettingsToggle(label: "Usage analytics", isOn: $settings.isEventTracingEnabled) }
     }
+    .disabled(isLocked)
   }
 
   var agentOptions: [(value: String, label: String)] {

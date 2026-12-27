@@ -5,7 +5,7 @@ import Dependencies
 import Sharing
 import SwiftUI
 
-/// Everything that needs the person, one session at a time over the list: what it is, and its
+/// Everything that needs the person, one thing at a time over the list: what it is, and its
 /// action at the bottom, under the thumb. Opening a session steps out of the pass, and coming back
 /// to the list picks it up where it was.
 struct CatchUpLayer: View {
@@ -37,8 +37,10 @@ private struct CatchUpScreen: View {
   /// has to stay whole for the tick.
   @State private var merging: Session?
 
-  var current: Session? { pass.currentID.flatMap { id in list.sessions.first { $0.id == id } } }
+  var current: Session? { pass.currentID.flatMap { id in list.sessions.first { $0.id == Need.sessionID(of: id) } } }
   var isMergingHere: Bool { pass.currentID.map { model.merges[$0] != nil } ?? false }
+
+  var shown: Session? { isMergingHere && merging?.id == pass.currentID ? merging : current }
 
   var body: some View {
     VStack(spacing: 0) {
@@ -47,8 +49,8 @@ private struct CatchUpScreen: View {
       ZStack {
         if pass.isDone {
           swipeable { CaughtUp(summary: pass.summary) { model.catchUp = nil } }
-        } else if let s = current {
-          swipeable { CatchUpCard(session: isMergingHere && merging?.id == s.id ? merging ?? s : s, model: model) }.id(s.id)
+        } else if let s = shown, let need = s.need(pass.currentID ?? "") {
+          swipeable { CatchUpCard(session: s, need: need, model: model) }.id(need.id)
         } else {
           PageLoading()
         }
@@ -87,10 +89,10 @@ private struct CatchUpScreen: View {
     .transition(reduceMotion ? .opacity : .push(from: isGoingBack ? .leading : .trailing))
   }
 
-  /// Moves past a session that stopped needing the person, or left the list, while it waited.
+  /// Moves past what stopped needing the person, or left the list, while it waited.
   func passSettled() {
     // One merged from here stays for its tick, and moves on by itself.
-    guard !list.isAwaitingAnswer, let id = pass.currentID, current?.ask == nil, model.merges[id] == nil else { return }
+    guard !list.isAwaitingAnswer, let id = pass.currentID, current?.need(id) == nil, model.merges[id] == nil else { return }
     model.catchUp?.finish(id, .settled)
   }
 
@@ -109,7 +111,7 @@ private struct CatchUpScreen: View {
     }
     .overlay {
       if !pass.isDone {
-        Text("\(pass.index + 1) of \(pass.sessionIDs.count)").font(Face.heading).monospacedDigit().foregroundStyle(Palette.title)
+        Text("\(pass.index + 1) of \(pass.ids.count)").font(Face.heading).monospacedDigit().foregroundStyle(Palette.title)
           .contentTransition(.numericText())
           .accessibilityAddTraits(.isHeader)
       }
@@ -121,7 +123,7 @@ private struct CatchUpScreen: View {
 
   var progress: some View {
     HStack(spacing: Scale.sp4) {
-      ForEach(Array(pass.sessionIDs.enumerated()), id: \.element) { i, id in
+      ForEach(Array(pass.ids.enumerated()), id: \.element) { i, id in
         Capsule().fill(pass.outcomes[id] != nil ? Token.accent : i == pass.index ? Token.accent.opacity(0.45) : Palette.tertiary.opacity(0.35)).frame(height: 4)
       }
     }
@@ -213,30 +215,34 @@ struct SidewaysPan: UIGestureRecognizerRepresentable {
   }
 }
 
-/// One session of the pass.
+/// One need of the pass.
 private struct CatchUpCard: View {
   let session: Session
+  let need: Need
   let model: AppModel
   @SharedReader var chats: ChatList
   @Dependency(\.date.now) var now
 
-  init(session: Session, model: AppModel) {
+  init(session: Session, need: Need, model: AppModel) {
     self.session = session
+    self.need = need
     self.model = model
     _chats = SharedReader(.chats(session.id))
   }
 
-  var chat: Chat? { chats.chats.first { $0.id == session.attention.targetChatID } }
+  var chat: Chat? { chats.chats.first { $0.id == need.task?.chatID ?? session.attention.targetChatID } }
   /// A question is answered in place where this phone can read the chat that asked it.
   var isAnswerable: Bool {
-    session.ask?.kind == .question && !session.attention.targetChatID.isEmpty && model.capabilities.contains(.machineContent)
+    need.task != nil || session.ask?.kind == .question && !session.attention.targetChatID.isEmpty && model.capabilities.contains(.machineContent)
   }
 
   var body: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: Scale.sp14) {
         heading
-        if isAnswerable {
+        if let task = need.task {
+          TaskPane(task: task, session: session, model: model)
+        } else if isAnswerable {
           QuestionPane(session: session, chat: chat, model: model) {}
         } else {
           facts
@@ -253,13 +259,13 @@ private struct CatchUpCard: View {
   }
 
   @ViewBuilder var heading: some View {
-    if let ask = session.ask {
+    if let kind = need.task == nil ? session.ask?.kind : .question {
       VStack(alignment: .leading, spacing: Scale.sp6) {
         HStack(spacing: Scale.sp6) {
-          StatusGlyph(kind: StatusGlyph.Kind(ask.kind))
-          Text(ask.kind.label).font(Face.miniMedium).foregroundStyle(Palette.body)
+          StatusGlyph(kind: StatusGlyph.Kind(kind))
+          Text(kind.label).font(Face.miniMedium).foregroundStyle(Palette.body)
           Spacer(minLength: 0)
-          Text(RelativeTime.rowAge(session.updatedAt, now: now)).font(Face.mini).monospacedDigit().foregroundStyle(Palette.secondary)
+          Text(RelativeTime.rowAge(need.task?.createdAt ?? session.updatedAt, now: now)).font(Face.mini).monospacedDigit().foregroundStyle(Palette.secondary)
         }
         Text(session.displayTitle).font(.title2.weight(.semibold)).foregroundStyle(Palette.title).fixedSize(horizontal: false, vertical: true)
         HStack(spacing: Scale.sp6) {

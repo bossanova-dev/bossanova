@@ -57,7 +57,7 @@ public enum PickGroups {
     let listed = models.filter { !$0.id.isEmpty }
     let defaultEntry = models.first { $0.id.isEmpty } ?? models.first(where: \.isDefault)
     let defaultDetail =
-      defaultEntry.map { $0.id.isEmpty ? $0.detail : ($0.displayName.isEmpty ? $0.id : $0.displayName) } ?? "the CLI picks"
+      defaultEntry.map { $0.id.isEmpty ? $0.detail : ($0.displayName.isEmpty ? $0.id : $0.displayName) } ?? "the agent picks"
     var groups = [
       PickGroup(label: nil, rows: matches(query, "default") ? [PickRow(value: "", label: defaultLabel, detail: defaultDetail)] : []),
       PickGroup(
@@ -77,7 +77,7 @@ public enum PickGroups {
   /// effort the model takes, its own default marked.
   public static func efforts(_ efforts: [String], defaultEffort: String, query: String) -> [PickGroup] {
     let rows =
-      [PickRow(value: "", label: defaultLabel, detail: defaultEffort.isEmpty ? "the CLI or daemon setting" : defaultEffort)]
+      [PickRow(value: "", label: defaultLabel, detail: defaultEffort.isEmpty ? "the agent’s or computer’s setting" : defaultEffort)]
       + efforts.map { PickRow(value: $0, label: $0, detail: $0 == defaultEffort ? "Model default" : "") }
     return menu(rows, query: query)
   }

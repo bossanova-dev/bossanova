@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -20,13 +21,17 @@ func readAskMenu(t *testing.T, pane []byte) *bossanovav1.ChatQuestion {
 	return resp.GetQuestion()
 }
 
-func askTabs(active int) []*bossanovav1.ChatQuestionTab {
-	return []*bossanovav1.ChatQuestionTab{{Title: "Question 1", IsActive: active == 1}, {Title: "Question 2", IsActive: active == 2}}
+func askTabs(active, count int) []*bossanovav1.ChatQuestionTab {
+	var tabs []*bossanovav1.ChatQuestionTab
+	for i := 1; i <= count; i++ {
+		tabs = append(tabs, &bossanovav1.ChatQuestionTab{Title: fmt.Sprintf("Question %d", i), IsActive: i == active})
+	}
+	return tabs
 }
 
 func TestReadQuestionMenu_ReadsEveryCapturedAskQuestionMenu(t *testing.T) {
 	ask := func(words string, edit func(*bossanovav1.ChatQuestion), options ...string) *bossanovav1.ChatQuestion {
-		q := &bossanovav1.ChatQuestion{Kind: "question", Text: words, Options: options, Id: askQuestionID(words, options), HasFreeText: true}
+		q := &bossanovav1.ChatQuestion{Kind: "question", Text: words, Options: options, Id: askQuestionID(words, options), HasFreeText: true, IsAnswerable: true}
 		edit(q)
 		return q
 	}
@@ -38,17 +43,21 @@ func TestReadQuestionMenu_ReadsEveryCapturedAskQuestionMenu(t *testing.T) {
 	}{
 		{"single", ask("Which colour should the button be?", func(*bossanovav1.ChatQuestion) {}, colours...)},
 		{"single_on_writein", ask("Which colour should the button be?", func(*bossanovav1.ChatQuestion) {}, colours...)},
-		{"single_writein_typed", ask("Which colour should the button be?", func(q *bossanovav1.ChatQuestion) { q.FreeText = "Purple" }, colours...)},
-		{"two_q1", ask("Which size should the button be?", func(q *bossanovav1.ChatQuestion) { q.Tabs = askTabs(1) }, "Small (compact)", "Large (prominent)")},
+		{"single_writein_typed", ask("Which colour should the button be?", func(q *bossanovav1.ChatQuestion) { q.FreeText, q.IsAnswerable = "Purple", false }, colours...)},
+		{"two_q1", ask("Which size should the button be?", func(q *bossanovav1.ChatQuestion) { q.Tabs = askTabs(1, 2) }, "Small (compact)", "Large (prominent)")},
 		{"two_q2", ask("Which effects should the button have?", func(q *bossanovav1.ChatQuestion) {
-			q.Tabs, q.IsMultiSelect = askTabs(2), true
+			q.Tabs, q.IsMultiSelect = askTabs(2, 2), true
 		}, effects...)},
 		{"two_q2_space", ask("Which effects should the button have?", func(q *bossanovav1.ChatQuestion) {
-			q.Tabs, q.IsMultiSelect, q.SelectedOptionIndexes = askTabs(2), true, []uint32{0}
+			q.Tabs, q.IsMultiSelect, q.SelectedOptionIndexes = askTabs(2, 2), true, []uint32{0}
 		}, effects...)},
 		{"two_q1_back", ask("Which size should the button be?", func(q *bossanovav1.ChatQuestion) {
-			q.Tabs, q.SelectedOptionIndexes = askTabs(1), []uint32{0}
+			q.Tabs, q.SelectedOptionIndexes = askTabs(1, 2), []uint32{0}
 		}, "Small (compact)", "Large (prominent)")},
+		{"three_q1_wrapped", ask("Which effects should the button have? (Already chosen: size, colour, label. Assumed kept: padding, focus ring, keyboard shortcut, tooltip and the pressed state.)", func(q *bossanovav1.ChatQuestion) {
+			q.Tabs, q.IsMultiSelect = askTabs(1, 3), true
+		}, "(Recommended) All of the depth effects together (outer shadow, inner shadow, raised edge, highlight on hover, darker when pressed)",
+			"(Recommended) Glow (a soft light around the edge)", "Border (outline)", "Gradient (two colours)")},
 	}
 	for _, tc := range cases {
 		t.Run(tc.fixture, func(t *testing.T) {
@@ -100,6 +109,8 @@ func TestReadQuestionMenu_ApprovalFixtures(t *testing.T) {
 		"Yes, and always allow non-workspace access",
 		"No, deny creation",
 	}
+
+	wantApprovalDetail := "/private/tmp/project/hello.txt  +1\n  1  +  hi\nReason: outside workspace"
 
 	tests := []struct {
 		name         string
@@ -156,8 +167,11 @@ func TestReadQuestionMenu_ApprovalFixtures(t *testing.T) {
 				if !slices.Equal(got.GetOptions(), wantApprovalOptions) {
 					t.Errorf("%s: options = %q, want %q", variant.name, got.GetOptions(), wantApprovalOptions)
 				}
-				if got.GetIsAnswerable() {
-					t.Errorf("%s: is_answerable = true, want false", variant.name)
+				if !got.GetIsAnswerable() {
+					t.Errorf("%s: is_answerable = false, want true", variant.name)
+				}
+				if got.GetTitle() != "Create file" || got.GetDetail() != wantApprovalDetail {
+					t.Errorf("%s: title %q, detail %q, want what agy asks to do", variant.name, got.GetTitle(), got.GetDetail())
 				}
 				if got.GetKind() != "permission" {
 					t.Errorf("%s: kind = %q, want %q", variant.name, got.GetKind(), "permission")

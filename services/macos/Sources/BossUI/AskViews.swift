@@ -51,6 +51,7 @@ struct AskActions: View {
       NSWorkspace.shared.open(url)
       return
     }
+    LookedAt.shared.did(session.id)
     model.perform(action, on: session)
     present()
   }

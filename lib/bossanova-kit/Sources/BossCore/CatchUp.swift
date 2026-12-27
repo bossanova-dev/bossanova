@@ -4,7 +4,9 @@ import Foundation
 /// sessions are those that needed them at the start, so the bars across the top stay put.
 public struct CatchUp: Sendable, Equatable {
   public enum Outcome: Sendable, Equatable, CaseIterable {
-    case answered, merged, sentBack, skipped
+    case answered, merged, sentBack, resumed, skipped
+    /// Put aside with Not now.
+    case later
     /// It stopped needing them while it waited, as when it was answered on another device.
     case settled
   }
@@ -43,7 +45,7 @@ public struct CatchUp: Sendable, Equatable {
     index = i
   }
 
-  /// A send back taken back: the session needs them again.
+  /// A send back or a Not now taken back: the session needs them again.
   public mutating func undo(_ sessionID: String) {
     if outcomes[sessionID] != nil { outcomes[sessionID] = .skipped }
   }
@@ -52,7 +54,10 @@ public struct CatchUp: Sendable, Equatable {
 
   /// "1 answered, 1 merged, 1 sent back.", then on its own line "You skipped 1. It still needs you."
   public var summary: String {
-    let done: [(Outcome, String)] = [(.answered, "answered"), (.merged, "merged"), (.sentBack, "sent back"), (.settled, "settled elsewhere")]
+    let done: [(Outcome, String)] = [
+      (.answered, "answered"), (.merged, "merged"), (.sentBack, "sent back"), (.resumed, "resumed"),
+      (.settled, "settled elsewhere"), (.later, "for later"),
+    ]
     let parts = done.compactMap { outcome, word in count(outcome) > 0 ? "\(count(outcome)) \(word)" : nil }
     let skipped = count(.skipped)
     var sentences = parts.isEmpty ? [] : [parts.joined(separator: ", ") + "."]

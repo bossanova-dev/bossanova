@@ -65,11 +65,15 @@ type codexCard struct {
 	notes string
 }
 
-// ReadQuestionMenu reads the request_user_input card the pane ends on. See
+// ReadQuestionMenu reads the request_user_input card or approval menu the pane
+// ends on. See
 // the RPC in plugin.proto.
 func (s *Server) ReadQuestionMenu(_ context.Context, req *bossanovav1.ReadQuestionMenuRequest) (*bossanovav1.ReadQuestionMenuResponse, error) {
 	if card, ok := parseCodexCard(req.GetPaneContent()); ok {
 		return &bossanovav1.ReadQuestionMenuResponse{Question: card.question()}, nil
+	}
+	if approval, ok := parseCodexApproval(req.GetPaneContent()); ok {
+		return &bossanovav1.ReadQuestionMenuResponse{Question: approval.question}, nil
 	}
 	return &bossanovav1.ReadQuestionMenuResponse{}, nil
 }
@@ -191,6 +195,9 @@ type codexAnswer struct {
 // waits on, after checking the card on screen is the question named. See the
 // RPC in plugin.proto.
 func (s *Server) PlanQuestionAnswer(_ context.Context, req *bossanovav1.PlanQuestionAnswerRequest) (*bossanovav1.PlanQuestionAnswerResponse, error) {
+	if approval, ok := parseCodexApproval(req.GetPaneContent()); ok {
+		return approval.planStep(req), nil
+	}
 	card, ok := parseCodexCard(req.GetPaneContent())
 	if !ok {
 		return codexNotPending("the terminal does not show a question card"), nil

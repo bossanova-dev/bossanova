@@ -20,3 +20,8 @@ keys (each capture is taken after the keys before it):
 finding: agy's ask_question tool is a question menu apart from its approval
   menu; asked to list its tools, agy 1.5.18 named ask_question as asking "one
   or more multiple-choice questions (single- or multi-select)".
+
+# three_q1_wrapped.txt was not written by the script. It is agy 1.6.4's menu at
+# 116 columns, copied line for line from a screenshot of a real chat on
+# 2026-12-27 with the words replaced, for the text that wraps to the first
+# column and the several-choice question that is not the call's last.

@@ -335,6 +335,7 @@ struct CommandPalette: View {
     navigation += [
       Command(id: "sessions", title: "Go to Sessions", icon: .sessions, key: "⌘1") { model.show(.view(.all)) },
       Command(id: "needs", title: "Sessions that need you", icon: .bolt, key: "⌘2") { model.show(.view(.needs)) },
+      Command(id: "catchup", title: "Catch up", icon: .check) { model.beginCatchUp(model.waitingIDs(list.sessions)) },
       Command(id: "settings", title: "Open settings", icon: .gear, key: "⌘,") { openSettings() },
       Command(id: "scheduler", title: "Open Scheduler", icon: .clock) {
         model.opensSchedulerInSettings = true

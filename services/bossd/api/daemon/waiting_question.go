@@ -28,7 +28,11 @@ func (s *Server) WaitingQuestion(ctx context.Context, sessionID, agentSessionID 
 		return nil
 	}
 	messages := resp.Msg.GetMessages()
-	return noticeQuestion(messages[len(messages)-1].GetQuestion())
+	question := messages[len(messages)-1].GetQuestion()
+	if isUnreadPrompt(question) {
+		return nil
+	}
+	return noticeQuestion(question)
 }
 
 // noticeQuestion keeps every option in its place, since an answer names one by

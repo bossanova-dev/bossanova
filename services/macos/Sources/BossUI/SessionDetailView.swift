@@ -77,6 +77,7 @@ public struct SessionDetailView: View {
         ProgressView("Loading session").controlSize(.small)
       }
     }
+    .modifier(Looking(sessionID: sessionID))
     .onChange(of: model.merges[sessionID]) { _, stage in if stage == .merged { hasMerged = true } }
   }
 }
@@ -552,7 +553,10 @@ struct SessionMenu: View {
     ForEach(Array(sections.enumerated()), id: \.offset) { _, items in
       Section {
         ForEach(items) { item in
-          Button(role: item.role, action: item.run) {
+          Button(role: item.role) {
+            LookedAt.shared.did(session.id)
+            item.run()
+          } label: {
             if let icon = item.icon { Label(item.title, web: icon) } else { Text(item.title) }
           }
           .disabled(item.isDisabled)

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
@@ -92,6 +93,15 @@ func TestInjectLoginShell_AgentPluginsOnly(t *testing.T) {
 	// empty login shell -> no key (daemon started from a full shell, passthrough)
 	if got := injectLoginShell("codex", map[string]string{}, config.Settings{}); got["login_shell"] != "" {
 		t.Fatalf("empty login shell must not inject the key")
+	}
+}
+
+func TestPreparePluginConfigForStart_TellsAntigravityWhereAccountHomesAre(t *testing.T) {
+	dir := t.TempDir()
+	settings := config.Settings{AppDataDir: dir}
+	cfg := preparePluginConfigForStart(config.PluginConfig{Name: "antigravity"}, settings)
+	if got, want := cfg.Config["account_homes_dir"], filepath.Join(dir, "accounts", "antigravity"); got != want {
+		t.Fatalf("account_homes_dir = %q, want %q", got, want)
 	}
 }
 

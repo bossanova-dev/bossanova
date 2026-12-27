@@ -31,6 +31,7 @@ struct BossanovaApp: App {
     // UI tests and demos run against the fixed preview world with a pinned clock.
     let fake = ProcessInfo.processInfo.environment["BOSS_FAKE_BACKEND"] != nil
     isFake = fake
+    if !fake { MainActor.assumeIsolated { LookedAt.shared = LookedAt(.standard) } }
     let account = MainActor.assumeIsolated {
       Self.isSandboxed
         ? AccountModel(local: { UnconfiguredBackend() })
@@ -44,6 +45,7 @@ struct BossanovaApp: App {
       if fake { $0.date = .constant(FakeBackend.previewNow) }
     }
     let model = AppModel(account: account)
+    if !fake { model.sentFiles.directory = SessionSnapshot.url.deletingLastPathComponent().appending(path: "sent-files") }
     // Browsers are approved by this Mac's bossd alone, whichever backend the window reads.
     if let preview { model.thisMachine = preview } else if !Self.isSandboxed { model.thisMachine = LocalDaemonBackend() }
     // This Mac's bossd approves the app's own enrolment when it is a trusted roster device.
@@ -62,6 +64,7 @@ struct BossanovaApp: App {
       RootView(model: model)
         .task {
           (delegate.model, delegate.showMain) = (model, { openWindow(id: "main") })
+          notifier.showMain = delegate.showMain
           if Self.launchesInBackground { NSApp.setActivationPolicy(.regular) }
           AppIcon.apply(.current)
           if !isFake {

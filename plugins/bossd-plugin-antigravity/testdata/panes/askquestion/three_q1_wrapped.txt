@@ -1,0 +1,42 @@
+● Explored 5 files (README.md, layout.md, +3)
+
+? Which effects should the button have? (Already chosen: size, colour, label. Assumed kept: padding, focus ring,
+keyboard shortcut, tooltip and the pressed state.)
+? Which size should the button be?
+? Where should the button go?
+
+Question
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+Question 1/3: Which effects should the button have? (Already chosen: size, colour, label. Assumed kept: padding,
+focus ring, keyboard shortcut, tooltip and the pressed state.)
+
+> 1. [ ] (Recommended) All of the depth effects together (outer shadow, inner shadow, raised edge, highlight on
+hover, darker when pressed)
+  2. [ ] (Recommended) Glow (a soft light around the edge)
+  3. [ ] Border (outline)
+  4. [ ] Gradient (two colours)
+  5. Write-in...
+
+  ↑/↓ Navigate · → Next · space Toggle · enter Submit · esc Skip
+esc to cancel                                                      Gemini Neon · high · ⚑ 1 needs you · alt+[ agents
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

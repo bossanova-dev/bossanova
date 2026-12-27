@@ -35,8 +35,12 @@ import Testing
   }
 
   /// The transcript key holds `.awaitingAnswer` until a read answers (KeysTests).
-  @Test func aChatWhoseReadHasNotAnsweredSaysItIsLoading() {
-    #expect(TranscriptView.emptyCopy(.awaitingAnswer, loadError: nil) == TranscriptView.loadingCopy)
+  @Test func aChatWhoseReadHasNotAnsweredIsLoading() {
+    #expect(TranscriptView.isLoading(.awaitingAnswer, loadError: nil))
+    #expect(!TranscriptView.isLoading(.awaitingAnswer, loadError: CancellationError()))
+    #expect(!TranscriptView.isLoading(Transcript(messages: [], exists: false), loadError: nil))
+    let saved = Transcript(messages: [ChatMessage(id: 0, role: .assistant, text: "saved")], isAwaitingAnswer: true)
+    #expect(!TranscriptView.isLoading(saved, loadError: nil))
   }
 
   @Test func aReadThatAnsweredWithAReasonShowsTheReason() async throws {

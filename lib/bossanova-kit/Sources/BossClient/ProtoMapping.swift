@@ -137,6 +137,7 @@ extension Session {
       updatedAt: p.hasUpdatedAt ? p.updatedAt.dateValue : nil,
       archivedAt: p.hasArchivedAt ? p.archivedAt.dateValue : nil)
     snooze = p.hasCallerSnooze ? SnoozeTerm(p.callerSnooze) : nil
+    agentActiveAt = p.hasLastAgentActivityAt && !p.hasActiveChat_p ? p.lastAgentActivityAt.dateValue : nil
   }
 }
 

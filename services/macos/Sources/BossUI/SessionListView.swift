@@ -167,6 +167,8 @@ public struct SessionListView: View {
       }
   }
 
+  func isNeedsYou(_ g: ListGroup) -> Bool { grouping == .status && g.id == SessionGroup.needs.rawValue }
+
   /// A group's band and its rows: folded, none, or a parent group's that need the person.
   func section(_ g: ListGroup) -> some View {
     Section {
@@ -178,6 +180,8 @@ public struct SessionListView: View {
           count: SessionGrouping.groupCount(g, filtered: model.isFiltered),
           rollup: g.family?.rollup.text, isFolded: folded.contains(g.id)) {
           if folded.contains(g.id) { folded.remove(g.id) } else { folded.insert(g.id) }
+        } trailing: {
+          if isNeedsYou(g) { CatchUpButton(sessions: g.sessions, model: model) }
         }
         // The band is held over the rows scrolling under it, so it carries the pane's ground.
         .background(Palette.content)
@@ -296,7 +300,7 @@ public struct SessionListView: View {
 
 /// A group's band in the list (SessionsGroupList.css `.sessions-group-band`): 36pt, inset 8 and
 /// rounded on the band fill, a fold caret, the group's status glyph, its name and its count.
-struct GroupHeader: View {
+struct GroupHeader<Trailing: View>: View {
   let label: String
   let glyph: StatusGlyph.Kind?
   /// "3", or "3 / 5" while filtered.
@@ -305,6 +309,7 @@ struct GroupHeader: View {
   var rollup: String?
   let isFolded: Bool
   let toggle: () -> Void
+  @ViewBuilder var trailing: Trailing
   @State var isCaretHovered = false
 
   var body: some View {
@@ -325,6 +330,7 @@ struct GroupHeader: View {
       Text(count).monospacedDigit().foregroundStyle(Palette.secondary)
       Spacer(minLength: 0)
       if let rollup, !rollup.isEmpty { FamilyText(text: rollup).lineLimit(1) }
+      trailing
     }
     .font(.system(size: Scale.fsSmall))
     .padding(.horizontal, Scale.sp8)
@@ -332,7 +338,7 @@ struct GroupHeader: View {
     .background(RoundedRectangle(cornerRadius: Scale.rControl).fill(Token.band))
     .padding(.horizontal, Scale.sp8)
     .padding(.vertical, Scale.sp2)
-    .accessibilityElement(children: .combine)
+    .accessibilityElement(children: .contain)
     .accessibilityAddTraits(.isHeader)
   }
 }
@@ -478,16 +484,20 @@ struct SessionRow: View {
   @ViewBuilder var title: some View {
     if model.renamingSessionID == session.id {
       RenameField(initial: session.title) { title in
+        LookedAt.shared.did(session.id)
         model.rename(session, to: title)
         model.renamingSessionID = nil
       }
       .font(Typography.row)
     } else {
-      Text(session.displayTitle)
-        .fontWeight(.medium)
-        .foregroundStyle(Token.text)
-        .lineLimit(1)
-        .truncationMode(.tail)
+      HStack(spacing: Scale.sp6) {
+        Text(session.displayTitle)
+          .fontWeight(.medium)
+          .foregroundStyle(Token.text)
+          .lineLimit(1)
+          .truncationMode(.tail)
+        NewMark(session: session)
+      }
     }
   }
 }

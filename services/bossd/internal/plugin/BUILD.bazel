@@ -3,6 +3,7 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 go_library(
     name = "plugin",
     srcs = [
+        "account_homes.go",
         "agent_runner_grpc.go",
         "grpc_plugins.go",
         "hclog_adapter.go",

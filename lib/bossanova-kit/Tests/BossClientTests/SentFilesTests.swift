@@ -63,4 +63,17 @@ import Testing
     files.clear()
     #expect(!FileManager.default.fileExists(atPath: root.appending(path: "kept").path))
   }
+
+  @Test func aFileTypedAsItsPathShowsUnderTheWordsAlone() throws {
+    defer { try? FileManager.default.removeItem(at: root) }
+    let files = store()
+    let url = try file("my rates.csv")
+    let message = LocalAttachments.message(paths: [url.path], text: "Use these rates")
+    files.keep([url], of: UUID(), words: message, chatID: "c1", typed: true)
+    files.settle([("other", "Use these rates", Date()), ("mine", message, Date())], in: "c1")
+
+    #expect(files.words(ofTurn: "mine", text: message, in: "c1") == "Use these rates")
+    #expect(files.files(ofTurn: "mine", recorded: [], in: "c1").map(\.name) == ["my rates.csv"])
+    #expect(files.words(ofTurn: "other", text: "/etc/hosts is wrong", in: "c1") == "/etc/hosts is wrong", "what the person typed stays")
+  }
 }

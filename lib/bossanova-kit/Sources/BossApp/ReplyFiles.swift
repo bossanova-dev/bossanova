@@ -41,6 +41,8 @@ public final class ReplyFiles {
 
   public private(set) var items: [Item] = []
   @ObservationIgnored public let route: Route?
+  /// The files behind this box's uploads, so that one put back is still more than a name.
+  @ObservationIgnored private var sources: [String: URL] = [:]
   @ObservationIgnored public var transfers: [UUID: Task<Void, Never>] = [:]
 
   public init(route: Route?) { self.route = route }
@@ -148,6 +150,7 @@ public final class ReplyFiles {
   /// An item as another box can hold it; one whose upload has not finished has to be attached again.
   public func file(_ item: Item) -> ReplyFile {
     guard case .ready(let value) = item.phase else { return .missing(name: item.name) }
+    if !item.isNameOnly { sources[value] = item.url }
     return sendsPaths ? .path(value) : .upload(id: value, name: item.name)
   }
 
@@ -162,8 +165,12 @@ public final class ReplyFiles {
         case (.upload(let id, _), .uploads): .ready(id)
         default: Self.attachAgain
         }
-      let url = if case .path(let path) = file { URL(fileURLWithPath: path) } else { URL(fileURLWithPath: file.name) }
-      return if case .path = file { Item(url: url, phase: phase) } else { Item(url: url, phase: phase, isNameOnly: true) }
+      switch file {
+      case .path(let path): return Item(url: URL(fileURLWithPath: path), phase: phase)
+      case .upload(let id, _): if let url = sources[id] { return Item(url: url, phase: phase) }
+      case .missing: break
+      }
+      return Item(url: URL(fileURLWithPath: file.name), phase: phase, isNameOnly: true)
     }
     putBack(restored)
   }

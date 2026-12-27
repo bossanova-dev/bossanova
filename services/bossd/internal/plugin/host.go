@@ -285,7 +285,7 @@ func isAgentProviderPlugin(pluginName string, settings config.Settings) bool {
 }
 
 func preparePluginConfigForStart(cfg config.PluginConfig, settings config.Settings) config.PluginConfig {
-	cfg.Config = injectLoginShell(cfg.Name, cfg.Config, settings)
+	cfg.Config = injectAccountHomes(cfg.Name, injectLoginShell(cfg.Name, cfg.Config, settings), settings)
 	// Repair is not an agent provider, but its StartChatRun ceiling must track
 	// the daemon's resolved readiness deadline too.
 	cfg.Config = injectSessionStartReadyDeadline(cfg.Config, settings)

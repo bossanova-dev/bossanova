@@ -1280,25 +1280,38 @@ public final class AppModel {
     confirm = Confirmation(
       title: "Resume the run on “\(s.title)”?", message: "This restarts the run for this session.",
       actionTitle: "Resume", isDestructive: false
-    ) { [weak self] in self?.change("Resumed") { try await $0.resumeSessionRun(id: s.id) } }
+    ) { [weak self] in self?.resume(s) }
   }
+
+  /// Restarts the session's run, once the person has said to.
+  public func resume(_ s: Session) {
+    change("Resumed") { [weak self] in
+      try await $0.resumeSessionRun(id: s.id)
+      await self?.finishInCatchUp(s.id, .resumed)
+    }
+  }
+
+  private func finishInCatchUp(_ id: String, _ outcome: CatchUp.Outcome) { catchUp?.finish(id, outcome) }
 
   /// "Not now": until it changes, or with a preset at most for its term.
   public func snooze(_ s: Session, for preset: SnoozePreset? = nil) {
     let backend = router.current
     let term = preset?.term(now: Date()) ?? SnoozeTerm()
+    catchUp?.finish(s.id, .later)
     Task {
       do {
         // What the server stored, which an older one may not have limited as asked.
         let stored = try await backend.snoozeSession(id: s.id, term: term)
         var said = Banner(text: "Snoozed \(stored.returnWords(now: Date()))", isError: false) { [weak self] in
           self?.change { try await $0.unsnoozeSession(id: s.id) }
+          self?.catchUp?.undo(s.id)
         }
         said.undoName = "Not Now"
         said.redo = { [weak self] in self?.snooze(s, for: preset) }
         banner = said
         await refreshSessions()
       } catch {
+        catchUp?.undo(s.id)
         banner = Banner(text: error.localizedDescription, isError: true)
       }
     }

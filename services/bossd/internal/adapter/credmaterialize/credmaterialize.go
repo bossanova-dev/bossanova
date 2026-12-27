@@ -187,7 +187,7 @@ func defaultBaseDir() (string, error) {
 
 // accountsRoot is <baseDir>/accounts.
 func (m *Materializer) accountsRoot() string {
-	return filepath.Join(m.baseDir, "accounts")
+	return filepath.Join(m.baseDir, config.AgentAccountHomesDirName)
 }
 
 // codexAccountDir is <baseDir>/accounts/codex/<accountID>. Only codex

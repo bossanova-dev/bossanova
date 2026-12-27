@@ -164,6 +164,9 @@ public struct Session: Sendable, Equatable, Identifiable, Codable {
   public var snooze: SnoozeTerm?
   public var createdAt: Date?
   public var updatedAt: Date?
+  /// When an agent that has since stopped last did something; nil while one works, so that its
+  /// every step is not a change to the session.
+  public var agentActiveAt: Date?
   /// When the session went to the Trash; nil while it is live.
   public var archivedAt: Date?
   /// The rotation account the session is bound to on its machine; empty when none is.
@@ -291,6 +294,7 @@ public struct Session: Sendable, Equatable, Identifiable, Codable {
     self.snooze = try values.decodeIfPresent(SnoozeTerm.self, forKey: .snooze)
     self.createdAt = try values.decodeIfPresent(Date.self, forKey: .createdAt)
     self.updatedAt = try values.decodeIfPresent(Date.self, forKey: .updatedAt)
+    self.agentActiveAt = try values.decodeIfPresent(Date.self, forKey: .agentActiveAt)
     self.archivedAt = try values.decodeIfPresent(Date.self, forKey: .archivedAt)
     self.accountID = try values.decode(String.self, forKey: .accountID)
     self.isOrchestrator = try values.decode(Bool.self, forKey: .isOrchestrator)

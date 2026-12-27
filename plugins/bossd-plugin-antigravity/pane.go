@@ -25,7 +25,10 @@ type paneState struct {
 	trustModal bool
 	working    bool
 	footer     string
-	status     []string
+	// title is the line above the live status region's rule, which names the
+	// approval an approval menu asks for.
+	title  string
+	status []string
 }
 
 var (
@@ -68,6 +71,9 @@ func parsePane(content []byte) paneState {
 	}
 	var st paneState
 	st.status = lines[lastRule+1:]
+	if lastRule > 0 {
+		st.title = strings.TrimSpace(lines[lastRule-1])
+	}
 	if len(st.status) > 0 {
 		st.footer = strings.TrimSpace(st.status[len(st.status)-1])
 	}

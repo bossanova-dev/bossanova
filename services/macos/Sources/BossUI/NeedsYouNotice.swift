@@ -53,6 +53,7 @@ struct NeedsYouNotice: Equatable {
       await category.register()
       content.categoryIdentifier = category.identifier
     }
+    await NotificationPermission.asked()
     try? await UNUserNotificationCenter.current().add(
       UNNotificationRequest(identifier: Self.identifier(sessionID), content: content, trigger: nil))
   }

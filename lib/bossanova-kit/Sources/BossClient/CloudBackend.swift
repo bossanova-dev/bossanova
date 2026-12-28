@@ -1032,8 +1032,7 @@ public struct CloudBackend: BossBackend {
     return req
   }
 
-  /// Setup checks and registering folders happen on each machine, not through the cloud.
-  public func setupFindings() async throws -> [SetupFinding] { [] }
+  /// Registering folders happens on each machine, not through the cloud.
   public func checkRepository(path: String) async throws -> RepoCheck { throw BackendError.unsupported("Adding a folder from the cloud") }
   public func registerRepository(path: String, name: String) async throws -> Repository {
     throw BackendError.unsupported("Adding a folder from the cloud")

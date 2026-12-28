@@ -171,6 +171,10 @@ var verifyWaitFamilies = []struct{ prefix, label string }{
 	{"receipt-", verifyWaitBuildLabel},
 }
 
+// LimitWaitLabel is the progress label of a session whose chat waits for its
+// account's usage limit to reset, with no other chat at work.
+const LimitWaitLabel = "waiting: limit"
+
 // VerifyWaitLabel returns the short label for a boss/verify wait reason code,
 // for example "waiting: merge" for merge-state-unknown. The mapping is closed:
 // every label it returns is in VerifyWaitLabels, and an unknown code reads

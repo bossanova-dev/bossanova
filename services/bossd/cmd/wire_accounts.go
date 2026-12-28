@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 
 	"github.com/recurser/bossalib/kit/config"
 	"github.com/rs/zerolog/log"
@@ -12,6 +14,7 @@ import (
 	"github.com/recurser/bossd/internal/accountwiring"
 	"github.com/recurser/bossd/internal/adapter/credmaterialize"
 	"github.com/recurser/bossd/internal/domain"
+	"github.com/recurser/bossd/internal/session"
 )
 
 type antigravityMCPRepoLister interface {
@@ -89,7 +92,13 @@ func (w *daemonWiring) wireAccounts() {
 		account.WithUsageStalenessWindow(w.settings.ManagedAccounts.UsageStalenessWindow()),
 		account.WithProactive5hThreshold(w.settings.ManagedAccounts.Proactive5hThreshold()),
 	)
-	w.accountSpawnEnv = accountwiring.NewSpawnEnvResolver(w.accountResolver, log.Logger)
+	w.accountSpawnEnv = accountwiring.NewSpawnEnvResolver(w.accountResolver, log.Logger).WithReadyClaude(func() error {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return err
+		}
+		return session.SkipClaudeFirstRun(filepath.Join(home, ".claude.json"))
+	})
 	w.hostService.SetAgentAccountEnvResolver(w.accountSpawnEnv)
 	accountSmoke, err := accountwiring.NewSmokeRunner(
 		w.agentClients,

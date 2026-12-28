@@ -25,7 +25,6 @@ public final class FakeBackend: BossBackend, Sendable {
     public var favorites: [String] = []
     public var labels: [SessionLabel] = []
     public var timelines: [String: [TimelineStep]] = [:]
-    public var findings: [SetupFinding] = []
     public var savedViews: [SavedView] = []
     public var jobs: [ScheduledJob] = []
     public var notes: [String: [OrganizationNote]] = [:]
@@ -41,6 +40,7 @@ public final class FakeBackend: BossBackend, Sendable {
     /// How many looks at a computer that is updating or restarting find it offline.
     public var looksAway = 0
     public var agentSignIns: [String: AgentSignIn] = [:]
+    public var agentLogins = [AgentLogin(agent: "claude", state: .signedIn), AgentLogin(agent: "codex", state: .signedOut)]
     /// The repositories this machine trusts, by id.
     public var trustedRepositories: Set<String> = []
     /// Each machine's rotation accounts, by machine id.
@@ -729,8 +729,6 @@ public final class FakeBackend: BossBackend, Sendable {
     return l
   }
 
-  public func setupFindings() async throws -> [SetupFinding] { try read(\.findings) }
-
   public func savedViews() async throws -> [SavedView] { try read(\.savedViews) }
 
   public func scheduledJobs() async throws -> [ScheduledJob] { try read(\.jobs) }
@@ -996,7 +994,6 @@ public struct UnconfiguredBackend: BossBackend {
   public func setLabels(sessionID: String, labelIDs: [String]) async throws { throw Self.error }
   public func createLabel(machineID: String, name: String, color: String) async throws -> SessionLabel { throw Self.error }
   public func sendBack(_ session: Session, note: String) async throws { throw Self.error }
-  public func setupFindings() async throws -> [SetupFinding] { throw Self.error }
   public func savedViews() async throws -> [SavedView] { throw Self.error }
   public func scheduledJobs() async throws -> [ScheduledJob] { throw Self.error }
   public func repoSettings(_ repo: Repository, machineID: String) async throws -> RepoSettings { throw Self.error }

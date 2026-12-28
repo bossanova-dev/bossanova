@@ -16,7 +16,7 @@ public struct RootView: View {
   @Environment(\.undoManager) var undoManager
   /// Kept for callers; the window now draws without the system's glass at every width.
   let opaqueColumns: Bool
-  /// Whether a first launch opens the first-run sheet; screenshot runs draw the window alone.
+  /// Whether a first launch opens the first run over the window; screenshot runs draw the window alone.
   let showsFirstRun: Bool
 
   public init(model: AppModel, opaqueColumns: Bool = false, showsFirstRun: Bool = true) {
@@ -89,8 +89,14 @@ public struct RootView: View {
     }
   }
 
+  /// The first launch has the whole window to itself, and gives way to the app when it is done.
+  var isFirstRun: Bool { showsFirstRun && !model.hasCompletedFirstRun }
+
   public var body: some View {
-    frame
+    ZStack {
+      if isFirstRun { FirstRunView(model: model).transition(.opacity) } else { frame.transition(.opacity) }
+    }
+    .animation(.smooth(duration: 0.5), value: isFirstRun)
     // Things draws no toolbar band: each column's background runs to the window's top edge, and
     // the panes' actions sit in their breadcrumb rows.
     .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
@@ -131,9 +137,6 @@ public struct RootView: View {
       }
     ) { request in
       DeviceJoinSheet(request: request, model: model).id(request.id)
-    }
-    .tokenSheet(isPresented: Binding(get: { showsFirstRun && !model.hasCompletedFirstRun }, set: { if !$0 { model.hasCompletedFirstRun = true } })) {
-      FirstRunView(model: model)
     }
     .tokenSheet(isPresented: $model.isRecoveryPhraseShown) { RecoveryPhraseSheet(model: model) }
     .alert(
@@ -296,6 +299,7 @@ public struct BossCommands: Commands {
       SessionCommandItems(model: model)
     }
     CommandGroup(replacing: .help) {
+      Button("Welcome to Bossanova") { model?.hasCompletedFirstRun = false }.disabled(model == nil)
       Button("Keyboard Shortcuts") { model?.isShortcutsShown = true }.keyboardShortcut("/", modifiers: [.command, .shift])
     }
   }

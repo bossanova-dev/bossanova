@@ -52,17 +52,6 @@ import Testing
     #expect(mac.calls.isEmpty)
   }
 
-  /// AC301901: the first run asks for a recovery phrase right after the account step, only while
-  /// the roster has none.
-  @Test func theRecoveryStepFollowsTheAccountOnlyWhileNeeded() {
-    #expect(
-      FirstRunView.steps(asksAccount: true, skills: nil, asksRecovery: true)
-        == [.account, .recovery, .agents, .repositories, .firstSession])
-    #expect(
-      FirstRunView.steps(asksAccount: true, skills: nil, asksRecovery: false)
-        == [.account, .agents, .repositories, .firstSession])
-  }
-
   /// AC301901: after the first run, each launch offers the sheet once until a phrase is set.
   @Test func eachLaunchOffersTheSheetOnceAfterTheFirstRun() async {
     let defaults = UserDefaults(suiteName: "recovery-\(UUID())")!

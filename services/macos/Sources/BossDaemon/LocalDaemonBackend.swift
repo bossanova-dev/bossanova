@@ -472,26 +472,6 @@ public struct LocalDaemonBackend: BossBackend {
     if !r.isSentBack { throw BackendError(.failed, r.reason.isEmpty ? "The session was not sent back" : r.reason) }
   }
 
-  public func setupFindings() async throws -> [SetupFinding] {
-    try call(await client.listSetupChecks(request: .init(), headers: [:])).checks
-      .filter { $0.area == .machine }
-      .map { c in
-        let status: SetupFinding.Status
-        switch c.status {
-        case .ok: status = .ok
-        case .missing: status = .missing
-        case .outdated: status = .outdated
-        case .recommended: status = .recommended
-        case .declined: status = .declined
-        case .blocked: status = .blocked
-        default: status = .unknown
-        }
-        return SetupFinding(
-          id: c.id, title: c.title, status: status, evidence: c.evidence, recommendation: c.recommendation,
-          fixCommand: c.fix.kind == .command && !c.fix.command.isEmpty ? c.fix.command : nil)
-      }
-  }
-
   public func checkRepository(path: String) async throws -> RepoCheck {
     var req = Bossanova_V1_ValidateRepoPathRequest()
     req.localPath = path

@@ -30,6 +30,25 @@ import Testing
     #expect(try String(contentsOf: dest.appendingPathComponent("plugins.sum"), encoding: .utf8) == "sums")
   }
 
+  @Test("the app brings its own tmux, and replaces it when a new version carries another @onboarding-auth.AC550901")
+  func installsBundledTmux() throws {
+    let root = try tempDir()
+    defer { try? FileManager.default.removeItem(at: root) }
+    let helpers = root.appendingPathComponent("Contents/Helpers")
+    let bin = root.appendingPathComponent("installed/bin")
+    try FileManager.default.createDirectory(at: helpers, withIntermediateDirectories: true)
+    let sup = DaemonSupervisor(endpoint: DaemonEndpoint(socketPath: root.appendingPathComponent("none.sock").path))
+    // A development build carries none.
+    try sup.installTmux(from: helpers, to: bin)
+    #expect(!FileManager.default.fileExists(atPath: bin.path))
+
+    for version in ["one", "two"] {
+      try Data(version.utf8).write(to: helpers.appendingPathComponent("tmux"))
+      try sup.installTmux(from: helpers, to: bin)
+      #expect(try String(contentsOf: bin.appendingPathComponent("tmux"), encoding: .utf8) == version)
+    }
+  }
+
   @Test func installsOnlyWhenNoLaunchAgentIsRegistered() throws {
     let root = try tempDir()
     defer { try? FileManager.default.removeItem(at: root) }

@@ -118,20 +118,6 @@ extension FakeBackend.World {
         updated: 4320, created: 8000, added: 4, deleted: 4, files: 2, checks: .passed, chats: 1, working: 0,
         machine: laptop),
     ]
-    w.findings = [
-      SetupFinding(id: "agent-cli-on-path", title: "Agent CLI on daemon PATH", status: .ok),
-      SetupFinding(
-        id: "gh-auth", title: "GitHub CLI authenticated in daemon environment", status: .missing,
-        evidence: "gh auth status: not logged in", recommendation: "Sign in with the GitHub CLI.",
-        fixCommand: "gh auth login"),
-      SetupFinding(id: "node-on-daemon-path", title: "Node.js on daemon PATH", status: .missing),
-      SetupFinding(id: "tmux-on-daemon-path", title: "tmux on daemon PATH", status: .ok),
-      SetupFinding(
-        id: "skills-current", title: "Installed skills match daemon version", status: .missing,
-        evidence: "no Bossanova skills are installed for any supported agent",
-        recommendation: "Install Bossanova skills so coding agents can run Bossanova workflows.",
-        fixCommand: "boss skills install"),
-    ]
     w.jobs = [
       ScheduledJob(
         id: "j-nightly", machineID: studio.id, machineName: studio.hostname, repoID: "r-web", name: "nightly-deps",

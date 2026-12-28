@@ -92,7 +92,12 @@ public struct SidebarView: View {
       .padding(.bottom, Scale.sp10)
     }
     .scrollIndicators(.never)
-    .safeAreaInset(edge: .bottom, spacing: 0) { UpdateReadyRow() }
+    .safeAreaInset(edge: .bottom, spacing: 0) {
+      VStack(spacing: 0) {
+        ConnectGitHubRow(model: model, hasSessions: !list.sessions.isEmpty)
+        UpdateReadyRow()
+      }
+    }
     .background(Palette.sidebar)
   }
 

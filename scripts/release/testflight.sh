@@ -54,9 +54,11 @@ trap 'rm -rf -- "$work"' EXIT
 archive="$work/Bossanova.xcarchive"
 
 make -s "$1-project"
+# The packages are public. Without netrc Xcode reads the GitHub login saved in the keychain, and that
+# prompt stops the build until someone at the Mac answers it.
 xcodebuild -project "$project" -scheme "$scheme" -configuration Release -destination "generic/platform=$platform" \
   -archivePath "$archive" -derivedDataPath "$work/derived" \
-  -skipMacroValidation -skipPackagePluginValidation -quiet "${settings[@]}" archive
+  -packageAuthorizationProvider netrc -skipMacroValidation -skipPackagePluginValidation -quiet "${settings[@]}" archive
 
 # Without this build's symbols Sentry shows an iPhone crash as bare addresses, and they cannot be made
 # again later, so a build whose upload did not work leaves them behind.

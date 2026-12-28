@@ -63,7 +63,7 @@ struct SessionsScreen: View {
       }
       .navigationTitle(model.title(repositories: repositories, machines: machines, organizations: organizations))
       .toolbarTitleDisplayMode(.inline)
-      .searchable(text: $model.search, isPresented: $model.isFindShown, prompt: "Find in view")
+      .searchable(text: $model.search, isPresented: $model.isFindShown, prompt: "Search")
       .toolbar { toolbar }
       .phoneSheet(isPresented: $model.isFilterMenuShown, detents: [.large]) {
         FilterSheet(model: model, sessions: listed, names: names)

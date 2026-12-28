@@ -10,6 +10,18 @@ import Sharing
 import SwiftUI
 import UserNotifications
 
+/// macOS asks the person once whether an app may send notifications. Bossanova asks when they start
+/// their first task, or else just before its first notification: never as it opens, before they can
+/// tell what it would send.
+public enum NotificationPermission {
+  public static func ask() { Task { await asked() } }
+
+  @discardableResult
+  static func asked() async -> Bool {
+    (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])) ?? false
+  }
+}
+
 /// Posts a notification when a session starts needing the operator, and keeps the Dock badge at
 /// the needs-you count. Clicking a notification opens that session, and its buttons answer from
 /// where the person is.
@@ -39,9 +51,7 @@ public final class NeedsYouNotifier: NSObject, UNUserNotificationCenterDelegate 
 
   public func start() {
     guard cancellable == nil else { return }
-    let center = UNUserNotificationCenter.current()
-    center.delegate = self
-    center.requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
+    UNUserNotificationCenter.current().delegate = self
     cancellable = $list.publisher.receive(on: DispatchQueue.main).sink { [weak self] list in
       MainActor.assumeIsolated { self?.update(list.sessions) }
     }
@@ -152,18 +162,15 @@ public final class DeviceJoinNotifier {
 
   let model: AppModel
   let deliver: @MainActor (Delivery) -> Void
-  let requestAuthorization: @MainActor () -> Void
   var notifiedIDs: Set<String> = []
   var observerTask: Task<Void, Never>?
 
   public init(
     model: AppModel,
-    deliver: (@MainActor (Delivery) -> Void)? = nil,
-    requestAuthorization: (@MainActor () -> Void)? = nil
+    deliver: (@MainActor (Delivery) -> Void)? = nil
   ) {
     self.model = model
     self.deliver = deliver ?? Self.defaultDeliver
-    self.requestAuthorization = requestAuthorization ?? Self.defaultRequestAuthorization
   }
 
   public static func notificationTitle(for request: PendingDeviceJoin) -> String {
@@ -187,7 +194,6 @@ public final class DeviceJoinNotifier {
 
   public func start() {
     guard observerTask == nil else { return }
-    requestAuthorization()
     handle(model.pendingDeviceJoins)
     observerTask = Task { [weak self] in
       while !Task.isCancelled {
@@ -248,10 +254,6 @@ public final class DeviceJoinNotifier {
     }
   }
 
-  private static func defaultRequestAuthorization() {
-    UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
-  }
-
   private static func defaultDeliver(_ delivery: Delivery) {
     let content = UNMutableNotificationContent()
     content.title = delivery.title
@@ -259,7 +261,10 @@ public final class DeviceJoinNotifier {
     content.userInfo = [requestIDKey: delivery.requestID]
     content.sound = .default
     let request = UNNotificationRequest(identifier: delivery.identifier, content: content, trigger: nil)
-    UNUserNotificationCenter.current().add(request)
+    Task {
+      await NotificationPermission.asked()
+      try? await UNUserNotificationCenter.current().add(request)
+    }
   }
 }
 

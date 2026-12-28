@@ -367,10 +367,14 @@ func TestSpawnEnvResolver_BoundRotationInjectsEnvAndTouchesOnce(t *testing.T) {
 	store := &spyStore{accounts: map[string]*domain.AgentAccount{"a1": newClaudeAccount()}}
 	client := &fakeRotationClient{supports: true, env: map[string]string{"CLAUDE_CODE_OAUTH_TOKEN": "x"}}
 	creds := &fakeCreds{blob: []byte("secret-blob")}
-	r := NewSpawnEnvResolver(newResolver(store, client, creds), zerolog.Nop())
+	readied := 0
+	r := NewSpawnEnvResolver(newResolver(store, client, creds), zerolog.Nop()).WithReadyClaude(func() error { readied++; return nil })
 
 	sess := &models.Session{AgentName: "claude", AccountID: strptr("a1")}
 	env, _ := r.Resolve(context.Background(), sess)
+	if readied != 1 {
+		t.Errorf("Claude readied %d times, want 1", readied)
+	}
 	if env["CLAUDE_CODE_OAUTH_TOKEN"] != "x" {
 		t.Fatalf("materialized env = %v, want CLAUDE_CODE_OAUTH_TOKEN=x", env)
 	}

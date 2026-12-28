@@ -423,30 +423,6 @@ public struct TimelineStep: Sendable, Equatable, Codable, Identifiable {
   }
 }
 
-/// One finding from the daemon's setup checks: an agent CLI missing or logged out, a tool absent.
-public struct SetupFinding: Sendable, Equatable, Codable, Identifiable {
-  public enum Status: String, Sendable, Codable { case ok, missing, outdated, recommended, declined, blocked, unknown }
-
-  public var id: String
-  public var title: String
-  public var status: Status
-  public var evidence: String
-  public var recommendation: String
-  /// A command that fixes it, when there is one.
-  public var fixCommand: String?
-
-  public init(id: String, title: String, status: Status, evidence: String = "", recommendation: String = "", fixCommand: String? = nil) {
-    self.id = id
-    self.title = title
-    self.status = status
-    self.evidence = evidence
-    self.recommendation = recommendation
-    self.fixCommand = fixCommand
-  }
-
-  public var needsAttention: Bool { status == .missing || status == .blocked || status == .outdated }
-}
-
 /// What the daemon found at a folder the operator picked to register.
 public struct RepoCheck: Sendable, Equatable {
   public var isValid: Bool

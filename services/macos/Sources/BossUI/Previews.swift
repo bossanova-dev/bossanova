@@ -140,19 +140,53 @@ public struct ShortcutsPreview: View {
   public var body: some View { ShortcutsView() }
 }
 
-public struct FirstRunPreview: View {
+/// The sidebar's card and the sheet it opens, on a Mac without GitHub's program.
+public struct ConnectGitHubPreview: View {
   let model: AppModel
-  let step: FirstRunView.Step
-  public init(model: AppModel, step: FirstRunView.Step) {
-    self.model = model
-    self.step = step
+  let isSheet: Bool
+  let shelf: AgentShelf
+
+  public init(model: AppModel, isSheet: Bool) {
+    (self.model, self.isSheet) = (model, isSheet)
+    shelf = AgentShelf(find: { _ in nil }, hasGit: true, install: { _, _ in }, openPage: { _, _ in }) { model.thisMacBackend }
+    shelf.set(.missing, for: AgentShelf.github)
   }
+
   public var body: some View {
-    let skills = FakeBackend.World.preview.findings.first { $0.id == SkillsStep.findingID }
-    // A screenshot never runs boss; the stub only lets the skills step draw its button.
-    let _ = model.runBoss = model.runBoss ?? { _ in }
-    FirstRunView(model: model, step: step, skills: skills)
+    if isSheet { ConnectGitHubSheet(shelf: shelf).background(Palette.content) } else {
+      ConnectGitHubRow(model: model, hasSessions: true, shelf: shelf).frame(width: Metrics.sidebarWidth)
+    }
   }
+}
+
+/// The first run at each of its screens, on a Mac that has two agents and some projects.
+public struct FirstRunPreview: View {
+  public enum Screen: Sendable { case welcome, agents, signIn, projects, task, new }
+
+  @State var run: FirstRun
+
+  public init(model: AppModel, screen: Screen) {
+    @Dependency(\.date) var date
+    let home = "/Users/ada"
+    let found = [
+      FoundProject(path: "\(home)/Code/harbour", lastUsed: date.now.addingTimeInterval(-7_200), agents: ["claude"]),
+      FoundProject(path: "\(home)/Code/recipes", lastUsed: date.now.addingTimeInterval(-90_000), agents: ["codex"]),
+      FoundProject(path: "\(home)/Code/portfolio", lastUsed: date.now.addingTimeInterval(-600_000)),
+    ]
+    let isBare = screen == .agents || screen == .signIn
+    let shelf = AgentShelf(
+      tools: MacTools(home: home), find: { program in program == "grok" || program == "agy" || isBare && program == "claude" ? nil : program },
+      hasGit: true, install: { _, _ in }, openPage: { _, _ in }
+    ) { model.thisMacBackend }
+    let run = FirstRun(
+      model: model, step: isBare ? .agents : screen == .projects ? .project : screen == .welcome ? .welcome : .task,
+      tools: MacTools(home: home), shelf: shelf, find: { found }, askToNotify: {})
+    run.preview(isNew: screen == .new)
+    _run = State(initialValue: run)
+    if screen == .signIn, let codex = AgentShelf.agents.first(where: { $0.id == "codex" }) { shelf.signIn(codex) }
+  }
+
+  public var body: some View { FirstRunView(run: run) }
 }
 
 public struct SettingsPagePreview: View {

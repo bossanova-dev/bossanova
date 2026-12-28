@@ -29,9 +29,10 @@ final class SwiftTermSurface: NSObject, TerminalSurface, LocalProcessTerminalVie
     terminal.caretColor = Palette.terminalCaret
   }
 
-  /// tmux from Homebrew or the system; a GUI app's PATH has neither Homebrew prefix.
+  /// tmux from Homebrew or the system, else the app's own; a GUI app's PATH has neither Homebrew prefix.
   static func tmuxPath() -> String? {
-    ["/opt/homebrew/bin/tmux", "/usr/local/bin/tmux", "/usr/bin/tmux"].first {
+    let own = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/tmux").path
+    return ["/opt/homebrew/bin/tmux", "/usr/local/bin/tmux", "/usr/bin/tmux", own].first {
       FileManager.default.isExecutableFile(atPath: $0)
     }
   }

@@ -5,6 +5,8 @@ import (
 	"time"
 
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
+	"github.com/recurser/bossalib/models"
+	"github.com/recurser/bossd/internal/domain"
 	"github.com/recurser/bossd/internal/status"
 )
 
@@ -55,5 +57,26 @@ func TestChatIsActive_QuestionChatIsActive(t *testing.T) {
 	}
 	if chatIsActive(pb.ChatStatus_CHAT_STATUS_UNSPECIFIED) {
 		t.Error("chatIsActive(UNSPECIFIED) = true, want false")
+	}
+}
+
+// The reverse stream feeds every other device, so it must file a session as the
+// local list does, and one limited chat must not hide the ones at work.
+func TestStreamedSession_WorkingChatOutranksLimitedOne_Sessions_AC551203(t *testing.T) {
+	sess, chats := implementingSessionWithChat("agent-limited")
+	chats[sess.ID] = append(chats[sess.ID], &domain.AgentChat{ID: "chat-2", SessionID: sess.ID, AgentSessionID: "agent-busy"})
+	tracker := status.NewTracker()
+	tracker.Update("agent-limited", pb.ChatStatus_CHAT_STATUS_LIMITED, time.Now())
+	tracker.Update("agent-busy", pb.ChatStatus_CHAT_STATUS_WORKING, time.Now())
+	s := newListSessionsDisplayStatusTestServer([]*models.Session{sess}, chats, nil, tracker)
+	s.sessions = &sessionStoreFake{sess: sess}
+
+	streamed := &pb.Session{Id: sess.ID}
+	s.HydrateAttentionForStream(t.Context(), streamed)
+
+	for name, got := range map[string]*pb.Session{"stream": streamed, "list": listOneSession(t, sess, chats, tracker)} {
+		if !got.GetHasActiveChat() || got.GetAttention().GetProgressLabel() != "working" {
+			t.Errorf("%s: has_active_chat = %v, progress = %q; want true and working", name, got.GetHasActiveChat(), got.GetAttention().GetProgressLabel())
+		}
 	}
 }

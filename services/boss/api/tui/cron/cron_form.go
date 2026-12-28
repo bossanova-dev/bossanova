@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -83,6 +84,10 @@ type cronFormData struct {
 	// still working. Never UNSPECIFIED once buildForm has run: create defaults
 	// it to SKIP and edit maps a legacy UNSPECIFIED to SKIP.
 	concurrencyPolicy pb.CronJobConcurrencyPolicy
+	// maxConcurrentRuns is typed text; blank is no limit. It applies to
+	// ALLOW_CONCURRENT only.
+	maxConcurrentRuns string
+	respectSystemLoad bool
 	confirm           bool // true = save, false = cancel (mapped from the terminal Confirm field)
 }
 
@@ -112,6 +117,32 @@ func cronEffectiveConcurrency(p pb.CronJobConcurrencyPolicy) pb.CronJobConcurren
 		return pb.CronJobConcurrencyPolicy_CRON_JOB_CONCURRENCY_POLICY_SKIP
 	}
 	return p
+}
+
+const (
+	cronMaxRunsHelp    = "For Allow concurrent. Counts only runs still working, not ones ready for review. Blank = no limit."
+	cronSystemLoadHelp = "Wait to start a run while the computer is short of processor or memory. Default off."
+)
+
+// maxRuns is the run limit to save: 0, no limit, unless runs may overlap.
+func (fd *cronFormData) maxRuns() int32 {
+	if fd.concurrencyPolicy != pb.CronJobConcurrencyPolicy_CRON_JOB_CONCURRENCY_POLICY_ALLOW_CONCURRENT {
+		return 0
+	}
+	n, _ := parseMaxRuns(fd.maxConcurrentRuns)
+	return n
+}
+
+func parseMaxRuns(s string) (int32, error) {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return 0, nil
+	}
+	n, err := strconv.ParseInt(s, 10, 32)
+	if err != nil || n < 0 {
+		return 0, fmt.Errorf("max concurrent runs must be a whole number, or blank for no limit")
+	}
+	return int32(n), nil
 }
 
 // --- Model ---
@@ -242,6 +273,10 @@ func (m *FormModel) buildForm() {
 		m.fd.runSetupCommand = m.job.ShouldRunSetupCommand
 		m.fd.zeroOutput = m.job.IsZeroOutput
 		m.fd.concurrencyPolicy = cronEffectiveConcurrency(m.job.ConcurrencyPolicy)
+		if n := m.job.MaxConcurrentRunCount; n > 0 {
+			m.fd.maxConcurrentRuns = strconv.Itoa(int(n))
+		}
+		m.fd.respectSystemLoad = m.job.ShouldRespectSystemLoad
 		m.fd.confirm = true
 		m.fdPopulated = true
 	}
@@ -360,6 +395,20 @@ func (m *FormModel) buildForm() {
 			Value(&m.fd.gateCommand),
 
 		m.concurrencyField,
+
+		huh.NewInput().
+			Title("Max concurrent runs").
+			Description(cronMaxRunsHelp).
+			Value(&m.fd.maxConcurrentRuns).
+			Validate(func(s string) error {
+				_, err := parseMaxRuns(s)
+				return err
+			}),
+
+		ui.BossConfirm().
+			Title("Respect system load").
+			Description(cronSystemLoadHelp).
+			Value(&m.fd.respectSystemLoad),
 
 		ui.BossConfirm().
 			Title("Run setup command").
@@ -678,18 +727,20 @@ func (m FormModel) handleSubmit() (tea.Model, tea.Cmd) {
 		// Create mode.
 		return m, func() tea.Msg {
 			job, err := c.CreateCronJob(ctx, &pb.CreateCronJobRequest{
-				RepoId:                fd.repoID,
-				Name:                  strings.TrimSpace(fd.name),
-				Prompt:                strings.TrimSpace(fd.prompt),
-				Schedule:              strings.TrimSpace(fd.schedule),
-				Timezone:              strings.TrimSpace(fd.timezone),
-				IsEnabled:             fd.enabled,
-				AgentName:             strings.TrimSpace(fd.agentName),
-				Model:                 strings.TrimSpace(fd.model),
-				GateCommand:           strings.TrimSpace(fd.gateCommand),
-				ShouldRunSetupCommand: &fd.runSetupCommand,
-				IsZeroOutput:          &fd.zeroOutput,
-				ConcurrencyPolicy:     cronEffectiveConcurrency(fd.concurrencyPolicy).Enum(),
+				RepoId:                  fd.repoID,
+				Name:                    strings.TrimSpace(fd.name),
+				Prompt:                  strings.TrimSpace(fd.prompt),
+				Schedule:                strings.TrimSpace(fd.schedule),
+				Timezone:                strings.TrimSpace(fd.timezone),
+				IsEnabled:               fd.enabled,
+				AgentName:               strings.TrimSpace(fd.agentName),
+				Model:                   strings.TrimSpace(fd.model),
+				GateCommand:             strings.TrimSpace(fd.gateCommand),
+				ShouldRunSetupCommand:   &fd.runSetupCommand,
+				IsZeroOutput:            &fd.zeroOutput,
+				ConcurrencyPolicy:       cronEffectiveConcurrency(fd.concurrencyPolicy).Enum(),
+				MaxConcurrentRunCount:   fd.maxRuns(),
+				ShouldRespectSystemLoad: fd.respectSystemLoad,
 			})
 			return FormSavedMsg{Job: job, Err: err}
 		}
@@ -741,6 +792,15 @@ func (m FormModel) handleSubmit() (tea.Model, tea.Cmd) {
 	}
 	if cp := cronEffectiveConcurrency(fd.concurrencyPolicy); cp != cronEffectiveConcurrency(original.ConcurrencyPolicy) {
 		req.ConcurrencyPolicy = &cp
+	}
+	// A limit under another policy means nothing, so it is left as it is.
+	allowsOverlap := fd.concurrencyPolicy == pb.CronJobConcurrencyPolicy_CRON_JOB_CONCURRENCY_POLICY_ALLOW_CONCURRENT
+	if n := fd.maxRuns(); allowsOverlap && n != original.MaxConcurrentRunCount {
+		req.MaxConcurrentRunCount = &n
+	}
+	if fd.respectSystemLoad != original.ShouldRespectSystemLoad {
+		respects := fd.respectSystemLoad
+		req.ShouldRespectSystemLoad = &respects
 	}
 
 	return m, func() tea.Msg {

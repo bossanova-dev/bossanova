@@ -597,7 +597,9 @@ public struct DemoRoute: Sendable {
           try? await $organizations.load()
           try? await $list.load()
           guard let s = list.sessions.first(where: { $0.id == "s-question" }) else { return }
-          if parts.last == "list" { DemoRoute(parts: ["session", s.id, "chats"]).apply(to: model) } else if parts.count > 1 { model.open(sessionID: s.id, tab: .chats, chatID: s.attention.targetChatID) } else { model.beginCatchUp(s.needs.map(\.id)) }
+          if parts.last == "list" { DemoRoute(parts: ["session", s.id, "chats"]).apply(to: model) } else if parts.count > 1 { model.open(sessionID: s.id, tab: .chats, chatID: s.attention.targetChatID) } else {
+            model.beginAnswer(s)
+          }
         } else if parts.first == "answer" {
           model.answeringSession = list.sessions.first { $0.id == (parts.count > 1 ? parts[1] : "s-question") }
         } else {

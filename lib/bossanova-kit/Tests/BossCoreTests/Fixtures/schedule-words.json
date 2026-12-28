@@ -28,12 +28,20 @@
     "chatUnwakeable": "That chat can’t be woken on a schedule. Choose another chat.",
     "scheduleMissing": "This schedule no longer exists.",
     "notPermitted": "You don’t have permission to do this. Ask an organization admin.",
-    "targetRefused": "The computer couldn’t check this from the cloud. Try it on the computer."
+    "targetRefused": "The computer couldn’t check this from the cloud. Try it on the computer.",
+    "limitTitle": "Most runs at once",
+    "limitHelp": "Counts only runs that are still working, not ones ready for review.",
+    "noLimit": "No limit",
+    "loadTitle": "Respect system load",
+    "loadHelp": "Wait to start a run while the computer is short of processor or memory.",
+    "waiting": "Waiting, computer is busy",
+    "limitsDropped": "This computer’s Bossanova is too old to limit a schedule’s runs. Update it, then set the limits again."
   },
   "skipLabels": {
     "gated": "blocked by gate command",
     "gate_failed": "the gate command could not run; check the computer’s log",
     "overlap_prev_active": "previous run still active",
+    "max_concurrent_runs": "the most runs at once are already working",
     "disabled": "job is paused",
     "chat_busy": "the chat is busy",
     "chat_draft_pending": "the chat has unsent text in its input box",

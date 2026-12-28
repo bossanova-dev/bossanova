@@ -43,6 +43,7 @@ func (s *SQLiteCronJobStore) Create(ctx context.Context, params CreateCronJobPar
 		Timezone: params.Timezone, AgentName: normalizeCronJobAgentName(params.AgentName), Model: params.Model,
 		Effort: params.Effort, IsEnabled: params.IsEnabled, GateCommand: optionalText(params.GateCommand), ShouldRunSetupCommand: params.ShouldRunSetupCommand,
 		IsZeroOutput: params.IsZeroOutput, ConcurrencyPolicy: string(policy), ManagedBy: params.ManagedBy,
+		MaxConcurrentRunCount: int64(params.MaxConcurrentRunCount), ShouldRespectSystemLoad: params.ShouldRespectSystemLoad,
 		TargetChatID: params.TargetChatID, CreatedAt: now, UpdatedAt: now,
 	})
 	if err != nil {
@@ -93,7 +94,8 @@ func (s *SQLiteCronJobStore) Update(ctx context.Context, id string, params Updat
 		Effort: params.Effort, IsEnabled: params.IsEnabled, GateCommand: params.GateCommand, ShouldRunSetupCommand: params.ShouldRunSetupCommand,
 		IsZeroOutput: params.IsZeroOutput, ManagedBy: params.ManagedBy, UpdatedAt: sqlutil.TimeNow(),
 		TargetChatID: params.TargetChatID, DisabledReason: params.DisabledReason,
-		SetTimezone: params.Timezone != nil, SetNextRunAt: params.NextRunAt != nil,
+		ShouldRespectSystemLoad: params.ShouldRespectSystemLoad,
+		SetTimezone:             params.Timezone != nil, SetNextRunAt: params.NextRunAt != nil,
 	}
 	if params.Timezone != nil {
 		arg.Timezone = *params.Timezone
@@ -104,6 +106,10 @@ func (s *SQLiteCronJobStore) Update(ctx context.Context, id string, params Updat
 	if params.AgentName != nil {
 		value := normalizeCronJobAgentName(*params.AgentName)
 		arg.AgentName = &value
+	}
+	if params.MaxConcurrentRunCount != nil {
+		value := int64(*params.MaxConcurrentRunCount)
+		arg.MaxConcurrentRunCount = &value
 	}
 	if params.ConcurrencyPolicy != nil {
 		value := string(*params.ConcurrencyPolicy)
@@ -184,7 +190,9 @@ func cronJobFromRow(row sqlcgen.CronJob) *domain.CronJob {
 		ConsecutiveFailedFireCount: int(row.ConsecutiveFailedFireCount), LastFireError: row.LastFireError,
 		LastFireFailedAt: optionalTextTime(row.LastFireFailedAt),
 		TargetChatID:     row.TargetChatID, LastRunChatID: row.LastRunChatID,
-		DisabledReason: row.DisabledReason,
+		DisabledReason:          row.DisabledReason,
+		MaxConcurrentRunCount:   int(row.MaxConcurrentRunCount),
+		ShouldRespectSystemLoad: row.ShouldRespectSystemLoad,
 	}
 	if row.LastRunOutcome != nil {
 		value := domain.CronJobOutcome(*row.LastRunOutcome)

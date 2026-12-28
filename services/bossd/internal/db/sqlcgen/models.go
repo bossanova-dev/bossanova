@@ -189,6 +189,8 @@ type CronJob struct {
 	TargetChatID               string
 	LastRunChatID              string
 	DisabledReason             string
+	MaxConcurrentRunCount      int64
+	ShouldRespectSystemLoad    bool
 }
 
 type DeviceRosterEntry struct {

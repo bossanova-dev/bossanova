@@ -259,6 +259,16 @@ struct JobEditor: View {
           label: "Timezone", selection: $job.timezone,
           options: ScheduledJob.timezoneChoices(current: job.timezone).map { ($0, $0.isEmpty ? "Computer’s time zone" : $0) })
       }
+      if !wakesChat {
+        SettingsRow(ScheduleWords.limitTitle, description: ScheduleWords.limitHelp) {
+          SettingsSelect(
+            label: ScheduleWords.limitTitle, selection: $job.mostRuns,
+            options: ScheduledJob.mostRunsChoices(current: job.storedMostRuns))
+        }
+      }
+      SettingsRow(ScheduleWords.loadTitle, description: ScheduleWords.loadHelp) {
+        SettingsToggle(label: ScheduleWords.loadTitle, isOn: $job.respectsSystemLoad)
+      }
       SettingsRow("Paused", description: "It won’t run on its schedule until you turn this off.") {
         SettingsToggle(label: "Paused", isOn: Binding(get: { !job.isEnabled }, set: { job.isEnabled = !$0 }))
       }

@@ -545,7 +545,7 @@ func TestCronForm_CreateMode_RendersAddScheduledJobLabel(t *testing.T) {
 		reposReady:  true,
 		agentsReady: true,
 		width:       80,
-		height:      80, // generous terminal height so all fields render
+		height:      100, // generous terminal height so all fields render
 	}
 	m.buildForm()
 	m.form.Init()
@@ -567,7 +567,7 @@ func TestCronForm_EditMode_RendersUpdateScheduledJobLabel(t *testing.T) {
 		reposReady:  true,
 		agentsReady: true,
 		width:       80,
-		height:      80, // generous terminal height so all fields render
+		height:      100, // generous terminal height so all fields render
 		job: &pb.CronJob{
 			Id:       "cron-1",
 			Name:     "Daily job",
@@ -742,7 +742,7 @@ func TestCronFormView_GutterAlignsWithTitle(t *testing.T) {
 		reposReady:  true,
 		agentsReady: true,
 		width:       80,
-		height:      80, // generous terminal height so all fields render
+		height:      100, // generous terminal height so all fields render
 	}
 	m.buildForm()
 	m.form.Init()
@@ -1610,7 +1610,7 @@ func TestCronFormView_ConcurrencySelectHasNoTrailingBlankLines(t *testing.T) {
 
 	lines := strings.Split(m.View().Content, "\n")
 	start := lineIndexContaining(t, lines, "Concurrency")
-	next := lineIndexContaining(t, lines, "Run setup command")
+	next := lineIndexContaining(t, lines, "Max concurrent runs")
 	block := lines[start:next]
 	content := block
 	for len(content) > 0 && strings.TrimSpace(content[len(content)-1]) == "" {

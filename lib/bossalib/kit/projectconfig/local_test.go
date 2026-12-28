@@ -777,6 +777,8 @@ func TestPlanLocal(t *testing.T) {
 		{"runSetupCommand", func(c *Cron) { c.RunSetupCommand = ptr(true) }, false},
 		{"zeroOutput", func(c *Cron) { c.ZeroOutput = ptr(true) }, false},
 		{"concurrencyPolicy", func(c *Cron) { c.ConcurrencyPolicy = ptr("allow-concurrent") }, false},
+		{"maxConcurrentRuns", func(c *Cron) { c.MaxConcurrentRuns = ptr(int32(3)) }, false},
+		{"respectSystemLoad", func(c *Cron) { c.RespectSystemLoad = ptr(true) }, false},
 	}
 	for _, fc := range fieldCases {
 		tests = append(tests, struct {

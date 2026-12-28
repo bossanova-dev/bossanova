@@ -344,6 +344,7 @@ extension ScheduledJob {
     case .failed: last = .failed
     case .gated: last = .gated
     case .gating: last = .gating
+    case .waitingForSystem: last = .waiting
     default: last = .none
     }
     self.init(
@@ -355,6 +356,9 @@ extension ScheduledJob {
     storedTargetChatID = j.targetChatID
     disabledReason = j.disabledReason
     cancelsInProgress = j.concurrencyPolicy == .cancelInProgress
+    mostRuns = j.concurrencyPolicy == .allowConcurrent ? Int(j.maxConcurrentRunCount) : 1
+    storedMostRuns = mostRuns
+    respectsSystemLoad = j.shouldRespectSystemLoad
   }
 }
 

@@ -1072,11 +1072,11 @@ func TestCronJobToProtoGatingOverride(t *testing.T) {
 		UpdatedAt: now,
 	}
 
-	// Job ID present in gating map → GATING.
-	gating := map[string]struct{}{"job-1": {}}
-	got := cronJobToProto(context.Background(), job, newFakeSessionStore(), nil, gating)
+	// Job ID present in phases → GATING.
+	phases := map[string]pb.CronJobStatus{"job-1": pb.CronJobStatus_CRON_JOB_STATUS_GATING}
+	got := cronJobToProto(context.Background(), job, newFakeSessionStore(), nil, phases)
 	if got.LastRunStatus != pb.CronJobStatus_CRON_JOB_STATUS_GATING {
-		t.Fatalf("gating map present: LastRunStatus = %v, want GATING", got.LastRunStatus)
+		t.Fatalf("gating phase present: LastRunStatus = %v, want GATING", got.LastRunStatus)
 	}
 }
 
@@ -1095,8 +1095,8 @@ func TestCronJobToProtoGatingBeatsStaleGated(t *testing.T) {
 	}
 
 	// GATED outcome in DB, but job is currently mid-gate → GATING must win.
-	gating := map[string]struct{}{"job-2": {}}
-	got := cronJobToProto(context.Background(), job, newFakeSessionStore(), nil, gating)
+	phases := map[string]pb.CronJobStatus{"job-2": pb.CronJobStatus_CRON_JOB_STATUS_GATING}
+	got := cronJobToProto(context.Background(), job, newFakeSessionStore(), nil, phases)
 	if got.LastRunStatus != pb.CronJobStatus_CRON_JOB_STATUS_GATING {
 		t.Fatalf("gating beats stale gated: LastRunStatus = %v, want GATING", got.LastRunStatus)
 	}
@@ -1119,9 +1119,9 @@ func TestCronJobToProtoRunningNotAffectedByGatingSet(t *testing.T) {
 		UpdatedAt:        now,
 	}
 
-	// Job not in gating map → RUNNING from active session wins.
-	gating := map[string]struct{}{"other-job": {}}
-	got := cronJobToProto(context.Background(), job, store, nil, gating)
+	// Job not in phases → RUNNING from active session wins.
+	phases := map[string]pb.CronJobStatus{"other-job": pb.CronJobStatus_CRON_JOB_STATUS_GATING}
+	got := cronJobToProto(context.Background(), job, store, nil, phases)
 	if got.LastRunStatus != pb.CronJobStatus_CRON_JOB_STATUS_RUNNING {
 		t.Fatalf("non-gating job with active session: LastRunStatus = %v, want RUNNING", got.LastRunStatus)
 	}

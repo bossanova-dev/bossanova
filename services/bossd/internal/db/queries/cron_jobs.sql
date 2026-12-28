@@ -1,6 +1,6 @@
 -- name: CreateCronJob :one
-INSERT INTO cron_jobs (id, repo_id, name, prompt, schedule, timezone, agent_name, model, effort, is_enabled, gate_command, should_run_setup_command, is_zero_output, concurrency_policy, managed_by, target_chat_id, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *;
+INSERT INTO cron_jobs (id, repo_id, name, prompt, schedule, timezone, agent_name, model, effort, is_enabled, gate_command, should_run_setup_command, is_zero_output, concurrency_policy, managed_by, target_chat_id, max_concurrent_run_count, should_respect_system_load, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *;
 
 -- name: GetCronJob :one
 SELECT * FROM cron_jobs WHERE id = ?;
@@ -31,6 +31,8 @@ UPDATE cron_jobs SET
  concurrency_policy = COALESCE(sqlc.narg(concurrency_policy), concurrency_policy),
  managed_by = COALESCE(sqlc.narg(managed_by), managed_by),
  target_chat_id = COALESCE(sqlc.narg(target_chat_id), target_chat_id),
+ max_concurrent_run_count = COALESCE(sqlc.narg(max_concurrent_run_count), max_concurrent_run_count),
+ should_respect_system_load = COALESCE(CAST(sqlc.narg(should_respect_system_load) AS BOOLEAN), should_respect_system_load),
  disabled_reason = COALESCE(sqlc.narg(disabled_reason), disabled_reason),
  updated_at = sqlc.arg(updated_at)
 WHERE id = sqlc.arg(id) RETURNING *;

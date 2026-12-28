@@ -10,6 +10,7 @@ import (
 	"github.com/recurser/bossalib/models"
 
 	"github.com/recurser/bossd/api/upstream"
+	"github.com/recurser/bossd/internal/adapter/hostload"
 	"github.com/recurser/bossd/internal/adapter/proofenvkeyring"
 	cronpkg "github.com/recurser/bossd/internal/cron"
 	"github.com/recurser/bossd/internal/domain"
@@ -74,12 +75,13 @@ func (w *daemonWiring) wireTaskWorkers() {
 	})
 	var _ cronpkg.RunCanceller = cronCanceller
 	w.cronScheduler = cronpkg.New(cronpkg.Config{
-		Store:     w.cronJobs,
-		Sessions:  w.sessions,
-		Repos:     w.repos,
-		Creator:   sessionCreator,
-		Activity:  w.cronActivity,
-		Canceller: cronCanceller,
+		Store:      w.cronJobs,
+		Sessions:   w.sessions,
+		Repos:      w.repos,
+		Creator:    sessionCreator,
+		Activity:   w.cronActivity,
+		Canceller:  cronCanceller,
+		SystemLoad: hostload.Read,
 		// Cron gates receive only the scoped proof model key, never the upload token.
 		GateProofEnv: proofenvkeyring.New(log.Logger),
 		// Scheduled fires leave the daemon token's GitHub quota floor for verify.

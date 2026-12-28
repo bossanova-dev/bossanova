@@ -10,12 +10,15 @@ struct TaskCard: View {
   let task: HumanTask
   let session: Session
   let model: AppModel
-  /// On glass over a chat; a page's own content, as in Catch up, is flat.
-  let isFloating: Bool
+  let ground: AnswerGround
   @SharedReader(.organizations) var organizations
   @State private var isClosing = false
-  /// Set in a session's list of chats: the chat that asked, and the way into it.
+  /// Set away from the chat that asked: its name, and the way into it.
   let asker: Asker?
+  /// The reply box under it takes the person's own words.
+  let isRepliedBelow: Bool
+  /// Puts the card away again, leaving the task open.
+  let later: (() -> Void)?
   /// Who it can be handed to; empty where nobody else could open it.
   @State private var takers: [OrganizationMember] = []
   /// Folded to its title over a chat, so the conversation it is about can be read first.
@@ -26,37 +29,40 @@ struct TaskCard: View {
 
   /// A card under a question starts folded: open, the two leave no room for the chat.
   /// So does one over the list of chats, which it would push out of sight.
-  init(task: HumanTask, session: Session, model: AppModel, isFloating: Bool = true, isUnderQuestion: Bool = false, asker: Asker? = nil) {
+  init(
+    task: HumanTask, session: Session, model: AppModel, ground: AnswerGround = .glass, isUnderQuestion: Bool = false, asker: Asker? = nil,
+    isRepliedBelow: Bool = false, later: (() -> Void)? = nil
+  ) {
     self.task = task
     self.session = session
     self.model = model
-    self.isFloating = isFloating
+    self.ground = ground
     self.asker = asker
-    _isFolded = State(initialValue: isUnderQuestion || asker != nil)
+    self.isRepliedBelow = isRepliedBelow
+    self.later = later
+    _isFolded = State(initialValue: isUnderQuestion || ground == .box)
   }
 
   struct Asker {
     let name: String
-    let open: () -> Void
+    var more = 0
+    var open: (() -> Void)?
   }
-
-  var words: Binding<String> { model.draft(.task(task.id)) }
-  var typed: String { words.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines) }
 
   var body: some View {
     Group {
-      if isFloating {
+      if ground == .glass {
         ViewThatFits(in: .vertical) {
           parts
           ScrollView { parts }
         }
         .frame(maxHeight: 420)
         .fixedSize(horizontal: false, vertical: true)
-        .glassEffect(.regular.tint(Palette.accentSoft), in: .rect(cornerRadius: 26))
       } else {
-        parts.background(RoundedRectangle(cornerRadius: Phone.card, style: .continuous).fill(Palette.accentSoft))
+        parts
       }
     }
+    .answerGround(ground)
     .disabled(isClosing || !model.capabilities.contains(.answerQuestions))
     .safeProseLinks()
     .accessibilityElement(children: .contain)
@@ -66,33 +72,55 @@ struct TaskCard: View {
   }
 
   var parts: some View {
-    VStack(alignment: .leading, spacing: Scale.sp10) {
-      if let asker { AskerLine(name: asker.name) }
-      if isFloating || asker != nil {
+    VStack(alignment: .leading, spacing: Scale.sp12) {
+      if ground != .page { head }
+      if ground == .page || later != nil {
+        title
+      } else {
         Button { moving { isFolded.toggle() } } label: {
           HStack(alignment: .top, spacing: Scale.sp6) {
             title
             Spacer(minLength: 0)
-            Image(web: .down, size: Scale.iconLg).foregroundStyle(Token.link).rotationEffect(.degrees(isFolded ? 180 : 0))
+            Image(web: .down, size: Scale.iconLg).foregroundStyle(Palette.secondary).rotationEffect(.degrees(isFolded ? 180 : 0))
           }
           .frame(minHeight: Scale.sp28)
           .reach(8)
         }
         .buttonStyle(.plain)
         .accessibilityValue(isFolded ? "Collapsed" : "Expanded")
-      } else {
-        title
       }
       if let line = session.waitingLine(task) { Text(line).font(Face.small).foregroundStyle(Palette.secondary) }
       if !isFolded { ask }
-      if let asker, isFolded { AnswerLine(open: asker.open) { moving { isFolded = false } } }
+      if let open = asker?.open, isFolded { AnswerLine(open: open) { moving { isFolded = false } } }
     }
-    .padding(Scale.sp16)
+    .padding(ground == .page ? 0 : Scale.sp16)
     .frame(maxWidth: .infinity, alignment: .leading)
   }
 
+  /// Who asks, and what else can be done with it, quieter than the question under them.
+  var head: some View {
+    HStack(spacing: Scale.sp14) {
+      AskerLine(name: asker?.name, more: asker?.more ?? 0).frame(maxWidth: .infinity, alignment: .leading)
+      if !isFolded { acts }
+      if let later { Button("Later", action: later).buttonStyle(QuietButton()) }
+    }
+  }
+
+  @ViewBuilder var acts: some View {
+    if !takers.isEmpty {
+      Menu("Assign") {
+        ForEach(takers) { member in
+          Toggle(member.displayName, isOn: Binding(get: { member.userID == session.holderID(task) }, set: { _ in assign(member) }))
+        }
+      }
+      .menuStyle(.button)
+      .buttonStyle(QuietButton())
+    }
+    Button("Dismiss") { close(nil) }.buttonStyle(QuietButton())
+  }
+
   var title: some View {
-    Text(task.title).font(Face.body.weight(.semibold)).foregroundStyle(Palette.title).multilineTextAlignment(.leading)
+    Text(task.title).font(ground == .page ? .title2.weight(.semibold) : Face.heading).foregroundStyle(Palette.title).multilineTextAlignment(.leading)
       .fixedSize(horizontal: false, vertical: true)
   }
 
@@ -100,34 +128,15 @@ struct TaskCard: View {
     if !task.body.isEmpty { Markdown(text: task.body).frame(maxWidth: .infinity, alignment: .leading) }
     VStack(spacing: Scale.sp8) {
       ForEach(Array(task.options.enumerated()), id: \.offset) { _, option in
-        Button { close(option) } label: { Text(option).lineLimit(3).multilineTextAlignment(.center).padding(.vertical, Scale.sp6) }
-          .buttonStyle(.wide)
+        Button(option) { close(option) }.buttonStyle(.answer)
       }
-      TextField(task.options.isEmpty ? "Write an answer" : "Or write your own answer", text: words, axis: .vertical)
-        .font(Face.body)
-        .lineLimit(1...8)
-        .focused($isFocused)
-        .padding(.horizontal, Scale.sp14)
-        .padding(.vertical, Scale.sp10)
-        .frame(minHeight: Phone.target)
-        .background(RoundedRectangle(cornerRadius: Phone.target / 2, style: .continuous).fill(Token.field))
-        .overlay(RoundedRectangle(cornerRadius: Phone.target / 2, style: .continuous).strokeBorder(Token.fieldBorder, lineWidth: 1))
-        .accessibilityLabel("Your answer")
-    }
-    HStack(spacing: Scale.sp8) {
-      Spacer(minLength: 0)
-      Button("Dismiss") { close(nil) }.buttonStyle(.pill)
-      if !takers.isEmpty {
-        Menu("Assign") {
-          ForEach(takers) { member in
-            Toggle(member.displayName, isOn: Binding(get: { member.userID == session.holderID(task) }, set: { _ in assign(member) }))
-          }
-        }
-        .menuStyle(.button)
-        .buttonStyle(.pill)
+      if !isRepliedBelow {
+        OwnAnswer(
+          prompt: task.options.isEmpty ? "Write an answer" : "Or write your own answer", words: model.draft(.task(task.id)), isFocused: $isFocused
+        ) { close($0) }
       }
-      Button("Send answer") { close(String(typed.prefix(HumanTask.maxAnswer))) }.buttonStyle(.pillPrimary).disabled(typed.isEmpty)
     }
+    if ground == .page { HStack(spacing: Scale.sp20) { acts }.frame(maxWidth: .infinity) }
   }
 
   var organization: Organization? { organizations.first { $0.id == session.organizationID } }
@@ -149,22 +158,34 @@ struct TaskCard: View {
     if answer != nil { answers += 1 }
     Task {
       // Closed, it stays off until the list is read again without it.
-      isClosing = await model.closeTask(task, of: session, answer: answer)
+      isClosing = await model.closeTask(task, of: session, answer: answer, askedBy: later == nil ? nil : asker?.name)
     }
   }
 }
 
-/// Who asks, over a question at the top of a session's list of chats.
+/// What else can be done with a question: small grey words, with a thumb's room around them.
+struct QuietButton: ButtonStyle {
+  func makeBody(configuration: Configuration) -> some View {
+    configuration.label
+      .font(Face.smallMedium)
+      .foregroundStyle(configuration.isPressed ? Palette.title : Palette.secondary)
+      .fixedSize()
+      .reach(12, 6)
+  }
+}
+
+/// Who asks, over a question; with no name, only that it is one.
 struct AskerLine: View {
-  let name: String
+  let name: String?
+  var more = 0
 
   var body: some View {
     HStack(spacing: Scale.sp6) {
       StatusGlyph(kind: .answer)
-      Text("\(name) asks").lineLimit(1)
+      Text(name.map { "\($0) asks" + (more > 0 ? " · \(more) more" : "") } ?? "Question").lineLimit(1)
     }
     .font(Face.smallMedium)
-    .foregroundStyle(Token.link)
+    .foregroundStyle(Palette.secondary)
     .accessibilityElement(children: .combine)
   }
 }
@@ -206,18 +227,18 @@ struct ChatQuestions: View {
     if let asking, let ask = session.ask {
       VStack(alignment: .leading, spacing: Scale.sp10) {
         AskerLine(name: name(asking.id))
-        Text(ask.reason).font(Face.body.weight(.semibold)).foregroundStyle(Palette.title).fixedSize(horizontal: false, vertical: true)
+        Text(ask.reason.unquoted).font(Face.heading).foregroundStyle(Palette.title).fixedSize(horizontal: false, vertical: true)
         AnswerLine { model.go(.chat(asking.id)) } answer: { model.answeringSession = session }
       }
       .padding(Scale.sp16)
       .frame(maxWidth: .infinity, alignment: .leading)
-      .background(RoundedRectangle(cornerRadius: Phone.card, style: .continuous).fill(Palette.accentSoft))
+      .answerGround(.box)
       .accessibilityElement(children: .contain)
     }
     ForEach(session.humanTasks.filter(session.isForReader)) { task in
       TaskCard(
-        task: task, session: session, model: model, isFloating: false,
-        asker: TaskCard.Asker(name: name(task.chatID)) { model.go(.chat(task.chatID)) })
+        task: task, session: session, model: model, ground: .box,
+        asker: TaskCard.Asker(name: name(task.chatID), open: { model.go(.chat(task.chatID)) }))
     }
   }
 }
@@ -230,7 +251,7 @@ struct TaskPane: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: Scale.sp14) {
-      TaskCard(task: task, session: session, model: model, isFloating: false)
+      TaskCard(task: task, session: session, model: model, ground: .page)
       OpenChatLink { model.open(sessionID: session.id, tab: .chats, chatID: task.chatID) }
     }
   }

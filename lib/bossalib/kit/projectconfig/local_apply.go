@@ -347,19 +347,21 @@ func adoptSeededCronRequest(id string, req *pb.CreateCronJobRequest) *pb.UpdateC
 		policy = *req.ConcurrencyPolicy
 	}
 	u := &pb.UpdateCronJobRequest{
-		Id:                    id,
-		Name:                  ptr(req.GetName()),
-		Prompt:                ptr(req.GetPrompt()),
-		Schedule:              ptr(req.GetSchedule()),
-		Timezone:              ptr(req.GetTimezone()),
-		Model:                 ptr(req.GetModel()),
-		Effort:                ptr(req.GetEffort()),
-		IsEnabled:             ptr(req.GetIsEnabled()),
-		GateCommand:           ptr(req.GetGateCommand()),
-		ShouldRunSetupCommand: ptr(runSetup),
-		IsZeroOutput:          ptr(zeroOutput),
-		ConcurrencyPolicy:     policy.Enum(),
-		ManagedBy:             ptr(req.GetManagedBy()),
+		Id:                      id,
+		Name:                    ptr(req.GetName()),
+		Prompt:                  ptr(req.GetPrompt()),
+		Schedule:                ptr(req.GetSchedule()),
+		Timezone:                ptr(req.GetTimezone()),
+		Model:                   ptr(req.GetModel()),
+		Effort:                  ptr(req.GetEffort()),
+		IsEnabled:               ptr(req.GetIsEnabled()),
+		GateCommand:             ptr(req.GetGateCommand()),
+		ShouldRunSetupCommand:   ptr(runSetup),
+		IsZeroOutput:            ptr(zeroOutput),
+		ConcurrencyPolicy:       policy.Enum(),
+		MaxConcurrentRunCount:   ptr(req.GetMaxConcurrentRunCount()),
+		ShouldRespectSystemLoad: ptr(req.GetShouldRespectSystemLoad()),
+		ManagedBy:               ptr(req.GetManagedBy()),
 	}
 	if agent := req.GetAgentName(); agent != "" {
 		u.AgentName = ptr(agent)

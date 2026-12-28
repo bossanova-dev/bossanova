@@ -76,6 +76,12 @@ func shot(_ screen: NativeScreen) -> Shot {
       fake.update { $0.askTasks(of: "fc-plans") }
       open("fc-plans", fake, m)
     }
+  case .taskElsewhere:
+    return window { fake, m in
+      fake.update { $0.askTasks(of: "fc-plans") }
+      open("fc-plans", fake, m)
+      m.selectedChatID = "fc-plans-c2"
+    }
   case .merge: return window { fake, m in open("s12644", fake, m) }
   case .working:
     return window { _, m in

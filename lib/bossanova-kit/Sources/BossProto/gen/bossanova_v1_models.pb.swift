@@ -1879,6 +1879,9 @@ public nonisolated enum Bossanova_V1_CronJobStatus: SwiftProtobuf.Enum, Swift.Ca
 
   /// gate command currently running (transient, in-memory)
   case gating // = 5
+
+  /// a due run waits for the computer to have room (transient, in-memory)
+  case waitingForSystem // = 6
   case UNRECOGNIZED(Int)
 
   public init() {
@@ -1893,6 +1896,7 @@ public nonisolated enum Bossanova_V1_CronJobStatus: SwiftProtobuf.Enum, Swift.Ca
     case 3: self = .failed
     case 4: self = .gated
     case 5: self = .gating
+    case 6: self = .waitingForSystem
     default: self = .UNRECOGNIZED(rawValue)
     }
   }
@@ -1905,6 +1909,7 @@ public nonisolated enum Bossanova_V1_CronJobStatus: SwiftProtobuf.Enum, Swift.Ca
     case .failed: return 3
     case .gated: return 4
     case .gating: return 5
+    case .waitingForSystem: return 6
     case .UNRECOGNIZED(let i): return i
     }
   }
@@ -1917,6 +1922,7 @@ public nonisolated enum Bossanova_V1_CronJobStatus: SwiftProtobuf.Enum, Swift.Ca
     .failed,
     .gated,
     .gating,
+    .waitingForSystem,
   ]
 
 }
@@ -5967,6 +5973,23 @@ public nonisolated struct Bossanova_V1_CronJob: @unchecked Sendable {
     set {_uniqueStorage()._lastRunChatID = newValue}
   }
 
+  /// How many of this job's runs may be working at once, when concurrency_policy
+  /// is ALLOW_CONCURRENT; 0 = no limit. A run in review or waiting on checks is
+  /// not working. The other policies already keep a job to one run. Additive
+  /// fields 31-32: older clients ignore them; no dated API bump. See
+  /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  public var maxConcurrentRunCount: Int32 {
+    get {_storage._maxConcurrentRunCount}
+    set {_uniqueStorage()._maxConcurrentRunCount = newValue}
+  }
+
+  /// A scheduled fire waits while the computer is short of processor or memory.
+  /// Run now does not wait.
+  public var shouldRespectSystemLoad: Bool {
+    get {_storage._shouldRespectSystemLoad}
+    set {_uniqueStorage()._shouldRespectSystemLoad = newValue}
+  }
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -8352,7 +8375,7 @@ nonisolated extension Bossanova_V1_ChatRole: SwiftProtobuf._ProtoNameProviding {
 }
 
 nonisolated extension Bossanova_V1_CronJobStatus: SwiftProtobuf._ProtoNameProviding {
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0CRON_JOB_STATUS_UNSPECIFIED\0\u{1}CRON_JOB_STATUS_IDLE\0\u{1}CRON_JOB_STATUS_RUNNING\0\u{1}CRON_JOB_STATUS_FAILED\0\u{1}CRON_JOB_STATUS_GATED\0\u{1}CRON_JOB_STATUS_GATING\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0CRON_JOB_STATUS_UNSPECIFIED\0\u{1}CRON_JOB_STATUS_IDLE\0\u{1}CRON_JOB_STATUS_RUNNING\0\u{1}CRON_JOB_STATUS_FAILED\0\u{1}CRON_JOB_STATUS_GATED\0\u{1}CRON_JOB_STATUS_GATING\0\u{1}CRON_JOB_STATUS_WAITING_FOR_SYSTEM\0")
 }
 
 nonisolated extension Bossanova_V1_CronJobConcurrencyPolicy: SwiftProtobuf._ProtoNameProviding {
@@ -12199,7 +12222,7 @@ nonisolated extension Bossanova_V1_AgentChat: SwiftProtobuf.Message, SwiftProtob
 
 nonisolated extension Bossanova_V1_CronJob: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".CronJob"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}repo_id\0\u{1}name\0\u{1}prompt\0\u{1}schedule\0\u{1}timezone\0\u{3}is_enabled\0\u{3}last_run_session_id\0\u{3}last_run_at\0\u{3}last_run_outcome\0\u{3}next_run_at\0\u{3}created_at\0\u{3}updated_at\0\u{3}last_run_status\0\u{3}agent_name\0\u{1}model\0\u{3}gate_command\0\u{3}should_run_setup_command\0\u{3}is_zero_output\0\u{3}last_run_agent_name\0\u{3}concurrency_policy\0\u{3}managed_by\0\u{3}consecutive_failed_fire_count\0\u{3}last_fire_error\0\u{3}last_fire_failed_at\0\u{3}sealed_body\0\u{1}effort\0\u{3}target_chat_id\0\u{3}disabled_reason\0\u{3}last_run_chat_id\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}repo_id\0\u{1}name\0\u{1}prompt\0\u{1}schedule\0\u{1}timezone\0\u{3}is_enabled\0\u{3}last_run_session_id\0\u{3}last_run_at\0\u{3}last_run_outcome\0\u{3}next_run_at\0\u{3}created_at\0\u{3}updated_at\0\u{3}last_run_status\0\u{3}agent_name\0\u{1}model\0\u{3}gate_command\0\u{3}should_run_setup_command\0\u{3}is_zero_output\0\u{3}last_run_agent_name\0\u{3}concurrency_policy\0\u{3}managed_by\0\u{3}consecutive_failed_fire_count\0\u{3}last_fire_error\0\u{3}last_fire_failed_at\0\u{3}sealed_body\0\u{1}effort\0\u{3}target_chat_id\0\u{3}disabled_reason\0\u{3}last_run_chat_id\0\u{3}max_concurrent_run_count\0\u{3}should_respect_system_load\0")
 
   fileprivate class _StorageClass {
     var _id: String = String()
@@ -12232,6 +12255,8 @@ nonisolated extension Bossanova_V1_CronJob: SwiftProtobuf.Message, SwiftProtobuf
     var _targetChatID: String = String()
     var _disabledReason: String = String()
     var _lastRunChatID: String = String()
+    var _maxConcurrentRunCount: Int32 = 0
+    var _shouldRespectSystemLoad: Bool = false
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -12272,6 +12297,8 @@ nonisolated extension Bossanova_V1_CronJob: SwiftProtobuf.Message, SwiftProtobuf
       _targetChatID = source._targetChatID
       _disabledReason = source._disabledReason
       _lastRunChatID = source._lastRunChatID
+      _maxConcurrentRunCount = source._maxConcurrentRunCount
+      _shouldRespectSystemLoad = source._shouldRespectSystemLoad
     }
   }
 
@@ -12320,6 +12347,8 @@ nonisolated extension Bossanova_V1_CronJob: SwiftProtobuf.Message, SwiftProtobuf
         case 28: try { try decoder.decodeSingularStringField(value: &_storage._targetChatID) }()
         case 29: try { try decoder.decodeSingularStringField(value: &_storage._disabledReason) }()
         case 30: try { try decoder.decodeSingularStringField(value: &_storage._lastRunChatID) }()
+        case 31: try { try decoder.decodeSingularInt32Field(value: &_storage._maxConcurrentRunCount) }()
+        case 32: try { try decoder.decodeSingularBoolField(value: &_storage._shouldRespectSystemLoad) }()
         default: break
         }
       }
@@ -12422,6 +12451,12 @@ nonisolated extension Bossanova_V1_CronJob: SwiftProtobuf.Message, SwiftProtobuf
       if !_storage._lastRunChatID.isEmpty {
         try visitor.visitSingularStringField(value: _storage._lastRunChatID, fieldNumber: 30)
       }
+      if _storage._maxConcurrentRunCount != 0 {
+        try visitor.visitSingularInt32Field(value: _storage._maxConcurrentRunCount, fieldNumber: 31)
+      }
+      if _storage._shouldRespectSystemLoad != false {
+        try visitor.visitSingularBoolField(value: _storage._shouldRespectSystemLoad, fieldNumber: 32)
+      }
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -12461,6 +12496,8 @@ nonisolated extension Bossanova_V1_CronJob: SwiftProtobuf.Message, SwiftProtobuf
         if _storage._targetChatID != rhs_storage._targetChatID {return false}
         if _storage._disabledReason != rhs_storage._disabledReason {return false}
         if _storage._lastRunChatID != rhs_storage._lastRunChatID {return false}
+        if _storage._maxConcurrentRunCount != rhs_storage._maxConcurrentRunCount {return false}
+        if _storage._shouldRespectSystemLoad != rhs_storage._shouldRespectSystemLoad {return false}
         return true
       }
       if !storagesAreEqual {return false}

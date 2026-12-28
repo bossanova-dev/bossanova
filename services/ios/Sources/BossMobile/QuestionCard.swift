@@ -67,9 +67,9 @@ struct QuestionCard: View {
   var body: some View {
     Group {
       if isFloating {
-        card.glassEffect(.regular.tint(Palette.accentSoft), in: .rect(cornerRadius: 26))
+        card.answerGround(.glass)
       } else {
-        card.background(RoundedRectangle(cornerRadius: Phone.card, style: .continuous).fill(Palette.accentSoft))
+        card
       }
     }
     .accessibilityElement(children: .contain)
@@ -92,7 +92,8 @@ struct QuestionCard: View {
 
   var card: some View {
     VStack(alignment: .leading, spacing: Scale.sp10) {
-      header
+      // Alone on its page there is nothing to fold it out of the way of.
+      if isFloating || question.isPermission { header }
       if !isFolded {
         // At the largest text sizes the answers alone can fill the card, so there it all scrolls.
         if !isFloating {
@@ -106,9 +107,9 @@ struct QuestionCard: View {
         }
       }
     }
-    .padding(.horizontal, Scale.sp16)
-    .padding(.top, Scale.sp10)
-    .padding(.bottom, isFolded ? Scale.sp10 : Scale.sp16)
+    .padding(.horizontal, isFloating ? Scale.sp16 : 0)
+    .padding(.top, isFloating ? Scale.sp10 : 0)
+    .padding(.bottom, !isFloating ? 0 : isFolded ? Scale.sp10 : Scale.sp16)
     .frame(maxWidth: .infinity, alignment: .leading)
   }
 
@@ -127,15 +128,16 @@ struct QuestionCard: View {
         StatusGlyph(kind: .answer)
         Text(heading)
         Spacer(minLength: 0)
-        Image(web: .down, size: Scale.iconLg).rotationEffect(.degrees(isFolded ? 180 : 0))
+        if isFloating { Image(web: .down, size: Scale.iconLg).rotationEffect(.degrees(isFolded ? 180 : 0)) }
       }
       .font(Face.miniMedium)
-      .foregroundStyle(Token.link)
+      .foregroundStyle(Palette.secondary)
       .frame(minHeight: Scale.sp28)
       .reach(8)
     }
     .buttonStyle(.plain)
-    .accessibilityValue(isFolded ? "Collapsed" : "Expanded")
+    .allowsHitTesting(isFloating)
+    .accessibilityValue(!isFloating ? "" : isFolded ? "Collapsed" : "Expanded")
   }
 
   /// What the answer is about: the agent's own warning, then its plan or the command it wants to run.
@@ -183,8 +185,12 @@ struct QuestionCard: View {
 
   var ask: some View {
     VStack(alignment: .leading, spacing: Scale.sp10) {
-      if !question.title.isEmpty, !question.isPlan { Text(question.title).font(Face.body.weight(.semibold)).foregroundStyle(Palette.title) }
-      if !question.text.isEmpty, !isWriting { Text(LocalizedStringKey(question.text)).font(Face.body).foregroundStyle(Palette.title) }
+      if !question.title.isEmpty, !question.isPlan {
+        Text(question.title).font(question.isTitleALabel ? Face.smallMedium : isFloating ? Face.heading : .title2.weight(.semibold))
+          .foregroundStyle(question.isTitleALabel ? Palette.secondary : Palette.title)
+          .padding(.bottom, question.isTitleALabel ? -Scale.sp6 : 0)
+      }
+      if !question.text.isEmpty, !isWriting { Text(LocalizedStringKey(question.text)).font(question.isPermission ? Face.body : isFloating ? Face.heading : .title2.weight(.semibold)).foregroundStyle(Palette.title) }
       if question.isMultiSelect { choices } else { options }
       if let deadline { TimeLeft(deadline: deadline, agent: agent) }
       if canAnswer, !question.isAnswerable {
@@ -205,11 +211,13 @@ struct QuestionCard: View {
         row {
           ForEach(Array(question.options.enumerated()), id: \.offset) { i, option in
             Button { give(.option(i)) } label: {
-              Text(option).lineLimit(3).multilineTextAlignment(.center).padding(.vertical, Scale.sp6)
-                .opacity(giving == .option(i) ? 0 : 1)
-                .overlay { if giving == .option(i) { ProgressView().accessibilityLabel("Sending") } }
+              HStack(spacing: Scale.sp8) {
+                Text(option)
+                Spacer(minLength: 0)
+                if giving == .option(i) { ProgressView().accessibilityLabel("Sending") }
+              }
             }
-            .buttonStyle(.wide)
+            .buttonStyle(.answer)
             .disabled(!isPickable)
           }
         }
@@ -217,7 +225,7 @@ struct QuestionCard: View {
       if question.hasFreeText {
         HStack(spacing: Scale.sp8) {
           field
-          Button("Answer") { give(.text(typed)) }.buttonStyle(.pillPrimary).disabled(!isPickable || typed.isEmpty)
+          if !typed.isEmpty { Button("Send") { give(.text(typed)) }.buttonStyle(.pillPrimary).disabled(!isPickable).accessibilityLabel("Send answer") }
         }
       }
     }
@@ -254,10 +262,10 @@ struct QuestionCard: View {
     TextField(question.isPlan ? "Say what to change" : "Type something", text: isTypedElsewhere ? .constant(question.freeText) : $words)
       .focused($isFieldFocused)
       .font(Face.body)
-      .padding(.horizontal, Scale.sp14)
-      .frame(minHeight: Phone.target)
-      .background(Capsule().fill(Token.field))
-      .overlay(Capsule().strokeBorder(Token.fieldBorder, lineWidth: 1))
+      .padding(.horizontal, Scale.sp16)
+      .frame(minHeight: 50)
+      .background(RoundedRectangle(cornerRadius: Scale.sp14, style: .continuous).fill(Token.field))
+      .overlay(RoundedRectangle(cornerRadius: Scale.sp14, style: .continuous).strokeBorder(Token.fieldBorder, lineWidth: 1))
       .disabled(!isPickable || isTypedElsewhere)
   }
 }

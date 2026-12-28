@@ -392,11 +392,18 @@ extension CloudBackend {
       req.timezone = job.timezone
       req.isEnabled = job.isEnabled
       req.targetChatID = job.targetChatID
+      job.writeLimits(to: &req)
       let (sealed, headers) = try await sealedAndSigned(req, for: .machine(job.machineID), arm: ViewerCommand.createCronJob)
       stored = try call(await client.proxyCreateCronJob(request: sealed, headers: headers)).job
       if stored.targetChatID != job.targetChatID {
         try await deleteJob(ScheduledJob(stored, machineID: job.machineID, machineName: job.machineName))
         throw ScheduledJob.targetDropped
+      }
+      let saved = ScheduledJob(stored, machineID: job.machineID, machineName: job.machineName)
+      if !job.hasLimits(in: saved) {
+        // Deleted, so a second press of Add makes one job and not two.
+        try await deleteJob(saved)
+        throw ScheduledJob.limitsDropped
       }
     } else {
       var req = Bossanova_V1_ProxyUpdateCronJobRequest()
@@ -412,9 +419,14 @@ extension CloudBackend {
         req.targetChatID = target
         if !target.isEmpty && job.cancelsInProgress { req.concurrencyPolicy = .skip }
       }
+      job.writeLimits(to: &req)
       let (sealed, headers) = try await sealedAndSigned(req, for: .machine(job.machineID), arm: ViewerCommand.updateCronJob)
       stored = try call(await client.proxyUpdateCronJob(request: sealed, headers: headers)).job
       if let target = job.changedTargetChatID, stored.targetChatID != target { throw ScheduledJob.targetDropped }
+      if !job.hasLimits(in: ScheduledJob(stored, machineID: job.machineID, machineName: job.machineName)) {
+        if let back = job.withoutDroppedLimit { _ = try await saveJob(back) }
+        throw ScheduledJob.limitsDropped
+      }
     }
     return ScheduledJob(stored, machineID: job.machineID, machineName: job.machineName)
   }

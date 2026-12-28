@@ -127,6 +127,9 @@ public struct ChatQuestion: Sendable, Hashable, Codable {
 
   /// The last answer a digit can pick.
   public static let maxDigit = 9
+  /// Whether the title only names what is asked, as "Retry policy" does over its question. A
+  /// permission's title says what it wants to do, and its text only asks whether it may.
+  public var isTitleALabel: Bool { !isPermission && !text.isEmpty }
 
   /// The answer `typed` picks when it is one digit and nothing else, as "2" for the second. Any
   /// other words are an answer of their own, even when they start with a number.
@@ -450,7 +453,7 @@ public struct RepoCheck: Sendable, Equatable {
 
 /// A scheduled job: a prompt an agent runs on a cron schedule in one repository.
 public struct ScheduledJob: Sendable, Equatable, Codable, Identifiable {
-  public enum LastRun: String, Sendable, Codable { case none, idle, running, failed, gated, gating }
+  public enum LastRun: String, Sendable, Codable { case none, idle, running, failed, gated, gating, waiting }
 
   public var id: String
   public var machineID: String
@@ -474,6 +477,21 @@ public struct ScheduledJob: Sendable, Equatable, Codable, Identifiable {
   public var disabledReason = ""
   /// The stored job cancels a run still going, which one that wakes a chat cannot.
   public var cancelsInProgress = false
+  /// How many of its runs may work at once; 0 is no limit. A job that skips or cancels keeps to 1.
+  public var mostRuns = 1
+  /// The limit the daemon holds, so a save sends one only when it changes.
+  public var storedMostRuns = 1
+  /// Scheduled runs wait while the computer is short of processor or memory.
+  public var respectsSystemLoad = false
+
+  /// The limit a save sends. A job that wakes a chat has none: its chat does one thing at a time.
+  public var changedMostRuns: Int? { targetChatID.isEmpty && mostRuns != storedMostRuns ? mostRuns : nil }
+
+  /// The limits a form offers, with a stored one the list lacks in its place.
+  public static func mostRunsChoices(current: Int) -> [(value: Int, label: String)] {
+    let counts = Set([1, 2, 3, 4, 5, 10, current]).subtracting([0]).sorted()
+    return counts.map { ($0, String($0)) } + [(0, ScheduleWords.noLimit)]
+  }
 
   /// The target a save names, or nil to leave the daemon's as it is.
   public var changedTargetChatID: String? { targetChatID == storedTargetChatID ? nil : targetChatID }
@@ -601,7 +619,7 @@ public struct RepoSettings: Sendable, Equatable, Codable {
 
   public var displayName: String
   public var mergeStrategy: MergeStrategy
-  /// Mark ready and merge when checks pass.
+  /// Mark ready when checks pass.
   public var canAutoMerge: Bool
   public var canAutoMergeDependabot: Bool
   public var canAutoRepair: Bool

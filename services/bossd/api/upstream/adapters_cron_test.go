@@ -75,6 +75,8 @@ func setEveryCronCommandField(t *testing.T, msg protoreflect.Message) {
 			msg.Set(f, protoreflect.ValueOfString("value-"+string(f.Name())))
 		case protoreflect.BoolKind:
 			msg.Set(f, protoreflect.ValueOfBool(true))
+		case protoreflect.Int32Kind:
+			msg.Set(f, protoreflect.ValueOfInt32(3))
 		case protoreflect.EnumKind:
 			values := f.Enum().Values()
 			msg.Set(f, protoreflect.ValueOfEnum(values.Get(values.Len()-1).Number()))

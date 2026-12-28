@@ -84,16 +84,16 @@ struct CatchUpPanel: View {
       GeometryReader { window in
         VStack(spacing: Scale.sp12) {
           top
-          progress
+          if !pass.isAlone { progress }
           ZStack {
-            if pass.isDone {
+            if pass.isDone, !pass.isAnswer {
               CaughtUp(pass: pass, fresh: fresh, model: model, keys: keys)
             } else if let s = shown, let need = s.need(pass.currentID ?? "") {
-              CatchUpCard(session: s, need: need, model: model, keys: keys)
+              CatchUpCard(session: s, need: need, model: model, keys: keys, isAlone: pass.isAlone)
                 .id(need.id)
                 .transition(reduceMotion ? .opacity : .push(from: isGoingBack ? .leading : .trailing))
             } else {
-              ProgressView().controlSize(.small).frame(maxWidth: .infinity, minHeight: Self.cardHeight)
+              ProgressView().controlSize(.small).frame(maxWidth: .infinity, minHeight: pass.isAlone ? nil : Self.cardHeight)
             }
           }
           .clipShape(RoundedRectangle(cornerRadius: Scale.rXl))
@@ -112,7 +112,7 @@ struct CatchUpPanel: View {
     .background(TakesKeys { keys.take($0) })
     .accessibilityElement(children: .contain)
     .accessibilityAddTraits(.isModal)
-    .accessibilityLabel("Catch up")
+    .accessibilityLabel(name)
     .animation(.snappy(duration: 0.3), value: pass)
     .onAppear {
       keys.close = { model.catchUp = nil }
@@ -125,8 +125,11 @@ struct CatchUpPanel: View {
       // Dealt with here, a session is no news in the list behind.
       for (id, outcome) in now.outcomes where before.outcomes[id] != outcome && outcome != .settled { LookedAt.shared.did(Need.sessionID(of: id)) }
       passSettled()
+      model.closeAnswered()
     }
   }
+
+  var name: String { pass.isAnswer ? "Answer" : "Catch up" }
 
   static let cardHeight: CGFloat = 256
 
@@ -148,9 +151,9 @@ struct CatchUpPanel: View {
 
   var top: some View {
     HStack {
-      Text("Catch up").font(.system(size: Scale.fs14, weight: .semibold)).foregroundStyle(Palette.title)
+      Text(name).font(.system(size: Scale.fs14, weight: .semibold)).foregroundStyle(Palette.title)
         .frame(maxWidth: .infinity, alignment: .leading)
-      if !pass.isDone {
+      if !pass.isDone, !pass.isAlone {
         Text("\(pass.index + 1) of \(pass.ids.count)")
           .font(.system(size: Scale.fsSmall)).monospacedDigit().foregroundStyle(Palette.secondary)
           .contentTransition(.numericText())
@@ -167,9 +170,9 @@ struct CatchUpPanel: View {
           .roundItem()
           .help("Back to the last one skipped (k)")
       }
-      Button { model.catchUp = nil } label: { Label("Close Catch up", web: .x) }
+      Button { model.catchUp = nil } label: { Label(pass.isAnswer ? "Close" : "Close Catch up", web: .x) }
         .roundItem()
-        .help("Close Catch up (Esc)")
+        .help(pass.isAnswer ? "Close (Esc)" : "Close Catch up (Esc)")
     }
   }
 

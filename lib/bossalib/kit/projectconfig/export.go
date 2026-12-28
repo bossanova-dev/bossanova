@@ -281,6 +281,12 @@ func ExportCron(job *pb.CronJob, classifier FactoryClassifier) (Cron, []string) 
 	default:
 		// SKIP is the default, so it is not written.
 	}
+	if v := job.GetMaxConcurrentRunCount(); v > 0 && out.ConcurrencyPolicy != nil && *out.ConcurrencyPolicy == "allow-concurrent" {
+		out.MaxConcurrentRuns = ptr(v)
+	}
+	if job.GetShouldRespectSystemLoad() {
+		out.RespectSystemLoad = ptr(true)
+	}
 	if !job.GetIsEnabled() {
 		out.Enabled = ptr(false)
 	}

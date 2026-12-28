@@ -45,9 +45,9 @@ private struct CatchUpScreen: View {
   var body: some View {
     VStack(spacing: 0) {
       bar
-      if !pass.isDone { progress }
+      if !pass.isDone, !pass.isAlone { progress }
       ZStack {
-        if pass.isDone {
+        if pass.isDone, !pass.isAnswer {
           swipeable { CaughtUp(summary: pass.summary) { model.catchUp = nil } }
         } else if let s = shown, let need = s.need(pass.currentID ?? "") {
           swipeable { CatchUpCard(session: s, need: need, model: model) }.id(need.id)
@@ -66,6 +66,7 @@ private struct CatchUpScreen: View {
     .onChange(of: pass) {
       isGoingBack = false
       passSettled()
+      model.closeAnswered()
     }
   }
 
@@ -82,7 +83,7 @@ private struct CatchUpScreen: View {
   func swipeable(@ViewBuilder _ card: () -> some View) -> some View {
     SwipeCard(
       isGoingBack: $isGoingBack,
-      skip: pass.currentID.map { id in { model.catchUp?.finish(id, .skipped) } },
+      skip: pass.isAlone ? nil : pass.currentID.map { id in { model.catchUp?.finish(id, .skipped) } },
       back: pass.canGoBack ? { model.catchUp?.goBack() } : nil,
       content: card()
     )
@@ -98,9 +99,9 @@ private struct CatchUpScreen: View {
 
   var bar: some View {
     HStack {
-      GlassIconButton(icon: .x, label: "Close Catch up") { model.catchUp = nil }
+      GlassIconButton(icon: .x, label: pass.isAnswer ? "Close" : "Close Catch up") { model.catchUp = nil }
       Spacer()
-      if let id = pass.currentID {
+      if let id = pass.currentID, !pass.isAlone {
         Button("Skip") { model.catchUp?.finish(id, .skipped) }
           .font(Face.bodyMedium).foregroundStyle(Palette.body).buttonStyle(.plain)
           .padding(.horizontal, Scale.sp16)
@@ -111,7 +112,7 @@ private struct CatchUpScreen: View {
     }
     .overlay {
       if !pass.isDone {
-        Text("\(pass.index + 1) of \(pass.ids.count)").font(Face.heading).monospacedDigit().foregroundStyle(Palette.title)
+        Text(pass.isAlone ? "Answer" : "\(pass.index + 1) of \(pass.ids.count)").font(Face.heading).monospacedDigit().foregroundStyle(Palette.title)
           .contentTransition(.numericText())
           .accessibilityAddTraits(.isHeader)
       }
@@ -267,7 +268,9 @@ private struct CatchUpCard: View {
           Spacer(minLength: 0)
           Text(RelativeTime.rowAge(need.task?.createdAt ?? session.updatedAt, now: now)).font(Face.mini).monospacedDigit().foregroundStyle(Palette.secondary)
         }
-        Text(session.displayTitle).font(.title2.weight(.semibold)).foregroundStyle(Palette.title).fixedSize(horizontal: false, vertical: true)
+        // A question is what is read, and the session only says where it comes from.
+        Text(session.displayTitle).font(isAnswerable ? Face.bodyMedium : .title2.weight(.semibold))
+          .foregroundStyle(isAnswerable ? Palette.body : Palette.title).fixedSize(horizontal: false, vertical: true)
         HStack(spacing: Scale.sp6) {
           Text([session.reference, isAnswerable ? chat?.title ?? "" : ""].filter { !$0.isEmpty }.joined(separator: " · "))
           if !isAnswerable, session.prAddedLines + session.prDeletedLines > 0 {

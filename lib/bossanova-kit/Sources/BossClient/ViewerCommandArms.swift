@@ -254,6 +254,8 @@ extension ViewerCommand {
     arm.managedBy = request.managedBy
     if request.hasSealedBody { arm.sealedBody = request.sealedBody }
     arm.targetChatID = request.targetChatID
+    arm.maxConcurrentRunCount = request.maxConcurrentRunCount
+    arm.shouldRespectSystemLoad = request.shouldRespectSystemLoad
     var command = Bossanova_V1_OrchestratorCommand()
     command.createCronJob = arm
     return command
@@ -277,6 +279,8 @@ extension ViewerCommand {
     if request.hasManagedBy { arm.managedBy = request.managedBy }
     if request.hasSealedBody { arm.sealedBody = request.sealedBody }
     if request.hasTargetChatID { arm.targetChatID = request.targetChatID }
+    if request.hasMaxConcurrentRunCount { arm.maxConcurrentRunCount = request.maxConcurrentRunCount }
+    if request.hasShouldRespectSystemLoad { arm.shouldRespectSystemLoad = request.shouldRespectSystemLoad }
     var command = Bossanova_V1_OrchestratorCommand()
     command.updateCronJob = arm
     return command

@@ -447,6 +447,8 @@ func (m *ListModel) rebuildTable() {
 			statuses[i] = m.spinner.View() + "Running"
 		case job.LastRunStatus == pb.CronJobStatus_CRON_JOB_STATUS_GATING:
 			statuses[i] = m.spinner.View() + "gating"
+		case job.LastRunStatus == pb.CronJobStatus_CRON_JOB_STATUS_WAITING_FOR_SYSTEM:
+			statuses[i] = cronStatusLabel(job.IsEnabled, ui.StyleStatusWarning, "waiting (busy)")
 		case job.LastRunStatus == pb.CronJobStatus_CRON_JOB_STATUS_FAILED:
 			statuses[i] = cronStatusLabel(job.IsEnabled, ui.StyleStatusDanger, "failed")
 		case job.LastRunStatus == pb.CronJobStatus_CRON_JOB_STATUS_GATED:

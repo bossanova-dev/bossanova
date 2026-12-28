@@ -101,7 +101,7 @@ struct ParentListRow<Header: View>: View {
       .frame(minHeight: Scale.hRow)
       .background(
         RoundedRectangle(cornerRadius: Scale.rControl)
-          .fill(isHighlighted ? Token.bg4 : .clear)
+          .fill(isHighlighted ? SessionRow.highlight : .clear)
           .overlay { if isHighlighted { RoundedRectangle(cornerRadius: Scale.rControl).strokeBorder(Token.rowRing, lineWidth: 1) } })
       .padding(.horizontal, Scale.sp8)
       .accessibilityElement(children: .combine)

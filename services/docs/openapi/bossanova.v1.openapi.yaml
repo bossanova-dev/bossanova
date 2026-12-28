@@ -6504,6 +6504,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/bossanova.v1.ProxyStopSessionServeResponse'
   /bossanova.v1.OrchestratorService/ProxyStreamChats: {}
+  /bossanova.v1.OrchestratorService/ProxyStreamSessions: {}
   /bossanova.v1.OrchestratorService/ProxySubmitAgentSignInCode:
     post:
       tags:
@@ -13725,6 +13726,14 @@ components:
           description: |-
             Mirrors CreateCronJobRequest.target_chat_id. bosso sends it only to a
              daemon advertising cron_job.target_chat.
+        maxConcurrentRunCount:
+          type: integer
+          title: max_concurrent_run_count
+          format: int32
+          description: Mirror CreateCronJobRequest in daemon.proto.
+        shouldRespectSystemLoad:
+          type: boolean
+          title: should_respect_system_load
       title: CreateCronJobCommand
       additionalProperties: false
       description: |-
@@ -13812,6 +13821,16 @@ components:
             The chat (agent_session_id) each fire posts the prompt into; "" = start a
              new session. Must be a coordinator or operator chat of a session that is not
              archived. repo_id may then be empty: the chat's repository is used.
+        maxConcurrentRunCount:
+          type: integer
+          title: max_concurrent_run_count
+          format: int32
+          description: |-
+            Mirror CronJob.max_concurrent_run_count (needs ALLOW_CONCURRENT when over 0)
+             and CronJob.should_respect_system_load. Omitted = 0 and false.
+        shouldRespectSystemLoad:
+          type: boolean
+          title: should_respect_system_load
       title: CreateCronJobRequest
       additionalProperties: false
     bossanova.v1.CreateCronJobResponse:
@@ -15150,6 +15169,22 @@ components:
           type: string
           title: last_run_chat_id
           description: The chat (agent_session_id) the last run was posted into; "" = none.
+        maxConcurrentRunCount:
+          type: integer
+          title: max_concurrent_run_count
+          format: int32
+          description: |-
+            How many of this job's runs may be working at once, when concurrency_policy
+             is ALLOW_CONCURRENT; 0 = no limit. A run in review or waiting on checks is
+             not working. The other policies already keep a job to one run. Additive
+             fields 31-32: older clients ignore them; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+        shouldRespectSystemLoad:
+          type: boolean
+          title: should_respect_system_load
+          description: |-
+            A scheduled fire waits while the computer is short of processor or memory.
+             Run now does not wait.
       title: CronJob
       additionalProperties: false
       description: |-
@@ -15181,6 +15216,7 @@ components:
         - CRON_JOB_STATUS_FAILED
         - CRON_JOB_STATUS_GATED
         - CRON_JOB_STATUS_GATING
+        - CRON_JOB_STATUS_WAITING_FOR_SYSTEM
       description: |-
         CronJobStatus is the derived run-status for a cron job, computed from
          the previous run's session state and recorded outcome. Not persisted —
@@ -26121,6 +26157,14 @@ components:
             Mirrors CreateCronJobRequest.target_chat_id. Additive: older clients omit
              it; no dated API bump. See
              docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+        maxConcurrentRunCount:
+          type: integer
+          title: max_concurrent_run_count
+          format: int32
+          description: 'Mirror CreateCronJobRequest in daemon.proto. Additive: older clients omit them.'
+        shouldRespectSystemLoad:
+          type: boolean
+          title: should_respect_system_load
       title: ProxyCreateCronJobRequest
       additionalProperties: false
       description: |-
@@ -28617,6 +28661,68 @@ components:
         ProxyStreamChatsRequest selects the session whose chat list (and per-chat
          statuses) the caller wants to follow. The orchestrator resolves the owning
          daemon and forwards live ChatDelta / ChatStatusDelta events.
+    bossanova.v1.ProxyStreamSessionsRequest:
+      type: object
+      properties:
+        list:
+          title: list
+          description: The list to follow, read as ProxyListSessions reads it.
+          $ref: '#/components/schemas/bossanova.v1.ProxyListSessionsRequest'
+        known:
+          type: array
+          items:
+            $ref: '#/components/schemas/bossanova.v1.SessionRevision'
+          title: known
+          description: |-
+            The rows the client already holds from an earlier stream of the same list.
+             The first response leaves out those that have not changed.
+      title: ProxyStreamSessionsRequest
+      additionalProperties: false
+      description: ProxyStreamSessionsRequest opens a live session list.
+    bossanova.v1.ProxyStreamSessionsResponse:
+      type: object
+      properties:
+        sessions:
+          type: array
+          items:
+            $ref: '#/components/schemas/bossanova.v1.Session'
+          title: sessions
+          description: Rows that are new or changed.
+        revisions:
+          type: array
+          items:
+            type: string
+          title: revisions
+          description: The revision of each entry in `sessions`, in the same order.
+        hasSessionIds:
+          type: boolean
+          title: has_session_ids
+          description: |-
+            Whether `session_ids` is set, which tells an empty list from an unchanged
+             one. Always true on the first response.
+        sessionIds:
+          type: array
+          items:
+            type: string
+          title: session_ids
+          description: |-
+            Every session in the list, in list order, sent when the order or the set
+             of sessions changed. A session missing from it has left the list.
+        failedOrganizations:
+          type: array
+          items:
+            $ref: '#/components/schemas/bossanova.v1.OrganizationSessionReadFailure'
+          title: failed_organizations
+          description: |-
+            Organizations whose read failed, as ProxyListSessionsResponse lists them.
+             Replaces the previous response's.
+        isKeepalive:
+          type: boolean
+          title: is_keepalive
+          description: True on a keepalive, whose other fields say nothing.
+      title: ProxyStreamSessionsResponse
+      additionalProperties: false
+      description: ProxyStreamSessionsResponse is one change to a live session list.
     bossanova.v1.ProxySubmitAgentSignInCodeRequest:
       type: object
       properties:
@@ -28876,6 +28982,18 @@ components:
             - "null"
           title: target_chat_id
           description: Mirrors UpdateCronJobRequest.target_chat_id.
+        maxConcurrentRunCount:
+          type:
+            - integer
+            - "null"
+          title: max_concurrent_run_count
+          format: int32
+          description: 'Mirror UpdateCronJobRequest in daemon.proto. Additive: older clients omit them.'
+        shouldRespectSystemLoad:
+          type:
+            - boolean
+            - "null"
+          title: should_respect_system_load
       title: ProxyUpdateCronJobRequest
       additionalProperties: false
       description: |-
@@ -34394,6 +34512,19 @@ components:
              no terminal frame and a CodeDeadlineExceeded.
       title: SessionResurrected
       additionalProperties: false
+    bossanova.v1.SessionRevision:
+      type: object
+      properties:
+        sessionId:
+          type: string
+          title: session_id
+        revision:
+          type: string
+          title: revision
+          description: 'Opaque: equal means the row has not changed.'
+      title: SessionRevision
+      additionalProperties: false
+      description: SessionRevision names one version of a session's row.
     bossanova.v1.SessionServe:
       type: object
       properties:
@@ -38243,6 +38374,18 @@ components:
             - "null"
           title: target_chat_id
           description: Mirrors UpdateCronJobRequest.target_chat_id.
+        maxConcurrentRunCount:
+          type:
+            - integer
+            - "null"
+          title: max_concurrent_run_count
+          format: int32
+          description: Mirror UpdateCronJobRequest in daemon.proto.
+        shouldRespectSystemLoad:
+          type:
+            - boolean
+            - "null"
+          title: should_respect_system_load
       title: UpdateCronJobCommand
       additionalProperties: false
       description: |-
@@ -38344,6 +38487,18 @@ components:
           description: |-
             Omitted = leave unchanged; "" = start a new session on each fire again;
              otherwise a chat, as on CreateCronJobRequest.
+        maxConcurrentRunCount:
+          type:
+            - integer
+            - "null"
+          title: max_concurrent_run_count
+          format: int32
+          description: Omitted = leave unchanged; otherwise as on CreateCronJobRequest.
+        shouldRespectSystemLoad:
+          type:
+            - boolean
+            - "null"
+          title: should_respect_system_load
       title: UpdateCronJobRequest
       additionalProperties: false
     bossanova.v1.UpdateCronJobResponse:

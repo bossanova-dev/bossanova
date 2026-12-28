@@ -243,8 +243,15 @@ public enum ChatActivity: Sendable, Equatable {
 extension Transcript {
   /// Whether the agent's last reply asks in plain words, which the reply box answers. A chat that
   /// waits without one waits on something its terminal shows (the web's `questionLine`).
-  public var asksInWords: Bool {
-    guard let said = messages.last(where: { $0.role == .assistant && !$0.text.isEmpty })?.text else { return false }
-    return said.split(separator: "\n").contains { $0.trimmingCharacters(in: .whitespaces.union(["*", "_"])).hasSuffix("?") }
+  public var asksInWords: Bool { askedInWords != nil }
+
+  /// The question in the agent's last reply, and the rest of what it said.
+  public var askedInWords: (question: String, rest: String)? {
+    guard let said = messages.last(where: { $0.role == .assistant && !$0.text.isEmpty })?.text else { return nil }
+    let marks = CharacterSet.whitespaces.union(["*", "_"])
+    var lines = said.split(separator: "\n", omittingEmptySubsequences: false)
+    guard let at = lines.lastIndex(where: { $0.trimmingCharacters(in: marks).hasSuffix("?") }) else { return nil }
+    let question = lines.remove(at: at).trimmingCharacters(in: marks)
+    return (question, lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines))
   }
 }

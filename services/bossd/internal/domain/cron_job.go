@@ -75,6 +75,12 @@ const (
 	// Blocked the session with the run's reason. It is an attention outcome, not
 	// a cron failure: the agent ran.
 	CronJobOutcomeRunBlocked CronJobOutcome = "run_blocked"
+	// CronJobOutcomeSystemBusy records a scheduled run that is waiting because
+	// the computer is short of processor or memory (ShouldRespectSystemLoad).
+	CronJobOutcomeSystemBusy CronJobOutcome = "system_busy"
+	// CronJobOutcomeMaxConcurrent records a run dropped because as many of the
+	// job's runs as MaxConcurrentRunCount allows were already working.
+	CronJobOutcomeMaxConcurrent CronJobOutcome = "max_concurrent_runs"
 	// CronJobOutcomeChatDelivered records a run posted into the job's target
 	// chat. It has no session.
 	CronJobOutcomeChatDelivered CronJobOutcome = "chat_delivered"
@@ -116,6 +122,12 @@ type CronJob struct {
 	// ConcurrencyPolicy decides what a fire does while this job's previous run
 	// is still in progress. Defaults to skip.
 	ConcurrencyPolicy models.CronJobConcurrencyPolicy
+	// MaxConcurrentRunCount caps how many of an allow_concurrent job's runs may
+	// be working at once; 0 = no limit.
+	MaxConcurrentRunCount int
+	// ShouldRespectSystemLoad makes a scheduled fire wait while the computer is
+	// short of processor or memory.
+	ShouldRespectSystemLoad bool
 	// ManagedBy is the config-ownership marker: "boss-project:<project>" for a
 	// row a project config created or adopted, "" for a hand-made row (BOS-1489).
 	ManagedBy string

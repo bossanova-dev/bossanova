@@ -210,11 +210,10 @@ func CronJobs() []*pb.CronJob {
 	return []*pb.CronJob{
 		{Id: "cron-1", RepoId: "repo-1", Name: "Daily dependency update", Prompt: "Update dependencies and open a PR", Schedule: "@daily", Timezone: "UTC", IsEnabled: true, AgentName: "claude", ShouldRunSetupCommand: true},
 		{Id: "cron-2", RepoId: "repo-2", Name: "Nightly mutation tests", Prompt: "Run mutation tests and add coverage for survivors", Schedule: "0 3 * * *", Timezone: "UTC", IsEnabled: true, AgentName: "claude", ShouldRunSetupCommand: true, LastRunStatus: pb.CronJobStatus_CRON_JOB_STATUS_GATING},
-		// cron-3 is a plain job (no gate, no zero output, no status) and the only
-		// fixture with ConcurrencyPolicy ALLOW_CONCURRENT (BOS-1443): each run
-		// claims its own unit of debt, so a fire need not wait. Every other job
-		// leaves the policy unset, which reads as skip.
-		{Id: "cron-3", RepoId: "repo-1", Name: "Weekly tech-debt sweep", Prompt: "Find and fix one unit of technical debt", Schedule: "@weekly", Timezone: "UTC", IsEnabled: true, AgentName: "claude", ShouldRunSetupCommand: true, ConcurrencyPolicy: pb.CronJobConcurrencyPolicy_CRON_JOB_CONCURRENCY_POLICY_ALLOW_CONCURRENT},
+		// cron-3 has no gate or zero output. It alone has run limits, waits for a
+		// busy computer, and has ConcurrencyPolicy ALLOW_CONCURRENT (BOS-1443): each
+		// run claims its own unit of debt. The other jobs leave the policy unset: skip.
+		{Id: "cron-3", RepoId: "repo-1", Name: "Weekly tech-debt sweep", Prompt: "Find and fix one unit of technical debt", Schedule: "@weekly", Timezone: "UTC", IsEnabled: true, AgentName: "claude", ShouldRunSetupCommand: true, ConcurrencyPolicy: pb.CronJobConcurrencyPolicy_CRON_JOB_CONCURRENCY_POLICY_ALLOW_CONCURRENT, MaxConcurrentRunCount: 3, ShouldRespectSystemLoad: true, LastRunStatus: pb.CronJobStatus_CRON_JOB_STATUS_WAITING_FOR_SYSTEM},
 		{Id: "cron-4", RepoId: "repo-3", Name: "Hourly broken-link check", Prompt: "Scan the marketing site for broken links", Schedule: "@hourly", Timezone: "UTC", IsEnabled: false, AgentName: "claude", ShouldRunSetupCommand: true},
 		// cron-5 is the "light job" archetype and the only fixture with
 		// IsZeroOutput set (BOS-565), so the cron form's edit-mode proof scene has

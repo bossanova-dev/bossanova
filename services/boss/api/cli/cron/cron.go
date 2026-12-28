@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 
 	"github.com/recurser/boss/api/cli/cliutil"
@@ -36,12 +37,15 @@ type cronJobJSON struct {
 	ShouldRunSetupCommand bool   `json:"run_setup_command"`
 	IsZeroOutput          bool   `json:"zero_output"`
 	ConcurrencyPolicy     string `json:"concurrency_policy"`
-	ManagedBy             string `json:"managed_by,omitempty"` // config-ownership marker; omitted when unmarked
-	LastRunSessionID      string `json:"last_run_session_id"`
-	LastRunAgentName      string `json:"last_run_agent_name"`
-	LastRunAt             string `json:"last_run_at"`
-	LastRunOutcome        string `json:"last_run_outcome"`
-	NextRunAt             string `json:"next_run_at"`
+	// Runs that may work at once under allow_concurrent; 0 = no limit.
+	MaxConcurrentRunCount   int32  `json:"max_concurrent_runs"`
+	ShouldRespectSystemLoad bool   `json:"respect_system_load"`
+	ManagedBy               string `json:"managed_by,omitempty"` // config-ownership marker; omitted when unmarked
+	LastRunSessionID        string `json:"last_run_session_id"`
+	LastRunAgentName        string `json:"last_run_agent_name"`
+	LastRunAt               string `json:"last_run_at"`
+	LastRunOutcome          string `json:"last_run_outcome"`
+	NextRunAt               string `json:"next_run_at"`
 	// Fires since the last successful spawn that failed before any session
 	// existed; 0 when healthy. Older daemons never set it.
 	ConsecutiveFailedFireCount int32  `json:"consecutive_failed_fire_count"`
@@ -71,6 +75,8 @@ func cronJobToJSON(j *pb.CronJob) cronJobJSON {
 		ShouldRunSetupCommand:      j.GetShouldRunSetupCommand(),
 		IsZeroOutput:               j.GetIsZeroOutput(),
 		ConcurrencyPolicy:          string(models.CronJobConcurrencyPolicyFromProto(j.GetConcurrencyPolicy())),
+		MaxConcurrentRunCount:      j.GetMaxConcurrentRunCount(),
+		ShouldRespectSystemLoad:    j.GetShouldRespectSystemLoad(),
 		ManagedBy:                  j.GetManagedBy(),
 		LastRunSessionID:           j.GetLastRunSessionId(),
 		LastRunAgentName:           j.GetLastRunAgentName(),
@@ -213,6 +219,8 @@ func (g *group) runCronShow(cmd *cobra.Command, id string) error {
 	fmt.Fprintf(&b, "Run setup command:   %s\n", cliutil.BoolLabel(job.GetShouldRunSetupCommand()))
 	fmt.Fprintf(&b, "Zero output:         %s\n", cliutil.BoolLabel(job.GetIsZeroOutput()))
 	fmt.Fprintf(&b, "Concurrency:         %s\n", models.CronJobConcurrencyPolicyFromProto(job.GetConcurrencyPolicy()))
+	fmt.Fprintf(&b, "Max concurrent runs: %s\n", maxConcurrentRunsLabel(job))
+	fmt.Fprintf(&b, "Respect system load: %s\n", cliutil.BoolLabel(job.GetShouldRespectSystemLoad()))
 	if managedBy := job.GetManagedBy(); managedBy != "" {
 		fmt.Fprintf(&b, "Managed by:          %s\n", managedBy)
 	}
@@ -286,6 +294,8 @@ func (g *group) runCronAdd(cmd *cobra.Command) error {
 		return err
 	}
 	req.ConcurrencyPolicy = policy
+	req.MaxConcurrentRunCount, _ = cmd.Flags().GetInt32("max-concurrent-runs")
+	req.ShouldRespectSystemLoad, _ = cmd.Flags().GetBool("respect-system-load")
 
 	c, err := g.newClient(cmd)
 	if err != nil {
@@ -297,6 +307,18 @@ func (g *group) runCronAdd(cmd *cobra.Command) error {
 	}
 	_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Created cron job %s\n", job.GetId())
 	return nil
+}
+
+// maxConcurrentRunsLabel is the limit in force: the other policies ignore a
+// stored one and keep a job to a single run.
+func maxConcurrentRunsLabel(job *pb.CronJob) string {
+	if job.GetConcurrencyPolicy() != pb.CronJobConcurrencyPolicy_CRON_JOB_CONCURRENCY_POLICY_ALLOW_CONCURRENT {
+		return "1"
+	}
+	if limit := job.GetMaxConcurrentRunCount(); limit > 0 {
+		return strconv.Itoa(int(limit))
+	}
+	return "no limit"
 }
 
 // cronConcurrencyValues is the --concurrency spelling of each policy, in the
@@ -368,6 +390,17 @@ func (g *group) runCronUpdate(cmd *cobra.Command, id string) error {
 		anyChanged = true
 	}
 
+	if cmd.Flags().Changed("max-concurrent-runs") {
+		v, _ := cmd.Flags().GetInt32("max-concurrent-runs")
+		req.MaxConcurrentRunCount = proto.Int32(v)
+		anyChanged = true
+	}
+	if cmd.Flags().Changed("respect-system-load") {
+		v, _ := cmd.Flags().GetBool("respect-system-load")
+		req.ShouldRespectSystemLoad = proto.Bool(v)
+		anyChanged = true
+	}
+
 	// Prompt: set only when --prompt or --prompt-file was provided.
 	prompt, provided, err := cliutil.ReadPromptFlag(cmd, false)
 	if err != nil {
@@ -379,7 +412,7 @@ func (g *group) runCronUpdate(cmd *cobra.Command, id string) error {
 	}
 
 	if !anyChanged {
-		return fmt.Errorf("no flags provided — use --name, --schedule, --prompt, --agent, --gate, --model, --effort, --tz, --enabled, --run-setup, --zero-output, --chat, or --concurrency")
+		return fmt.Errorf("no flags provided — use --name, --schedule, --prompt, --agent, --gate, --model, --effort, --tz, --enabled, --run-setup, --zero-output, --chat, --concurrency, --max-concurrent-runs, or --respect-system-load")
 	}
 
 	c, err := g.newClient(cmd)

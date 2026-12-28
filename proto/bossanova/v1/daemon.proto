@@ -2444,6 +2444,10 @@ message CreateCronJobRequest {
   // new session. Must be a coordinator or operator chat of a session that is not
   // archived. repo_id may then be empty: the chat's repository is used.
   string target_chat_id = 15;
+  // Mirror CronJob.max_concurrent_run_count (needs ALLOW_CONCURRENT when over 0)
+  // and CronJob.should_respect_system_load. Omitted = 0 and false.
+  int32 max_concurrent_run_count = 16;
+  bool should_respect_system_load = 17;
 }
 
 message CreateCronJobResponse {
@@ -2494,6 +2498,9 @@ message UpdateCronJobRequest {
   // Omitted = leave unchanged; "" = start a new session on each fire again;
   // otherwise a chat, as on CreateCronJobRequest.
   optional string target_chat_id = 15;
+  // Omitted = leave unchanged; otherwise as on CreateCronJobRequest.
+  optional int32 max_concurrent_run_count = 16;
+  optional bool should_respect_system_load = 17;
 }
 
 message UpdateCronJobResponse {

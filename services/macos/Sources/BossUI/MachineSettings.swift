@@ -349,7 +349,7 @@ struct RepoSettingsSections: View {
       SettingsRow("Merge strategy") {
         SettingsSelect(label: "Merge strategy", selection: $settings.mergeStrategy, options: RepoSettings.MergeStrategy.allCases.map { ($0, $0.label) })
       }
-      toggle("Mark ready and merge when checks pass", $settings.canAutoMerge)
+      toggle("Mark ready when checks pass", $settings.canAutoMerge)
       toggle("Merge Dependabot updates", $settings.canAutoMergeDependabot)
       toggle("Repair automatically", $settings.canAutoRepair)
       toggle("Keep branches current", $settings.shouldKeepBranchesCurrent)

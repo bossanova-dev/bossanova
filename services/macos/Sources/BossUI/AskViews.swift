@@ -27,6 +27,8 @@ struct AskActions: View {
   let session: Session
   let ask: RowAsk
   let model: AppModel
+  /// Answers over the list. The menu bar's panel, which has none under it, opens the chat.
+  var answersHere = true
   /// Brings forward the window an action shows in; the menu bar panel passes the way to it.
   var present: @MainActor () -> Void = {}
 
@@ -52,7 +54,7 @@ struct AskActions: View {
       return
     }
     LookedAt.shared.did(session.id)
-    model.perform(action, on: session)
+    if action == .answer, answersHere { model.beginAnswer(session) } else { model.perform(action, on: session) }
     present()
   }
 }

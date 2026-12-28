@@ -348,7 +348,7 @@ private struct RepositoryPage: View {
     }
     Section(titled: "Pull requests") {
       SetPicker("Merge strategy", selection: s.mergeStrategy, options: RepoSettings.MergeStrategy.allCases.map { ($0, $0.label) })
-      SetToggle("Mark ready and merge when checks pass", isOn: s.canAutoMerge)
+      SetToggle("Mark ready when checks pass", isOn: s.canAutoMerge)
       SetToggle("Merge Dependabot updates", isOn: s.canAutoMergeDependabot)
       SetToggle("Repair automatically", isOn: s.canAutoRepair)
       SetToggle("Keep branches current", isOn: s.shouldKeepBranchesCurrent)
@@ -447,6 +447,7 @@ struct SchedulerPage: View {
               .filter { !$0.isEmpty }.joined(separator: " · "))
           Spacer(minLength: 0)
           if job.lastRun == .failed { StatusDot(text: "Failed", intent: .danger) }
+          if job.lastRun == .waiting { StatusDot(text: ScheduleWords.waiting, intent: .warning) }
         }
         .contentShape(Rectangle())
       }

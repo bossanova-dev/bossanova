@@ -463,7 +463,7 @@ func TestFormResizeResyncsTheScrollOffset(t *testing.T) {
 		// still clamped to max scroll), so anything in that band trips
 		// requireOffsetChanged; and an offset landing inside a field's run of
 		// blank rows trips assertViewportTopMatchesOffset, which needs the
-		// viewport's top line to differ from the one above it. 58 clears the
+		// viewport's top line to differ from the one above it. 66 clears the
 		// plateau with enough headroom that adding one more field will not
 		// silently push it back in.
 		//
@@ -472,8 +472,8 @@ func TestFormResizeResyncsTheScrollOffset(t *testing.T) {
 		// that shrinking can still push further down. BOS-567 compacted the
 		// form — content-fit selects, a one-line Prompt — which is what moved
 		// this case off field 5.
-		{name: "cron form grown", to: 58, focused: 5},
-		{name: "cron form shrunk", to: 18, focused: 9},
+		{name: "cron form grown", to: 66, focused: 5},
+		{name: "cron form shrunk", to: 18, focused: 11},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			m := newCronForm(t, 24)

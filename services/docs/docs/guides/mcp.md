@@ -389,6 +389,10 @@ the valid values. Omitting it sends no value, so `create_cron_job` gets `skip` a
 `update_cron_job` leaves the stored policy untouched. See the cron-jobs
 guide's _Overlap and concurrency_ section for what each policy does.
 
+`max_concurrent_runs` caps how many runs of an `allow_concurrent` job work at
+once (`0` is no limit), and `respect_system_load` makes scheduled runs wait while the
+computer is busy. The same section explains both.
+
 `update_repo` accepts `linear_api_key`, `sentry_api_key`, and `sentry_org`. The
 two API keys are **write-only secrets**: set them through `update_repo`
 and `list_repos` and `update_repo` redact them from their

@@ -395,10 +395,12 @@ func registerMutatingTools(server *mcp.Server, backend Backend, opts Options) {
 			Effort:      args.Effort,
 			GateCommand: args.GateCommand,
 			// *bool: nil stays unset so the server applies its own default.
-			ShouldRunSetupCommand: args.ShouldRunSetupCommand,
-			IsZeroOutput:          args.IsZeroOutput,
-			ConcurrencyPolicy:     policy,
-			TargetChatId:          args.TargetChatID,
+			ShouldRunSetupCommand:   args.ShouldRunSetupCommand,
+			IsZeroOutput:            args.IsZeroOutput,
+			ConcurrencyPolicy:       policy,
+			TargetChatId:            args.TargetChatID,
+			MaxConcurrentRunCount:   args.MaxConcurrentRunCount,
+			ShouldRespectSystemLoad: args.ShouldRespectSystemLoad,
 		}
 		out, err := backend.CreateCronJob(ctx, req)
 		if err != nil {
@@ -426,13 +428,15 @@ func registerMutatingTools(server *mcp.Server, backend Backend, opts Options) {
 			IsEnabled: args.IsEnabled,
 			AgentName: args.AgentName,
 			// Optional fields map straight through; nil stays unset (present-only).
-			Model:                 args.Model,
-			Effort:                args.Effort,
-			GateCommand:           args.GateCommand,
-			ShouldRunSetupCommand: args.ShouldRunSetupCommand,
-			IsZeroOutput:          args.IsZeroOutput,
-			ConcurrencyPolicy:     policy,
-			TargetChatId:          args.TargetChatID,
+			Model:                   args.Model,
+			Effort:                  args.Effort,
+			GateCommand:             args.GateCommand,
+			ShouldRunSetupCommand:   args.ShouldRunSetupCommand,
+			IsZeroOutput:            args.IsZeroOutput,
+			ConcurrencyPolicy:       policy,
+			TargetChatId:            args.TargetChatID,
+			MaxConcurrentRunCount:   args.MaxConcurrentRunCount,
+			ShouldRespectSystemLoad: args.ShouldRespectSystemLoad,
 		}
 		out, err := backend.UpdateCronJob(ctx, req)
 		if err != nil {

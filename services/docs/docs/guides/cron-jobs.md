@@ -68,18 +68,20 @@ filters live in the URL, so a filtered link opens the same view.
 Press `n` from the cron list. The form's fields all come from
 `services/boss/api/tui/cron/cron_form.go`:
 
-| Field               | Required? | Notes                                                                                                                                                                 |
-| ------------------- | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Name`              | yes       | Letters, digits, spaces, hyphens, underscores. Up to 80 chars.                                                                                                        |
-| `Repo`              | yes       | Pick from a select of all configured repos.                                                                                                                           |
-| `Prompt`            | yes       | Single-turn prompt the agent runs. Must be self-contained; see the warning below.                                                                                     |
-| `Schedule`          | yes       | 5-field cron expression or one of `@daily` / `@hourly` / `@weekly` / `@monthly`.                                                                                      |
-| `Timezone`          | no        | IANA name (e.g. `America/New_York`). Empty = the daemon's local zone.                                                                                                 |
-| `Gate command`      | no        | Optional command run before each fire; a non-zero exit skips the run. See [Gate command](#gate-command).                                                              |
-| `Concurrency`       | yes       | Defaults to **Skip while previous run is active**. What a fire does while the previous run is still working. See [Overlap and concurrency](#overlap-and-concurrency). |
-| `Run setup command` | yes       | Defaults to **on**. Turn off to skip the repo [setup script](setup-scripts.md) for light jobs. See [Run setup command](#run-setup-command).                           |
-| `Zero output`       | yes       | Defaults to **off**. Turn on for jobs that change nothing in the repo — no worktree, branch, or PR. See [Zero output](#zero-output).                                  |
-| `Enabled`           | yes       | Defaults to on. Disabled rows persist but don't fire.                                                                                                                 |
+| Field                 | Required? | Notes                                                                                                                                                                 |
+| --------------------- | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Name`                | yes       | Letters, digits, spaces, hyphens, underscores. Up to 80 chars.                                                                                                        |
+| `Repo`                | yes       | Pick from a select of all configured repos.                                                                                                                           |
+| `Prompt`              | yes       | Single-turn prompt the agent runs. Must be self-contained; see the warning below.                                                                                     |
+| `Schedule`            | yes       | 5-field cron expression or one of `@daily` / `@hourly` / `@weekly` / `@monthly`.                                                                                      |
+| `Timezone`            | no        | IANA name (e.g. `America/New_York`). Empty = the daemon's local zone.                                                                                                 |
+| `Gate command`        | no        | Optional command run before each fire; a non-zero exit skips the run. See [Gate command](#gate-command).                                                              |
+| `Concurrency`         | yes       | Defaults to **Skip while previous run is active**. What a fire does while the previous run is still working. See [Overlap and concurrency](#overlap-and-concurrency). |
+| `Max concurrent runs` | no        | For **Allow concurrent**: how many runs work at once. Blank = no limit. See [Limit the runs that work at once](#limit-the-runs-that-work-at-once).                    |
+| `Respect system load` | yes       | Defaults to off. Scheduled runs wait while the computer is short of processor or memory. See [Respect system load](#respect-system-load).                             |
+| `Run setup command`   | yes       | Defaults to **on**. Turn off to skip the repo [setup script](setup-scripts.md) for light jobs. See [Run setup command](#run-setup-command).                           |
+| `Zero output`         | yes       | Defaults to **off**. Turn on for jobs that change nothing in the repo — no worktree, branch, or PR. See [Zero output](#zero-output).                                  |
+| `Enabled`             | yes       | Defaults to on. Disabled rows persist but don't fire.                                                                                                                 |
 
 When agent runners are available, the form includes an **Agent** selector.
 New jobs default to **Daemon default**; choose a runner to pin the job to it.
@@ -359,17 +361,22 @@ When the schedule's next tick arrives, the daemon's scheduler
 ([`services/bossd/internal/cron/scheduler.go`](https://github.com/bossanova-dev/bossanova/blob/main/services/bossd/internal/cron/scheduler.go))
 runs `fire()`:
 
-1. **Re-fetch the job.** A job that was disabled or deleted between
+1. **System load.** If the job [respects system load](#respect-system-load)
+   and the computer is busy, the fire waits for room before anything else.
+2. **Re-fetch the job.** A job that was disabled or deleted between
    the tick scheduling and the actual fire is skipped (skip reasons
    `disabled` and `db_fetch_error` are logged but not surfaced).
-2. **Overlap check.** If the job's last spawned session is still
+3. **Overlap check.** If the job's last spawned session is still
    active and not archived, the fire is skipped with
-   `overlap_prev_active`. See the next section.
-3. **Concurrency cap.** A counting semaphore limits simultaneous
+   `overlap_prev_active`. An `Allow concurrent` job at its
+   [limit of working runs](#limit-the-runs-that-work-at-once) is skipped
+   with `max_concurrent_runs`. See
+   [Overlap and concurrency](#overlap-and-concurrency).
+4. **Concurrency cap.** A counting semaphore limits simultaneous
    fires across **all** cron jobs to 3 by default
    (`DefaultMaxConcurrent` in `scheduler.go`). Extra fires block
    until a slot frees up.
-4. **Gate command.** If a [gate command](#gate-command) is set, it runs
+5. **Gate command.** If a [gate command](#gate-command) is set, it runs
    now, _before_ any worktree exists. A zero exit lets the fire
    proceed; anything else blocks it, with `next_run_at` still advancing
    and no session created. A non-zero exit records `gated` (`STATUS`
@@ -378,14 +385,14 @@ runs `fire()`:
    See [Outcome](#outcome). The gate runs on **every** fire (scheduled
    and manual [Run now](#run-a-job-ad-hoc) alike), so a manual run is
    also blocked when the gate fails.
-5. **Spawn.** A worktree is created on a fresh branch; your repo's
+6. **Spawn.** A worktree is created on a fresh branch; your repo's
    [setup script](setup-scripts.md) runs **unless [Run setup
    command](#run-setup-command) is off**; and the agent plugin starts
    the agent inside it with the cron job's prompt as the first turn.
    When [Zero output](#zero-output) is on, none of that provisioning
    happens: the agent starts in the repository checkout with no
    worktree, branch or PR.
-6. **Persist.** `last_run_session_id`, `last_run_at`, and
+7. **Persist.** `last_run_session_id`, `last_run_at`, and
    `next_run_at` are written to the cron job row, so the list view's
    `LAST RUN` and `NEXT RUN` columns update on the next poll.
 
@@ -482,6 +489,52 @@ Cron fires interact with parallel sessions in two places:
   frees up. Tune by setting `MaxConcurrent` on the scheduler (today
   this is wired internally, not exposed in `settings.json`).
 
+### Limit the runs that work at once
+
+An `Allow concurrent` job starts a new run every time it fires, so a slow
+builder on a short schedule piles up. **Max concurrent runs** (`Most runs at
+once` on the web, the Mac and the iPhone) caps it: with a limit of 3, a fire
+that finds 3 of the job's runs working is skipped with `max_concurrent_runs`.
+
+Only runs whose agent is still working count, by the same test as _in
+progress_ above. A build that opened its pull request and waits on checks or
+review does not, so finished work never holds up the next build. The limit also
+applies to [Run now](#run-a-job-ad-hoc). It has no use under the other two
+policies, which already keep a job to one run, so the daemon refuses it there.
+
+### Respect system load
+
+Turn on **Respect system load** and the job's scheduled runs wait while the
+computer is busy, instead of adding to the pile. `STATUS` shows
+`waiting (busy)` in the meantime. A waiting run looks again every minute and
+starts once there is room. If the job's next scheduled time arrives first, that
+fire takes its place, so waiting runs never build up. [Run
+now](#run-a-job-ad-hoc) does not wait.
+
+There is no number to choose. The daemon works out what the computer has room
+for from its hardware, and calls it busy when either is true:
+
+- **Processor.** The one-minute load average is at or above 85% of the cores, or
+  leaves fewer than 2 cores free. A 10-core computer is busy at a load of 8, and
+  a 32-core one at 27.2.
+- **Memory.** Less than a tenth of the memory is available, with a floor of
+  2 GB. On a computer with less than 8 GB the floor is a quarter.
+
+A run started in the last minute counts as 2 cores and 2 GB, because the load
+average takes that long to show it. Jobs due at the same minute therefore start
+a few at a time. Where the daemon has no way to read the load, no run waits.
+
+Set both from the TUI, web, Mac and iPhone forms, with `--max-concurrent-runs` and
+`--respect-system-load` on `boss cron add` and `boss cron update`, with the
+`max_concurrent_runs` and `respect_system_load` arguments of the
+`create_cron_job` and `update_cron_job` MCP tools, or with the
+`maxConcurrentRuns` and `respectSystemLoad` keys of a cron in
+[`.boss-project.json`](project-config.md):
+
+```sh
+boss cron update <cron-id> --concurrency allow-concurrent --max-concurrent-runs 3 --respect-system-load
+```
+
 For broader patterns on running many sessions at once, see
 [Worktrees → Multiple sessions](../concepts/worktrees.md#multiple-sessions).
 
@@ -498,8 +551,9 @@ Specifically:
   job's timezone, so it reflects the runner's current decision:
   not a snapshot from when you last edited the row.
 - **`STATUS`** reflects the spawned session's state: `Running` while
-  the agent is active, `gating` while a [gate command](#gate-command) is
-  running, `gated` if the last tick was blocked because the gate ran and
+  the agent is active, `waiting (busy)` while a due run waits for a
+  [calm computer](#respect-system-load), `gating` while a
+  [gate command](#gate-command) is running, `gated` if the last tick was blocked because the gate ran and
   said no, `failed` when session launch failed (`fire_failed`) or the
   gate **could not run at all** (`gate_failed`), `idle` otherwise.
   Both gate outcomes are remembered across restarts; a later successful

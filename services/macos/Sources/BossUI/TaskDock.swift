@@ -1,34 +1,57 @@
+import AppKit
 import BossClient
 import BossCore
+import Carbon.HIToolbox
 import Sharing
 import SwiftUI
 
 /// What a chat registered that it needs the person for: its words, the answers it offers, and a
 /// field for their own. The answer goes to the chat that asked; Dismiss tells it not to wait.
-struct TaskDock: View {
+struct TaskDock<Foot: View>: View {
   let task: HumanTask
   let session: Session
   let model: AppModel
+  /// Who asks, over the question. A Catch up card says so itself, and has `foot` instead.
+  var head: Text?
+  /// Names the chat that asked once it has the answer, where another chat is open.
+  var askedBy: String?
   /// Shows each offered answer's key, where the digits pick them.
   var hasDigits = false
+  /// The reply box under it takes the person's own words.
+  var isRepliedBelow = false
+  /// Folds the card again, leaving the task open. One that folds has keys of its own.
+  var later: (() -> Void)?
+  /// The field takes the keyboard as the card opens, when there is nothing to pick instead.
+  var isReadyToType = false
+  /// Where the card puts the focus when Return is pressed on it.
+  var takesFocus: Binding<Bool> = .constant(false)
+  var onDone: () -> Void = {}
+  /// The card's own buttons, before the task's.
+  @ViewBuilder let foot: Foot
   @SharedReader(.organizations) var organizations
   @State private var isClosing = false
   /// Who it can be handed to; empty where nobody else could open it.
   @State private var takers: [OrganizationMember] = []
   @FocusState private var isFocused: Bool
-  /// Where the card puts the focus when Return is pressed on it.
-  var takesFocus: Binding<Bool> = .constant(false)
-
-  var words: Binding<String> { model.draft(.task(task.id)) }
-  var typed: String { words.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines) }
 
   var body: some View {
     VStack(alignment: .leading, spacing: Scale.sp10) {
+      if let head {
+        HStack(spacing: Scale.sp6) {
+          StatusGlyph(kind: .answer)
+          head.lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+          acts.fixedSize()
+          if let later { Button("Later", action: later).quietButton() }
+        }
+        .font(.system(size: Scale.fsMini))
+        .foregroundStyle(Palette.secondary)
+        .padding(.trailing, -Scale.sp6)
+      }
       if let line = session.waitingLine(task) {
         Text(line).font(.system(size: Scale.fsSmall)).foregroundStyle(Palette.secondary)
       }
       Text(task.title)
-        .font(.system(size: Scale.fsRegular, weight: .semibold))
+        .font(.system(size: Scale.fs18, weight: .semibold))
         .foregroundStyle(Token.text)
         .fixedSize(horizontal: false, vertical: true)
       if !task.body.isEmpty {
@@ -37,41 +60,25 @@ struct TaskDock: View {
           .frame(maxHeight: Scale.sp48 * 5)
           .fixedSize(horizontal: false, vertical: true)
       }
-      if !task.options.isEmpty {
-        FlowLayout(spacing: Scale.sp6) {
-          ForEach(Array(task.options.enumerated()), id: \.offset) { i, option in
-            Button { close(option) } label: {
-              if hasDigits { DigitChip(key: "\(i + 1)", isArmed: false) }
-              Text(option)
-            }
-            .secondaryButton(.page, dims: false)
-          }
+      if !task.options.isEmpty { AnswerOptions(options: task.options, digits: hasDigits ? ChatQuestion.maxDigit : 0) { close(task.options[$0]) } }
+      if !isRepliedBelow {
+        OwnAnswer(
+          prompt: task.options.isEmpty ? "Write an answer" : "Or write your own answer", words: model.draft(.task(task.id)), isFocused: $isFocused,
+          takesFocus: isReadyToType && task.options.isEmpty
+        ) { close($0) }
+      }
+      if head == nil {
+        HStack(spacing: Scale.sp6) {
+          foot
+          Spacer(minLength: 0)
+          // On the line of the card's own, which stand off from the answer.
+          acts.fixedSize().padding(.top, Scale.sp10)
         }
       }
-      TextField(task.options.isEmpty ? "Write an answer" : "Or write your own answer", text: words, axis: .vertical)
-        .textFieldStyle(.plain)
-        .lineLimit(1...8)
-        .font(.system(size: Scale.fsSmall))
-        .foregroundStyle(Token.text)
-        .focused($isFocused)
-        .onSubmit(send)
-        .onExitCommand { isFocused = false }
-        .padding(.horizontal, Scale.sp12)
-        .padding(.vertical, Scale.sp8)
-        .overlay(RoundedRectangle(cornerRadius: Scale.rControl).strokeBorder(Token.chipBorder, lineWidth: 1))
-        .accessibilityLabel("Your answer")
-      // A chat list's column is too narrow for the long name beside Assign.
-      ViewThatFits(in: .horizontal) {
-        controls(send: "Send answer")
-        controls(send: "Send")
-      }
     }
+    .answerBox()
+    .background { if later != nil { TakesKeys(take: take) } }
     .disabled(isClosing || !model.capabilities.contains(.answerQuestions))
-    .padding(.vertical, Scale.sp12)
-    .padding(.horizontal, Scale.sp14)
-    .frame(maxWidth: .infinity, alignment: .leading)
-    .background(RoundedRectangle(cornerRadius: Scale.rGroup).fill(Palette.accentSoft))
-    .overlay(RoundedRectangle(cornerRadius: Scale.rGroup).strokeBorder(Token.accent.opacity(0.45), lineWidth: 1))
     // Agent text is untrusted: its links open only when they are http, https or mailto.
     .environment(\.openURL, OpenURLAction { url in isSafeProseLink(url) ? .systemAction : .discarded })
     .accessibilityElement(children: .contain)
@@ -84,10 +91,8 @@ struct TaskDock: View {
     }
   }
 
-  func controls(send name: String) -> some View {
-    HStack(spacing: Scale.sp6) {
-      Spacer(minLength: 0)
-      Button("Dismiss") { close(nil) }.secondaryButton()
+  @ViewBuilder var acts: some View {
+    HStack(spacing: 0) {
       if !takers.isEmpty {
         DropdownMenu(edge: .trailing) {
           ForEach(takers) { member in
@@ -96,14 +101,25 @@ struct TaskDock: View {
         } label: {
           Text("Assign")
         }
-        .secondaryButton()
+        .quietButton()
       }
-      Button(name, action: send).primaryButton().disabled(typed.isEmpty).accessibilityLabel("Send answer")
+      Button("Dismiss") { close(nil) }.quietButton()
     }
   }
 
-  func send() {
-    if !typed.isEmpty { close(String(typed.prefix(HumanTask.maxAnswer))) }
+  /// Heard while no field has the keyboard: a number answers, Return goes to the field, Esc folds.
+  func take(_ event: NSEvent) -> Bool {
+    guard event.modifierFlags.isDisjoint(with: [.command, .control, .option]), !event.isARepeat else { return false }
+    switch Int(event.keyCode) {
+    case kVK_Escape: later?()
+    case kVK_Return, kVK_ANSI_KeypadEnter: isFocused = true
+    default:
+      guard hasDigits, model.capabilities.contains(.answerQuestions), let n = Int(event.charactersIgnoringModifiers ?? ""),
+        (1...ChatQuestion.maxDigit).contains(n), n <= task.options.count
+      else { return false }
+      close(task.options[n - 1])
+    }
+    return true
   }
 
   var organization: Organization? { organizations.first { $0.id == session.organizationID } }
@@ -112,7 +128,7 @@ struct TaskDock: View {
     guard !isClosing else { return }
     isClosing = true
     Task {
-      await model.assignTask(task, of: session, to: member)
+      if await model.assignTask(task, of: session, to: member) { onDone() }
       isClosing = false
     }
   }
@@ -122,8 +138,20 @@ struct TaskDock: View {
     isClosing = true
     Task {
       // Closed, it stays off until the list is read again without it.
-      isClosing = await model.closeTask(task, of: session, answer: answer)
+      isClosing = await model.closeTask(task, of: session, answer: answer, askedBy: askedBy)
+      if isClosing { onDone() }
     }
+  }
+}
+
+extension TaskDock where Foot == EmptyView {
+  init(
+    task: HumanTask, session: Session, model: AppModel, head: Text, askedBy: String? = nil, hasDigits: Bool = false, isRepliedBelow: Bool = false,
+    later: (() -> Void)? = nil, onDone: @escaping () -> Void = {}
+  ) {
+    self.init(
+      task: task, session: session, model: model, head: head, askedBy: askedBy, hasDigits: hasDigits, isRepliedBelow: isRepliedBelow,
+      later: later, isReadyToType: later != nil, onDone: onDone) {}
   }
 }
 
@@ -134,11 +162,13 @@ struct CardTask: View {
   let model: AppModel
   let keys: CardKeys
   let actions: [CardAction]
-  @State private var takesFocus = false
+  let isAlone: Bool
+  @State var takesFocus = false
 
   var body: some View {
-    TaskDock(task: task, session: session, model: model, hasDigits: true, takesFocus: $takesFocus)
-    CardActions(needID: Need.id(session.id, task: task.id), actions: actions, hasPrimary: false, keys: keys, digits: hidden)
+    TaskDock(task: task, session: session, model: model, hasDigits: true, isReadyToType: isAlone, takesFocus: $takesFocus) {
+      CardActions(needID: Need.id(session.id, task: task.id), actions: actions, hasPrimary: false, keys: keys, digits: hidden)
+    }
   }
 
   /// Keys whose buttons are in the dock: a digit for each offered answer, and Return for the field.

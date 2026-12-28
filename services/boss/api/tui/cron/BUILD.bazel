@@ -29,6 +29,7 @@ go_test(
         "client_test.go",
         "cron_failed_fires_test.go",
         "cron_form_test.go",
+        "cron_limits_test.go",
         "cron_list_test.go",
         "cron_list_update_test.go",
         "destructive_row_pending_test.go",

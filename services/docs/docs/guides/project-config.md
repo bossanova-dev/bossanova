@@ -446,6 +446,8 @@ A cron must name a daemon entry that has a `path`.
 | `runSetupCommand`   | Run the setup script first (default `true`)                                      |
 | `zeroOutput`        | Zero-output job (default `false`)                                                |
 | `concurrencyPolicy` | `skip` (default), `cancel-in-progress` or `allow-concurrent`                     |
+| `maxConcurrentRuns` | With `allow-concurrent`: how many runs work at once; `0` (default) is no limit   |
+| `respectSystemLoad` | Scheduled runs wait while the computer is busy (default `false`)                 |
 | `enabled`           | Absent: not managed                                                              |
 | `daemons`           | `daemons[]` names that run it; is omittable only when exactly one entry exists   |
 

@@ -52,14 +52,48 @@ extension KeyboardFocusTests {
       #expect(calls.first?.hasPrefix("send ") == true)
     }
 
-    @Test("The chats start with what one of them asks, unless that chat is open beside them @human-tasks.AC553202")
-    func theListStartsWithTheQuestion() throws {
-      let session = try #require(Self.world.sessions.first { $0.id == "s-question" })
-      let model = AppModel(preferences: UserDefaults(suiteName: "page-\(UUID().uuidString)")!)
-      func listed(beside chatID: String?) -> String? { ListedTask(session: session, model: model, shownChatID: chatID).task?.id }
+    @Test("What another chat asks is one line over the reply box, and a number answers it there @human-tasks.AC555301")
+    func anotherChatsQuestionIsAnsweredHere() async throws {
+      var w = FakeBackend.World.preview
+      w.askTasks(of: "s-question")
+      let sent = try await openLine(w) { page in press("2", 19, in: page.window) }
+      #expect(sent.calls == ["answer task task-plan Free"])
+      #expect(sent.banner == "Sent to boss-build")
+    }
 
-      #expect(listed(beside: "another") == "task-plan")
-      #expect(listed(beside: session.attention.targetChatID) == nil)
+    @Test("Typing in the opened card writes the answer, not a message to the chat shown @human-tasks.AC555301")
+    func typingGoesToTheCard() async throws {
+      var w = FakeBackend.World.preview
+      w.askTasks(of: "s-question")
+      let sent = try await openLine(w) { page in
+        press("h", 4, in: page.window)
+        let editor = try #require(SessionPageHost.editor(in: page.window))
+        editor.insertText("alf", replacementRange: editor.selectedRange())
+        ChatListKeysTests.key(36, "\r", in: page.window)
+      }
+      #expect(sent.calls == ["answer task task-plan half"])
+    }
+
+    /// Presses a key as the window hears it: the opened card first, then the page.
+    func press(_ character: String, _ code: UInt16, in window: NSWindow) {
+      let event = NSEvent.keyEvent(
+        with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil,
+        characters: character, charactersIgnoringModifiers: character, isARepeat: false, keyCode: code)!
+      if window.contentView.flatMap(CatchUpKeysTests.Page.ear)?.hears(event) != true { _ = StrayTyping.take(event) }
+    }
+
+    /// Opens the chat that asks nothing, presses the line over its reply box, then does `act`.
+    func openLine(_ world: FakeBackend.World, _ act: (SessionPageHost) async throws -> Void) async throws -> (calls: [String], banner: String?) {
+      var sent: (calls: [String], banner: String?) = ([], nil)
+      try await SessionPageHost.open("s-question", width: 1100, world: world, { s, m in ChatsView(session: s, model: m).onAppear { m.selectedChatID = "c-q2" } }) { page in
+        #expect(try await page.pressButton("boss-build asks: Which plan do we show first?"))
+        for _ in 0..<80 where SessionPageHost.editableFields(in: page.window.contentView!).count < 2 { try await Task.sleep(for: .milliseconds(25)) }
+        page.window.makeFirstResponder(nil)
+        try await act(page)
+        for _ in 0..<80 where page.model.banner == nil { try await Task.sleep(for: .milliseconds(25)) }
+        sent = (page.fake.calls.filter { $0.hasPrefix("send ") || $0.hasPrefix("answer ") }, page.model.banner?.text)
+      }
+      return sent
     }
 
     struct Box: View {

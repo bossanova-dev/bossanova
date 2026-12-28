@@ -49,7 +49,9 @@ extension KeyboardFocusTests {
       }
     }
 
-    func begin(_ ids: [String], tasks: [HumanTask] = [], _ body: (Page) async throws -> Void) async throws {
+    func begin(
+      _ ids: [String], tasks: [HumanTask] = [], isAnswer: Bool = false, change: (inout FakeBackend.World) -> Void = { _ in }, _ body: (Page) async throws -> Void
+    ) async throws {
       var world = FakeBackend.World.preview
       for i in world.sessions.indices {
         world.sessions[i].attention.actions = ["s-merge": [.merge], "s-question": [.answer]][world.sessions[i].id] ?? []
@@ -58,6 +60,7 @@ extension KeyboardFocusTests {
         world.sessions[i].humanTasks = tasks
         world.sessions[i].attention.humanTaskID = first.id
       }
+      change(&world)
       let fake = FakeBackend(world)
       try await withDependencies {
         $0.backend = BackendRouter(fake)
@@ -68,12 +71,12 @@ extension KeyboardFocusTests {
         let sessions = SharedReader(.sessions)
         let transcript = SharedReader(.transcript("s-question", "c-q1"))
         let chats = SharedReader(.chats("s-question"))
-        for _ in 0..<160 where sessions.wrappedValue.sessions != world.sessions || !transcript.wrappedValue.exists || chats.wrappedValue.chats.isEmpty {
+        for _ in 0..<160 where sessions.wrappedValue.sessions != world.sessions || transcript.wrappedValue.messages != world.transcripts["c-q1"]?.messages || chats.wrappedValue.chats.isEmpty {
           try await Task.sleep(for: .milliseconds(25))
         }
         let window = OffscreenWindow(width: 1100, height: 800)
         let keys = CardKeys()
-        model.beginCatchUp(ids)
+        if isAnswer { model.catchUp = CatchUp(ids: ids, isAnswer: true) } else { model.beginCatchUp(ids) }
         window.contentView = NSHostingView(rootView: Host(model: model, sessions: sessions, keys: keys))
         window.orderFront(nil)
         defer {
@@ -122,6 +125,33 @@ extension KeyboardFocusTests {
         page.press("\r", 36)
         let isTyping = try await page.until { AppModel.isTextEntry(page.window.firstResponder) }
         #expect(isTyping)
+      }
+    }
+
+    @Test("One session's answer closes by itself with a line, and has nothing to skip to @human-tasks.AC555302")
+    func oneAnswerClosesByItself() async throws {
+      try await begin(["s-question"], isAnswer: true) { page in
+        page.press("j")
+        #expect(page.model.catchUp?.currentID == "s-question")
+        page.press("1")
+        let isOver = try await page.until { page.model.catchUp == nil }
+        #expect(isOver && page.model.banner?.text == "Answer sent")
+      }
+    }
+
+    @Test("A question asked in plain words is answered on its card @human-tasks.AC555302")
+    func aQuestionInWordsIsAnsweredOnItsCard() async throws {
+      func ask(_ w: inout FakeBackend.World) {
+        w.transcripts["c-q1"] = Transcript(messages: [ChatMessage(id: 1, role: .assistant, text: "Both work.\n\nWhich one first?")], exists: true)
+      }
+      try await begin(["s-question"], isAnswer: true, change: ask) { page in
+        let isTyping = try await page.until { AppModel.isTextEntry(page.window.firstResponder) }
+        try #require(isTyping, "with nothing to pick, the field is ready to type in")
+        let editor = try #require(page.window.firstResponder as? NSTextView)
+        editor.insertText("The small one", replacementRange: editor.selectedRange())
+        ChatListKeysTests.key(36, "\r", in: page.window)
+        let isOver = try await page.until { page.model.catchUp == nil }
+        #expect(isOver && page.fake.calls.contains { $0.hasPrefix("send ") && $0.contains("The small one") })
       }
     }
 

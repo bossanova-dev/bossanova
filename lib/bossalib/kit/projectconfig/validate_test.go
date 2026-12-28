@@ -86,6 +86,7 @@ func TestValidate(t *testing.T) {
 		{"gate absolute", "cloud.triggers[0].gate.scriptPath: ", set(trig(0), "gate", map[string]any{"scriptPath": "/x.sh"})},
 		{"gate whitespace", "cloud.triggers[0].gate.scriptPath: ", set(trig(0), "gate", map[string]any{"scriptPath": "a b.sh"})},
 		{"gate missing path", "cloud.triggers[0].gate.scriptPath: ", set(trig(0), "gate", map[string]any{"timeoutSeconds": 5})},
+		{"run limit without allow-concurrent", "crons[1].maxConcurrentRuns: needs concurrencyPolicy", both(set(cron(1), "maxConcurrentRuns", 3), set(cron(1), "concurrencyPolicy", "skip"))},
 		{"negative cooldown", "cloud.triggers[0].cooldownSeconds: ", set(trig(0), "cooldownSeconds", -1)},
 		{"empty organization", "cloud.organization: ", set([]any{"cloud"}, "organization", "")},
 		{"webhook url required", "cloud.webhooks[1].url: required", set([]any{"cloud", "webhooks", 1}, "url", "")},

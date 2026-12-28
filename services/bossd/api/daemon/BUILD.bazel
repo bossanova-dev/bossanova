@@ -373,6 +373,7 @@ go_test(
         "credential_roster_enrollment_test.go",
         "credential_roster_test.go",
         "cron_effort_test.go",
+        "cron_limits_test.go",
         "cron_target_test.go",
         "cron_test.go",
         "daemon_settings_test.go",

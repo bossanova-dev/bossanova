@@ -438,9 +438,12 @@ func TestToolSurfaceSizeRatchet(t *testing.T) {
 	// method. update_repo gains should_copy_env_files (boss repo update
 	// --copy-env-files); register_repo and clone_and_register_repo argument docs
 	// that restated the argument names pay for it.
+	// RE-PINNED DOWN 2026-12-28: 103 tools / 77,475 bytes (-8 bytes), same
+	// method. The cron tools gain max_concurrent_runs and respect_system_load;
+	// shorter broadcast selector and note repo_id docs pay for them.
 	const (
 		maxToolCount   = 103
-		maxSchemaBytes = 77483
+		maxSchemaBytes = 77475
 	)
 
 	const perTurnCost = "Every tool's name, description and input schema is resident in the cached prompt prefix and is re-paid on EVERY turn of EVERY session, on both providers — Codex cannot even shed it to a subagent."

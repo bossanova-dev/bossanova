@@ -125,6 +125,7 @@ private struct SchedulerContentPage: View {
     HStack(spacing: Scale.sp8) {
       Spacer(minLength: 0)
       if job.lastRun == .failed { StatusDot(text: "Failed", intent: .danger) }
+      if job.lastRun == .waiting { StatusDot(text: ScheduleWords.waiting, intent: .warning) }
       if job.isProjectFile { RolePill(text: "Project file", isMuted: true).help("Defined by the repository’s .boss-project.json") }
       RowMenuButton(label: "Actions for \(job.name)") {
         Button(job.isEnabled ? "Pause" : "Resume") { setEnabled(job, !job.isEnabled) }
@@ -167,6 +168,7 @@ private struct SchedulerContentPage: View {
     var parts: [String] = []
     switch job.lastRun {
     case .running: parts.append("Running now")
+    case .waiting: parts.append(ScheduleWords.waiting)
     case .gating: parts.append("Checking its gate")
     case .failed: parts.append("Last run failed \(RelativeTime.since(job.lastRunAt, now: now)) ago")
     case .gated: parts.append("Last run skipped by its gate \(RelativeTime.since(job.lastRunAt, now: now)) ago")

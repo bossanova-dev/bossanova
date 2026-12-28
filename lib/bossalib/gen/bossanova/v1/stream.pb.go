@@ -7295,9 +7295,12 @@ type CreateCronJobCommand struct {
 	Effort     string      `protobuf:"bytes,15,opt,name=effort,proto3" json:"effort,omitempty"`
 	// Mirrors CreateCronJobRequest.target_chat_id. bosso sends it only to a
 	// daemon advertising cron_job.target_chat.
-	TargetChatId  string `protobuf:"bytes,16,opt,name=target_chat_id,json=targetChatId,proto3" json:"target_chat_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	TargetChatId string `protobuf:"bytes,16,opt,name=target_chat_id,json=targetChatId,proto3" json:"target_chat_id,omitempty"`
+	// Mirror CreateCronJobRequest in daemon.proto.
+	MaxConcurrentRunCount   int32 `protobuf:"varint,17,opt,name=max_concurrent_run_count,json=maxConcurrentRunCount,proto3" json:"max_concurrent_run_count,omitempty"`
+	ShouldRespectSystemLoad bool  `protobuf:"varint,18,opt,name=should_respect_system_load,json=shouldRespectSystemLoad,proto3" json:"should_respect_system_load,omitempty"`
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
 }
 
 func (x *CreateCronJobCommand) Reset() {
@@ -7442,6 +7445,20 @@ func (x *CreateCronJobCommand) GetTargetChatId() string {
 	return ""
 }
 
+func (x *CreateCronJobCommand) GetMaxConcurrentRunCount() int32 {
+	if x != nil {
+		return x.MaxConcurrentRunCount
+	}
+	return 0
+}
+
+func (x *CreateCronJobCommand) GetShouldRespectSystemLoad() bool {
+	if x != nil {
+		return x.ShouldRespectSystemLoad
+	}
+	return false
+}
+
 // UpdateCronJobCommand asks the daemon to mutate an existing cron job. Mutable
 // fields are optional. Fields mirror daemon.proto's UpdateCronJobRequest.
 // Replies with CommandResult carrying an UpdateCronJobResponse (update_cron_job = 21).
@@ -7471,9 +7488,12 @@ type UpdateCronJobCommand struct {
 	SealedBody *SealedBody `protobuf:"bytes,14,opt,name=sealed_body,json=sealedBody,proto3" json:"sealed_body,omitempty"`
 	Effort     *string     `protobuf:"bytes,15,opt,name=effort,proto3,oneof" json:"effort,omitempty"`
 	// Mirrors UpdateCronJobRequest.target_chat_id.
-	TargetChatId  *string `protobuf:"bytes,16,opt,name=target_chat_id,json=targetChatId,proto3,oneof" json:"target_chat_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	TargetChatId *string `protobuf:"bytes,16,opt,name=target_chat_id,json=targetChatId,proto3,oneof" json:"target_chat_id,omitempty"`
+	// Mirror UpdateCronJobRequest in daemon.proto.
+	MaxConcurrentRunCount   *int32 `protobuf:"varint,17,opt,name=max_concurrent_run_count,json=maxConcurrentRunCount,proto3,oneof" json:"max_concurrent_run_count,omitempty"`
+	ShouldRespectSystemLoad *bool  `protobuf:"varint,18,opt,name=should_respect_system_load,json=shouldRespectSystemLoad,proto3,oneof" json:"should_respect_system_load,omitempty"`
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
 }
 
 func (x *UpdateCronJobCommand) Reset() {
@@ -7616,6 +7636,20 @@ func (x *UpdateCronJobCommand) GetTargetChatId() string {
 		return *x.TargetChatId
 	}
 	return ""
+}
+
+func (x *UpdateCronJobCommand) GetMaxConcurrentRunCount() int32 {
+	if x != nil && x.MaxConcurrentRunCount != nil {
+		return *x.MaxConcurrentRunCount
+	}
+	return 0
+}
+
+func (x *UpdateCronJobCommand) GetShouldRespectSystemLoad() bool {
+	if x != nil && x.ShouldRespectSystemLoad != nil {
+		return *x.ShouldRespectSystemLoad
+	}
+	return false
 }
 
 // DeleteCronJobCommand asks the daemon to remove a cron job.
@@ -15437,7 +15471,7 @@ const file_bossanova_v1_stream_proto_rawDesc = "" +
 	"session_id\x18\x02 \x01(\tR\tsessionId\"\x12\n" +
 	"\x10ListReposCommand\"\x13\n" +
 	"\x11ListAgentsCommand\"\x15\n" +
-	"\x13ListCronJobsCommand\"\x8e\x06\n" +
+	"\x13ListCronJobsCommand\"\x90\a\n" +
 	"\x14CreateCronJobCommand\x12\x1d\n" +
 	"\arepo_id\x18\x01 \x01(\tB\x04\x90\xf4\x18\x01R\x06repoId\x12\x18\n" +
 	"\x04name\x18\x02 \x01(\tB\x04\x90\xf4\x18\x01R\x04name\x12\x1c\n" +
@@ -15459,10 +15493,12 @@ const file_bossanova_v1_stream_proto_rawDesc = "" +
 	"\vsealed_body\x18\x0e \x01(\v2\x18.bossanova.v1.SealedBodyB\x04\x90\xf4\x18\x01R\n" +
 	"sealedBody\x12\x1c\n" +
 	"\x06effort\x18\x0f \x01(\tB\x04\x90\xf4\x18\x01R\x06effort\x12*\n" +
-	"\x0etarget_chat_id\x18\x10 \x01(\tB\x04\x90\xf4\x18\x01R\ftargetChatIdB\x1b\n" +
+	"\x0etarget_chat_id\x18\x10 \x01(\tB\x04\x90\xf4\x18\x01R\ftargetChatId\x12=\n" +
+	"\x18max_concurrent_run_count\x18\x11 \x01(\x05B\x04\x90\xf4\x18\x01R\x15maxConcurrentRunCount\x12A\n" +
+	"\x1ashould_respect_system_load\x18\x12 \x01(\bB\x04\x90\xf4\x18\x01R\x17shouldRespectSystemLoadB\x1b\n" +
 	"\x19_should_run_setup_commandB\x11\n" +
 	"\x0f_is_zero_outputB\x15\n" +
-	"\x13_concurrency_policy\"\xd0\a\n" +
+	"\x13_concurrency_policy\"\x98\t\n" +
 	"\x14UpdateCronJobCommand\x12\x14\n" +
 	"\x02id\x18\x01 \x01(\tB\x04\x90\xf4\x18\x01R\x02id\x12\x1d\n" +
 	"\x04name\x18\x02 \x01(\tB\x04\x90\xf4\x18\x01H\x00R\x04name\x88\x01\x01\x12!\n" +
@@ -15485,7 +15521,9 @@ const file_bossanova_v1_stream_proto_rawDesc = "" +
 	"\vsealed_body\x18\x0e \x01(\v2\x18.bossanova.v1.SealedBodyB\x04\x90\xf4\x18\x01R\n" +
 	"sealedBody\x12!\n" +
 	"\x06effort\x18\x0f \x01(\tB\x04\x90\xf4\x18\x01H\fR\x06effort\x88\x01\x01\x12/\n" +
-	"\x0etarget_chat_id\x18\x10 \x01(\tB\x04\x90\xf4\x18\x01H\rR\ftargetChatId\x88\x01\x01B\a\n" +
+	"\x0etarget_chat_id\x18\x10 \x01(\tB\x04\x90\xf4\x18\x01H\rR\ftargetChatId\x88\x01\x01\x12B\n" +
+	"\x18max_concurrent_run_count\x18\x11 \x01(\x05B\x04\x90\xf4\x18\x01H\x0eR\x15maxConcurrentRunCount\x88\x01\x01\x12F\n" +
+	"\x1ashould_respect_system_load\x18\x12 \x01(\bB\x04\x90\xf4\x18\x01H\x0fR\x17shouldRespectSystemLoad\x88\x01\x01B\a\n" +
 	"\x05_nameB\t\n" +
 	"\a_promptB\v\n" +
 	"\t_scheduleB\v\n" +
@@ -15499,7 +15537,9 @@ const file_bossanova_v1_stream_proto_rawDesc = "" +
 	"\x13_concurrency_policyB\r\n" +
 	"\v_managed_byB\t\n" +
 	"\a_effortB\x11\n" +
-	"\x0f_target_chat_id\"&\n" +
+	"\x0f_target_chat_idB\x1b\n" +
+	"\x19_max_concurrent_run_countB\x1d\n" +
+	"\x1b_should_respect_system_load\"&\n" +
 	"\x14DeleteCronJobCommand\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\"&\n" +
 	"\x14RunCronJobNowCommand\x12\x0e\n" +

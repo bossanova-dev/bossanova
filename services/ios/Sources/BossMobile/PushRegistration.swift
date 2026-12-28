@@ -22,7 +22,7 @@ public final class PushRegistration: NSObject {
     /// Leaves the notification extension the keys that open a question; none takes them back.
     var share: @MainActor ([KeyRef: Data]) -> Void = { _ in }
     /// Tells the person an answer did not go, as a notification of its own.
-    var warn: @MainActor (_ title: String, _ body: String, _ sessionID: String) -> Void = { _, _, _ in }
+    var warn: @MainActor (_ title: String, _ body: String, _ sessionID: String, _ chatID: String) -> Void = { _, _, _, _ in }
 
     static let live = System(
       status: { await UNUserNotificationCenter.current().notificationSettings().authorizationStatus },
@@ -30,10 +30,10 @@ public final class PushRegistration: NSObject {
       register: { UIApplication.shared.registerForRemoteNotifications() },
       unregister: { UIApplication.shared.unregisterForRemoteNotifications() },
       share: { SharedContentKeys().save($0) },
-      warn: { title, body, sessionID in
+      warn: { title, body, sessionID, chatID in
         let content = UNMutableNotificationContent()
         (content.title, content.body, content.sound) = (title, body, .default)
-        content.userInfo = ["session_id": sessionID]
+        content.userInfo = ["session_id": sessionID, "chat_id": chatID, "need": SessionNeed.answer.rawValue]
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "unanswered:\(sessionID)", content: content, trigger: nil))
       })
   }
@@ -118,27 +118,30 @@ public final class PushRegistration: NSObject {
   func answer(_ answer: QuestionAnswer, sessionID: String, chatID: String, questionID: String) async {
     do {
       try await model.router.current.answerQuestion(sessionID: sessionID, chatID: chatID, questionID: questionID, answer: answer)
-    } catch { warn(sessionID: sessionID) }
+    } catch { warn(sessionID: sessionID, chatID: chatID) }
   }
 
   /// Sends the answer to a task a chat registered, which it takes as words: one of `options`, or the
   /// person's own.
   func answer(_ answer: QuestionAnswer, to task: HumanTask, sessionID: String) async {
-    guard let words = answer.words(from: task.options) else { return warn(sessionID: sessionID) }
+    guard let words = answer.words(from: task.options) else { return warn(sessionID: sessionID, chatID: task.chatID) }
     do {
       guard try await model.router.current.closeTask(task, sessionID: sessionID, answer: words) else {
-        return warn(sessionID: sessionID, "That was already answered or dismissed, so your answer wasn’t sent.")
+        return warn(sessionID: sessionID, chatID: task.chatID, "That was already answered or dismissed, so your answer wasn’t sent.")
       }
-    } catch { warn(sessionID: sessionID) }
+    } catch { warn(sessionID: sessionID, chatID: task.chatID) }
   }
 
-  func warn(sessionID: String, _ why: String = "Your answer didn’t go through. Tap to answer in Bossanova.") {
-    system.warn(SessionTitles.shared?.title(of: sessionID) ?? "Bossanova", why, sessionID)
+  func warn(sessionID: String, chatID: String, _ why: String = "Your answer didn’t go through. Tap to answer in Bossanova.") {
+    system.warn(SessionTitles.shared?.title(of: sessionID) ?? "Bossanova", why, sessionID, chatID)
   }
 
+  /// Opens what a notification is about: a question on the chat that asked it, anything else where
+  /// its session opens.
   func open(_ userInfo: [AnyHashable: Any]) {
     guard let id = userInfo["session_id"] as? String, !id.isEmpty else { return }
-    model.open(sessionID: id)
+    guard userInfo["need"] as? String == SessionNeed.answer.rawValue else { return model.open(sessionID: id) }
+    model.openQuestion(in: id, chatID: userInfo["chat_id"] as? String ?? "")
   }
 }
 
@@ -158,7 +161,7 @@ extension PushRegistration: @MainActor UNUserNotificationCenterDelegate {
         let task = taskID.map { HumanTask(id: $0, chatID: chat, title: "", options: info["answers"] as? [String] ?? []) }
         Task {
           if !picked.isCurrent {
-            warn(sessionID: id)
+            warn(sessionID: id, chatID: chat)
           } else if let task {
             await self.answer(answer, to: task, sessionID: id)
           } else {
@@ -169,7 +172,7 @@ extension PushRegistration: @MainActor UNUserNotificationCenterDelegate {
         return
       }
     }
-    open(["session_id": id])
+    open(info)
     done()
   }
 

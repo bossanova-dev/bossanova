@@ -540,14 +540,14 @@ public struct CloudBackend: BossBackend {
     _ = try call(await client.proxyUpdateSession(request: req, headers: headers))
   }
 
-  public func archiveSession(id: String, discardFiles: Bool) async throws {
+  public func archiveSession(id: String, discardFiles: Bool) async throws -> Bool {
     var req = Bossanova_V1_ProxyArchiveSessionRequest()
     req.id = id
     req.shouldDiscardFiles = discardFiles
     let headers = try await signed(ViewerCommand.archiveSession(req), for: .session(id), allowMissingSession: true)
     let response = await client.proxyArchiveSession(request: req, headers: headers)
     if case .failure(let e) = response.result, let refused = await archiveRefusal(e) { throw refused }
-    _ = try call(response)
+    return try !call(response).session.archivePending
   }
 
   /// The refusal with its sealed sentence opened where this Mac holds the key: the relay's own
@@ -1106,7 +1106,8 @@ public struct CloudBackend: BossBackend {
       if c.isNegated { f.negated.insert(facet) }
     }
     return SavedView(
-      id: v.id, name: v.name, description: v.description_p, filter: f, display: ViewDisplayOptions(v.display))
+      id: v.id, name: v.name, description: v.description_p, filter: f, display: ViewDisplayOptions(v.display),
+      place: v.isPlaced ? Int(v.position) : nil)
   }
 
   static func wire(_ f: FacetFilter) -> Bossanova_V1_ViewFilter {
@@ -1155,6 +1156,12 @@ public struct CloudBackend: BossBackend {
     var req = Bossanova_V1_DeleteSavedViewRequest()
     req.id = id
     _ = try call(await client.deleteSavedView(request: req, headers: [:]))
+  }
+
+  public func reorderSavedViews(_ ids: [String]) async throws {
+    var req = Bossanova_V1_ReorderSavedViewsRequest()
+    req.viewIds = ids
+    _ = try call(await client.reorderSavedViews(request: req, headers: [:]))
   }
 
   public func pullRequests(_ repo: Repository, machineID: String) async throws -> [PullRequestOption] {

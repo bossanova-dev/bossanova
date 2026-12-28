@@ -29279,7 +29279,12 @@ type SavedView struct {
 	UpdatedAt *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
 	// Additive field: older clients ignore it; no dated API bump. See
 	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
-	SealedBody    *SealedBody `protobuf:"bytes,9,opt,name=sealed_body,json=sealedBody,proto3" json:"sealed_body,omitempty"`
+	SealedBody *SealedBody `protobuf:"bytes,9,opt,name=sealed_body,json=sealedBody,proto3" json:"sealed_body,omitempty"`
+	// Whether ReorderSavedViews has placed the view. The tabs show placed views
+	// in position order, then the rest by name: bosso cannot sort sealed names.
+	// Additive field: older clients ignore it; no dated API bump. See
+	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+	IsPlaced      bool `protobuf:"varint,10,opt,name=is_placed,json=isPlaced,proto3" json:"is_placed,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -29375,6 +29380,13 @@ func (x *SavedView) GetSealedBody() *SealedBody {
 		return x.SealedBody
 	}
 	return nil
+}
+
+func (x *SavedView) GetIsPlaced() bool {
+	if x != nil {
+		return x.IsPlaced
+	}
+	return false
 }
 
 type ListSavedViewsRequest struct {
@@ -36699,7 +36711,7 @@ const file_bossanova_v1_orchestrator_proto_rawDesc = "" +
 	"\n" +
 	"properties\x18\x05 \x03(\tR\n" +
 	"properties\x12@\n" +
-	"\fsub_sessions\x18\x06 \x01(\x0e2\x1d.bossanova.v1.ViewSubSessionsR\vsubSessions\"\xc1\x03\n" +
+	"\fsub_sessions\x18\x06 \x01(\x0e2\x1d.bossanova.v1.ViewSubSessionsR\vsubSessions\"\xe4\x03\n" +
 	"\tSavedView\x12\x14\n" +
 	"\x02id\x18\x01 \x01(\tB\x04\x90\xf4\x18\x01R\x02id\x12\x18\n" +
 	"\x04name\x18\x02 \x01(\tB\x04\x90\xf4\x18\x02R\x04name\x12&\n" +
@@ -36712,7 +36724,9 @@ const file_bossanova_v1_orchestrator_proto_rawDesc = "" +
 	"\n" +
 	"updated_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampB\x04\x90\xf4\x18\x01R\tupdatedAt\x12?\n" +
 	"\vsealed_body\x18\t \x01(\v2\x18.bossanova.v1.SealedBodyB\x04\x90\xf4\x18\x01R\n" +
-	"sealedBody:\x04\x98\xf4\x18\x02\"\x17\n" +
+	"sealedBody\x12!\n" +
+	"\tis_placed\x18\n" +
+	" \x01(\bB\x04\x90\xf4\x18\x01R\bisPlaced:\x04\x98\xf4\x18\x02\"\x17\n" +
 	"\x15ListSavedViewsRequest\"G\n" +
 	"\x16ListSavedViewsResponse\x12-\n" +
 	"\x05views\x18\x01 \x03(\v2\x17.bossanova.v1.SavedViewR\x05views\"\x94\x02\n" +

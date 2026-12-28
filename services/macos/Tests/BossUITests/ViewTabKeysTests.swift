@@ -65,6 +65,16 @@ extension KeyboardFocusTests {
         #expect(model.focusedViewTab == .saved(mine.id), "→ stops at the last view")
         #expect(model.highlightedSessionID == card, "the board's highlight stays put")
 
+        _ = try await fake.createSavedView(name: "Next", description: "", filter: FacetFilter(), display: ViewDisplayOptions())
+        try? await saved.load()
+        #expect(model.handleViewTabKey(.rightArrow, isMoving: true, saved: saved.wrappedValue))
+        #expect(model.tabOrder(saved.wrappedValue).map(\.name) == ["Next", "Mine"], "⌥→ moves the tab itself")
+        #expect(model.focusedViewTab == .saved(mine.id), "and it keeps the ring")
+        await model.displayWrites.drain()
+        #expect(saved.wrappedValue.inTabOrder.map(\.name) == ["Next", "Mine"], "the order is saved")
+        #expect(model.handleViewTabKey(.leftArrow, isMoving: true, saved: saved.wrappedValue))
+        #expect(model.tabOrder(saved.wrappedValue).map(\.name) == ["Mine", "Next"], "⌥← moves it back")
+
         try await Self.press(36, "\r", in: window)
         #expect(model.savedViewID == mine.id, "Enter opens the ringed view")
         #expect(model.focusedViewTab == nil, "and hands the keyboard back")

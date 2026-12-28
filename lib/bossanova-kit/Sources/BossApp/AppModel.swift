@@ -157,6 +157,8 @@ public final class AppModel {
   }
   /// Changes to a saved view's display on their way to it, over what the shared list last read.
   private var viewDisplayEdits: [String: ViewDisplayOptions] = [:]
+  /// The saved views' order as just dragged, until the server's own list has it.
+  private var viewOrderEdit: [String]?
   /// The parent rows the person folded, by family key; every other parent is open.
   public private(set) var foldedFamilies: Set<String> = []
   /// Writes preferences and saved view displays in the order they were made, since each sends a
@@ -669,6 +671,7 @@ public final class AppModel {
     selectedChatID = nil
     savedViewID = nil
     viewDisplayEdits = [:]
+    viewOrderEdit = nil
     foldedFamilies = []
     showOwnFilter(view.filter)
   }
@@ -936,6 +939,22 @@ public final class AppModel {
     if let chatID { selectedChatID = chatID }
   }
 
+  /// Opens a session on the chat that asks something, for a notification about it. The list here is
+  /// older than the notification, so when that names no chat the list is read again to find it.
+  public func openQuestion(in sessionID: String, chatID: String) {
+    guard chatID.isEmpty else { return open(sessionID: sessionID, tab: .chats, chatID: chatID) }
+    selectedChatID = nil
+    open(sessionID: sessionID, tab: .chats)
+    Task {
+      @SharedReader(.sessions) var list
+      try? await $list.load()
+      // The person may have gone elsewhere, or picked a chat, in the meantime.
+      guard selectedSessionID == sessionID, detailTab == .chats, selectedChatID == nil else { return }
+      let asked = list.sessions.first { $0.id == sessionID }?.attention.targetChatID ?? ""
+      if !asked.isEmpty { selectedChatID = asked }
+    }
+  }
+
   /// Where a newly selected session opens (the web's sessionOpenTarget): a session asking a
   /// question on the chat that asked it, and on its review page per the setting, except for what
   /// `open` named.
@@ -1002,6 +1021,45 @@ public final class AppModel {
       // A later choice still on its way keeps the list as chosen.
       if viewDisplayEdits[id] == edit { viewDisplayEdits[id] = nil }
     }
+  }
+
+  // MARK: View tabs
+
+  /// The saved views in the order their tabs show.
+  public func tabOrder(_ saved: [SavedView]) -> [SavedView] {
+    guard let edit = viewOrderEdit else { return saved.inTabOrder }
+    return saved.map { v in
+      var v = v
+      v.place = edit.firstIndex(of: v.id)
+      return v
+    }.inTabOrder
+  }
+
+  /// Puts the saved views' tabs in this order, here at once and then on every device. An order that
+  /// cannot be saved goes back, with the reason.
+  public func reorderViews(_ ids: [String]) {
+    viewOrderEdit = ids
+    let backend = router.current
+    displayWrites.enqueue { [self] in
+      @SharedReader(.savedViews) var stored
+      do {
+        try await backend.reorderSavedViews(ids)
+      } catch {
+        banner = Banner(text: error.localizedDescription, isError: true)
+      }
+      try? await $stored.load()
+      // A later drag still on its way keeps the tabs as dragged.
+      if viewOrderEdit == ids { viewOrderEdit = nil }
+    }
+  }
+
+  /// Moves a saved view's tab one place, for the keyboard and VoiceOver; false at the row's end.
+  @discardableResult public func moveView(_ id: String, by step: Int, saved: [SavedView]) -> Bool {
+    var ids = tabOrder(saved).map(\.id)
+    guard let from = ids.firstIndex(of: id), ids.indices.contains(from + step) else { return false }
+    ids.swapAt(from, from + step)
+    reorderViews(ids)
+    return true
   }
 
   // MARK: Parent rows
@@ -1297,8 +1355,12 @@ public final class AppModel {
     let wasSelected = selectedSessionID == s.id
     if wasSelected { selectedSessionID = nil }
     do {
-      try await backend.archiveSession(id: s.id, discardFiles: discardFiles)
-      if isAnnounced { banner = Banner(text: "Archived", isError: false) }
+      let isDone = try await backend.archiveSession(id: s.id, discardFiles: discardFiles)
+      if !isDone {
+        banner = Banner(text: "“\(s.title)” archives once its agents finish", isError: false)
+      } else if isAnnounced {
+        banner = Banner(text: "Archived", isError: false)
+      }
       await refreshSessions()
     } catch let e as BackendError where e.kind == .losesFiles {
       if wasSelected, selectedSessionID == nil { selectedSessionID = s.id }

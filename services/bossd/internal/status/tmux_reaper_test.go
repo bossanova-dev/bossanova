@@ -601,6 +601,30 @@ func TestTmuxReaper_KeepsAccountedForPanes(t *testing.T) {
 	})
 }
 
+func TestTmuxReaper_ReattachesARunningChat_DaemonLifecycle_AC557202(t *testing.T) {
+	pane := tmux.ChatSessionName(reaperRepoID, reaperIdleChatID)
+	for name, tc := range map[string]struct {
+		age  time.Duration
+		want bool
+	}{
+		"settled pane":       {age: time.Hour, want: true},
+		"pane still opening": {age: time.Second, want: false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			fx := newReaperFixture(t, reaperConfig(true, false, false, time.Minute))
+			fx.addSession(reaperSessionID, nil)
+			fx.addResumableChat(nil)
+			fx.chats.chats[reaperIdleChatID] = fx.chats.all[0]
+			fx.addLivePane(pane, tc.age, ptr(reaperDaemonID))
+			fx.sweep()
+			got := fx.chats.all[0].TmuxSessionName
+			if (got != nil && *got == pane) != tc.want {
+				t.Errorf("pane name = %v, want reattached %v", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestTmuxReaper_IdleTranscriptProbeUsesResolvedResumeID(t *testing.T) {
 	tests := []struct {
 		name        string

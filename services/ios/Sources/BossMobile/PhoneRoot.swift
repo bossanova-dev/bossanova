@@ -381,6 +381,13 @@ public struct DemoRoute: Sendable {
     let fake = FakeBackend.preview()
     if current?.parts.first == "unreachable" { fake.fail(with: BackendError(.offline, "Bossanova Cloud is unreachable")) }
     if current?.parts.first == "long" { fake.update(Self.lengthenNames) }
+    if current?.parts.first == "views" {
+      fake.update { w in
+        w.savedViews = ["FreshClaim", "Bossanova", "Merging", "Uploads", "Waiting on review"].map { name in
+          SavedView(id: "v-\(name)", name: name, filter: FacetFilter())
+        }
+      }
+    }
     return fake
   }
 

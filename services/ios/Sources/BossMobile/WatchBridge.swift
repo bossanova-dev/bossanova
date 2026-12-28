@@ -22,7 +22,7 @@ public final class WatchBridge {
   private let ears: any Ears
   private let isSignedIn: @MainActor () -> Bool
   /// Tells the person an answer given out of reach did not go.
-  private let warn: @MainActor (_ title: String, _ body: String, _ sessionID: String) -> Void
+  private let warn: @MainActor (_ title: String, _ body: String, _ sessionID: String, _ chatID: String) -> Void
   private var shown: WatchState?
   private var pushing: Task<Void, Never>?
   /// The chats read for the last state, kept while their sessions stay the same.
@@ -33,7 +33,7 @@ public final class WatchBridge {
 
   init(
     model: AppModel, watch: any Watch, ears: any Ears = WatchEars(), isSignedIn: @escaping @MainActor () -> Bool,
-    warn: @escaping @MainActor (String, String, String) -> Void = PushRegistration.System.live.warn
+    warn: @escaping @MainActor (String, String, String, String) -> Void = PushRegistration.System.live.warn
   ) {
     (self.model, self.watch, self.ears, self.isSignedIn, self.warn) = (model, watch, ears, isSignedIn, warn)
   }
@@ -179,7 +179,7 @@ public final class WatchBridge {
     let reply = await handle(request)
     guard !wasDone, case .answer(let item, _) = request.act, reply.result != .done else { return }
     let why = reply.result == .movedOn ? "It was no longer asking, so the answer from your watch wasn’t sent." : "The answer from your watch didn’t go through. Tap to answer here."
-    warn(item.session, why, item.sessionID)
+    warn(item.session, why, item.sessionID, item.chatID)
   }
 
   private func act(_ act: WatchRequest.Act) async -> WatchReply {

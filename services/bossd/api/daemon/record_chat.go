@@ -362,10 +362,9 @@ func (s *Server) ensureChatTmuxSession(ctx context.Context, chat *domain.AgentCh
 		chat.ProviderSessionID = &providerID
 	}
 
-	if chat.TmuxSessionName == nil || *chat.TmuxSessionName != tmuxName {
-		if err := s.agentChats.UpdateTmuxSessionName(ctx, chat.AgentSessionID, &tmuxName); err != nil {
-			return fmt.Errorf("persist tmux session name: %w", err)
-		}
+	// Always written, for the reason WakeChatInternal gives.
+	if err := s.agentChats.UpdateTmuxSessionName(ctx, chat.AgentSessionID, &tmuxName); err != nil {
+		return fmt.Errorf("persist tmux session name: %w", err)
 	}
 	// The row now names the pane, so cleanup can reach it: disarm.
 	paneNeedsRollback = false

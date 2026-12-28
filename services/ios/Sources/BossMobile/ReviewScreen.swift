@@ -33,7 +33,7 @@ struct ReviewScreen: View {
         ProofCover()
       } else {
         EmptyNote(
-          title: "No review page", message: error ?? "There is no review page for this head yet.", icon: .proof, isDanger: error != nil
+          title: error == nil ? "No review page" : "The review page couldn’t be opened", message: error ?? "There is no review page for this head yet.", icon: .proof, isDanger: error != nil
         ) {
           if let untrusted {
             Button("Confirm \(untrusted.quotedName(machines))…") { model.confirmingComputer = untrusted }.buttonStyle(.pillPrimary)

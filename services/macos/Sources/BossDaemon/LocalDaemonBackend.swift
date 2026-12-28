@@ -172,13 +172,13 @@ public struct LocalDaemonBackend: BossBackend {
     _ = try call(await client.updateSession(request: req, headers: [:]))
   }
 
-  public func archiveSession(id: String, discardFiles: Bool) async throws {
+  public func archiveSession(id: String, discardFiles: Bool) async throws -> Bool {
     var req = Bossanova_V1_ArchiveSessionRequest()
     req.id = id
     req.shouldDiscardFiles = discardFiles
     let response = await client.archiveSession(request: req, headers: [:])
     if case .failure(let e) = response.result, let refused = BackendError.archiveRefusal(e) { throw refused }
-    _ = try call(response)
+    return try !call(response).isDeferred
   }
 
   /// Every session here runs on this Mac, so all of its archived sessions are the caller's own.
@@ -592,6 +592,7 @@ public struct LocalDaemonBackend: BossBackend {
     return v
   }
   public func deleteSavedView(id: String) async throws { LocalSavedViews().remove(id: id) }
+  public func reorderSavedViews(_ ids: [String]) async throws { LocalSavedViews().reorder(ids) }
 
   public func scheduledJobs() async throws -> [ScheduledJob] {
     let host = Self.hostName

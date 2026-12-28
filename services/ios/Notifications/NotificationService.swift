@@ -18,7 +18,9 @@ final class NotificationService: UNNotificationServiceExtension {
     let title = titles?.title(of: id) ?? ""
     let agent = titles?.agent(of: id) ?? "The agent"
     let item = WatchItem(need, sessionID: id, session: title.isEmpty ? content.title : title, agent: agent)
-    content.userInfo = ["session_id": id, "need": need.rawValue, WatchItem.noticeKey: item.noticeValue]
+    var about: [String: Any] = ["session_id": id, "need": need.rawValue]
+    about["chat_id"] = info["chat_id"]
+    content.userInfo = about.merging([WatchItem.noticeKey: item.noticeValue]) { $1 }
     content.categoryIdentifier = NoticeSlots.need
     guard !title.isEmpty else { return show(content) }
     content.title = title
@@ -27,7 +29,7 @@ final class NotificationService: UNNotificationServiceExtension {
     let asked = need == .answer ? Self.asked(info, sessionID: id, title: title, agent: agent) : nil
     guard let asked else { return show(content) }
     if !asked.notice.body.isEmpty { content.body = asked.notice.body }
-    content.userInfo = asked.info.merging(["session_id": id, "need": need.rawValue, WatchItem.noticeKey: asked.item.noticeValue]) { $1 }
+    content.userInfo = about.merging(asked.info) { $1 }.merging([WatchItem.noticeKey: asked.item.noticeValue]) { $1 }
     guard let slot = NoticeSlots.shared?.borrow(for: asked.id),
       let category = UNNotificationCategory(asked.notice, questionID: asked.id, slot: slot)
     else { return show(content) }

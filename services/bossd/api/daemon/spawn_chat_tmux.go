@@ -342,8 +342,7 @@ func freshFallbackReason(chat *domain.AgentChat, forceFresh bool, hasProviderSes
 //     the caller arms only after a successful spawn, so there is no double kill.
 //   - "persist provider session id" — armed.
 //   - "persist tmux session name" — armed.
-//   - the final nil return — disarmed the moment the row names the pane,
-//     including when the write was skipped because it already did.
+//   - the final nil return — disarmed the moment the row names the pane.
 //
 // In WakeChatInternal, after a spawn with Outcome != OutcomeAlreadyLive: the
 // same four, with the name write reported as "persist tmux name". Its earlier

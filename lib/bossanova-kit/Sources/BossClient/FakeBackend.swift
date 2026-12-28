@@ -84,6 +84,8 @@ public final class FakeBackend: BossBackend, Sendable {
 
     /// Sessions whose archive is refused without consent, with what it would delete.
     public var archiveRefusals: [String: String] = [:]
+    /// Sessions with an agent at work, which are archived only once it finishes.
+    public var archivesLater: Set<String> = []
 
     public init() {}
   }
@@ -227,15 +229,17 @@ public final class FakeBackend: BossBackend, Sendable {
     mutateSession(id) { $0.isOrchestrator = on }
   }
 
-  public func archiveSession(id: String, discardFiles: Bool) async throws {
+  public func archiveSession(id: String, discardFiles: Bool) async throws -> Bool {
     record(discardFiles ? "archive \(id) discarding files" : "archive \(id)")
     if !discardFiles, let warning = world.archiveRefusals[id] { throw BackendError(.losesFiles, warning) }
+    guard !world.archivesLater.contains(id) else { return false }
     update { w in
       guard let i = w.sessions.firstIndex(where: { $0.id == id }) else { return }
       var s = w.sessions.remove(at: i)
       s.archivedAt = Date()
       w.archivedSessions.append(s)
     }
+    return true
   }
 
   /// The Trash holds the archived sessions on the world's machines, as the cloud keeps it to the
@@ -910,6 +914,11 @@ public final class FakeBackend: BossBackend, Sendable {
     update { $0.savedViews.removeAll { $0.id == id } }
   }
 
+  public func reorderSavedViews(_ ids: [String]) async throws {
+    record("reorderViews \(ids.joined(separator: " "))")
+    update { w in for i in w.savedViews.indices { w.savedViews[i].place = ids.firstIndex(of: w.savedViews[i].id) } }
+  }
+
   public func proofViewURL(_ session: Session) async throws -> URL? {
     guard !session.attention.proofURL.isEmpty else { return nil }
     if ProofLink.isMissingKey(session) { throw ProofKeyMissing() }
@@ -976,7 +985,7 @@ public struct UnconfiguredBackend: BossBackend {
   public func organizations() async throws -> [Organization] { throw Self.error }
   public func renameSession(id: String, title: String) async throws { throw Self.error }
   public func setOrchestrator(id: String, on: Bool) async throws { throw Self.error }
-  public func archiveSession(id: String, discardFiles: Bool) async throws { throw Self.error }
+  public func archiveSession(id: String, discardFiles: Bool) async throws -> Bool { throw Self.error }
   public func merge(_ request: MergeRequest) async throws -> MergeOutcome { throw Self.error }
   public func pauseSession(id: String) async throws { throw Self.error }
   public func resumeSession(id: String) async throws { throw Self.error }
@@ -1034,6 +1043,7 @@ public struct UnconfiguredBackend: BossBackend {
   ) async throws -> SavedView { throw Self.error }
   public func updateSavedViewFilter(id: String, filter: FacetFilter) async throws -> SavedView { throw Self.error }
   public func deleteSavedView(id: String) async throws { throw Self.error }
+  public func reorderSavedViews(_ ids: [String]) async throws { throw Self.error }
   public func proofViewURL(_ session: Session) async throws -> URL? { throw Self.error }
   public func checkRepository(path: String) async throws -> RepoCheck { throw Self.error }
   public func registerRepository(path: String, name: String) async throws -> Repository { throw Self.error }

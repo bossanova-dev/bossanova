@@ -207,7 +207,7 @@ extension SessionAction {
 }
 
 /// The row of round buttons: the person's pinned pages, Chats with how many, then their other pinned
-/// actions, and the page in the browser; Merge at the right, except in a chat, which has it over the
+/// actions; Merge at the right, except in a chat, which has it over the
 /// reply box. Without its button a page is still in ⋯.
 struct SessionButtons: View {
   let session: Session
@@ -241,6 +241,13 @@ struct SessionButtons: View {
         HStack(spacing: Scale.sp6) {
           if pinned.contains(.proof) {
             GlassIconButton(icon: .proof, label: "Review page", isOn: screen.tab == .proof, dot: session.lacksProofPage) { model.turn(to: .proof) }
+              .onHold("Open in browser", isEnabled: ProofLink.href(session) != nil && !isOpeningPage) {
+                isOpeningPage = true
+                Task {
+                  await model.openReviewPage(session)
+                  isOpeningPage = false
+                }
+              }
           }
           if pinned.contains(.chat) {
             GlassIconButton(icon: .chat, label: "Chats", isOn: screen.tab == .chats, badge: chatCount > 1 ? chatCount : nil) {
@@ -259,16 +266,6 @@ struct SessionButtons: View {
             } else {
               GlassIconButton(icon: a.webIcon(for: session), label: a.label(for: session)) { model.performHere(a, on: session, chat: chat) }
             }
-          }
-          if screen.tab == .proof, model.applies(.proof, to: session), ProofLink.href(session) != nil {
-            GlassIconButton(icon: .ext, label: "Open the review page in your browser") {
-              isOpeningPage = true
-              Task {
-                await model.openReviewPage(session)
-                isOpeningPage = false
-              }
-            }
-            .disabled(isOpeningPage)
           }
         }
         .padding(.leading, Phone.gutter)

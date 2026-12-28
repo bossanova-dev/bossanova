@@ -30,13 +30,13 @@ func (p *TmuxStatusPoller) paneStates(ctx context.Context, chats []*domain.Agent
 
 // paneLiveness reports whether the named session exists and, if so, whether
 // its active pane is a remain-on-exit zombie. states is the snapshot from
-// paneStates; nil means "ask tmux about this one session", which is the
-// has-session / display-message pair the poller ran for every chat before the
-// snapshot existed.
+// paneStates, and only its healthy answer is taken as it is. A session it calls
+// missing or exited, or a nil snapshot, is asked about again on its own: the
+// caller then drops the chat's pane name or kills the pane, and an account
+// switch opens a pane of the same name moments after closing the old one.
 func (p *TmuxStatusPoller) paneLiveness(ctx context.Context, states map[string]tmux.PaneState, name string) (alive, dead bool) {
-	if states != nil {
-		st, ok := states[name]
-		return ok, st.Dead
+	if st, ok := states[name]; ok && !st.Dead {
+		return true, false
 	}
 	if !p.tmux.HasSession(ctx, name) {
 		return false, false

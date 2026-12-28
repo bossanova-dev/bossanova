@@ -178,13 +178,19 @@ public struct SavedView: Sendable, Equatable, Codable, Identifiable {
   public var filter: FacetFilter
   /// The view's own grouping and sub-sessions; a part it lacks is the person's.
   public var display: ViewDisplayOptions?
+  /// Its tab's place, once the person has put the tabs in an order of their own; nil follows the
+  /// placed ones by name.
+  public var place: Int?
 
-  public init(id: String, name: String, description: String = "", filter: FacetFilter, display: ViewDisplayOptions? = nil) {
+  public init(
+    id: String, name: String, description: String = "", filter: FacetFilter, display: ViewDisplayOptions? = nil, place: Int? = nil
+  ) {
     self.id = id
     self.name = name
     self.description = description
     self.filter = filter
     self.display = display
+    self.place = place
   }
 
   /// The favorite target that opens this view.

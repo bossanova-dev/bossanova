@@ -44,6 +44,11 @@ const (
 	reasonOrphanReapDisabled  = "orphanReapDisabled"
 )
 
+// reattachMinPaneAge is how old a pane must be before a chat with no stored
+// pane name is pointed at it. It outlasts a launch, which stores the name only
+// after the agent has started.
+const reattachMinPaneAge = 2 * time.Minute
+
 // bossNamePattern is the strict form every name minted by tmux.SessionName and
 // tmux.ChatSessionName takes (BOS-846 D2). sqlutil.NewID() is 8 random bytes
 // hex-encoded, so each id is 16 lowercase hex characters and each truncated
@@ -388,6 +393,7 @@ func (r *TmuxReaper) SweepOnce(ctx context.Context) (int, error) {
 			continue
 		}
 		bossShaped++
+		r.reattachChat(ctx, s, owners[s.Name], now)
 
 		dec := r.classify(ctx, s, whitelist, owners, now, grace)
 		switch dec.bucket {
@@ -448,6 +454,38 @@ func (r *TmuxReaper) SweepOnce(ctx context.Context) (int, error) {
 		Msg("tmux reaper: sweep complete")
 
 	return reaped, nil
+}
+
+// reattachChat gives a chat back the name of the pane it is running in. The
+// status poller only watches chats that name a pane, so a running chat whose
+// name was lost reads as stopped in every app, and nothing else would ever
+// find it again. A young pane is left alone: its launch has yet to store the
+// name itself.
+func (r *TmuxReaper) reattachChat(ctx context.Context, s tmux.LiveSession, owner *chatOwner, now time.Time) {
+	if owner == nil || owner.chat == nil || owner.session == nil || owner.session.ArchivedAt != nil {
+		return
+	}
+	if owner.chat.TmuxSessionName != nil && *owner.chat.TmuxSessionName != "" {
+		return
+	}
+	if s.Created.IsZero() || now.Sub(s.Created) < reattachMinPaneAge {
+		return
+	}
+	// The live list predates the chat rows, so a chat stopped in between would
+	// otherwise be pointed at the pane that was just closed.
+	if isLive, err := r.tmux.HasSessionStatus(ctx, s.Name); err != nil || !isLive {
+		return
+	}
+	if isDead, err := r.tmux.PaneDead(ctx, s.Name); err != nil || isDead {
+		return
+	}
+	evt := r.logger.Warn().Str("agentSessionID", owner.chat.AgentSessionID).Str("tmuxSession", s.Name)
+	name := s.Name
+	if err := r.chats.UpdateTmuxSessionName(ctx, owner.chat.AgentSessionID, &name); err != nil {
+		evt.Err(err).Msg("tmux reaper: could not reattach a running chat to its pane")
+		return
+	}
+	evt.Msg("tmux reaper: reattached a running chat that had lost its pane name")
 }
 
 // reapIdle performs the destructive half of an idle reap and reports whether

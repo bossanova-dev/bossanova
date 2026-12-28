@@ -32717,6 +32717,14 @@ components:
             Additive field: older clients ignore it; no dated API bump. See
              docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
           $ref: '#/components/schemas/bossanova.v1.SealedBody'
+        isPlaced:
+          type: boolean
+          title: is_placed
+          description: |-
+            Whether ReorderSavedViews has placed the view. The tabs show placed views
+             in position order, then the rest by name: bosso cannot sort sealed names.
+             Additive field: older clients ignore it; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
       title: SavedView
       additionalProperties: false
       description: SavedView is a person's private, named filter and display combination.

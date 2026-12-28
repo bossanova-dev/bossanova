@@ -54,6 +54,23 @@ import Testing
     }
   }
 
+  @Test("An archive that waits for an agent says so, and never that it is done @sessions.AC557101", arguments: [true, false])
+  @MainActor func aWaitingArchiveSaysSo(isAsked: Bool) async throws {
+    let fake = FakeBackend.preview()
+    let s = try #require(fake.world.sessions.first)
+    fake.update { $0.archivesLater = [s.id] }
+    try await model(fake, hold: .zero) { m in
+      if isAsked {
+        m.askArchive(s)
+        await m.confirm?.action()
+      } else {
+        m.archiveWithUndo(s)
+      }
+      #expect(await until { m.banner?.text == "“\(s.title)” archives once its agents finish" })
+      #expect(await until { m.leaving.isEmpty })
+    }
+  }
+
   @Test @MainActor func aChatIsDeletedAfterUndoButAWorkingOneAsksFirst() async throws {
     let fake = FakeBackend.preview()
     let s = try #require(fake.world.sessions.first { fake.world.chats[$0.id]?.contains { $0.status != .working } == true })

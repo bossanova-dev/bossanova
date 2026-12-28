@@ -2,6 +2,6 @@
      Rewrite them in the PR that changes something a person would notice. make macos-release sends them
      to installed apps, once, with the first version after they change. -->
 
-- A question is large and clear, with full-width answers
-- When another chat in the session asks something, answer it from one line over the reply box
-- Set how many runs of a schedule may work at once, and let it wait while the computer is busy
+- New messages and session changes show up as they happen
+- A message you send stays in its place in the conversation
+- Drag your saved view tabs into the order you like

@@ -20,7 +20,7 @@ private func withBridge(_ backend: FakeBackend = .preview(), _ body: (WatchBridg
     $0.backend = BackendRouter(backend)
   } operation: {
     let wrist = Wrist()
-    try await body(WatchBridge(model: AppModel(), watch: wrist, isSignedIn: { true }, warn: { _, _, _ in }), backend, wrist)
+    try await body(WatchBridge(model: AppModel(), watch: wrist, isSignedIn: { true }, warn: { _, _, _, _ in }), backend, wrist)
   }
 }
 

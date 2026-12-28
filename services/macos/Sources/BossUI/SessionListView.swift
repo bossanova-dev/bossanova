@@ -127,7 +127,7 @@ public struct SessionListView: View {
       .onKeyPress(keys: [.upArrow, .downArrow, .leftArrow, .rightArrow, .return, .escape]) { press in
         // After v the keys walk the view tabs until Esc, ↓ or Enter hands them back.
         if model.focusedViewTab != nil {
-          return model.handleViewTabKey(press.key, saved: savedViews) ? .handled : .ignored
+          return model.handleViewTabKey(press.key, isMoving: press.modifiers.contains(.option), saved: savedViews) ? .handled : .ignored
         }
         switch (press.key, isBoard) {
         case (.escape, _): return .ignored

@@ -241,11 +241,11 @@ func (s *Server) WakeChatInternal(ctx context.Context, agentSessionID string, fo
 			chat.ProviderSessionID = &providerID
 		}
 
-		// Persist the tmux name so list/kill paths see the live session.
-		if chat.TmuxSessionName == nil || *chat.TmuxSessionName != tmuxName {
-			if err := s.agentChats.UpdateTmuxSessionName(ctx, chat.AgentSessionID, &tmuxName); err != nil {
-				return nil, fmt.Errorf("persist tmux name: %w", err)
-			}
+		// Persist the tmux name so list/kill paths see the live session. Always
+		// written: the status poller may have cleared the name since chat was
+		// read, when it saw the old pane gone.
+		if err := s.agentChats.UpdateTmuxSessionName(ctx, chat.AgentSessionID, &tmuxName); err != nil {
+			return nil, fmt.Errorf("persist tmux name: %w", err)
 		}
 		// The row now names the pane, so cleanup can reach it: disarm.
 		paneNeedsRollback = false

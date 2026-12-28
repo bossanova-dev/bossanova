@@ -19,7 +19,7 @@ private final class Phone {
     .init(
       status: { self.status }, ask: { self.status = self.answer }, register: { self.isRegistered = true },
       unregister: { self.isRegistered = false },
-      warn: { _, body, session in self.warnings.append("\(session): \(body)") })
+      warn: { _, body, session, _ in self.warnings.append("\(session): \(body)") })
   }
 }
 
@@ -66,6 +66,32 @@ private final class Phone {
     let model = AppModel()
     PushRegistration(model: model, system: Phone().system, isSignedIn: { true }).open(["session_id": "s-question"])
     #expect(model.selectedSessionID == "s-question")
+  }
+}
+
+@Test("a tapped question opens the chat that asked it @human-tasks.AC557501") @MainActor
+func aTappedQuestionOpensTheChatThatAskedIt() async throws {
+  let backend = FakeBackend.preview()
+  try await withDependencies {
+    $0.backend = BackendRouter(backend)
+  } operation: {
+    let model = AppModel()
+    let push = PushRegistration(model: model, system: Phone().system, isSignedIn: { true })
+    let asked = try #require(backend.world.sessions.first { $0.need == .answer && !$0.attention.targetChatID.isEmpty })
+    // The list on the phone is from before the question, so the session's row says nothing of it.
+    var before = asked
+    before.attention = Attention(kind: .review, sentence: "")
+    push.open(["session_id": asked.id, "need": "answer", "chat_id": "another"])
+    model.sessionSelected(before)
+    #expect(model.detailTab == .chats)
+    #expect(model.selectedChatID == "another")
+
+    // An alert that does not say which chat: the list, read again, does.
+    push.open(["session_id": asked.id, "need": "answer"])
+    model.sessionSelected(before)
+    #expect(model.detailTab == .chats)
+    for _ in 0..<200 where model.selectedChatID != asked.attention.targetChatID { try await Task.sleep(for: .milliseconds(10)) }
+    #expect(model.selectedChatID == asked.attention.targetChatID)
   }
 }
 

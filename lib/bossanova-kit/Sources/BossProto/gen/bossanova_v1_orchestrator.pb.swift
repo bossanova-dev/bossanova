@@ -12813,6 +12813,15 @@ public nonisolated struct Bossanova_V1_SavedView: @unchecked Sendable {
   /// Clears the value of `sealedBody`. Subsequent reads from it will return its default value.
   public mutating func clearSealedBody() {_uniqueStorage()._sealedBody = nil}
 
+  /// Whether ReorderSavedViews has placed the view. The tabs show placed views
+  /// in position order, then the rest by name: bosso cannot sort sealed names.
+  /// Additive field: older clients ignore it; no dated API bump. See
+  /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  public var isPlaced: Bool {
+    get {_storage._isPlaced}
+    set {_uniqueStorage()._isPlaced = newValue}
+  }
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -34205,7 +34214,7 @@ nonisolated extension Bossanova_V1_ViewDisplay: SwiftProtobuf.Message, SwiftProt
 
 nonisolated extension Bossanova_V1_SavedView: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".SavedView"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{1}name\0\u{1}description\0\u{1}filter\0\u{1}display\0\u{1}position\0\u{3}created_at\0\u{3}updated_at\0\u{3}sealed_body\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{1}name\0\u{1}description\0\u{1}filter\0\u{1}display\0\u{1}position\0\u{3}created_at\0\u{3}updated_at\0\u{3}sealed_body\0\u{3}is_placed\0")
 
   fileprivate class _StorageClass {
     var _id: String = String()
@@ -34217,6 +34226,7 @@ nonisolated extension Bossanova_V1_SavedView: SwiftProtobuf.Message, SwiftProtob
     var _createdAt: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
     var _updatedAt: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
     var _sealedBody: Bossanova_V1_SealedBody? = nil
+    var _isPlaced: Bool = false
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -34236,6 +34246,7 @@ nonisolated extension Bossanova_V1_SavedView: SwiftProtobuf.Message, SwiftProtob
       _createdAt = source._createdAt
       _updatedAt = source._updatedAt
       _sealedBody = source._sealedBody
+      _isPlaced = source._isPlaced
     }
   }
 
@@ -34263,6 +34274,7 @@ nonisolated extension Bossanova_V1_SavedView: SwiftProtobuf.Message, SwiftProtob
         case 7: try { try decoder.decodeSingularMessageField(value: &_storage._createdAt) }()
         case 8: try { try decoder.decodeSingularMessageField(value: &_storage._updatedAt) }()
         case 9: try { try decoder.decodeSingularMessageField(value: &_storage._sealedBody) }()
+        case 10: try { try decoder.decodeSingularBoolField(value: &_storage._isPlaced) }()
         default: break
         }
       }
@@ -34302,6 +34314,9 @@ nonisolated extension Bossanova_V1_SavedView: SwiftProtobuf.Message, SwiftProtob
       try { if let v = _storage._sealedBody {
         try visitor.visitSingularMessageField(value: v, fieldNumber: 9)
       } }()
+      if _storage._isPlaced != false {
+        try visitor.visitSingularBoolField(value: _storage._isPlaced, fieldNumber: 10)
+      }
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -34320,6 +34335,7 @@ nonisolated extension Bossanova_V1_SavedView: SwiftProtobuf.Message, SwiftProtob
         if _storage._createdAt != rhs_storage._createdAt {return false}
         if _storage._updatedAt != rhs_storage._updatedAt {return false}
         if _storage._sealedBody != rhs_storage._sealedBody {return false}
+        if _storage._isPlaced != rhs_storage._isPlaced {return false}
         return true
       }
       if !storagesAreEqual {return false}

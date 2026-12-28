@@ -120,6 +120,35 @@ private struct Reach: Shape {
   func path(in rect: CGRect) -> Path { Path(rect.insetBy(dx: -horizontal, dy: -vertical)) }
 }
 
+// MARK: - Holding
+
+extension View {
+  /// A second thing a button does when it is held, in place of its tap. VoiceOver offers it by
+  /// `name` among the button's actions.
+  func onHold(_ name: String, isEnabled: Bool = true, perform action: @escaping () -> Void) -> some View {
+    modifier(Hold(name: name, isEnabled: isEnabled, action: action))
+  }
+}
+
+private struct Hold: ViewModifier {
+  let name: String
+  let isEnabled: Bool
+  let action: () -> Void
+  @State private var holds = 0
+
+  func body(content: Content) -> some View {
+    content
+      .highPriorityGesture(
+        LongPressGesture(minimumDuration: 0.5).onEnded { _ in
+          holds += 1
+          action()
+        }, isEnabled: isEnabled
+      )
+      .sensoryFeedback(.impact, trigger: holds)
+      .accessibilityActions { if isEnabled { Button(name, action: action) } }
+  }
+}
+
 // MARK: - Copying
 
 /// Copies, taps, and shows that it has for two seconds.

@@ -1,3 +1,4 @@
+import BossApp
 import BossClient
 import BossCore
 import Sharing
@@ -18,6 +19,7 @@ struct SessionsHeader: View {
   @SharedReader(.favorites) var favorites
   @SharedReader(.sessions) var list
   @FocusState var isFindFocused: Bool
+  @State private var tabDrag = ViewTabDrag()
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
@@ -68,7 +70,8 @@ struct SessionsHeader: View {
   }
 
   var tabs: some View {
-    HStack(spacing: 4) {
+    let saved = model.tabOrder(savedViews)
+    return HStack(spacing: 4) {
       ScrollViewReader { proxy in
       ScrollView(.horizontal, showsIndicators: false) {
         HStack(spacing: Scale.sp4) {
@@ -80,7 +83,7 @@ struct SessionsHeader: View {
             ) { model.show(.view(v)) }
             .id(SidebarItem.view(v))
           }
-          ForEach(savedViews.sortedByName(\.name)) { v in
+          ForEach(saved) { v in
             ViewTab(
               title: v.name, icon: nil, count: nil, isOn: model.savedViewID == v.id && model.quick.isEmpty,
               isFocused: model.focusedViewTab == .saved(v.id)
@@ -90,6 +93,7 @@ struct SessionsHeader: View {
             .id(SidebarItem.saved(v.id))
             .help(v.description)
             .contextMenu { SavedViewMenu(model: model, view: v) }
+            .modifier(DraggedTab(id: v.id, saved: saved, model: model, drag: tabDrag))
           }
           if model.isNamingView {
             WebTab(isOn: true, isDashed: true, action: {}) {
@@ -105,7 +109,9 @@ struct SessionsHeader: View {
           .roundItem()
           .help("Save as a new view")
         }
+        .coordinateSpace(.named(ViewTabDrag.content))
       }
+      .scrollsUnder(tabDrag)
       // ← and → can ring a tab scrolled out of sight; it scrolls into view.
       .onChange(of: model.focusedViewTab) {
         if let tab = model.focusedViewTab { proxy.scrollTo(tab) }
@@ -258,6 +264,26 @@ struct ViewTab: View {
         Text("\(count)").fontWeight(.regular).monospacedDigit().foregroundStyle(Palette.secondary)
       }
     }
+  }
+}
+
+/// A saved view's tab that the pointer drags along the row; a click still opens it.
+private struct DraggedTab: ViewModifier {
+  let id: String
+  let saved: [SavedView]
+  let model: AppModel
+  let drag: ViewTabDrag
+
+  func body(content: Content) -> some View {
+    content
+      .slides(id, in: drag)
+      .highPriorityGesture(
+        DragGesture(minimumDistance: 5, coordinateSpace: .global)
+          .onChanged { drag.move(id, of: saved.map(\.id), to: $0.location.x, from: $0.startLocation.x) }
+          .onEnded { _ in if let ids = drag.end() { model.reorderViews(ids) } }
+      )
+      .accessibilityAction(named: "Move left") { model.moveView(id, by: -1, saved: saved) }
+      .accessibilityAction(named: "Move right") { model.moveView(id, by: 1, saved: saved) }
   }
 }
 

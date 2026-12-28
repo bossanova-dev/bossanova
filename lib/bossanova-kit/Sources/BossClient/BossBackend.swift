@@ -134,7 +134,8 @@ public protocol BossBackend: Sendable {
   func setOrchestrator(id: String, on: Bool) async throws
   /// Without `discardFiles` the daemon refuses, with `.losesFiles`, an archive that would delete
   /// files held nowhere else.
-  func archiveSession(id: String, discardFiles: Bool) async throws
+  /// False when the session's computer archives it only once every chat in it is at rest.
+  @discardableResult func archiveSession(id: String, discardFiles: Bool) async throws -> Bool
   /// The operator merge; a refused approval is an outcome, a failed merge an error.
   func merge(_ request: MergeRequest) async throws -> MergeOutcome
   func pauseSession(id: String) async throws
@@ -380,6 +381,8 @@ public protocol BossBackend: Sendable {
     id: String, change: ViewDisplayOptions, fallback: ViewDisplayOptions
   ) async throws -> SavedView
   func deleteSavedView(id: String) async throws
+  /// Puts the views' tabs in this order on every device: every view's id, once.
+  func reorderSavedViews(_ ids: [String]) async throws
 
   /// Favorite targets in sidebar order: `builtin:needs`, `quick:org=…&repo=…`, `view:<id>`.
   func favorites() async throws -> [String]
@@ -572,6 +575,15 @@ public struct LocalSavedViews: @unchecked Sendable {
   }
 
   public func remove(id: String) { save(list().filter { $0.id != id }) }
+
+  /// Puts the views in the order of `ids`.
+  public func reorder(_ ids: [String]) {
+    save(list().map { v in
+      var v = v
+      v.place = ids.firstIndex(of: v.id)
+      return v
+    })
+  }
 
   /// Replaces a view's filter; nil when no view has the id.
   public func update(id: String, filter: FacetFilter) -> SavedView? {

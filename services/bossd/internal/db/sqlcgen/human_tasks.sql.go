@@ -135,7 +135,7 @@ LEFT JOIN held_replies h ON h.id = t.held_reply_id
 WHERE c.trashed_at IS NULL AND s.archived_at IS NULL
     AND (?1 = '' OR c.session_id = ?1)
     AND (t.state = 'open' OR ?2)
-ORDER BY t.created_at, t.id
+ORDER BY t.created_at, t.rowid
 `
 
 type ListHumanTasksParams struct {

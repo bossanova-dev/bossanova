@@ -5796,6 +5796,11 @@ message SavedView {
   // Additive field: older clients ignore it; no dated API bump. See
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
   SealedBody sealed_body = 9 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // Whether ReorderSavedViews has placed the view. The tabs show placed views
+  // in position order, then the rest by name: bosso cannot sort sealed names.
+  // Additive field: older clients ignore it; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  bool is_placed = 10 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 message ListSavedViewsRequest {}

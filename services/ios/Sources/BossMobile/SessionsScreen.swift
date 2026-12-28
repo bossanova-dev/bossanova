@@ -20,6 +20,7 @@ struct SessionsScreen: View {
   /// The rows have been on screen long enough to be laid out. Rows built under an open session, as
   /// when the app launches on one, are laid out off the page's end and stay there.
   @State private var isLaidOut = false
+  @State private var tabDrag = ViewTabDrag()
   @Dependency(\.date.now) var now
 
   var names: [String: String] { model.facetNames(repositories: repositories, machines: machines, organizations: organizations) }
@@ -55,6 +56,7 @@ struct SessionsScreen: View {
     content
       .background(Palette.content.ignoresSafeArea())
       .safeAreaBar(edge: .top, spacing: 0) { bar }
+      .onDrop(of: [TabDragItem.type], delegate: TabDrop(model: model, drag: tabDrag, ids: model.tabOrder(savedViews).map(\.id)))
       .onAppear { model.startFollowingSessionsRead() }
       .task(id: model.selectedSessionID == nil && !list.sessions.isEmpty) {
         guard model.selectedSessionID == nil, !list.sessions.isEmpty else { return }
@@ -92,7 +94,7 @@ struct SessionsScreen: View {
   /// The view tabs, then one chip per filter in use.
   var bar: some View {
     VStack(spacing: Scale.sp8) {
-      ViewTabs(model: model, needsCount: SessionGrouping.needsYouCount(sessions), saved: savedViews.sortedByName(\.name))
+      ViewTabs(model: model, needsCount: SessionGrouping.needsYouCount(sessions), saved: model.tabOrder(savedViews), drag: tabDrag)
       if model.isFilterBarShown { FilterChips(model: model, sessions: listed, names: names) }
       // Only over rows: with none, the list says why it could not load.
       if !list.sessions.isEmpty {
@@ -344,6 +346,7 @@ struct ViewTabs: View {
   let model: AppModel
   let needsCount: Int
   let saved: [SavedView]
+  let drag: ViewTabDrag
   @SharedReader(.favorites) var favorites
   @SharedReader(.savedViews) var savedViews
 
@@ -361,13 +364,22 @@ struct ViewTabs: View {
             ForEach(saved) { v in
               tab(v.name, count: 0, isOn: model.savedViewID == v.id && model.quick.isEmpty) { model.open(v) }
                 .id(v.id)
+                .onDrag { lift(v.id) }
                 .contextMenu { menu(v).plainMenu() }
+                .slides(v.id, in: drag)
+                // Under the finger the system draws the tab itself; its place in the row stays open.
+                .opacity(drag.dragged == v.id ? 0.25 : 1)
+                .accessibilityAction(named: "Move left") { model.moveView(v.id, by: -1, saved: saved) }
+                .accessibilityAction(named: "Move right") { model.moveView(v.id, by: 1, saved: saved) }
             }
           }
           .padding(.horizontal, Phone.gutter)
+          .coordinateSpace(.named(ViewTabDrag.content))
         }
       }
+      .scrollsUnder(drag)
       .keepsShadows()
+      .sensoryFeedback(.selection, trigger: drag.passed) { _, now in drag.dragged != nil }
       .onChange(of: model.savedViewID) { moving { proxy.scrollTo(model.savedViewID ?? model.view.rawValue, anchor: .center) } }
       .onChange(of: model.view) { moving { proxy.scrollTo(model.view.rawValue, anchor: .center) } }
     }
@@ -389,6 +401,13 @@ struct ViewTabs: View {
     }
     .buttonStyle(.plain)
     .accessibilityAddTraits(isOn ? .isSelected : [])
+  }
+
+  /// Hands the tab to the system to drag. One let go where nothing takes a drop still lands.
+  func lift(_ id: String) -> NSItemProvider {
+    let lift = UUID()
+    drag.held = (id, lift)
+    return TabDragItem(id) { [model, drag] in if drag.held?.lift == lift { model.drop(drag) } }
   }
 
   @ViewBuilder func menu(_ v: SavedView) -> some View {

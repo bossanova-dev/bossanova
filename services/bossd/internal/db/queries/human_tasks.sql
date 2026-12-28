@@ -35,7 +35,7 @@ LEFT JOIN held_replies h ON h.id = t.held_reply_id
 WHERE c.trashed_at IS NULL AND s.archived_at IS NULL
     AND (sqlc.arg(session_id) = '' OR c.session_id = sqlc.arg(session_id))
     AND (t.state = 'open' OR sqlc.arg(should_include_closed))
-ORDER BY t.created_at, t.id;
+ORDER BY t.created_at, t.rowid;
 
 -- name: MarkHumanTaskClosed :execrows
 UPDATE human_tasks SET state = sqlc.arg(state), answer = sqlc.arg(answer),

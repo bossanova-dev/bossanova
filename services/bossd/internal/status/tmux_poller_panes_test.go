@@ -49,6 +49,8 @@ func (f *mockTmuxFactory) listPanesCmd(ctx context.Context, args []string) *exec
 type countingTmux struct {
 	inner         func(ctx context.Context, name string, args ...string) *exec.Cmd
 	failListPanes bool
+	// listPanes, when set, is what list-panes prints whatever the mock hosts.
+	listPanes *string
 
 	mu    sync.Mutex
 	calls map[string]int
@@ -63,7 +65,13 @@ func (c *countingTmux) factory(ctx context.Context, name string, args ...string)
 		c.calls[args[0]]++
 	}
 	fail := c.failListPanes && len(args) > 0 && args[0] == "list-panes"
+	isStale := c.listPanes != nil && len(args) > 0 && args[0] == "list-panes"
 	c.mu.Unlock()
+	if isStale {
+		cmd := exec.CommandContext(ctx, "cat")
+		cmd.Stdin = strings.NewReader(*c.listPanes)
+		return cmd
+	}
 	if fail {
 		return exec.CommandContext(ctx, "sh", "-c", `printf '%s\n' "protocol error" >&2; exit 1`)
 	}
@@ -162,6 +170,34 @@ func TestPollOnce_MissingAndDeadSessionsFromSnapshot(t *testing.T) {
 			}
 			if failListPanes && fx.tmux.count("has-session") == 0 {
 				t.Error("failed list-panes did not fall back to per-session probes")
+			}
+		})
+	}
+}
+
+// An account switch closes a chat's pane and opens one of the same name, so a
+// tick can read the gap between them. The chat must keep its pane name: without
+// it no later tick would look at the chat again.
+func TestPollOnce_KeepsAChatWhosePaneIsBeingReplaced_DaemonLifecycle_AC557201(t *testing.T) {
+	if testing.Short() {
+		t.Skip(skipSlowPollerTest)
+	}
+	for name, gap := range map[string]string{
+		"missing": "",
+		"exited":  "boss-a\t1\t1\t1\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			fx := newPollFixture(t, "Working on code...", "a")
+			fx.tmux.listPanes = &gap
+			fx.poller.pollOnce(context.Background())
+			if fx.factory.wasKilled("boss-a") {
+				t.Error("the replacement pane was killed")
+			}
+
+			fx.tmux.listPanes = nil
+			fx.poller.pollOnce(context.Background())
+			if e := fx.tracker.Get("a"); e == nil || e.Status != pb.ChatStatus_CHAT_STATUS_WORKING {
+				t.Errorf("chat entry = %+v, want WORKING", e)
 			}
 		})
 	}

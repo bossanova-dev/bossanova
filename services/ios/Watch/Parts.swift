@@ -28,6 +28,13 @@ struct Asked: View {
   var isRead: Binding<Bool> = .constant(true)
   @State private var isNoteOpen = false
 
+  /// As it shows, and as it would in full.
+  @State private var noteHeight: CGFloat = 0
+  @State private var noteWhole: CGFloat = 0
+  private var isNoteShort: Bool { !item.choices.isEmpty && !isNoteOpen }
+
+  private var note: some View { Text(item.note).font(.footnote).foregroundStyle(Ink.dim) }
+
   private var size: Font {
     if item.kind == .working || item.main.count > 160 { return .body }
     if Screen.isNarrow { return item.main.count < 40 ? .title3 : .headline }
@@ -52,9 +59,20 @@ struct Asked: View {
       } action: { if $0 { isRead.wrappedValue = true } }
       if !item.note.isEmpty {
         // Short over the answers, and all of it after a tap.
-        Text(item.note).font(.footnote).foregroundStyle(Ink.dim).lineLimit(item.choices.isEmpty || isNoteOpen ? nil : 3)
-          .contentShape(.rect)
-          .onTapGesture { withAnimation(.snappy) { isNoteOpen.toggle() } }
+        VStack(alignment: .leading, spacing: 2) {
+          note.lineLimit(isNoteShort ? 3 : nil)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { noteHeight = $0 }
+            .background(alignment: .top) {
+              note.fixedSize(horizontal: false, vertical: true).hidden()
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { noteWhole = $0 }
+            }
+          if isNoteShort, noteWhole > noteHeight + 1 { Text("More").font(.footnote.weight(.semibold)).foregroundStyle(Ink.accent) }
+        }
+        .contentShape(.rect)
+        .onTapGesture { withAnimation(.snappy) { isNoteOpen.toggle() } }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(item.note)
+        .accessibilityAddTraits(.isStaticText)
       }
       if !item.phoneOnly.isEmpty {
         Label { Text("\(item.phoneOnly). Open it on your iPhone.") } icon: { Image(systemName: "iphone") }

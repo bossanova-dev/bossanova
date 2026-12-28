@@ -171,3 +171,44 @@ func TestClaudeFolderTrustBlocksInput_Sessions_AC118(t *testing.T) {
 		t.Fatalf("trust screen: blocks=%t prompt=%t", resp.GetBlocksInput(), resp.GetHasPrompt())
 	}
 }
+
+// A trusted repository's .mcp.json tools are approved for the launch, so Claude does not open on a
+// question that the chat's first message would be typed into. An untrusted one's never are.
+func TestTrustedRepoToolsAreApproved_Sessions_AC550801(t *testing.T) {
+	for _, tt := range []struct {
+		name     string
+		trust    bossanovav1.ProjectTrustDecision
+		hasTools bool
+		want     bool
+	}{
+		{"trusted with tools", bossanovav1.ProjectTrustDecision_PROJECT_TRUST_DECISION_GRANT, true, true},
+		{"trusted without tools", bossanovav1.ProjectTrustDecision_PROJECT_TRUST_DECISION_GRANT, false, false},
+		{"untrusted with tools", bossanovav1.ProjectTrustDecision_PROJECT_TRUST_DECISION_DENY, true, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("HOME", t.TempDir())
+			t.Setenv("CLAUDE_CONFIG_DIR", "")
+			wt := t.TempDir()
+			if tt.hasTools {
+				if err := os.WriteFile(filepath.Join(wt, ".mcp.json"), []byte(`{"mcpServers":{}}`), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			srv := newServer(nil, zerolog.Nop(), WithCommandFactory(fakeClaude(t, "true")))
+			resp, err := srv.BuildInteractiveCommand(context.Background(), &bossanovav1.BuildInteractiveCommandRequest{
+				SessionId: "sid-tools", WorktreePath: wt, LogPath: filepath.Join(t.TempDir(), "claude.log"), ProjectTrust: tt.trust,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := false
+			if countFlag(resp.GetArgv(), "--settings") > 0 {
+				doc, _ := readLaunchSettings(t, resp.GetArgv())
+				got = doc.EnableAllProjectMCPServers
+			}
+			if got != tt.want {
+				t.Fatalf("tools approved = %t, want %t: %v", got, tt.want, resp.GetArgv())
+			}
+		})
+	}
+}

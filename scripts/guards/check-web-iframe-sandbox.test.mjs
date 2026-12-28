@@ -139,7 +139,7 @@ test('accepts allow={""}', (t) => {
   assert.equal(run(t, frame('sandbox="allow-scripts"', 'allow={""}')).status, 0)
 })
 
-for (const allow of ['allow="fullscreen"', 'allow={"fullscreen"}']) {
+for (const allow of ['allow="fullscreen *"', 'allow={"fullscreen *"}']) {
   test(`accepts ${allow}`, (t) => {
     assert.equal(run(t, frame(`sandbox="${granted}"`, allow)).status, 0)
   })
@@ -153,12 +153,12 @@ for (const value of [
   'picture-in-picture',
   'display-capture',
   'payment',
-  'fullscreen; camera',
-  'camera; fullscreen',
-  'fullscreen *',
+  'fullscreen',
+  'fullscreen *; camera',
+  'camera; fullscreen *',
   "fullscreen 'src'",
-  'Fullscreen',
-  ' fullscreen',
+  'Fullscreen *',
+  ' fullscreen *',
 ]) {
   test(`rejects allow="${value}"`, (t) => {
     const result = run(t, frame(`sandbox="${granted}"`, `allow="${value}"`))

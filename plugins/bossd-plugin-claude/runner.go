@@ -72,7 +72,7 @@ func (r *Runner) StartWithSettings(ctx context.Context, workDir, plan string, re
 			rules = policy
 		}
 		var err error
-		policySettings, err = writeLaunchSettings(rules, subagentModel, workDir, logPath, sessionID)
+		policySettings, err = writeLaunchSettings(rules, subagentModel, false, workDir, logPath, sessionID)
 		if err != nil {
 			return "", fmt.Errorf("write launch settings: %w", err)
 		}

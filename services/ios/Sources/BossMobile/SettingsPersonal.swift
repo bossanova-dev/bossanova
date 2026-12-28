@@ -6,6 +6,7 @@ import SwiftUI
 
 struct PreferencesPage: View {
   @Bindable var model: AppModel
+  @State private var sendsCrashReports = CrashReports.isOn
 
   var body: some View {
     SettingsForm("Preferences", lede: model.capabilities.contains(.accountSettings) ? "Signed in, these follow your account to the web." : nil) {
@@ -25,6 +26,10 @@ struct PreferencesPage: View {
         NavigationLink(value: SettingsDestination.sessionActions) {
           RowWords(title: "Pinned session actions", detail: "The buttons in a session’s header on the web and the Mac app")
         }
+      }
+      Section(titled: "This iPhone") {
+        SetToggle("Send crash reports", "Where the app failed, the iPhone’s model and its versions. Never your sessions, messages or files.", isOn: $sendsCrashReports)
+          .onChange(of: sendsCrashReports) { CrashReports.isOn = sendsCrashReports }
       }
     }
   }

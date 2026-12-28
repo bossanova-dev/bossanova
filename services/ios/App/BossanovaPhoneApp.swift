@@ -28,6 +28,7 @@ struct BossanovaPhoneApp: App {
   init() {
     let fake = ProcessInfo.processInfo.environment["BOSS_FAKE_BACKEND"] != nil
     isFake = fake
+    MainActor.assumeIsolated { CrashReports.start() }
     // A phone runs no bossd, so signed out there is nothing to read.
     let account = MainActor.assumeIsolated { AccountModel(local: { UnconfiguredBackend() }) }
     let backend: any BossBackend = fake ? DemoRoute.backend() : MainActor.assumeIsolated { account.initialBackend() }

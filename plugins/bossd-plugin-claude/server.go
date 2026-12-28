@@ -7,7 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 	"unicode"
@@ -255,9 +257,12 @@ func (s *Server) BuildInteractiveCommand(ctx context.Context, req *bossanovav1.B
 	if !skipPermissions {
 		policy = req.GetUnattendedPermissionPolicy()
 	}
-	if subagentModel := req.GetSubagentModel(); policy != nil || strings.TrimSpace(subagentModel) != "" {
+	// Trusting a repository covers the tools it declares. Without this Claude opens on a question
+	// about them, and the chat's first message is typed into it.
+	shouldApproveTools := projectConfigTrusted(req.GetProjectTrust()) && declaresProjectTools(req.GetWorktreePath())
+	if subagentModel := req.GetSubagentModel(); policy != nil || strings.TrimSpace(subagentModel) != "" || shouldApproveTools {
 		var err error
-		policySettings, err = writeLaunchSettings(policy, subagentModel, req.GetWorktreePath(), req.GetLogPath(), req.GetSessionId())
+		policySettings, err = writeLaunchSettings(policy, subagentModel, shouldApproveTools, req.GetWorktreePath(), req.GetLogPath(), req.GetSessionId())
 		if err != nil {
 			return nil, status.Errorf(codes.Internal, "write launch settings: %v", err)
 		}
@@ -318,6 +323,15 @@ func (s *Server) BuildInteractiveCommand(ctx context.Context, req *bossanovav1.B
 		CommandPrefix:             "/",
 		AppendSystemPromptSupport: appendSystemPromptSupport,
 	}, nil
+}
+
+// declaresProjectTools reports whether the worktree holds an .mcp.json, the file Claude asks about.
+func declaresProjectTools(workDir string) bool {
+	if workDir == "" {
+		return false
+	}
+	info, err := os.Stat(filepath.Join(workDir, ".mcp.json"))
+	return err == nil && info.Mode().IsRegular()
 }
 
 // untrustedProjectArgs returns the isolation flags for an untrusted interactive

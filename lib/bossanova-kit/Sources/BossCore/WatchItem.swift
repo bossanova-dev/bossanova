@@ -100,7 +100,7 @@ public struct WatchItem: Codable, Sendable, Hashable, Identifiable {
     isCode = !detail.isEmpty
     text = Self.cut(isCode ? detail : question.text, Self.textLimit)
     // Nobody should approve what the watch does not show in full, or was warned about.
-    let offered = QuestionNotice(question, agent: agent).actions
+    let offered = QuestionNotice.actions(question, isCut: false)
     if question.isDetailTruncated || detail.count > Self.textLimit {
       phoneOnly = "Too long to read here"
     } else if !question.caution.text.isEmpty {
@@ -113,13 +113,19 @@ public struct WatchItem: Codable, Sendable, Hashable, Identifiable {
 
   /// A task a chat registered. Whatever is said back is only ever its answer: it approves no merge
   /// and no permission.
-  public init(_ task: HumanTask, sessionID: String, session: String, agent: String) {
+  /// `isCut` says a notification had no room for all of its details, until the iPhone sends them.
+  public init(_ task: HumanTask, sessionID: String, session: String, agent: String, isCut: Bool = false) {
     self.init(kind: .question, sessionID: sessionID, chatID: task.chatID, session: session, agent: agent, since: task.createdAt)
     taskID = task.id
     text = Self.cut(Self.plain(task.title), Self.textLimit)
     note = Self.cut(Self.plain(task.body), Self.taskLimit)
-    choices = task.options.enumerated().map { Choice(index: $0.offset, title: Self.plain($0.element)) }
+    // Nobody should answer from half of it.
+    guard !isCut else {
+      phoneOnly = "Too long to read here"
+      return
+    }
     takesWords = true
+    choices = task.options.enumerated().map { Choice(index: $0.offset, title: Self.plain($0.element)) }
   }
 
   /// All `s` needs from the person, its own ask first, or what it is busy with. `chats` are its own,

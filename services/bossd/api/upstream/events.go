@@ -50,6 +50,9 @@ type InterestsEvent struct {
 type SessionEvent struct {
 	Kind    pb.SessionDelta_Kind
 	Session *pb.Session
+	// HumanTask is what the task this change newly asks says; nil for any other
+	// change.
+	HumanTask *pb.HumanTaskNotice
 }
 
 // ChatEvent describes a chat lifecycle change.

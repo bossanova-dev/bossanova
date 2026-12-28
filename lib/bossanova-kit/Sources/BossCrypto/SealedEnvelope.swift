@@ -69,6 +69,7 @@ public enum SealedEnvelope {
     "bossanova.v1.AgentChatMetadata": ["id", "session_id", "agent_session_id", "created_at"],
     "bossanova.v1.AgentChat": ["id", "session_id", "agent_session_id", "created_at"],
     "bossanova.v1.ChatStatusDelta": ["session_id", "agent_session_id"],
+    "bossanova.v1.HumanTaskNotice": ["human_task_id", "session_id", "agent_session_id"],
     "bossanova.v1.GitHubCallback": ["id", "target_chat_id"],
     "bossanova.v1.SealedCommandError": ["command_id"],
     "bossanova.v1.SavedView": [],

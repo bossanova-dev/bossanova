@@ -92,6 +92,25 @@ private final class Phone {
   }
 }
 
+@Test("an answer on the notification closes its task once @human-tasks.AC554001") @MainActor func aTaskIsAnsweredInWordsAndOnlyOnce() async throws {
+  var world = FakeBackend.World.preview
+  let task = HumanTask(id: "t1", chatID: "c-q1", title: "Which plan?", options: ["Pro", "Free"])
+  let at = try #require(world.sessions.firstIndex { $0.id == "s-question" })
+  world.sessions[at].humanTasks = [task]
+  let backend = FakeBackend(world)
+  await withDependencies {
+    $0.backend = BackendRouter(backend)
+  } operation: {
+    let phone = Phone()
+    let push = PushRegistration(model: AppModel(), system: phone.system, isSignedIn: { true })
+    await push.answer(.option(1), to: task, sessionID: "s-question")
+    #expect(backend.calls.contains("answer task t1 Free"), "\(backend.calls)")
+    #expect(phone.warnings.isEmpty)
+    await push.answer(.option(0), to: task, sessionID: "s-question")
+    #expect(phone.warnings.first?.contains("already answered") == true, "\(phone.warnings)")
+  }
+}
+
 @Test("an answer under a borrowed name knows its question @chat.AC546004") func anAnswerUnderABorrowedNameKnowsItsQuestion() throws {
   let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
   try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

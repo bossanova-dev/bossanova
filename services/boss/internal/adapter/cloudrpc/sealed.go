@@ -121,6 +121,7 @@ var sealedOpenIdentities = map[protoreflect.FullName][]string{
 	"bossanova.v1.AgentChatMetadata":              {"id", "session_id", "agent_session_id", "created_at"},
 	"bossanova.v1.AgentChat":                      {"id", "session_id", "agent_session_id", "created_at"},
 	"bossanova.v1.ChatStatusDelta":                {"session_id", "agent_session_id"},
+	"bossanova.v1.HumanTaskNotice":                {"human_task_id", "session_id", "agent_session_id"},
 	"bossanova.v1.GetChatTranscriptResponse":      {},
 	"bossanova.v1.HeldReply":                      {"id", "agent_session_id"},
 	"bossanova.v1.ChatFilePart":                   {"file_name", "offset"},

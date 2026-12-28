@@ -190,6 +190,7 @@ var sealedRootIdentity = map[protoreflect.FullName][]string{
 	"bossanova.v1.Session":                   sessionIdentityFields,
 	"bossanova.v1.AgentChatMetadata":         chatIdentityFields,
 	"bossanova.v1.ChatStatusDelta":           chatStatusIdentityFields,
+	"bossanova.v1.HumanTaskNotice":           humanTaskNoticeIdentityFields,
 	"bossanova.v1.BroadcastEgress":           broadcastIdentityFields,
 	"bossanova.v1.GitHubCallback":            callbackIdentityFields,
 	"bossanova.v1.Note":                      noteIdentityFields,

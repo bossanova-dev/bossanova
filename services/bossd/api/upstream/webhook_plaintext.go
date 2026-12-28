@@ -5,6 +5,7 @@ import (
 	"sync"
 
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
+	"google.golang.org/protobuf/proto"
 )
 
 // Session webhook plaintext (`SessionDelta.webhook_plaintext`) is a stated
@@ -83,12 +84,17 @@ func (c *StreamClient) HasSessionWebhookFullOrganization(organizationID string) 
 func (c *StreamClient) buildSessionDelta(ctx context.Context, ev *SessionEvent) *pb.SessionDelta {
 	redactor := c.newCloudRedactor()
 	plaintext := c.sessionWebhookPlaintext(ctx, redactor, ev.Kind, ev.Session)
-	return &pb.SessionDelta{
+	delta := &pb.SessionDelta{
 		Kind:             ev.Kind,
 		Session:          redactor.session(ctx, ev.Session),
 		Seq:              c.nextSessionDeltaSeq(),
 		WebhookPlaintext: plaintext,
 	}
+	if ev.HumanTask != nil {
+		delta.HumanTaskNotice = proto.CloneOf(ev.HumanTask)
+		redactor.redactForCloud(ctx, delta.HumanTaskNotice)
+	}
+	return delta
 }
 
 func (c *StreamClient) sessionWebhookPlaintext(ctx context.Context, redactor *cloudRedactor, kind pb.SessionDelta_Kind, session *pb.Session) *pb.SessionWebhookPlaintext {

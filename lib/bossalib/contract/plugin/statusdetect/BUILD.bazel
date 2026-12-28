@@ -39,9 +39,11 @@ go_test(
 )
 
 exports_files([
+    "testdata/claude_agent_panel_plain.txt",
     "testdata/claude_approval_menu_background_tasks_plain.txt",
     "testdata/claude_background_tasks_plain.txt",
     "testdata/claude_permission_menu_background_tasks_plain.txt",
+    "testdata/claude_status_line_shell_plain.txt",
     "testdata/claude_turn_done_background_shell_plain.txt",
     "testdata/claude_waiting_on_subagent_plain.txt",
 ])

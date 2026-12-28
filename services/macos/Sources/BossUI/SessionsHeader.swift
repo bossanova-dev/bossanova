@@ -135,11 +135,11 @@ struct SessionsHeader: View {
         .frame(width: Scale.sp16 * 2 - Scale.sp6, alignment: .trailing)
         .padding(.trailing, Scale.sp6)
         .accessibilityHidden(true)
-      TextField("Find in view", text: $model.search, prompt: Text("Find in view…").foregroundStyle(Palette.secondary))
+      TextField("Search", text: $model.search, prompt: Text("Search").foregroundStyle(Palette.secondary))
         .textFieldStyle(.plain)
         .fontWeight(.medium)
         .foregroundStyle(Token.text)
-        .accessibilityLabel("Find in view")
+        .accessibilityLabel("Search")
         .focused($isFindFocused)
         .onSubmit { model.focusList() }
         .onExitCommand { closeFind() }
@@ -173,7 +173,7 @@ struct SessionsHeader: View {
 
   /// ⌘F, with no button of its own: the web opens Find from the keyboard or the command menu.
   var findShortcut: some View {
-    Button("Find in view") { model.find() }
+    Button("Search sessions") { model.find() }
     .keyboardShortcut("f")
     .opacity(0)
     .frame(width: 0, height: 0)

@@ -35,10 +35,43 @@ public struct QuestionNotice: Sendable, Equatable {
 
   /// A long press lists at most ten actions.
   static let optionLimit = 8
+  /// iOS shows this much of a notification, in UTF-16 units, and drops the rest without a sign.
+  static let bodyLimit = 256
+  /// It also stops after some sixteen lines on the screen, and a long line takes two or more.
+  static let lineLimit = 10
+  private static let readAll = Action(.open, "Read it all")
 
   public init(_ question: ChatQuestion, agent: String) {
-    body = Self.body(question, agent: agent)
-    actions = Self.actions(question)
+    let whole = Self.body(question, agent: agent)
+    body = Self.fitted(whole)
+    actions = Self.actions(question, isCut: body != whole)
+  }
+
+  /// A task a chat registered: what is needed, then what there is to know. `isCut` says some of that
+  /// was left out on the way here. No answer to it approves anything, so none needs the phone unlocked.
+  public init(_ task: HumanTask, isCut: Bool) {
+    let whole = [task.title, task.body].map(WatchItem.plain).filter { !$0.isEmpty }.joined(separator: "\n\n")
+    body = Self.fitted(whole)
+    let answers = task.options.prefix(Self.optionLimit).enumerated().map { Action(.option($0.offset), WatchItem.plain($0.element)) }
+    actions = (isCut || body != whole ? [Self.readAll] : []) + answers + [Action(.reply, "Reply…")]
+  }
+
+  /// `text`, or as much of it as iOS shows with an ellipsis after it.
+  static func fitted(_ text: String) -> String {
+    let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+    guard lines.count <= lineLimit else {
+      return fitted(lines.prefix(lineLimit).joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines) + "…")
+    }
+    guard text.utf16.count > bodyLimit else { return text }
+    var (kept, room) = (text.startIndex, bodyLimit - 1)
+    while kept < text.endIndex, text[kept].utf16.count <= room {
+      room -= text[kept].utf16.count
+      kept = text.index(after: kept)
+    }
+    let start = text[..<kept]
+    // A very long word, as in a link, is cut where it stands.
+    let word = start.lastIndex(where: \.isWhitespace).flatMap { start.distance(from: $0, to: kept) < 40 ? $0 : nil }
+    return start[..<(word ?? kept)].trimmingCharacters(in: .whitespacesAndNewlines) + "…"
   }
 
   /// `action`'s id with the question it answers. A name is lent to one question after another, so an
@@ -71,18 +104,20 @@ public struct QuestionNotice: Sendable, Equatable {
     return asked.isEmpty ? "\(agent) needs your permission" : "\(agent) needs your permission: \(asked)"
   }
 
-  private static func actions(_ question: ChatQuestion) -> [Action] {
+  /// `isCut` says the person sees only the start of the question.
+  static func actions(_ question: ChatQuestion, isCut: Bool) -> [Action] {
     guard question.isAnswerable, !question.isMultiSelect else { return [] }
     let open = Action(.open, "Open in Bossanova")
     if question.isPermission {
       // Nobody should approve what the notification does not show in full, or was warned about.
-      guard !question.isDetailTruncated, question.warning.isEmpty,
+      guard !isCut, !question.isDetailTruncated, question.warning.isEmpty,
         let yes = question.options.firstIndex(of: "Yes"), let no = question.options.firstIndex(where: { $0.hasPrefix("No") })
       else { return [open] }
       return [Action(.option(yes), "Yes", needsUnlock: true), Action(.option(no), "No"), open]
     }
-    var actions = question.options.prefix(optionLimit).enumerated().map { Action(.option($0.offset), $0.element) }
-    if question.options.count > optionLimit { actions.append(Action(.open, "More answers…")) }
+    var actions = isCut ? [readAll] : []
+    actions += question.options.prefix(optionLimit).enumerated().map { Action(.option($0.offset), $0.element) }
+    if question.options.count > optionLimit, !isCut { actions.append(Action(.open, "More answers…")) }
     if question.hasFreeText { actions.append(Action(.reply, "Reply…")) }
     return actions
   }

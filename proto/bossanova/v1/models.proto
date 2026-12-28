@@ -981,6 +981,12 @@ message Session {
   // is asked. No dated API bump: additive output field older clients ignore.
   // See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
   string caller_user_id = 125 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // Every open human task, oldest first, by id alone; user_id is empty while it
+  // waits for the machine's owner. The orchestrator tells a new task from one it
+  // has seen by it, which attention cannot say: that names one need at a time.
+  // No dated API bump: additive output field older clients ignore. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  repeated HumanTaskAsk open_human_task_asks = 126 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 // HumanTaskState says whether a human task still waits for an answer.
@@ -1068,7 +1074,7 @@ message SessionLabel {
   int32 session_count = 7;
 }
 
-// HumanTaskAsk is the oldest open human task a session waits on a member for.
+// HumanTaskAsk says which open human task a session waits on whom for.
 message HumanTaskAsk {
   string user_id = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   string human_task_id = 2 [(bossanova.v1.seal) = SEAL_PART_HEADER];

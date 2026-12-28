@@ -221,20 +221,8 @@ func (w *daemonWiring) wireDaemon() {
 				},
 			})
 		},
-		OnSessionUpdated: func(ctx context.Context, sess *bossanovav1.Session) {
-			// Re-assert the observability overlay under bosso's full-replacement
-			// delta semantics so an RPC-driven update (rename, PR link, …)
-			// doesn't clobber a live AGENT_AUTH_FAILED. The RPC handlers that
-			// serve GetSession/ListSessions already overlay it locally; this
-			// keeps the reverse-stream copy consistent.
-			w.hydrateSessionForStream(ctx, sess)
-			w.streamBus.Publish(upstream.StreamEvent{
-				Session: &upstream.SessionEvent{
-					Kind:    bossanovav1.SessionDelta_KIND_UPDATED,
-					Session: sess,
-				},
-			})
-		},
+		OnSessionUpdated:   func(ctx context.Context, sess *bossanovav1.Session) { w.publishSessionUpdate(ctx, sess, nil) },
+		OnHumanTaskAsked:   w.publishSessionUpdate,
 		Logger:             log.Logger,
 		FileLimitSoft:      achievedFileLimitSoft,
 		EndpointReader:     sessionPortsTracker,
@@ -400,4 +388,18 @@ func detectSetupScript(loginShell string) func(context.Context, string) (server.
 		}
 		return out, nil
 	}
+}
+
+// publishSessionUpdate sends a changed session upstream, with what the human task
+// it newly asks says, if it asks one.
+func (w *daemonWiring) publishSessionUpdate(ctx context.Context, sess *bossanovav1.Session, asked *bossanovav1.HumanTaskNotice) {
+	// Re-assert the observability overlay under bosso's full-replacement
+	// delta semantics so an RPC-driven update (rename, PR link, …)
+	// doesn't clobber a live AGENT_AUTH_FAILED. The RPC handlers that
+	// serve GetSession/ListSessions already overlay it locally; this
+	// keeps the reverse-stream copy consistent.
+	w.hydrateSessionForStream(ctx, sess)
+	w.streamBus.Publish(upstream.StreamEvent{
+		Session: &upstream.SessionEvent{Kind: bossanovav1.SessionDelta_KIND_UPDATED, Session: sess, HumanTask: asked},
+	})
 }

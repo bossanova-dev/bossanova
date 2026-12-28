@@ -213,6 +213,7 @@ func (s *Server) hydrateAttention(ctx context.Context, p *pb.Session, d attentio
 	if tasks := s.sessionHumanTasks(ctx, row.ID, d.batch); len(tasks) > 0 {
 		p.HumanTasks = humanTasksToProto(tasks)
 		in.Task, p.HumanTaskAsks = humanTasksWaitingFor(tasks)
+		p.OpenHumanTaskAsks = openHumanTaskAsks(tasks)
 	}
 	if s.chatStatus != nil {
 		served, reason, _, _ := s.chatStatusAndWaitingAggregate(ctx, d.chats, true)

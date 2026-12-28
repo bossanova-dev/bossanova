@@ -24,16 +24,12 @@ final class NotificationService: UNNotificationServiceExtension {
     content.title = title
     content.body = need.notice
     // The app leaves no keys while "Answer from the notification" is off.
-    guard need == .answer, let payload = info["question"] as? String,
-      let asked = SealedQuestion(payload: payload, sessionID: id, keys: SharedContentKeys().load())
-    else { return show(content) }
-    let notice = QuestionNotice(asked.question, agent: agent)
-    let asking = WatchItem(asked.question, sessionID: id, chatID: asked.chatID, session: title, agent: agent, since: Date())
-    if !notice.body.isEmpty { content.body = notice.body }
-    content.userInfo = ["session_id": id, "need": need.rawValue, "chat_id": asked.chatID, "question_id": asked.question.id]
-    content.userInfo[WatchItem.noticeKey] = asking.noticeValue
-    guard let slot = NoticeSlots.shared?.borrow(for: asked.question.id),
-      let category = UNNotificationCategory(notice, questionID: asked.question.id, slot: slot)
+    let asked = need == .answer ? Self.asked(info, sessionID: id, title: title, agent: agent) : nil
+    guard let asked else { return show(content) }
+    if !asked.notice.body.isEmpty { content.body = asked.notice.body }
+    content.userInfo = asked.info.merging(["session_id": id, "need": need.rawValue, WatchItem.noticeKey: asked.item.noticeValue]) { $1 }
+    guard let slot = NoticeSlots.shared?.borrow(for: asked.id),
+      let category = UNNotificationCategory(asked.notice, questionID: asked.id, slot: slot)
     else { return show(content) }
     content.categoryIdentifier = category.identifier
     // iOS takes the reply from any thread, and nothing here touches either again.
@@ -42,5 +38,29 @@ final class NotificationService: UNNotificationServiceExtension {
       await answers.register()
       reply(ready)
     }
+  }
+
+  private struct Asked {
+    let id: String
+    let notice: QuestionNotice
+    let item: WatchItem
+    /// What the app needs to send an answer.
+    let info: [String: Any]
+  }
+
+  private static func asked(_ info: [AnyHashable: Any], sessionID id: String, title: String, agent: String) -> Asked? {
+    let keys = SharedContentKeys().load()
+    if let payload = info["task"] as? String, let sealed = SealedTask(payload: payload, sessionID: id, keys: keys) {
+      let task = sealed.task
+      return Asked(
+        id: task.id, notice: QuestionNotice(task, isCut: sealed.isCut),
+        item: WatchItem(task, sessionID: id, session: title, agent: agent, isCut: sealed.isCut),
+        info: ["chat_id": task.chatID, "task_id": task.id, "answers": task.options])
+    }
+    guard let payload = info["question"] as? String, let sealed = SealedQuestion(payload: payload, sessionID: id, keys: keys) else { return nil }
+    return Asked(
+      id: sealed.question.id, notice: QuestionNotice(sealed.question, agent: agent),
+      item: WatchItem(sealed.question, sessionID: id, chatID: sealed.chatID, session: title, agent: agent, since: Date()),
+      info: ["chat_id": sealed.chatID, "question_id": sealed.question.id])
   }
 }

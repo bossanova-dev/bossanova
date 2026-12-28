@@ -1922,31 +1922,37 @@ public nonisolated struct Bossanova_V1_CallbackInterestSet: Sendable {
 
 /// SessionDelta is a single session lifecycle change. On DELETE, only
 /// session.id is populated; on CREATE/UPDATE the full Session is included.
-public nonisolated struct Bossanova_V1_SessionDelta: Sendable {
+public nonisolated struct Bossanova_V1_SessionDelta: @unchecked Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  public var kind: Bossanova_V1_SessionDelta.Kind = .unspecified
+  public var kind: Bossanova_V1_SessionDelta.Kind {
+    get {_storage._kind}
+    set {_uniqueStorage()._kind = newValue}
+  }
 
   /// On CREATE/UPDATE: full Session. On DELETE: id only.
   /// Session.transferring_to / transferring_from (models.proto) hide the
   /// session from ListForUser during the coordinated transfer protocol.
   public var session: Bossanova_V1_Session {
-    get {_session ?? Bossanova_V1_Session()}
-    set {_session = newValue}
+    get {_storage._session ?? Bossanova_V1_Session()}
+    set {_uniqueStorage()._session = newValue}
   }
   /// Returns true if `session` has been explicitly set.
-  public var hasSession: Bool {self._session != nil}
+  public var hasSession: Bool {_storage._session != nil}
   /// Clears the value of `session`. Subsequent reads from it will return its default value.
-  public mutating func clearSession() {self._session = nil}
+  public mutating func clearSession() {_uniqueStorage()._session = nil}
 
   /// Daemon-assigned delta identity, strictly increasing across all session
   /// deltas sent by one daemon process, including across reconnects. Seeded at
   /// process start from wall-clock Unix nanoseconds to avoid reuse on restart.
   /// Zero means an older daemon that does not stamp deltas. This identifies
   /// the delta, not session state: do not order state across daemons by seq.
-  public var seq: UInt64 = 0
+  public var seq: UInt64 {
+    get {_storage._seq}
+    set {_uniqueStorage()._seq = newValue}
+  }
 
   /// Plaintext title and branch attached by bossd only for organizations named
   /// by SyncSessionWebhookFullOrgsCommand. bosso strips this field in the
@@ -1956,13 +1962,29 @@ public nonisolated struct Bossanova_V1_SessionDelta: Sendable {
   /// no dated API version bump. See
   /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
   public var webhookPlaintext: Bossanova_V1_SessionWebhookPlaintext {
-    get {_webhookPlaintext ?? Bossanova_V1_SessionWebhookPlaintext()}
-    set {_webhookPlaintext = newValue}
+    get {_storage._webhookPlaintext ?? Bossanova_V1_SessionWebhookPlaintext()}
+    set {_uniqueStorage()._webhookPlaintext = newValue}
   }
   /// Returns true if `webhookPlaintext` has been explicitly set.
-  public var hasWebhookPlaintext: Bool {self._webhookPlaintext != nil}
+  public var hasWebhookPlaintext: Bool {_storage._webhookPlaintext != nil}
   /// Clears the value of `webhookPlaintext`. Subsequent reads from it will return its default value.
-  public mutating func clearWebhookPlaintext() {self._webhookPlaintext = nil}
+  public mutating func clearWebhookPlaintext() {_uniqueStorage()._webhookPlaintext = nil}
+
+  /// What this delta's newly asked human task says, for the notification to the
+  /// person it waits for. Sealed: the orchestrator passes it on to their phone
+  /// and cannot read it. bosso strips this field in the stream registry before
+  /// anything else sees the delta. Additive stream field: older bosso builds
+  /// ignore it, and older daemons omit it (the notification then says only that
+  /// there is a question); no dated API version bump. See
+  /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  public var humanTaskNotice: Bossanova_V1_HumanTaskNotice {
+    get {_storage._humanTaskNotice ?? Bossanova_V1_HumanTaskNotice()}
+    set {_uniqueStorage()._humanTaskNotice = newValue}
+  }
+  /// Returns true if `humanTaskNotice` has been explicitly set.
+  public var hasHumanTaskNotice: Bool {_storage._humanTaskNotice != nil}
+  /// Clears the value of `humanTaskNotice`. Subsequent reads from it will return its default value.
+  public mutating func clearHumanTaskNotice() {_uniqueStorage()._humanTaskNotice = nil}
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -2013,8 +2035,46 @@ public nonisolated struct Bossanova_V1_SessionDelta: Sendable {
 
   public init() {}
 
-  fileprivate var _session: Bossanova_V1_Session? = nil
-  fileprivate var _webhookPlaintext: Bossanova_V1_SessionWebhookPlaintext? = nil
+  fileprivate var _storage = _StorageClass.defaultInstance
+}
+
+/// HumanTaskNotice is a HumanTask as a notification carries it, its body cut to
+/// fit. It is a type of its own, bound to the task's id, so that no other sealed
+/// message opens as one.
+public nonisolated struct Bossanova_V1_HumanTaskNotice: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var humanTaskID: String = String()
+
+  public var sessionID: String = String()
+
+  public var agentSessionID: String = String()
+
+  public var title: String = String()
+
+  public var body: String = String()
+
+  public var options: [String] = []
+
+  /// Set when body was cut, so the person is told there is more.
+  public var isBodyCut: Bool = false
+
+  public var sealedBody: Bossanova_V1_SealedBody {
+    get {_sealedBody ?? Bossanova_V1_SealedBody()}
+    set {_sealedBody = newValue}
+  }
+  /// Returns true if `sealedBody` has been explicitly set.
+  public var hasSealedBody: Bool {self._sealedBody != nil}
+  /// Clears the value of `sealedBody`. Subsequent reads from it will return its default value.
+  public mutating func clearSealedBody() {self._sealedBody = nil}
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _sealedBody: Bossanova_V1_SealedBody? = nil
 }
 
 /// SessionWebhookPlaintext carries the session fields that bosso needs only to
@@ -10158,7 +10218,109 @@ nonisolated extension Bossanova_V1_CallbackInterestSet: SwiftProtobuf.Message, S
 
 nonisolated extension Bossanova_V1_SessionDelta: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".SessionDelta"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}kind\0\u{1}session\0\u{1}seq\0\u{3}webhook_plaintext\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}kind\0\u{1}session\0\u{1}seq\0\u{3}webhook_plaintext\0\u{3}human_task_notice\0")
+
+  fileprivate class _StorageClass {
+    var _kind: Bossanova_V1_SessionDelta.Kind = .unspecified
+    var _session: Bossanova_V1_Session? = nil
+    var _seq: UInt64 = 0
+    var _webhookPlaintext: Bossanova_V1_SessionWebhookPlaintext? = nil
+    var _humanTaskNotice: Bossanova_V1_HumanTaskNotice? = nil
+
+      // This property is used as the initial default value for new instances of the type.
+      // The type itself is protecting the reference to its storage via CoW semantics.
+      // This will force a copy to be made of this reference when the first mutation occurs;
+      // hence, it is safe to mark this as `nonisolated(unsafe)`.
+      static nonisolated(unsafe) let defaultInstance = _StorageClass()
+
+    private init() {}
+
+    init(copying source: _StorageClass) {
+      _kind = source._kind
+      _session = source._session
+      _seq = source._seq
+      _webhookPlaintext = source._webhookPlaintext
+      _humanTaskNotice = source._humanTaskNotice
+    }
+  }
+
+  fileprivate mutating func _uniqueStorage() -> _StorageClass {
+    if !isKnownUniquelyReferenced(&_storage) {
+      _storage = _StorageClass(copying: _storage)
+    }
+    return _storage
+  }
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    _ = _uniqueStorage()
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      while let fieldNumber = try decoder.nextFieldNumber() {
+        // The use of inline closures is to circumvent an issue where the compiler
+        // allocates stack space for every case branch when no optimizations are
+        // enabled. https://github.com/apple/swift-protobuf/issues/1034
+        switch fieldNumber {
+        case 1: try { try decoder.decodeSingularEnumField(value: &_storage._kind) }()
+        case 2: try { try decoder.decodeSingularMessageField(value: &_storage._session) }()
+        case 3: try { try decoder.decodeSingularUInt64Field(value: &_storage._seq) }()
+        case 4: try { try decoder.decodeSingularMessageField(value: &_storage._webhookPlaintext) }()
+        case 5: try { try decoder.decodeSingularMessageField(value: &_storage._humanTaskNotice) }()
+        default: break
+        }
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every if/case branch local when no optimizations
+      // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+      // https://github.com/apple/swift-protobuf/issues/1182
+      if _storage._kind != .unspecified {
+        try visitor.visitSingularEnumField(value: _storage._kind, fieldNumber: 1)
+      }
+      try { if let v = _storage._session {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 2)
+      } }()
+      if _storage._seq != 0 {
+        try visitor.visitSingularUInt64Field(value: _storage._seq, fieldNumber: 3)
+      }
+      try { if let v = _storage._webhookPlaintext {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 4)
+      } }()
+      try { if let v = _storage._humanTaskNotice {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 5)
+      } }()
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Bossanova_V1_SessionDelta, rhs: Bossanova_V1_SessionDelta) -> Bool {
+    if lhs._storage !== rhs._storage {
+      let storagesAreEqual: Bool = withExtendedLifetime((lhs._storage, rhs._storage)) { (_args: (_StorageClass, _StorageClass)) in
+        let _storage = _args.0
+        let rhs_storage = _args.1
+        if _storage._kind != rhs_storage._kind {return false}
+        if _storage._session != rhs_storage._session {return false}
+        if _storage._seq != rhs_storage._seq {return false}
+        if _storage._webhookPlaintext != rhs_storage._webhookPlaintext {return false}
+        if _storage._humanTaskNotice != rhs_storage._humanTaskNotice {return false}
+        return true
+      }
+      if !storagesAreEqual {return false}
+    }
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Bossanova_V1_SessionDelta.Kind: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0KIND_UNSPECIFIED\0\u{1}KIND_CREATED\0\u{1}KIND_UPDATED\0\u{1}KIND_DELETED\0")
+}
+
+nonisolated extension Bossanova_V1_HumanTaskNotice: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".HumanTaskNotice"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}human_task_id\0\u{3}session_id\0\u{3}agent_session_id\0\u{1}title\0\u{1}body\0\u{1}options\0\u{3}is_body_cut\0\u{3}sealed_body\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -10166,10 +10328,14 @@ nonisolated extension Bossanova_V1_SessionDelta: SwiftProtobuf.Message, SwiftPro
       // allocates stack space for every case branch when no optimizations are
       // enabled. https://github.com/apple/swift-protobuf/issues/1034
       switch fieldNumber {
-      case 1: try { try decoder.decodeSingularEnumField(value: &self.kind) }()
-      case 2: try { try decoder.decodeSingularMessageField(value: &self._session) }()
-      case 3: try { try decoder.decodeSingularUInt64Field(value: &self.seq) }()
-      case 4: try { try decoder.decodeSingularMessageField(value: &self._webhookPlaintext) }()
+      case 1: try { try decoder.decodeSingularStringField(value: &self.humanTaskID) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.sessionID) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.agentSessionID) }()
+      case 4: try { try decoder.decodeSingularStringField(value: &self.title) }()
+      case 5: try { try decoder.decodeSingularStringField(value: &self.body) }()
+      case 6: try { try decoder.decodeRepeatedStringField(value: &self.options) }()
+      case 7: try { try decoder.decodeSingularBoolField(value: &self.isBodyCut) }()
+      case 8: try { try decoder.decodeSingularMessageField(value: &self._sealedBody) }()
       default: break
       }
     }
@@ -10180,33 +10346,45 @@ nonisolated extension Bossanova_V1_SessionDelta: SwiftProtobuf.Message, SwiftPro
     // allocates stack space for every if/case branch local when no optimizations
     // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
     // https://github.com/apple/swift-protobuf/issues/1182
-    if self.kind != .unspecified {
-      try visitor.visitSingularEnumField(value: self.kind, fieldNumber: 1)
+    if !self.humanTaskID.isEmpty {
+      try visitor.visitSingularStringField(value: self.humanTaskID, fieldNumber: 1)
     }
-    try { if let v = self._session {
-      try visitor.visitSingularMessageField(value: v, fieldNumber: 2)
-    } }()
-    if self.seq != 0 {
-      try visitor.visitSingularUInt64Field(value: self.seq, fieldNumber: 3)
+    if !self.sessionID.isEmpty {
+      try visitor.visitSingularStringField(value: self.sessionID, fieldNumber: 2)
     }
-    try { if let v = self._webhookPlaintext {
-      try visitor.visitSingularMessageField(value: v, fieldNumber: 4)
+    if !self.agentSessionID.isEmpty {
+      try visitor.visitSingularStringField(value: self.agentSessionID, fieldNumber: 3)
+    }
+    if !self.title.isEmpty {
+      try visitor.visitSingularStringField(value: self.title, fieldNumber: 4)
+    }
+    if !self.body.isEmpty {
+      try visitor.visitSingularStringField(value: self.body, fieldNumber: 5)
+    }
+    if !self.options.isEmpty {
+      try visitor.visitRepeatedStringField(value: self.options, fieldNumber: 6)
+    }
+    if self.isBodyCut != false {
+      try visitor.visitSingularBoolField(value: self.isBodyCut, fieldNumber: 7)
+    }
+    try { if let v = self._sealedBody {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 8)
     } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
-  public static func ==(lhs: Bossanova_V1_SessionDelta, rhs: Bossanova_V1_SessionDelta) -> Bool {
-    if lhs.kind != rhs.kind {return false}
-    if lhs._session != rhs._session {return false}
-    if lhs.seq != rhs.seq {return false}
-    if lhs._webhookPlaintext != rhs._webhookPlaintext {return false}
+  public static func ==(lhs: Bossanova_V1_HumanTaskNotice, rhs: Bossanova_V1_HumanTaskNotice) -> Bool {
+    if lhs.humanTaskID != rhs.humanTaskID {return false}
+    if lhs.sessionID != rhs.sessionID {return false}
+    if lhs.agentSessionID != rhs.agentSessionID {return false}
+    if lhs.title != rhs.title {return false}
+    if lhs.body != rhs.body {return false}
+    if lhs.options != rhs.options {return false}
+    if lhs.isBodyCut != rhs.isBodyCut {return false}
+    if lhs._sealedBody != rhs._sealedBody {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
-}
-
-nonisolated extension Bossanova_V1_SessionDelta.Kind: SwiftProtobuf._ProtoNameProviding {
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0KIND_UNSPECIFIED\0\u{1}KIND_CREATED\0\u{1}KIND_UPDATED\0\u{1}KIND_DELETED\0")
 }
 
 nonisolated extension Bossanova_V1_SessionWebhookPlaintext: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {

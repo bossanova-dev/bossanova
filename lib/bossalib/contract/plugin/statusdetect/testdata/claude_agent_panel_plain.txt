@@ -1,0 +1,11 @@
+⏺ The gate is running.
+
+✻ Brewed for 1s · done 9:54 AM
+────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────
+  Opus 5.5 | Context: 58% remaining | /path (main)
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · PR #5033 · ↓ to manage
+
+  ⏺ main
+  ◯ pstack:poteto-agent  Waiting on lint and test gates                       46m 34s · ↓

@@ -26,7 +26,7 @@ can also see and drive from the web.
   A card or row under **Needs you** says why instead. It is labelled
   **Question**, **Fix**, **Review** or **Merge**, shows one line naming what is
   wrong or asked, and offers one action: **Answer** a question, **Open
-  conflict** (or Send to repair) for a fix, **Open proof** for a review, or
+  conflict** (or Send to repair) for a fix, **Review page** for a review, or
   **Merge**. The other actions are under **⋯**. **Answer** opens the choices
   over the list, so you reply without opening the chat.
 
@@ -227,7 +227,7 @@ the list is the one place they appear.
 | Sessions  | `J` `K` or `↑` `↓`     | Move through the sessions    |
 | Sessions  | `Enter` or `→`         | Open the selected session    |
 | Sessions  | `F`                    | Add a filter                 |
-| Sessions  | `⌘F` or `Ctrl F`       | Find in this view            |
+| Sessions  | `⌘F` or `Ctrl F`       | Search this view             |
 | Sessions  | `N` or `C`             | New session                  |
 | Session   | `1` `2` `3`            | Review page, Chats, Terminal |
 | Session   | `Esc`, `←` or `Ctrl X` | Back to Sessions             |

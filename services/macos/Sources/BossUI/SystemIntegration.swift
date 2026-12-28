@@ -22,8 +22,8 @@ public enum NotificationPermission {
   }
 }
 
-/// Posts a notification when a session starts needing the operator, and keeps the Dock badge at
-/// the needs-you count. Clicking a notification opens that session, and its buttons answer from
+/// Posts a notification when a session starts needing the operator and for each new question, and
+/// keeps the Dock badge at the needs-you count. Clicking a notification opens that session, and its buttons answer from
 /// where the person is.
 @MainActor
 public final class NeedsYouNotifier: NSObject, UNUserNotificationCenterDelegate {
@@ -32,8 +32,9 @@ public final class NeedsYouNotifier: NSObject, UNUserNotificationCenterDelegate 
   let model: AppModel
   var cancellable: AnyCancellable?
   var backends: Task<Void, Never>?
-  /// Sessions already needing the operator, so only a rising edge notifies.
-  var needing: Set<String>?
+  var needs = NewNeeds()
+  /// The ids of what is needed now, as a notice can take a while to be made.
+  private var needing: Set<String> = []
   /// Opens the main window, or brings it forward.
   public var showMain: () -> Void = {}
   let deliver: @MainActor (NeedsYouNotice) async -> Void
@@ -58,7 +59,7 @@ public final class NeedsYouNotifier: NSObject, UNUserNotificationCenterDelegate 
     // Another backend's list is a new world, not a rising edge: signing in must not announce every
     // session that already needed you on other machines.
     backends = Task { [weak self, router] in
-      for await _ in router.values().dropFirst() { self?.needing = nil }
+      for await _ in router.values().dropFirst() { self?.needs.forget() }
     }
   }
 
@@ -73,16 +74,19 @@ public final class NeedsYouNotifier: NSObject, UNUserNotificationCenterDelegate 
     NSApp.dockTile.badgeLabel = waiting == 0 ? nil : "\(waiting)"
     // A backend change clears the list before the new backend answers; an empty list is no
     // baseline, or the first real answer would announce every session already needing you.
-    if needing == nil && sessions.isEmpty { return }
-    defer { needing = ids }
-    guard let before = needing, model.notifyWhenNeeded else { return }
+    if !needs.hasBaseline && sessions.isEmpty { return }
+    let (new, gone) = needs.take(now)
+    needing = Set(now.needIDs)
+    guard model.notifyWhenNeeded else { return }
     // Its buttons would act on what has been dealt with since.
-    let settled = list.isAwaitingAnswer ? [] : before.subtracting(ids).map(NeedsYouNotice.identifier)
-    if !settled.isEmpty { UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: settled) }
-    for s in now where !before.contains(s.id) && model.notifies(about: s) {
+    if !list.isAwaitingAnswer, !gone.isEmpty {
+      UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: gone.map(NeedsYouNotice.identifier))
+    }
+    for need in new {
+      guard let s = now.first(where: { $0.id == need.sessionID }), model.notifies(about: s) else { continue }
       Task {
-        let notice = await notice(about: s)
-        if needing?.contains(s.id) == true { post(notice) }
+        let notice = if let task = need.task { NeedsYouNotice(task, of: s) } else { await notice(about: s) }
+        if needing.contains(need.id) { post(notice) }
       }
     }
   }

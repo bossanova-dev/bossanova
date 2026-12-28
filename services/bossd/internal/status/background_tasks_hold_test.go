@@ -351,3 +351,25 @@ func TestTmuxStatusPoller_ChatPicker_AC281603_PermissionMenusWithBackgroundTasks
 		}
 	})
 }
+
+func TestTmuxStatusPoller_ChatPicker_AC554701_CountAndAgentRows(t *testing.T) {
+	const id = "background-hold-chat"
+	aged := time.Now().Add(-(BackgroundWorkHoldMax + time.Hour))
+	for _, fixture := range []string{"claude_status_line_shell_plain.txt", "claude_agent_panel_plain.txt"} {
+		pane := statusdetectPaneFixture(t, fixture)
+		poller, tracker := newBackgroundHoldPoller(t, pane)
+		seedAgedCapture(poller, pane, aged)
+		poller.pollOnce(context.Background())
+		if entry := tracker.Get(id); entry == nil || entry.Status != pb.ChatStatus_CHAT_STATUS_WORKING {
+			t.Errorf("%s: %+v, want WORKING", fixture, entry)
+		}
+	}
+
+	pane, _, _ := strings.Cut(statusdetectPaneFixture(t, "claude_agent_panel_plain.txt"), "  ◯ ")
+	poller, tracker := newBackgroundHoldPoller(t, pane)
+	seedAgedCapture(poller, pane, aged)
+	poller.pollOnce(context.Background())
+	if entry := tracker.Get(id); entry == nil || entry.Status != pb.ChatStatus_CHAT_STATUS_IDLE {
+		t.Errorf("no row on screen: %+v, want IDLE", entry)
+	}
+}

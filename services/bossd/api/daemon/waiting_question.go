@@ -2,11 +2,14 @@ package server
 
 import (
 	"context"
+	"strings"
 	"unicode/utf8"
 
 	"connectrpc.com/connect"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"google.golang.org/protobuf/proto"
+
+	"github.com/recurser/bossd/internal/domain"
 )
 
 // How much of a question a notification carries, in characters. Apple limits
@@ -16,6 +19,10 @@ const (
 	noticeDetailLimit = 400
 	noticeOptionLimit = 120
 	noticeLabelLimit  = 120
+
+	// noticeTaskBytes bounds all of a human task's words in a notification, in
+	// bytes: what base64 and the encryption leave of the 4 KB.
+	noticeTaskBytes = 2200
 )
 
 // WaitingQuestion reads the question a chat waits on, cut to fit a
@@ -60,4 +67,25 @@ func clip(s string, limit int) (_ string, isCut bool) {
 		return s, false
 	}
 	return string([]rune(s)[:limit-1]) + "…", true
+}
+
+// noticeHumanTask is what a notification says of task: its title and answers
+// whole, since an answer names one by its words, and as much of its body as fits.
+func noticeHumanTask(task domain.HumanTask) *pb.HumanTaskNotice {
+	notice := &pb.HumanTaskNotice{
+		HumanTaskId: task.ID, SessionId: task.SessionID, AgentSessionId: task.AgentSessionID,
+		Title: task.Title, Body: task.Body, Options: task.Options,
+	}
+	room := noticeTaskBytes - len(task.Title)
+	for _, option := range task.Options {
+		room -= len(option)
+	}
+	switch {
+	case room < 0:
+		notice.Body, notice.Options, notice.IsBodyCut = "", nil, true
+	case len(task.Body) > room:
+		const ellipsis = "…"
+		notice.Body, notice.IsBodyCut = strings.ToValidUTF8(task.Body[:max(room-len(ellipsis), 0)], "")+ellipsis, true
+	}
+	return notice
 }

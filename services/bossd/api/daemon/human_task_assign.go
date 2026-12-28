@@ -135,8 +135,20 @@ func humanTasksWaitingFor(tasks []domain.HumanTask) (*attention.TaskFact, []*pb.
 		case member == "" && owners == nil:
 			owners = &attention.TaskFact{ID: task.ID, ChatID: task.AgentSessionID, Title: task.Title, At: task.CreatedAt}
 		case member != "" && !slices.ContainsFunc(asks, func(ask *pb.HumanTaskAsk) bool { return ask.GetUserId() == member }):
-			asks = append(asks, &pb.HumanTaskAsk{UserId: member, HumanTaskId: task.ID, AgentSessionId: task.AgentSessionID, AskedAt: timestamppb.New(task.CreatedAt)})
+			asks = append(asks, humanTaskAsk(task))
 		}
 	}
 	return owners, asks
+}
+
+func openHumanTaskAsks(tasks []domain.HumanTask) []*pb.HumanTaskAsk {
+	asks := make([]*pb.HumanTaskAsk, 0, len(tasks))
+	for _, task := range tasks {
+		asks = append(asks, humanTaskAsk(task))
+	}
+	return asks
+}
+
+func humanTaskAsk(task domain.HumanTask) *pb.HumanTaskAsk {
+	return &pb.HumanTaskAsk{UserId: task.Assignee.UserID, HumanTaskId: task.ID, AgentSessionId: task.AgentSessionID, AskedAt: timestamppb.New(task.CreatedAt)}
 }

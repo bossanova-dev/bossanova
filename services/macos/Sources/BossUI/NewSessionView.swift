@@ -464,7 +464,7 @@ struct CommandPalette: View {
     var view: [Command] = []
     if model.selectedSessionID == nil {
       view += [
-        Command(id: "find", title: "Find in view", icon: .search, key: "⌘F") { model.find() },
+        Command(id: "find", title: "Search sessions", icon: .search, key: "⌘F") { model.find() },
         Command(id: "filter", title: "Add a filter", icon: .filter, key: "f") { model.isFilterMenuShown = true },
       ]
     }
@@ -601,7 +601,7 @@ struct ShortcutsView: View {
       (["⌘K"], "Command menu"), (["Esc"], "Close, or go back"), (["?"], "Keyboard shortcuts"), (["⌘,"], "Settings"),
     ]),
     ("Sessions", [
-      (["n", "c"], "New session"), (["f"], "Add a filter"), (["⌘F"], "Find in this view"), (["↑", "↓", "j", "k"], "Move selection"),
+      (["n", "c"], "New session"), (["f"], "Add a filter"), (["⌘F"], "Search this view"), (["↑", "↓", "j", "k"], "Move selection"),
       (["←", "→"], "Board: move between columns"), (["←", "→"], "List: fold or unfold a parent"), (["↩", "→"], "Open selected"), (["⌘1", "⌘2", "⌘3"], "All sessions, Needs you, Working"),
     ]),
     ("Views", [

@@ -74,4 +74,19 @@ import Testing
       #expect(!fake.calls.contains { $0.hasPrefix("merge") })
     }
   }
+
+  @Test func eachNewTaskIsANoticeOfItsOwn() async throws {
+    try await open { notifier, fake, posted in
+      notifier.model.notifyWhenNeeded = true
+      notifier.update(fake.world.sessions)
+      var sessions = fake.world.sessions
+      let at = try #require(sessions.firstIndex { $0.id == "s-question" })
+      sessions[at].humanTasks += [HumanTask(id: "new-1", chatID: "c-q1", title: "Which plan?"), HumanTask(id: "new-2", chatID: "c-q1", title: "Which color?")]
+      notifier.update(sessions)
+      notifier.update(sessions)
+      for _ in 0..<80 where posted.notices.count < 2 { try await Task.sleep(for: .milliseconds(25)) }
+      #expect(posted.notices.map(\.body).sorted() == ["Which color?", "Which plan?"])
+      #expect(posted.notices.allSatisfy { $0.sessionID == "s-question" && $0.offer == .nothing && !$0.taskID.isEmpty })
+    }
+  }
 }

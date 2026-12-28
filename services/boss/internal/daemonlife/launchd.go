@@ -91,12 +91,17 @@ const (
 	//
 	// Reach: platformRestart rewrites the plist, so existing installs pick this
 	// up on their next restart without a reinstall.
+	//
+	// AssociatedBundleIdentifiers makes macOS call the job Bossanova, not bossd, when it tells
+	// the person something can run in the background, and in Login Items.
 	plistTemplate = `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
 	<key>Label</key>
 	<string>{{.Label}}</string>
+	<key>AssociatedBundleIdentifiers</key>
+	<string>dev.bossanova.mac</string>
 	<key>ProgramArguments</key>
 	<array>
 		<string>{{.BossdPath}}</string>

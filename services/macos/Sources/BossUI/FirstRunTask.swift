@@ -34,7 +34,10 @@ struct FirstRunTask: View {
             .frame(minHeight: 84, alignment: .topLeading)
             .focused($isTyping)
             .startsLineOnShiftReturn()
-            .onSubmit { Task { await run.start() } }
+            .onSubmit {
+              toEnd()
+              Task { await run.start() }
+            }
           HStack(spacing: Scale.sp6) {
             ForEach(run.shelf.ready) { a in
               AgentChip(agent: a, isPicked: a == agent, isAlone: run.shelf.ready.count == 1) { run.agentID = a.id }
@@ -52,7 +55,7 @@ struct FirstRunTask: View {
             .accessibilityHidden(true)
         }
         if run.asksTrust {
-          Text("This project can bring settings of its own, and those can run programs on your Mac. Start here if you trust where it came from.")
+          Text(trustWords)
             .font(.system(size: Scale.fsSmall)).foregroundStyle(Palette.secondary)
             .fixedSize(horizontal: false, vertical: true)
         }
@@ -99,3 +102,6 @@ struct AgentChip: View {
     .accessibilityAddTraits(isPicked ? .isSelected : [])
   }
 }
+
+/// What pressing "Trust and Start" agrees to.
+let trustWords = "This project can bring settings of its own, and those can run programs on your Mac. Start here if you trust where it came from."

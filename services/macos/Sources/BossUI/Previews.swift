@@ -38,6 +38,38 @@ public struct SessionMorePreview: View {
   }
 }
 
+/// The Services menu as it stands stopped, starting, running and failed.
+public struct ServicesMenuPreview: View {
+  let model: AppModel
+  public init(model: AppModel) { self.model = model }
+
+  func menu(_ change: (inout Session) -> Void) -> some View {
+    var session = FakeBackend.design.world.sessions[2]
+    session.hasServeCommand = true
+    change(&session)
+    return MenuPanelShot { ServicesMenu(session: session, model: model) {} }
+  }
+
+  public var body: some View {
+    HStack(alignment: .top, spacing: Scale.sp24) {
+      VStack(alignment: .leading, spacing: Scale.sp24) {
+        menu { _ in }
+        menu { $0.isServeRunning = true }
+      }
+      VStack(alignment: .leading, spacing: Scale.sp24) {
+        menu {
+          $0.isServeRunning = true
+          $0.serviceLinks = [ServiceLink(label: "app", url: "https://harbour.example.com/"), ServiceLink(label: "api", url: "https://harbour.example.com/api")]
+        }
+        menu { $0.serveError = "The command ended: port 5173 is already in use." }
+      }
+    }
+    .padding(Scale.sp24)
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    .background(Palette.content)
+  }
+}
+
 /// A menu panel's content on its surface, for screenshots, which cannot see the panel's own
 /// window. The shadow stands in for the one the window server draws round the panel.
 struct MenuPanelShot<Content: View>: View {
@@ -148,12 +180,12 @@ public struct ConnectGitHubPreview: View {
 
   public init(model: AppModel, isSheet: Bool) {
     (self.model, self.isSheet) = (model, isSheet)
-    shelf = AgentShelf(find: { _ in nil }, hasGit: true, install: { _, _ in }, openPage: { _, _ in }) { model.thisMacBackend }
+    shelf = AgentShelf(find: { _ in nil }, install: { _, _ in }, openPage: { _, _ in }) { model.thisMacBackend }
     shelf.set(.missing, for: AgentShelf.github)
   }
 
   public var body: some View {
-    if isSheet { ConnectGitHubSheet(shelf: shelf).background(Palette.content) } else {
+    if isSheet { ConnectGitHubSheet(shelf: shelf, startsNow: false).background(Palette.content) } else {
       ConnectGitHubRow(model: model, hasSessions: true, shelf: shelf).frame(width: Metrics.sidebarWidth)
     }
   }
@@ -176,7 +208,7 @@ public struct FirstRunPreview: View {
     let isBare = screen == .agents || screen == .signIn
     let shelf = AgentShelf(
       tools: MacTools(home: home), find: { program in program == "grok" || program == "agy" || isBare && program == "claude" ? nil : program },
-      hasGit: true, install: { _, _ in }, openPage: { _, _ in }
+      install: { _, _ in }, openPage: { _, _ in }
     ) { model.thisMacBackend }
     let run = FirstRun(
       model: model, step: isBare ? .agents : screen == .projects ? .project : screen == .welcome ? .welcome : .task,
@@ -539,16 +571,23 @@ public struct FilterMenuPreview: View {
   }
 }
 
-/// The Add repository sheet, with a repository only another computer has.
+/// The Add repository sheet, with projects this Mac has and Bossanova does not.
 public struct AddRepositoryPreview: View {
   let model: AppModel
+  @Dependency(\.date) var date
   public init(model: AppModel) { self.model = model }
 
+  static func run(_ model: AppModel, now: Date) -> FirstRun {
+    let home = "/Users/ada"
+    let found = [
+      FoundProject(path: "\(home)/Code/recipes", lastUsed: now.addingTimeInterval(-7_200), agents: ["claude"]),
+      FoundProject(path: "\(home)/Code/portfolio", lastUsed: now.addingTimeInterval(-600_000)),
+    ]
+    return FirstRun(model: model, step: .project, tools: MacTools(home: home), find: { found }, askToNotify: {})
+  }
+
   public var body: some View {
-    AddRepositorySheet(
-      mac: model.thisMacBackend,
-      known: [Repository(id: "github.com/acme/docs", displayName: "docs", originURL: "https://github.com/acme/docs", machineRepoIDs: ["delta": "r-docs"])]
-    ) {}
+    AddRepositorySheet(model: model, run: Self.run(model, now: date.now)) { _ in }
   }
 }
 

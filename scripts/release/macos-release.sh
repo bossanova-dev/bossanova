@@ -84,6 +84,7 @@ gh release view "$version" --repo "$PUBLIC_REPO" >/dev/null 2>&1 ||
 git checkout -q --detach "$version"
 echo "macos-release: building Bossanova.app $version"
 "$repo/scripts/release/build-tmux.sh" "$work/tmux"
+"$repo/scripts/release/build-git.sh" "$work/git"
 
 # --- Build the app for both architectures, with neither a signature nor the daemon. ---
 make -s macos-project
@@ -94,8 +95,9 @@ xcodebuild -project services/macos/Bossanova.xcodeproj -scheme Bossanova -config
   BOSS_HELPERS_DIR="$work/none" build
 contents="$work/derived/Build/Products/Release/Bossanova.app/Contents"
 mkdir -p "$contents/Helpers"
-cp "$work/tmux" "$contents/Helpers/tmux"
-cp "$work/tmux-licenses.txt" "$contents/Resources/tmux-licenses.txt"
+cp "$work/tmux" "$work"/git/bin/* "$contents/Helpers/"
+cp -R "$work/git/developer" "$contents/Resources/developer"
+cp "$work/tmux-licenses.txt" "$work/git/git-licenses.txt" "$contents/Resources/"
 ditto -c -k --norsrc --keepParent "$work/derived/Build/Products/Release/Bossanova.app" "$work/unsigned.zip"
 
 # --- Sign and notarize it on GitHub. ---
@@ -123,7 +125,7 @@ mv "$work/signed/Bossanova.zip" "$zip"
 ditto -x -k "$zip" "$work/check"
 app="$work/check/Bossanova.app"
 codesign --verify --deep --strict --all-architectures --verbose=2 "$app"
-for code in "$app" "$app"/Contents/Helpers/boss "$app"/Contents/Helpers/bossd "$app"/Contents/Helpers/tmux "$app"/Contents/Helpers/plugins/*; do
+for code in "$app" "$app"/Contents/Helpers/boss "$app"/Contents/Helpers/bossd "$app"/Contents/Helpers/tmux "$app"/Contents/Helpers/git* "$app"/Contents/Helpers/plugins/*; do
   # Read it all before matching: grep -q closing the pipe early would fail codesign under pipefail.
   details=$(codesign -dvv "$code" 2>&1)
   grep -q "^TeamIdentifier=$TEAM$" <<<"$details" || fail "${code#"$work/check/"} is not signed by team $TEAM"

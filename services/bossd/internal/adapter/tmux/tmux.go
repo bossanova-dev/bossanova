@@ -508,7 +508,12 @@ func (c *Client) NewSession(ctx context.Context, opts NewSessionOpts) error {
 	// (BOS-1511): see newSessionScriptArgs. A tmux-side error in the script
 	// exits non-zero with the reason on stderr, prefixed "-:1:".
 	cmd := c.cmdFunc(ctx, "tmux", slices.Clone(newSessionScriptArgs)...)
-	cmd.Stdin = strings.NewReader(encodeScriptLine(args))
+	script := encodeScriptLine(args)
+	if opts.OutputTail != "" {
+		// In the same script, so tmux connects the pipe before it reads the pane.
+		script += encodeScriptLine([]string{"pipe-pane", "-t", opts.Name, outputTailCommand(opts.OutputTail)})
+	}
+	cmd.Stdin = strings.NewReader(script)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	cmd.WaitDelay = tmuxCommandWaitDelay

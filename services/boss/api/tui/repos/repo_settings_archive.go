@@ -20,10 +20,15 @@ func (m RepoSettingsModel) autoArchiveHintAfter(row rowID) string {
 	return lipgloss.NewStyle().Faint(true).Padding(0, 4).Width(m.width).Render(autoArchiveHint) + "\n"
 }
 
-// toggleArchiveSetting flips the archive switch under the cursor and saves it.
-func (m RepoSettingsModel) toggleArchiveSetting() (RepoSettingsModel, tea.Cmd) {
+// toggleSessionSetting flips the switch under the cursor, one about a session's
+// private files or its archiving, and saves it.
+func (m RepoSettingsModel) toggleSessionSetting() (RepoSettingsModel, tea.Cmd) {
 	req := &pb.UpdateRepoRequest{Id: m.repoID}
 	switch m.currentRow() {
+	case repoSettingsRowShouldCopyEnvFiles:
+		v := !m.repo.ShouldCopyEnvFiles
+		m.repo.ShouldCopyEnvFiles = v
+		req.ShouldCopyEnvFiles = &v
 	case repoSettingsRowShouldArchiveSessionsAfterMerge:
 		v := !m.repo.ShouldArchiveSessionsAfterMerge
 		m.repo.ShouldArchiveSessionsAfterMerge = v

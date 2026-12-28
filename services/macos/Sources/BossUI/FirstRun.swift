@@ -50,8 +50,9 @@ final class FirstRun {
 
   private(set) var project: Repository?
   private(set) var isNew = false
-  /// Whether this Mac trusts the project already, and the agents that have worked in it.
-  private(set) var isTrusted = true
+  /// The agents that will not work in the project until the person says they trust it.
+  private(set) var wantingTrust: Set<String> = []
+  /// The agents that have worked in it.
   private(set) var agentsHere: [String] = []
   /// The project being readied, and why the last one was not.
   private(set) var readying: Source?
@@ -115,6 +116,12 @@ final class FirstRun {
     await agents
     // bossd answers by now.
     if let repositories = try? await model.thisMacBackend.repositories() { known = repositories }
+  }
+
+  /// Looks for the projects alone, to add another later.
+  func lookForProjects() async {
+    known = (try? await model.thisMacBackend.repositories()) ?? []
+    found = await Task.detached(priority: .userInitiated) { [find] in find() }.value
   }
 
   /// Moves on from the welcome once it is known whether an agent has to be set up first.
@@ -184,10 +191,10 @@ final class FirstRun {
       }
       isNew = if case .new = source { true } else { false }
       agentsHere = if case .folder(let path) = source { found?.first { $0.path == path }?.agents ?? [] } else { [] }
-      if !isNew, let id = project?.id, let trust = mac as? any RepositoryTrust {
-        isTrusted = (try? await trust.isTrusted(repositoryID: id)) ?? false
+      if !isNew, let id = project?.machineRepoIDs.values.first, let trust = mac as? any RepositoryTrust {
+        wantingTrust = (try? await trust.agentsWantingTrust(repoID: id)) ?? AgentTrust.wanting
       } else {
-        isTrusted = true
+        wantingTrust = []
       }
       task = ""
       step = .task
@@ -246,9 +253,7 @@ final class FirstRun {
       ]
   }
 
-  /// Claude Code asks whether to trust a folder it has never worked in, on a screen the chat can't
-  /// answer, so the person is asked here first. The other agents start without asking.
-  var asksTrust: Bool { !isTrusted && agent?.id == "claude" && !agentsHere.contains("claude") }
+  var asksTrust: Bool { agent.map { wantingTrust.contains($0.id) } ?? false }
 
   /// The agent the task goes to: the one picked, else the one this project's own history names.
   var agent: AgentShelf.Agent? {
@@ -268,16 +273,21 @@ final class FirstRun {
     do {
       if asksTrust {
         try await (mac as? any RepositoryTrust)?.setTrusted(repositoryID: project.id, true)
-        isTrusted = true
+        wantingTrust = []
       }
       var session: Session?
       for try await event in mac.startSession(request) { if case .created(let made) = event { session = made } }
       guard let session else { throw BackendError(.failed, "The session didn’t start. Try again.") }
-      let chat = try await mac.startFirstChat(sessionID: session.id, firstMessage: words, agent: request.agent)
+      do {
+        let chat = try await mac.startFirstChat(sessionID: session.id, firstMessage: words, agent: request.agent)
+        model.sidebarSelection = .view(.all)
+        model.open(sessionID: session.id, tab: .chats, chatID: chat)
+      } catch {
+        // Pressing Start again would only make a second session.
+        await model.openUnsent(sessionID: session.id, message: words, on: mac, because: error)
+      }
       model.notifyWhenNeeded = tellsMe
       if tellsMe { askToNotify() }
-      model.sidebarSelection = .view(.all)
-      model.open(sessionID: session.id, tab: .chats, chatID: chat)
       finish()
     } catch {
       startError = error.localizedDescription

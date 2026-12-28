@@ -601,6 +601,8 @@ public struct RepoSettings: Sendable, Equatable, Codable {
   public var shouldArchiveSessionsAfterPrClose: Bool = false
   /// Archive a session with no pull request after 7 idle days.
   public var shouldArchiveIdleSessions: Bool = false
+  /// Copy the project's .env files that are not in git into each new session.
+  public var shouldCopyEnvFiles: Bool = false
   public var canAutoDeleteBranches: Bool
   public var canAutoRotate: Bool
   public var isTrusted: Bool

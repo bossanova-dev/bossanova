@@ -1,0 +1,97 @@
+import AppKit
+import BossClient
+import BossCore
+import SwiftUI
+import Testing
+
+@testable import BossApp
+@testable import BossUI
+
+extension KeyboardFocusTests {
+  /// What is typed in a chat's own reply box answers what the chat asked the person for.
+  @MainActor
+  @Suite struct AnswerFromReplyBoxTests {
+    /// The chat asked two tasks and stopped, with no prompt of its agent's own.
+    static var world: FakeBackend.World {
+      var w = FakeBackend.World.preview
+      w.askTasks(of: "s-question")
+      let asking = w.sessions.first { $0.id == "s-question" }?.attention.targetChatID
+      w.chats["s-question"]?.removeAll { $0.id != asking }
+      w.chats["s-question"]?[0].status = .idle
+      w.transcripts[asking ?? ""]?.messages.removeAll { $0.question != nil }
+      return w
+    }
+
+    /// Types `words` in the reply box, which is under the task's own field, and presses Return.
+    func send(_ words: String, isAnswer: Bool = true) async throws -> [String] {
+      var calls: [String] = []
+      try await SessionPageHost.open("s-question", width: 1100, world: Self.world, { s, m in ChatsView(session: s, model: m) }) { page in
+        if !isAnswer { #expect(try await page.pressButton("Answers: Which plan do we show first?")) }
+        page.window.makeFirstResponder(page.window.contentView.flatMap { SessionPageHost.editableFields(in: $0).last })
+        let editor = try #require(SessionPageHost.editor(in: page.window))
+        editor.insertText(words, replacementRange: editor.selectedRange())
+        ChatListKeysTests.key(36, "\r", in: page.window)
+        // A view built after the press sits outside the test's dependency scope.
+        page.window.contentView?.layoutSubtreeIfNeeded()
+        let isSent = { page.fake.calls.contains { $0.hasPrefix("send ") || $0.hasPrefix("answer ") } }
+        for _ in 0..<80 where !isSent() { try await Task.sleep(for: .milliseconds(25)) }
+        calls = page.fake.calls.filter { $0.hasPrefix("send ") || $0.hasPrefix("answer ") }
+      }
+      return calls
+    }
+
+    @Test("A typed reply answers the open task @human-tasks.AC553201")
+    func aTypedReplyAnswersTheTask() async throws {
+      #expect(try await send("Free, please") == ["answer task task-plan Free, please"])
+    }
+
+    @Test("With its line off, a reply is an ordinary message @human-tasks.AC553201")
+    func withTheLineOffItIsAMessage() async throws {
+      let calls = try await send("Also fix the title", isAnswer: false)
+      #expect(calls.count == 1)
+      #expect(calls.first?.hasPrefix("send ") == true)
+    }
+
+    @Test("The chats start with what one of them asks, unless that chat is open beside them @human-tasks.AC553202")
+    func theListStartsWithTheQuestion() throws {
+      let session = try #require(Self.world.sessions.first { $0.id == "s-question" })
+      let model = AppModel(preferences: UserDefaults(suiteName: "page-\(UUID().uuidString)")!)
+      func listed(beside chatID: String?) -> String? { ListedTask(session: session, model: model, shownChatID: chatID).task?.id }
+
+      #expect(listed(beside: "another") == "task-plan")
+      #expect(listed(beside: session.attention.targetChatID) == nil)
+    }
+
+    struct Box: View {
+      let files: ReplyFiles
+      let onShow: (@escaping ([URL]) -> Void) -> Void
+      @State var text = ""
+      @FocusState var isFocused: Bool
+
+      var body: some View {
+        let box = ReplyBox(text: $text, files: files, focus: $isFocused) {}
+        box.onAppear { onShow(box.attach) }
+      }
+    }
+
+    @Test("Attached files put the cursor in the message @chat.AC553201")
+    func attachingPutsTheCursorInTheMessage() async throws {
+      let files = ReplyFiles(route: .paths)
+      var attach: (([URL]) -> Void)?
+      let window = OffscreenWindow(width: 500, height: 200)
+      window.contentView = NSHostingView(rootView: Box(files: files) { attach = $0 })
+      window.orderFront(nil)
+      defer { window.close() }
+      for _ in 0..<80 where attach == nil { try await Task.sleep(for: .milliseconds(25)) }
+      window.makeFirstResponder(nil)
+      try #require(SessionPageHost.editor(in: window) == nil)
+
+      let give = try #require(attach)
+      give([URL(fileURLWithPath: "/tmp/shot.png")])
+      for _ in 0..<80 where SessionPageHost.editor(in: window) == nil { try await Task.sleep(for: .milliseconds(25)) }
+
+      #expect(files.items.map(\.name) == ["shot.png"])
+      #expect(SessionPageHost.editor(in: window) != nil)
+    }
+  }
+}

@@ -15,7 +15,8 @@
       "canAutoDeleteBranches": true,
       "shouldKeepBranchesCurrent": false,
       "shouldArchiveSessionsAfterPrClose": false,
-      "shouldArchiveIdleSessions": false
+      "shouldArchiveIdleSessions": false,
+      "shouldCopyEnvFiles": false
     }
   },
   "daemons": [

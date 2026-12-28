@@ -29049,6 +29049,11 @@ components:
             - boolean
             - "null"
           title: should_archive_idle_sessions
+        shouldCopyEnvFiles:
+          type:
+            - boolean
+            - "null"
+          title: should_copy_env_files
       title: ProxyUpdateRepoRequest
       additionalProperties: false
       description: |-
@@ -30748,6 +30753,14 @@ components:
              any path. Sealed with the other settings bosso never reads. Additive:
              older clients ignore it; no dated API bump. See
              docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff
+        shouldCopyEnvFiles:
+          type: boolean
+          title: should_copy_env_files
+          description: |-
+            Whether the daemon copies the checkout's .env files that are not in git
+             into each new session's worktree. Off by default. Additive: older clients
+             ignore it; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff
       title: Repo
       additionalProperties: false
       description: Repo represents a registered Git repository.
@@ -30966,6 +30979,9 @@ components:
         shouldArchiveIdleSessions:
           type: boolean
           title: should_archive_idle_sessions
+        shouldCopyEnvFiles:
+          type: boolean
+          title: should_copy_env_files
         sentryOrg:
           type: string
           title: sentry_org
@@ -38512,6 +38528,11 @@ components:
             - boolean
             - "null"
           title: should_archive_idle_sessions
+        shouldCopyEnvFiles:
+          type:
+            - boolean
+            - "null"
+          title: should_copy_env_files
       title: UpdateRepoCommand
       additionalProperties: false
       description: |-
@@ -38660,6 +38681,12 @@ components:
              carries a value, and the stream UpdateRepoCommand has no such field.
              Additive: an older daemon ignores it, which a caller can tell because
              Repo.tracker_key_names then lacks a name it set.
+        shouldCopyEnvFiles:
+          type:
+            - boolean
+            - "null"
+          title: should_copy_env_files
+          description: See Repo.should_copy_env_files. Absent leaves it unchanged.
       title: UpdateRepoRequest
       additionalProperties: false
     bossanova.v1.UpdateRepoResponse:

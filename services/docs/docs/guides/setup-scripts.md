@@ -86,6 +86,20 @@ agents need into the worktree (for example, filter it with
 and leave other secrets in the main checkout.
 :::
 
+## Copying `.env` files without a script
+
+Turn on **Copy private settings** in the project's settings, or run
+`boss repo update my-repo --copy-env-files`, and each new session's worktree
+starts with the `.env` and `.env.*` files that git ignores in the main
+checkout, in every folder except ones git ignores whole, such as
+`node_modules`. It is off until you turn it on, because it lets agents read
+every key in those files.
+
+The copy runs before the setup script. It never replaces a file the worktree
+already has, skips links, and leaves out a file that the session's branch does
+not ignore, so that an agent cannot commit it. Archiving a session does not ask
+about a copy that nobody changed.
+
 ## Automatic `.env` loading
 
 Once a worktree contains a `.env` file, Bossanova loads it into the

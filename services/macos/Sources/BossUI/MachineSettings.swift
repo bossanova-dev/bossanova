@@ -217,7 +217,7 @@ struct RepositoriesPage: View {
       }
     }
     .tokenSheet(isPresented: $isAdding) {
-      AddRepositorySheet(mac: model.thisMacBackend, known: repositories) { try? await $allRepositories.load() }
+      AddRepositorySheet(model: model) { _ in try? await $allRepositories.load() }
     }
   }
 
@@ -338,6 +338,11 @@ struct RepoSettingsSections: View {
       SettingsRow("Serve", description: "Starts the app for a session") {
         TextField(settings.hasSealedScripts ? "Encrypted" : "Serve", text: $settings.serveScript).labelsHidden().accessibilityLabel("Serve").font(.system(size: Scale.fsSmall, design: .monospaced)).settingsField()
           .disabled(settings.hasSealedScripts)
+      }
+    }
+    SettingsSection("New sessions") {
+      SettingsRow("Copy private settings", description: "Gives new sessions your .env files that aren’t in git. Their agents can read them.") {
+        SettingsToggle(label: "Copy private settings", isOn: $settings.shouldCopyEnvFiles)
       }
     }
     SettingsSection("Pull requests") {

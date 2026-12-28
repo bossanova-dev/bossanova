@@ -125,10 +125,18 @@ public struct LocalDaemonBackend: BossBackend {
     return req
   }
 
+  /// This Mac's name as the system has it. `ProcessInfo.hostName` looks it up on the network, for
+  /// which macOS asks a new person whether Bossanova may find devices there.
+  static let hostName: String = {
+    var name = [CChar](repeating: 0, count: 256)
+    guard gethostname(&name, name.count - 1) == 0 else { return "This Mac" }
+    return String(cString: name).split(separator: ".").first.map(String.init) ?? "This Mac"
+  }()
+
   public func machines() async throws -> [Machine] {
     let online = (try? await sessions()) != nil
     let settings = try? call(await client.getSettings(request: .init(), headers: [:])).settings
-    let host = ProcessInfo.processInfo.hostName.components(separatedBy: ".").first ?? "This Mac"
+    let host = Self.hostName
     return [Machine(id: Self.machineID, hostname: host, isOnline: online, isEncryptionRequired: settings?.isEncryptionRequired)]
   }
 
@@ -375,7 +383,7 @@ public struct LocalDaemonBackend: BossBackend {
       let task = Task {
         var req = Bossanova_V1_CreateSessionRequest()
         req.repoID = request.repository.machineRepoIDs[Self.machineID] ?? request.repository.machineRepoIDs.values.first ?? ""
-        req.title = request.title
+        req.title = request.name
         req.plan = request.firstMessage
         req.baseBranch = request.baseBranch
         req.isQuickChat = request.kind == .quickChat
@@ -429,6 +437,12 @@ public struct LocalDaemonBackend: BossBackend {
       req.sessionID = sessionID
       _ = try call(await client.stopSessionServe(request: req, headers: [:]))
     }
+  }
+
+  public func switchAccount(sessionID: String, chatID: String, accountID: String) async throws {
+    var req = Bossanova_V1_SwitchSessionAgentAccountRequest()
+    (req.sessionID, req.agentSessionID, req.accountID, req.force) = (sessionID, chatID, accountID, true)
+    _ = try call(await client.switchSessionAgentAccount(request: req, headers: [:]))
   }
 
   public func favorites() async throws -> [String] { LocalFavorites().list() }
@@ -570,7 +584,7 @@ public struct LocalDaemonBackend: BossBackend {
   public func deleteSavedView(id: String) async throws { LocalSavedViews().remove(id: id) }
 
   public func scheduledJobs() async throws -> [ScheduledJob] {
-    let host = ProcessInfo.processInfo.hostName.components(separatedBy: ".").first ?? "This Mac"
+    let host = Self.hostName
     return try call(await client.listCronJobs(request: .init(), headers: [:])).cronJobs.map {
       ScheduledJob($0, machineID: Self.machineID, machineName: host)
     }
@@ -655,6 +669,7 @@ public struct LocalDaemonBackend: BossBackend {
     req.shouldArchiveSessionsAfterMerge = s.shouldArchiveSessionsAfterMerge
     req.shouldArchiveSessionsAfterPrClose = s.shouldArchiveSessionsAfterPrClose
     req.shouldArchiveIdleSessions = s.shouldArchiveIdleSessions
+    req.shouldCopyEnvFiles = s.shouldCopyEnvFiles
     req.canAutoDeleteBranches = s.canAutoDeleteBranches
     req.canAutoRotate = s.canAutoRotate
     req.setupScript = s.setupScript

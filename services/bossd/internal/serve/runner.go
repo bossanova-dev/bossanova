@@ -155,7 +155,7 @@ func (r *Runner) Start(ctx context.Context, id string) (State, error) {
 		return State{}, err
 	}
 	env := map[string]string{"BOSS_SERVICES_FILE": path, "BOSS_SESSION_ID": id, "REPO_DIR": repo.LocalPath, "WORKTREE_DIR": sess.WorktreePath}
-	if err = r.tmux.NewSession(ctx, tmux.NewSessionOpts{Name: name, WorkDir: sess.WorktreePath, Command: argv, Env: env, ExitOnCompletion: true}); err != nil {
+	if err = r.tmux.NewSession(ctx, tmux.NewSessionOpts{Name: name, WorkDir: sess.WorktreePath, Command: argv, Env: env, ExitOnCompletion: true, OutputTail: r.tailPath(id)}); err != nil {
 		return State{}, err
 	}
 	r.states[id] = &tracked{State: State{IsRunning: true, TmuxName: name, StartedAt: time.Now()}}

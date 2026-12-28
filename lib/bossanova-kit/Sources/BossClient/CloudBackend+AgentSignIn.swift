@@ -30,6 +30,13 @@ extension CloudBackend {
     let headers = try await signed(ViewerCommand.cancelAgentSignIn(req), for: .machine(machineID))
     _ = try call(await client.proxyCancelAgentSignIn(request: req, headers: headers))
   }
+
+  public func switchAccount(sessionID: String, chatID: String, accountID: String) async throws {
+    var req = Bossanova_V1_ProxySwitchSessionAgentAccountRequest()
+    (req.sessionID, req.agentSessionID, req.accountID, req.force) = (sessionID, chatID, accountID, true)
+    let headers = try await signed(ViewerCommand.switchAccount(req), for: .session(sessionID))
+    _ = try call(await client.proxySwitchSessionAgentAccount(request: req, headers: headers))
+  }
 }
 
 extension AgentSignIn {
@@ -42,6 +49,6 @@ extension AgentSignIn {
       case .failed: .failed(s.failure)
       default: .starting
       }
-    self.init(id: s.id, provider: s.provider, state: state, link: Self.page(s.link), code: s.code, isCodeWanted: s.isCodeWanted)
+    self.init(id: s.id, provider: s.provider, state: state, link: Self.page(s.link), code: s.code, isCodeWanted: s.isCodeWanted, accountID: s.accountID)
   }
 }

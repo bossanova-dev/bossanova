@@ -31,6 +31,7 @@ func main() {
 	// scripts, agent runners, git, codegen) inherits the higher limit and
 	// FD-heavy steps don't die with EMFILE. Best-effort; never fails the daemon.
 	achievedFileLimitSoft = raiseFileLimit()
+	useBundledGit()
 
 	showVersion := flag.Bool("version", false, "Print version information and exit")
 	flag.Parse()

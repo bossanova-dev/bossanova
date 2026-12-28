@@ -9,6 +9,7 @@ struct FirstRunWelcome: View {
   let start: () -> Void
   @Environment(\.accessibilityReduceMotion) var reduceMotion
   @State var isIn = false
+  @FocusState var isAtStart: Bool
 
   var body: some View {
     VStack(spacing: 0) {
@@ -33,14 +34,18 @@ struct FirstRunWelcome: View {
         if model.isCloudOnly {
           CloudSignIn(model: model, title: "Sign In", isMain: true)
         } else {
-          Button("Get Started", action: start).firstRunButton().keyboardShortcut(.defaultAction)
+          Button("Get Started", action: start).firstRunButton().keyboardShortcut(.defaultAction).focused($isAtStart)
           CloudSignIn(model: model, title: "Sign in", isMain: false, lead: "No account needed. Already have one?")
         }
       }
       .padding(.top, Scale.sp32)
       .modifier(Rise(isIn: isIn, delay: 0.95))
     }
-    .onAppear { isIn = true }
+    .onAppear {
+      isIn = true
+      // For someone who gets about by keyboard, who would otherwise start on Skip setup.
+      isAtStart = true
+    }
   }
 }
 

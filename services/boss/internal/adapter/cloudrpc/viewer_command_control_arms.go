@@ -199,6 +199,7 @@ func buildUpdateRepoCommand(req *pb.ProxyUpdateRepoRequest) *pb.OrchestratorComm
 		ExpectedUpdatedAt:                 req.ExpectedUpdatedAt,
 		ShouldArchiveSessionsAfterPrClose: req.ShouldArchiveSessionsAfterPrClose,
 		ShouldArchiveIdleSessions:         req.ShouldArchiveIdleSessions,
+		ShouldCopyEnvFiles:                req.ShouldCopyEnvFiles,
 	}}}
 }
 

@@ -93,8 +93,8 @@ type registerGitHubCallbackOutput struct {
 type RegisterRepoArgs struct {
 	LocalPath         string `json:"local_path" jsonschema:"local filesystem path of the git repo"`
 	Name              string `json:"name,omitempty" jsonschema:"display name for the repo"`
-	SetupScript       string `json:"setup_script,omitempty" jsonschema:"optional setup script to run in new worktrees"`
-	DefaultBaseBranch string `json:"default_base_branch,omitempty" jsonschema:"default base branch for sessions"`
+	SetupScript       string `json:"setup_script,omitempty" jsonschema:"runs in new worktrees"`
+	DefaultBaseBranch string `json:"default_base_branch,omitempty"`
 }
 
 // CloneAndRegisterRepoArgs is the typed argument struct for clone_and_register_repo.
@@ -102,8 +102,8 @@ type CloneAndRegisterRepoArgs struct {
 	CloneURL          string `json:"clone_url" jsonschema:"git clone URL"`
 	LocalPath         string `json:"local_path" jsonschema:"local filesystem path to clone into"`
 	Name              string `json:"name,omitempty" jsonschema:"display name for the repo"`
-	DefaultBaseBranch string `json:"default_base_branch,omitempty" jsonschema:"default base branch for sessions"`
-	SetupScript       string `json:"setup_script,omitempty" jsonschema:"optional setup script to run in new worktrees"`
+	DefaultBaseBranch string `json:"default_base_branch,omitempty"`
+	SetupScript       string `json:"setup_script,omitempty" jsonschema:"runs in new worktrees"`
 }
 
 // UpdateRepoArgs is the typed argument struct for update_repo. Optional pointer
@@ -119,6 +119,7 @@ type UpdateRepoArgs struct {
 	ShouldKeepBranchesCurrent         *bool   `json:"should_keep_branches_current,omitempty" jsonschema:"rebase session branches when the base advances; opt-in, re-runs CI"`
 	ShouldArchiveSessionsAfterPRClose *bool   `json:"should_archive_sessions_after_pr_close,omitempty" jsonschema:"1 day after PR closes unmerged"`
 	ShouldArchiveIdleSessions         *bool   `json:"should_archive_idle_sessions,omitempty" jsonschema:"after 7 idle days, no PR"`
+	ShouldCopyEnvFiles                *bool   `json:"should_copy_env_files,omitempty" jsonschema:"gitignored .env files, into new worktrees"`
 	LinearAPIKey                      *string `json:"linear_api_key,omitempty" jsonschema:"write-only"`
 	SentryAPIKey                      *string `json:"sentry_api_key,omitempty" jsonschema:"auth token; write-only"`
 	SentryOrg                         *string `json:"sentry_org,omitempty" jsonschema:"organization slug"`

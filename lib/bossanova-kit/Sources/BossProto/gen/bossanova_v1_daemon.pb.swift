@@ -1600,6 +1600,16 @@ public nonisolated struct Bossanova_V1_UpdateRepoRequest: @unchecked Sendable {
     set {_uniqueStorage()._trackerKeyUpdates = newValue}
   }
 
+  /// See Repo.should_copy_env_files. Absent leaves it unchanged.
+  public var shouldCopyEnvFiles: Bool {
+    get {_storage._shouldCopyEnvFiles ?? false}
+    set {_uniqueStorage()._shouldCopyEnvFiles = newValue}
+  }
+  /// Returns true if `shouldCopyEnvFiles` has been explicitly set.
+  public var hasShouldCopyEnvFiles: Bool {_storage._shouldCopyEnvFiles != nil}
+  /// Clears the value of `shouldCopyEnvFiles`. Subsequent reads from it will return its default value.
+  public mutating func clearShouldCopyEnvFiles() {_uniqueStorage()._shouldCopyEnvFiles = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -12834,7 +12844,7 @@ nonisolated extension Bossanova_V1_RemoveRepoResponse: SwiftProtobuf.Message, Sw
 
 nonisolated extension Bossanova_V1_UpdateRepoRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".UpdateRepoRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}display_name\0\u{3}can_auto_merge\0\u{3}can_auto_merge_dependabot\0\u{4}\u{3}merge_strategy\0\u{3}setup_script\0\u{3}linear_api_key\0\u{4}\u{2}sentry_api_key\0\u{3}sentry_org\0\u{4}\u{3}can_auto_repair\0\u{3}linear_key\0\u{3}sentry_key\0\u{3}expected_updated_at\0\u{3}should_archive_sessions_after_merge\0\u{3}can_auto_delete_branches\0\u{3}should_keep_branches_current\0\u{3}worktree_base_dir\0\u{3}is_trusted\0\u{3}serve_script\0\u{3}can_auto_rotate\0\u{3}default_subagent_pool\0\u{4}\u{3}should_archive_sessions_after_pr_close\0\u{3}should_archive_idle_sessions\0\u{3}tracker_key_updates\0\u{b}mark_color\0\u{b}mark_icon\0\u{c}\u{5}\u{1}\u{c}\u{6}\u{1}\u{c}\u{e}\u{1}\u{c}\u{a}\u{1}\u{c}\u{d}\u{1}\u{c}\u{1b}\u{1}\u{c}\u{1c}\u{1}")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}display_name\0\u{3}can_auto_merge\0\u{3}can_auto_merge_dependabot\0\u{4}\u{3}merge_strategy\0\u{3}setup_script\0\u{3}linear_api_key\0\u{4}\u{2}sentry_api_key\0\u{3}sentry_org\0\u{4}\u{3}can_auto_repair\0\u{3}linear_key\0\u{3}sentry_key\0\u{3}expected_updated_at\0\u{3}should_archive_sessions_after_merge\0\u{3}can_auto_delete_branches\0\u{3}should_keep_branches_current\0\u{3}worktree_base_dir\0\u{3}is_trusted\0\u{3}serve_script\0\u{3}can_auto_rotate\0\u{3}default_subagent_pool\0\u{4}\u{3}should_archive_sessions_after_pr_close\0\u{3}should_archive_idle_sessions\0\u{3}tracker_key_updates\0\u{3}should_copy_env_files\0\u{b}mark_color\0\u{b}mark_icon\0\u{c}\u{5}\u{1}\u{c}\u{6}\u{1}\u{c}\u{e}\u{1}\u{c}\u{a}\u{1}\u{c}\u{d}\u{1}\u{c}\u{1b}\u{1}\u{c}\u{1c}\u{1}")
 
   fileprivate class _StorageClass {
     var _id: String = String()
@@ -12861,6 +12871,7 @@ nonisolated extension Bossanova_V1_UpdateRepoRequest: SwiftProtobuf.Message, Swi
     var _shouldArchiveSessionsAfterPrClose: Bool? = nil
     var _shouldArchiveIdleSessions: Bool? = nil
     var _trackerKeyUpdates: [Bossanova_V1_TrackerKeyUpdate] = []
+    var _shouldCopyEnvFiles: Bool? = nil
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -12895,6 +12906,7 @@ nonisolated extension Bossanova_V1_UpdateRepoRequest: SwiftProtobuf.Message, Swi
       _shouldArchiveSessionsAfterPrClose = source._shouldArchiveSessionsAfterPrClose
       _shouldArchiveIdleSessions = source._shouldArchiveIdleSessions
       _trackerKeyUpdates = source._trackerKeyUpdates
+      _shouldCopyEnvFiles = source._shouldCopyEnvFiles
     }
   }
 
@@ -12937,6 +12949,7 @@ nonisolated extension Bossanova_V1_UpdateRepoRequest: SwiftProtobuf.Message, Swi
         case 29: try { try decoder.decodeSingularBoolField(value: &_storage._shouldArchiveSessionsAfterPrClose) }()
         case 30: try { try decoder.decodeSingularBoolField(value: &_storage._shouldArchiveIdleSessions) }()
         case 31: try { try decoder.decodeRepeatedMessageField(value: &_storage._trackerKeyUpdates) }()
+        case 32: try { try decoder.decodeSingularBoolField(value: &_storage._shouldCopyEnvFiles) }()
         default: break
         }
       }
@@ -13021,6 +13034,9 @@ nonisolated extension Bossanova_V1_UpdateRepoRequest: SwiftProtobuf.Message, Swi
       if !_storage._trackerKeyUpdates.isEmpty {
         try visitor.visitRepeatedMessageField(value: _storage._trackerKeyUpdates, fieldNumber: 31)
       }
+      try { if let v = _storage._shouldCopyEnvFiles {
+        try visitor.visitSingularBoolField(value: v, fieldNumber: 32)
+      } }()
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -13054,6 +13070,7 @@ nonisolated extension Bossanova_V1_UpdateRepoRequest: SwiftProtobuf.Message, Swi
         if _storage._shouldArchiveSessionsAfterPrClose != rhs_storage._shouldArchiveSessionsAfterPrClose {return false}
         if _storage._shouldArchiveIdleSessions != rhs_storage._shouldArchiveIdleSessions {return false}
         if _storage._trackerKeyUpdates != rhs_storage._trackerKeyUpdates {return false}
+        if _storage._shouldCopyEnvFiles != rhs_storage._shouldCopyEnvFiles {return false}
         return true
       }
       if !storagesAreEqual {return false}

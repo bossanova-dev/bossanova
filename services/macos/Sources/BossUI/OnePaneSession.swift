@@ -208,9 +208,10 @@ struct OnePaneButtons: View {
       }
       OnePaneButton(icon: .info, label: "Details", isOn: tab == .details) { model.go(.details) }
       if model.applies(.serve, to: session) {
-        OnePaneButton(icon: SessionAction.serve.webIcon(for: session), label: SessionAction.serve.label(for: session)) {
-          model.perform(.serve, on: session)
-        }
+        OnePaneButton(icon: .play, label: "Services", isOn: model.servicesSessionID == session.id) { model.perform(.serve, on: session) }
+          .overlay(alignment: .topTrailing) { ServeDot(status: model.serveStatus(session)) }
+          .accessibilityValue(model.serveStatus(session).label)
+          .servicesMenu(for: session, model: model)
       }
       // The web's OpenProofLink: where the session names a review page.
       if model.applies(.proof, to: session), ProofLink.href(session) != nil {
@@ -328,9 +329,10 @@ struct OnePaneBody: View {
         case .unread(let reason): note("\(noChat.line). \(reason)")
         default: EmptyView()
         }
+        ListedTask(session: session, model: model, shownChatID: nil)
         ForEach(list.newestFirst) { chat in
           Button { model.go(.chat(chat.id)) } label: {
-            ChatListRow(chat: chat, title: labels[chat.id] ?? chat.title, inset: Scale.sp12, minHeight: 56)
+            ChatListRow(chat: chat, title: labels[chat.id] ?? chat.title, isAsking: session.isAsking(chat), inset: Scale.sp12, minHeight: 56)
           }
           .buttonStyle(.plain)
         }

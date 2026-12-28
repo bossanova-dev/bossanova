@@ -60,6 +60,7 @@ extension DaemonSupervisor {
     } else {
       try installPlugins(from: helpers, to: appData.appendingPathComponent("plugins", isDirectory: true))
       try installTmux(from: helpers, to: appData.appendingPathComponent("bin", isDirectory: true))
+      try installGit(from: helpers, to: appData.appendingPathComponent("developer", isDirectory: true))
       _ = try await output(of: helpers.appendingPathComponent("boss"), ["daemon", "restart"])
     }
   }

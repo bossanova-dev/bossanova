@@ -10,8 +10,10 @@ struct FirstRunAgents: View {
   var body: some View {
     VStack(spacing: Scale.sp24) {
       FirstRunHeading(
-        title: shelf.states == nil ? "Looking for your agents" : shelf.ready.isEmpty ? "Choose an agent to start with" : "Your agents are ready",
-        detail: shelf.ready.isEmpty
+        title: shelf.states == nil ? "Looking for your agents" : shelf.ready.isEmpty ? "Choose an agent to start with" : shelf.ready.count == 1 ? "\(shelf.ready[0].label) is ready" : "Your agents are ready",
+        detail: shelf.states == nil
+          ? "This takes a few seconds the first time."
+          : shelf.ready.isEmpty
           ? "It does the work, and you tell it what to do. One is enough to begin." : "Add another now, or later in Settings.")
       if case .stopped(let why) = model.daemon?.phase, let start = model.startDaemon {
         Problem(words: "Bossanova couldn’t start on this Mac. \(why)", action: "Try Again") { start() }
@@ -20,7 +22,6 @@ struct FirstRunAgents: View {
       } else {
         VStack(spacing: Scale.sp8) {
           ForEach(shelf.shown) { agent in AgentCard(agent: agent, shelf: shelf) }
-          if !shelf.hasGit { GitCard(shelf: shelf) }
         }
         .frame(maxWidth: 520)
         .animation(.smooth(duration: 0.3), value: shelf.signingIn)
@@ -114,7 +115,7 @@ struct FirstRunSignIn: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: Scale.sp10) {
-      if let error = signer.error {
+      if let error = signer.error, signer.signIn == nil {
         Problem(words: error, action: "Try Again") { shelf.signIn(agent) }
       } else if let signIn = signer.signIn, signIn.state == .waiting, let page = signer.page {
         HStack {
@@ -134,6 +135,8 @@ struct FirstRunSignIn: View {
             Button("Continue", action: submit).pillButton(.accent).disabled(code.isEmpty || signer.isBusy)
           }
           .onAppear { isTyping = true }
+          // The page is still good, so what was wrong with the code is said under its field.
+          if let error = signer.error { Text(error).foregroundStyle(Color.bossDanger).fixedSize(horizontal: false, vertical: true) }
         } else if !signIn.code.isEmpty {
           HStack(spacing: Scale.sp10) {
             Text(signIn.code)
@@ -163,34 +166,6 @@ struct FirstRunSignIn: View {
     let typed = code
     code = ""
     Task { await signer.submit(typed) }
-  }
-}
-
-/// Git, which Apple gives away but leaves off a new Mac.
-struct GitCard: View {
-  let shelf: AgentShelf
-  @State var isAsked = false
-
-  var body: some View {
-    FirstRunCard {
-      HStack(spacing: Scale.sp14) {
-        Image(web: .branch, size: 24).foregroundStyle(Palette.title)
-        VStack(alignment: .leading, spacing: Scale.sp2) {
-          Text("Apple’s developer tools").font(.system(size: Scale.fsRegular, weight: .semibold)).foregroundStyle(Palette.title)
-          Text(isAsked ? "Choose Install in Apple’s window. It takes a few minutes, and this page notices when it’s done." : "Free from Apple. They keep the history of your project, so nothing gets lost.")
-            .font(.system(size: Scale.fsSmall))
-            .foregroundStyle(Palette.secondary)
-            .fixedSize(horizontal: false, vertical: true)
-        }
-        Spacer(minLength: Scale.sp8)
-        if isAsked { ProgressView().controlSize(.small) }
-        Button(isAsked ? "Open Again" : "Install") {
-          isAsked = true
-          shelf.getGit()
-        }
-        .pillButton()
-      }
-    }
   }
 }
 

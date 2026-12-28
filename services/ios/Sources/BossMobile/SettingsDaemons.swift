@@ -343,6 +343,9 @@ private struct RepositoryPage: View {
       FieldRow(title: "Serve", detail: "Starts the app for a session", text: s.serveScript, isMono: true, prompt: isSealed ? "Encrypted" : "None")
     }
     .disabled(isSealed)
+    Section(titled: "New sessions") {
+      SetToggle("Copy private settings", "Gives new sessions your .env files that aren’t in git. Their agents can read them.", isOn: s.shouldCopyEnvFiles)
+    }
     Section(titled: "Pull requests") {
       SetPicker("Merge strategy", selection: s.mergeStrategy, options: RepoSettings.MergeStrategy.allCases.map { ($0, $0.label) })
       SetToggle("Mark ready and merge when checks pass", isOn: s.canAutoMerge)

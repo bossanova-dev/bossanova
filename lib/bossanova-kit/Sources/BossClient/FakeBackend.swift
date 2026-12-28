@@ -100,6 +100,7 @@ public final class FakeBackend: BossBackend, Sendable {
     var renewals = 0
     var calls: [String] = []
     var failure: BackendError?
+    var firstMessageFailure: BackendError?
     var onUploadChannel: (@Sendable (String) -> any ChatUploadChannel)?
     var onSetEncryptionRequired: (@Sendable (String, Bool) throws -> MachineSettings)?
   }
@@ -128,6 +129,9 @@ public final class FakeBackend: BossBackend, Sendable {
 
   /// Makes every read fail with `error` until cleared.
   public func fail(with error: BackendError?) { state.withLock { $0.failure = error } }
+
+  /// Makes a new chat start but refuse its first message, as an agent on a screen of its own does.
+  public func failFirstMessages(with error: BackendError?) { state.withLock { $0.firstMessageFailure = error } }
 
   public func onSetEncryptionRequired(_ handler: (@Sendable (String, Bool) throws -> MachineSettings)?) {
     state.withLock { $0.onSetEncryptionRequired = handler }
@@ -458,6 +462,10 @@ public final class FakeBackend: BossBackend, Sendable {
   public func newChat(sessionID: String, title: String, firstMessage: String, agent: AgentChoice) async throws -> String {
     let id = "chat-\(UUID().uuidString.prefix(8).lowercased())"
     record("newChat \(sessionID) \(title)\(agent.agent.isEmpty ? "" : " \(agent.agent)")\(agent.model.isEmpty ? "" : " \(agent.model)")")
+    if let refused = state.withLock({ $0.firstMessageFailure }), !firstMessage.isEmpty {
+      update { $0.chats[sessionID, default: []].append(Chat(id: id, sessionID: sessionID, title: title, status: .idle, createdAt: Date())) }
+      throw refused
+    }
     update { w in
       w.chats[sessionID, default: []].append(Chat(id: id, sessionID: sessionID, title: title, status: .working, createdAt: Date()))
       if !firstMessage.isEmpty { w.transcripts[id] = Transcript(messages: [ChatMessage(id: 0, role: .user, text: firstMessage)]) }
@@ -498,10 +506,10 @@ public final class FakeBackend: BossBackend, Sendable {
   }
 
   public func startSession(_ request: NewSession) -> AsyncThrowingStream<SessionStartEvent, Error> {
-    record("start \(request.repository.displayName) \(request.title)\(request.accountID.map { " on \($0)" } ?? "")")
+    record("start \(request.repository.displayName) \(request.name)\(request.accountID.map { " on \($0)" } ?? "")")
     let session = Session(
       id: "s-\(UUID().uuidString.prefix(8).lowercased())",
-      title: request.title.isEmpty ? (request.issue?.title ?? request.pullRequest.map { "PR #\($0)" } ?? "New session") : request.title,
+      title: request.name,
       repoDisplayName: request.repository.displayName, repoOriginURL: request.repository.originURL,
       daemonID: request.machineID, branchName: "boss/new-session", baseBranch: request.baseBranch,
       hasActiveChat: true, attention: Attention(kind: .inProgress, progressLabel: "starting"),
@@ -516,7 +524,10 @@ public final class FakeBackend: BossBackend, Sendable {
 
   public func setServing(sessionID: String, on: Bool) async throws {
     record("serve \(sessionID) \(on)")
-    mutateSession(sessionID) { $0.isServeRunning = on }
+    mutateSession(sessionID) {
+      ($0.isServeRunning, $0.serveError) = (on, "")
+      $0.serviceLinks = on ? [ServiceLink(label: "app", url: "https://harbour.example.com/"), ServiceLink(label: "api", url: "https://harbour.example.com/api")] : []
+    }
   }
 
   public func favorites() async throws -> [String] { try read(\.favorites) }
@@ -1032,6 +1043,7 @@ public struct UnconfiguredBackend: BossBackend {
   public func deleteChat(sessionID: String, chatID: String) async throws { throw Self.error }
   public func startSession(_ request: NewSession) -> AsyncThrowingStream<SessionStartEvent, Error> { AsyncThrowingStream { $0.finish(throwing: Self.error) } }
   public func setServing(sessionID: String, on: Bool) async throws { throw Self.error }
+  public func switchAccount(sessionID: String, chatID: String, accountID: String) async throws { throw Self.error }
   public func favorites() async throws -> [String] { throw Self.error }
   public func setFavorite(_ target: String) async throws { throw Self.error }
   public func removeFavorite(_ target: String) async throws { throw Self.error }

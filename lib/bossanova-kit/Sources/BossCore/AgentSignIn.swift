@@ -21,14 +21,17 @@ public struct AgentSignIn: Sendable, Equatable, Identifiable {
   public var code: String
   /// The page ends by showing a code to bring back.
   public var isCodeWanted: Bool
+  /// The account it added or signed in to again, once done.
+  public var accountID: String
 
-  public init(id: String, provider: String, state: State, link: URL? = nil, code: String = "", isCodeWanted: Bool = false) {
+  public init(id: String, provider: String, state: State, link: URL? = nil, code: String = "", isCodeWanted: Bool = false, accountID: String = "") {
     self.id = id
     self.provider = provider
     self.state = state
     self.link = link
     self.code = code
     self.isCodeWanted = isCodeWanted
+    self.accountID = accountID
   }
 
   /// The machine still works on it.

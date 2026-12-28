@@ -185,6 +185,7 @@ func exportRepo(r *pb.Repo, origin string) Repo {
 
 		ShouldArchiveSessionsAfterPRClose: ptr(r.GetShouldArchiveSessionsAfterPrClose()),
 		ShouldArchiveIdleSessions:         ptr(r.GetShouldArchiveIdleSessions()),
+		ShouldCopyEnvFiles:                ptr(r.GetShouldCopyEnvFiles()),
 	}
 	if v := r.GetMergeStrategy(); v != "" {
 		settings.MergeStrategy = ptr(v)

@@ -17,21 +17,12 @@ import (
 type SpawnEnvResolver struct {
 	resolver *account.Resolver
 	log      zerolog.Logger
-	// readyClaude prepares Claude Code to start on an account it was not signed
-	// in to itself; nil leaves it as it is.
-	readyClaude func() error
 }
 
 // NewSpawnEnvResolver wraps resolver. A nil resolver yields an adapter whose
 // Resolve always returns nil (system-default binding).
 func NewSpawnEnvResolver(resolver *account.Resolver, log zerolog.Logger) *SpawnEnvResolver {
 	return &SpawnEnvResolver{resolver: resolver, log: log}
-}
-
-// WithReadyClaude runs ready before each Claude spawn on a managed account.
-func (r *SpawnEnvResolver) WithReadyClaude(ready func() error) *SpawnEnvResolver {
-	r.readyClaude = ready
-	return r
 }
 
 // Resolve returns the per-account spawn env for sess, or nil for the
@@ -80,11 +71,6 @@ func (r *SpawnEnvResolver) Resolve(ctx context.Context, sess *models.Session) (m
 			Str("injection_outcome", string(account.InjectionOutcomeOf(err))).
 			Msg("account: resolve spawn env failed; refusing to spawn on the ambient CLI login")
 		return nil, err
-	}
-	if r.readyClaude != nil && accountID != account.SystemDefaultAgentAccountID && (sess.AgentName == "" || sess.AgentName == "claude") {
-		if err := r.readyClaude(); err != nil {
-			r.log.Warn().Err(err).Msg("could not mark Claude Code's first run as done; its first chat may wait on that screen")
-		}
 	}
 	return env, nil
 }

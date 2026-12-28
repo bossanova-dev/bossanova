@@ -521,6 +521,7 @@ extension CloudBackend {
     req.shouldArchiveSessionsAfterMerge = s.shouldArchiveSessionsAfterMerge
     req.shouldArchiveSessionsAfterPrClose = s.shouldArchiveSessionsAfterPrClose
     req.shouldArchiveIdleSessions = s.shouldArchiveIdleSessions
+    req.shouldCopyEnvFiles = s.shouldCopyEnvFiles
     req.canAutoDeleteBranches = s.canAutoDeleteBranches
     req.canAutoRotate = s.canAutoRotate
     if !s.hasSealedScripts {

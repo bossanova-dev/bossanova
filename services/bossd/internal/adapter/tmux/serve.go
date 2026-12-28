@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"syscall"
 	"time"
 )
@@ -43,6 +44,13 @@ func (c *Client) KillPaneProcessGroup(ctx context.Context, name string) error {
 		return nil
 	}
 	return err
+}
+
+// outputTailCommand is the shell command that keeps the end of a pane's output in
+// path. tmux expands the command as a format, so a # in the path is doubled.
+func outputTailCommand(path string) string {
+	quoted := "'" + strings.ReplaceAll(path, "'", `'\''`) + "'"
+	return "exec tail -c 4096 > " + strings.ReplaceAll(quoted, "#", "##")
 }
 
 func (c *Client) requireExitOnCompletion(ctx context.Context, name string) error {

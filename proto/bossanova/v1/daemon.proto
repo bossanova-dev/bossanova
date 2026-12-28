@@ -897,6 +897,8 @@ message UpdateRepoRequest {
   // Additive: an older daemon ignores it, which a caller can tell because
   // Repo.tracker_key_names then lacks a name it set.
   repeated TrackerKeyUpdate tracker_key_updates = 31;
+  // See Repo.should_copy_env_files. Absent leaves it unchanged.
+  optional bool should_copy_env_files = 32;
 }
 
 // TrackerKeyUpdate sets or clears one named tracker key of a repository.

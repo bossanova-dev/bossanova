@@ -69,6 +69,8 @@ other flags.`,
 	update.Flags().Bool("no-archive-closed-pr", false, "Keep sessions whose PR closed unmerged")
 	update.Flags().Bool("archive-idle", false, "Archive sessions with no PR after 7 idle days; to keep a chat, mark it as an orchestrator or reply to it at least every 30 days")
 	update.Flags().Bool("no-archive-idle", false, "Keep idle sessions that have no PR")
+	update.Flags().Bool("copy-env-files", false, "Copy .env files that are not in git into each new session")
+	update.Flags().Bool("no-copy-env-files", false, "Leave .env files out of new sessions")
 	update.Flags().String(movePathFlag, "", "Move the repository to the checkout of the same origin at this path and repair its worktrees' links (~ and relative paths are expanded)")
 	update.Flags().Bool("refresh-origin", false, "Re-read the checkout's origin remote and store it as the repository's origin (after a rename or transfer)")
 	update.Flags().Bool("trusted", false, "Trust this repository's own configuration: Codex project trust, Claude project configuration and the tools in its .mcp.json, and proof secrets for its sessions (--trusted=false revokes)")

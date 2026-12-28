@@ -315,7 +315,7 @@ public struct CloudBackend: BossBackend {
     }
     return Transcript(
       messages: r.messages.enumerated().map { ChatMessage(index: $0.offset, $0.element) }, exists: r.exists,
-      reason: r.reason, heldReplies: r.heldReplies.map { HeldReply($0) }, canHoldReplies: r.canHoldReplies)
+      reason: PlainErrors.emptyChat(r.reason), heldReplies: r.heldReplies.map { HeldReply($0) }, canHoldReplies: r.canHoldReplies)
   }
 
   public func machines() async throws -> [Machine] {
@@ -834,7 +834,7 @@ public struct CloudBackend: BossBackend {
         var req = Bossanova_V1_ProxyCreateSessionRequest()
         req.daemonID = request.machineID
         req.repoID = request.repository.machineRepoIDs[request.machineID] ?? ""
-        req.title = request.title
+        req.title = request.name
         req.plan = request.firstMessage
         req.baseBranch = request.baseBranch
         req.isQuickChat = request.kind == .quickChat

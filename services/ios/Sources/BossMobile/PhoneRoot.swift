@@ -145,6 +145,7 @@ struct SignedInRoot: View {
     model.isNamingView = false
     (model.answeringSession, model.newChatSessionID, model.sendBackSession, model.confirmingComputer) = (nil, nil, nil, nil)
     (model.historySession, model.chatTrashSession, model.labelSession, model.labelPickerSessionID) = (nil, nil, nil, nil)
+    model.servicesSessionID = nil
   }
 
   /// What the Lock Screen card would show; nil until the sessions and machines are known.
@@ -243,6 +244,13 @@ struct SessionSheets: ViewModifier {
       set: { if $0 == nil { model.newChatSessionID = nil } })
   }
 
+  /// By id, so the sheet follows its session as services come and go.
+  var services: Binding<Session?> {
+    Binding(
+      get: { model.servicesSessionID.flatMap { id in list.sessions.first { $0.id == id } } },
+      set: { if $0 == nil { model.servicesSessionID = nil } })
+  }
+
   func body(content: Content) -> some View {
     content
       .phoneSheet(isPresented: $model.isNewSessionShown, detents: [.large]) { NewSessionSheet(model: model) }
@@ -255,6 +263,7 @@ struct SessionSheets: ViewModifier {
       .phoneSheet(item: $model.confirmingComputer, detents: [.large]) { ConfirmComputerSheet(device: $0, model: model) }
       .phoneSheet(item: $model.historySession) { HistorySheet(session: $0, model: model) }
       .phoneSheet(item: $model.chatTrashSession) { ChatTrashSheet(session: $0, model: model) }
+      .phoneSheet(item: services) { ServicesSheet(session: $0, model: model) }
       .phoneSheet(item: labelled) { LabelSheet(session: $0, model: model) }
       .phoneSheet(isPresented: $model.isNamingView, detents: [.medium]) { NewViewSheet(model: model) }
       .phoneSheet(isPresented: $isSettingsShown, detents: [.large]) { SettingsScreen(model: model) }
@@ -441,6 +450,31 @@ public struct DemoRoute: Sendable {
           Machine(id: "studio", hostname: "studio", isOnline: false, lastConnectedAt: FakeBackend.previewNow.addingTimeInterval(-240))
         ]
       }
+    case "services":
+      // services/<stopped|running|waiting|failed>, on the session whose project has a serve command.
+      guard let id = fake?.world.sessions.first(where: \.hasServeCommand)?.id else { break }
+      fake?.update { w in
+        guard let at = w.sessions.firstIndex(where: { $0.id == id }) else { return }
+        w.sessions[at].isServeRunning = ["running", "waiting"].contains(parts.last)
+        if parts.last == "running" {
+          w.sessions[at].serviceLinks = [
+            ServiceLink(label: "web", url: "https://studio.tail1234.ts.net:5173"), ServiceLink(label: "api", url: "https://studio.tail1234.ts.net:8082"),
+          ]
+        }
+        if parts.last == "failed" {
+          w.sessions[at].serveError = """
+            The serve command stopped with status 1:
+            > web@1.0.0 dev /Users/you/web
+            > vite --port 5173 --strictPort --host studio.tail1234.ts.net
+            error when starting dev server:
+            Error: Port 5173 is already in use
+                at Server.onError (file:///Users/you/web/node_modules/vite/dist/node/chunks/dep-BB45zftM.js:45596:18)
+                at Server.emit (node:events:518:28)
+                at emitErrorNT (node:net:1976:8)
+            """
+        }
+      }
+      DemoRoute(parts: ["session", id, "details"]).apply(to: model)
     case "held":
       for text in ["And add a test for the case where the receiver answers 410.", "Then update the changelog."] {
         model.hold(
@@ -471,6 +505,17 @@ public struct DemoRoute: Sendable {
           detail: (1...14).map { "  expect(head.title, path\($0)).toContain('Bossanova')" }.joined(separator: "\n") + "\npnpm build > /tmp/og/build.log 2>&1; pnpm exec playwright test | tail -60",
           warning: "Claude Code can't be sure it read this command the way the shell will, so it can't rule out a dangerous removal. Read the command, and don't go ahead if you can't tell what it does. ⚠ Claude Code will automatically block this request in 1:44, to avoid holding up an unattended session",
           isDetailTruncated: true)
+      }
+      model.open(sessionID: "s-question", tab: .chats, chatID: "c-q1")
+    case "signedout":
+      // The chat's Claude has lost its sign-in since the person's last message.
+      fake?.update { w in
+        w.transcripts["c-q1"]?.messages.removeAll { $0.question != nil }
+        w.transcripts["c-q1"]?.messages += [
+          ChatMessage(id: 9001, role: .user, text: "Add a test for a receiver that answers 410.", timestamp: "2026-07-24T09:41:00Z"),
+          ChatMessage(id: 9002, role: .assistant, text: "Login expired · Please run /login", timestamp: "2026-07-24T09:41:05Z"),
+        ]
+        for (id, chats) in w.chats { for at in chats.indices where chats[at].id == "c-q1" { w.chats[id]?[at].status = .idle } }
       }
       model.open(sessionID: "s-question", tab: .chats, chatID: "c-q1")
     case "plan":
@@ -540,13 +585,19 @@ public struct DemoRoute: Sendable {
         @SharedReader(.sessions) var list
         try? await $list.load()
         if parts.first == "tasks" {
-          // The demo world with a chat that asked two tasks: tasks for their cards, tasks/chat for the chat.
-          (model.router.current as? FakeBackend)?.update { $0.askTasks(of: "s-question") }
+          // The demo world with a chat that asked two tasks: tasks for their cards, tasks/chat for the chat, tasks/list for its list.
+          (model.router.current as? FakeBackend)?.update { w in
+            w.askTasks(of: "s-question")
+            // tasks/idle: the chat asked and stopped, with no question of its agent's own.
+            guard parts.last == "idle" else { return }
+            w.transcripts["c-q1"]?.messages.removeAll { $0.question != nil }
+            for at in w.chats["s-question"]?.indices ?? 0..<0 { w.chats["s-question"]?[at].status = .idle }
+          }
           @SharedReader(.organizations) var organizations
           try? await $organizations.load()
           try? await $list.load()
           guard let s = list.sessions.first(where: { $0.id == "s-question" }) else { return }
-          if parts.count > 1 { model.open(sessionID: s.id, tab: .chats, chatID: s.attention.targetChatID) } else { model.beginCatchUp(s.needs.map(\.id)) }
+          if parts.last == "list" { DemoRoute(parts: ["session", s.id, "chats"]).apply(to: model) } else if parts.count > 1 { model.open(sessionID: s.id, tab: .chats, chatID: s.attention.targetChatID) } else { model.beginCatchUp(s.needs.map(\.id)) }
         } else if parts.first == "answer" {
           model.answeringSession = list.sessions.first { $0.id == (parts.count > 1 ? parts[1] : "s-question") }
         } else {

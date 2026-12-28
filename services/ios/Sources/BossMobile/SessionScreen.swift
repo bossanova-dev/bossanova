@@ -224,7 +224,7 @@ struct SessionButtons: View {
   var pinned: [SessionAction] {
     SessionAction.allCases.filter {
       !SessionAction.fixedOnPhone.contains($0) && model.applies($0, to: session, chat: chat)
-        && (model.pinnedActions.contains($0.id) || ($0 == .serve && session.isServeRunning))
+        && (model.pinnedActions.contains($0.id) || ($0 == .serve && model.serveStatus(session) != .stopped))
     }
   }
   var isMergeShown: Bool {
@@ -251,7 +251,14 @@ struct SessionButtons: View {
             GlassIconButton(icon: .info, label: "Details", isOn: screen.tab == .details) { model.turn(to: .details) }
           }
           ForEach(others) { a in
-            GlassIconButton(icon: a.webIcon(for: session), label: a.label(for: session)) { model.performHere(a, on: session, chat: chat) }
+            if a == .serve {
+              let status = model.serveStatus(session)
+              GlassIconButton(icon: .play, label: status == .stopped ? "Services" : "Services, \(status.label.lowercased())", dotColor: status.dot) {
+                model.performHere(a, on: session, chat: chat)
+              }
+            } else {
+              GlassIconButton(icon: a.webIcon(for: session), label: a.label(for: session)) { model.performHere(a, on: session, chat: chat) }
+            }
           }
           if screen.tab == .proof, model.applies(.proof, to: session), ProofLink.href(session) != nil {
             GlassIconButton(icon: .ext, label: "Open the review page in your browser") {
@@ -444,9 +451,10 @@ struct ChatListScreen: View {
           }
             .padding(.vertical, Scale.sp32).frame(maxWidth: .infinity)
         }
+        ChatQuestions(session: session, model: model, chats: chats, labels: labels).padding(.bottom, Scale.sp8)
         ForEach(chats) { chat in
           Button { model.go(.chat(chat.id)) } label: {
-            ChatRow(chat: chat, title: labels[chat.id] ?? chat.title, isAged: model.properties.contains(.updated))
+            ChatRow(chat: chat, title: labels[chat.id] ?? chat.title, isAged: model.properties.contains(.updated), isAsking: session.isAsking(chat))
           }
             .buttonStyle(.row)
             .contentShape(.contextMenuPreview, .rect(cornerRadius: Phone.card, style: .continuous))
@@ -477,7 +485,7 @@ struct ChatListScreen: View {
     .environment(\.defaultMinListRowHeight, 0)
     .contentMargins(.vertical, Scale.sp8, for: .scrollContent)
     .tokenGround()
-    .moves(value: chats.map(\.id))
+    .moves(value: chats.map(\.id) + session.humanTasks.map(\.id))
     .refreshable { await reload() }
   }
 }
@@ -488,10 +496,13 @@ struct ChatRow: View {
   let title: String
   /// Whether to say how long ago it last did something, as the sessions list is set to.
   let isAged: Bool
+  /// It waits for the person, though its agent may have stopped for the answer.
+  var isAsking = false
   @Dependency(\.date.now) var now
 
   var pill: StatusPill {
-    switch chat.status {
+    if isAsking { return StatusPill(text: "? question", intent: .warning) }
+    return switch chat.status {
     case .question: StatusPill(text: "? question", intent: .warning)
     case .working: StatusPill(text: "working", intent: .success, spinner: true)
     case .limited: StatusPill(text: "limited", intent: .warning)

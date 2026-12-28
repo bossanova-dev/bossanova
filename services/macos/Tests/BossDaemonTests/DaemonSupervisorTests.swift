@@ -49,6 +49,42 @@ import Testing
     }
   }
 
+  @Test("the app's git is put together where macOS looks for one, and replaced by a newer one @onboarding-auth.AC551801")
+  func installsBundledGit() throws {
+    let root = try tempDir()
+    defer { try? FileManager.default.removeItem(at: root) }
+    let helpers = root.appendingPathComponent("Contents/Helpers")
+    let files = root.appendingPathComponent("Contents/Resources/developer/usr")
+    let developer = root.appendingPathComponent("installed/developer")
+    let sup = DaemonSupervisor(endpoint: DaemonEndpoint(socketPath: root.appendingPathComponent("none.sock").path))
+    for folder in [helpers, files.appendingPathComponent("bin"), files.appendingPathComponent("libexec/git-core")] {
+      try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    }
+    try sup.installGit(from: helpers, to: developer)
+    #expect(!FileManager.default.fileExists(atPath: developer.path), "a development build carries none")
+
+    try Data("xcrun".utf8).write(to: files.appendingPathComponent("bin/xcrun"))
+    for version in ["one", "two"] {
+      for program in ["git", "git-remote-http", "git-sh-i18n--envsubst"] { try Data(version.utf8).write(to: helpers.appendingPathComponent(program)) }
+      try sup.installGit(from: helpers, to: developer)
+      for file in ["bin/git", "libexec/git-core/git", "libexec/git-core/git-remote-https", "libexec/git-core/git-sh-i18n--envsubst"] {
+        #expect(try String(contentsOf: developer.appendingPathComponent("usr/\(file)"), encoding: .utf8) == version)
+      }
+      #expect(try String(contentsOf: developer.appendingPathComponent("usr/bin/xcrun"), encoding: .utf8) == "xcrun")
+    }
+  }
+
+  @Test("a folder trusted in Claude Code covers those inside it @onboarding-auth.AC551805")
+  func claudeTrustCoversFoldersInside() throws {
+    let home = try tempDir()
+    defer { try? FileManager.default.removeItem(at: home) }
+    #expect(!ClaudeTrust.covers("/Users/me/Code/web", home: home), "Claude has never run here")
+    let own = #"{"projects":{"/Users/me/Code":{"hasTrustDialogAccepted":true},"/Users/me/other":{"hasTrustDialogAccepted":false}}}"#
+    try Data(own.utf8).write(to: home.appendingPathComponent(".claude.json"))
+    #expect(ClaudeTrust.covers("/Users/me/Code/web", home: home))
+    #expect(!ClaudeTrust.covers("/Users/me/other", home: home), "it worked there without being trusted")
+  }
+
   @Test func installsOnlyWhenNoLaunchAgentIsRegistered() throws {
     let root = try tempDir()
     defer { try? FileManager.default.removeItem(at: root) }

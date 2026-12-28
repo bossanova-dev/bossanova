@@ -144,7 +144,7 @@ extension Session {
       displaySpinner: p.displaySpinner, attention: p.hasAttention ? Attention(p.attention) : Attention(),
       labels: p.labels.map { SessionLabel(id: $0.id, name: $0.name, color: $0.color) },
       serviceLinks: p.serviceLinks.map { ServiceLink(label: $0.name, url: $0.url) },
-      hasServeCommand: p.hasServeCommand_p, isServeRunning: p.isServeRunning,
+      hasServeCommand: p.hasServeCommand_p, isServeRunning: p.isServeRunning, serveError: PlainErrors.words(p.serveError),
       archivePending: p.archivePending, isMerging: p.displayMerging,
       snoozedUntilChange: p.hasCallerSnooze,
       createdAt: p.hasCreatedAt ? p.createdAt.dateValue : nil,
@@ -257,7 +257,7 @@ extension Transcript {
   public init(_ r: Bossanova_V1_GetChatTranscriptResponse) {
     self.init(
       messages: r.messages.enumerated().map { ChatMessage(index: $0.offset, $0.element) }, exists: r.exists,
-      reason: r.reason, heldReplies: r.heldReplies.map { HeldReply($0) }, canHoldReplies: r.canHoldReplies)
+      reason: PlainErrors.emptyChat(r.reason), heldReplies: r.heldReplies.map { HeldReply($0) }, canHoldReplies: r.canHoldReplies)
   }
 }
 
@@ -376,6 +376,7 @@ extension RepoSettings {
       updatedAt: r.hasUpdatedAt ? r.updatedAt.dateValue : nil)
     shouldArchiveSessionsAfterPrClose = r.shouldArchiveSessionsAfterPrClose
     shouldArchiveIdleSessions = r.shouldArchiveIdleSessions
+    shouldCopyEnvFiles = r.shouldCopyEnvFiles
   }
 }
 

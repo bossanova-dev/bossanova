@@ -23,6 +23,12 @@ public enum PlainErrors {
     return kept.isEmpty ? unknown : kept
   }
 
+  /// Why a chat shows nothing, or nothing when its agent simply has not spoken, which the screen
+  /// says better than the computer's "transcript not yet available for this chat".
+  public static func emptyChat(_ reason: String) -> String {
+    reason == "transcript not found" || reason.hasSuffix("for this chat") ? "" : words(reason)
+  }
+
   static let unknown = "That needs a fix on the computer itself. Open Bossanova there and try again."
 
   /// Why an agent did not start. The computer puts a copy of the terminal's screen after these,

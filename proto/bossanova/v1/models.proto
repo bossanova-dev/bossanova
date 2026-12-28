@@ -261,6 +261,11 @@ message Repo {
   // older clients ignore it; no dated API bump. See
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff
   repeated string tracker_key_names = 37 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  // Whether the daemon copies the checkout's .env files that are not in git
+  // into each new session's worktree. Off by default. Additive: older clients
+  // ignore it; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff
+  bool should_copy_env_files = 38 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 // MergeStrategy is the merge method used when auto-merging PRs. Mirrors the
@@ -309,6 +314,7 @@ message RepoSettings {
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff
   bool should_archive_sessions_after_pr_close = 22 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   bool should_archive_idle_sessions = 23 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  bool should_copy_env_files = 24 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   string sentry_org = 8 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   bool has_linear_key = 9 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   bool has_sentry_key = 10 [(bossanova.v1.seal) = SEAL_PART_HEADER];

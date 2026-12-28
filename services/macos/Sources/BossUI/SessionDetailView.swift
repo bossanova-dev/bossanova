@@ -157,13 +157,14 @@ struct SessionHeader: View {
     HStack(spacing: 4) {
       SessionPager(model: model).padding(.trailing, Scale.sp4)
       // Merge has its own button whenever it applies.
-      ForEach(SessionAction.pinned(model.pinnedActions).filter { $0 != .merge && ($0 == .stopchat ? isChatShown : model.applies($0, to: session)) }) { action in
+      ForEach(SessionAction.pinned(model.pinnedActions).filter { $0 != .merge && $0 != .serve && ($0 == .stopchat ? isChatShown : model.applies($0, to: session)) }) { action in
         if action == .stopchat {
           PinnedStop(session: session, model: model)
         } else {
           pinnedButton(action)
         }
       }
+      if ServicesButton.isShown(session, model) { ServicesButton(session: session, model: model) }
       if hasMerged {
         MergedMark().padding(.leading, 4).transition(.opacity.combined(with: .scale(scale: 0.92)))
       } else if model.applies(.merge, to: session) || isMerging {
@@ -571,7 +572,8 @@ struct SessionMenu: View {
       }
     }
     if m.applies(.serve, to: s) {
-      actions.append(Item(title: s.isServeRunning ? "Stop serving" : "Start serving") { m.setServing(s, !s.isServeRunning) })
+      let status = m.serveStatus(s)
+      actions.append(Item(title: status.isOn ? "Stop serving" : "Start serving", isDisabled: m.serveBlock(s) != nil) { m.setServing(s, !status.isOn) })
     }
     if m.applies(.labels, to: s) {
       actions.append(shown("Labels…") { m.labelSession = s })

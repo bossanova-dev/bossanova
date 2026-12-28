@@ -160,6 +160,8 @@ public struct Session: Sendable, Equatable, Identifiable, Codable {
   public var serviceLinks: [ServiceLink]
   public var hasServeCommand: Bool
   public var isServeRunning: Bool
+  /// Why serving stopped by itself, or what its last links file got wrong.
+  public var serveError: String
   public var archivePending: Bool
   public var isMerging: Bool
   /// Set while the caller has the session snoozed; snoozed sessions stay off lists. `snooze` says
@@ -211,7 +213,7 @@ public struct Session: Sendable, Equatable, Identifiable, Codable {
     chatCount: Int? = nil, workingChatCount: Int? = nil, displayLabel: String = "",
     displayIntent: DisplayIntent = .unspecified, displaySpinner: Bool = false,
     attention: Attention = Attention(), labels: [SessionLabel] = [],
-    serviceLinks: [ServiceLink] = [], hasServeCommand: Bool = false, isServeRunning: Bool = false,
+    serviceLinks: [ServiceLink] = [], hasServeCommand: Bool = false, isServeRunning: Bool = false, serveError: String = "",
     archivePending: Bool = false, isMerging: Bool = false, snoozedUntilChange: Bool = false,
     createdAt: Date? = nil, updatedAt: Date? = nil, archivedAt: Date? = nil
   ) {
@@ -249,6 +251,7 @@ public struct Session: Sendable, Equatable, Identifiable, Codable {
     self.serviceLinks = serviceLinks
     self.hasServeCommand = hasServeCommand
     self.isServeRunning = isServeRunning
+    self.serveError = serveError
     self.archivePending = archivePending
     self.isMerging = isMerging
     self.snoozedUntilChange = snoozedUntilChange
@@ -298,6 +301,7 @@ public struct Session: Sendable, Equatable, Identifiable, Codable {
     self.serviceLinks = try values.decode([ServiceLink].self, forKey: .serviceLinks)
     self.hasServeCommand = try values.decode(Bool.self, forKey: .hasServeCommand)
     self.isServeRunning = try values.decode(Bool.self, forKey: .isServeRunning)
+    self.serveError = try values.decodeIfPresent(String.self, forKey: .serveError) ?? ""
     self.archivePending = try values.decode(Bool.self, forKey: .archivePending)
     self.isMerging = try values.decode(Bool.self, forKey: .isMerging)
     self.snoozedUntilChange = try values.decode(Bool.self, forKey: .snoozedUntilChange)

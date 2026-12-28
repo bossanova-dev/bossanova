@@ -54,6 +54,7 @@ can_auto_delete_branches = COALESCE(CAST(sqlc.narg(can_auto_delete_branches) AS 
 should_keep_branches_current = COALESCE(CAST(sqlc.narg(should_keep_branches_current) AS BOOLEAN), should_keep_branches_current),
 should_archive_sessions_after_pr_close = COALESCE(CAST(sqlc.narg(should_archive_sessions_after_pr_close) AS BOOLEAN), should_archive_sessions_after_pr_close),
 should_archive_idle_sessions = COALESCE(CAST(sqlc.narg(should_archive_idle_sessions) AS BOOLEAN), should_archive_idle_sessions),
+should_copy_env_files = COALESCE(CAST(sqlc.narg(should_copy_env_files) AS BOOLEAN), should_copy_env_files),
 merge_strategy = COALESCE(sqlc.narg(merge_strategy), merge_strategy),
 sentry_org = COALESCE(sqlc.narg(sentry_org), sentry_org),
 default_subagent_pool = COALESCE(sqlc.narg(default_subagent_pool), default_subagent_pool),

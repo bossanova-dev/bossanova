@@ -791,6 +791,7 @@ func (a *CommandHandlerAdapter) UpdateRepo(ctx context.Context, msg *pb.UpdateRe
 
 		ShouldArchiveSessionsAfterPrClose: msg.ShouldArchiveSessionsAfterPrClose,
 		ShouldArchiveIdleSessions:         msg.ShouldArchiveIdleSessions,
+		ShouldCopyEnvFiles:                msg.ShouldCopyEnvFiles,
 	}
 	if msg.MergeStrategy != nil {
 		strategy := "merge"

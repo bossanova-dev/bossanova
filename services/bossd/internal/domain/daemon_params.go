@@ -38,6 +38,8 @@ type UpdateRepoParams struct {
 	// two automatic archive rules.
 	ShouldArchiveSessionsAfterPRClose *bool
 	ShouldArchiveIdleSessions         *bool
+	// ShouldCopyEnvFiles toggles copying .env files into new worktrees.
+	ShouldCopyEnvFiles *bool
 	// CanAutoDeleteBranches toggles the auto-delete-branch-on-archive automation.
 	CanAutoDeleteBranches *bool
 	// ShouldKeepBranchesCurrent toggles the post-merge keep-current rebase sweep.

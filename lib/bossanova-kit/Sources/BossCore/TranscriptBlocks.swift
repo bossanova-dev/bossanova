@@ -126,7 +126,7 @@ public enum TranscriptFolding {
     }
 
     mutating func say(_ m: ChatMessage) {
-      blocks.append(.prose(key: name("prose", m), text: m.text))
+      blocks.append(.prose(key: name("prose", m), text: SignedOutAgent.isSaid(m.text) ? SignedOutAgent.words : m.text))
       anchor = TranscriptFolding.time(m.timestamp)
     }
 
@@ -148,7 +148,7 @@ public enum TranscriptFolding {
         push(m, source: "automation", actor: actor, text: "started \(m.text)", url: "")
         return
       }
-      blocks.append(.user(key: name("user", m), text: m.text))
+      blocks.append(.user(key: name("user", m), text: HumanTask.words(ofAnswer: m.text) ?? m.text))
       anchor = TranscriptFolding.time(m.timestamp)
       answering = true
     }

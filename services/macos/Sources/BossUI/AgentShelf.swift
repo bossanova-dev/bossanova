@@ -59,26 +59,23 @@ final class AgentShelf {
   /// The agent being signed in to, whose steps show under its row.
   private(set) var signingIn: String?
   private(set) var signer: AgentSigner?
-  private(set) var hasGit: Bool
 
-  @ObservationIgnored let tools: MacTools
+  @ObservationIgnored private(set) var tools: MacTools
   @ObservationIgnored let backend: @MainActor () -> any BossBackend
   @ObservationIgnored let install: @Sendable (Agent, MacTools) async throws -> Void
-  @ObservationIgnored let find: (String) -> String?
+  @ObservationIgnored private let injectedFind: ((String) -> String?)?
   /// Opens a maker's sign-in page, with the code it asks for ready to paste.
   @ObservationIgnored let openPage: @MainActor (URL, String) -> Void
   @ObservationIgnored private var installs: [String: Task<Void, Never>] = [:]
-  @ObservationIgnored private var gitWatch: Task<Void, Never>?
 
   init(
-    tools: MacTools = MacTools(), find: ((String) -> String?)? = nil, hasGit: Bool? = nil,
+    tools: MacTools = MacTools(), find: ((String) -> String?)? = nil,
     install: @escaping @Sendable (Agent, MacTools) async throws -> Void = AgentShelf.runInstaller,
     openPage: @escaping @MainActor (URL, String) -> Void = AgentShelf.showPage,
     backend: @escaping @MainActor () -> any BossBackend
   ) {
     self.tools = tools
-    self.find = find ?? tools.find
-    self.hasGit = hasGit ?? tools.hasGit
+    injectedFind = find
     self.install = install
     self.openPage = openPage
     self.backend = backend
@@ -91,12 +88,15 @@ final class AgentShelf {
   }
   var ready: [Agent] { Self.agents.filter { states?[$0.id] == .ready } }
   /// Whether nothing is left for the person to do before an agent can work.
-  var isReady: Bool { hasGit && !ready.isEmpty }
+  var isReady: Bool { !ready.isEmpty }
+
+  func find(_ program: String) -> String? { injectedFind.map { $0(program) } ?? tools.find(program) }
 
   /// Looks at this Mac until bossd answers, which on a first launch takes a few seconds.
-  func look(retry: Duration = .seconds(1), tries: Int = 60) async {
+  func look(retry: Duration = .seconds(1), tries: Int = 60, installed: String? = nil) async {
+    if injectedFind == nil, tools.nodeFolder == nil { tools.nodeFolder = await tools.askShellForNode() }
     for _ in 0..<tries {
-      if await lookOnce() { return }
+      if await lookOnce(installed: installed) { return }
       isWaitingForService = true
       try? await Task.sleep(for: retry)
       if Task.isCancelled { return }
@@ -104,8 +104,7 @@ final class AgentShelf {
   }
 
   @discardableResult
-  func lookOnce() async -> Bool {
-    hasGit = hasGit || tools.hasGit
+  func lookOnce(installed: String? = nil) async -> Bool {
     var found: [String: State] = [:]
     for agent in Self.agents where find(agent.program) == nil { found[agent.id] = .missing }
     var logins: [AgentLogin] = []
@@ -118,7 +117,7 @@ final class AgentShelf {
       found[agent.id] = logins.first { $0.agent == agent.id }?.state == .signedOut ? .signedOut : .ready
     }
     // An install in progress, and GitHub, which bossd is not asked about, keep what they were.
-    for (id, state) in states ?? [:] where state == .installing || id == Self.github.id { found[id] = state }
+    for (id, state) in states ?? [:] where state == .installing && id != installed || id == Self.github.id { found[id] = state }
     states = found
     isWaitingForService = false
     return true
@@ -138,8 +137,8 @@ final class AgentShelf {
       do {
         try await install(agent, tools)
         guard let self else { return }
-        self.states?[agent.id] = .signedOut
-        if agent == Self.github { await self.lookForGitHub() } else { await self.look() }
+        // The row says it is installing until its sign-in can open.
+        if agent == Self.github { await self.lookForGitHub() } else { await self.look(installed: agent.id) }
         if self.states?[agent.id] == .missing { throw MacTools.Failure(words: "\(agent.label) isn’t where it should be. Try again.") }
         if self.states?[agent.id] == .signedOut, self.signingIn == nil { self.signIn(agent) }
       } catch {
@@ -166,21 +165,8 @@ final class AgentShelf {
     (signingIn, signer) = (nil, nil)
   }
 
-  /// Opens Apple's installer for the tools git comes with, and watches for them to arrive.
-  func getGit() {
-    Task { try? await tools.run("/usr/bin/xcode-select", ["--install"]) }
-    guard gitWatch == nil else { return }
-    gitWatch = Task { [weak self] in
-      while let self, !self.hasGit, !Task.isCancelled {
-        try? await Task.sleep(for: .seconds(2))
-        self.hasGit = self.tools.hasGit
-      }
-    }
-  }
-
   func stop() {
     stopSigningIn()
-    gitWatch?.cancel()
   }
 
   static func showPage(_ page: URL, code: String) {
@@ -194,12 +180,25 @@ final class AgentShelf {
   nonisolated static func runInstaller(_ agent: Agent, _ tools: MacTools) async throws {
     if agent == github { return try await installGitHub(tools) }
     guard let url = URL(string: agent.installer) else { return }
-    let (script, response) = try await URLSession.shared.download(from: url)
+    guard let (script, response) = try? await URLSession.shared.download(from: url) else { throw unreached(agent) }
     defer { try? FileManager.default.removeItem(at: script) }
-    guard (response as? HTTPURLResponse)?.statusCode == 200 else {
-      throw MacTools.Failure(words: "\(agent.maker)’s site didn’t answer. Check your connection and try again.")
+    guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw unreached(agent) }
+    do {
+      // Codex’s installer otherwise ends by asking whether to start Codex.
+      try await tools.run("/bin/bash", [script.path], extra: ["CODEX_NON_INTERACTIVE": "1"])
+    } catch { throw installFailure(agent, said: error.localizedDescription) }
+  }
+
+  nonisolated static func unreached(_ agent: Agent) -> MacTools.Failure {
+    MacTools.Failure(words: "\(agent.maker)’s site didn’t answer. Check your connection and try again.")
+  }
+
+  /// Why a maker’s installer stopped, from the last thing it printed.
+  nonisolated static func installFailure(_ agent: Agent, said: String) -> MacTools.Failure {
+    switch DownloadProblem(said) {
+    case .offline: unreached(agent)
+    case .other(let words): MacTools.Failure(words: "\(agent.maker)’s installer stopped: \(words)")
+    default: MacTools.Failure(words: "\(agent.maker)’s installer stopped: \(said)")
     }
-    // Codex’s installer otherwise ends by asking whether to start Codex.
-    try await tools.run("/bin/bash", [script.path], extra: ["CODEX_NON_INTERACTIVE": "1"])
   }
 }

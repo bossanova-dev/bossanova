@@ -98,6 +98,7 @@ const (
 	repoSettingsRowOrganization
 	repoSettingsRowMergeStrategy
 	repoSettingsRowIsTrusted
+	repoSettingsRowShouldCopyEnvFiles
 	repoSettingsRowCanAutoMerge
 	repoSettingsRowCanAutoMergeDependabot
 	repoSettingsRowCanAutoRepair
@@ -413,6 +414,7 @@ func (m RepoSettingsModel) visibleRows() []rowID {
 	}
 	rows = append(rows,
 		repoSettingsRowIsTrusted,
+		repoSettingsRowShouldCopyEnvFiles,
 		repoSettingsRowCanAutoMerge,
 		repoSettingsRowCanAutoMergeDependabot,
 		repoSettingsRowCanAutoRepair,
@@ -900,8 +902,8 @@ func (m RepoSettingsModel) activateRow() (tea.Model, tea.Cmd) {
 			Id:            m.repoID,
 			CanAutoRepair: &v,
 		})
-	case repoSettingsRowShouldArchiveSessionsAfterMerge, repoSettingsRowShouldArchiveSessionsAfterPRClose, repoSettingsRowShouldArchiveIdleSessions, repoSettingsRowCanAutoDeleteBranches:
-		return m.toggleArchiveSetting()
+	case repoSettingsRowShouldCopyEnvFiles, repoSettingsRowShouldArchiveSessionsAfterMerge, repoSettingsRowShouldArchiveSessionsAfterPRClose, repoSettingsRowShouldArchiveIdleSessions, repoSettingsRowCanAutoDeleteBranches:
+		return m.toggleSessionSetting()
 	case repoSettingsRowLinearHeader:
 		// UI-only expand/collapse toggle; never reads or writes credentials.
 		m.linearExpanded = !m.linearExpanded
@@ -1407,6 +1409,7 @@ func (m RepoSettingsModel) View() tea.View {
 	// passing draft PR to ready — it does not merge. "Automatic repair" gates the
 	// repair plugin (CanAutoRepair).
 	for _, cb := range []checkboxRow{
+		{"Copy .env files that are not in git into new sessions", m.repo.ShouldCopyEnvFiles, repoSettingsRowShouldCopyEnvFiles},
 		{"Mark ready for review when checks pass", m.repo.CanAutoMerge, repoSettingsRowCanAutoMerge},
 		{"Auto-merge Dependabot PRs", m.repo.CanAutoMergeDependabot, repoSettingsRowCanAutoMergeDependabot},
 		{"Automatic repair (failing checks, conflicts, review feedback)", m.repo.CanAutoRepair, repoSettingsRowCanAutoRepair},

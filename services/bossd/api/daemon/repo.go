@@ -283,6 +283,7 @@ func (s *Server) UpdateRepo(ctx context.Context, req *connect.Request[pb.UpdateR
 	// Unset stays nil, which leaves the column alone.
 	params.ShouldArchiveSessionsAfterPRClose = msg.ShouldArchiveSessionsAfterPrClose
 	params.ShouldArchiveIdleSessions = msg.ShouldArchiveIdleSessions
+	params.ShouldCopyEnvFiles = msg.ShouldCopyEnvFiles
 	if msg.ShouldKeepBranchesCurrent != nil {
 		params.ShouldKeepBranchesCurrent = msg.ShouldKeepBranchesCurrent
 	}

@@ -1484,6 +1484,7 @@ message UpdateRepoCommand {
   // An older daemon drops these, so bosso sends each only when set.
   optional bool should_archive_sessions_after_pr_close = 20;
   optional bool should_archive_idle_sessions = 21;
+  optional bool should_copy_env_files = 22;
 }
 
 // RemoveRepoCommand asks the daemon to remove a repo. Successful responses

@@ -454,7 +454,7 @@ struct ChatListScreen: View {
         ChatQuestions(session: session, model: model, chats: chats, labels: labels).padding(.bottom, Scale.sp8)
         ForEach(chats) { chat in
           Button { model.go(.chat(chat.id)) } label: {
-            ChatRow(chat: chat, title: labels[chat.id] ?? chat.title, isAged: model.properties.contains(.updated), isAsking: session.isAsking(chat))
+            ChatRow(chat: chat, title: labels[chat.id] ?? chat.title, isAged: model.properties.contains(.updated), isAsking: session.isAsking(chat), asks: session.question(of: chat))
           }
             .buttonStyle(.row)
             .contentShape(.contextMenuPreview, .rect(cornerRadius: Phone.card, style: .continuous))
@@ -498,6 +498,8 @@ struct ChatRow: View {
   let isAged: Bool
   /// It waits for the person, though its agent may have stopped for the answer.
   var isAsking = false
+  /// What it asks, in place of its last message.
+  var asks = ""
   @Dependency(\.date.now) var now
 
   var pill: StatusPill {
@@ -515,7 +517,9 @@ struct ChatRow: View {
   var body: some View {
     LineItem(title: title, pill: pill, age: isAged ? RelativeTime.rowAge(chat.lastOutputAt ?? chat.updatedAt, now: now) : "") {
     } detail: {
-      if !chat.preview.isEmpty { Text(chat.preview).font(Face.small).foregroundStyle(Palette.secondary).lineLimit(1) }
+      if !asks.isEmpty {
+        Text(asks).font(Face.small).foregroundStyle(Palette.body).lineLimit(2)
+      } else if !chat.preview.isEmpty { Text(chat.preview).font(Face.small).foregroundStyle(Palette.secondary).lineLimit(1) }
     }
   }
 }

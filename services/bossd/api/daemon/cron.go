@@ -14,14 +14,20 @@ import (
 	"github.com/recurser/bossalib/models"
 )
 
-// gatingJobIDs returns a snapshot of the job IDs currently running their gate
-// command. Returns nil when no scheduler is wired (tests that don't construct
-// one still work correctly via the nil-safe path in cronJobToProto).
-func (s *Server) gatingJobIDs() map[string]struct{} {
+// cronPhases returns the jobs with a fire that is due but has not started its
+// run yet, and what each is doing. Nil when no scheduler is wired.
+func (s *Server) cronPhases() map[string]pb.CronJobStatus {
 	if s.cronScheduler == nil {
 		return nil
 	}
-	return s.cronScheduler.GatingJobIDs()
+	phases := map[string]pb.CronJobStatus{}
+	for id := range s.cronScheduler.WaitingJobIDs() {
+		phases[id] = pb.CronJobStatus_CRON_JOB_STATUS_WAITING_FOR_SYSTEM
+	}
+	for id := range s.cronScheduler.GatingJobIDs() {
+		phases[id] = pb.CronJobStatus_CRON_JOB_STATUS_GATING
+	}
+	return phases
 }
 
 // validCronManagedBy accepts the empty string (an unmarked, hand-made job),
@@ -74,6 +80,9 @@ func (s *Server) CreateCronJob(ctx context.Context, req *connect.Request[pb.Crea
 	if err := validCronManagedBy(msg.ManagedBy); err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	}
+	if err := validCronRunLimit(msg.MaxConcurrentRunCount, concurrencyPolicy); err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+	}
 	repoID, err := s.cronCreateTarget(ctx, msg.RepoId, targetChatID, concurrencyPolicy)
 	if err != nil {
 		return nil, err
@@ -103,6 +112,9 @@ func (s *Server) CreateCronJob(ctx context.Context, req *connect.Request[pb.Crea
 		GateCommand:       strings.TrimSpace(msg.GateCommand),
 		ConcurrencyPolicy: concurrencyPolicy,
 		ManagedBy:         msg.ManagedBy,
+
+		MaxConcurrentRunCount:   int(msg.MaxConcurrentRunCount),
+		ShouldRespectSystemLoad: msg.ShouldRespectSystemLoad,
 	}
 	runSetup := true
 	if msg.ShouldRunSetupCommand != nil {
@@ -136,7 +148,7 @@ func (s *Server) CreateCronJob(ctx context.Context, req *connect.Request[pb.Crea
 	}
 	s.installFactorySkills(ctx, "cron-create")
 
-	return connect.NewResponse(&pb.CreateCronJobResponse{CronJob: cronJobToProto(ctx, job, s.sessions, s.cronActivity, s.gatingJobIDs())}), nil
+	return connect.NewResponse(&pb.CreateCronJobResponse{CronJob: cronJobToProto(ctx, job, s.sessions, s.cronActivity, s.cronPhases())}), nil
 }
 
 // ListCronJobs returns all cron jobs, optionally filtered by repo_id.
@@ -154,10 +166,10 @@ func (s *Server) ListCronJobs(ctx context.Context, req *connect.Request[pb.ListC
 		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("list cron jobs: %w", err))
 	}
 
-	gating := s.gatingJobIDs()
+	phases := s.cronPhases()
 	out := make([]*pb.CronJob, 0, len(jobs))
 	for _, j := range jobs {
-		out = append(out, cronJobToProto(ctx, j, s.sessions, s.cronActivity, gating))
+		out = append(out, cronJobToProto(ctx, j, s.sessions, s.cronActivity, phases))
 	}
 	return connect.NewResponse(&pb.ListCronJobsResponse{CronJobs: out}), nil
 }
@@ -174,12 +186,24 @@ func (s *Server) GetCronJob(ctx context.Context, req *connect.Request[pb.GetCron
 		}
 		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("get cron job: %w", err))
 	}
-	return connect.NewResponse(&pb.GetCronJobResponse{CronJob: cronJobToProto(ctx, job, s.sessions, s.cronActivity, s.gatingJobIDs())}), nil
+	return connect.NewResponse(&pb.GetCronJobResponse{CronJob: cronJobToProto(ctx, job, s.sessions, s.cronActivity, s.cronPhases())}), nil
 }
 
-// applyCronUpdatePolicy copies the update's concurrency policy and managed-by
-// marker onto params.
-func applyCronUpdatePolicy(msg *pb.UpdateCronJobRequest, params *domain.UpdateCronJobParams) error {
+// validCronRunLimit checks a limit a request sets. It refuses one a job could
+// never reach, rather than storing a number that does nothing.
+func validCronRunLimit(limit int32, policy models.CronJobConcurrencyPolicy) error {
+	if limit < 0 {
+		return errors.New("the maximum number of runs at once cannot be negative; use 0 for no limit")
+	}
+	if limit > 0 && policy != models.CronJobConcurrencyPolicyAllowConcurrent {
+		return fmt.Errorf("a maximum number of runs at once needs the allow-concurrent policy; %s already keeps the job to one run", policy)
+	}
+	return nil
+}
+
+// applyCronUpdatePolicy copies the update's concurrency policy, limits and
+// managed-by marker onto params.
+func applyCronUpdatePolicy(msg *pb.UpdateCronJobRequest, existing *domain.CronJob, params *domain.UpdateCronJobParams) error {
 	// Absent or UNSPECIFIED leaves the stored policy unchanged.
 	policy, policySet, err := cronConcurrencyPolicyFromProto(msg.ConcurrencyPolicy)
 	if err != nil {
@@ -188,6 +212,17 @@ func applyCronUpdatePolicy(msg *pb.UpdateCronJobRequest, params *domain.UpdateCr
 	if policySet {
 		params.ConcurrencyPolicy = &policy
 	}
+	if msg.MaxConcurrentRunCount != nil {
+		if !policySet {
+			policy = existing.ConcurrencyPolicy
+		}
+		if err := validCronRunLimit(*msg.MaxConcurrentRunCount, policy); err != nil {
+			return err
+		}
+		limit := int(*msg.MaxConcurrentRunCount)
+		params.MaxConcurrentRunCount = &limit
+	}
+	params.ShouldRespectSystemLoad = msg.ShouldRespectSystemLoad
 	// Absent leaves the marker alone; "" clears it.
 	if msg.ManagedBy != nil {
 		if err := validCronManagedBy(*msg.ManagedBy); err != nil {
@@ -254,7 +289,7 @@ func (s *Server) UpdateCronJob(ctx context.Context, req *connect.Request[pb.Upda
 	if msg.IsZeroOutput != nil {
 		params.IsZeroOutput = msg.IsZeroOutput
 	}
-	if err := applyCronUpdatePolicy(msg, &params); err != nil {
+	if err := applyCronUpdatePolicy(msg, existing, &params); err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	}
 	if err := s.applyCronUpdateTarget(ctx, msg, existing, &params); err != nil {
@@ -284,7 +319,7 @@ func (s *Server) UpdateCronJob(ctx context.Context, req *connect.Request[pb.Upda
 		}
 	}
 
-	return connect.NewResponse(&pb.UpdateCronJobResponse{CronJob: cronJobToProto(ctx, job, s.sessions, s.cronActivity, s.gatingJobIDs())}), nil
+	return connect.NewResponse(&pb.UpdateCronJobResponse{CronJob: cronJobToProto(ctx, job, s.sessions, s.cronActivity, s.cronPhases())}), nil
 }
 
 // applyCronUpdateAgent sets the agent and effort an update stores, returning

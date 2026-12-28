@@ -22,7 +22,7 @@ struct AnswerSheet: View {
   var chat: Chat? { chats.chats.first { $0.id == session.attention.targetChatID } }
 
   var body: some View {
-    SheetFrame(title: session.displayTitle, subtitle: [chat?.title ?? "", session.reference].filter { !$0.isEmpty }.joined(separator: " · ")) {
+    SheetFrame(title: "Answer", subtitle: [session.displayTitle, chat?.title ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")) {
       ScrollView {
         QuestionPane(session: session, chat: chat, model: model) { dismiss() }.padding(Phone.gutter)
       }
@@ -55,19 +55,17 @@ struct QuestionPane: View {
 
   var chatID: String { session.attention.targetChatID }
   var agent: String { AgentChoice.agentLabel(chat?.agentName ?? session.agentName) }
-  /// The chat's own draft, so a reply begun here goes on in the chat.
-  var typed: String { model[draft: .reply(chatID: chatID)].trimmingCharacters(in: .whitespacesAndNewlines) }
+  /// The chat's own status says when a question is over; until it is read, the session asks.
+  var question: ChatQuestion? { chat.map { $0.status == .question } ?? true ? transcript.lastQuestion : nil }
 
   var body: some View {
     VStack(alignment: .leading, spacing: Scale.sp14) {
       if transcript.isAwaitingAnswer, $transcript.loadError == nil {
         LoadingNote("Loading the question…").padding(.vertical, Scale.sp32)
       } else {
-        let said = transcript.lastSaid
-        if !said.isEmpty { AgentSaid(agent: agent, text: said) }
+        if question != nil, !transcript.lastSaid.isEmpty { AgentSaid(agent: agent, text: transcript.lastSaid) }
         if let error = $transcript.loadError { ErrorNote(error.localizedDescription) }
-        // The chat's own status says when a question is over; until it is read, the session asks.
-        if let q = transcript.lastQuestion, chat.map({ $0.status == .question }) ?? true {
+        if let q = question {
           QuestionCard(question: q, agent: agent, canAnswer: model.capabilities.contains(.answerQuestions),
             words: model.draft(.answer(chatID: chatID, questionID: q.id)), isFloating: false) {
             close()
@@ -93,19 +91,20 @@ struct QuestionPane: View {
 
   /// A question asked only in words takes words back.
   var reply: some View {
-    VStack(alignment: .leading, spacing: Scale.sp10) {
-      if let reason = session.ask?.reason(beside: transcript.lastSaid), !reason.isEmpty { Text(reason).font(Face.body).foregroundStyle(Palette.title) }
-      MessageField(title: "Reply", prompt: "Reply to \(agent)…", text: model.draft(.reply(chatID: chatID)), focus: $isFocused)
-      Button("Send") {
-        let text = typed
+    VStack(alignment: .leading, spacing: Scale.sp12) {
+      let asked = transcript.askedInWords
+      Text(LocalizedStringKey(asked?.question ?? session.attention.sentence.unquoted))
+        .font(.title2.weight(.semibold)).foregroundStyle(Palette.title).fixedSize(horizontal: false, vertical: true)
+      let said = asked?.rest ?? transcript.lastSaid
+      if !said.isEmpty { AgentSaid(agent: agent, text: said) }
+      OwnAnswer(prompt: "Write an answer", words: model.draft(.reply(chatID: chatID)), isFocused: $isFocused) { text in
         send {
           guard await model.reply(text, session: session, chatID: chatID) else { return false }
           model[draft: .reply(chatID: chatID)] = ""
           return true
         }
       }
-      .buttonStyle(.widePrimary)
-      .disabled(typed.isEmpty || isSending)
+      .disabled(isSending)
     }
   }
 

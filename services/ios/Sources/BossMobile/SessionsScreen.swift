@@ -590,7 +590,7 @@ struct AskButtons: View {
     if let url = session.page(for: action) { return model.openExternal(url) }
     switch action {
     // A task's words and answers are on its Catch up card, with all else the session needs.
-    case .answer, .reply where !session.humanTasks.isEmpty: model.beginCatchUp(session.needs.map(\.id))
+    case .answer, .reply where !session.humanTasks.isEmpty: model.beginAnswer(session)
     // Over the list, where this phone can read the chat that asked.
     case .answer, .reply where model.capabilities.contains(.machineContent) && !session.attention.targetChatID.isEmpty:
       model.answeringSession = session

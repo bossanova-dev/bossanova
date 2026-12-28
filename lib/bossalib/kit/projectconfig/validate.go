@@ -130,7 +130,16 @@ func (v *validator) crons(crons []Cron, entries []Daemon, daemons map[string]Dae
 				v.fail(p+".timezone", "not a known IANA time zone")
 			}
 		}
+		v.cronRunLimit(p, c)
 		v.cronDaemons(p, c, entries, daemons)
+	}
+}
+
+func (v *validator) cronRunLimit(p string, c Cron) {
+	if limit := deref(c.MaxConcurrentRuns); limit < 0 {
+		v.fail(p+".maxConcurrentRuns", "must not be negative")
+	} else if limit > 0 && deref(c.ConcurrencyPolicy) != "allow-concurrent" {
+		v.fail(p+".maxConcurrentRuns", "needs concurrencyPolicy allow-concurrent; the other policies already keep the cron to one run")
 	}
 }
 

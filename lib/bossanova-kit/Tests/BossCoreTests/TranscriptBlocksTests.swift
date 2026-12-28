@@ -108,6 +108,8 @@ import Testing
 @Test func aChatThatAsksNothingInWordsWaitsOnItsTerminal() {
   func said(_ text: String) -> Transcript { Transcript(messages: [ChatMessage(id: 0, role: .assistant, text: text)], exists: true) }
   #expect(said("Two ways to do it.\n\n**Which one?**\n\n- Merge now\n- Wait").asksInWords)
+  let asked = said("Two ways to do it.\n\n**Which one?**\n\n- Merge now\n- Wait").askedInWords
+  #expect(asked?.question == "Which one?" && asked?.rest == "Two ways to do it.\n\n\n- Merge now\n- Wait")
   #expect(!said("The Mac PR waits for its review, which is still running.").asksInWords)
   #expect(!Transcript(messages: [], exists: true).asksInWords)
 }

@@ -33,12 +33,20 @@ public enum ScheduleWords {
   public static let scheduleMissing = "This schedule no longer exists."
   public static let notPermitted = "You don’t have permission to do this. Ask an organization admin."
   public static let targetRefused = "The computer couldn’t check this from the cloud. Try it on the computer."
+  public static let limitTitle = "Most runs at once"
+  public static let limitHelp = "Counts only runs that are still working, not ones ready for review."
+  public static let noLimit = "No limit"
+  public static let loadTitle = "Respect system load"
+  public static let loadHelp = "Wait to start a run while the computer is short of processor or memory."
+  public static let waiting = "Waiting, computer is busy"
+  public static let limitsDropped = "This computer’s Bossanova is too old to limit a schedule’s runs. Update it, then set the limits again."
 
   /// Why a run was not started, by the daemon's code.
   public static let skipLabels = [
     "gated": "blocked by gate command",
     "gate_failed": "the gate command could not run; check the computer’s log",
     "overlap_prev_active": "previous run still active",
+    "max_concurrent_runs": "the most runs at once are already working",
     "disabled": "job is paused",
     "chat_busy": "the chat is busy",
     "chat_draft_pending": "the chat has unsent text in its input box",

@@ -10,29 +10,31 @@ import (
 )
 
 const createCronJob = `-- name: CreateCronJob :one
-INSERT INTO cron_jobs (id, repo_id, name, prompt, schedule, timezone, agent_name, model, effort, is_enabled, gate_command, should_run_setup_command, is_zero_output, concurrency_policy, managed_by, target_chat_id, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id, repo_id, name, prompt, schedule, timezone, is_enabled, last_run_session_id, last_run_at, last_run_outcome, next_run_at, created_at, updated_at, agent_name, model, gate_command, should_run_setup_command, is_zero_output, last_run_agent_name, concurrency_policy, managed_by, consecutive_failed_fire_count, last_fire_error, last_fire_failed_at, effort, target_chat_id, last_run_chat_id, disabled_reason
+INSERT INTO cron_jobs (id, repo_id, name, prompt, schedule, timezone, agent_name, model, effort, is_enabled, gate_command, should_run_setup_command, is_zero_output, concurrency_policy, managed_by, target_chat_id, max_concurrent_run_count, should_respect_system_load, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id, repo_id, name, prompt, schedule, timezone, is_enabled, last_run_session_id, last_run_at, last_run_outcome, next_run_at, created_at, updated_at, agent_name, model, gate_command, should_run_setup_command, is_zero_output, last_run_agent_name, concurrency_policy, managed_by, consecutive_failed_fire_count, last_fire_error, last_fire_failed_at, effort, target_chat_id, last_run_chat_id, disabled_reason, max_concurrent_run_count, should_respect_system_load
 `
 
 type CreateCronJobParams struct {
-	ID                    string
-	RepoID                string
-	Name                  string
-	Prompt                string
-	Schedule              string
-	Timezone              *string
-	AgentName             string
-	Model                 string
-	Effort                string
-	IsEnabled             bool
-	GateCommand           *string
-	ShouldRunSetupCommand bool
-	IsZeroOutput          bool
-	ConcurrencyPolicy     string
-	ManagedBy             string
-	TargetChatID          string
-	CreatedAt             string
-	UpdatedAt             string
+	ID                      string
+	RepoID                  string
+	Name                    string
+	Prompt                  string
+	Schedule                string
+	Timezone                *string
+	AgentName               string
+	Model                   string
+	Effort                  string
+	IsEnabled               bool
+	GateCommand             *string
+	ShouldRunSetupCommand   bool
+	IsZeroOutput            bool
+	ConcurrencyPolicy       string
+	ManagedBy               string
+	TargetChatID            string
+	MaxConcurrentRunCount   int64
+	ShouldRespectSystemLoad bool
+	CreatedAt               string
+	UpdatedAt               string
 }
 
 func (q *Queries) CreateCronJob(ctx context.Context, arg CreateCronJobParams) (CronJob, error) {
@@ -53,6 +55,8 @@ func (q *Queries) CreateCronJob(ctx context.Context, arg CreateCronJobParams) (C
 		arg.ConcurrencyPolicy,
 		arg.ManagedBy,
 		arg.TargetChatID,
+		arg.MaxConcurrentRunCount,
+		arg.ShouldRespectSystemLoad,
 		arg.CreatedAt,
 		arg.UpdatedAt,
 	)
@@ -86,6 +90,8 @@ func (q *Queries) CreateCronJob(ctx context.Context, arg CreateCronJobParams) (C
 		&i.TargetChatID,
 		&i.LastRunChatID,
 		&i.DisabledReason,
+		&i.MaxConcurrentRunCount,
+		&i.ShouldRespectSystemLoad,
 	)
 	return i, err
 }
@@ -103,7 +109,7 @@ func (q *Queries) DeleteCronJob(ctx context.Context, id string) (int64, error) {
 }
 
 const getCronJob = `-- name: GetCronJob :one
-SELECT id, repo_id, name, prompt, schedule, timezone, is_enabled, last_run_session_id, last_run_at, last_run_outcome, next_run_at, created_at, updated_at, agent_name, model, gate_command, should_run_setup_command, is_zero_output, last_run_agent_name, concurrency_policy, managed_by, consecutive_failed_fire_count, last_fire_error, last_fire_failed_at, effort, target_chat_id, last_run_chat_id, disabled_reason FROM cron_jobs WHERE id = ?
+SELECT id, repo_id, name, prompt, schedule, timezone, is_enabled, last_run_session_id, last_run_at, last_run_outcome, next_run_at, created_at, updated_at, agent_name, model, gate_command, should_run_setup_command, is_zero_output, last_run_agent_name, concurrency_policy, managed_by, consecutive_failed_fire_count, last_fire_error, last_fire_failed_at, effort, target_chat_id, last_run_chat_id, disabled_reason, max_concurrent_run_count, should_respect_system_load FROM cron_jobs WHERE id = ?
 `
 
 func (q *Queries) GetCronJob(ctx context.Context, id string) (CronJob, error) {
@@ -138,12 +144,14 @@ func (q *Queries) GetCronJob(ctx context.Context, id string) (CronJob, error) {
 		&i.TargetChatID,
 		&i.LastRunChatID,
 		&i.DisabledReason,
+		&i.MaxConcurrentRunCount,
+		&i.ShouldRespectSystemLoad,
 	)
 	return i, err
 }
 
 const listCronJobs = `-- name: ListCronJobs :many
-SELECT id, repo_id, name, prompt, schedule, timezone, is_enabled, last_run_session_id, last_run_at, last_run_outcome, next_run_at, created_at, updated_at, agent_name, model, gate_command, should_run_setup_command, is_zero_output, last_run_agent_name, concurrency_policy, managed_by, consecutive_failed_fire_count, last_fire_error, last_fire_failed_at, effort, target_chat_id, last_run_chat_id, disabled_reason FROM cron_jobs ORDER BY name COLLATE NOCASE ASC, created_at DESC
+SELECT id, repo_id, name, prompt, schedule, timezone, is_enabled, last_run_session_id, last_run_at, last_run_outcome, next_run_at, created_at, updated_at, agent_name, model, gate_command, should_run_setup_command, is_zero_output, last_run_agent_name, concurrency_policy, managed_by, consecutive_failed_fire_count, last_fire_error, last_fire_failed_at, effort, target_chat_id, last_run_chat_id, disabled_reason, max_concurrent_run_count, should_respect_system_load FROM cron_jobs ORDER BY name COLLATE NOCASE ASC, created_at DESC
 `
 
 func (q *Queries) ListCronJobs(ctx context.Context) ([]CronJob, error) {
@@ -184,6 +192,8 @@ func (q *Queries) ListCronJobs(ctx context.Context) ([]CronJob, error) {
 			&i.TargetChatID,
 			&i.LastRunChatID,
 			&i.DisabledReason,
+			&i.MaxConcurrentRunCount,
+			&i.ShouldRespectSystemLoad,
 		); err != nil {
 			return nil, err
 		}
@@ -199,7 +209,7 @@ func (q *Queries) ListCronJobs(ctx context.Context) ([]CronJob, error) {
 }
 
 const listCronJobsByEnabled = `-- name: ListCronJobsByEnabled :many
-SELECT id, repo_id, name, prompt, schedule, timezone, is_enabled, last_run_session_id, last_run_at, last_run_outcome, next_run_at, created_at, updated_at, agent_name, model, gate_command, should_run_setup_command, is_zero_output, last_run_agent_name, concurrency_policy, managed_by, consecutive_failed_fire_count, last_fire_error, last_fire_failed_at, effort, target_chat_id, last_run_chat_id, disabled_reason FROM cron_jobs WHERE is_enabled = 1 ORDER BY created_at ASC
+SELECT id, repo_id, name, prompt, schedule, timezone, is_enabled, last_run_session_id, last_run_at, last_run_outcome, next_run_at, created_at, updated_at, agent_name, model, gate_command, should_run_setup_command, is_zero_output, last_run_agent_name, concurrency_policy, managed_by, consecutive_failed_fire_count, last_fire_error, last_fire_failed_at, effort, target_chat_id, last_run_chat_id, disabled_reason, max_concurrent_run_count, should_respect_system_load FROM cron_jobs WHERE is_enabled = 1 ORDER BY created_at ASC
 `
 
 func (q *Queries) ListCronJobsByEnabled(ctx context.Context) ([]CronJob, error) {
@@ -240,6 +250,8 @@ func (q *Queries) ListCronJobsByEnabled(ctx context.Context) ([]CronJob, error) 
 			&i.TargetChatID,
 			&i.LastRunChatID,
 			&i.DisabledReason,
+			&i.MaxConcurrentRunCount,
+			&i.ShouldRespectSystemLoad,
 		); err != nil {
 			return nil, err
 		}
@@ -255,7 +267,7 @@ func (q *Queries) ListCronJobsByEnabled(ctx context.Context) ([]CronJob, error) 
 }
 
 const listCronJobsByRepo = `-- name: ListCronJobsByRepo :many
-SELECT id, repo_id, name, prompt, schedule, timezone, is_enabled, last_run_session_id, last_run_at, last_run_outcome, next_run_at, created_at, updated_at, agent_name, model, gate_command, should_run_setup_command, is_zero_output, last_run_agent_name, concurrency_policy, managed_by, consecutive_failed_fire_count, last_fire_error, last_fire_failed_at, effort, target_chat_id, last_run_chat_id, disabled_reason FROM cron_jobs WHERE repo_id = ? ORDER BY name COLLATE NOCASE ASC, created_at DESC
+SELECT id, repo_id, name, prompt, schedule, timezone, is_enabled, last_run_session_id, last_run_at, last_run_outcome, next_run_at, created_at, updated_at, agent_name, model, gate_command, should_run_setup_command, is_zero_output, last_run_agent_name, concurrency_policy, managed_by, consecutive_failed_fire_count, last_fire_error, last_fire_failed_at, effort, target_chat_id, last_run_chat_id, disabled_reason, max_concurrent_run_count, should_respect_system_load FROM cron_jobs WHERE repo_id = ? ORDER BY name COLLATE NOCASE ASC, created_at DESC
 `
 
 func (q *Queries) ListCronJobsByRepo(ctx context.Context, repoID string) ([]CronJob, error) {
@@ -296,6 +308,8 @@ func (q *Queries) ListCronJobsByRepo(ctx context.Context, repoID string) ([]Cron
 			&i.TargetChatID,
 			&i.LastRunChatID,
 			&i.DisabledReason,
+			&i.MaxConcurrentRunCount,
+			&i.ShouldRespectSystemLoad,
 		); err != nil {
 			return nil, err
 		}
@@ -380,32 +394,36 @@ UPDATE cron_jobs SET
  concurrency_policy = COALESCE(?15, concurrency_policy),
  managed_by = COALESCE(?16, managed_by),
  target_chat_id = COALESCE(?17, target_chat_id),
- disabled_reason = COALESCE(?18, disabled_reason),
- updated_at = ?19
-WHERE id = ?20 RETURNING id, repo_id, name, prompt, schedule, timezone, is_enabled, last_run_session_id, last_run_at, last_run_outcome, next_run_at, created_at, updated_at, agent_name, model, gate_command, should_run_setup_command, is_zero_output, last_run_agent_name, concurrency_policy, managed_by, consecutive_failed_fire_count, last_fire_error, last_fire_failed_at, effort, target_chat_id, last_run_chat_id, disabled_reason
+ max_concurrent_run_count = COALESCE(?18, max_concurrent_run_count),
+ should_respect_system_load = COALESCE(CAST(?19 AS BOOLEAN), should_respect_system_load),
+ disabled_reason = COALESCE(?20, disabled_reason),
+ updated_at = ?21
+WHERE id = ?22 RETURNING id, repo_id, name, prompt, schedule, timezone, is_enabled, last_run_session_id, last_run_at, last_run_outcome, next_run_at, created_at, updated_at, agent_name, model, gate_command, should_run_setup_command, is_zero_output, last_run_agent_name, concurrency_policy, managed_by, consecutive_failed_fire_count, last_fire_error, last_fire_failed_at, effort, target_chat_id, last_run_chat_id, disabled_reason, max_concurrent_run_count, should_respect_system_load
 `
 
 type UpdateCronJobParams struct {
-	Name                  *string
-	Prompt                *string
-	Schedule              *string
-	SetTimezone           bool
-	Timezone              *string
-	AgentName             *string
-	Model                 *string
-	Effort                *string
-	IsEnabled             *bool
-	SetNextRunAt          bool
-	NextRunAt             *string
-	GateCommand           *string
-	ShouldRunSetupCommand *bool
-	IsZeroOutput          *bool
-	ConcurrencyPolicy     *string
-	ManagedBy             *string
-	TargetChatID          *string
-	DisabledReason        *string
-	UpdatedAt             string
-	ID                    string
+	Name                    *string
+	Prompt                  *string
+	Schedule                *string
+	SetTimezone             bool
+	Timezone                *string
+	AgentName               *string
+	Model                   *string
+	Effort                  *string
+	IsEnabled               *bool
+	SetNextRunAt            bool
+	NextRunAt               *string
+	GateCommand             *string
+	ShouldRunSetupCommand   *bool
+	IsZeroOutput            *bool
+	ConcurrencyPolicy       *string
+	ManagedBy               *string
+	TargetChatID            *string
+	MaxConcurrentRunCount   *int64
+	ShouldRespectSystemLoad *bool
+	DisabledReason          *string
+	UpdatedAt               string
+	ID                      string
 }
 
 func (q *Queries) UpdateCronJob(ctx context.Context, arg UpdateCronJobParams) (CronJob, error) {
@@ -427,6 +445,8 @@ func (q *Queries) UpdateCronJob(ctx context.Context, arg UpdateCronJobParams) (C
 		arg.ConcurrencyPolicy,
 		arg.ManagedBy,
 		arg.TargetChatID,
+		arg.MaxConcurrentRunCount,
+		arg.ShouldRespectSystemLoad,
 		arg.DisabledReason,
 		arg.UpdatedAt,
 		arg.ID,
@@ -461,6 +481,8 @@ func (q *Queries) UpdateCronJob(ctx context.Context, arg UpdateCronJobParams) (C
 		&i.TargetChatID,
 		&i.LastRunChatID,
 		&i.DisabledReason,
+		&i.MaxConcurrentRunCount,
+		&i.ShouldRespectSystemLoad,
 	)
 	return i, err
 }

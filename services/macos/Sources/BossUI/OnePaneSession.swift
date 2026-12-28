@@ -329,10 +329,10 @@ struct OnePaneBody: View {
         case .unread(let reason): note("\(noChat.line). \(reason)")
         default: EmptyView()
         }
-        ListedTask(session: session, model: model, shownChatID: nil)
+        ListedTask(session: session, model: model, labels: labels)
         ForEach(list.newestFirst) { chat in
           Button { model.go(.chat(chat.id)) } label: {
-            ChatListRow(chat: chat, title: labels[chat.id] ?? chat.title, isAsking: session.isAsking(chat), inset: Scale.sp12, minHeight: 56)
+            ChatListRow(chat: chat, title: labels[chat.id] ?? chat.title, isAsking: session.isAsking(chat), asks: session.question(of: chat), inset: Scale.sp12, minHeight: 56)
           }
           .buttonStyle(.plain)
         }

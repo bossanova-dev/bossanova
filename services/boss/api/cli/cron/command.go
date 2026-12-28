@@ -62,6 +62,8 @@ func (g *group) cronCmd() *cobra.Command {
 	// Empty default: an omitted flag leaves the request field unset, which the
 	// daemon resolves to skip.
 	add.Flags().String("concurrency", "", "What a fire does while the previous run is still working: skip (default), cancel-in-progress, or allow-concurrent")
+	add.Flags().Int32("max-concurrent-runs", 0, "With --concurrency allow-concurrent, how many runs may work at once; a run in review is not working (0 = no limit)")
+	add.Flags().Bool("respect-system-load", false, "Wait to start a scheduled run while this computer is short of processor or memory")
 
 	update := &cobra.Command{
 		Use:   "update <cron-id>",
@@ -89,6 +91,8 @@ func (g *group) cronCmd() *cobra.Command {
 	update.Flags().Bool("zero-output", false, "Run with no worktree, branch, or PR (unset preserves current)")
 	update.Flags().String("chat", "", "Set the chat each run posts into (empty string starts a new session on each run again)")
 	update.Flags().String("concurrency", "", "Set what a fire does while the previous run is still working: skip, cancel-in-progress, or allow-concurrent (unset preserves current)")
+	update.Flags().Int32("max-concurrent-runs", 0, "Set how many runs may work at once under allow-concurrent (0 removes the limit; unset preserves current)")
+	update.Flags().Bool("respect-system-load", false, "Wait to start a scheduled run while this computer is short of processor or memory (unset preserves current)")
 
 	cron.AddCommand(
 		ls,

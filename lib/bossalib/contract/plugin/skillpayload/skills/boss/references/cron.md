@@ -18,7 +18,7 @@ To observe work that is already running, address it directly. `boss chats <sessi
 
 Create a cron job
 
-Create a recurring job. Every fire starts a new session running `--prompt` against `--repo`, so write the prompt as a complete standing instruction: it is read by a fresh agent that cannot see what any previous fire did. Pass `--zero-output` for a job that changes nothing in the repository (a sweep or a report), so no worktree, branch or PR is created for it. A `--gate` command runs before each fire and skips it when it exits non-zero — use one to avoid waking an agent that would find no work to do. `--concurrency` decides what a fire does while the job's previous run is still working: `skip` (the default) skips the fire, `cancel-in-progress` stops the previous run and starts a new one, and `allow-concurrent` starts a new run alongside it — the right choice for a job whose runs each claim their own work, like boss-build.
+Create a recurring job. Every fire starts a new session running `--prompt` against `--repo`, so write the prompt as a complete standing instruction: it is read by a fresh agent that cannot see what any previous fire did. Pass `--zero-output` for a job that changes nothing in the repository (a sweep or a report), so no worktree, branch or PR is created for it. A `--gate` command runs before each fire and skips it when it exits non-zero — use one to avoid waking an agent that would find no work to do. `--concurrency` decides what a fire does while the job's previous run is still working: `skip` (the default) skips the fire, `cancel-in-progress` stops the previous run and starts a new one, and `allow-concurrent` starts a new run alongside it — the right choice for a job whose runs each claim their own work, like boss-build. Cap those runs with `--max-concurrent-runs`: a fire is skipped while that many are working, and a run whose PR is in review does not count. `--respect-system-load` makes a scheduled fire wait while the computer is short of processor or memory, checking every minute until the next fire is due. The limits come from its cores and memory.
 
 Pass `--chat <chat-id>` to wake an existing chat instead. The chat must be a coordinator or operator chat in a session on this daemon that is not archived. A fire then creates no session: the prompt arrives in that chat as a new turn, and the worktree, branch and PR settings are ignored. While the chat is working, `skip` skips the fire and `allow-concurrent` queues the turn behind the current one; `cancel-in-progress` is refused. Archiving or deleting the chat's session disables the job.
 
@@ -32,11 +32,13 @@ Do not use this to wait for or monitor something already in flight; see `boss cr
 - `--effort` — Agent reasoning effort each fire runs under, such as low or high (empty = plugin default)
 - `--enabled` — Whether the job is enabled (default: true)
 - `--gate` — Gate command run before each fire (empty = no gate)
+- `--max-concurrent-runs` — With --concurrency allow-concurrent, how many runs may work at once; a run in review is not working (0 = no limit) (default: 0)
 - `--model` — Agent model id (empty = pinned plugin model, else sonnet for a Claude /boss-plan, /boss-verify or /boss-repair prompt, else the agent's default)
 - `--name` — Job name (required)
 - `--prompt` — Prompt / plan for each run
 - `--prompt-file` — Read the prompt from a file (or '-' for stdin)
 - `--repo` — Repository ID (required, unless --chat names a chat on this machine)
+- `--respect-system-load` — Wait to start a scheduled run while this computer is short of processor or memory
 - `--run-setup` — Run the repo setup script before the agent (default: true)
 - `--schedule` — 5-field cron expression or @daily/@hourly/etc (required)
 - `--tz` — IANA timezone name (empty = daemon-local)
@@ -98,10 +100,12 @@ Update cron job settings
 - `--effort` — Set the agent reasoning effort (empty string clears it)
 - `--enabled` — Enable or disable the job (unset preserves current)
 - `--gate` — Set the gate command (empty string clears it)
+- `--max-concurrent-runs` — Set how many runs may work at once under allow-concurrent (0 removes the limit; unset preserves current) (default: 0)
 - `--model` — Set the agent model id (empty string clears it)
 - `--name` — Set job name
 - `--prompt` — Set the prompt / plan
 - `--prompt-file` — Read a new prompt from a file (or '-' for stdin)
+- `--respect-system-load` — Wait to start a scheduled run while this computer is short of processor or memory (unset preserves current)
 - `--run-setup` — Run the repo setup script before the agent (unset preserves current)
 - `--schedule` — Set the cron schedule
 - `--tz` — Set the IANA timezone (empty string clears it)

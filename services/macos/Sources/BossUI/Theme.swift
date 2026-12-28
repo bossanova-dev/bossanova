@@ -184,25 +184,24 @@ extension View {
   /// fill on hover.
   public func plainButton() -> some View { buttonStyle(PlainWebButtonStyle()) }
 
+  /// One smaller and greyer, for what else can be done with a question.
+  public func quietButton() -> some View { buttonStyle(PlainWebButtonStyle(isQuiet: true)) }
+
   /// A secondary action, the web's `.ui-btn.is-out`: an outlined pill the primary's height, so
   /// buttons that sit together share one shape.
-  /// `dims` false keeps a disabled one's look, as a docked question's options that answer only
-  /// in the terminal keep theirs.
-  public func secondaryButton(_ size: WebButtonSize = .regular, dims: Bool = true) -> some View {
-    buttonStyle(SecondaryWebButtonStyle(size: size, dims: dims))
+  public func secondaryButton(_ size: WebButtonSize = .regular) -> some View {
+    buttonStyle(SecondaryWebButtonStyle(size: size))
   }
 }
 
 struct SecondaryWebButtonStyle: ButtonStyle {
   let size: WebButtonSize
-  var dims = true
-  func makeBody(configuration: Configuration) -> some View { SecondaryWebButtonBody(configuration: configuration, size: size, dims: dims) }
+  func makeBody(configuration: Configuration) -> some View { SecondaryWebButtonBody(configuration: configuration, size: size) }
 }
 
 struct SecondaryWebButtonBody: View {
   let configuration: ButtonStyleConfiguration
   let size: WebButtonSize
-  let dims: Bool
   @Environment(\.isEnabled) var isEnabled
   @State var isHovered = false
 
@@ -213,52 +212,36 @@ struct SecondaryWebButtonBody: View {
       .font(.system(size: size.fontSize, weight: .medium))
       .foregroundStyle(lit ? Token.text : Palette.body)
       .padding(.horizontal, size.inset)
-      .modifier(PillHeight(size: size))
+      .lineLimit(1)
+      .frame(height: size.height)
       .background(shape.fill(Token.btn))
       .overlay(shape.strokeBorder(Token.border2, lineWidth: 1))
       .contentShape(shape)
-      .opacity(isEnabled || !dims ? 1 : 0.55)
+      .opacity(isEnabled ? 1 : 0.55)
       .modifier(Pressed(isPressed: configuration.isPressed))
       .onHover { isHovered = $0 }
   }
 }
 
-extension EnvironmentValues {
-  /// Lets a pill's words run onto more lines, for words that are not ours to keep short.
-  @Entry var pillWraps = false
-}
-
-/// One line at the button's own height, or as many as the words need where `pillWraps`.
-struct PillHeight: ViewModifier {
-  let size: WebButtonSize
-  @Environment(\.pillWraps) var wraps
-
-  func body(content: Content) -> some View {
-    if wraps {
-      content.multilineTextAlignment(.leading).padding(.vertical, Scale.sp4).frame(minHeight: size.height)
-    } else {
-      content.lineLimit(1).frame(height: size.height)
-    }
-  }
-}
-
 struct PlainWebButtonStyle: ButtonStyle {
-  func makeBody(configuration: Configuration) -> some View { PlainWebButtonBody(configuration: configuration) }
+  var isQuiet = false
+  func makeBody(configuration: Configuration) -> some View { PlainWebButtonBody(configuration: configuration, isQuiet: isQuiet) }
 }
 
 struct PlainWebButtonBody: View {
   let configuration: ButtonStyleConfiguration
+  let isQuiet: Bool
   @Environment(\.isEnabled) var isEnabled
   @State var isHovered = false
 
   var body: some View {
     let lit = isEnabled && (isHovered || configuration.isPressed)
     configuration.label
-      .font(.system(size: Scale.fsSmall, weight: .medium))
-      .foregroundStyle(lit ? Palette.title : Palette.body)
+      .font(.system(size: isQuiet ? Scale.fsMini : Scale.fsSmall, weight: .medium))
+      .foregroundStyle(lit ? Palette.title : isQuiet ? Palette.secondary : Palette.body)
       .lineLimit(1)
-      .padding(.horizontal, Scale.sp10)
-      .frame(height: Scale.hCtl)
+      .padding(.horizontal, isQuiet ? Scale.sp8 : Scale.sp10)
+      .frame(height: isQuiet ? Scale.hCtlSm : Scale.hCtl)
       .background(RoundedRectangle(cornerRadius: Scale.rControl).fill(lit ? Token.hover : Color.clear))
       .contentShape(Rectangle())
       .opacity(isEnabled ? 1 : 0.55)
@@ -308,7 +291,8 @@ struct WebButtonBody: View {
       .foregroundStyle(!isEnabled ? Palette.body : isDanger ? Token.onDanger : Palette.onAccent)
       .padding(.horizontal, size.inset)
       .frame(maxWidth: isFullWidth ? .infinity : nil)
-      .modifier(PillHeight(size: size))
+      .lineLimit(1)
+      .frame(height: size.height)
       .background(shape.fill(ground).shadow(color: isDanger || !isEnabled ? .clear : Palette.cardShadow, radius: 1, y: 0.5))
       .overlay(shape.strokeBorder(isEnabled ? Color.clear : Token.border2, lineWidth: 1))
       .contentShape(shape)

@@ -17,6 +17,8 @@ func RunNowSkipLabel(reason string) string {
 		return "the gate command could not run; check the daemon log"
 	case "overlap_prev_active":
 		return "previous run still active"
+	case "max_concurrent_runs":
+		return "the most runs at once are already working"
 	case "disabled":
 		return "job is disabled"
 	case "chat_busy":

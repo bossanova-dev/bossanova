@@ -67,6 +67,14 @@ public protocol Bossanova_V1_OrchestratorServiceClientInterface: Sendable {
     @available(iOS 13, *)
     func `proxyListSessions`(request: Bossanova_V1_ProxyListSessionsRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_ProxyListSessionsResponse>
 
+    /// ProxyStreamSessions keeps a client's session list current. The first
+    /// response carries every session that differs from the rows the request says
+    /// the client holds; each later one carries what changed since. A client that
+    /// reconnects sends the rows it has, so nothing is replayed and nothing is
+    /// missed. The stream reads exactly what ProxyListSessions would answer.
+    @available(iOS 13, *)
+    func `proxyStreamSessions`(headers: Connect.Headers) -> any Connect.ServerOnlyAsyncStreamInterface<Bossanova_V1_ProxyStreamSessionsRequest, Bossanova_V1_ProxyStreamSessionsResponse>
+
     /// Deprecated: use ProxyListSessions with organization_id unset for the union,
     /// or set organization_id to narrow the read.
     @available(iOS, introduced: 13, deprecated: 13, message: "This RPC has been marked as deprecated in its `.proto` file.")
@@ -1397,6 +1405,11 @@ public final class Bossanova_V1_OrchestratorServiceClient: Bossanova_V1_Orchestr
         return await self.client.unary(path: "/bossanova.v1.OrchestratorService/ProxyListSessions", idempotencyLevel: .unknown, request: request, headers: headers)
     }
 
+    @available(iOS 13, *)
+    public func `proxyStreamSessions`(headers: Connect.Headers = [:]) -> any Connect.ServerOnlyAsyncStreamInterface<Bossanova_V1_ProxyStreamSessionsRequest, Bossanova_V1_ProxyStreamSessionsResponse> {
+        return self.client.serverOnlyStream(path: "/bossanova.v1.OrchestratorService/ProxyStreamSessions", headers: headers)
+    }
+
     @available(iOS, introduced: 13, deprecated: 13, message: "This RPC has been marked as deprecated in its `.proto` file.")
     public func `proxyListSessionsAcrossOrganizations`(request: Bossanova_V1_ProxyListSessionsAcrossOrganizationsRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_ProxyListSessionsAcrossOrganizationsResponse> {
         return await self.client.unary(path: "/bossanova.v1.OrchestratorService/ProxyListSessionsAcrossOrganizations", idempotencyLevel: .unknown, request: request, headers: headers)
@@ -2587,6 +2600,7 @@ public final class Bossanova_V1_OrchestratorServiceClient: Bossanova_V1_Orchestr
             public static let revokeDaemonToken = Connect.MethodSpec(name: "RevokeDaemonToken", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let transferSession = Connect.MethodSpec(name: "TransferSession", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let proxyListSessions = Connect.MethodSpec(name: "ProxyListSessions", service: "bossanova.v1.OrchestratorService", type: .unary)
+            public static let proxyStreamSessions = Connect.MethodSpec(name: "ProxyStreamSessions", service: "bossanova.v1.OrchestratorService", type: .serverStream)
             public static let proxyListSessionsAcrossOrganizations = Connect.MethodSpec(name: "ProxyListSessionsAcrossOrganizations", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let proxyGetSession = Connect.MethodSpec(name: "ProxyGetSession", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let proxyListReviewQueue = Connect.MethodSpec(name: "ProxyListReviewQueue", service: "bossanova.v1.OrchestratorService", type: .unary)

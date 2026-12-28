@@ -526,14 +526,12 @@ func cronConcurrencyPolicyFromProto(p *pb.CronJobConcurrencyPolicy) (policy mode
 // cronJobToProto converts a domain CronJob to its protobuf representation.
 // The sessions store is consulted to derive last_run_status (RUNNING vs.
 // FAILED vs. IDLE) — the proto's last_run_status field is computed, not
-// persisted. gating is the set of job IDs currently mid-gate; when a job
-// ID appears there, GATING overrides all other status logic.
-func cronJobToProto(ctx context.Context, c *domain.CronJob, sessions sessionGetter, activity cron.ActivityChecker, gating map[string]struct{}) *pb.CronJob {
+// persisted. phases (cronPhases) overrides it for a job whose fire is due but
+// has not started its run yet.
+func cronJobToProto(ctx context.Context, c *domain.CronJob, sessions sessionGetter, activity cron.ActivityChecker, phases map[string]pb.CronJobStatus) *pb.CronJob {
 	status := cronJobStatus(ctx, c, sessions, activity)
-	if gating != nil {
-		if _, ok := gating[c.ID]; ok {
-			status = pb.CronJobStatus_CRON_JOB_STATUS_GATING
-		}
+	if phase, ok := phases[c.ID]; ok {
+		status = phase
 	}
 	p := &pb.CronJob{
 		Id:                    c.ID,
@@ -560,6 +558,8 @@ func cronJobToProto(ctx context.Context, c *domain.CronJob, sessions sessionGett
 		TargetChatId:               c.TargetChatID,
 		DisabledReason:             c.DisabledReason,
 		LastRunChatId:              c.LastRunChatID,
+		MaxConcurrentRunCount:      clampInt32(c.MaxConcurrentRunCount),
+		ShouldRespectSystemLoad:    c.ShouldRespectSystemLoad,
 	}
 	if c.LastFireFailedAt != nil {
 		p.LastFireFailedAt = timestamppb.New(*c.LastFireFailedAt)

@@ -312,7 +312,9 @@ struct ChatScreen: View {
         .id(q.asked)
       }
       if let task = session.openTask(in: chat.id), !isFocused {
-        TaskCard(task: task, session: session, model: model, isUnderQuestion: openQuestion != nil).id(task.id)
+        TaskCard(task: task, session: session, model: model, isUnderQuestion: openQuestion != nil, isRepliedBelow: askedTask?.id == task.id).id(task.id)
+      } else if compose == nil, !isFocused, openQuestion == nil, !isPromptHidden, session.openTask(in: chat.id) == nil {
+        OtherChatAsk(session: session, shownChatID: chat.id, model: model).id(chat.id)
       }
       if isPromptHidden {
         HiddenPromptCard(agent: agent, isHolding: held.contains { $0.reason == .prompt }) { model.go(.terminal(chatID: chat.id)) }

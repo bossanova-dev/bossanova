@@ -17,6 +17,8 @@ public struct CatchUp: Sendable, Equatable {
   }
 
   public let ids: [String]
+  /// One session's answer, begun from its row, not a pass through everything.
+  public let isAnswer: Bool
   public private(set) var outcomes: [String: Outcome] = [:]
   public private(set) var index = 0
 
@@ -26,7 +28,13 @@ public struct CatchUp: Sendable, Equatable {
     self.init(ids: groups.flatMap(\.sessions).filter { seen.insert($0.id).inserted }.needIDs)
   }
 
-  public init(ids: [String]) { self.ids = ids }
+  public init(ids: [String], isAnswer: Bool = false) {
+    self.ids = ids
+    self.isAnswer = isAnswer
+  }
+
+  /// The only one, with nothing to skip to and no more to put aside than closing does.
+  public var isAlone: Bool { isAnswer && ids.count == 1 }
 
   public var currentID: String? { ids.indices.contains(index) ? ids[index] : nil }
   public var isDone: Bool { currentID == nil }
@@ -66,6 +74,18 @@ public struct CatchUp: Sendable, Equatable {
   }
 
   public func count(_ outcome: Outcome) -> Int { outcomes.values.count { $0 == outcome } }
+
+  /// How one session's answer ended, for the line that stands in for a page that sums it up; nil
+  /// where what was done says so itself.
+  public var answerNote: String? {
+    if outcomes.count > 1 { return summary.split(separator: "\n").first.map(String.init) }
+    return switch outcomes.values.first {
+    case .answered: "Answer sent"
+    case .dismissed: "Dismissed"
+    case .settled: "That was already answered or dismissed."
+    default: nil
+    }
+  }
 
   /// "1 answered, 1 merged, 1 sent back.", then on its own line "You skipped 1. It still needs you."
   public var summary: String {

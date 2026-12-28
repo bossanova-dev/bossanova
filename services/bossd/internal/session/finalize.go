@@ -324,6 +324,8 @@ func (l *Lifecycle) finalizeAdvanced(ctx context.Context, sessionID string, trig
 		domain.CronJobOutcomeFailedRecovered,
 		domain.CronJobOutcomeFireFailed,
 		domain.CronJobOutcomeGated,
+		domain.CronJobOutcomeSystemBusy,
+		domain.CronJobOutcomeMaxConcurrent,
 		// gate_failed, like gated, is recorded by the scheduler before any
 		// session exists, so it never reaches this switch. Listed to keep it
 		// exhaustive against domain.CronJobOutcome.
@@ -1189,6 +1191,8 @@ func needsAttention(o domain.CronJobOutcome) bool {
 		domain.CronJobOutcomeFailedRecovered,
 		domain.CronJobOutcomeFireFailed,
 		domain.CronJobOutcomeGated,
+		domain.CronJobOutcomeSystemBusy,
+		domain.CronJobOutcomeMaxConcurrent,
 		// gate_failed: like gated, the scheduler records it before any session
 		// exists, so there is no session to mark attention-needed. Listed to
 		// keep this switch exhaustive.

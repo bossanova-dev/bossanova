@@ -96,15 +96,18 @@ func (m *CronFake) CreateCronJob(_ context.Context, req *connect.Request[pb.Crea
 	m.createCronJobCalls = append(m.createCronJobCalls, proto.CloneOf(req.Msg))
 	m.cronJobCounter++
 	job := &pb.CronJob{
-		Id:        fmt.Sprintf("cron-%d", m.cronJobCounter),
-		RepoId:    req.Msg.RepoId,
-		Name:      req.Msg.Name,
-		Prompt:    req.Msg.Prompt,
-		Schedule:  req.Msg.Schedule,
-		Timezone:  req.Msg.Timezone,
-		IsEnabled: req.Msg.IsEnabled,
-		AgentName: req.Msg.AgentName,
-		Effort:    req.Msg.Effort,
+		Id:                      fmt.Sprintf("cron-%d", m.cronJobCounter),
+		RepoId:                  req.Msg.RepoId,
+		Name:                    req.Msg.Name,
+		Prompt:                  req.Msg.Prompt,
+		Schedule:                req.Msg.Schedule,
+		Timezone:                req.Msg.Timezone,
+		IsEnabled:               req.Msg.IsEnabled,
+		AgentName:               req.Msg.AgentName,
+		Effort:                  req.Msg.Effort,
+		ConcurrencyPolicy:       req.Msg.GetConcurrencyPolicy(),
+		MaxConcurrentRunCount:   req.Msg.MaxConcurrentRunCount,
+		ShouldRespectSystemLoad: req.Msg.ShouldRespectSystemLoad,
 		// Stored so a later ListCronJobs reflects the gate a caller created.
 		GateCommand: req.Msg.GateCommand,
 		// Stored so CLI tests see the config-ownership marker round-trip.
@@ -181,6 +184,12 @@ func (m *CronFake) UpdateCronJob(_ context.Context, req *connect.Request[pb.Upda
 	}
 	if req.Msg.Effort != nil {
 		job.Effort = *req.Msg.Effort
+	}
+	if req.Msg.MaxConcurrentRunCount != nil {
+		job.MaxConcurrentRunCount = *req.Msg.MaxConcurrentRunCount
+	}
+	if req.Msg.ShouldRespectSystemLoad != nil {
+		job.ShouldRespectSystemLoad = *req.Msg.ShouldRespectSystemLoad
 	}
 	// Absent leaves the marker alone; "" clears it, as bossd does.
 	if req.Msg.ManagedBy != nil {

@@ -66,7 +66,6 @@ struct ChatsView: View {
       .padding(.leading, Scale.sp18)
       .padding(.trailing, Scale.sp10)
       .frame(height: Scale.hBar)
-      ListedTask(session: session, model: model, shownChatID: model.detailTab == .terminal ? nil : selected?.id)
       // With its machine offline the chats are not known, so none is not said.
       if list.chats.isEmpty, !list.isDaemonOffline {
         Text(noChat.line)
@@ -99,7 +98,7 @@ struct ChatsView: View {
               Button {
                 model.selectedChatID = chat.id
               } label: {
-                ChatListRow(chat: chat, title: names[chat.id] ?? chat.title, isAsking: session.isAsking(chat), isSelected: isOn)
+                ChatListRow(chat: chat, title: names[chat.id] ?? chat.title, isAsking: session.isAsking(chat), asks: session.question(of: chat), isSelected: isOn)
               }
               .buttonStyle(.plain)
               .accessibilityAddTraits(isOn ? .isSelected : [])
@@ -330,6 +329,8 @@ struct ChatListRow: View {
   let title: String
   /// It waits for the person, whatever its agent does.
   var isAsking = false
+  /// What it asks, in place of its last message.
+  var asks = ""
   var isSelected = false
   /// A one-pane window's full-width row (`.session-phone-crow`) pads all round and stands taller.
   var inset: CGFloat?
@@ -346,7 +347,14 @@ struct ChatListRow: View {
         Spacer(minLength: Scale.sp8)
         StatusPill(text: pill.text, intent: pill.intent, spinner: pill.spinner)
       }
-      if !chat.preview.isEmpty {
+      if !asks.isEmpty {
+        Text(asks)
+          .font(.system(size: Scale.fsMini))
+          .foregroundStyle(Palette.body)
+          .lineLimit(2)
+          .multilineTextAlignment(.leading)
+          .help(asks)
+      } else if !chat.preview.isEmpty {
         Text(chat.preview)
           .font(.system(size: Scale.fsMini))
           .foregroundStyle(Palette.secondary)
@@ -358,6 +366,7 @@ struct ChatListRow: View {
     .frame(maxWidth: .infinity, minHeight: minHeight, alignment: .leading)
     .background(
       RoundedRectangle(cornerRadius: Scale.rControl).fill(isSelected ? Token.active : isHovered ? Token.hover : .clear))
+    .environment(\.isOnHighlight, isSelected || isHovered)
     .contentShape(Rectangle())
     .onHover { isHovered = $0 }
     .padding(.bottom, Scale.sp2)
@@ -596,7 +605,10 @@ struct TranscriptView: View {
           .disabled(isAnswering)
         }
         if let task = session.openTask(in: chat.id), compose == nil {
-          TaskDock(task: task, session: session, model: model).id(task.id)
+          // Its own field only where the reply box under it does not answer it.
+          TaskDock(task: task, session: session, model: model, head: Text("Question"), isRepliedBelow: askedTask?.id == task.id).id(task.id)
+        } else if compose == nil, openQuestion == nil, !isPromptHidden {
+          OtherChatAsk(session: session, shownChatID: chat.id, model: model).id(chat.id)
         }
         compose?.above
         if let task = askedTask {
@@ -775,25 +787,8 @@ struct WorkingRow: View {
   }
 }
 
-/// The key that picks an answer, on its button.
-struct DigitChip: View {
-  let key: String
-  let isArmed: Bool
-
-  var body: some View {
-    Text(verbatim: key)
-      .font(.system(size: Scale.fsMicro))
-      .monospacedDigit()
-      .foregroundStyle(isArmed ? Token.onAccent : Palette.secondary)
-      .padding(.horizontal, Scale.sp5)
-      .overlay(RoundedRectangle(cornerRadius: Scale.rXs).strokeBorder(isArmed ? Token.onAccent.opacity(0.5) : Token.menuBorder, lineWidth: 1))
-      .accessibilityHidden(true)
-  }
-}
-
-/// A question the agent waits on, docked over the reply box (QuestionDock.tsx `.chat-qbox`): the
-/// accent's soft fill under a border mixed from it, who is waiting and why, the question, then its
-/// answers as outlined buttons.
+/// A question the agent waits on, docked over the reply box (QuestionDock.tsx `.chat-qbox`): who is
+/// waiting and why, the question, then its answers, one to a line.
 struct QuestionDock: View {
   let question: ChatQuestion
   /// The answer the digit in the reply box names, which Return sends.
@@ -804,6 +799,7 @@ struct QuestionDock: View {
   /// Opens the chat's terminal, where a menu the app cannot answer is picked.
   var openTerminal: (() -> Void)?
   let answer: (QuestionAnswer) -> Void
+  @Environment(\.isAnswerBoxed) var isBoxed
   @State var ticked: Set<Int>
   @State var words = ""
   /// When the agent refuses its own request, from what the prompt last showed.
@@ -847,7 +843,8 @@ struct QuestionDock: View {
     VStack(alignment: .leading, spacing: 0) {
       if let label {
         HStack(spacing: Scale.sp6) {
-          StatusGlyph(kind: .answer)
+          // A Catch up card's own line has the mark.
+          if isBoxed { StatusGlyph(kind: .answer) }
           Text(label)
         }
         .font(.system(size: Scale.fsMini, weight: .medium))
@@ -856,9 +853,10 @@ struct QuestionDock: View {
       }
       if !question.title.isEmpty, !question.isPlan {
         Text(question.title)
-          .font(.system(size: Scale.fsRegular, weight: .semibold))
-          .foregroundStyle(Token.text)
-          .padding(.bottom, Scale.sp8)
+          .font(
+            question.isTitleALabel ? .system(size: Scale.fsSmall, weight: .medium) : .system(size: isBoxed ? Scale.fsRegular : Scale.fs18, weight: .semibold))
+          .foregroundStyle(question.isTitleALabel ? Palette.secondary : Token.text)
+          .padding(.bottom, question.isTitleALabel ? Scale.sp4 : Scale.sp8)
       }
       if !question.caution.text.isEmpty { caution(question.caution.text) }
       if question.isDetailTruncated {
@@ -886,14 +884,16 @@ struct QuestionDock: View {
       }
       if !question.text.isEmpty {
         Text(LocalizedStringKey(question.text))
-          .font(.system(size: Scale.fsRegular))
+          .font(.system(size: isBoxed || question.isPermission ? Scale.fsRegular : Scale.fs18, weight: question.isPermission ? .regular : .semibold))
           .foregroundStyle(Token.text)
+          .fixedSize(horizontal: false, vertical: true)
           .padding(.bottom, Scale.sp10)
       }
       if question.isMultiSelect {
         choices
       } else {
-        FlowLayout(spacing: Scale.sp6) { optionButtons }.environment(\.pillWraps, true)
+        AnswerOptions(options: question.options, digits: pickable ? ChatQuestion.maxDigit : 0, armed: armed) { answer(.option($0)) }
+          .disabled(!pickable)
         if question.hasFreeText { freeText { answer(.text($0)) }.padding(.top, Scale.sp6) }
       }
       if let deadline { TimeLeft(deadline: deadline, agent: agent).padding(.top, Scale.sp10) }
@@ -904,11 +904,7 @@ struct QuestionDock: View {
         hint("Sign in to answer from the app, or answer in the terminal.").padding(.top, Scale.sp10)
       }
     }
-    .padding(.vertical, Scale.sp12)
-    .padding(.horizontal, Scale.sp14)
-    .frame(maxWidth: .infinity, alignment: .leading)
-    .background(RoundedRectangle(cornerRadius: Scale.rGroup).fill(Palette.accentSoft))
-    .overlay(RoundedRectangle(cornerRadius: Scale.rGroup).strokeBorder(Token.accent.opacity(0.45), lineWidth: 1))
+    .answerBox()
     .accessibilityElement(children: .contain)
     .accessibilityLabel("Question")
     .onChange(of: question.caution.secondsLeft, initial: true) { _, left in
@@ -937,17 +933,6 @@ struct QuestionDock: View {
       }
     }
     .font(.system(size: Scale.fsMini))
-  }
-
-  var optionButtons: some View {
-    ForEach(Array(question.options.enumerated()), id: \.offset) { i, option in
-      let button = Button { answer(.option(i)) } label: {
-        if pickable, i < ChatQuestion.maxDigit { DigitChip(key: armed == i ? "↩" : "\(i + 1)", isArmed: armed == i) }
-        Text(option)
-      }
-      .disabled(!pickable)
-      if armed == i { button.primaryButton(.page) } else { button.secondaryButton(.page, dims: false) }
-    }
   }
 
   /// A box per option, the menu's free-text row, and one action that sends them together.
@@ -992,7 +977,7 @@ struct QuestionDock: View {
   func freeText(_ send: @escaping (String) -> Void) -> some View {
     HStack(spacing: Scale.sp6) {
       wordsField.onSubmit { if !typed.isEmpty { send(typed) } }
-      Button("Answer") { send(typed) }.primaryButton().disabled(!pickable || typed.isEmpty)
+      if !typed.isEmpty { Button("Send answer") { send(typed) }.primaryButton(.large).disabled(!pickable) }
     }
   }
 }

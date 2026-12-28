@@ -96,6 +96,16 @@ service OrchestratorService {
     option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "sessions:read";
   }
+  // ProxyStreamSessions keeps a client's session list current. The first
+  // response carries every session that differs from the rows the request says
+  // the client holds; each later one carries what changed since. A client that
+  // reconnects sends the rows it has, so nothing is replayed and nothing is
+  // missed. The stream reads exactly what ProxyListSessions would answer.
+  rpc ProxyStreamSessions(ProxyStreamSessionsRequest) returns (stream ProxyStreamSessionsResponse) {
+    option (bossanova.v1.authz_level) = AUTHZ_LEVEL_ORG_MEMBER;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
+    option (bossanova.v1.permission) = "sessions:read";
+  }
   // Deprecated: use ProxyListSessions with organization_id unset for the union,
   // or set organization_id to narrow the read.
   rpc ProxyListSessionsAcrossOrganizations(ProxyListSessionsAcrossOrganizationsRequest) returns (ProxyListSessionsAcrossOrganizationsResponse) {
@@ -2091,6 +2101,41 @@ message ProxyListSessionsResponse {
   repeated OrganizationSessionReadFailure failed_organizations = 3;
 }
 
+// ProxyStreamSessionsRequest opens a live session list.
+message ProxyStreamSessionsRequest {
+  // The list to follow, read as ProxyListSessions reads it.
+  ProxyListSessionsRequest list = 1;
+  // The rows the client already holds from an earlier stream of the same list.
+  // The first response leaves out those that have not changed.
+  repeated SessionRevision known = 2;
+}
+
+// SessionRevision names one version of a session's row.
+message SessionRevision {
+  string session_id = 1;
+  // Opaque: equal means the row has not changed.
+  string revision = 2;
+}
+
+// ProxyStreamSessionsResponse is one change to a live session list.
+message ProxyStreamSessionsResponse {
+  // Rows that are new or changed.
+  repeated Session sessions = 1;
+  // The revision of each entry in `sessions`, in the same order.
+  repeated string revisions = 2;
+  // Whether `session_ids` is set, which tells an empty list from an unchanged
+  // one. Always true on the first response.
+  bool has_session_ids = 3;
+  // Every session in the list, in list order, sent when the order or the set
+  // of sessions changed. A session missing from it has left the list.
+  repeated string session_ids = 4;
+  // Organizations whose read failed, as ProxyListSessionsResponse lists them.
+  // Replaces the previous response's.
+  repeated OrganizationSessionReadFailure failed_organizations = 5;
+  // True on a keepalive, whose other fields say nothing.
+  bool is_keepalive = 6;
+}
+
 // Deprecated: use ProxyListSessions with organization_id instead.
 message ProxyListSessionsAcrossOrganizationsRequest {
   option deprecated = true;
@@ -3153,6 +3198,9 @@ message ProxyCreateCronJobRequest {
   // it; no dated API bump. See
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
   string target_chat_id = 18 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // Mirror CreateCronJobRequest in daemon.proto. Additive: older clients omit them.
+  int32 max_concurrent_run_count = 19 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  bool should_respect_system_load = 20 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 message ProxyCreateCronJobResponse { CronJob job = 1; }
 
@@ -3188,6 +3236,9 @@ message ProxyUpdateCronJobRequest {
   optional string effort = 17 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Mirrors UpdateCronJobRequest.target_chat_id.
   optional string target_chat_id = 18 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // Mirror UpdateCronJobRequest in daemon.proto. Additive: older clients omit them.
+  optional int32 max_concurrent_run_count = 19 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  optional bool should_respect_system_load = 20 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 message ProxyUpdateCronJobResponse { CronJob job = 1; }
 

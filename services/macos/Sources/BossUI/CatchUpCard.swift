@@ -20,12 +20,16 @@ struct CatchUpCard: View {
   let need: Need
   let model: AppModel
   let keys: CardKeys
+  /// The only one, so there is none to skip to.
+  var isAlone = false
   @State var confirming: AskAction?
   @Dependency(\.date.now) var now
 
   var chatID: String { session.attention.targetChatID }
   /// A question is answered in the card where this Mac can read the chat that asked it.
   var isAnswerable: Bool { session.ask.map { $0.primary } == .answer && !chatID.isEmpty && model.capabilities.contains(.machineContent) }
+  /// The question is what is read, and the session only says where it comes from.
+  var isQuestion: Bool { need.task != nil || isAnswerable }
 
   var body: some View {
     ScrollView {
@@ -34,16 +38,18 @@ struct CatchUpCard: View {
         if let task = need.task {
           CardTask(
             task: task, session: session, model: model, keys: keys,
-            actions: [CardAction(title: "Open chat", key: "o") { model.open(sessionID: session.id, tab: .chats, chatID: task.chatID) }] + always)
+            actions: [CardAction(title: "Open chat", key: "o") { model.open(sessionID: session.id, tab: .chats, chatID: task.chatID) }] + always,
+            isAlone: isAlone)
         } else if isAnswerable {
-          CardQuestion(session: session, chatID: chatID, model: model, keys: keys, actions: [open("Open chat", key: "o")] + always)
+          CardQuestion(session: session, chatID: chatID, model: model, keys: keys, actions: [open("Open chat", key: "o")] + always, isAlone: isAlone)
         } else {
           facts
           if let confirming { confirm(confirming) } else { CardActions(needID: need.id, actions: own + always, stage: model.merges[session.id], keys: keys) }
         }
       }
       .padding(Scale.sp20)
-      .frame(maxWidth: .infinity, minHeight: CatchUpPanel.cardHeight, alignment: .topLeading)
+      .frame(maxWidth: .infinity, minHeight: isAlone ? nil : CatchUpPanel.cardHeight, alignment: .topLeading)
+      .environment(\.isAnswerBoxed, false)
     }
     .scrollBounceBehavior(.basedOnSize)
     .fixedSize(horizontal: false, vertical: true)
@@ -64,9 +70,10 @@ struct CatchUpCard: View {
     .font(.system(size: Scale.fsMini))
     .foregroundStyle(Palette.secondary)
     Text(session.displayTitle)
-      .font(.system(size: Scale.fs18, weight: .semibold))
-      .foregroundStyle(Palette.title)
+      .font(isQuestion ? .system(size: Scale.fs14, weight: .medium) : .system(size: Scale.fs18, weight: .semibold))
+      .foregroundStyle(isQuestion ? Palette.body : Palette.title)
       .fixedSize(horizontal: false, vertical: true)
+      .padding(.top, isQuestion ? -Scale.sp4 : 0)
   }
 
   /// A merge that is ready says no more than its checks and confidence do.
@@ -138,7 +145,7 @@ struct CatchUpCard: View {
   }
 
   var always: [CardAction] {
-    [
+    isAlone ? [] : [
       CardAction(title: "Not now", key: SessionAction.snooze.key, isEnabled: model.applies(.snooze, to: session)) { model.snooze(session) },
       CardAction(title: "Skip", key: "j") { model.catchUp?.finish(need.id, .skipped) },
     ]
@@ -169,16 +176,19 @@ private struct CardQuestion: View {
   let model: AppModel
   let keys: CardKeys
   let actions: [CardAction]
+  let isAlone: Bool
   @SharedReader var transcript: Transcript
   @SharedReader var chats: ChatList
   @State var isAnswering = false
+  @FocusState var isFocused: Bool
 
-  init(session: Session, chatID: String, model: AppModel, keys: CardKeys, actions: [CardAction]) {
+  init(session: Session, chatID: String, model: AppModel, keys: CardKeys, actions: [CardAction], isAlone: Bool) {
     self.session = session
     self.chatID = chatID
     self.model = model
     self.keys = keys
     self.actions = actions
+    self.isAlone = isAlone
     _transcript = SharedReader(.transcript(session.id, chatID))
     _chats = SharedReader(.chats(session.id))
   }
@@ -190,24 +200,46 @@ private struct CardQuestion: View {
 
   var question: ChatQuestion? { transcript.lastQuestion }
   var canAnswer: Bool { model.capabilities.contains(.answerQuestions) }
+  /// One asked only in words, which a message answers.
+  var prose: (question: String, rest: String)? { question == nil ? transcript.askedInWords : nil }
 
   var body: some View {
-    if !transcript.lastSaid.isEmpty {
-      Text(Self.styled(transcript.lastSaid)).font(.system(size: Scale.fs14)).foregroundStyle(Palette.body).lineLimit(4)
-    }
+    if question != nil { said(transcript.lastSaid) }
     if let question {
       QuestionDock(
         question: question, agent: AgentChoice.agentLabel(chats.chats.first { $0.id == chatID }?.agentName ?? ""), canAnswer: canAnswer,
         openTerminal: { model.open(sessionID: session.id, tab: .terminal, chatID: chatID) }, answer: answer)
         .id(question.asked)
         .disabled(isAnswering)
-    } else if let reason = session.ask?.reason(beside: transcript.lastSaid), !reason.isEmpty {
-      Text(reason).font(.system(size: Scale.fs14)).foregroundStyle(Palette.body)
+    } else {
+      Text(Self.styled(prose?.question ?? session.attention.sentence.unquoted))
+        .font(.system(size: Scale.fs18, weight: .semibold))
+        .foregroundStyle(Palette.title)
+        .fixedSize(horizontal: false, vertical: true)
+      if let prose { said(prose.rest) }
+      if prose != nil, canAnswer {
+        OwnAnswer(prompt: "Write an answer", words: model.draft(.reply(chatID: chatID)), isFocused: $isFocused, takesFocus: isAlone, send: reply)
+          .disabled(isAnswering)
+      }
     }
     CardActions(needID: session.id, actions: actions, hasPrimary: false, keys: keys, digits: digits)
   }
 
+  @ViewBuilder func said(_ words: String) -> some View {
+    if !words.isEmpty { Text(Self.styled(words)).font(.system(size: Scale.fs14)).foregroundStyle(Palette.body).lineLimit(4) }
+  }
+
+  func reply(_ words: String) {
+    guard !isAnswering else { return }
+    isAnswering = true
+    Task {
+      if await model.reply(words, session: session, chatID: chatID) { model[draft: .reply(chatID: chatID)] = "" }
+      isAnswering = false
+    }
+  }
+
   var digits: [CardAction] {
+    if prose != nil, canAnswer { return [CardAction(title: "Write an answer", key: CardKeys.enter) { isFocused = true }] }
     guard let question, canAnswer, question.isAnswerable, !question.isMultiSelect, !isAnswering else { return [] }
     return question.options.indices.prefix(ChatQuestion.maxDigit).map { i in
       CardAction(title: question.options[i], key: "\(i + 1)") { answer(.option(i)) }

@@ -1715,6 +1715,7 @@ enum CronJobStatus {
   CRON_JOB_STATUS_FAILED      = 3;
   CRON_JOB_STATUS_GATED       = 4;  // last fire was blocked by the gate command
   CRON_JOB_STATUS_GATING      = 5;  // gate command currently running (transient, in-memory)
+  CRON_JOB_STATUS_WAITING_FOR_SYSTEM = 6;  // a due run waits for the computer to have room (transient, in-memory)
 }
 
 // CronJobConcurrencyPolicy decides what a fire does while the same job's
@@ -1795,6 +1796,15 @@ message CronJob {
   string disabled_reason = 29 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // The chat (agent_session_id) the last run was posted into; "" = none.
   string last_run_chat_id = 30 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // How many of this job's runs may be working at once, when concurrency_policy
+  // is ALLOW_CONCURRENT; 0 = no limit. A run in review or waiting on checks is
+  // not working. The other policies already keep a job to one run. Additive
+  // fields 31-32: older clients ignore them; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  int32 max_concurrent_run_count = 31 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // A scheduled fire waits while the computer is short of processor or memory.
+  // Run now does not wait.
+  bool should_respect_system_load = 32 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 // GitHubCallback is a durable one-shot registration that delivers a chat

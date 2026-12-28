@@ -119,6 +119,7 @@ go_library(
         "//services/bossd/internal/adapter/factoryversions",
         "//services/bossd/internal/adapter/git",
         "//services/bossd/internal/adapter/github",
+        "//services/bossd/internal/adapter/hostload",
         "//services/bossd/internal/adapter/migrate",
         "//services/bossd/internal/adapter/peercred",
         "//services/bossd/internal/adapter/proofenv",

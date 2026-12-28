@@ -66,18 +66,21 @@ extension TranscriptView {
   }
 }
 
-/// The oldest question the person has not answered, at the top of the session's chats. One from
-/// the chat shown beside the list is over that chat's reply box already.
+/// The oldest question the person has not answered, at the top of a one-pane window's list of the
+/// session's chats, which has the window's width.
 struct ListedTask: View {
   let session: Session
   let model: AppModel
-  let shownChatID: String?
-
-  var task: HumanTask? { session.humanTasks.first { session.isForReader($0) && $0.chatID != shownChatID } }
+  let labels: [String: String]
 
   var body: some View {
-    if let task {
-      TaskDock(task: task, session: session, model: model)
+    let tasks = session.humanTasks.filter(session.isForReader)
+    if let task = tasks.first {
+      let from = labels[task.chatID] ?? "A chat"
+      TaskDock(
+        task: task, session: session, model: model,
+        head: Text("\(Text(from).foregroundStyle(Palette.body).fontWeight(.medium)) asks\(tasks.count > 1 ? " · \(tasks.count - 1) more" : "")"),
+        askedBy: labels[task.chatID] ?? "the chat")
         .id(task.id)
         .padding(.horizontal, Scale.sp8)
         .padding(.bottom, Scale.sp8)

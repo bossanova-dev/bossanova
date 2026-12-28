@@ -365,6 +365,9 @@ struct SessionRow: View {
   @Dependency(\.date.now) var now
   @State var isHovered = false
 
+  /// The row under the keys or the pointer, a step past the groups' headings in both themes.
+  static let highlight = Token.active
+
   var body: some View {
     let ask = session.ask
     HStack(spacing: Scale.sp10) {
@@ -386,8 +389,9 @@ struct SessionRow: View {
     // The hover and selection layer, inset 8 from the pane with the control's corners.
     .background(
       RoundedRectangle(cornerRadius: Scale.rControl)
-        .fill(isHighlighted || isHovered ? Token.bg4 : .clear)
+        .fill(isHighlighted || isHovered ? Self.highlight : .clear)
         .overlay { if isHighlighted { RoundedRectangle(cornerRadius: Scale.rControl).strokeBorder(Token.rowRing, lineWidth: 1) } })
+    .environment(\.isOnHighlight, isHighlighted || isHovered)
     .contentShape(Rectangle())
     .onHover { isHovered = $0 }
     .padding(.horizontal, Scale.sp8)
@@ -425,7 +429,7 @@ struct SessionRow: View {
   /// one action. Too narrow for one line of these, the kind and the action take their own.
   func asking(_ ask: RowAsk) -> some View {
     let tag = AskTag(kind: ask.kind, isBusy: session.hasActiveChat)
-    let actions = AskActions(session: session, ask: ask, model: model, present: present)
+    let actions = AskActions(session: session, ask: ask, model: model, answersHere: !isCompact, present: present)
     return ViewThatFits(in: .horizontal) {
       HStack(spacing: Scale.sp10) {
         tag.frame(width: Metrics.askKindWidth, alignment: .leading)

@@ -622,10 +622,17 @@ public struct LocalDaemonBackend: BossBackend {
       req.timezone = job.timezone
       req.isEnabled = job.isEnabled
       req.targetChatID = job.targetChatID
+      job.writeLimits(to: &req)
       stored = try call(await client.createCronJob(request: req, headers: [:])).cronJob
       if stored.targetChatID != job.targetChatID {
         try await deleteJob(ScheduledJob(stored, machineID: job.machineID, machineName: job.machineName))
         throw ScheduledJob.targetDropped
+      }
+      let saved = ScheduledJob(stored, machineID: job.machineID, machineName: job.machineName)
+      if !job.hasLimits(in: saved) {
+        // Deleted, so a second press of Add makes one job and not two.
+        try await deleteJob(saved)
+        throw ScheduledJob.limitsDropped
       }
     } else {
       var req = Bossanova_V1_UpdateCronJobRequest()
@@ -639,8 +646,13 @@ public struct LocalDaemonBackend: BossBackend {
         req.targetChatID = target
         if !target.isEmpty && job.cancelsInProgress { req.concurrencyPolicy = .skip }
       }
+      job.writeLimits(to: &req)
       stored = try call(await client.updateCronJob(request: req, headers: [:])).cronJob
       if let target = job.changedTargetChatID, stored.targetChatID != target { throw ScheduledJob.targetDropped }
+      if !job.hasLimits(in: ScheduledJob(stored, machineID: job.machineID, machineName: job.machineName)) {
+        if let back = job.withoutDroppedLimit { _ = try await saveJob(back) }
+        throw ScheduledJob.limitsDropped
+      }
     }
     return ScheduledJob(stored, machineID: job.machineID, machineName: job.machineName)
   }

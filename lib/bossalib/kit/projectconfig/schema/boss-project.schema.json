@@ -94,6 +94,15 @@
             "allow-concurrent"
           ]
         },
+        "maxConcurrentRuns": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many runs may work at once under allow-concurrent; 0 means no limit."
+        },
+        "respectSystemLoad": {
+          "type": "boolean",
+          "description": "A scheduled run waits while the computer is short of processor or memory."
+        },
         "enabled": {
           "type": "boolean",
           "description": "Absent: enablement is not managed."

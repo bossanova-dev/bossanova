@@ -79,6 +79,7 @@ struct JobSheet: View {
       }
       whatRuns.disabled(readOnly)
       when.disabled(readOnly)
+      limits.disabled(readOnly)
       if let error { ErrorNote(error) }
       if !isNew, !readOnly { RowButton("Delete schedule…", isDanger: true) { isDeleteShown = true } }
     }
@@ -132,6 +133,23 @@ struct JobSheet: View {
       CardTitle("When")
     } footer: {
       FootNote(ScheduleWords.startingWords(ScheduleDescription.describe(job.schedule)))
+    }
+  }
+
+  var limits: some View {
+    Section {
+      if !wakesChat {
+        SetPicker(
+          ScheduleWords.limitTitle, selection: $job.mostRuns, options: ScheduledJob.mostRunsChoices(current: job.storedMostRuns))
+      }
+      SetToggle(ScheduleWords.loadTitle, isOn: $job.respectsSystemLoad)
+    } header: {
+      CardTitle("Limits")
+    } footer: {
+      FootNote(
+        wakesChat
+          ? ScheduleWords.loadHelp
+          : "Counts only runs that are still working. Runs wait to start while the computer is short of processor or memory.")
     }
   }
 

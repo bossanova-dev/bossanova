@@ -1493,8 +1493,9 @@ public final class AppModel {
   }
 
   /// Answers a task, or with no words dismisses it; false when it could not, which the banner says.
+  /// `chat` names the chat that asked, for an answer given from another one.
   @discardableResult
-  public func closeTask(_ task: HumanTask, of session: Session, answer: String?) async -> Bool {
+  public func closeTask(_ task: HumanTask, of session: Session, answer: String?, askedBy chat: String? = nil) async -> Bool {
     let isOurs: Bool
     do {
       isOurs = try await router.current.closeTask(task, sessionID: session.id, answer: answer)
@@ -1504,7 +1505,11 @@ public final class AppModel {
     }
     self[draft: .task(task.id)] = ""
     catchUp?.finish(Need.id(session.id, task: task.id), !isOurs ? .settled : answer == nil ? .dismissed : .answered)
-    if !isOurs, catchUp == nil { banner = Banner(text: "That was already answered or dismissed.", isError: false) }
+    if !isOurs, catchUp == nil {
+      banner = Banner(text: "That was already answered or dismissed.", isError: false)
+    } else if let chat {
+      banner = Banner(text: answer == nil ? "Dismissed" : "Sent to \(chat)", isError: false)
+    }
     Task { await refreshSessions() }
     return true
   }
@@ -1552,6 +1557,22 @@ public final class AppModel {
   public func beginCatchUp(_ ids: [String]) {
     (selectedSessionID, isTrashShown) = (nil, false)
     catchUp = CatchUp(ids: ids)
+  }
+
+  /// Opens what a session asks over the list, to be answered there. One this device cannot read
+  /// opens its chat instead.
+  public func beginAnswer(_ s: Session) {
+    let ids = s.needs.map(\.id)
+    guard !ids.isEmpty, capabilities.contains(.machineContent) || !s.humanTasks.isEmpty else { return perform(.answer, on: s) }
+    (selectedSessionID, isTrashShown) = (nil, false)
+    catchUp = CatchUp(ids: ids, isAnswer: true)
+  }
+
+  /// Closes one session's answer once it is over, with a line rather than a page of its own.
+  public func closeAnswered() {
+    guard let pass = catchUp, pass.isAnswer, pass.isDone else { return }
+    if let note = pass.answerNote { banner = Banner(text: note, isError: false) }
+    catchUp = nil
   }
 
   /// Replies to a question asked only in words, as Catch up and the answer sheet do.

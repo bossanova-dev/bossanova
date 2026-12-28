@@ -36,6 +36,9 @@ import Testing
       "scheduleMissing": ScheduleWords.scheduleMissing,
       "notPermitted": ScheduleWords.notPermitted,
       "targetRefused": ScheduleWords.targetRefused,
+      "limitTitle": ScheduleWords.limitTitle, "limitHelp": ScheduleWords.limitHelp, "noLimit": ScheduleWords.noLimit,
+      "loadTitle": ScheduleWords.loadTitle, "loadHelp": ScheduleWords.loadHelp, "waiting": ScheduleWords.waiting,
+      "limitsDropped": ScheduleWords.limitsDropped,
     ]
     #expect(words == table.words)
     #expect(ScheduleWords.skipLabels == table.skipLabels)
@@ -58,6 +61,16 @@ import Testing
     #expect(job.changedTargetChatID == nil)
     job.targetChatID = ""
     #expect(job.changedTargetChatID == "")
+  }
+
+  @Test func onlyAChangedLimitIsSavedAndAStoredOneStaysOffered() {
+    var job = ScheduledJob(id: "j", name: "n", schedule: "@daily")
+    #expect(job.changedMostRuns == nil)
+    job.mostRuns = 3
+    #expect(job.changedMostRuns == 3)
+    job.targetChatID = "c"
+    #expect(job.changedMostRuns == nil)
+    #expect(ScheduledJob.mostRunsChoices(current: 7).map(\.label) == ["1", "2", "3", "4", "5", "7", "10", "No limit"])
   }
 
   @Test func aScheduleWakesOnlyChatsAutomationKeeps() {

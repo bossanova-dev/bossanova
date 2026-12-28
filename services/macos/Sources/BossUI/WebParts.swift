@@ -5,10 +5,16 @@ import SwiftUI
 // The web's shared parts (services/web/src/shared/ui), drawn to its measurements (`Scale`) in its
 // colours (`Token`, `Palette`). Screens build from these rather than styling their own.
 
+extension EnvironmentValues {
+  /// On a row under the pointer or the keys, whose fill a grey pill would otherwise vanish into.
+  @Entry var isOnHighlight = false
+}
+
 /// The web's small status pill (shared/ui/StatusPill.tsx, `is-small`): 18pt, 11pt semibold, a
 /// leading glyph read off the label ("✓ merge") or a spinner, and the label with a capital first
 /// letter, on its intent's tint.
 struct StatusPill: View {
+  @Environment(\.isOnHighlight) var isOnHighlight
   let text: String
   let intent: DisplayIntent
   var spinner = false
@@ -39,7 +45,7 @@ struct StatusPill: View {
     case .warning: (Token.pWarn, Token.pWarn.opacity(0.11))
     case .danger: (Token.pBad, Token.pBad.opacity(0.12))
     case .info: (Token.link, Palette.accentSoft)
-    case .muted, .unspecified: (Palette.body, Palette.selection)
+    case .muted, .unspecified: (Palette.body, isOnHighlight ? Token.ctl : Palette.selection)
     }
   }
 

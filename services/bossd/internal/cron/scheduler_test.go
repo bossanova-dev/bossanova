@@ -326,9 +326,6 @@ func (f *fakeSessionStore) SetTrackerIfUnlinked(context.Context, string, string,
 func (f *fakeSessionStore) ListByState(_ context.Context, _ int) ([]*models.Session, error) {
 	panic("not used")
 }
-func (f *fakeSessionStore) ListByStates(_ context.Context, _ []int) ([]*models.Session, error) {
-	panic("not used")
-}
 func (f *fakeSessionStore) UpdateStateConditionalFrom(_ context.Context, _ string, _ int, _ []int) (bool, error) {
 	panic("not used")
 }

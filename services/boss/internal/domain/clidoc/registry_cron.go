@@ -13,7 +13,12 @@ const bossCronAddLong = "Create a recurring job. Every fire starts a new session
 	"the job's previous run is still working: `skip` (the default) skips the " +
 	"fire, `cancel-in-progress` stops the previous run and starts a new one, " +
 	"and `allow-concurrent` starts a new run alongside it — the right choice " +
-	"for a job whose runs each claim their own work, like boss-build.\n\n" +
+	"for a job whose runs each claim their own work, like boss-build. Cap " +
+	"those runs with `--max-concurrent-runs`: a fire is skipped while that " +
+	"many are working, and a run whose PR is in review does not count. " +
+	"`--respect-system-load` makes a scheduled fire wait while the computer " +
+	"is short of processor or memory, checking every minute until the next " +
+	"fire is due. The limits come from its cores and memory.\n\n" +
 	"Pass `--chat <chat-id>` to wake an existing chat instead. The chat must " +
 	"be a coordinator or operator chat in a session on this daemon that is " +
 	"not archived. A fire then creates no session: the prompt arrives in that " +

@@ -58,6 +58,9 @@ const (
 	// OrchestratorServiceProxyListSessionsProcedure is the fully-qualified name of the
 	// OrchestratorService's ProxyListSessions RPC.
 	OrchestratorServiceProxyListSessionsProcedure = "/bossanova.v1.OrchestratorService/ProxyListSessions"
+	// OrchestratorServiceProxyStreamSessionsProcedure is the fully-qualified name of the
+	// OrchestratorService's ProxyStreamSessions RPC.
+	OrchestratorServiceProxyStreamSessionsProcedure = "/bossanova.v1.OrchestratorService/ProxyStreamSessions"
 	// OrchestratorServiceProxyListSessionsAcrossOrganizationsProcedure is the fully-qualified name of
 	// the OrchestratorService's ProxyListSessionsAcrossOrganizations RPC.
 	OrchestratorServiceProxyListSessionsAcrossOrganizationsProcedure = "/bossanova.v1.OrchestratorService/ProxyListSessionsAcrossOrganizations"
@@ -808,6 +811,12 @@ type OrchestratorServiceClient interface {
 	TransferSession(context.Context, *connect.Request[v1.TransferSessionRequest]) (*connect.Response[v1.TransferSessionResponse], error)
 	// Proxied daemon RPCs (remote CLI → orchestrator → daemon)
 	ProxyListSessions(context.Context, *connect.Request[v1.ProxyListSessionsRequest]) (*connect.Response[v1.ProxyListSessionsResponse], error)
+	// ProxyStreamSessions keeps a client's session list current. The first
+	// response carries every session that differs from the rows the request says
+	// the client holds; each later one carries what changed since. A client that
+	// reconnects sends the rows it has, so nothing is replayed and nothing is
+	// missed. The stream reads exactly what ProxyListSessions would answer.
+	ProxyStreamSessions(context.Context, *connect.Request[v1.ProxyStreamSessionsRequest]) (*connect.ServerStreamForClient[v1.ProxyStreamSessionsResponse], error)
 	// Deprecated: use ProxyListSessions with organization_id unset for the union,
 	// or set organization_id to narrow the read.
 	//
@@ -1680,6 +1689,12 @@ func NewOrchestratorServiceClient(httpClient connect.HTTPClient, baseURL string,
 			httpClient,
 			baseURL+OrchestratorServiceProxyListSessionsProcedure,
 			connect.WithSchema(orchestratorServiceMethods.ByName("ProxyListSessions")),
+			connect.WithClientOptions(opts...),
+		),
+		proxyStreamSessions: connect.NewClient[v1.ProxyStreamSessionsRequest, v1.ProxyStreamSessionsResponse](
+			httpClient,
+			baseURL+OrchestratorServiceProxyStreamSessionsProcedure,
+			connect.WithSchema(orchestratorServiceMethods.ByName("ProxyStreamSessions")),
 			connect.WithClientOptions(opts...),
 		),
 		proxyListSessionsAcrossOrganizations: connect.NewClient[v1.ProxyListSessionsAcrossOrganizationsRequest, v1.ProxyListSessionsAcrossOrganizationsResponse](
@@ -3111,6 +3126,7 @@ type orchestratorServiceClient struct {
 	revokeDaemonToken                      *connect.Client[v1.RevokeDaemonTokenRequest, v1.RevokeDaemonTokenResponse]
 	transferSession                        *connect.Client[v1.TransferSessionRequest, v1.TransferSessionResponse]
 	proxyListSessions                      *connect.Client[v1.ProxyListSessionsRequest, v1.ProxyListSessionsResponse]
+	proxyStreamSessions                    *connect.Client[v1.ProxyStreamSessionsRequest, v1.ProxyStreamSessionsResponse]
 	proxyListSessionsAcrossOrganizations   *connect.Client[v1.ProxyListSessionsAcrossOrganizationsRequest, v1.ProxyListSessionsAcrossOrganizationsResponse]
 	proxyGetSession                        *connect.Client[v1.ProxyGetSessionRequest, v1.ProxyGetSessionResponse]
 	proxyListReviewQueue                   *connect.Client[v1.ProxyListReviewQueueRequest, v1.ProxyListReviewQueueResponse]
@@ -3387,6 +3403,11 @@ func (c *orchestratorServiceClient) TransferSession(ctx context.Context, req *co
 // ProxyListSessions calls bossanova.v1.OrchestratorService.ProxyListSessions.
 func (c *orchestratorServiceClient) ProxyListSessions(ctx context.Context, req *connect.Request[v1.ProxyListSessionsRequest]) (*connect.Response[v1.ProxyListSessionsResponse], error) {
 	return c.proxyListSessions.CallUnary(ctx, req)
+}
+
+// ProxyStreamSessions calls bossanova.v1.OrchestratorService.ProxyStreamSessions.
+func (c *orchestratorServiceClient) ProxyStreamSessions(ctx context.Context, req *connect.Request[v1.ProxyStreamSessionsRequest]) (*connect.ServerStreamForClient[v1.ProxyStreamSessionsResponse], error) {
+	return c.proxyStreamSessions.CallServerStream(ctx, req)
 }
 
 // ProxyListSessionsAcrossOrganizations calls
@@ -4626,6 +4647,12 @@ type OrchestratorServiceHandler interface {
 	TransferSession(context.Context, *connect.Request[v1.TransferSessionRequest]) (*connect.Response[v1.TransferSessionResponse], error)
 	// Proxied daemon RPCs (remote CLI → orchestrator → daemon)
 	ProxyListSessions(context.Context, *connect.Request[v1.ProxyListSessionsRequest]) (*connect.Response[v1.ProxyListSessionsResponse], error)
+	// ProxyStreamSessions keeps a client's session list current. The first
+	// response carries every session that differs from the rows the request says
+	// the client holds; each later one carries what changed since. A client that
+	// reconnects sends the rows it has, so nothing is replayed and nothing is
+	// missed. The stream reads exactly what ProxyListSessions would answer.
+	ProxyStreamSessions(context.Context, *connect.Request[v1.ProxyStreamSessionsRequest], *connect.ServerStream[v1.ProxyStreamSessionsResponse]) error
 	// Deprecated: use ProxyListSessions with organization_id unset for the union,
 	// or set organization_id to narrow the read.
 	//
@@ -5494,6 +5521,12 @@ func NewOrchestratorServiceHandler(svc OrchestratorServiceHandler, opts ...conne
 		OrchestratorServiceProxyListSessionsProcedure,
 		svc.ProxyListSessions,
 		connect.WithSchema(orchestratorServiceMethods.ByName("ProxyListSessions")),
+		connect.WithHandlerOptions(opts...),
+	)
+	orchestratorServiceProxyStreamSessionsHandler := connect.NewServerStreamHandler(
+		OrchestratorServiceProxyStreamSessionsProcedure,
+		svc.ProxyStreamSessions,
+		connect.WithSchema(orchestratorServiceMethods.ByName("ProxyStreamSessions")),
 		connect.WithHandlerOptions(opts...),
 	)
 	orchestratorServiceProxyListSessionsAcrossOrganizationsHandler := connect.NewUnaryHandler(
@@ -6930,6 +6963,8 @@ func NewOrchestratorServiceHandler(svc OrchestratorServiceHandler, opts ...conne
 			orchestratorServiceTransferSessionHandler.ServeHTTP(w, r)
 		case OrchestratorServiceProxyListSessionsProcedure:
 			orchestratorServiceProxyListSessionsHandler.ServeHTTP(w, r)
+		case OrchestratorServiceProxyStreamSessionsProcedure:
+			orchestratorServiceProxyStreamSessionsHandler.ServeHTTP(w, r)
 		case OrchestratorServiceProxyListSessionsAcrossOrganizationsProcedure:
 			orchestratorServiceProxyListSessionsAcrossOrganizationsHandler.ServeHTTP(w, r)
 		case OrchestratorServiceProxyGetSessionProcedure:
@@ -7441,6 +7476,10 @@ func (UnimplementedOrchestratorServiceHandler) TransferSession(context.Context, 
 
 func (UnimplementedOrchestratorServiceHandler) ProxyListSessions(context.Context, *connect.Request[v1.ProxyListSessionsRequest]) (*connect.Response[v1.ProxyListSessionsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.ProxyListSessions is not implemented"))
+}
+
+func (UnimplementedOrchestratorServiceHandler) ProxyStreamSessions(context.Context, *connect.Request[v1.ProxyStreamSessionsRequest], *connect.ServerStream[v1.ProxyStreamSessionsResponse]) error {
+	return connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.ProxyStreamSessions is not implemented"))
 }
 
 func (UnimplementedOrchestratorServiceHandler) ProxyListSessionsAcrossOrganizations(context.Context, *connect.Request[v1.ProxyListSessionsAcrossOrganizationsRequest]) (*connect.Response[v1.ProxyListSessionsAcrossOrganizationsResponse], error) {

@@ -209,6 +209,17 @@ func stageOfPrompt(prompt string, stageSkills map[string]string) string {
 	return ""
 }
 
+// cronLimitsDiff is cronDiff for how many runs may work at once and whether they
+// wait for a calm computer.
+func cronLimitsDiff(c Cron, job *pb.CronJob, req *pb.UpdateCronJobRequest, diff func(field, have, want string) bool) {
+	if c.MaxConcurrentRuns != nil && diff("maxConcurrentRuns", strconv.Itoa(int(job.GetMaxConcurrentRunCount())), strconv.Itoa(int(*c.MaxConcurrentRuns))) {
+		req.MaxConcurrentRunCount = ptr(*c.MaxConcurrentRuns)
+	}
+	if c.RespectSystemLoad != nil && diff("respectSystemLoad", strconv.FormatBool(job.GetShouldRespectSystemLoad()), strconv.FormatBool(*c.RespectSystemLoad)) {
+		req.ShouldRespectSystemLoad = ptr(*c.RespectSystemLoad)
+	}
+}
+
 // cronDiff compares a desired cron with its live row: every field the file
 // states (prompt, gate and agent always for a factory cron), plus a rename
 // when the row was found through the factory fallback.
@@ -266,6 +277,7 @@ func (p *planner) cronDiff(s *cronSpec, job *pb.CronJob) ([]FieldDiff, *pb.Updat
 	if c.ConcurrencyPolicy != nil && diff("concurrencyPolicy", concurrencySpelling(job.GetConcurrencyPolicy()), *c.ConcurrencyPolicy) {
 		req.ConcurrencyPolicy = concurrencyPolicy(*c.ConcurrencyPolicy).Enum()
 	}
+	cronLimitsDiff(c, job, req, diff)
 	if c.Enabled != nil && diff("enabled", strconv.FormatBool(job.GetIsEnabled()), strconv.FormatBool(*c.Enabled)) {
 		req.IsEnabled = ptr(*c.Enabled)
 	}
@@ -392,6 +404,9 @@ func (p *planner) createRequest(s *cronSpec, repoID string) *pb.CreateCronJobReq
 		Effort:      deref(c.Effort),
 		GateCommand: s.gate,
 		ManagedBy:   p.marker,
+
+		MaxConcurrentRunCount:   deref(c.MaxConcurrentRuns),
+		ShouldRespectSystemLoad: deref(c.RespectSystemLoad),
 	}
 	if c.RunSetupCommand != nil {
 		req.ShouldRunSetupCommand = ptr(*c.RunSetupCommand)

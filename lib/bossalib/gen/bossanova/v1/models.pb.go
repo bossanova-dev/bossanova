@@ -2045,12 +2045,13 @@ func (ChatRole) EnumDescriptor() ([]byte, []int) {
 type CronJobStatus int32
 
 const (
-	CronJobStatus_CRON_JOB_STATUS_UNSPECIFIED CronJobStatus = 0
-	CronJobStatus_CRON_JOB_STATUS_IDLE        CronJobStatus = 1
-	CronJobStatus_CRON_JOB_STATUS_RUNNING     CronJobStatus = 2
-	CronJobStatus_CRON_JOB_STATUS_FAILED      CronJobStatus = 3
-	CronJobStatus_CRON_JOB_STATUS_GATED       CronJobStatus = 4 // last fire was blocked by the gate command
-	CronJobStatus_CRON_JOB_STATUS_GATING      CronJobStatus = 5 // gate command currently running (transient, in-memory)
+	CronJobStatus_CRON_JOB_STATUS_UNSPECIFIED        CronJobStatus = 0
+	CronJobStatus_CRON_JOB_STATUS_IDLE               CronJobStatus = 1
+	CronJobStatus_CRON_JOB_STATUS_RUNNING            CronJobStatus = 2
+	CronJobStatus_CRON_JOB_STATUS_FAILED             CronJobStatus = 3
+	CronJobStatus_CRON_JOB_STATUS_GATED              CronJobStatus = 4 // last fire was blocked by the gate command
+	CronJobStatus_CRON_JOB_STATUS_GATING             CronJobStatus = 5 // gate command currently running (transient, in-memory)
+	CronJobStatus_CRON_JOB_STATUS_WAITING_FOR_SYSTEM CronJobStatus = 6 // a due run waits for the computer to have room (transient, in-memory)
 )
 
 // Enum value maps for CronJobStatus.
@@ -2062,14 +2063,16 @@ var (
 		3: "CRON_JOB_STATUS_FAILED",
 		4: "CRON_JOB_STATUS_GATED",
 		5: "CRON_JOB_STATUS_GATING",
+		6: "CRON_JOB_STATUS_WAITING_FOR_SYSTEM",
 	}
 	CronJobStatus_value = map[string]int32{
-		"CRON_JOB_STATUS_UNSPECIFIED": 0,
-		"CRON_JOB_STATUS_IDLE":        1,
-		"CRON_JOB_STATUS_RUNNING":     2,
-		"CRON_JOB_STATUS_FAILED":      3,
-		"CRON_JOB_STATUS_GATED":       4,
-		"CRON_JOB_STATUS_GATING":      5,
+		"CRON_JOB_STATUS_UNSPECIFIED":        0,
+		"CRON_JOB_STATUS_IDLE":               1,
+		"CRON_JOB_STATUS_RUNNING":            2,
+		"CRON_JOB_STATUS_FAILED":             3,
+		"CRON_JOB_STATUS_GATED":              4,
+		"CRON_JOB_STATUS_GATING":             5,
+		"CRON_JOB_STATUS_WAITING_FOR_SYSTEM": 6,
 	}
 )
 
@@ -8182,8 +8185,17 @@ type CronJob struct {
 	DisabledReason string `protobuf:"bytes,29,opt,name=disabled_reason,json=disabledReason,proto3" json:"disabled_reason,omitempty"`
 	// The chat (agent_session_id) the last run was posted into; "" = none.
 	LastRunChatId string `protobuf:"bytes,30,opt,name=last_run_chat_id,json=lastRunChatId,proto3" json:"last_run_chat_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// How many of this job's runs may be working at once, when concurrency_policy
+	// is ALLOW_CONCURRENT; 0 = no limit. A run in review or waiting on checks is
+	// not working. The other policies already keep a job to one run. Additive
+	// fields 31-32: older clients ignore them; no dated API bump. See
+	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+	MaxConcurrentRunCount int32 `protobuf:"varint,31,opt,name=max_concurrent_run_count,json=maxConcurrentRunCount,proto3" json:"max_concurrent_run_count,omitempty"`
+	// A scheduled fire waits while the computer is short of processor or memory.
+	// Run now does not wait.
+	ShouldRespectSystemLoad bool `protobuf:"varint,32,opt,name=should_respect_system_load,json=shouldRespectSystemLoad,proto3" json:"should_respect_system_load,omitempty"`
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
 }
 
 func (x *CronJob) Reset() {
@@ -8424,6 +8436,20 @@ func (x *CronJob) GetLastRunChatId() string {
 		return x.LastRunChatId
 	}
 	return ""
+}
+
+func (x *CronJob) GetMaxConcurrentRunCount() int32 {
+	if x != nil {
+		return x.MaxConcurrentRunCount
+	}
+	return 0
+}
+
+func (x *CronJob) GetShouldRespectSystemLoad() bool {
+	if x != nil {
+		return x.ShouldRespectSystemLoad
+	}
+	return false
 }
 
 // GitHubCallback is a durable one-shot registration that delivers a chat
@@ -13414,7 +13440,7 @@ const file_bossanova_v1_models_proto_rawDesc = "" +
 	"\n" +
 	"account_id\x18\x13 \x01(\tB\x04\x90\xf4\x18\x02H\x01R\taccountId\x88\x01\x01B\x10\n" +
 	"\x0e_subagent_poolB\r\n" +
-	"\v_account_id\"\xd2\v\n" +
+	"\v_account_id\"\xd4\f\n" +
 	"\aCronJob\x12\x14\n" +
 	"\x02id\x18\x01 \x01(\tB\x04\x90\xf4\x18\x01R\x02id\x12\x1d\n" +
 	"\arepo_id\x18\x02 \x01(\tB\x04\x90\xf4\x18\x01R\x06repoId\x12\x18\n" +
@@ -13452,7 +13478,9 @@ const file_bossanova_v1_models_proto_rawDesc = "" +
 	"\x06effort\x18\x1b \x01(\tB\x04\x90\xf4\x18\x01R\x06effort\x12*\n" +
 	"\x0etarget_chat_id\x18\x1c \x01(\tB\x04\x90\xf4\x18\x01R\ftargetChatId\x12-\n" +
 	"\x0fdisabled_reason\x18\x1d \x01(\tB\x04\x90\xf4\x18\x01R\x0edisabledReason\x12-\n" +
-	"\x10last_run_chat_id\x18\x1e \x01(\tB\x04\x90\xf4\x18\x01R\rlastRunChatId\"\xf8\b\n" +
+	"\x10last_run_chat_id\x18\x1e \x01(\tB\x04\x90\xf4\x18\x01R\rlastRunChatId\x12=\n" +
+	"\x18max_concurrent_run_count\x18\x1f \x01(\x05B\x04\x90\xf4\x18\x01R\x15maxConcurrentRunCount\x12A\n" +
+	"\x1ashould_respect_system_load\x18  \x01(\bB\x04\x90\xf4\x18\x01R\x17shouldRespectSystemLoad\"\xf8\b\n" +
 	"\x0eGitHubCallback\x12\x14\n" +
 	"\x02id\x18\x01 \x01(\tB\x04\x90\xf4\x18\x01R\x02id\x12\x1f\n" +
 	"\bgroup_id\x18\x02 \x01(\tB\x04\x90\xf4\x18\x01R\agroupId\x12*\n" +
@@ -14117,14 +14145,15 @@ const file_bossanova_v1_models_proto_rawDesc = "" +
 	"\x10CHAT_ROLE_REPAIR\x10\x02\x12\x14\n" +
 	"\x10CHAT_ROLE_VERIFY\x10\x03\x12\x16\n" +
 	"\x12CHAT_ROLE_OPERATOR\x10\x04\x12\x19\n" +
-	"\x15CHAT_ROLE_COORDINATOR\x10\x05*\xba\x01\n" +
+	"\x15CHAT_ROLE_COORDINATOR\x10\x05*\xe2\x01\n" +
 	"\rCronJobStatus\x12\x1f\n" +
 	"\x1bCRON_JOB_STATUS_UNSPECIFIED\x10\x00\x12\x18\n" +
 	"\x14CRON_JOB_STATUS_IDLE\x10\x01\x12\x1b\n" +
 	"\x17CRON_JOB_STATUS_RUNNING\x10\x02\x12\x1a\n" +
 	"\x16CRON_JOB_STATUS_FAILED\x10\x03\x12\x19\n" +
 	"\x15CRON_JOB_STATUS_GATED\x10\x04\x12\x1a\n" +
-	"\x16CRON_JOB_STATUS_GATING\x10\x05*\xd3\x01\n" +
+	"\x16CRON_JOB_STATUS_GATING\x10\x05\x12&\n" +
+	"\"CRON_JOB_STATUS_WAITING_FOR_SYSTEM\x10\x06*\xd3\x01\n" +
 	"\x18CronJobConcurrencyPolicy\x12+\n" +
 	"'CRON_JOB_CONCURRENCY_POLICY_UNSPECIFIED\x10\x00\x12$\n" +
 	" CRON_JOB_CONCURRENCY_POLICY_SKIP\x10\x01\x122\n" +

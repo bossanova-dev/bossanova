@@ -88,26 +88,30 @@ type CreateCronJobParams struct {
 	// "" leaves the row unmarked. The server validates the shape.
 	ManagedBy string
 	// TargetChatID is the chat each fire posts into; "" starts a session.
-	TargetChatID string
+	TargetChatID            string
+	MaxConcurrentRunCount   int // 0 = no limit
+	ShouldRespectSystemLoad bool
 }
 
 type UpdateCronJobParams struct {
-	Name                  *string
-	Prompt                *string
-	Schedule              *string
-	Timezone              **string // double pointer: nil = don't update, *nil = set to NULL
-	AgentName             *string
-	Model                 *string // nil = don't update; "" is a real value (plugin default)
-	Effort                *string // nil = don't update; "" is a real value (plugin default)
-	IsEnabled             *bool
-	NextRunAt             **time.Time                      // double pointer: nil = don't update, *nil = clear
-	GateCommand           *string                          // nil = don't update; "" = clear gate
-	ShouldRunSetupCommand *bool                            // nil = don't update
-	IsZeroOutput          *bool                            // nil = don't update
-	ConcurrencyPolicy     *models.CronJobConcurrencyPolicy // nil = don't update
-	ManagedBy             *string                          // nil = don't update; "" = clear the marker
-	TargetChatID          *string                          // nil = don't update; "" = start sessions again
-	DisabledReason        *string                          // nil = don't update; "" = clear
+	Name                    *string
+	Prompt                  *string
+	Schedule                *string
+	Timezone                **string // double pointer: nil = don't update, *nil = set to NULL
+	AgentName               *string
+	Model                   *string // nil = don't update; "" is a real value (plugin default)
+	Effort                  *string // nil = don't update; "" is a real value (plugin default)
+	IsEnabled               *bool
+	NextRunAt               **time.Time                      // double pointer: nil = don't update, *nil = clear
+	GateCommand             *string                          // nil = don't update; "" = clear gate
+	ShouldRunSetupCommand   *bool                            // nil = don't update
+	IsZeroOutput            *bool                            // nil = don't update
+	ConcurrencyPolicy       *models.CronJobConcurrencyPolicy // nil = don't update
+	ManagedBy               *string                          // nil = don't update; "" = clear the marker
+	TargetChatID            *string                          // nil = don't update; "" = start sessions again
+	DisabledReason          *string                          // nil = don't update; "" = clear
+	MaxConcurrentRunCount   *int                             // nil = don't update; 0 = no limit
+	ShouldRespectSystemLoad *bool                            // nil = don't update
 }
 
 type CreateAgentAccountParams struct {

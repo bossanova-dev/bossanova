@@ -194,7 +194,7 @@ const (
 	// rather than paying for it twice per tool every turn. A struct tag must be a
 	// literal, so this constant cannot be interpolated into one — it exists to
 	// keep the three hand-copied tags reviewable against a single source.
-	noteRepoIDRoutingField = "the note's owning repo id (required, even locally; the hosted gateway routes by it). It routes but does NOT scope: the id alone selects the note, so repo_id is not a safety check"
+	noteRepoIDRoutingField = "the note's repo id (required). It routes but does NOT scope, so it is not a safety check"
 )
 
 // boolPtr returns a pointer to b. The MCP SDK's ToolAnnotations.DestructiveHint
@@ -939,7 +939,7 @@ type ListNotesArgs struct {
 // the field description, which must not read as optional just because the local
 // adapter ignores the value. Keep the tag in step with noteRepoIDRoutingField.
 type GetNoteArgs struct {
-	RepoID string `json:"repo_id" jsonschema:"the note's owning repo id (required, even locally; the hosted gateway routes by it). It routes but does NOT scope: the id alone selects the note, so repo_id is not a safety check"`
+	RepoID string `json:"repo_id" jsonschema:"the note's repo id (required). It routes but does NOT scope, so it is not a safety check"`
 	ID     string `json:"id" jsonschema:"the note id"`
 }
 

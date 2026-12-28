@@ -44,11 +44,11 @@ func (s *Server) GetRepoFactory(ctx context.Context, req *connect.Request[pb.Get
 		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("list cron jobs: %w", err))
 	}
 
-	gating := s.gatingJobIDs()
+	phases := s.cronPhases()
 	pbJobs := make([]*pb.CronJob, len(jobs))
 	jobProto := func(i int) *pb.CronJob {
 		if pbJobs[i] == nil {
-			pbJobs[i] = cronJobToProto(ctx, jobs[i], s.sessions, s.cronActivity, gating)
+			pbJobs[i] = cronJobToProto(ctx, jobs[i], s.sessions, s.cronActivity, phases)
 		}
 		return pbJobs[i]
 	}

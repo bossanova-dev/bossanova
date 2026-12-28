@@ -202,6 +202,10 @@ type Cron struct {
 	RunSetupCommand   *bool   `json:"runSetupCommand,omitempty"`
 	ZeroOutput        *bool   `json:"zeroOutput,omitempty"`
 	ConcurrencyPolicy *string `json:"concurrencyPolicy,omitempty"`
+	// How many runs may work at once under allow-concurrent; 0 means no limit.
+	MaxConcurrentRuns *int32 `json:"maxConcurrentRuns,omitempty" jsonschema:"minimum=0"`
+	// A scheduled run waits while the computer is short of processor or memory.
+	RespectSystemLoad *bool `json:"respectSystemLoad,omitempty"`
 	// Absent: enablement is not managed.
 	Enabled *bool `json:"enabled,omitempty"`
 	// daemons[] entries that run this cron; may be omitted when exactly one entry exists.

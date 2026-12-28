@@ -27,6 +27,16 @@ import Testing
     #expect(s.isAsking(Chat(id: "c2", sessionID: "s1", title: "review", status: .question)))
   }
 
+  @Test("what the other chats ask leaves out the one shown, tasks first @human-tasks.AC555301 @human-tasks.AC553202") func others() {
+    var s = Session(id: "s1", title: "Plans")
+    s.humanTasks = [HumanTask(id: "t0", chatID: "c1", title: "Sam's", assigneeUserID: "u-sam"), mine]
+    s.attention = Attention(kind: .question, sentence: "“Which plan?”", targetChatID: "c2")
+    let chats = ["c1", "c2", "c3"].map { Chat(id: $0, sessionID: "s1", title: $0, status: $0 == "c2" ? .question : .idle) }
+    #expect(s.asks(beside: "c3", in: chats).map(\.words) == ["Show “Pro”?", "Which plan?"])
+    #expect(s.asks(beside: "c1", in: chats) == [ChatAsk(chatID: "c2", words: "Which plan?")])
+    #expect(chats.map(s.question(of:)) == ["Show “Pro”?", "Which plan?", ""])
+  }
+
   @Test("files and very long words go as a message, since an answer can't carry them @human-tasks.AC553101") func whatFits() {
     #expect(HumanTask.isAnswer("Yes", hasFiles: false))
     #expect(!HumanTask.isAnswer("Yes", hasFiles: true))

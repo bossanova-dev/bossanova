@@ -5621,44 +5621,71 @@ public nonisolated struct Bossanova_V1_GitHubCredentialState: Sendable {
   fileprivate var _nextAttemptAt: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
 }
 
-public nonisolated struct Bossanova_V1_CreateCronJobRequest: Sendable {
+public nonisolated struct Bossanova_V1_CreateCronJobRequest: @unchecked Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  public var repoID: String = String()
+  public var repoID: String {
+    get {_storage._repoID}
+    set {_uniqueStorage()._repoID = newValue}
+  }
 
-  public var name: String = String()
+  public var name: String {
+    get {_storage._name}
+    set {_uniqueStorage()._name = newValue}
+  }
 
-  public var prompt: String = String()
+  public var prompt: String {
+    get {_storage._prompt}
+    set {_uniqueStorage()._prompt = newValue}
+  }
 
-  public var schedule: String = String()
+  public var schedule: String {
+    get {_storage._schedule}
+    set {_uniqueStorage()._schedule = newValue}
+  }
 
   /// optional IANA tz; empty = daemon-local
-  public var timezone: String = String()
+  public var timezone: String {
+    get {_storage._timezone}
+    set {_uniqueStorage()._timezone = newValue}
+  }
 
-  public var isEnabled: Bool = false
+  public var isEnabled: Bool {
+    get {_storage._isEnabled}
+    set {_uniqueStorage()._isEnabled = newValue}
+  }
 
   /// optional agent runner plugin name; empty = claude
-  public var agentName: String = String()
+  public var agentName: String {
+    get {_storage._agentName}
+    set {_uniqueStorage()._agentName = newValue}
+  }
 
   /// opaque agent model id; "" = plugin default. Never enumerated by bossd.
-  public var model: String = String()
+  public var model: String {
+    get {_storage._model}
+    set {_uniqueStorage()._model = newValue}
+  }
 
   /// optional gate command run before each fire; empty = no gate
-  public var gateCommand: String = String()
+  public var gateCommand: String {
+    get {_storage._gateCommand}
+    set {_uniqueStorage()._gateCommand = newValue}
+  }
 
   /// run the repo setup script before the agent. optional so the server can
   /// default it to true when a client omits it (a plain bool can't tell
   /// "omitted" from "explicit false").
   public var shouldRunSetupCommand: Bool {
-    get {_shouldRunSetupCommand ?? false}
-    set {_shouldRunSetupCommand = newValue}
+    get {_storage._shouldRunSetupCommand ?? false}
+    set {_uniqueStorage()._shouldRunSetupCommand = newValue}
   }
   /// Returns true if `shouldRunSetupCommand` has been explicitly set.
-  public var hasShouldRunSetupCommand: Bool {self._shouldRunSetupCommand != nil}
+  public var hasShouldRunSetupCommand: Bool {_storage._shouldRunSetupCommand != nil}
   /// Clears the value of `shouldRunSetupCommand`. Subsequent reads from it will return its default value.
-  public mutating func clearShouldRunSetupCommand() {self._shouldRunSetupCommand = nil}
+  public mutating func clearShouldRunSetupCommand() {_uniqueStorage()._shouldRunSetupCommand = nil}
 
   /// mark the job "zero output": intended to fire with no worktree/branch/PR,
   /// because the run is expected to produce no repo changes. optional purely for
@@ -5666,45 +5693,64 @@ public nonisolated struct Bossanova_V1_CreateCronJobRequest: Sendable {
   /// thing (default false). Persisted and echoed back only — nothing honours it
   /// yet, so a job with this set still fires exactly as it does today (BOS-543).
   public var isZeroOutput: Bool {
-    get {_isZeroOutput ?? false}
-    set {_isZeroOutput = newValue}
+    get {_storage._isZeroOutput ?? false}
+    set {_uniqueStorage()._isZeroOutput = newValue}
   }
   /// Returns true if `isZeroOutput` has been explicitly set.
-  public var hasIsZeroOutput: Bool {self._isZeroOutput != nil}
+  public var hasIsZeroOutput: Bool {_storage._isZeroOutput != nil}
   /// Clears the value of `isZeroOutput`. Subsequent reads from it will return its default value.
-  public mutating func clearIsZeroOutput() {self._isZeroOutput = nil}
+  public mutating func clearIsZeroOutput() {_uniqueStorage()._isZeroOutput = nil}
 
   /// What a fire does while the job's previous run is still in progress.
   /// Omitted or UNSPECIFIED = SKIP.
   public var concurrencyPolicy: Bossanova_V1_CronJobConcurrencyPolicy {
-    get {_concurrencyPolicy ?? .unspecified}
-    set {_concurrencyPolicy = newValue}
+    get {_storage._concurrencyPolicy ?? .unspecified}
+    set {_uniqueStorage()._concurrencyPolicy = newValue}
   }
   /// Returns true if `concurrencyPolicy` has been explicitly set.
-  public var hasConcurrencyPolicy: Bool {self._concurrencyPolicy != nil}
+  public var hasConcurrencyPolicy: Bool {_storage._concurrencyPolicy != nil}
   /// Clears the value of `concurrencyPolicy`. Subsequent reads from it will return its default value.
-  public mutating func clearConcurrencyPolicy() {self._concurrencyPolicy = nil}
+  public mutating func clearConcurrencyPolicy() {_uniqueStorage()._concurrencyPolicy = nil}
 
   /// Config-ownership marker: empty (unmarked) or "boss-project:<slug>", where
   /// slug matches ^[a-z0-9][a-z0-9-]{0,62}$. Anything else is InvalidArgument.
-  public var managedBy: String = String()
+  public var managedBy: String {
+    get {_storage._managedBy}
+    set {_uniqueStorage()._managedBy = newValue}
+  }
 
   /// Opaque agent reasoning-effort level; "" = the agent's default. A value the
   /// job's agent does not list is InvalidArgument.
-  public var effort: String = String()
+  public var effort: String {
+    get {_storage._effort}
+    set {_uniqueStorage()._effort = newValue}
+  }
 
   /// The chat (agent_session_id) each fire posts the prompt into; "" = start a
   /// new session. Must be a coordinator or operator chat of a session that is not
   /// archived. repo_id may then be empty: the chat's repository is used.
-  public var targetChatID: String = String()
+  public var targetChatID: String {
+    get {_storage._targetChatID}
+    set {_uniqueStorage()._targetChatID = newValue}
+  }
+
+  /// Mirror CronJob.max_concurrent_run_count (needs ALLOW_CONCURRENT when over 0)
+  /// and CronJob.should_respect_system_load. Omitted = 0 and false.
+  public var maxConcurrentRunCount: Int32 {
+    get {_storage._maxConcurrentRunCount}
+    set {_uniqueStorage()._maxConcurrentRunCount = newValue}
+  }
+
+  public var shouldRespectSystemLoad: Bool {
+    get {_storage._shouldRespectSystemLoad}
+    set {_uniqueStorage()._shouldRespectSystemLoad = newValue}
+  }
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
 
-  fileprivate var _shouldRunSetupCommand: Bool? = nil
-  fileprivate var _isZeroOutput: Bool? = nil
-  fileprivate var _concurrencyPolicy: Bossanova_V1_CronJobConcurrencyPolicy? = nil
+  fileprivate var _storage = _StorageClass.defaultInstance
 }
 
 public nonisolated struct Bossanova_V1_CreateCronJobResponse: Sendable {
@@ -5795,171 +5841,180 @@ public nonisolated struct Bossanova_V1_GetCronJobResponse: Sendable {
   fileprivate var _cronJob: Bossanova_V1_CronJob? = nil
 }
 
-public nonisolated struct Bossanova_V1_UpdateCronJobRequest: Sendable {
+public nonisolated struct Bossanova_V1_UpdateCronJobRequest: @unchecked Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  public var id: String = String()
+  public var id: String {
+    get {_storage._id}
+    set {_uniqueStorage()._id = newValue}
+  }
 
   public var name: String {
-    get {_name ?? String()}
-    set {_name = newValue}
+    get {_storage._name ?? String()}
+    set {_uniqueStorage()._name = newValue}
   }
   /// Returns true if `name` has been explicitly set.
-  public var hasName: Bool {self._name != nil}
+  public var hasName: Bool {_storage._name != nil}
   /// Clears the value of `name`. Subsequent reads from it will return its default value.
-  public mutating func clearName() {self._name = nil}
+  public mutating func clearName() {_uniqueStorage()._name = nil}
 
   public var prompt: String {
-    get {_prompt ?? String()}
-    set {_prompt = newValue}
+    get {_storage._prompt ?? String()}
+    set {_uniqueStorage()._prompt = newValue}
   }
   /// Returns true if `prompt` has been explicitly set.
-  public var hasPrompt: Bool {self._prompt != nil}
+  public var hasPrompt: Bool {_storage._prompt != nil}
   /// Clears the value of `prompt`. Subsequent reads from it will return its default value.
-  public mutating func clearPrompt() {self._prompt = nil}
+  public mutating func clearPrompt() {_uniqueStorage()._prompt = nil}
 
   public var schedule: String {
-    get {_schedule ?? String()}
-    set {_schedule = newValue}
+    get {_storage._schedule ?? String()}
+    set {_uniqueStorage()._schedule = newValue}
   }
   /// Returns true if `schedule` has been explicitly set.
-  public var hasSchedule: Bool {self._schedule != nil}
+  public var hasSchedule: Bool {_storage._schedule != nil}
   /// Clears the value of `schedule`. Subsequent reads from it will return its default value.
-  public mutating func clearSchedule() {self._schedule = nil}
+  public mutating func clearSchedule() {_uniqueStorage()._schedule = nil}
 
   public var timezone: String {
-    get {_timezone ?? String()}
-    set {_timezone = newValue}
+    get {_storage._timezone ?? String()}
+    set {_uniqueStorage()._timezone = newValue}
   }
   /// Returns true if `timezone` has been explicitly set.
-  public var hasTimezone: Bool {self._timezone != nil}
+  public var hasTimezone: Bool {_storage._timezone != nil}
   /// Clears the value of `timezone`. Subsequent reads from it will return its default value.
-  public mutating func clearTimezone() {self._timezone = nil}
+  public mutating func clearTimezone() {_uniqueStorage()._timezone = nil}
 
   public var isEnabled: Bool {
-    get {_isEnabled ?? false}
-    set {_isEnabled = newValue}
+    get {_storage._isEnabled ?? false}
+    set {_uniqueStorage()._isEnabled = newValue}
   }
   /// Returns true if `isEnabled` has been explicitly set.
-  public var hasIsEnabled: Bool {self._isEnabled != nil}
+  public var hasIsEnabled: Bool {_storage._isEnabled != nil}
   /// Clears the value of `isEnabled`. Subsequent reads from it will return its default value.
-  public mutating func clearIsEnabled() {self._isEnabled = nil}
+  public mutating func clearIsEnabled() {_uniqueStorage()._isEnabled = nil}
 
   public var agentName: String {
-    get {_agentName ?? String()}
-    set {_agentName = newValue}
+    get {_storage._agentName ?? String()}
+    set {_uniqueStorage()._agentName = newValue}
   }
   /// Returns true if `agentName` has been explicitly set.
-  public var hasAgentName: Bool {self._agentName != nil}
+  public var hasAgentName: Bool {_storage._agentName != nil}
   /// Clears the value of `agentName`. Subsequent reads from it will return its default value.
-  public mutating func clearAgentName() {self._agentName = nil}
+  public mutating func clearAgentName() {_uniqueStorage()._agentName = nil}
 
   /// opaque agent model id; "" = plugin default.
   public var model: String {
-    get {_model ?? String()}
-    set {_model = newValue}
+    get {_storage._model ?? String()}
+    set {_uniqueStorage()._model = newValue}
   }
   /// Returns true if `model` has been explicitly set.
-  public var hasModel: Bool {self._model != nil}
+  public var hasModel: Bool {_storage._model != nil}
   /// Clears the value of `model`. Subsequent reads from it will return its default value.
-  public mutating func clearModel() {self._model = nil}
+  public mutating func clearModel() {_uniqueStorage()._model = nil}
 
   /// optional gate command; empty = no gate
   public var gateCommand: String {
-    get {_gateCommand ?? String()}
-    set {_gateCommand = newValue}
+    get {_storage._gateCommand ?? String()}
+    set {_uniqueStorage()._gateCommand = newValue}
   }
   /// Returns true if `gateCommand` has been explicitly set.
-  public var hasGateCommand: Bool {self._gateCommand != nil}
+  public var hasGateCommand: Bool {_storage._gateCommand != nil}
   /// Clears the value of `gateCommand`. Subsequent reads from it will return its default value.
-  public mutating func clearGateCommand() {self._gateCommand = nil}
+  public mutating func clearGateCommand() {_uniqueStorage()._gateCommand = nil}
 
   /// run the repo setup script before the agent
   public var shouldRunSetupCommand: Bool {
-    get {_shouldRunSetupCommand ?? false}
-    set {_shouldRunSetupCommand = newValue}
+    get {_storage._shouldRunSetupCommand ?? false}
+    set {_uniqueStorage()._shouldRunSetupCommand = newValue}
   }
   /// Returns true if `shouldRunSetupCommand` has been explicitly set.
-  public var hasShouldRunSetupCommand: Bool {self._shouldRunSetupCommand != nil}
+  public var hasShouldRunSetupCommand: Bool {_storage._shouldRunSetupCommand != nil}
   /// Clears the value of `shouldRunSetupCommand`. Subsequent reads from it will return its default value.
-  public mutating func clearShouldRunSetupCommand() {self._shouldRunSetupCommand = nil}
+  public mutating func clearShouldRunSetupCommand() {_uniqueStorage()._shouldRunSetupCommand = nil}
 
   /// mark the job "zero output": intended to fire with no worktree/branch/PR,
   /// because the run is expected to produce no repo changes. Persisted and echoed
   /// back only — nothing honours it yet (BOS-543).
   public var isZeroOutput: Bool {
-    get {_isZeroOutput ?? false}
-    set {_isZeroOutput = newValue}
+    get {_storage._isZeroOutput ?? false}
+    set {_uniqueStorage()._isZeroOutput = newValue}
   }
   /// Returns true if `isZeroOutput` has been explicitly set.
-  public var hasIsZeroOutput: Bool {self._isZeroOutput != nil}
+  public var hasIsZeroOutput: Bool {_storage._isZeroOutput != nil}
   /// Clears the value of `isZeroOutput`. Subsequent reads from it will return its default value.
-  public mutating func clearIsZeroOutput() {self._isZeroOutput = nil}
+  public mutating func clearIsZeroOutput() {_uniqueStorage()._isZeroOutput = nil}
 
   /// What a fire does while the job's previous run is still in progress.
   /// Omitted or UNSPECIFIED = leave unchanged.
   public var concurrencyPolicy: Bossanova_V1_CronJobConcurrencyPolicy {
-    get {_concurrencyPolicy ?? .unspecified}
-    set {_concurrencyPolicy = newValue}
+    get {_storage._concurrencyPolicy ?? .unspecified}
+    set {_uniqueStorage()._concurrencyPolicy = newValue}
   }
   /// Returns true if `concurrencyPolicy` has been explicitly set.
-  public var hasConcurrencyPolicy: Bool {self._concurrencyPolicy != nil}
+  public var hasConcurrencyPolicy: Bool {_storage._concurrencyPolicy != nil}
   /// Clears the value of `concurrencyPolicy`. Subsequent reads from it will return its default value.
-  public mutating func clearConcurrencyPolicy() {self._concurrencyPolicy = nil}
+  public mutating func clearConcurrencyPolicy() {_uniqueStorage()._concurrencyPolicy = nil}
 
   /// Config-ownership marker. Omitted = leave unchanged; "" = clear;
   /// otherwise "boss-project:<slug>" as on CreateCronJobRequest.
   public var managedBy: String {
-    get {_managedBy ?? String()}
-    set {_managedBy = newValue}
+    get {_storage._managedBy ?? String()}
+    set {_uniqueStorage()._managedBy = newValue}
   }
   /// Returns true if `managedBy` has been explicitly set.
-  public var hasManagedBy: Bool {self._managedBy != nil}
+  public var hasManagedBy: Bool {_storage._managedBy != nil}
   /// Clears the value of `managedBy`. Subsequent reads from it will return its default value.
-  public mutating func clearManagedBy() {self._managedBy = nil}
+  public mutating func clearManagedBy() {_uniqueStorage()._managedBy = nil}
 
   /// Omitted = leave unchanged; "" = the agent's default; otherwise a level the
   /// job's agent lists, as on CreateCronJobRequest.
   public var effort: String {
-    get {_effort ?? String()}
-    set {_effort = newValue}
+    get {_storage._effort ?? String()}
+    set {_uniqueStorage()._effort = newValue}
   }
   /// Returns true if `effort` has been explicitly set.
-  public var hasEffort: Bool {self._effort != nil}
+  public var hasEffort: Bool {_storage._effort != nil}
   /// Clears the value of `effort`. Subsequent reads from it will return its default value.
-  public mutating func clearEffort() {self._effort = nil}
+  public mutating func clearEffort() {_uniqueStorage()._effort = nil}
 
   /// Omitted = leave unchanged; "" = start a new session on each fire again;
   /// otherwise a chat, as on CreateCronJobRequest.
   public var targetChatID: String {
-    get {_targetChatID ?? String()}
-    set {_targetChatID = newValue}
+    get {_storage._targetChatID ?? String()}
+    set {_uniqueStorage()._targetChatID = newValue}
   }
   /// Returns true if `targetChatID` has been explicitly set.
-  public var hasTargetChatID: Bool {self._targetChatID != nil}
+  public var hasTargetChatID: Bool {_storage._targetChatID != nil}
   /// Clears the value of `targetChatID`. Subsequent reads from it will return its default value.
-  public mutating func clearTargetChatID() {self._targetChatID = nil}
+  public mutating func clearTargetChatID() {_uniqueStorage()._targetChatID = nil}
+
+  /// Omitted = leave unchanged; otherwise as on CreateCronJobRequest.
+  public var maxConcurrentRunCount: Int32 {
+    get {_storage._maxConcurrentRunCount ?? 0}
+    set {_uniqueStorage()._maxConcurrentRunCount = newValue}
+  }
+  /// Returns true if `maxConcurrentRunCount` has been explicitly set.
+  public var hasMaxConcurrentRunCount: Bool {_storage._maxConcurrentRunCount != nil}
+  /// Clears the value of `maxConcurrentRunCount`. Subsequent reads from it will return its default value.
+  public mutating func clearMaxConcurrentRunCount() {_uniqueStorage()._maxConcurrentRunCount = nil}
+
+  public var shouldRespectSystemLoad: Bool {
+    get {_storage._shouldRespectSystemLoad ?? false}
+    set {_uniqueStorage()._shouldRespectSystemLoad = newValue}
+  }
+  /// Returns true if `shouldRespectSystemLoad` has been explicitly set.
+  public var hasShouldRespectSystemLoad: Bool {_storage._shouldRespectSystemLoad != nil}
+  /// Clears the value of `shouldRespectSystemLoad`. Subsequent reads from it will return its default value.
+  public mutating func clearShouldRespectSystemLoad() {_uniqueStorage()._shouldRespectSystemLoad = nil}
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
 
-  fileprivate var _name: String? = nil
-  fileprivate var _prompt: String? = nil
-  fileprivate var _schedule: String? = nil
-  fileprivate var _timezone: String? = nil
-  fileprivate var _isEnabled: Bool? = nil
-  fileprivate var _agentName: String? = nil
-  fileprivate var _model: String? = nil
-  fileprivate var _gateCommand: String? = nil
-  fileprivate var _shouldRunSetupCommand: Bool? = nil
-  fileprivate var _isZeroOutput: Bool? = nil
-  fileprivate var _concurrencyPolicy: Bossanova_V1_CronJobConcurrencyPolicy? = nil
-  fileprivate var _managedBy: String? = nil
-  fileprivate var _effort: String? = nil
-  fileprivate var _targetChatID: String? = nil
+  fileprivate var _storage = _StorageClass.defaultInstance
 }
 
 public nonisolated struct Bossanova_V1_UpdateCronJobResponse: Sendable {
@@ -19203,103 +19258,181 @@ nonisolated extension Bossanova_V1_GitHubCredentialState: SwiftProtobuf.Message,
 
 nonisolated extension Bossanova_V1_CreateCronJobRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".CreateCronJobRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}repo_id\0\u{1}name\0\u{1}prompt\0\u{1}schedule\0\u{1}timezone\0\u{3}is_enabled\0\u{3}agent_name\0\u{1}model\0\u{3}gate_command\0\u{3}should_run_setup_command\0\u{3}is_zero_output\0\u{3}concurrency_policy\0\u{3}managed_by\0\u{1}effort\0\u{3}target_chat_id\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}repo_id\0\u{1}name\0\u{1}prompt\0\u{1}schedule\0\u{1}timezone\0\u{3}is_enabled\0\u{3}agent_name\0\u{1}model\0\u{3}gate_command\0\u{3}should_run_setup_command\0\u{3}is_zero_output\0\u{3}concurrency_policy\0\u{3}managed_by\0\u{1}effort\0\u{3}target_chat_id\0\u{3}max_concurrent_run_count\0\u{3}should_respect_system_load\0")
+
+  fileprivate class _StorageClass {
+    var _repoID: String = String()
+    var _name: String = String()
+    var _prompt: String = String()
+    var _schedule: String = String()
+    var _timezone: String = String()
+    var _isEnabled: Bool = false
+    var _agentName: String = String()
+    var _model: String = String()
+    var _gateCommand: String = String()
+    var _shouldRunSetupCommand: Bool? = nil
+    var _isZeroOutput: Bool? = nil
+    var _concurrencyPolicy: Bossanova_V1_CronJobConcurrencyPolicy? = nil
+    var _managedBy: String = String()
+    var _effort: String = String()
+    var _targetChatID: String = String()
+    var _maxConcurrentRunCount: Int32 = 0
+    var _shouldRespectSystemLoad: Bool = false
+
+      // This property is used as the initial default value for new instances of the type.
+      // The type itself is protecting the reference to its storage via CoW semantics.
+      // This will force a copy to be made of this reference when the first mutation occurs;
+      // hence, it is safe to mark this as `nonisolated(unsafe)`.
+      static nonisolated(unsafe) let defaultInstance = _StorageClass()
+
+    private init() {}
+
+    init(copying source: _StorageClass) {
+      _repoID = source._repoID
+      _name = source._name
+      _prompt = source._prompt
+      _schedule = source._schedule
+      _timezone = source._timezone
+      _isEnabled = source._isEnabled
+      _agentName = source._agentName
+      _model = source._model
+      _gateCommand = source._gateCommand
+      _shouldRunSetupCommand = source._shouldRunSetupCommand
+      _isZeroOutput = source._isZeroOutput
+      _concurrencyPolicy = source._concurrencyPolicy
+      _managedBy = source._managedBy
+      _effort = source._effort
+      _targetChatID = source._targetChatID
+      _maxConcurrentRunCount = source._maxConcurrentRunCount
+      _shouldRespectSystemLoad = source._shouldRespectSystemLoad
+    }
+  }
+
+  fileprivate mutating func _uniqueStorage() -> _StorageClass {
+    if !isKnownUniquelyReferenced(&_storage) {
+      _storage = _StorageClass(copying: _storage)
+    }
+    return _storage
+  }
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
-    while let fieldNumber = try decoder.nextFieldNumber() {
-      // The use of inline closures is to circumvent an issue where the compiler
-      // allocates stack space for every case branch when no optimizations are
-      // enabled. https://github.com/apple/swift-protobuf/issues/1034
-      switch fieldNumber {
-      case 1: try { try decoder.decodeSingularStringField(value: &self.repoID) }()
-      case 2: try { try decoder.decodeSingularStringField(value: &self.name) }()
-      case 3: try { try decoder.decodeSingularStringField(value: &self.prompt) }()
-      case 4: try { try decoder.decodeSingularStringField(value: &self.schedule) }()
-      case 5: try { try decoder.decodeSingularStringField(value: &self.timezone) }()
-      case 6: try { try decoder.decodeSingularBoolField(value: &self.isEnabled) }()
-      case 7: try { try decoder.decodeSingularStringField(value: &self.agentName) }()
-      case 8: try { try decoder.decodeSingularStringField(value: &self.model) }()
-      case 9: try { try decoder.decodeSingularStringField(value: &self.gateCommand) }()
-      case 10: try { try decoder.decodeSingularBoolField(value: &self._shouldRunSetupCommand) }()
-      case 11: try { try decoder.decodeSingularBoolField(value: &self._isZeroOutput) }()
-      case 12: try { try decoder.decodeSingularEnumField(value: &self._concurrencyPolicy) }()
-      case 13: try { try decoder.decodeSingularStringField(value: &self.managedBy) }()
-      case 14: try { try decoder.decodeSingularStringField(value: &self.effort) }()
-      case 15: try { try decoder.decodeSingularStringField(value: &self.targetChatID) }()
-      default: break
+    _ = _uniqueStorage()
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      while let fieldNumber = try decoder.nextFieldNumber() {
+        // The use of inline closures is to circumvent an issue where the compiler
+        // allocates stack space for every case branch when no optimizations are
+        // enabled. https://github.com/apple/swift-protobuf/issues/1034
+        switch fieldNumber {
+        case 1: try { try decoder.decodeSingularStringField(value: &_storage._repoID) }()
+        case 2: try { try decoder.decodeSingularStringField(value: &_storage._name) }()
+        case 3: try { try decoder.decodeSingularStringField(value: &_storage._prompt) }()
+        case 4: try { try decoder.decodeSingularStringField(value: &_storage._schedule) }()
+        case 5: try { try decoder.decodeSingularStringField(value: &_storage._timezone) }()
+        case 6: try { try decoder.decodeSingularBoolField(value: &_storage._isEnabled) }()
+        case 7: try { try decoder.decodeSingularStringField(value: &_storage._agentName) }()
+        case 8: try { try decoder.decodeSingularStringField(value: &_storage._model) }()
+        case 9: try { try decoder.decodeSingularStringField(value: &_storage._gateCommand) }()
+        case 10: try { try decoder.decodeSingularBoolField(value: &_storage._shouldRunSetupCommand) }()
+        case 11: try { try decoder.decodeSingularBoolField(value: &_storage._isZeroOutput) }()
+        case 12: try { try decoder.decodeSingularEnumField(value: &_storage._concurrencyPolicy) }()
+        case 13: try { try decoder.decodeSingularStringField(value: &_storage._managedBy) }()
+        case 14: try { try decoder.decodeSingularStringField(value: &_storage._effort) }()
+        case 15: try { try decoder.decodeSingularStringField(value: &_storage._targetChatID) }()
+        case 16: try { try decoder.decodeSingularInt32Field(value: &_storage._maxConcurrentRunCount) }()
+        case 17: try { try decoder.decodeSingularBoolField(value: &_storage._shouldRespectSystemLoad) }()
+        default: break
+        }
       }
     }
   }
 
   public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
-    // The use of inline closures is to circumvent an issue where the compiler
-    // allocates stack space for every if/case branch local when no optimizations
-    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
-    // https://github.com/apple/swift-protobuf/issues/1182
-    if !self.repoID.isEmpty {
-      try visitor.visitSingularStringField(value: self.repoID, fieldNumber: 1)
-    }
-    if !self.name.isEmpty {
-      try visitor.visitSingularStringField(value: self.name, fieldNumber: 2)
-    }
-    if !self.prompt.isEmpty {
-      try visitor.visitSingularStringField(value: self.prompt, fieldNumber: 3)
-    }
-    if !self.schedule.isEmpty {
-      try visitor.visitSingularStringField(value: self.schedule, fieldNumber: 4)
-    }
-    if !self.timezone.isEmpty {
-      try visitor.visitSingularStringField(value: self.timezone, fieldNumber: 5)
-    }
-    if self.isEnabled != false {
-      try visitor.visitSingularBoolField(value: self.isEnabled, fieldNumber: 6)
-    }
-    if !self.agentName.isEmpty {
-      try visitor.visitSingularStringField(value: self.agentName, fieldNumber: 7)
-    }
-    if !self.model.isEmpty {
-      try visitor.visitSingularStringField(value: self.model, fieldNumber: 8)
-    }
-    if !self.gateCommand.isEmpty {
-      try visitor.visitSingularStringField(value: self.gateCommand, fieldNumber: 9)
-    }
-    try { if let v = self._shouldRunSetupCommand {
-      try visitor.visitSingularBoolField(value: v, fieldNumber: 10)
-    } }()
-    try { if let v = self._isZeroOutput {
-      try visitor.visitSingularBoolField(value: v, fieldNumber: 11)
-    } }()
-    try { if let v = self._concurrencyPolicy {
-      try visitor.visitSingularEnumField(value: v, fieldNumber: 12)
-    } }()
-    if !self.managedBy.isEmpty {
-      try visitor.visitSingularStringField(value: self.managedBy, fieldNumber: 13)
-    }
-    if !self.effort.isEmpty {
-      try visitor.visitSingularStringField(value: self.effort, fieldNumber: 14)
-    }
-    if !self.targetChatID.isEmpty {
-      try visitor.visitSingularStringField(value: self.targetChatID, fieldNumber: 15)
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every if/case branch local when no optimizations
+      // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+      // https://github.com/apple/swift-protobuf/issues/1182
+      if !_storage._repoID.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._repoID, fieldNumber: 1)
+      }
+      if !_storage._name.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._name, fieldNumber: 2)
+      }
+      if !_storage._prompt.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._prompt, fieldNumber: 3)
+      }
+      if !_storage._schedule.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._schedule, fieldNumber: 4)
+      }
+      if !_storage._timezone.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._timezone, fieldNumber: 5)
+      }
+      if _storage._isEnabled != false {
+        try visitor.visitSingularBoolField(value: _storage._isEnabled, fieldNumber: 6)
+      }
+      if !_storage._agentName.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._agentName, fieldNumber: 7)
+      }
+      if !_storage._model.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._model, fieldNumber: 8)
+      }
+      if !_storage._gateCommand.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._gateCommand, fieldNumber: 9)
+      }
+      try { if let v = _storage._shouldRunSetupCommand {
+        try visitor.visitSingularBoolField(value: v, fieldNumber: 10)
+      } }()
+      try { if let v = _storage._isZeroOutput {
+        try visitor.visitSingularBoolField(value: v, fieldNumber: 11)
+      } }()
+      try { if let v = _storage._concurrencyPolicy {
+        try visitor.visitSingularEnumField(value: v, fieldNumber: 12)
+      } }()
+      if !_storage._managedBy.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._managedBy, fieldNumber: 13)
+      }
+      if !_storage._effort.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._effort, fieldNumber: 14)
+      }
+      if !_storage._targetChatID.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._targetChatID, fieldNumber: 15)
+      }
+      if _storage._maxConcurrentRunCount != 0 {
+        try visitor.visitSingularInt32Field(value: _storage._maxConcurrentRunCount, fieldNumber: 16)
+      }
+      if _storage._shouldRespectSystemLoad != false {
+        try visitor.visitSingularBoolField(value: _storage._shouldRespectSystemLoad, fieldNumber: 17)
+      }
     }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Bossanova_V1_CreateCronJobRequest, rhs: Bossanova_V1_CreateCronJobRequest) -> Bool {
-    if lhs.repoID != rhs.repoID {return false}
-    if lhs.name != rhs.name {return false}
-    if lhs.prompt != rhs.prompt {return false}
-    if lhs.schedule != rhs.schedule {return false}
-    if lhs.timezone != rhs.timezone {return false}
-    if lhs.isEnabled != rhs.isEnabled {return false}
-    if lhs.agentName != rhs.agentName {return false}
-    if lhs.model != rhs.model {return false}
-    if lhs.gateCommand != rhs.gateCommand {return false}
-    if lhs._shouldRunSetupCommand != rhs._shouldRunSetupCommand {return false}
-    if lhs._isZeroOutput != rhs._isZeroOutput {return false}
-    if lhs._concurrencyPolicy != rhs._concurrencyPolicy {return false}
-    if lhs.managedBy != rhs.managedBy {return false}
-    if lhs.effort != rhs.effort {return false}
-    if lhs.targetChatID != rhs.targetChatID {return false}
+    if lhs._storage !== rhs._storage {
+      let storagesAreEqual: Bool = withExtendedLifetime((lhs._storage, rhs._storage)) { (_args: (_StorageClass, _StorageClass)) in
+        let _storage = _args.0
+        let rhs_storage = _args.1
+        if _storage._repoID != rhs_storage._repoID {return false}
+        if _storage._name != rhs_storage._name {return false}
+        if _storage._prompt != rhs_storage._prompt {return false}
+        if _storage._schedule != rhs_storage._schedule {return false}
+        if _storage._timezone != rhs_storage._timezone {return false}
+        if _storage._isEnabled != rhs_storage._isEnabled {return false}
+        if _storage._agentName != rhs_storage._agentName {return false}
+        if _storage._model != rhs_storage._model {return false}
+        if _storage._gateCommand != rhs_storage._gateCommand {return false}
+        if _storage._shouldRunSetupCommand != rhs_storage._shouldRunSetupCommand {return false}
+        if _storage._isZeroOutput != rhs_storage._isZeroOutput {return false}
+        if _storage._concurrencyPolicy != rhs_storage._concurrencyPolicy {return false}
+        if _storage._managedBy != rhs_storage._managedBy {return false}
+        if _storage._effort != rhs_storage._effort {return false}
+        if _storage._targetChatID != rhs_storage._targetChatID {return false}
+        if _storage._maxConcurrentRunCount != rhs_storage._maxConcurrentRunCount {return false}
+        if _storage._shouldRespectSystemLoad != rhs_storage._shouldRespectSystemLoad {return false}
+        return true
+      }
+      if !storagesAreEqual {return false}
+    }
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -19469,103 +19602,181 @@ nonisolated extension Bossanova_V1_GetCronJobResponse: SwiftProtobuf.Message, Sw
 
 nonisolated extension Bossanova_V1_UpdateCronJobRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".UpdateCronJobRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{1}name\0\u{1}prompt\0\u{1}schedule\0\u{1}timezone\0\u{3}is_enabled\0\u{3}agent_name\0\u{1}model\0\u{3}gate_command\0\u{3}should_run_setup_command\0\u{3}is_zero_output\0\u{3}concurrency_policy\0\u{3}managed_by\0\u{1}effort\0\u{3}target_chat_id\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{1}name\0\u{1}prompt\0\u{1}schedule\0\u{1}timezone\0\u{3}is_enabled\0\u{3}agent_name\0\u{1}model\0\u{3}gate_command\0\u{3}should_run_setup_command\0\u{3}is_zero_output\0\u{3}concurrency_policy\0\u{3}managed_by\0\u{1}effort\0\u{3}target_chat_id\0\u{3}max_concurrent_run_count\0\u{3}should_respect_system_load\0")
+
+  fileprivate class _StorageClass {
+    var _id: String = String()
+    var _name: String? = nil
+    var _prompt: String? = nil
+    var _schedule: String? = nil
+    var _timezone: String? = nil
+    var _isEnabled: Bool? = nil
+    var _agentName: String? = nil
+    var _model: String? = nil
+    var _gateCommand: String? = nil
+    var _shouldRunSetupCommand: Bool? = nil
+    var _isZeroOutput: Bool? = nil
+    var _concurrencyPolicy: Bossanova_V1_CronJobConcurrencyPolicy? = nil
+    var _managedBy: String? = nil
+    var _effort: String? = nil
+    var _targetChatID: String? = nil
+    var _maxConcurrentRunCount: Int32? = nil
+    var _shouldRespectSystemLoad: Bool? = nil
+
+      // This property is used as the initial default value for new instances of the type.
+      // The type itself is protecting the reference to its storage via CoW semantics.
+      // This will force a copy to be made of this reference when the first mutation occurs;
+      // hence, it is safe to mark this as `nonisolated(unsafe)`.
+      static nonisolated(unsafe) let defaultInstance = _StorageClass()
+
+    private init() {}
+
+    init(copying source: _StorageClass) {
+      _id = source._id
+      _name = source._name
+      _prompt = source._prompt
+      _schedule = source._schedule
+      _timezone = source._timezone
+      _isEnabled = source._isEnabled
+      _agentName = source._agentName
+      _model = source._model
+      _gateCommand = source._gateCommand
+      _shouldRunSetupCommand = source._shouldRunSetupCommand
+      _isZeroOutput = source._isZeroOutput
+      _concurrencyPolicy = source._concurrencyPolicy
+      _managedBy = source._managedBy
+      _effort = source._effort
+      _targetChatID = source._targetChatID
+      _maxConcurrentRunCount = source._maxConcurrentRunCount
+      _shouldRespectSystemLoad = source._shouldRespectSystemLoad
+    }
+  }
+
+  fileprivate mutating func _uniqueStorage() -> _StorageClass {
+    if !isKnownUniquelyReferenced(&_storage) {
+      _storage = _StorageClass(copying: _storage)
+    }
+    return _storage
+  }
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
-    while let fieldNumber = try decoder.nextFieldNumber() {
-      // The use of inline closures is to circumvent an issue where the compiler
-      // allocates stack space for every case branch when no optimizations are
-      // enabled. https://github.com/apple/swift-protobuf/issues/1034
-      switch fieldNumber {
-      case 1: try { try decoder.decodeSingularStringField(value: &self.id) }()
-      case 2: try { try decoder.decodeSingularStringField(value: &self._name) }()
-      case 3: try { try decoder.decodeSingularStringField(value: &self._prompt) }()
-      case 4: try { try decoder.decodeSingularStringField(value: &self._schedule) }()
-      case 5: try { try decoder.decodeSingularStringField(value: &self._timezone) }()
-      case 6: try { try decoder.decodeSingularBoolField(value: &self._isEnabled) }()
-      case 7: try { try decoder.decodeSingularStringField(value: &self._agentName) }()
-      case 8: try { try decoder.decodeSingularStringField(value: &self._model) }()
-      case 9: try { try decoder.decodeSingularStringField(value: &self._gateCommand) }()
-      case 10: try { try decoder.decodeSingularBoolField(value: &self._shouldRunSetupCommand) }()
-      case 11: try { try decoder.decodeSingularBoolField(value: &self._isZeroOutput) }()
-      case 12: try { try decoder.decodeSingularEnumField(value: &self._concurrencyPolicy) }()
-      case 13: try { try decoder.decodeSingularStringField(value: &self._managedBy) }()
-      case 14: try { try decoder.decodeSingularStringField(value: &self._effort) }()
-      case 15: try { try decoder.decodeSingularStringField(value: &self._targetChatID) }()
-      default: break
+    _ = _uniqueStorage()
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      while let fieldNumber = try decoder.nextFieldNumber() {
+        // The use of inline closures is to circumvent an issue where the compiler
+        // allocates stack space for every case branch when no optimizations are
+        // enabled. https://github.com/apple/swift-protobuf/issues/1034
+        switch fieldNumber {
+        case 1: try { try decoder.decodeSingularStringField(value: &_storage._id) }()
+        case 2: try { try decoder.decodeSingularStringField(value: &_storage._name) }()
+        case 3: try { try decoder.decodeSingularStringField(value: &_storage._prompt) }()
+        case 4: try { try decoder.decodeSingularStringField(value: &_storage._schedule) }()
+        case 5: try { try decoder.decodeSingularStringField(value: &_storage._timezone) }()
+        case 6: try { try decoder.decodeSingularBoolField(value: &_storage._isEnabled) }()
+        case 7: try { try decoder.decodeSingularStringField(value: &_storage._agentName) }()
+        case 8: try { try decoder.decodeSingularStringField(value: &_storage._model) }()
+        case 9: try { try decoder.decodeSingularStringField(value: &_storage._gateCommand) }()
+        case 10: try { try decoder.decodeSingularBoolField(value: &_storage._shouldRunSetupCommand) }()
+        case 11: try { try decoder.decodeSingularBoolField(value: &_storage._isZeroOutput) }()
+        case 12: try { try decoder.decodeSingularEnumField(value: &_storage._concurrencyPolicy) }()
+        case 13: try { try decoder.decodeSingularStringField(value: &_storage._managedBy) }()
+        case 14: try { try decoder.decodeSingularStringField(value: &_storage._effort) }()
+        case 15: try { try decoder.decodeSingularStringField(value: &_storage._targetChatID) }()
+        case 16: try { try decoder.decodeSingularInt32Field(value: &_storage._maxConcurrentRunCount) }()
+        case 17: try { try decoder.decodeSingularBoolField(value: &_storage._shouldRespectSystemLoad) }()
+        default: break
+        }
       }
     }
   }
 
   public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
-    // The use of inline closures is to circumvent an issue where the compiler
-    // allocates stack space for every if/case branch local when no optimizations
-    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
-    // https://github.com/apple/swift-protobuf/issues/1182
-    if !self.id.isEmpty {
-      try visitor.visitSingularStringField(value: self.id, fieldNumber: 1)
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every if/case branch local when no optimizations
+      // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+      // https://github.com/apple/swift-protobuf/issues/1182
+      if !_storage._id.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._id, fieldNumber: 1)
+      }
+      try { if let v = _storage._name {
+        try visitor.visitSingularStringField(value: v, fieldNumber: 2)
+      } }()
+      try { if let v = _storage._prompt {
+        try visitor.visitSingularStringField(value: v, fieldNumber: 3)
+      } }()
+      try { if let v = _storage._schedule {
+        try visitor.visitSingularStringField(value: v, fieldNumber: 4)
+      } }()
+      try { if let v = _storage._timezone {
+        try visitor.visitSingularStringField(value: v, fieldNumber: 5)
+      } }()
+      try { if let v = _storage._isEnabled {
+        try visitor.visitSingularBoolField(value: v, fieldNumber: 6)
+      } }()
+      try { if let v = _storage._agentName {
+        try visitor.visitSingularStringField(value: v, fieldNumber: 7)
+      } }()
+      try { if let v = _storage._model {
+        try visitor.visitSingularStringField(value: v, fieldNumber: 8)
+      } }()
+      try { if let v = _storage._gateCommand {
+        try visitor.visitSingularStringField(value: v, fieldNumber: 9)
+      } }()
+      try { if let v = _storage._shouldRunSetupCommand {
+        try visitor.visitSingularBoolField(value: v, fieldNumber: 10)
+      } }()
+      try { if let v = _storage._isZeroOutput {
+        try visitor.visitSingularBoolField(value: v, fieldNumber: 11)
+      } }()
+      try { if let v = _storage._concurrencyPolicy {
+        try visitor.visitSingularEnumField(value: v, fieldNumber: 12)
+      } }()
+      try { if let v = _storage._managedBy {
+        try visitor.visitSingularStringField(value: v, fieldNumber: 13)
+      } }()
+      try { if let v = _storage._effort {
+        try visitor.visitSingularStringField(value: v, fieldNumber: 14)
+      } }()
+      try { if let v = _storage._targetChatID {
+        try visitor.visitSingularStringField(value: v, fieldNumber: 15)
+      } }()
+      try { if let v = _storage._maxConcurrentRunCount {
+        try visitor.visitSingularInt32Field(value: v, fieldNumber: 16)
+      } }()
+      try { if let v = _storage._shouldRespectSystemLoad {
+        try visitor.visitSingularBoolField(value: v, fieldNumber: 17)
+      } }()
     }
-    try { if let v = self._name {
-      try visitor.visitSingularStringField(value: v, fieldNumber: 2)
-    } }()
-    try { if let v = self._prompt {
-      try visitor.visitSingularStringField(value: v, fieldNumber: 3)
-    } }()
-    try { if let v = self._schedule {
-      try visitor.visitSingularStringField(value: v, fieldNumber: 4)
-    } }()
-    try { if let v = self._timezone {
-      try visitor.visitSingularStringField(value: v, fieldNumber: 5)
-    } }()
-    try { if let v = self._isEnabled {
-      try visitor.visitSingularBoolField(value: v, fieldNumber: 6)
-    } }()
-    try { if let v = self._agentName {
-      try visitor.visitSingularStringField(value: v, fieldNumber: 7)
-    } }()
-    try { if let v = self._model {
-      try visitor.visitSingularStringField(value: v, fieldNumber: 8)
-    } }()
-    try { if let v = self._gateCommand {
-      try visitor.visitSingularStringField(value: v, fieldNumber: 9)
-    } }()
-    try { if let v = self._shouldRunSetupCommand {
-      try visitor.visitSingularBoolField(value: v, fieldNumber: 10)
-    } }()
-    try { if let v = self._isZeroOutput {
-      try visitor.visitSingularBoolField(value: v, fieldNumber: 11)
-    } }()
-    try { if let v = self._concurrencyPolicy {
-      try visitor.visitSingularEnumField(value: v, fieldNumber: 12)
-    } }()
-    try { if let v = self._managedBy {
-      try visitor.visitSingularStringField(value: v, fieldNumber: 13)
-    } }()
-    try { if let v = self._effort {
-      try visitor.visitSingularStringField(value: v, fieldNumber: 14)
-    } }()
-    try { if let v = self._targetChatID {
-      try visitor.visitSingularStringField(value: v, fieldNumber: 15)
-    } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Bossanova_V1_UpdateCronJobRequest, rhs: Bossanova_V1_UpdateCronJobRequest) -> Bool {
-    if lhs.id != rhs.id {return false}
-    if lhs._name != rhs._name {return false}
-    if lhs._prompt != rhs._prompt {return false}
-    if lhs._schedule != rhs._schedule {return false}
-    if lhs._timezone != rhs._timezone {return false}
-    if lhs._isEnabled != rhs._isEnabled {return false}
-    if lhs._agentName != rhs._agentName {return false}
-    if lhs._model != rhs._model {return false}
-    if lhs._gateCommand != rhs._gateCommand {return false}
-    if lhs._shouldRunSetupCommand != rhs._shouldRunSetupCommand {return false}
-    if lhs._isZeroOutput != rhs._isZeroOutput {return false}
-    if lhs._concurrencyPolicy != rhs._concurrencyPolicy {return false}
-    if lhs._managedBy != rhs._managedBy {return false}
-    if lhs._effort != rhs._effort {return false}
-    if lhs._targetChatID != rhs._targetChatID {return false}
+    if lhs._storage !== rhs._storage {
+      let storagesAreEqual: Bool = withExtendedLifetime((lhs._storage, rhs._storage)) { (_args: (_StorageClass, _StorageClass)) in
+        let _storage = _args.0
+        let rhs_storage = _args.1
+        if _storage._id != rhs_storage._id {return false}
+        if _storage._name != rhs_storage._name {return false}
+        if _storage._prompt != rhs_storage._prompt {return false}
+        if _storage._schedule != rhs_storage._schedule {return false}
+        if _storage._timezone != rhs_storage._timezone {return false}
+        if _storage._isEnabled != rhs_storage._isEnabled {return false}
+        if _storage._agentName != rhs_storage._agentName {return false}
+        if _storage._model != rhs_storage._model {return false}
+        if _storage._gateCommand != rhs_storage._gateCommand {return false}
+        if _storage._shouldRunSetupCommand != rhs_storage._shouldRunSetupCommand {return false}
+        if _storage._isZeroOutput != rhs_storage._isZeroOutput {return false}
+        if _storage._concurrencyPolicy != rhs_storage._concurrencyPolicy {return false}
+        if _storage._managedBy != rhs_storage._managedBy {return false}
+        if _storage._effort != rhs_storage._effort {return false}
+        if _storage._targetChatID != rhs_storage._targetChatID {return false}
+        if _storage._maxConcurrentRunCount != rhs_storage._maxConcurrentRunCount {return false}
+        if _storage._shouldRespectSystemLoad != rhs_storage._shouldRespectSystemLoad {return false}
+        return true
+      }
+      if !storagesAreEqual {return false}
+    }
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

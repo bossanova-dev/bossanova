@@ -51,6 +51,8 @@
       "runSetupCommand": false,
       "zeroOutput": true,
       "concurrencyPolicy": "allow-concurrent",
+      "maxConcurrentRuns": 3,
+      "respectSystemLoad": true,
       "enabled": false
     }
   ],

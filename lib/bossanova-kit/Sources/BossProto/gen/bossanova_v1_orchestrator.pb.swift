@@ -1542,6 +1542,81 @@ public nonisolated struct Bossanova_V1_ProxyListSessionsResponse: Sendable {
   public init() {}
 }
 
+/// ProxyStreamSessionsRequest opens a live session list.
+public nonisolated struct Bossanova_V1_ProxyStreamSessionsRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// The list to follow, read as ProxyListSessions reads it.
+  public var list: Bossanova_V1_ProxyListSessionsRequest {
+    get {_list ?? Bossanova_V1_ProxyListSessionsRequest()}
+    set {_list = newValue}
+  }
+  /// Returns true if `list` has been explicitly set.
+  public var hasList: Bool {self._list != nil}
+  /// Clears the value of `list`. Subsequent reads from it will return its default value.
+  public mutating func clearList() {self._list = nil}
+
+  /// The rows the client already holds from an earlier stream of the same list.
+  /// The first response leaves out those that have not changed.
+  public var known: [Bossanova_V1_SessionRevision] = []
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _list: Bossanova_V1_ProxyListSessionsRequest? = nil
+}
+
+/// SessionRevision names one version of a session's row.
+public nonisolated struct Bossanova_V1_SessionRevision: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var sessionID: String = String()
+
+  /// Opaque: equal means the row has not changed.
+  public var revision: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// ProxyStreamSessionsResponse is one change to a live session list.
+public nonisolated struct Bossanova_V1_ProxyStreamSessionsResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// Rows that are new or changed.
+  public var sessions: [Bossanova_V1_Session] = []
+
+  /// The revision of each entry in `sessions`, in the same order.
+  public var revisions: [String] = []
+
+  /// Whether `session_ids` is set, which tells an empty list from an unchanged
+  /// one. Always true on the first response.
+  public var hasSessionIds_p: Bool = false
+
+  /// Every session in the list, in list order, sent when the order or the set
+  /// of sessions changed. A session missing from it has left the list.
+  public var sessionIds: [String] = []
+
+  /// Organizations whose read failed, as ProxyListSessionsResponse lists them.
+  /// Replaces the previous response's.
+  public var failedOrganizations: [Bossanova_V1_OrganizationSessionReadFailure] = []
+
+  /// True on a keepalive, whose other fields say nothing.
+  public var isKeepalive: Bool = false
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
 /// Deprecated: use ProxyListSessions with organization_id instead.
 ///
 /// NOTE: This message was marked as deprecated in the .proto file.
@@ -4819,6 +4894,17 @@ public nonisolated struct Bossanova_V1_ProxyCreateCronJobRequest: @unchecked Sen
     set {_uniqueStorage()._targetChatID = newValue}
   }
 
+  /// Mirror CreateCronJobRequest in daemon.proto. Additive: older clients omit them.
+  public var maxConcurrentRunCount: Int32 {
+    get {_storage._maxConcurrentRunCount}
+    set {_uniqueStorage()._maxConcurrentRunCount = newValue}
+  }
+
+  public var shouldRespectSystemLoad: Bool {
+    get {_storage._shouldRespectSystemLoad}
+    set {_uniqueStorage()._shouldRespectSystemLoad = newValue}
+  }
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -5014,6 +5100,25 @@ public nonisolated struct Bossanova_V1_ProxyUpdateCronJobRequest: @unchecked Sen
   public var hasTargetChatID: Bool {_storage._targetChatID != nil}
   /// Clears the value of `targetChatID`. Subsequent reads from it will return its default value.
   public mutating func clearTargetChatID() {_uniqueStorage()._targetChatID = nil}
+
+  /// Mirror UpdateCronJobRequest in daemon.proto. Additive: older clients omit them.
+  public var maxConcurrentRunCount: Int32 {
+    get {_storage._maxConcurrentRunCount ?? 0}
+    set {_uniqueStorage()._maxConcurrentRunCount = newValue}
+  }
+  /// Returns true if `maxConcurrentRunCount` has been explicitly set.
+  public var hasMaxConcurrentRunCount: Bool {_storage._maxConcurrentRunCount != nil}
+  /// Clears the value of `maxConcurrentRunCount`. Subsequent reads from it will return its default value.
+  public mutating func clearMaxConcurrentRunCount() {_uniqueStorage()._maxConcurrentRunCount = nil}
+
+  public var shouldRespectSystemLoad: Bool {
+    get {_storage._shouldRespectSystemLoad ?? false}
+    set {_uniqueStorage()._shouldRespectSystemLoad = newValue}
+  }
+  /// Returns true if `shouldRespectSystemLoad` has been explicitly set.
+  public var hasShouldRespectSystemLoad: Bool {_storage._shouldRespectSystemLoad != nil}
+  /// Clears the value of `shouldRespectSystemLoad`. Subsequent reads from it will return its default value.
+  public mutating func clearShouldRespectSystemLoad() {_uniqueStorage()._shouldRespectSystemLoad = nil}
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -15506,6 +15611,135 @@ nonisolated extension Bossanova_V1_ProxyListSessionsResponse: SwiftProtobuf.Mess
   }
 }
 
+nonisolated extension Bossanova_V1_ProxyStreamSessionsRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ProxyStreamSessionsRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}list\0\u{1}known\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularMessageField(value: &self._list) }()
+      case 2: try { try decoder.decodeRepeatedMessageField(value: &self.known) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    try { if let v = self._list {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 1)
+    } }()
+    if !self.known.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.known, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Bossanova_V1_ProxyStreamSessionsRequest, rhs: Bossanova_V1_ProxyStreamSessionsRequest) -> Bool {
+    if lhs._list != rhs._list {return false}
+    if lhs.known != rhs.known {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Bossanova_V1_SessionRevision: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".SessionRevision"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}session_id\0\u{1}revision\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.sessionID) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.revision) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.sessionID.isEmpty {
+      try visitor.visitSingularStringField(value: self.sessionID, fieldNumber: 1)
+    }
+    if !self.revision.isEmpty {
+      try visitor.visitSingularStringField(value: self.revision, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Bossanova_V1_SessionRevision, rhs: Bossanova_V1_SessionRevision) -> Bool {
+    if lhs.sessionID != rhs.sessionID {return false}
+    if lhs.revision != rhs.revision {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Bossanova_V1_ProxyStreamSessionsResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ProxyStreamSessionsResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}sessions\0\u{1}revisions\0\u{3}has_session_ids\0\u{3}session_ids\0\u{3}failed_organizations\0\u{3}is_keepalive\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeRepeatedMessageField(value: &self.sessions) }()
+      case 2: try { try decoder.decodeRepeatedStringField(value: &self.revisions) }()
+      case 3: try { try decoder.decodeSingularBoolField(value: &self.hasSessionIds_p) }()
+      case 4: try { try decoder.decodeRepeatedStringField(value: &self.sessionIds) }()
+      case 5: try { try decoder.decodeRepeatedMessageField(value: &self.failedOrganizations) }()
+      case 6: try { try decoder.decodeSingularBoolField(value: &self.isKeepalive) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.sessions.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.sessions, fieldNumber: 1)
+    }
+    if !self.revisions.isEmpty {
+      try visitor.visitRepeatedStringField(value: self.revisions, fieldNumber: 2)
+    }
+    if self.hasSessionIds_p != false {
+      try visitor.visitSingularBoolField(value: self.hasSessionIds_p, fieldNumber: 3)
+    }
+    if !self.sessionIds.isEmpty {
+      try visitor.visitRepeatedStringField(value: self.sessionIds, fieldNumber: 4)
+    }
+    if !self.failedOrganizations.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.failedOrganizations, fieldNumber: 5)
+    }
+    if self.isKeepalive != false {
+      try visitor.visitSingularBoolField(value: self.isKeepalive, fieldNumber: 6)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Bossanova_V1_ProxyStreamSessionsResponse, rhs: Bossanova_V1_ProxyStreamSessionsResponse) -> Bool {
+    if lhs.sessions != rhs.sessions {return false}
+    if lhs.revisions != rhs.revisions {return false}
+    if lhs.hasSessionIds_p != rhs.hasSessionIds_p {return false}
+    if lhs.sessionIds != rhs.sessionIds {return false}
+    if lhs.failedOrganizations != rhs.failedOrganizations {return false}
+    if lhs.isKeepalive != rhs.isKeepalive {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
 nonisolated extension Bossanova_V1_ProxyListSessionsAcrossOrganizationsRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".ProxyListSessionsAcrossOrganizationsRequest"
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}repo_id\0\u{1}states\0\u{3}should_include_archived\0\u{3}daemon_id\0")
@@ -20708,7 +20942,7 @@ nonisolated extension Bossanova_V1_OrganizationCronJobReadFailure: SwiftProtobuf
 
 nonisolated extension Bossanova_V1_ProxyCreateCronJobRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".ProxyCreateCronJobRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}daemon_id\0\u{3}repo_id\0\u{1}name\0\u{1}prompt\0\u{1}schedule\0\u{1}timezone\0\u{3}is_enabled\0\u{3}agent_name\0\u{1}model\0\u{3}gate_command\0\u{3}should_run_setup_command\0\u{3}is_zero_output\0\u{3}concurrency_policy\0\u{3}managed_by\0\u{3}organization_id\0\u{3}sealed_body\0\u{1}effort\0\u{3}target_chat_id\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}daemon_id\0\u{3}repo_id\0\u{1}name\0\u{1}prompt\0\u{1}schedule\0\u{1}timezone\0\u{3}is_enabled\0\u{3}agent_name\0\u{1}model\0\u{3}gate_command\0\u{3}should_run_setup_command\0\u{3}is_zero_output\0\u{3}concurrency_policy\0\u{3}managed_by\0\u{3}organization_id\0\u{3}sealed_body\0\u{1}effort\0\u{3}target_chat_id\0\u{3}max_concurrent_run_count\0\u{3}should_respect_system_load\0")
 
   fileprivate class _StorageClass {
     var _daemonID: String = String()
@@ -20729,6 +20963,8 @@ nonisolated extension Bossanova_V1_ProxyCreateCronJobRequest: SwiftProtobuf.Mess
     var _sealedBody: Bossanova_V1_SealedBody? = nil
     var _effort: String = String()
     var _targetChatID: String = String()
+    var _maxConcurrentRunCount: Int32 = 0
+    var _shouldRespectSystemLoad: Bool = false
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -20757,6 +20993,8 @@ nonisolated extension Bossanova_V1_ProxyCreateCronJobRequest: SwiftProtobuf.Mess
       _sealedBody = source._sealedBody
       _effort = source._effort
       _targetChatID = source._targetChatID
+      _maxConcurrentRunCount = source._maxConcurrentRunCount
+      _shouldRespectSystemLoad = source._shouldRespectSystemLoad
     }
   }
 
@@ -20793,6 +21031,8 @@ nonisolated extension Bossanova_V1_ProxyCreateCronJobRequest: SwiftProtobuf.Mess
         case 16: try { try decoder.decodeSingularMessageField(value: &_storage._sealedBody) }()
         case 17: try { try decoder.decodeSingularStringField(value: &_storage._effort) }()
         case 18: try { try decoder.decodeSingularStringField(value: &_storage._targetChatID) }()
+        case 19: try { try decoder.decodeSingularInt32Field(value: &_storage._maxConcurrentRunCount) }()
+        case 20: try { try decoder.decodeSingularBoolField(value: &_storage._shouldRespectSystemLoad) }()
         default: break
         }
       }
@@ -20859,6 +21099,12 @@ nonisolated extension Bossanova_V1_ProxyCreateCronJobRequest: SwiftProtobuf.Mess
       if !_storage._targetChatID.isEmpty {
         try visitor.visitSingularStringField(value: _storage._targetChatID, fieldNumber: 18)
       }
+      if _storage._maxConcurrentRunCount != 0 {
+        try visitor.visitSingularInt32Field(value: _storage._maxConcurrentRunCount, fieldNumber: 19)
+      }
+      if _storage._shouldRespectSystemLoad != false {
+        try visitor.visitSingularBoolField(value: _storage._shouldRespectSystemLoad, fieldNumber: 20)
+      }
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -20886,6 +21132,8 @@ nonisolated extension Bossanova_V1_ProxyCreateCronJobRequest: SwiftProtobuf.Mess
         if _storage._sealedBody != rhs_storage._sealedBody {return false}
         if _storage._effort != rhs_storage._effort {return false}
         if _storage._targetChatID != rhs_storage._targetChatID {return false}
+        if _storage._maxConcurrentRunCount != rhs_storage._maxConcurrentRunCount {return false}
+        if _storage._shouldRespectSystemLoad != rhs_storage._shouldRespectSystemLoad {return false}
         return true
       }
       if !storagesAreEqual {return false}
@@ -20931,7 +21179,7 @@ nonisolated extension Bossanova_V1_ProxyCreateCronJobResponse: SwiftProtobuf.Mes
 
 nonisolated extension Bossanova_V1_ProxyUpdateCronJobRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".ProxyUpdateCronJobRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}daemon_id\0\u{1}id\0\u{1}name\0\u{1}prompt\0\u{1}schedule\0\u{1}timezone\0\u{3}is_enabled\0\u{3}agent_name\0\u{1}model\0\u{3}gate_command\0\u{3}should_run_setup_command\0\u{3}is_zero_output\0\u{3}concurrency_policy\0\u{3}managed_by\0\u{3}organization_id\0\u{3}sealed_body\0\u{1}effort\0\u{3}target_chat_id\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}daemon_id\0\u{1}id\0\u{1}name\0\u{1}prompt\0\u{1}schedule\0\u{1}timezone\0\u{3}is_enabled\0\u{3}agent_name\0\u{1}model\0\u{3}gate_command\0\u{3}should_run_setup_command\0\u{3}is_zero_output\0\u{3}concurrency_policy\0\u{3}managed_by\0\u{3}organization_id\0\u{3}sealed_body\0\u{1}effort\0\u{3}target_chat_id\0\u{3}max_concurrent_run_count\0\u{3}should_respect_system_load\0")
 
   fileprivate class _StorageClass {
     var _daemonID: String = String()
@@ -20952,6 +21200,8 @@ nonisolated extension Bossanova_V1_ProxyUpdateCronJobRequest: SwiftProtobuf.Mess
     var _sealedBody: Bossanova_V1_SealedBody? = nil
     var _effort: String? = nil
     var _targetChatID: String? = nil
+    var _maxConcurrentRunCount: Int32? = nil
+    var _shouldRespectSystemLoad: Bool? = nil
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -20980,6 +21230,8 @@ nonisolated extension Bossanova_V1_ProxyUpdateCronJobRequest: SwiftProtobuf.Mess
       _sealedBody = source._sealedBody
       _effort = source._effort
       _targetChatID = source._targetChatID
+      _maxConcurrentRunCount = source._maxConcurrentRunCount
+      _shouldRespectSystemLoad = source._shouldRespectSystemLoad
     }
   }
 
@@ -21016,6 +21268,8 @@ nonisolated extension Bossanova_V1_ProxyUpdateCronJobRequest: SwiftProtobuf.Mess
         case 16: try { try decoder.decodeSingularMessageField(value: &_storage._sealedBody) }()
         case 17: try { try decoder.decodeSingularStringField(value: &_storage._effort) }()
         case 18: try { try decoder.decodeSingularStringField(value: &_storage._targetChatID) }()
+        case 19: try { try decoder.decodeSingularInt32Field(value: &_storage._maxConcurrentRunCount) }()
+        case 20: try { try decoder.decodeSingularBoolField(value: &_storage._shouldRespectSystemLoad) }()
         default: break
         }
       }
@@ -21082,6 +21336,12 @@ nonisolated extension Bossanova_V1_ProxyUpdateCronJobRequest: SwiftProtobuf.Mess
       try { if let v = _storage._targetChatID {
         try visitor.visitSingularStringField(value: v, fieldNumber: 18)
       } }()
+      try { if let v = _storage._maxConcurrentRunCount {
+        try visitor.visitSingularInt32Field(value: v, fieldNumber: 19)
+      } }()
+      try { if let v = _storage._shouldRespectSystemLoad {
+        try visitor.visitSingularBoolField(value: v, fieldNumber: 20)
+      } }()
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -21109,6 +21369,8 @@ nonisolated extension Bossanova_V1_ProxyUpdateCronJobRequest: SwiftProtobuf.Mess
         if _storage._sealedBody != rhs_storage._sealedBody {return false}
         if _storage._effort != rhs_storage._effort {return false}
         if _storage._targetChatID != rhs_storage._targetChatID {return false}
+        if _storage._maxConcurrentRunCount != rhs_storage._maxConcurrentRunCount {return false}
+        if _storage._shouldRespectSystemLoad != rhs_storage._shouldRespectSystemLoad {return false}
         return true
       }
       if !storagesAreEqual {return false}

@@ -172,7 +172,7 @@ func TestJourney_ScheduledJobs_AC1_AC2_AC3_CLIAndTUIShareJobs(t *testing.T) {
 		if err := h.Driver.SendString("0 9 * * 1"); err != nil {
 			t.Fatal(err)
 		}
-		for range 7 {
+		for range 9 {
 			advanceCronFormField(t, h)
 		}
 		submitCronForm(t, h, "Add Scheduled Job")

@@ -17,12 +17,12 @@ type sendBroadcastOutput struct {
 // message is required and is a secret — it is stored verbatim and never
 // returned by any tool.
 type SendBroadcastArgs struct {
-	To            string `json:"to" jsonschema:"the audience selector, e.g. repo:<id>,agent:claude+account:<id>; valid keys are chat, session, repo, agent, account and daemon. Required: an empty selector is rejected, never read as everyone"`
+	To            string `json:"to" jsonschema:"audience selector, e.g. repo:<id>,agent:claude+account:<id>; keys: chat, session, repo, agent, account, daemon. Empty is rejected, never everyone"`
 	Message       string `json:"message" jsonschema:"the prompt body delivered to every resolved target (required; stored verbatim and never echoed back)"`
 	From          string `json:"from,omitempty" jsonschema:"the originating chat id (agent_session_id); empty = operator-issued with no origin"`
 	ExpiresIn     string `json:"expires_in,omitempty" jsonschema:"how long delivery keeps being retried, as a duration like 30m, 24h, 7d, 2w; default 24h, maximum 30d"`
 	IncludeOrigin bool   `json:"include_origin,omitempty" jsonschema:"deliver to the origin chat too when the selector matches it; off by default so a coordinator broadcasting to its own repo does not wake itself"`
-	CrossDaemon   bool   `json:"cross_daemon,omitempty" jsonschema:"ask bosso to also route this broadcast to OTHER daemons; off by default because a cross-daemon send wakes chats on machines you are not looking at. When set, bosso sends it to the tenant's other live daemons, each re-resolving the selector against its OWN chats. Best-effort: a daemon offline at fan-out never receives it (no queue), and more than 32 other daemons is REFUSED, not truncated. Pair it with a repo:/agent:/chat: selector; a daemon:<other-id> term is no substitute and matches no chat on any daemon"`
+	CrossDaemon   bool   `json:"cross_daemon,omitempty" jsonschema:"also send to the tenant's OTHER live daemons, each resolving the selector against its OWN chats; off by default because it wakes chats on machines you are not looking at. Best-effort: a daemon offline at fan-out never receives it, and more than 32 other daemons is REFUSED, not truncated. Pair it with a repo:/agent:/chat: selector; a daemon:<other-id> term is no substitute and matches no chat on any daemon"`
 }
 
 // RegisterBroadcastSubscriptionArgs is the typed argument struct for
@@ -30,7 +30,7 @@ type SendBroadcastArgs struct {
 // is stored verbatim and never returned by any tool.
 type RegisterBroadcastSubscriptionArgs struct {
 	On        string `json:"on" jsonschema:"the session outcome to wait for; one of completed, errored, settled (either)"`
-	To        string `json:"to" jsonschema:"the audience selector resolved at FIRE time, e.g. repo:<id>,agent:claude+account:<id>; valid keys are chat, session, repo, agent, account and daemon. Required: an empty selector is rejected, never read as everyone"`
+	To        string `json:"to" jsonschema:"audience selector, resolved at FIRE time, e.g. repo:<id>,agent:claude+account:<id>; keys: chat, session, repo, agent, account, daemon. Empty is rejected, never everyone"`
 	Message   string `json:"message" jsonschema:"the prompt body broadcast when the subscription fires (required; stored verbatim and never echoed back)"`
 	Session   string `json:"session" jsonschema:"the id of the session whose outcome fires this subscription (required)"`
 	From      string `json:"from,omitempty" jsonschema:"the registering chat id (agent_session_id); provenance only — it never narrows the audience"`
@@ -56,7 +56,7 @@ type CreateNoteArgs struct {
 // difference, so flattening either field would silently wipe tags on a
 // body-only edit.
 type UpdateNoteArgs struct {
-	RepoID string    `json:"repo_id" jsonschema:"the note's owning repo id (required, even locally; the hosted gateway routes by it). It routes but does NOT scope: the id alone selects the note, so repo_id is not a safety check"`
+	RepoID string    `json:"repo_id" jsonschema:"the note's repo id (required). It routes but does NOT scope, so it is not a safety check"`
 	ID     string    `json:"id" jsonschema:"the note id to update (required)"`
 	Body   *string   `json:"body,omitempty" jsonschema:"replacement note text; omit to leave the body unchanged"`
 	Tags   *[]string `json:"tags,omitempty" jsonschema:"REPLACES the note's entire tag set — it does not append. Supply an empty list to clear every tag, or omit the field entirely to leave the existing tags unchanged"`
@@ -261,20 +261,22 @@ type ReportChatStatusArgs struct {
 
 // CreateCronJobArgs is the typed argument struct for create_cron_job.
 type CreateCronJobArgs struct {
-	RepoID                string `json:"repo_id" jsonschema:"the repo id"`
-	TargetChatID          string `json:"target_chat_id,omitempty" jsonschema:"coordinator/operator chat to post into, not a new session"`
-	Name                  string `json:"name" jsonschema:"cron job name"`
-	Prompt                string `json:"prompt" jsonschema:"the prompt to run each fire"`
-	Schedule              string `json:"schedule" jsonschema:"cron schedule expression"`
-	Timezone              string `json:"timezone,omitempty" jsonschema:"IANA timezone (empty = daemon-local)"`
-	IsEnabled             bool   `json:"enabled,omitempty" jsonschema:"whether the job is enabled"`
-	AgentName             string `json:"agent_name,omitempty" jsonschema:"agent runner plugin name (empty = claude)"`
-	Model                 string `json:"model,omitempty" jsonschema:"opaque agent model id (empty = plugin default)"`
-	Effort                string `json:"effort,omitempty" jsonschema:"reasoning effort; empty=default"`
-	GateCommand           string `json:"gate_command,omitempty" jsonschema:"non-zero exit skips the run; empty = no gate"`
-	ShouldRunSetupCommand *bool  `json:"run_setup_command,omitempty" jsonschema:"run the repo setup script first; omitted = server default"`
-	IsZeroOutput          *bool  `json:"zero_output,omitempty" jsonschema:"no worktree, branch or PR; omitted = false"`
-	ConcurrencyPolicy     string `json:"concurrency_policy,omitempty" jsonschema:"while the last run works: skip (default), cancel_in_progress or allow_concurrent"`
+	RepoID                  string `json:"repo_id" jsonschema:"the repo id"`
+	TargetChatID            string `json:"target_chat_id,omitempty" jsonschema:"coordinator/operator chat to post into, not a new session"`
+	Name                    string `json:"name" jsonschema:"cron job name"`
+	Prompt                  string `json:"prompt" jsonschema:"the prompt to run each fire"`
+	Schedule                string `json:"schedule" jsonschema:"cron schedule expression"`
+	Timezone                string `json:"timezone,omitempty" jsonschema:"IANA timezone (empty = daemon-local)"`
+	IsEnabled               bool   `json:"enabled,omitempty" jsonschema:"whether the job is enabled"`
+	AgentName               string `json:"agent_name,omitempty" jsonschema:"agent runner plugin name (empty = claude)"`
+	Model                   string `json:"model,omitempty" jsonschema:"opaque agent model id (empty = plugin default)"`
+	Effort                  string `json:"effort,omitempty" jsonschema:"reasoning effort; empty=default"`
+	GateCommand             string `json:"gate_command,omitempty" jsonschema:"non-zero exit skips the run; empty = no gate"`
+	ShouldRunSetupCommand   *bool  `json:"run_setup_command,omitempty" jsonschema:"run the repo setup script first; omitted = server default"`
+	IsZeroOutput            *bool  `json:"zero_output,omitempty" jsonschema:"no worktree, branch or PR; omitted = false"`
+	ConcurrencyPolicy       string `json:"concurrency_policy,omitempty" jsonschema:"while the last run works: skip (default), cancel_in_progress or allow_concurrent"`
+	MaxConcurrentRunCount   int32  `json:"max_concurrent_runs,omitempty" jsonschema:"allow_concurrent; 0 = no limit"`
+	ShouldRespectSystemLoad bool   `json:"respect_system_load,omitempty" jsonschema:"scheduled runs wait while busy"`
 }
 
 // SendChatMessageArgs is the typed argument struct for send_chat_message.
@@ -297,20 +299,22 @@ type SwitchAgentAccountArgs struct {
 // UpdateCronJobArgs is the typed argument struct for update_cron_job. Optional
 // pointer fields are only applied when present.
 type UpdateCronJobArgs struct {
-	ID                    string  `json:"id" jsonschema:"the cron job id"`
-	TargetChatID          *string `json:"target_chat_id,omitempty" jsonschema:"chat to post into; empty = new session"`
-	Name                  *string `json:"name,omitempty" jsonschema:"new name"`
-	Prompt                *string `json:"prompt,omitempty" jsonschema:"new prompt"`
-	Schedule              *string `json:"schedule,omitempty" jsonschema:"new cron schedule expression"`
-	Timezone              *string `json:"timezone,omitempty" jsonschema:"new IANA timezone"`
-	IsEnabled             *bool   `json:"enabled,omitempty" jsonschema:"enable or disable the job"`
-	AgentName             *string `json:"agent_name,omitempty" jsonschema:"new agent runner plugin name"`
-	Model                 *string `json:"model,omitempty" jsonschema:"new opaque agent model id (empty = plugin default)"`
-	Effort                *string `json:"effort,omitempty" jsonschema:"reasoning effort; empty=default"`
-	GateCommand           *string `json:"gate_command,omitempty" jsonschema:"new gate command; empty = no gate"`
-	ShouldRunSetupCommand *bool   `json:"run_setup_command,omitempty" jsonschema:"run the repo setup script"`
-	IsZeroOutput          *bool   `json:"zero_output,omitempty" jsonschema:"no worktree, branch or PR"`
-	ConcurrencyPolicy     string  `json:"concurrency_policy,omitempty" jsonschema:"skip, cancel_in_progress or allow_concurrent"`
+	ID                      string  `json:"id" jsonschema:"the cron job id"`
+	TargetChatID            *string `json:"target_chat_id,omitempty" jsonschema:"chat to post into; empty = new session"`
+	Name                    *string `json:"name,omitempty" jsonschema:"new name"`
+	Prompt                  *string `json:"prompt,omitempty" jsonschema:"new prompt"`
+	Schedule                *string `json:"schedule,omitempty" jsonschema:"new cron schedule expression"`
+	Timezone                *string `json:"timezone,omitempty" jsonschema:"new IANA timezone"`
+	IsEnabled               *bool   `json:"enabled,omitempty" jsonschema:"enable or disable the job"`
+	AgentName               *string `json:"agent_name,omitempty" jsonschema:"new agent runner plugin name"`
+	Model                   *string `json:"model,omitempty" jsonschema:"new opaque agent model id (empty = plugin default)"`
+	Effort                  *string `json:"effort,omitempty" jsonschema:"reasoning effort; empty=default"`
+	GateCommand             *string `json:"gate_command,omitempty" jsonschema:"new gate command; empty = no gate"`
+	ShouldRunSetupCommand   *bool   `json:"run_setup_command,omitempty" jsonschema:"run the repo setup script"`
+	IsZeroOutput            *bool   `json:"zero_output,omitempty" jsonschema:"no worktree, branch or PR"`
+	ConcurrencyPolicy       string  `json:"concurrency_policy,omitempty" jsonschema:"skip, cancel_in_progress or allow_concurrent"`
+	MaxConcurrentRunCount   *int32  `json:"max_concurrent_runs,omitempty" jsonschema:"allow_concurrent; 0 = no limit"`
+	ShouldRespectSystemLoad *bool   `json:"respect_system_load,omitempty" jsonschema:"scheduled runs wait while busy"`
 }
 
 // AddAgentAccountArgs is the typed argument struct for add_account. It maps 1:1 onto

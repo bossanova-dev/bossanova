@@ -1354,6 +1354,9 @@ message CreateCronJobCommand {
   // Mirrors CreateCronJobRequest.target_chat_id. bosso sends it only to a
   // daemon advertising cron_job.target_chat.
   string target_chat_id = 16 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // Mirror CreateCronJobRequest in daemon.proto.
+  int32 max_concurrent_run_count = 17 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  bool should_respect_system_load = 18 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 // UpdateCronJobCommand asks the daemon to mutate an existing cron job. Mutable
@@ -1385,6 +1388,9 @@ message UpdateCronJobCommand {
   optional string effort = 15 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Mirrors UpdateCronJobRequest.target_chat_id.
   optional string target_chat_id = 16 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // Mirror UpdateCronJobRequest in daemon.proto.
+  optional int32 max_concurrent_run_count = 17 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  optional bool should_respect_system_load = 18 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 // DeleteCronJobCommand asks the daemon to remove a cron job.

@@ -13,6 +13,10 @@
 // requires ImplementingPlan and keeps the worktree and branch. Only the job's
 // last_run_session_id is tracked; older concurrent runs are not cancelled.
 // MarkFireStarted updates that pointer; finalize writes the outcome later.
+//
+// Limits: an allow_concurrent job may cap how many of its runs work at once
+// (run_limit.go), and a job may make its scheduled fires wait for a calm
+// computer (system_load.go).
 package cron
 
 import (
@@ -26,6 +30,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/recurser/bossd/internal/adapter/hostload"
 	"github.com/recurser/bossd/internal/domain"
 
 	"github.com/robfig/cron/v3"
@@ -157,8 +162,11 @@ type Config struct {
 	// Chats and ChatActivity serve jobs that post into an existing chat. A nil
 	// ChatActivity reads every chat as free. Delivery is wired later, with
 	// SetChatDeliverer.
-	Chats         ChatLookup
-	ChatActivity  func(agentSessionID string) ChatActivity
+	Chats        ChatLookup
+	ChatActivity func(agentSessionID string) ChatActivity
+	// SystemLoad reads the computer for jobs that respect its load. Nil never
+	// waits.
+	SystemLoad    func() (hostload.Reading, error)
 	MaxConcurrent int
 	Logger        zerolog.Logger
 
@@ -207,6 +215,15 @@ type Scheduler struct {
 	// gatecmd.Run call; they are cleared before CreateSession is invoked.
 	gatingMu sync.Mutex
 	gating   map[string]struct{}
+
+	// starting counts fires holding one of their job's places (reserveRun).
+	startingMu sync.Mutex
+	starting   map[string]int
+
+	loadGate *loadGate
+	// stopping is closed by Stop, to release fires waiting on system load.
+	stopping     chan struct{}
+	stoppingOnce sync.Once
 
 	// wg tracks in-flight fires (cron-driven and direct). Stop waits on
 	// this in addition to cron.Stop()'s own context.
@@ -263,11 +280,16 @@ func New(cfg Config) *Scheduler {
 		sem:       make(chan struct{}, maxC),
 		entries:   make(map[string]scheduledEntry),
 		gating:    make(map[string]struct{}),
+		starting:  make(map[string]int),
+		stopping:  make(chan struct{}),
 		nowFunc:   nowFn,
 		telemetry: cfg.Telemetry,
 	}
 	if cfg.AgentLogin != nil {
 		s.loginGate = newLoginGate(cfg.AgentLogin, func() time.Time { return s.nowFunc() })
+	}
+	if cfg.SystemLoad != nil {
+		s.loadGate = &loadGate{read: cfg.SystemLoad, waiting: make(map[string]struct{})}
 	}
 	return s
 }
@@ -303,6 +325,7 @@ func (s *Scheduler) Start(ctx context.Context) error {
 // Stop shuts down the cron runner and waits for all in-flight fires to
 // finish. Returns ctx.Err() on deadline; a successful drain returns nil.
 func (s *Scheduler) Stop(ctx context.Context) error {
+	s.stoppingOnce.Do(func() { close(s.stopping) })
 	cronCtx := s.cron.Stop()
 
 	select {
@@ -486,7 +509,15 @@ func (s *tzSchedule) Next(t time.Time) time.Time {
 // the result — cron has no channel for it. Logs any skip/error.
 func (s *Scheduler) fireJob(jobID string) {
 	ctx := context.Background()
-	if _, reason, err := s.fire(ctx, jobID); err != nil {
+	releaseLoad, ok := s.awaitSystemLoad(ctx, jobID)
+	if !ok {
+		return
+	}
+	_, reason, err := s.fire(ctx, jobID)
+	if err != nil || reason != "" {
+		releaseLoad()
+	}
+	if err != nil {
 		s.logger.Error().Err(err).
 			Str("cron_job_id", jobID).
 			Msg("scheduled fire failed")
@@ -582,6 +613,11 @@ func (s *Scheduler) fireWith(ctx context.Context, jobID string, scheduled bool) 
 		logger.Info().Str("last_run_session_id", strOrEmpty(job.LastRunSessionID)).Msg("fire: previous run still active; skipping")
 		return nil, SkipReasonOverlapPrevActive, nil
 	}
+	releaseRun, reason := s.takeRunPlace(ctx, job, logger)
+	if reason != "" {
+		return nil, reason, nil
+	}
+	defer releaseRun()
 
 	// Generate a per-fire hook token so the Stop hook can authenticate back
 	// to the daemon's loopback listener (wired in flight leg 5).

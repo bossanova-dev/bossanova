@@ -92,7 +92,7 @@ func (s *Server) transcriptNames(ctx context.Context, chat *domain.AgentChat, na
 	}
 	resp, _, err := s.readChatTranscript(ctx, connect.NewRequest(&pb.GetChatTranscriptRequest{
 		AgentSessionId: chat.AgentSessionID, SessionId: chat.SessionID, ShouldIncludeActivity: true,
-	}))
+	}), new(lastPluginRead))
 	if err != nil {
 		return false, err
 	}

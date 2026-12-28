@@ -112,16 +112,26 @@ public struct LocalDaemonBackend: BossBackend {
   }
 
   public func transcript(sessionID: String, chatID: String) async throws -> Transcript {
-    let req = Self.transcriptRequest(sessionID: sessionID, chatID: chatID)
-    return Transcript(try call(await client.getChatTranscript(request: req, headers: [:])))
+    try await transcript(sessionID: sessionID, chatID: chatID, after: nil).transcript
   }
 
-  static func transcriptRequest(sessionID: String, chatID: String) -> Bossanova_V1_GetChatTranscriptRequest {
+  public func transcript(sessionID: String, chatID: String, after last: TranscriptPage?) async throws -> TranscriptPage {
+    let req = Self.transcriptRequest(sessionID: sessionID, chatID: chatID, after: last)
+    return TranscriptPage(try call(await client.getChatTranscript(request: req, headers: [:])), after: last)
+  }
+
+  static func transcriptRequest(
+    sessionID: String, chatID: String, after last: TranscriptPage? = nil
+  ) -> Bossanova_V1_GetChatTranscriptRequest {
     var req = Bossanova_V1_GetChatTranscriptRequest()
     req.sessionID = sessionID
     req.agentSessionID = chatID
     req.maxMessages = Int32(Transcript.readLimit)
     req.shouldIncludeActivity = true
+    if let last, !last.revision.isEmpty {
+      req.knownRevision = last.revision
+      req.maxWaitMs = TranscriptPage.holdMilliseconds
+    }
     return req
   }
 

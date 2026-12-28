@@ -79,8 +79,9 @@ func colorize(content []byte) []byte {
 	return []byte(strings.Join(lines, "\n"))
 }
 
-func TestDetectUsageLimit(t *testing.T) {
+func TestDetectUsageLimit_Chat_AC556401(t *testing.T) {
 	idle := string(readTestdata(t, "panes/idle-after-turn.txt"))
+	survey := string(readTestdata(t, "panes/survey-after-turn.txt"))
 	footer := "? for shortcuts"
 	tests := []struct {
 		name      string
@@ -92,6 +93,8 @@ func TestDetectUsageLimit(t *testing.T) {
 		{name: "quota banner in the status region", pane: strings.Replace(idle, footer, "individual quota reached", 1), limited: true},
 		{name: "quota banner with reset time", pane: strings.Replace(idle, footer, "individual quota reached, resets in 5 hours", 1), limited: true, wantReset: true},
 		{name: "quota discussed in the scrollback", pane: strings.Replace(idle, "  done\n", "  done, though an individual quota reached message is possible\n", 1)},
+		{name: "quota discussed above the survey that replaces the composer", pane: survey},
+		{name: "quota banner under the survey", pane: strings.Replace(survey, footer, "individual quota reached", 1), limited: true},
 	}
 	s, _ := newTestServer(t)
 	start := time.Now()

@@ -17,6 +17,12 @@ func commandOK(cmdID string, session *pb.Session) *pb.DaemonEvent {
 	return &pb.DaemonEvent{Event: &pb.DaemonEvent_Result{Result: result}}
 }
 
+// commandDone reports a command that worked, with the payload result carries.
+func commandDone(cmdID string, result *pb.CommandResult) *pb.DaemonEvent {
+	result.CommandId, result.Ok = cmdID, true
+	return &pb.DaemonEvent{Event: &pb.DaemonEvent_Result{Result: result}}
+}
+
 // commandErr wraps an error message into a failed CommandResult with
 // ERROR_CODE_UNSPECIFIED. Use commandErrCode when the failure mode is
 // known (e.g. NOT_FOUND) so bosso can map back to the right ConnectRPC

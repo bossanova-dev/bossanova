@@ -13,7 +13,8 @@ enum RecordedReply {
     let imageMark = /\[Image #\d+\](?=\s|$)/
     // As `LocalAttachments` types one, with its spaces escaped.
     let localPath = /\/(?:\\.|[^\\\s])+(?=\s|$)/
-    var turn = turn.drop(while: \.isWhitespace)
+    let plain = unquoted(turn)
+    var turn = plain.drop(while: \.isWhitespace)
     if let attachments {
       for name in attachments.map(\.name) {
         guard turn.skip(upload, where: { $0.1.map(String.init) == storedExtension(name) }) || (isImage(name) && turn.skip(imageMark))
@@ -30,6 +31,16 @@ enum RecordedReply {
     return canonical(turn) == canonical(words)
   }
 
+  /// A turn without the quotes bossd types round its first path for Claude Code (`QuoteLeadingPath` in
+  /// `lib/bossalib/contract/plugin/userturn/leading_path.go`). A bossd from before 2027 leaves them in
+  /// a message long enough to count as a paste.
+  static func unquoted(_ turn: String) -> String {
+    let start = turn.drop(while: \.isWhitespace)
+    guard start.hasPrefix("'/"), let quoted = start.prefixMatch(of: /'(\/[^'\n\/]+\/[^'\n]+)'(?=\s|$)/) else { return turn }
+    let path = quoted.1.replacing("\\", with: "\\\\").replacing(" ", with: "\\ ")
+    return String(path) + start[quoted.range.upperBound...]
+  }
+
   static func isImage(_ name: some StringProtocol) -> Bool {
     ["png", "jpg", "jpeg", "gif", "webp"].contains(name.lowercased().split(separator: ".").last ?? "")
   }
@@ -39,14 +50,11 @@ enum RecordedReply {
     name.firstMatch(of: /\.[A-Za-z0-9]{1,9}$/).map { String($0.0) }
   }
 
-  /// Codex takes a skill as `$name`, Claude as `/name`, and either may space its arguments anew.
+  /// An agent may space the words anew. Codex takes a skill as `$name`, Claude as `/name`.
   private static func canonical(_ words: some StringProtocol) -> String {
-    let trimmed = words.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard trimmed.hasPrefix("/") || trimmed.hasPrefix("$") else { return trimmed }
-    let command = trimmed.drop { $0 == "/" || $0 == "$" }
-    let name = command.prefix { !$0.isWhitespace }
-    let arguments = command.dropFirst(name.count).trimmingCharacters(in: .whitespacesAndNewlines)
-    return arguments.isEmpty ? "/\(name)" : "/\(name) \(arguments)"
+    let spaced = words.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    guard spaced.hasPrefix("/") || spaced.hasPrefix("$") else { return spaced }
+    return "/" + spaced.drop { $0 == "/" || $0 == "$" }
   }
 }
 

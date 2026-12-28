@@ -190,11 +190,11 @@ func (a *activity) userTurn(text, timestamp string, fromPerson bool) {
 	if strings.TrimSpace(text) == "" {
 		return
 	}
-	turn := userturn.Classify(userturn.UnquoteLeadingPath(text))
+	turn := userturn.Classify(text)
 	switch turn.Kind {
 	case userturn.Message:
 		if fromPerson {
-			a.push(&bossanovav1.ChatMessage{Role: "user", Kind: "text", Text: turn.Text, Timestamp: timestamp})
+			a.push(&bossanovav1.ChatMessage{Role: "user", Kind: "text", Text: userturn.UnquoteLeadingPath(turn.Text), Timestamp: timestamp})
 		}
 	case userturn.Command:
 		if fromPerson {

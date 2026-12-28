@@ -1043,7 +1043,8 @@ func extractResponseItemUserText(raw json.RawMessage) string {
 // a warning there would be noise. The operator-facing surface is this log,
 // which is where "the transcript you are reading dropped N records" belongs.
 func readTranscriptAt(root, workDir, agentSessionID string, maxMessages int32, logger zerolog.Logger) (*bossanovav1.ReadTranscriptResponse, error) {
-	return readRolloutAt(root, workDir, agentSessionID, maxMessages, parseRolloutMessages, logger)
+	req := &bossanovav1.ReadTranscriptRequest{WorkDir: workDir, AgentSessionId: agentSessionID, MaxMessages: maxMessages}
+	return readRolloutAt(root, req, parseRolloutMessages, logger)
 }
 
 // rolloutParser reads a rollout's messages, its final assistant text, how many
@@ -1051,10 +1052,14 @@ func readTranscriptAt(root, workDir, agentSessionID string, maxMessages int32, l
 type rolloutParser func(path string) ([]*bossanovav1.ChatMessage, string, int, string, error)
 
 // readRolloutAt is readTranscriptAt with the rollout parsed by parse.
-func readRolloutAt(root, workDir, agentSessionID string, maxMessages int32, parse rolloutParser, logger zerolog.Logger) (*bossanovav1.ReadTranscriptResponse, error) {
-	path, err := findRolloutPathInWorkDir(root, workDir, agentSessionID)
+func readRolloutAt(root string, req *bossanovav1.ReadTranscriptRequest, parse rolloutParser, logger zerolog.Logger) (*bossanovav1.ReadTranscriptResponse, error) {
+	path, err := findRolloutPathInWorkDir(root, req.GetWorkDir(), req.GetAgentSessionId())
 	if err != nil {
 		return &bossanovav1.ReadTranscriptResponse{Exists: false}, nil
+	}
+	revision := agentruntime.FileRevision(path)
+	if revision != "" && revision == req.GetKnownRevision() {
+		return &bossanovav1.ReadTranscriptResponse{Revision: revision}, nil
 	}
 	msgs, finalAssistant, skipped, lastTurnError, err := parse(path)
 	if err != nil {
@@ -1063,18 +1068,19 @@ func readRolloutAt(root, workDir, agentSessionID string, maxMessages int32, pars
 	if skipped > 0 {
 		logger.Warn().
 			Str("path", path).
-			Str("agent_session_id", agentSessionID).
+			Str("agent_session_id", req.GetAgentSessionId()).
 			Int("skipped_records", skipped).
 			Int("max_line_bytes", jsonlscan.MaxLineBytes).
 			Msg("codex rollout: skipped records over the parse budget")
 	}
-	if maxMessages > 0 && int(maxMessages) < len(msgs) {
-		msgs = msgs[len(msgs)-int(maxMessages):]
+	if most := int(req.GetMaxMessages()); most > 0 && most < len(msgs) {
+		msgs = msgs[len(msgs)-most:]
 	}
 	return &bossanovav1.ReadTranscriptResponse{
 		Exists:               true,
 		Messages:             msgs,
 		FinalAssistantText:   finalAssistant,
 		LastTurnErrorMessage: lastTurnError,
+		Revision:             revision,
 	}, nil
 }

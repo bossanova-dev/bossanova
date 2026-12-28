@@ -45,6 +45,12 @@ private struct RepliesTracking: ViewModifier {
   func body(content: Content) -> some View {
     content
       .onChange(of: transcript, initial: true) { apply() }
+      // A read asked for earlier says nothing of a reply's latest step, and may be held for a while.
+      .onChange(of: model.outbox[chatID]?.map(\.asOf).max()) { _, latest in
+        let id = ResourceID.transcript(sessionID, chatID)
+        guard let latest, let read = model.router.latest(id, as: Transcript.self), read.askedAt < latest else { return }
+        model.router.readAgain(id)
+      }
       // A read that changes nothing still settles a reply this Mac has lost track of.
       .onChange(of: lastAnswer) { apply() }
       .task(id: chatID) {

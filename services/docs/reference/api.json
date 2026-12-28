@@ -1,0 +1,352 @@
+{
+  "groups": [
+    {
+      "slug": "sessions",
+      "title": "Sessions",
+      "intro": "Start, read and steer sessions on any computer that is signed in to your account.",
+      "methods": {
+        "ProxyListSessions": "List sessions across your computers. Set `organizationId` to keep to one organization.",
+        "ProxyStreamSessions": "Follow the session list as it changes. Send the rows you have, and you get only what is different.",
+        "ProxyGetSession": "Read one session.",
+        "ProxyGetSessionStatuses": "Read the status of several sessions in one call.",
+        "ProxyCreateSession": "Start a session. The response is a stream: setup output first, then the new session.",
+        "ProxyUpdateSession": "Rename a session, set its tracker issue or change its parent.",
+        "ProxyMoveSession": "Move a session up or down in the list.",
+        "ProxyStopSession": "Stop every chat in a session. The worktree and the chats stay.",
+        "ProxyPauseSession": "Pause automatic repair for a session.",
+        "ProxyResumeSession": "Turn automatic repair back on for a paused session.",
+        "ProxyResumeSessionRun": "Pick an interrupted run up where it stopped.",
+        "ProxyRetrySession": "Try a failed session again in the same worktree.",
+        "ProxyArchiveSession": "Put a session away. Its worktree goes, its branch stays.",
+        "ProxyResurrectSession": "Bring an archived session back, with a new worktree on the same branch.",
+        "ProxyCloseSession": "Give up on a session and close it.",
+        "ProxyRemoveSession": "Delete a session for good.",
+        "ProxyEmptyTrash": "Delete every archived session, or only the ones older than a date.",
+        "TransferSession": "Hand a session from one of your computers to another.",
+        "SnoozeSession": "Hide a session from your lists until it changes, or until a time you give.",
+        "UnsnoozeSession": "Show a snoozed session again.",
+        "ProxyDismissSessionAlert": "Clear the alert on a session.",
+        "ProxyGetSessionTimeline": "Read the dated history of a session.",
+        "ProxyListSessionsAcrossOrganizations": "Deprecated. Call `ListSessions` without an `organizationId` instead."
+      }
+    },
+    {
+      "slug": "pull-requests",
+      "title": "Pull requests and review",
+      "intro": "Read checks, work through the review queue and merge.",
+      "methods": {
+        "ProxyLinkSessionPR": "Attach a pull request that already exists to a session.",
+        "ProxyListCheckSnapshots": "Read the recent CI results for a session.",
+        "ProxyListReviewQueue": "List the pull requests in one repository that are parked for a person.",
+        "ProxyMergeSession": "Merge the pull request of a session.",
+        "ProxyOperatorMergeSession": "Merge a parked pull request as the person who reviewed it, pinned to the commit they saw.",
+        "ProxySendBackToRepair": "Send a parked pull request back to the agent, pinned to the commit you reviewed.",
+        "MintProofViewLink": "Get a short-lived link to the newest review page of a pull request."
+      }
+    },
+    {
+      "slug": "chats",
+      "title": "Chats",
+      "intro": "Send messages, answer questions and read what an agent said.",
+      "methods": {
+        "ProxyListChats": "List the chats in a session.",
+        "ProxyGetChatStatuses": "Read whether chats are working, waiting or stopped.",
+        "ProxyGetChatTranscript": "Read a transcript, a page at a time.",
+        "ProxyStreamChats": "Follow the chats of a session as they change.",
+        "ProxySendChatMessage": "Send a message to a chat. A sleeping chat wakes up for it.",
+        "ProxyAnswerChatQuestion": "Pick an answer to a question the agent asked.",
+        "ProxyWithdrawHeldReply": "Take back a message that has not reached the agent yet.",
+        "ProxyReadChatFile": "Read a file that was sent with a message.",
+        "ProxyRecordChat": "Record a chat, or resume one.",
+        "ProxyWakeChat": "Start a sleeping chat again.",
+        "ProxyStopChat": "Stop one chat and leave the others running.",
+        "ProxyUpdateChatTitle": "Rename a chat.",
+        "ProxyDeleteChat": "Move a chat to the trash.",
+        "ProxyListTrashedChats": "List the deleted chats of a session.",
+        "ProxyRestoreChat": "Take a chat out of the trash.",
+        "ProxyReportChatStatus": "Report that a chat you run is still alive."
+      }
+    },
+    {
+      "slug": "live-terminals",
+      "title": "Live terminals",
+      "intro": "Attach to the terminal behind a chat. These are the calls the web and native apps use, and most integrations never need them.",
+      "methods": {
+        "ProxyAttachSession": "Attach to the terminal of a session as a stream.",
+        "IssueAttachToken": "Get a token, good for about five minutes, that opens the terminal WebSocket.",
+        "TerminalStream": "Carry terminal data in both directions."
+      }
+    },
+    {
+      "slug": "services",
+      "title": "Services",
+      "intro": "Start and stop the dev server a session runs, and get its links.",
+      "methods": {
+        "ProxyStartSessionServe": "Start the services of a session.",
+        "ProxyStopSessionServe": "Stop them."
+      }
+    },
+    {
+      "slug": "human-tasks",
+      "title": "Human tasks",
+      "intro": "Answer, hand over or cancel the questions agents leave for people.",
+      "methods": {
+        "ProxyAnswerHumanTask": "Answer a task. The answer goes back to the chat that asked.",
+        "ProxyAssignHumanTask": "Hand a task to someone else in the organization.",
+        "ProxyCancelHumanTask": "Cancel a task nobody needs to answer any more."
+      }
+    },
+    {
+      "slug": "labels-and-views",
+      "title": "Labels, views and favorites",
+      "intro": "Colored labels, saved filters and the pinned items in the sidebar.",
+      "methods": {
+        "ProxyListSessionLabels": "List the labels.",
+        "ProxyCreateSessionLabel": "Make a label.",
+        "ProxyUpdateSessionLabel": "Rename or recolor a label.",
+        "ProxyDeleteSessionLabel": "Delete a label and take it off every session.",
+        "ProxySetSessionLabels": "Set the labels on a session. This replaces the ones it had.",
+        "ListSavedViews": "List your saved views.",
+        "CreateSavedView": "Save a view.",
+        "UpdateSavedView": "Change a saved view.",
+        "DeleteSavedView": "Delete a saved view.",
+        "ReorderSavedViews": "Change the order of your saved views.",
+        "ListFavorites": "List your favorites.",
+        "SetFavorite": "Add a favorite.",
+        "RemoveFavorite": "Remove a favorite."
+      }
+    },
+    {
+      "slug": "repositories",
+      "title": "Repositories",
+      "intro": "The repositories on your computers, their settings, and the pull requests and issues you can start from.",
+      "methods": {
+        "ProxyListReposAggregated": "List repositories across all your computers.",
+        "ProxyGetRepo": "Read one repository and its settings.",
+        "ProxyUpdateRepo": "Change the settings of a repository.",
+        "ProxyRemoveRepo": "Remove a repository from a computer. The folder on disk stays.",
+        "ProxyGetRepoSetup": "Read how far the setup checks of a repository have got.",
+        "ProxyListRepoPRs": "List open pull requests you can start a session from.",
+        "ProxyListTrackerIssues": "List Linear or GitHub issues you can start a session from.",
+        "ListRepoOrganizations": "List which organization owns each repository.",
+        "GetRepoOrganization": "Read which organization owns a repository.",
+        "SetRepoOrganization": "Give a repository to an organization.",
+        "ClearRepoOrganization": "Take a repository back out of its organization."
+      }
+    },
+    {
+      "slug": "cron-jobs",
+      "title": "Cron jobs",
+      "intro": "Schedule sessions and run a schedule on demand.",
+      "methods": {
+        "ProxyListCronJobs": "List cron jobs across your computers.",
+        "ProxyGetCronJob": "Read one cron job.",
+        "ProxyCreateCronJob": "Make a cron job.",
+        "ProxyUpdateCronJob": "Change a cron job, or switch it on or off.",
+        "ProxyDeleteCronJob": "Delete a cron job.",
+        "ProxyRunCronJobNow": "Run a cron job now, whatever its schedule says."
+      }
+    },
+    {
+      "slug": "triggers",
+      "title": "Triggers",
+      "intro": "Start work when something happens in GitHub, Linear or any service that sends webhooks.",
+      "methods": {
+        "GetTriggerCatalog": "List the event sources, the events and the actions a trigger offers.",
+        "ListTriggers": "List triggers.",
+        "GetTrigger": "Read one trigger.",
+        "CreateTrigger": "Make a trigger.",
+        "UpdateTrigger": "Change a trigger, or switch it on or off.",
+        "DeleteTrigger": "Delete a trigger.",
+        "TestTrigger": "Try a trigger with a sample event.",
+        "RotateTriggerSecret": "Replace the signing secret of a trigger.",
+        "ListTriggerInvocations": "Read what a trigger did recently, and why it skipped an event."
+      }
+    },
+    {
+      "slug": "session-webhooks",
+      "title": "Session webhooks",
+      "intro": "Tell your own systems when a session changes. An organization owner sets these up.",
+      "methods": {
+        "ListSessionWebhookEventTypes": "List the events a webhook sends.",
+        "ListSessionWebhookFormats": "List the payload formats.",
+        "ListSessionWebhooks": "List webhooks.",
+        "CreateSessionWebhook": "Make a webhook.",
+        "UpdateSessionWebhook": "Change a webhook.",
+        "DeleteSessionWebhook": "Delete a webhook.",
+        "RotateSessionWebhookSecret": "Replace the signing secret of a webhook.",
+        "SendSessionWebhookTestEvent": "Send a test event.",
+        "ListSessionWebhookDeliveries": "List recent deliveries.",
+        "GetSessionWebhookDelivery": "Read one delivery, with what was sent and what came back."
+      }
+    },
+    {
+      "slug": "github-callbacks",
+      "title": "GitHub callbacks",
+      "intro": "Wake a chat when a pull request reaches a state.",
+      "methods": {
+        "ProxyListGitHubCallbacks": "List callbacks.",
+        "ProxyCreateGitHubCallback": "Register a callback.",
+        "ProxyDeleteGitHubCallback": "Remove a callback."
+      }
+    },
+    {
+      "slug": "notes",
+      "title": "Notes",
+      "intro": "Notes belong to a repository or to an organization, and outlive the session that wrote them.",
+      "methods": {
+        "ProxyListNotes": "List the notes of a repository, or of every repository.",
+        "ProxyGetNote": "Read one note.",
+        "ProxyCreateNote": "Write a note.",
+        "ProxyUpdateNote": "Change a note.",
+        "ProxyDeleteNote": "Delete a note.",
+        "ListOrganizationNotes": "List the notes of an organization.",
+        "GetOrganizationNote": "Read one organization note.",
+        "CreateOrganizationNote": "Write an organization note.",
+        "UpdateOrganizationNote": "Change an organization note.",
+        "DeleteOrganizationNote": "Delete an organization note.",
+        "GetOrganizationNoteQuota": "Read how much of the note allowance is used."
+      }
+    },
+    {
+      "slug": "agents-and-accounts",
+      "title": "Agents and accounts",
+      "intro": "The coding agents on a computer, and the accounts they sign in with.",
+      "methods": {
+        "ProxyListAgents": "List the agents on a computer.",
+        "ProxyListAgentsAggregated": "List the agents across all your computers.",
+        "ProxyListAgentModels": "List the models an agent offers.",
+        "ProxyListAddableAgents": "List the agents in the public Agent Client Protocol registry that you could add.",
+        "ProxySaveAgent": "Add an agent to a computer, or change one.",
+        "ProxyRemoveAgent": "Take an agent off a computer.",
+        "ProxyListPlugins": "List the plugins on a computer.",
+        "ProxyListAgentAccounts": "List the accounts a session can switch to.",
+        "ProxyManageListAgentAccounts": "List the accounts on a computer, with their usage and health.",
+        "ProxyAddAgentAccount": "Add an account.",
+        "ProxyUpdateAgentAccount": "Rename an account, reorder it, or turn it off.",
+        "ProxyRefreshAgentAccount": "Replace the credential of an account.",
+        "ProxyTestAgentAccount": "Check that an account still signs in.",
+        "ProxyRemoveAgentAccount": "Remove an account.",
+        "ProxySwitchSessionAgentAccount": "Move a session to another account.",
+        "ProxyStartAgentSignIn": "Begin signing an agent in.",
+        "ProxyGetAgentSignIn": "Read how a sign-in is going.",
+        "ProxySubmitAgentSignInCode": "Hand over the code the provider showed.",
+        "ProxyCancelAgentSignIn": "Give up on a sign-in.",
+        "ListSyncedAgentAccounts": "List the accounts that are shared between your computers.",
+        "UpdateSyncedAgentAccount": "Change a shared account, or which computers get it.",
+        "DeleteSyncedAgentAccount": "Remove a shared account from every computer.",
+        "LinkSyncedAgentAccounts": "Treat two entries for the same account as one.",
+        "SeparateSyncedAgentAccounts": "Keep two entries apart."
+      }
+    },
+    {
+      "slug": "computers",
+      "title": "Computers",
+      "intro": "The computers signed in to your account, their settings and their software.",
+      "methods": {
+        "ListDaemons": "List your computers and whether each is online.",
+        "RemoveDaemon": "Forget a computer. It has to sign in again to come back.",
+        "ProxyGetDaemonSettings": "Read the settings of a computer.",
+        "ProxyUpdateDaemonSettings": "Change the settings of a computer.",
+        "ProxyGetDaemonSoftware": "Read which version of Bossanova a computer runs.",
+        "ProxyUpdateDaemonSoftware": "Update a computer to the newest release. The computer has to allow it.",
+        "ProxyRestartDaemon": "Restart Bossanova on a computer. The computer has to allow it.",
+        "ProxyRepairDoctor": "Collect a health report from every computer that is online."
+      }
+    },
+    {
+      "slug": "organizations",
+      "title": "Organizations",
+      "intro": "Members, roles, shared sessions and billing.",
+      "methods": {
+        "ListOrganizations": "List the organizations you belong to.",
+        "GetOrganization": "Read one organization.",
+        "CreateOrganization": "Make an organization.",
+        "RenameOrganization": "Rename an organization.",
+        "DeleteOrganization": "Delete an organization.",
+        "LeaveOrganization": "Leave an organization.",
+        "ListOrganizationMembers": "List members and pending invitations.",
+        "InviteOrganizationMember": "Invite someone by email.",
+        "SetOrganizationMemberRole": "Make a member an owner, or the other way round.",
+        "RemoveOrganizationMember": "Remove a member, or take back an invitation.",
+        "SetMemberSessionSharing": "Let members see each other's sessions, or stop it.",
+        "GetOrganizationProofHosting": "Read whether Bossanova hosts the review pages of the organization.",
+        "SetOrganizationProofHosting": "Turn review page hosting on or off.",
+        "GetOrganizationBilling": "Read the plan of an organization.",
+        "GetCloudAccessStatus": "Read what your plan includes.",
+        "CreateBillingPortalSession": "Get a link to the billing portal."
+      }
+    },
+    {
+      "slug": "github-app",
+      "title": "GitHub App",
+      "intro": "Connect the Bossanova GitHub App so events arrive without polling.",
+      "methods": {
+        "GetGitHubAppInstallURL": "Get the link that installs the app.",
+        "CompleteGitHubAppSetup": "Finish an installation.",
+        "ListGitHubAppRepos": "List the repositories the app covers.",
+        "DisconnectGitHubAppRepo": "Disconnect one repository.",
+        "ListWebhookConfigs": "List repository webhooks set up without the app.",
+        "CreateWebhookConfig": "Set up a repository webhook without the app.",
+        "DeleteWebhookConfig": "Remove a repository webhook."
+      }
+    },
+    {
+      "slug": "account",
+      "title": "Your account",
+      "intro": "Your profile, preferences, API tokens and permissions.",
+      "methods": {
+        "ListPermissions": "List every permission, and the ones you hold in the current organization.",
+        "GetUserPreferences": "Read your preferences.",
+        "UpdateUserPreferences": "Change your preferences.",
+        "UpdateUserProfile": "Change your display name.",
+        "GetUserGitHubIdentity": "Read which GitHub account is linked to yours.",
+        "ListAPITokens": "List your API tokens. Only the web app makes or lists tokens, never another token.",
+        "CreateAPIToken": "Make an API token. Web app only.",
+        "RevokeAPIToken": "Revoke an API token. Web app only."
+      }
+    }
+  ],
+  "internal": {
+    "Encryption and device approval, used by the apps and the daemon": [
+      "CreateDeviceJoinRequest",
+      "GetDeviceJoinRequest",
+      "ListDeviceRoster",
+      "PrepareDeviceRosterReset",
+      "ResetDeviceRoster",
+      "RespondDeviceJoinRequest",
+      "AppendDeviceRosterEntry",
+      "CompleteDeviceJoinRequest",
+      "ListDeviceJoinRequests",
+      "RegisterViewerDevice",
+      "DeleteViewerDevice",
+      "ListViewerDevices",
+      "AppendOrganizationRosterEntry",
+      "GetContentKeyRotationState",
+      "ListContentKeyWraps",
+      "ListOrganizationMemberRosters",
+      "ListOrganizationRosterEntries",
+      "PublishContentKeyWraps",
+      "GetProofPageKey"
+    ],
+    "Sign-up, checkout and deletion, which need a person in a browser": [
+      "CreateCheckoutSession",
+      "DeleteUser",
+      "GetUserDeletion",
+      "RefreshCloudEntitlements",
+      "PrepareOrganizationSwitch",
+      "SwitchActiveOrganization",
+      "GetNewsletterStatus",
+      "SubscribeToNewsletter",
+      "UnsubscribeFromNewsletter"
+    ],
+    "App plumbing": [
+      "RegisterDaemon",
+      "DaemonStream",
+      "RegisterPushDevice",
+      "UnregisterPushDevice",
+      "MintPublicProofViewLink",
+      "ReportBug"
+    ]
+  }
+}

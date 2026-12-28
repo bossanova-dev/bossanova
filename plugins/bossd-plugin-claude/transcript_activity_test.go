@@ -161,6 +161,25 @@ func dump(msgs []*bossanovav1.ChatMessage) string {
 	return b.String()
 }
 
+// Claude Code wraps a long message as a paste, inside which the quotes bossd
+// typed round its first path stand.
+func TestReadActivityUnquotesThePathInALongMessage_Chat_AC556502(t *testing.T) {
+	lines := `{"type":"attachment","timestamp":"2026-12-28T09:52:03.789Z","attachment":{"type":"queued_command","prompt":"<pasted_content id=\"8cf0\">\n'/tmp/bossd-chat-uploads-1000/upload-1.csv' /tmp/bossd-chat-uploads-1000/upload-2.md research:\n\nposts\n</pasted_content id=\"8cf0\">","origin":{"kind":"human"}}}
+`
+	path := filepath.Join(t.TempDir(), "chat.jsonl")
+	if err := os.WriteFile(path, []byte(lines), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, _, _, err := readActivity(path, activityWorkDir, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "/tmp/bossd-chat-uploads-1000/upload-1.csv /tmp/bossd-chat-uploads-1000/upload-2.md research:\n\nposts"
+	if len(got) != 1 || got[0].GetText() != want {
+		t.Fatalf("got %s, want %q", dump(got), want)
+	}
+}
+
 // A message sent while the agent works is a queued_command attachment, not a
 // user line. A person's shows as theirs where it arrived; a background task's
 // notice never does.

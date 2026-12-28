@@ -504,6 +504,15 @@ struct TranscriptView: View {
       }
   }
 
+  func pendingRow(_ entry: OutboxEntry, isAgentWorking: Bool) -> some View {
+    PendingReplyRow(entry: entry, files: model.sentFiles.files(of: entry), isAnswerableHere: isAnswerableHere, isAgentWorking: isAgentWorking) { action in
+      Task {
+        await model.perform(action, on: entry.id, session: session, chatID: chat.id)
+        isInputFocused = true
+      }
+    }
+  }
+
   @ViewBuilder var transcriptBody: some View {
     VStack(spacing: 0) {
       ScrollViewReader { proxy in
@@ -538,22 +547,17 @@ struct TranscriptView: View {
             let shown = TranscriptFolding.blocks(transcript.messages, role: chat.role, running: running)
             let liveWork = running ? shown.last { if case .work = $0 { true } else { false } }?.id : nil
             let firstNew = TranscriptFolding.firstNew(shown, since: newSince)
+            let replies = ChatOutbox.placed(pending, among: shown)
             ForEach(shown) { block in
               if block.id == firstNew { NewLine() }
+              ForEach(replies.above[block.id] ?? []) { pendingRow($0, isAgentWorking: running) }
               TranscriptBlockView(block: spoken(block), isLive: block.id == liveWork, now: now, files: sentFiles(block)) { quoteInReply($0) }.id(block.id)
             }
-            let unanswered = pending.isEmpty ? SignedOutAgent.unanswered(shown) : nil
+            let unanswered = replies.atEnd.isEmpty ? SignedOutAgent.unanswered(shown) : nil
             if let unanswered { SignedOutRow(model: model, session: session, chatID: chat.id, message: unanswered) }
             // At work before its next step shows, where that step will show.
             if running, unanswered == nil, liveWork == nil, !isLoadingConversation { WorkingRow(since: transcript.messages.last.flatMap { TranscriptFolding.time($0.timestamp) }) }
-            ForEach(pending) { entry in
-              PendingReplyRow(entry: entry, files: model.sentFiles.files(of: entry), isAnswerableHere: isAnswerableHere, isAgentWorking: running) { action in
-                Task {
-                  await model.perform(action, on: entry.id, session: session, chatID: chat.id)
-                  isInputFocused = true
-                }
-              }
-            }
+            ForEach(replies.atEnd) { pendingRow($0, isAgentWorking: running) }
             if let compose { compose.trailing(send) }
             Color.clear.frame(height: 1).id("end")
           }

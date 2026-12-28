@@ -29,6 +29,10 @@ type paneState struct {
 	// approval an approval menu asks for.
 	title  string
 	status []string
+	// noComposer is a screen with no rule on it, as when agy asks how its CLI
+	// is and draws that in the composer's place. status is then the whole
+	// screen, with the agent's own words in it.
+	noComposer bool
 }
 
 var (
@@ -71,6 +75,7 @@ func parsePane(content []byte) paneState {
 	}
 	var st paneState
 	st.status = lines[lastRule+1:]
+	st.noComposer = len(rules) == 0
 	if lastRule > 0 {
 		st.title = strings.TrimSpace(lines[lastRule-1])
 	}
@@ -130,9 +135,15 @@ func spinnerAboveComposer(lines []string, composerBottom int) bool {
 }
 
 // usageBanner finds an agy quota banner in the live status region and parses
-// its reset time when it carries one.
+// its reset time when it carries one. Without a composer only the footer is
+// surely agy's: an agent that writes about a limit has not reached one.
 func usageBanner(content []byte, now time.Time) (limited bool, resetAt *time.Time) {
-	for _, line := range parsePane(content).status {
+	st := parsePane(content)
+	region := st.status
+	if st.noComposer {
+		region = []string{st.footer}
+	}
+	for _, line := range region {
 		if !containsAny(line, usageMarkers) && agenterr.Classify(line, now).Kind != agenterr.KindUsageExhausted {
 			continue
 		}

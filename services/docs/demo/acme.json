@@ -1,0 +1,87 @@
+{
+  "version": 1,
+  "name": "docs-demo",
+  "description": "The Acme projects that the terminal recordings in the docs show.",
+  "repos": [
+    { "key": "storefront", "displayName": "storefront", "mergeStrategy": "squash" },
+    { "key": "payments", "displayName": "payments-api" },
+    { "key": "mobile", "displayName": "mobile-app" }
+  ],
+  "sessions": [
+    {
+      "key": "coupon",
+      "repo": "storefront",
+      "title": "Fix the coupon total in the cart",
+      "state": "READY_FOR_REVIEW",
+      "pr": {
+        "number": 128,
+        "state": "OPEN",
+        "checks": "PASSED",
+        "mergeable": true,
+        "additions": 42,
+        "deletions": 9,
+        "changedFiles": 3
+      },
+      "chats": [
+        { "key": "main", "title": "Fix the coupon total" },
+        { "key": "review", "title": "Second opinion" }
+      ]
+    },
+    {
+      "key": "gift",
+      "repo": "storefront",
+      "title": "Add gift cards to the checkout",
+      "state": "IMPLEMENTING_PLAN",
+      "pr": {
+        "number": 131,
+        "state": "OPEN",
+        "checks": "PENDING",
+        "mergeable": true,
+        "draft": true,
+        "additions": 310,
+        "deletions": 24,
+        "changedFiles": 11
+      },
+      "chats": [{ "key": "main", "title": "Gift cards" }]
+    },
+    {
+      "key": "refunds",
+      "repo": "payments",
+      "title": "Retry refunds that time out",
+      "state": "READY_FOR_REVIEW",
+      "pr": {
+        "number": 77,
+        "state": "OPEN",
+        "checks": "FAILED",
+        "mergeable": true,
+        "additions": 88,
+        "deletions": 12,
+        "changedFiles": 4
+      },
+      "chats": [{ "key": "main", "title": "Refund retries" }]
+    },
+    {
+      "key": "webhooks",
+      "repo": "payments",
+      "title": "Log every webhook that fails",
+      "state": "IMPLEMENTING_PLAN",
+      "chats": [{ "key": "main", "title": "Webhook log" }]
+    },
+    {
+      "key": "dark",
+      "repo": "mobile",
+      "title": "Dark mode for the order screen",
+      "state": "READY_FOR_REVIEW",
+      "pr": {
+        "number": 54,
+        "state": "OPEN",
+        "checks": "PASSED",
+        "mergeable": true,
+        "additions": 160,
+        "deletions": 71,
+        "changedFiles": 8
+      },
+      "chats": [{ "key": "main", "title": "Dark mode" }]
+    }
+  ]
+}

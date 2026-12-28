@@ -2516,6 +2516,9 @@ message ProxyGetChatTranscriptRequest {
   // and questions as their own kinds, harness wrappers removed (ChatMessage).
   // A daemon older than the field ignores it and answers the flat stream.
   bool should_include_activity = 4;
+  // See GetChatTranscriptRequest.known_revision.
+  string known_revision = 5;
+  int32 max_wait_ms = 6;
 }
 // ProxyGetChatTranscriptResponse mirrors daemon.proto's GetChatTranscriptResponse
 // shape so the gateway can forward it field-for-field. ChatMessage is defined in
@@ -2541,6 +2544,13 @@ message ProxyGetChatTranscriptResponse {
   // field: older clients ignore it; no dated API bump. See
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
   bool can_hold_replies = 7 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // These mirror the same fields of GetChatTranscriptResponse, copied one by one
+  // like can_hold_replies. Additive fields: older clients ignore revision and
+  // never get the counts; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  string revision = 8 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  int32 dropped_message_count = 9 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  int32 kept_message_count = 10 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 // ProxySendChatMessageRequest carries only agent_session_id (the MCP send tool

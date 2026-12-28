@@ -1,0 +1,23 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "docsref",
+    srcs = ["docsref.go"],
+    importpath = "github.com/recurser/boss/cmd/docsref",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//lib/bossalib/gen/bossanova/v1:bossanova",
+        "//lib/bossalib/kit/bossmcp",
+        "//services/boss/cmd/skillgen",
+        "@com_github_spf13_cobra//:cobra",
+        "@com_github_spf13_pflag//:pflag",
+        "@org_golang_google_protobuf//proto",
+    ],
+)
+
+go_test(
+    name = "docsref_test",
+    srcs = ["docsref_test.go"],
+    embed = [":docsref"],
+    deps = ["@com_github_spf13_cobra//:cobra"],
+)

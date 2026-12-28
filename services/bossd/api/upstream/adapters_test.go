@@ -1937,7 +1937,7 @@ func TestCommandHandlerAdapter_GetChatTranscript(t *testing.T) {
 	t.Run("missing command server is rejected", func(t *testing.T) {
 		t.Parallel()
 		adapter := &CommandHandlerAdapter{}
-		if _, err := adapter.GetChatTranscript(context.Background(), "s1", "a1", 0, false); err == nil || !strings.Contains(err.Error(), "get_chat_transcript: command server not wired") {
+		if _, err := adapter.GetChatTranscript(context.Background(), &pb.GetChatTranscriptCommand{SessionId: "s1", AgentSessionId: "a1"}); err == nil || !strings.Contains(err.Error(), "get_chat_transcript: command server not wired") {
 			t.Fatalf("GetChatTranscript error = %v, want command server not wired", err)
 		}
 	})
@@ -1945,7 +1945,7 @@ func TestCommandHandlerAdapter_GetChatTranscript(t *testing.T) {
 	t.Run("command error is wrapped", func(t *testing.T) {
 		t.Parallel()
 		adapter := &CommandHandlerAdapter{Commands: &errCommandServer{err: errors.New("boom")}}
-		if _, err := adapter.GetChatTranscript(context.Background(), "s1", "a1", 0, false); err == nil || !strings.Contains(err.Error(), "get chat transcript: boom") {
+		if _, err := adapter.GetChatTranscript(context.Background(), &pb.GetChatTranscriptCommand{SessionId: "s1", AgentSessionId: "a1"}); err == nil || !strings.Contains(err.Error(), "get chat transcript: boom") {
 			t.Fatalf("GetChatTranscript error = %v, want get chat transcript: boom", err)
 		}
 	})
@@ -1954,7 +1954,9 @@ func TestCommandHandlerAdapter_GetChatTranscript(t *testing.T) {
 		t.Parallel()
 		fake := &fakeSessionCommandServer{}
 		adapter := &CommandHandlerAdapter{Commands: fake}
-		resp, err := adapter.GetChatTranscript(context.Background(), "s1", "agent-9", 3, true)
+		resp, err := adapter.GetChatTranscript(context.Background(), &pb.GetChatTranscriptCommand{
+			SessionId: "s1", AgentSessionId: "agent-9", MaxMessages: 3, ShouldIncludeActivity: true, KnownRevision: "r1", MaxWaitMs: 9,
+		})
 		if err != nil {
 			t.Fatalf("GetChatTranscript returned error: %v", err)
 		}

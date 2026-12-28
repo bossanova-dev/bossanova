@@ -1,3 +1,4 @@
+import BossClient
 import BossProto
 import Testing
 
@@ -12,6 +13,16 @@ import Testing
     #expect(req.agentSessionID == "c1")
     #expect(req.shouldIncludeActivity)
     #expect(req.maxMessages == 400)
+    #expect(req.knownRevision.isEmpty && req.maxWaitMs == 0)
+  }
+
+  @Test("The read after a named answer waits for something newer @chat.AC556301")
+  func aReadAfterANamedAnswerWaits() {
+    var answer = Bossanova_V1_GetChatTranscriptResponse()
+    answer.revision = "r1"
+    let req = LocalDaemonBackend.transcriptRequest(sessionID: "s1", chatID: "c1", after: TranscriptPage(answer))
+    #expect(req.knownRevision == "r1")
+    #expect(req.maxWaitMs == TranscriptPage.holdMilliseconds)
   }
 }
 

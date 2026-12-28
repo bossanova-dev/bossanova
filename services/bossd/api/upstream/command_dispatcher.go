@@ -1180,14 +1180,11 @@ func (c *StreamClient) dispatchGetChatTranscript(ctx context.Context, cmdID stri
 		return commandErr(cmdID, "command handler not wired")
 	}
 	return c.runAsyncCommand(ctx, outbound, func() *pb.DaemonEvent {
-		out, err := c.commandHandler.GetChatTranscript(ctx, req.GetSessionId(), req.GetAgentSessionId(), req.GetMaxMessages(), req.GetShouldIncludeActivity())
+		out, err := c.commandHandler.GetChatTranscript(ctx, req)
 		if err != nil {
 			return commandErrCode(cmdID, err.Error(), classifyCommandError(err))
 		}
-		return &pb.DaemonEvent{Event: &pb.DaemonEvent_Result{Result: &pb.CommandResult{
-			CommandId: cmdID, Ok: true,
-			Payload: &pb.CommandResult_GetChatTranscript{GetChatTranscript: out},
-		}}}
+		return commandDone(cmdID, &pb.CommandResult{Payload: &pb.CommandResult_GetChatTranscript{GetChatTranscript: out}})
 	})
 }
 

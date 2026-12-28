@@ -5,6 +5,7 @@ go_library(
     srcs = [
         "log_argv.go",
         "login_probe.go",
+        "revision.go",
         "runner.go",
         "text.go",
     ],

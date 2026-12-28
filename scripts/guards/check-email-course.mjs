@@ -125,12 +125,18 @@ export function parseBannedPhrases(source) {
   return tokens.map((line) => line.slice(4))
 }
 
-export const BANNED_PHRASES = parseBannedPhrases(
-  fs.readFileSync(
-    path.join(findRepoRoot(path.dirname(fileURLToPath(import.meta.url))), BANNED_WORDS_STYLE),
-    'utf8',
+// Ordinary words the docs need, which make an email hedge ("you can", "optional").
+const EMAIL_ONLY_PHRASES = ['can', 'may', 'optional', 'if needed']
+
+export const BANNED_PHRASES = [
+  ...parseBannedPhrases(
+    fs.readFileSync(
+      path.join(findRepoRoot(path.dirname(fileURLToPath(import.meta.url))), BANNED_WORDS_STYLE),
+      'utf8',
+    ),
   ),
-)
+  ...EMAIL_ONLY_PHRASES,
+]
 
 const DOC_URL_RE = /https:\/\/docs\.bossanova\.dev(\/[^\s)\]"'`]*)?/g
 const SKILL_TOKEN_RE = /\bboss(?:-[a-z0-9]+)+/g

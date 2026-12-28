@@ -1550,6 +1550,9 @@ message GetChatTranscriptCommand {
   int32 max_messages = 3;
   // should_include_activity asks for the structured transcript (see ChatMessage).
   bool should_include_activity = 4;
+  // See GetChatTranscriptRequest.known_revision.
+  string known_revision = 5;
+  int32 max_wait_ms = 6;
 }
 
 // ListChatsCommand asks the daemon for a session's chats. Replies with

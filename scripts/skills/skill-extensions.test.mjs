@@ -678,7 +678,12 @@ const EXTENSION_NAME = new RegExp(
 )
 
 // Names the docs use to illustrate the naming rule, which no extension is meant to carry.
-const ILLUSTRATIVE_EXTENSION_NAMES = new Set(['boss-review-x', 'boss-review-helper'])
+const ILLUSTRATIVE_EXTENSION_NAMES = new Set([
+  'boss-review-x',
+  'boss-review-helper',
+  'boss-verify-translations',
+  'boss-build-tidy',
+])
 
 /** Every `boss-<core>-<suffix>` token in `markdown`, brace forms (`prefix-{a,b}`) expanded. */
 function extensionNameTokens(markdown) {

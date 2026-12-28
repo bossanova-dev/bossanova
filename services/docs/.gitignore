@@ -8,6 +8,9 @@ build/
 .docusaurus/
 .cache-loader/
 static/robots.txt
+static/openapi.yaml
+docs/generated/
+.wrangler/
 
 # Playwright
 playwright-report/

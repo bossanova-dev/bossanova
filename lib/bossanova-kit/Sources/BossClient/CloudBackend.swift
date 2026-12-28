@@ -22,6 +22,7 @@ public struct CloudBackend: BossBackend {
   let sealer: SealedBodySealer?
   let attachmentOwner: AttachmentOwner
   var presence = MachinePresence()
+  private(set) var heldSessions = HeldSessions()
   /// When a read was answered; a test sets it.
   var now: @Sendable () -> Date = { Date() }
 
@@ -210,33 +211,78 @@ public struct CloudBackend: BossBackend {
     return Session(try call(await client.proxyGetSession(request: req, headers: [:])).session)
   }
 
+  /// `ProxyStreamSessions`: the rows that changed since the ones held, then each change.
+  public func sessionChanges() -> AsyncThrowingStream<SessionList, Error>? {
+    var req = Bossanova_V1_ProxyStreamSessionsRequest()
+    req.list = .init()
+    req.known = heldSessions.known.map { row in
+      var known = Bossanova_V1_SessionRevision()
+      (known.sessionID, known.revision) = (row.id, row.revision)
+      return known
+    }
+    let (held, presence, now) = (heldSessions, presence, now)
+    return Self.values(of: { [client] in client.proxyStreamSessions(headers: [:]) }, asking: req, from: ()) { change, _ in
+      // The stream opened again names no locked row, so each is read again with the keys there are now.
+      if change.isKeepalive, held.isAnyLocked { return .end }
+      let rows = zip(change.sessions, change.revisions).map { row, revision in
+        HeldSessions.Row(session: Session(row), daemonID: row.daemonID, revision: revision, isLocked: row.hasSealedBody)
+      }
+      let (list, daemonIDs) = held.apply(
+        rows, order: change.hasSessionIds_p ? change.sessionIds : nil,
+        failedOrganizations: change.isKeepalive ? nil : change.failedOrganizations.map(\.organizationID))
+      presence.heard(sessions: daemonIDs, at: now())
+      return .value(list)
+    }
+  }
+
   /// `ProxyStreamChats`: a snapshot, then chat, status and offline deltas folded into the list.
   public func chats(sessionID: String) -> AsyncThrowingStream<ChatList, Error> {
-    let client = self.client
-    return AsyncThrowingStream { continuation in
-      let stream = client.proxyStreamChats(headers: [:])
+    var req = Bossanova_V1_ProxyStreamChatsRequest()
+    req.sessionID = sessionID
+    return Self.values(of: { [client] in client.proxyStreamChats(headers: [:]) }, asking: req, from: ChatList()) { event, list in
+      list = Self.apply(event, to: list)
+      // An offline machine's snapshot names no machine and holds nothing; the offline marker
+      // right behind it is what says so. Shown alone it would read as no chats yet.
+      if case .snapshot(let s)? = event.event, s.daemonID.isEmpty, s.chats.isEmpty { return .nothing }
+      return .value(list)
+    }
+  }
+
+  private enum Streamed<Value> {
+    case value(Value), nothing, end
+  }
+
+  /// What `read` makes of each message the stream answers `request` with, beginning from `state`.
+  private static func values<Request: SwiftProtobuf.Message, Response: SwiftProtobuf.Message, State: Sendable, Value: Sendable>(
+    of open: @escaping @Sendable () -> any ServerOnlyAsyncStreamInterface<Request, Response>, asking request: Request, from state: State,
+    _ read: @escaping @Sendable (Response, inout State) -> Streamed<Value>
+  ) -> AsyncThrowingStream<Value, Error> {
+    AsyncThrowingStream { continuation in
+      let stream = open()
       let task = Task {
-        var req = Bossanova_V1_ProxyStreamChatsRequest()
-        req.sessionID = sessionID
-        do { try stream.send(req) } catch {
+        do { try stream.send(request) } catch {
           continuation.finish(throwing: error)
           return
         }
-        var list = ChatList()
+        var state = state
         for await result in stream.results() {
           switch result {
           case .headers: break
-          case .message(let m):
-            list = Self.apply(m, to: list)
-            // An offline machine's snapshot names no machine and holds nothing; the offline marker
-            // right behind it is what says so. Shown alone it would read as no chats yet.
-            if case .snapshot(let s)? = m.event, s.daemonID.isEmpty, s.chats.isEmpty { break }
-            continuation.yield(list)
+          case .message(let message):
+            switch read(message, &state) {
+            case .value(let value): continuation.yield(value)
+            case .nothing: break
+            case .end:
+              continuation.finish()
+              return
+            }
           case .complete(let code, let error, _):
             if code == .ok {
               continuation.finish()
+            } else if code == .unimplemented {
+              continuation.finish(throwing: BackendError.unsupported("This live view"))
             } else {
-              continuation.finish(throwing: (error as? ConnectError).map(Self.map) ?? BackendError(.offline, "Chat stream closed"))
+              continuation.finish(throwing: (error as? ConnectError).map(Self.map) ?? BackendError(.offline, "The live view closed"))
             }
             return
           }
@@ -297,25 +343,30 @@ public struct CloudBackend: BossBackend {
   }
 
   public func transcript(sessionID: String, chatID: String, limit: Int) async throws -> Transcript {
+    try await transcript(sessionID: sessionID, chatID: chatID, limit: limit, after: nil).transcript
+  }
+
+  public func transcript(sessionID: String, chatID: String, after last: TranscriptPage?) async throws -> TranscriptPage {
+    try await transcript(sessionID: sessionID, chatID: chatID, limit: Transcript.readLimit, after: last)
+  }
+
+  private func transcript(
+    sessionID: String, chatID: String, limit: Int, after last: TranscriptPage?
+  ) async throws -> TranscriptPage {
     var req = Bossanova_V1_ProxyGetChatTranscriptRequest()
     req.sessionID = sessionID
     req.agentSessionID = chatID
     req.maxMessages = Int32(limit)
     req.shouldIncludeActivity = true
+    // Both are signed, and a server that does not know them refuses the signature, so they go only
+    // to one that has named an answer.
+    if let last, !last.revision.isEmpty {
+      req.knownRevision = last.revision
+      req.maxWaitMs = TranscriptPage.holdMilliseconds
+    }
     let headers = try await signed(ViewerCommand.getChatTranscript(req), for: .session(sessionID))
     let r = try call(await client.proxyGetChatTranscript(request: req, headers: headers))
-    return Self.transcript(from: r)
-  }
-
-  static func transcript(from r: Bossanova_V1_ProxyGetChatTranscriptResponse) -> Transcript {
-    if r.hasSealedBody {
-      return Transcript(
-        messages: [], exists: false,
-        reason: "This transcript is end-to-end encrypted. \(ThisDevice.subject) can read it once it is a verified device.")
-    }
-    return Transcript(
-      messages: r.messages.enumerated().map { ChatMessage(index: $0.offset, $0.element) }, exists: r.exists,
-      reason: PlainErrors.emptyChat(r.reason), heldReplies: r.heldReplies.map { HeldReply($0) }, canHoldReplies: r.canHoldReplies)
+    return TranscriptPage(r, after: last)
   }
 
   public func machines() async throws -> [Machine] {

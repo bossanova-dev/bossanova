@@ -3,9 +3,11 @@ package server
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	"connectrpc.com/connect"
+	"google.golang.org/protobuf/proto"
 
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossd/internal/agent"
@@ -24,8 +26,18 @@ import (
 // chat's terminal menu shows, when the transcript does not already: Claude
 // Code records a question tool call only once it is answered, so while its
 // menu waits the pane is the only record of it (withMenuQuestion).
+//
+// A read that names the answer its caller holds waits here until there is
+// something newer (transcript_changes.go).
 func (s *Server) GetChatTranscript(ctx context.Context, req *connect.Request[pb.GetChatTranscriptRequest]) (*connect.Response[pb.GetChatTranscriptResponse], error) {
-	resp, source, err := s.readChatTranscript(ctx, req)
+	return s.transcripts.next(ctx, req.Msg, func(last *lastPluginRead) (*connect.Response[pb.GetChatTranscriptResponse], error) {
+		return s.wholeTranscript(ctx, req, last)
+	})
+}
+
+// wholeTranscript reads all of what a transcript answer holds, once.
+func (s *Server) wholeTranscript(ctx context.Context, req *connect.Request[pb.GetChatTranscriptRequest], last *lastPluginRead) (*connect.Response[pb.GetChatTranscriptResponse], error) {
+	resp, source, err := s.readChatTranscript(ctx, req, last)
 	if err != nil {
 		return nil, err
 	}
@@ -46,7 +58,7 @@ type transcriptSource struct {
 	agentSessionID string
 }
 
-func (s *Server) readChatTranscript(ctx context.Context, req *connect.Request[pb.GetChatTranscriptRequest]) (*connect.Response[pb.GetChatTranscriptResponse], transcriptSource, error) {
+func (s *Server) readChatTranscript(ctx context.Context, req *connect.Request[pb.GetChatTranscriptRequest], last *lastPluginRead) (*connect.Response[pb.GetChatTranscriptResponse], transcriptSource, error) {
 	agentSessionID := req.Msg.GetAgentSessionId()
 
 	var (
@@ -100,7 +112,7 @@ func (s *Server) readChatTranscript(ctx context.Context, req *connect.Request[pb
 	}
 
 	source := transcriptSource{client: client, tmuxName: tmuxName, workDir: worktreePath, agentSessionID: agentSessionID}
-	pluginResp, err := client.ReadTranscript(ctx, &pb.ReadTranscriptRequest{
+	pluginResp, err := last.read(ctx, client, &pb.ReadTranscriptRequest{
 		WorkDir:               worktreePath,
 		AgentSessionId:        agentSessionID,
 		MaxMessages:           req.Msg.GetMaxMessages(),
@@ -125,7 +137,7 @@ func (s *Server) readChatTranscript(ctx context.Context, req *connect.Request[pb
 	// --session-id <agent_session_id>, so its ids coincide and it never retries.
 	if providerSessionID != "" && providerSessionID != agentSessionID {
 		source.agentSessionID = providerSessionID
-		retryResp, retryErr := client.ReadTranscript(ctx, &pb.ReadTranscriptRequest{
+		retryResp, retryErr := last.read(ctx, client, &pb.ReadTranscriptRequest{
 			WorkDir:               worktreePath,
 			AgentSessionId:        providerSessionID,
 			MaxMessages:           req.Msg.GetMaxMessages(),
@@ -161,7 +173,8 @@ func (s *Server) readChatTranscript(ctx context.Context, req *connect.Request[pb
 // ReadTranscript reply, attaching reason (empty on a hit).
 func transcriptResponse(pluginResp *pb.ReadTranscriptResponse, reason string) *connect.Response[pb.GetChatTranscriptResponse] {
 	return connect.NewResponse(&pb.GetChatTranscriptResponse{
-		Messages:           pluginResp.GetMessages(),
+		// Its own list: withMenuQuestion changes it, and a waiting read asks again.
+		Messages:           slices.Clone(pluginResp.GetMessages()),
 		FinalAssistantText: pluginResp.GetFinalAssistantText(),
 		Exists:             pluginResp.GetExists(),
 		Reason:             reason,
@@ -220,7 +233,9 @@ func (s *Server) withMenuQuestion(ctx context.Context, resp *pb.GetChatTranscrip
 		return
 	}
 	if n := len(resp.GetMessages()); n > 0 && resp.GetMessages()[n-1].GetQuestion().GetId() == question.GetId() {
-		resp.Messages[n-1].Question = question
+		asked := proto.CloneOf(resp.GetMessages()[n-1])
+		asked.Question = question
+		resp.Messages[n-1] = asked
 		return
 	}
 	resp.Messages = append(resp.Messages, &pb.ChatMessage{

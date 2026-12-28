@@ -253,14 +253,6 @@ extension ChatMessage {
   }
 }
 
-extension Transcript {
-  public init(_ r: Bossanova_V1_GetChatTranscriptResponse) {
-    self.init(
-      messages: r.messages.enumerated().map { ChatMessage(index: $0.offset, $0.element) }, exists: r.exists,
-      reason: PlainErrors.emptyChat(r.reason), heldReplies: r.heldReplies.map { HeldReply($0) }, canHoldReplies: r.canHoldReplies)
-  }
-}
-
 extension Repository {
   public init(_ r: Bossanova_V1_Repo, machineID: String) {
     self.init(

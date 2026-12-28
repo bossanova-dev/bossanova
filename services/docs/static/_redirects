@@ -2,3 +2,6 @@
 # fragment (#gate-command) when it follows a redirect.
 /guides/scheduled-sessions /guides/cron-jobs 301
 /guides/scheduled-sessions/ /guides/cron-jobs 301
+# The one long command page became one page per topic, generated from the program.
+/reference/cli-reference /reference/cli 301
+/reference/cli-reference/ /reference/cli 301

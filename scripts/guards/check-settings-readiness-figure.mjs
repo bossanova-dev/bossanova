@@ -72,8 +72,8 @@ export const SETTINGS_PAGE = path.join(DOCS_SITE_DIR, 'docs', 'reference', 'sett
 // searches forward from the start marker, so a generic prefix would stop at the
 // first later heading of any kind and a new section inserted between these two
 // would silently narrow the region instead of throwing.
-export const REGION_START = '## `tmux_delivery` fields'
-export const REGION_END = '## `subagent_dispatch_grant`'
+export const REGION_START = '## Terminals {#terminals}'
+export const REGION_END = '## Stuck agents {#stall_detection}'
 
 // The sentence shape that carries the figure — the page renders it as "about
 // <worst case> seconds at the default of <deadline>". Both numbers are captured:

@@ -1,40 +1,26 @@
 ---
 id: api-changelog
-title: API Changelog
-description: >-
-  Date-based version history for the bossanova.v1 OrchestratorService API,
-  including the Bossanova-Version header and per-version behavior changes.
+title: API changelog
+description: Every version of the Bossanova API with what changed, and how to stay on the one you built against.
 ---
 
-# API Changelog
+Every version of the API has a date. When an answer changes its shape or its meaning, there is a new version, and the old ones keep the old answer. So a program you wrote last year keeps working.
 
-The bossanova.v1 **OrchestratorService** (see the [API Reference](/reference/api))
-uses **Stripe-style, date-based versioning**. Each dated version pins a stable
-response shape: when the server starts serving a new value or behavior, it also
-registers a _down-convert transform_ so callers pinned to an older version keep
-receiving the shape they were built against.
+## Choose a version {#header}
 
-## The `Bossanova-Version` header
+Send the one you built against with every request:
 
-Clients select an API version by sending a `Bossanova-Version` request header
-containing a `YYYY-MM-DD` identifier (for example `Bossanova-Version: 2026-07-11`).
-The resolved version is echoed back on the response.
+```http
+Bossanova-Version: 2026-11-12
+```
 
-- A request that negotiates the **Current** version runs zero transforms.
-- A request pinned to an older version has the ordered chain of down-convert
-  transforms applied so it observes the behavior that shipped with its version.
-- A **header-less** caller pins to the **Baseline** (the oldest supported
-  version), so it never silently shifts onto newer behavior. This matches the
-  Stripe intent of "pin to the version you started on."
+Without the header you get the oldest version, so that nothing changes under you. The answer has the same header with the version that was used.
 
-The current version is **2026-11-12**. The engineering procedure for adding a new
-version and its transform lives in the repository at `docs/structure/contracts.md`
-([view on GitHub](https://github.com/bossanova-dev/bossanova/blob/main/docs/structure/contracts.md)).
+The current version is **2026-11-12**.
 
-## Versions
+## Versions {#versions}
 
-Listed oldest to newest. Every version below is a member of the production
-registry served by the OrchestratorService.
+The oldest comes first. Names such as `ProxyListSessions` are methods of [the API](/reference/api). What is called a daemon here is the background service on one of your computers.
 
 ### 2026-06-29 — Baseline
 
@@ -220,7 +206,7 @@ unchanged for every version.
 Clients pinned to an older version were built when this case read as `ABORTED`,
 so they are down-converted back to `ABORTED` with the failure message preserved.
 
-`ProxySwitchSessionAccount` began using self-describing timeout text when bosso's
+`ProxySwitchSessionAccount` began using self-describing timeout text when the server's
 own 120-second result ceiling expires before a daemon verdict arrives. The status
 code remains `DEADLINE_EXCEEDED`, but current clients now see that the account
 switch may still be running, and that the request did not cancel or tear down the
@@ -351,8 +337,7 @@ caller and wrong for another, depending on which organization earned it), and a
 `TransformResponse` receives only the method name and the response message,
 never the request. It therefore cannot tell an `ACTIVE` earned by the caller's
 own organization from one earned by a sibling. The compatibility seam is instead
-the handler-level version gate that `docs/structure/contracts.md` names as the
-sanctioned escape hatch for changes the transform layer cannot express: the
+a version check in the handlers, for changes that a transform cannot express: the
 handlers serving these three RPCs restrict the caller to their claimed
 organization when the negotiated version resolves older than 2026-09-06.
 
@@ -877,7 +862,7 @@ A daemon now lists the stream commands it runs when it connects. A command its
 daemon does not run, such as `ProxyOperatorMergeSession`,
 `ProxyDismissSessionAlert` or `ProxyResumeSessionRun` sent to a daemon built
 before them, fails at once with `CodeUnimplemented` and a message that names
-the machine. It used to wait out bosso's deadline, eleven minutes for a merge,
+the machine. It used to wait out the server's deadline, eleven minutes for a merge,
 and fail with `CodeDeadlineExceeded`. A `ProxyOperatorMergeSession` that
 records no approval falls back to the plain merge on such a daemon, which skips
 the ticket update. Clients pinned to 2026-09-24 or older get
@@ -893,67 +878,6 @@ resting label on session-bearing unary responses. The served display composite
 distinguishes idle, waiting and usage-limited chats; a chat showing only its PR's
 passing or ready label maps back to `stopped`, including an IDLE chat whose status
 the response does not carry.
-
-## Additive changes
-
-An additive change adds procedures, messages or fields and leaves every
-existing procedure behaving as before, so it ships without a new version and
-every version sees it.
-
-### Open checklist items on a verify park
-
-`SessionAttention.open_items` lists what keeps a verify park's PR checklist
-open, one plain line each (an unticked item, a missing section, a do-not-merge
-marker), as the park's own note recorded them for the current head. It is set
-only on a park whose checklist is open, and is empty until the daemon has read
-the note. The park's sentence counts the items, for example "The PR checklist
-has 2 open items".
-
-### Organization notes procedures
-
-The OrchestratorService declares seven new procedures for notes that the cloud
-stores per organization: `CreateOrganizationNote`, `GetOrganizationNote`,
-`ListOrganizationNotes`, `UpdateOrganizationNote`, `DeleteOrganizationNote`,
-`GetOrganizationNoteQuota` and `SyncDaemonNotes`, with the `OrganizationNote`,
-`OrganizationNoteQuota` and `OrganizationNoteQuotaExceeded` messages and the
-`OrganizationNoteOrigin` and `NoteSyncOutcome` enums. The `ProxyCreateNote`
-family that relays note calls to your daemons is unchanged.
-
-The six user procedures behave the same on every version:
-
-- Each requires a signed-in user who is a member of `organization_id`, and that
-  organization must hold the paid cloud entitlement. A non-member gets
-  `PERMISSION_DENIED` before the request is validated.
-- Any member reads and lists the organization's unexpired notes. Only a note's
-  author or an organization owner updates or deletes it. `UpdateOrganizationNote`
-  answers `FAILED_PRECONDITION` for a note synced from a daemon.
-- `DeleteOrganizationNote` removes an API-written note and tombstones a synced
-  one, so its daemon cannot sync it back.
-- A create, or an update that changes the body or tags, spends one unit of the
-  organization's hourly quota: 1,000 writes per fixed UTC clock hour by default.
-  Reads, deletes, unchanged updates and idempotent create retries spend none. A
-  write over the quota answers `RESOURCE_EXHAUSTED` with an
-  `OrganizationNoteQuotaExceeded` detail carrying the usage and reset time.
-- Every note expires 90 days after it was created. Edits never extend it, and an
-  expired note reads as `NOT_FOUND`.
-
-`SyncDaemonNotes` is for daemons only. It accepts at most 50 items, and answers
-each with a per-item `NoteSyncOutcome` (synced, stale, rate limited, not
-entitled, organization refused, expired, rejected or suppressed), so one bad
-item never fails the batch. Resending a version comes back stale and spends no
-quota.
-
-## See also
-
-- [API Reference](/reference/api) — the generated OpenAPI reference for the
-  OrchestratorService.
-- `docs/structure/contracts.md` in the repository — the engineering procedure for
-  adding a new API version and down-convert transform.
-
-### Daemon run resume
-
-The daemon also adds `ResumeSessionRun`, which starts a fresh chat in the same
-session and clears its persisted automatic retry budget.
 
 ### 2026-09-27 — Explicitly disabled GitHub App integration
 
@@ -1055,7 +979,7 @@ claimed-organization-only read behavior.
 ### 2026-11-07 — Session creation refuses another organization's repository
 
 `ProxyCreateSession` returns `PermissionDenied` for a repository mapped to an
-organization the daemon's owner is not a member of. bosso never publishes a
+organization the daemon's owner is not a member of. The server never publishes a
 session on such a repository, so the old success left its creator with a
 session that opened as "session not found". `ProxyListReposAggregated` marks
 these repositories with `is_held_by_other_organization`, and the web New session
@@ -1127,3 +1051,55 @@ organization owners to verify and sign owner-approval attestations or deny membe
 requests. Clients pinned below `2026-11-12` have `is_other_user` entries filtered
 out of list responses and receive `NotFound` when reading or responding to
 another user's join request.
+
+## Additions without a new version {#additive}
+
+New methods and fields don't change what was there, so every version gets them.
+
+### Open checklist items on a verify park
+
+`SessionAttention.open_items` lists what keeps a verify park's PR checklist
+open, one plain line each (an unticked item, a missing section, a do-not-merge
+marker), as the park's own note recorded them for the current head. It is set
+only on a park whose checklist is open, and is empty until the daemon has read
+the note. The park's sentence counts the items, for example "The PR checklist
+has 2 open items".
+
+### Organization notes procedures
+
+The OrchestratorService declares seven new procedures for notes that the cloud
+stores per organization: `CreateOrganizationNote`, `GetOrganizationNote`,
+`ListOrganizationNotes`, `UpdateOrganizationNote`, `DeleteOrganizationNote`,
+`GetOrganizationNoteQuota` and `SyncDaemonNotes`, with the `OrganizationNote`,
+`OrganizationNoteQuota` and `OrganizationNoteQuotaExceeded` messages and the
+`OrganizationNoteOrigin` and `NoteSyncOutcome` enums. The `ProxyCreateNote`
+family that relays note calls to your daemons is unchanged.
+
+The six user procedures behave the same on every version:
+
+- Each requires a signed-in user who is a member of `organization_id`, and that
+  organization must hold the paid cloud entitlement. A non-member gets
+  `PERMISSION_DENIED` before the request is validated.
+- Any member reads and lists the organization's unexpired notes. Only a note's
+  author or an organization owner updates or deletes it. `UpdateOrganizationNote`
+  answers `FAILED_PRECONDITION` for a note synced from a daemon.
+- `DeleteOrganizationNote` removes an API-written note and tombstones a synced
+  one, so its daemon cannot sync it back.
+- A create, or an update that changes the body or tags, spends one unit of the
+  organization's hourly quota: 1,000 writes per fixed UTC clock hour by default.
+  Reads, deletes, unchanged updates and idempotent create retries spend none. A
+  write over the quota answers `RESOURCE_EXHAUSTED` with an
+  `OrganizationNoteQuotaExceeded` detail carrying the usage and reset time.
+- Every note expires 90 days after it was created. Edits never extend it, and an
+  expired note reads as `NOT_FOUND`.
+
+`SyncDaemonNotes` is for daemons only. It accepts at most 50 items, and answers
+each with a per-item `NoteSyncOutcome` (synced, stale, rate limited, not
+entitled, organization refused, expired, rejected or suppressed), so one bad
+item never fails the batch. Resending a version comes back stale and spends no
+quota.
+
+### Daemon run resume
+
+The daemon also adds `ResumeSessionRun`, which starts a fresh chat in the same
+session and clears its persisted automatic retry budget.

@@ -280,12 +280,17 @@ func (s *Server) ReadTranscript(_ context.Context, req *bossanovav1.ReadTranscri
 	if !ok || !agentruntime.NonEmptyFile(chat.TranscriptPath()) {
 		return &bossanovav1.ReadTranscriptResponse{}, nil
 	}
+	revision := agentruntime.FileRevision(chat.TranscriptPath())
+	if revision != "" && revision == req.GetKnownRevision() {
+		return &bossanovav1.ReadTranscriptResponse{Revision: revision}, nil
+	}
 	c, err := readConversation(chat, req.GetShouldIncludeActivity(), int(req.GetMaxMessages()))
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "read transcript: %v", err)
 	}
 	return &bossanovav1.ReadTranscriptResponse{
 		Messages: c.messages, FinalAssistantText: c.finalAssistant, Exists: true, LastTurnErrorMessage: c.turnError,
+		Revision: revision,
 	}, nil
 }
 

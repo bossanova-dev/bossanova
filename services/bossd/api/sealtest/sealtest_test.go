@@ -392,7 +392,7 @@ func TestDaemonStreamSealedAndUnsealed(t *testing.T) {
 				Provider: "claude",
 				Label:    "label-" + marker,
 			}},
-			OnGetChatTranscript: func(_ context.Context, _, _ string, _ int32, _ bool) (*pb.GetChatTranscriptResponse, error) {
+			OnGetChatTranscript: func(context.Context, *pb.GetChatTranscriptCommand) (*pb.GetChatTranscriptResponse, error) {
 				return &pb.GetChatTranscriptResponse{
 					Exists:   true,
 					Messages: []*pb.ChatMessage{{Role: "assistant", Text: "transcript-" + marker}},
@@ -581,7 +581,7 @@ func TestDaemonStreamSealedAndUnsealed(t *testing.T) {
 				SessionId:      sessionID,
 				AgentSessionId: chatID,
 			}},
-			OnGetChatTranscript: func(_ context.Context, _, _ string, _ int32, _ bool) (*pb.GetChatTranscriptResponse, error) {
+			OnGetChatTranscript: func(context.Context, *pb.GetChatTranscriptCommand) (*pb.GetChatTranscriptResponse, error) {
 				return &pb.GetChatTranscriptResponse{
 					Exists:   true,
 					Messages: []*pb.ChatMessage{{Role: "assistant", Text: "transcript-" + marker}},

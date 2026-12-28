@@ -163,7 +163,14 @@ func (r *cloudRedactor) sealTranscript(ctx context.Context, value *pb.GetChatTra
 	sealContent(r, value, scope, known, transcriptIdentityFields)
 	if isPlaintextRefused && value.GetSealedBody() == nil {
 		value.CanHoldReplies = false
+		withoutRevision(value)
 	}
+}
+
+// withoutRevision makes a transcript whose content was left out one that later
+// reads cannot build on, so the content comes whole once it may travel.
+func withoutRevision(value *pb.GetChatTranscriptResponse) {
+	value.Revision, value.DroppedMessageCount, value.KeptMessageCount = "", 0, 0
 }
 
 func (r *cloudRedactor) userScope() (contentkeys.Scope, bool) {

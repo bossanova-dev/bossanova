@@ -1,145 +1,82 @@
 ---
-title: Setup Scripts
-description: Configure a per-repo setup script that runs every time Bossanova creates a new worktree.
+title: Setup commands
+description: Run a command in every new session, copy your .env files, and give agents the variables they need.
+slug: /guides/setup-scripts
 ---
 
-import CommandTabs from '@site/src/components/CommandTabs';
-
-# Setup Scripts
-
-Each repository can have an optional setup script that runs
-automatically whenever a new worktree is created for a session. Useful
-for installing dependencies, copying configuration files, or any other
-per-worktree initialization.
-
-## Configuring
-
-Set a setup script when adding a repo, or update it later:
+A new session is a fresh copy of your project. It has no installed packages, no build output and no `.env`. The setup command puts those in place before the agent starts.
 
 <CommandTabs
-chat='"set the setup script for my-repo to npm install"'
-cli='boss repo update my-repo --setup-script "npm install"'
+app="**Settings**, **Repositories**, your project, **Setup command**."
+chat="set the setup command for storefront to npm install"
+cli={`boss repo update <repo-id> --setup-script "npm install"`}
 mcp="update_repo"
+mcpArgs={`{
+  "id": "<repo-id>",
+  "setup_script": "npm install"
+}`}
 />
 
-Clear it with an empty string:
+An empty command removes it.
+
+## What Bossanova suggests {#detected}
+
+When you add a project, Bossanova looks for these, in this order, and suggests the first it finds. It doesn't run anything to find out.
+
+1. A target in your `Makefile` called `setup-worktree`, `setup` or `bootstrap`
+2. A script called `script/setup`, `scripts/setup.sh` or `bin/setup`
+3. A lock file: pnpm, npm, Yarn, Bun, uv or Bundler
+4. A list of tool versions for mise or asdf
+
+## Files your command can use {#variables}
+
+It runs in the session's folder, with these variables:
+
+| Variable       | What it is                     |
+| -------------- | ------------------------------ |
+| `REPO_DIR`     | Your own folder of the project |
+| `WORKTREE_DIR` | The session's folder           |
+
+Use them to bring over something from your own folder:
+
+```bash
+cp "$REPO_DIR/config/local.yml" "$WORKTREE_DIR/config/local.yml"
+npm install
+```
+
+## Copy your .env files {#env}
+
+Your `.env` isn't in git, so a new session doesn't have it. Turn on **Copy private settings** and it is copied to every new session, with other `.env.*` files that git ignores.
 
 <CommandTabs
-chat='"clear the setup script for my-repo"'
-cli='boss repo update my-repo --setup-script ""'
-mcp="update_repo"
+app="**Settings**, **Repositories**, your project, **Copy private settings**."
+cli="boss repo update <repo-id> --copy-env-files"
 />
 
-### Detected setup commands
+It is off at first, because agents can read what is in those files. To give them only part of it, leave the switch off and write the lines they need in your setup command:
 
-When you add a repository, Bossanova inspects the repository without running any
-repository code and proposes the first matching setup command in this order:
+```bash
+grep -E '^(DATABASE_URL|STRIPE_TEST_KEY)=' "$REPO_DIR/.env" > "$WORKTREE_DIR/.env"
+```
 
-1. **Makefile target**: a `Makefile` target named `setup-worktree`, `setup`, or
-   `bootstrap` (in that order), including targets defined in literal relative
-   `include` files.
-2. **Executable setup script**: an executable regular file at `script/setup`,
-   `scripts/setup.sh`, or `bin/setup` (in that order; symlinks are not adopted).
-3. **Lockfile install**: `pnpm-lock.yaml` (`pnpm install --frozen-lockfile`),
-   `package-lock.json` (`npm ci`), `yarn.lock` (`yarn install --immutable` when
-   `.yarnrc.yml` is present, otherwise `yarn install --frozen-lockfile`),
-   `bun.lock` or `bun.lockb` (`bun install`), `uv.lock` (`uv sync`), or
-   `Gemfile.lock` (`bundle install`).
-4. **Tool versions**: `mise.toml` or `.mise.toml` (`mise install` when `mise`
-   resolves in your login shell), or `.tool-versions` (`mise install` when
-   `mise` resolves, otherwise `asdf install` when `asdf` resolves).
+The copy never replaces a file that is there already. It leaves out a file that the branch doesn't ignore, so an agent can't commit it by accident.
 
-A `.devcontainer/devcontainer.json` or `.devcontainer.json` file that declares
-`postCreateCommand` is reported as evidence only and is not adopted.
+## Variables for agents {#agent-variables}
 
-In the TUI add-repository wizard's open flow, the **Setup command** field is
-pre-filled with the detected command and shows a `Detected from …` note.
-Accepting the pre-filled value stores the detected structured command, editing
-the field stores your custom text instead, and clearing the field registers the
-repository with no setup command. In the clone flow, leaving **Setup command**
-empty adopts whatever setup command is detected in the repository after cloning.
+If a session's folder has a `.env`, Bossanova gives its variables to every agent it starts there. You don't need `source` or direnv. This is how an MCP server in your `.mcp.json` gets a key like `${LINEAR_API_KEY}`.
 
-## Environment variables
+- Keep lines simple: `KEY=value`. One pair of quotes is removed. Variables inside values and values over several lines don't work, and a `#` in a value is part of the value.
+- Bossanova's own variables always win.
+- What is in the file is never written to a log.
 
-The following environment variables are available to the setup script:
+## When it fails {#trouble}
 
-| Variable       | Description                                           |
-| -------------- | ----------------------------------------------------- |
-| `REPO_DIR`     | Path to the main git repository (the original clone). |
-| `WORKTREE_DIR` | Path to the worktree being set up.                    |
+The agent doesn't start. `boss tail -n 200` shows what the command printed. To try it yourself, go to the session's folder, which `boss show <session-id>` prints, and run it there. When it works, archive the session and start a new one, because setup runs only at the start.
 
-These let you reference files in the main repo without hardcoding paths.
-For example, to copy an `.env` file into each new worktree:
+The usual reasons:
 
-<CommandTabs
-chat='"set the setup script for my-repo to copy .env into the worktree and then run npm install"'
-cli={`boss repo update my-repo \\
-  --setup-script 'cp "$REPO_DIR/.env" "$WORKTREE_DIR/.env" && npm install'`}
-mcp="update_repo"
-/>
+- **A program isn't found.** The background service starts with your login shell's settings. If you install tools with nvm, mise or asdf, make sure that shell loads them.
+- **The command waits for an answer.** Nobody can answer. Use a flag like `--yes`.
+- **It needs a key.** Copy it as shown above.
 
-:::tip Copy only what agents need
-Every key in the worktree `.env` reaches every agent session in that
-worktree. Rather than copying your whole `.env`, write only the keys
-agents need into the worktree (for example, filter it with
-`grep -E '^(export )?(LINEAR_API_KEY|SENTRY_ORG)=' "$REPO_DIR/.env" > "$WORKTREE_DIR/.env"`)
-and leave other secrets in the main checkout.
-:::
-
-## Copying `.env` files without a script
-
-Turn on **Copy private settings** in the project's settings, or run
-`boss repo update my-repo --copy-env-files`, and each new session's worktree
-starts with the `.env` and `.env.*` files that git ignores in the main
-checkout, in every folder except ones git ignores whole, such as
-`node_modules`. It is off until you turn it on, because it lets agents read
-every key in those files.
-
-The copy runs before the setup script. It never replaces a file the worktree
-already has, skips links, and leaves out a file that the session's branch does
-not ignore, so that an agent cannot commit it. Archiving a session does not ask
-about a copy that nobody changed.
-
-## Automatic `.env` loading
-
-Once a worktree contains a `.env` file, Bossanova loads it into the
-environment of every agent session it starts in that worktree; you do
-**not** need to `source` it or run direnv yourself. This is why the setup
-script above copies `.env` into the worktree: the copy makes the file
-present, and Bossanova picks it up automatically from there.
-
-The daemon (`bossd`) runs under your OS service manager with no
-interactive shell, so a normal shell's direnv/`.env` machinery never runs
-for these sessions. To make repo-local variables available anyway,
-Bossanova reads `<worktree>/.env` and overlays it **beneath** the
-session's managed environment when it launches the agent. This applies to
-interactive chats, resumed/woken chats, scheduled (cron) sessions,
-headless runs, and automated repair runs alike.
-
-A common use is resolving `${VAR}` placeholders in a project's
-`.mcp.json`. For example, an MCP server configured with an
-`Authorization: Bearer ${LINEAR_API_KEY}` header only authenticates if
-`LINEAR_API_KEY` is present in the session environment; putting it in the
-worktree `.env` is enough. See the [MCP guide](./mcp.md).
-
-### Precedence and format
-
-- **Managed values win.** The overlay is lowest-precedence: Bossanova's
-  own `BOSS_*` variables and internal session values are never overridden
-  by a repo `.env`, even if it defines the same key.
-- **CLI-redirecting keys are ignored.** `BOSS_SETTINGS_PATH`,
-  `BOSS_KEYRING_BACKEND`, `BOSS_WEB_PORT`, `BOSS_CLOUD_URL` and
-  `BOSSD_ORCHESTRATOR_URL` in a worktree `.env` are never passed to a
-  session, so a development daemon's settings in your `.env` cannot point
-  agents at a different Bossanova instance. Values Bossanova sets itself
-  are unaffected.
-- **Missing is fine.** A worktree with no `.env` (or an empty/unreadable
-  one) is a no-op: nothing is loaded and the session starts normally.
-- **The parser is intentionally minimal.** Blank lines and `#` comment
-  lines are ignored; an optional leading `export ` is stripped; one pair
-  of surrounding quotes is removed from a value. There is **no** variable
-  interpolation, **no** multiline values, and **no** inline-comment
-  stripping (a value may legitimately contain `#`). Keep `.env` files to
-  simple `KEY=value` lines.
-
-> Values loaded from `.env` are treated as secrets and are never logged.
+A setup command can also start things that keep running, but then nothing stops them. Use [the serve command](/sessions/services) for that.

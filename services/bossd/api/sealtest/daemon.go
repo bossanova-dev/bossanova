@@ -60,7 +60,7 @@ type DaemonConfig struct {
 	ExtraSessions map[string]string
 	ExtraChats    map[string]ChatTarget
 
-	OnGetChatTranscript    func(ctx context.Context, sessionID, agentSessionID string, maxMessages int32, withActivity bool) (*pb.GetChatTranscriptResponse, error)
+	OnGetChatTranscript    func(ctx context.Context, read *pb.GetChatTranscriptCommand) (*pb.GetChatTranscriptResponse, error)
 	OnSendChatMessage      func(ctx context.Context, agentSessionID, message string, wakeIfAsleep, submit bool) (*pb.SendChatMessageResponse, error)
 	OnDeliverBroadcast     func(ctx context.Context, cmd *pb.BroadcastCommand) error
 	OnTriggerCreateSession func(ctx context.Context, req *pb.CreateSessionRequest) (string, error)
@@ -541,11 +541,11 @@ type daemonCommandHandler struct {
 	cfg DaemonConfig
 }
 
-func (h *daemonCommandHandler) GetChatTranscript(ctx context.Context, sessionID, agentSessionID string, maxMessages int32, withActivity bool) (*pb.GetChatTranscriptResponse, error) {
+func (h *daemonCommandHandler) GetChatTranscript(ctx context.Context, read *pb.GetChatTranscriptCommand) (*pb.GetChatTranscriptResponse, error) {
 	if h.cfg.OnGetChatTranscript != nil {
-		return h.cfg.OnGetChatTranscript(ctx, sessionID, agentSessionID, maxMessages, withActivity)
+		return h.cfg.OnGetChatTranscript(ctx, read)
 	}
-	return h.CommandHandlerAdapter.GetChatTranscript(ctx, sessionID, agentSessionID, maxMessages, withActivity)
+	return h.CommandHandlerAdapter.GetChatTranscript(ctx, read)
 }
 
 func (h *daemonCommandHandler) SendChatMessage(ctx context.Context, agentSessionID, message string, wakeIfAsleep, submit bool, options upstream.ChatSendOptions) (*pb.SendChatMessageResponse, error) {

@@ -1016,6 +1016,9 @@ message ReadTranscriptRequest {
   // should_include_activity asks for steps, events and questions as their own
   // ChatMessage kinds, with harness wrappers removed (see ChatMessage).
   bool should_include_activity = 4;
+  // known_revision is the revision of the last answer to this same request. The
+  // plugin answers with nothing but the same revision while it still holds.
+  string known_revision = 5;
 }
 message ReadTranscriptResponse {
   repeated ChatMessage messages = 1;
@@ -1023,6 +1026,9 @@ message ReadTranscriptResponse {
   bool exists = 3;                 // false when no transcript file is found
   // Error ending the newest turn; empty for clean/running turns or unsupported runners.
   string last_turn_error_message = 4;
+  // revision changes whenever the transcript may have. Empty when the plugin
+  // cannot tell without reading it.
+  string revision = 5;
 }
 
 // AgentProgressPhase classifies what the agent's most recent transcript record

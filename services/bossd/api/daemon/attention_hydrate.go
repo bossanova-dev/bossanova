@@ -343,7 +343,7 @@ func (s *Server) attentionQuestion(ctx context.Context, row *models.Session, cha
 	defer cancel()
 	askedAt := s.questionAskedAt(readCtx, row, chats, chatID)
 	text := ""
-	resp, source, err := s.readChatTranscript(readCtx, connect.NewRequest(&pb.GetChatTranscriptRequest{SessionId: row.ID, AgentSessionId: chatID, MaxMessages: 1}))
+	resp, source, err := s.readChatTranscript(readCtx, connect.NewRequest(&pb.GetChatTranscriptRequest{SessionId: row.ID, AgentSessionId: chatID, MaxMessages: 1}), new(lastPluginRead))
 	if err == nil {
 		text = resp.Msg.GetFinalAssistantText()
 		// No dated apiversion bump for reading a waiting pane menu's question

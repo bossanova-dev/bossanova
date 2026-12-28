@@ -18,66 +18,58 @@ make test     # typecheck + unit tests + build (catches broken links and MDX err
 make format   # prettier
 ```
 
-## Authoring `<CommandTabs>` examples
+[STYLE.md](STYLE.md) says how to write a page, which kinds there are and what is checked.
 
-Bossanova exposes most operations three ways — a chat prompt to the `/boss`
-skill, the `boss` CLI, and the MCP tool surface. `src/components/CommandTabs.tsx`
-renders all three as one tab group, so a reader can stay on the interface they
-actually use:
+## Components
+
+A page needs no `import` line. `src/theme/MDXComponents.tsx` makes these available everywhere:
+
+| Component                          | Use it for                                                        |
+| ---------------------------------- | ----------------------------------------------------------------- |
+| `<CommandTabs>`                    | One task in the app, by asking, as a command, over MCP or the API |
+| `<Screenshot>`                     | A picture of an app, in light and dark                            |
+| `<TerminalDemo>`                   | A terminal recording                                              |
+| `<Cards>`, `<Card>`                | The links on the start page                                       |
+| `<Tabs>`, `<TabItem>`, `<details>` | Everything else                                                   |
 
 ```mdx
-import CommandTabs from '@site/src/components/CommandTabs'
-
-<CommandTabs chat='"list my repos"' cli="boss repo ls" mcp="list_repos" />
+<CommandTabs
+  app="Open the session and click **Merge**."
+  chat="merge the gift card session"
+  cli="boss merge <session-id>"
+  mcp="merge_session"
+  mcpArgs={`{ "id": "<session-id>", "confirm": true }`}
+/>
 ```
 
-Conventions, so the examples stay consistent across pages:
+- Leave out what doesn't exist, and that tab isn't shown. `chat` is what a person would type to an
+  agent, without quotes.
+- Component properties are plain values: the Markdown copies are made without running the page.
+- A property in quotes has no escapes. For quotes inside, or several lines, use a template literal:
+  ``cli={`boss new --prompt "Fix it"`}``.
+- `.md` pages are MDX too, so a bare `<` or `{` in the text is an error. Put it in backticks.
 
-- **Chat** entries are quoted natural-language prompts to `/boss` — `"list my
-repos"` — not commands. Write what a reader would actually type at the agent.
-- **Quote the attribute so the example's own quotes survive.** JSX attribute
-  strings are raw — a backslash is not an escape there, so
-  `chat="\"list my repos\""` escapes nothing: the value ends at the second `"`,
-  the rest is re-read as attribute names, and `make build` fails with
-  `Unexpected character \ (U+005C) in attribute name`. Wrap an example
-  containing `"` in single quotes (`chat='"list my repos"'`, as above) and one
-  containing `'` in double quotes. An example needing both has to be reworded.
-- **Use a template-literal expression for multi-line CLI examples.** A
-  backslash line continuation inside a quoted JSX attribute is parsed as raw
-  MDX, not shell syntax, so `cli="boss run \` followed by another line fails
-  with `Unexpected character \ (U+005C) in attribute name`. Put multi-line
-  commands in a JSX expression instead:
+## What agents read
 
-  ```mdx
-  <CommandTabs
-    cli={`boss session new \\
-  --repo recurser/bossanova \\
-  --base main`}
-    chat='"start a session for recurser/bossanova"'
-    mcp="create_session"
-  />
-  ```
+`plugins/agent-pages.mjs` writes a Markdown copy of every page into the build, and `llms.txt` and
+`llms-full.txt`. `functions/_middleware.ts` is a Cloudflare Pages Function that gives the copy to
+anyone who sends `Accept: text/markdown`. To try it, build, then run from this folder:
 
-- **MCP** entries are the bare tool name, `list_repos`, exactly as registered in
-  `lib/bossalib/kit/bossmcp/manifest.go`. That file is the authoritative list, so
-  check a name there rather than guessing it.
-- **A command with no registered MCP tool omits the `mcp` prop** rather than
-  inventing one. The same goes for `chat`. The tab still renders, carrying an
-  explicit "No equivalent — this command runs locally" note: several commands
-  (`boss daemon install`, `boss fix-terminal`, `boss tail`, and `boss upgrade`)
-  genuinely have no agent-reachable counterpart, and saying so is part of what
-  the docs teach.
-- **Use the component rather than a hand-written `<Tabs>` block.** Docusaurus
-  syncs and persists tab choice per `groupId`, so a reader who picks _Chat_ on
-  one page sees _Chat_ everywhere. One wrong `groupId` at one call site silently
-  breaks that for the whole site. `CommandTabs` owns `groupId="interface"`, kept
-  distinct from the `groupId="os"` platform tabs in `docs/quick-start.md`.
+```bash
+pnpm install --dir ../../tools/wrangler
+../../tools/wrangler/node_modules/.bin/wrangler pages dev build --port 3055
+curl -H 'Accept: text/markdown' localhost:3055/guides/mcp
+```
 
-**MDX caveat.** Docusaurus 3 parses `.md` as MDX, so a JSX component works
-inline without renaming the file — but the page needs the `import` line above,
-and any pre-existing `<` or `{` in that page's prose can start erroring once MDX
-takes the file seriously. `make build` (and so `make test`) is what catches
-this; run it after converting a page.
+## The reference pages
+
+`scripts/generate-reference.mjs` writes `docs/generated/` before every build, from:
+
+- `reference/surface.json`, every command and MCP tool. `make gen-docs-reference` writes it.
+- `openapi/bossanova.v1.openapi.yaml`, every API method. `make generate` writes it.
+- `reference/api.json` and `reference/operations.json`, written by hand: how the methods are grouped,
+  a sentence for each, and which command, tool and method do the same thing. A new method without an
+  entry fails the build.
 
 ## Testing `@theme/*` components
 
@@ -108,13 +100,12 @@ stays greppable so every exception can be audited in one command.
 
 ## Where things live
 
-- `docs/`: Markdown content (one file per page).
-- `sidebars.ts`: Sidebar definition.
-- `docusaurus.config.ts`: Site metadata, theme, plugins.
-- `src/css/custom.css`: Theme tokens (mirrors `services/web/src/app/index.css`).
-- `static/img/`: Logo, favicon, screenshots.
-- `SCREENSHOTS.md`: Inventory of placeholder screenshots and what each should
-  depict. Replace placeholders one at a time and update this file.
+- `docs/`: the pages. `sidebars.ts` lists them, in three groups: Docs, Reference and For agents.
+- `docusaurus.config.ts`: site metadata, theme, plugins.
+- `src/css/custom.css`: the theme. Its colours come from `services/marketing/src/styles/theme.css`.
+- `static/img/app/`: pictures of the apps. `static/img/terminal/`: recordings, made by
+  `scripts/record-terminal.mjs`. `static/img/screenshots/tour/` feeds `make readme-gifs`.
+- `static/_headers`, `static/_redirects`, `static/_routes.json`: for Cloudflare Pages.
 
 ## Deploy
 

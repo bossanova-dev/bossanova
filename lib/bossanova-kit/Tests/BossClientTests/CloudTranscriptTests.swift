@@ -25,7 +25,7 @@ import Testing
     response.messages = [message]
     response.sealedBody = body
 
-    let transcript = CloudBackend.transcript(from: response)
+    let transcript = TranscriptPage(response).transcript
     #expect(!transcript.exists)
     #expect(transcript.messages.isEmpty)
     #expect(transcript.reason == Self.sealedReason)
@@ -39,7 +39,7 @@ import Testing
     response.exists = true
     response.sealedBody = body
 
-    let transcript = CloudBackend.transcript(from: response)
+    let transcript = TranscriptPage(response).transcript
     #expect(!transcript.exists)
     #expect(transcript.messages.isEmpty)
     #expect(transcript.reason == Self.sealedReason)
@@ -58,7 +58,7 @@ import Testing
     response.exists = true
     response.messages = [user, assistant]
 
-    let transcript = CloudBackend.transcript(from: response)
+    let transcript = TranscriptPage(response).transcript
     #expect(transcript.exists)
     #expect(transcript.reason.isEmpty)
     #expect(transcript.messages.count == 2)
@@ -73,7 +73,7 @@ import Testing
     response.exists = false
     response.reason = "Transcript not created yet."
 
-    let transcript = CloudBackend.transcript(from: response)
+    let transcript = TranscriptPage(response).transcript
     #expect(!transcript.exists)
     #expect(transcript.messages.isEmpty)
     #expect(transcript.reason == "Transcript not created yet.")

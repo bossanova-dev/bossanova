@@ -38,6 +38,7 @@ const (
 )
 
 var statedResultHeaders = map[string]string{
+	"GetChatTranscriptResponse.revision":          "hash under a key this process never shares; the content cannot be checked against it",
 	"AgentAccount.allowed_models":                 reasonRunner,
 	"AgentAccount.credential_sync_block_reason":   reasonToken,
 	"AgentAccount.health":                         reasonToken,

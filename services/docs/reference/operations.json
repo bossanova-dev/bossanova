@@ -1,0 +1,645 @@
+[
+  {
+    "cli": "boss ls",
+    "mcp": "list_sessions",
+    "api": "ProxyListSessions"
+  },
+  {
+    "cli": "boss show",
+    "mcp": "get_session",
+    "api": "ProxyGetSession"
+  },
+  {
+    "cli": "boss new",
+    "mcp": "create_session",
+    "api": "ProxyCreateSession"
+  },
+  {
+    "cli": "boss rename",
+    "mcp": "update_session",
+    "api": "ProxyUpdateSession"
+  },
+  {
+    "cli": "boss archive",
+    "mcp": "archive_session",
+    "api": "ProxyArchiveSession"
+  },
+  {
+    "cli": "boss merge",
+    "mcp": "merge_session",
+    "api": "ProxyMergeSession"
+  },
+  {
+    "cli": "boss trash restore",
+    "mcp": "resurrect_session",
+    "api": "ProxyResurrectSession"
+  },
+  {
+    "cli": "boss trash delete",
+    "mcp": "remove_session",
+    "api": "ProxyRemoveSession"
+  },
+  {
+    "cli": "boss trash empty",
+    "mcp": "empty_trash",
+    "api": "ProxyEmptyTrash"
+  },
+  {
+    "mcp": "close_session",
+    "api": "ProxyCloseSession"
+  },
+  {
+    "mcp": "stop_session",
+    "api": "ProxyStopSession"
+  },
+  {
+    "mcp": "retry_session",
+    "api": "ProxyRetrySession"
+  },
+  {
+    "cli": "boss session pause",
+    "mcp": "pause_session",
+    "api": "ProxyPauseSession"
+  },
+  {
+    "cli": "boss session resume",
+    "mcp": "resume_session",
+    "api": "ProxyResumeSession"
+  },
+  {
+    "cli": "boss session link-pr",
+    "mcp": "link_session_pr",
+    "api": "ProxyLinkSessionPR"
+  },
+  {
+    "cli": "boss session refresh-pr",
+    "mcp": "refresh_session_pr"
+  },
+  {
+    "cli": "boss session checks",
+    "mcp": "list_check_snapshots",
+    "api": "ProxyListCheckSnapshots"
+  },
+  {
+    "cli": "boss session set-parent",
+    "mcp": "update_session",
+    "api": "ProxyUpdateSession"
+  },
+  {
+    "cli": "boss session set-tracker",
+    "mcp": "update_session",
+    "api": "ProxyUpdateSession"
+  },
+  {
+    "cli": "boss session label",
+    "mcp": "set_session_labels",
+    "api": "ProxySetSessionLabels"
+  },
+  {
+    "cli": "boss session serve start",
+    "api": "ProxyStartSessionServe"
+  },
+  {
+    "cli": "boss session serve stop",
+    "api": "ProxyStopSessionServe"
+  },
+  {
+    "cli": "boss session mcp"
+  },
+  {
+    "mcp": "get_session_statuses",
+    "api": "ProxyGetSessionStatuses"
+  },
+  {
+    "mcp": "resolve_context"
+  },
+  {
+    "cli": "boss label ls",
+    "mcp": "list_session_labels",
+    "api": "ProxyListSessionLabels"
+  },
+  {
+    "cli": "boss label create",
+    "mcp": "save_session_label",
+    "api": "ProxyCreateSessionLabel"
+  },
+  {
+    "cli": "boss label update",
+    "mcp": "save_session_label",
+    "api": "ProxyUpdateSessionLabel"
+  },
+  {
+    "cli": "boss label delete",
+    "mcp": "delete_session_label",
+    "api": "ProxyDeleteSessionLabel"
+  },
+  {
+    "cli": "boss chats",
+    "mcp": "list_chats",
+    "api": "ProxyListChats"
+  },
+  {
+    "cli": "boss chat new",
+    "mcp": "start_chat"
+  },
+  {
+    "cli": "boss chat send",
+    "mcp": "send_chat_message",
+    "api": "ProxySendChatMessage"
+  },
+  {
+    "cli": "boss chat show",
+    "mcp": "get_chat_transcript",
+    "api": "ProxyGetChatTranscript"
+  },
+  {
+    "cli": "boss chat rename",
+    "mcp": "update_chat_title",
+    "api": "ProxyUpdateChatTitle"
+  },
+  {
+    "cli": "boss chat delete",
+    "mcp": "delete_chat",
+    "api": "ProxyDeleteChat"
+  },
+  {
+    "cli": "boss chat trash ls",
+    "api": "ProxyListTrashedChats"
+  },
+  {
+    "cli": "boss chat trash restore",
+    "api": "ProxyRestoreChat"
+  },
+  {
+    "mcp": "get_chat_statuses",
+    "api": "ProxyGetChatStatuses"
+  },
+  {
+    "mcp": "wake_chat",
+    "api": "ProxyWakeChat"
+  },
+  {
+    "mcp": "record_chat",
+    "api": "ProxyRecordChat"
+  },
+  {
+    "mcp": "report_chat_status",
+    "api": "ProxyReportChatStatus"
+  },
+  {
+    "cli": "boss repo ls",
+    "mcp": "list_repos",
+    "api": "ProxyListReposAggregated"
+  },
+  {
+    "cli": "boss repo add",
+    "mcp": "register_repo"
+  },
+  {
+    "mcp": "clone_and_register_repo"
+  },
+  {
+    "mcp": "validate_repo_path"
+  },
+  {
+    "mcp": "move_repo"
+  },
+  {
+    "cli": "boss repo show",
+    "api": "ProxyGetRepo"
+  },
+  {
+    "cli": "boss repo update",
+    "mcp": "update_repo",
+    "api": "ProxyUpdateRepo"
+  },
+  {
+    "cli": "boss repo remove",
+    "mcp": "remove_repo",
+    "api": "ProxyRemoveRepo"
+  },
+  {
+    "cli": "boss repo factory",
+    "mcp": "get_repo_factory"
+  },
+  {
+    "mcp": "get_repo_setup",
+    "api": "ProxyGetRepoSetup"
+  },
+  {
+    "mcp": "list_repo_prs",
+    "api": "ProxyListRepoPRs"
+  },
+  {
+    "mcp": "list_tracker_issues",
+    "api": "ProxyListTrackerIssues"
+  },
+  {
+    "cli": "boss project export",
+    "mcp": "export_project_config"
+  },
+  {
+    "cli": "boss project diff",
+    "mcp": "diff_project_config"
+  },
+  {
+    "cli": "boss project apply",
+    "mcp": "apply_project_config"
+  },
+  {
+    "cli": "boss init check",
+    "mcp": "list_setup_checks"
+  },
+  {
+    "cli": "boss init apply",
+    "mcp": "apply_setup_check"
+  },
+  {
+    "cli": "boss init decline",
+    "mcp": "decline_setup_check"
+  },
+  {
+    "mcp": "mark_setup_checks_reviewed"
+  },
+  {
+    "mcp": "open_setup_pr"
+  },
+  {
+    "cli": "boss cron ls",
+    "mcp": "list_cron_jobs",
+    "api": "ProxyListCronJobs"
+  },
+  {
+    "cli": "boss cron show",
+    "mcp": "get_cron_job",
+    "api": "ProxyGetCronJob"
+  },
+  {
+    "cli": "boss cron add",
+    "mcp": "create_cron_job",
+    "api": "ProxyCreateCronJob"
+  },
+  {
+    "cli": "boss cron update",
+    "mcp": "update_cron_job",
+    "api": "ProxyUpdateCronJob"
+  },
+  {
+    "cli": "boss cron enable",
+    "mcp": "update_cron_job",
+    "api": "ProxyUpdateCronJob"
+  },
+  {
+    "cli": "boss cron disable",
+    "mcp": "update_cron_job",
+    "api": "ProxyUpdateCronJob"
+  },
+  {
+    "cli": "boss cron run-now",
+    "mcp": "run_cron_job_now",
+    "api": "ProxyRunCronJobNow"
+  },
+  {
+    "cli": "boss cron remove",
+    "mcp": "delete_cron_job",
+    "api": "ProxyDeleteCronJob"
+  },
+  {
+    "cli": "boss callback list",
+    "mcp": "list_github_callbacks",
+    "api": "ProxyListGitHubCallbacks"
+  },
+  {
+    "cli": "boss callback add",
+    "mcp": "register_github_callback",
+    "api": "ProxyCreateGitHubCallback"
+  },
+  {
+    "cli": "boss callback remove",
+    "mcp": "delete_github_callback",
+    "api": "ProxyDeleteGitHubCallback"
+  },
+  {
+    "cli": "boss trigger catalog",
+    "mcp": "get_trigger_catalog",
+    "api": "GetTriggerCatalog"
+  },
+  {
+    "cli": "boss trigger ls",
+    "mcp": "list_triggers",
+    "api": "ListTriggers"
+  },
+  {
+    "cli": "boss trigger show",
+    "mcp": "get_trigger",
+    "api": "GetTrigger"
+  },
+  {
+    "cli": "boss trigger add",
+    "mcp": "save_trigger",
+    "api": "CreateTrigger"
+  },
+  {
+    "cli": "boss trigger update",
+    "mcp": "save_trigger",
+    "api": "UpdateTrigger"
+  },
+  {
+    "cli": "boss trigger enable",
+    "mcp": "save_trigger",
+    "api": "UpdateTrigger"
+  },
+  {
+    "cli": "boss trigger disable",
+    "mcp": "save_trigger",
+    "api": "UpdateTrigger"
+  },
+  {
+    "cli": "boss trigger rm",
+    "mcp": "delete_trigger",
+    "api": "DeleteTrigger"
+  },
+  {
+    "cli": "boss trigger test",
+    "mcp": "test_trigger",
+    "api": "TestTrigger"
+  },
+  {
+    "cli": "boss trigger rotate-secret",
+    "api": "RotateTriggerSecret"
+  },
+  {
+    "cli": "boss trigger history",
+    "mcp": "get_trigger",
+    "api": "ListTriggerInvocations"
+  },
+  {
+    "cli": "boss broadcast list",
+    "mcp": "list_broadcasts"
+  },
+  {
+    "cli": "boss broadcast send",
+    "mcp": "send_broadcast"
+  },
+  {
+    "cli": "boss broadcast remove",
+    "mcp": "delete_broadcast"
+  },
+  {
+    "cli": "boss broadcast subscribe",
+    "mcp": "register_broadcast_subscription"
+  },
+  {
+    "cli": "boss broadcast subscriptions",
+    "mcp": "list_broadcast_subscriptions"
+  },
+  {
+    "cli": "boss broadcast unsubscribe",
+    "mcp": "delete_broadcast_subscription"
+  },
+  {
+    "cli": "boss notes ls",
+    "mcp": "list_notes",
+    "api": "ProxyListNotes"
+  },
+  {
+    "cli": "boss notes show",
+    "mcp": "get_note",
+    "api": "ProxyGetNote"
+  },
+  {
+    "cli": "boss notes add",
+    "mcp": "create_note",
+    "api": "ProxyCreateNote"
+  },
+  {
+    "cli": "boss notes edit",
+    "mcp": "update_note",
+    "api": "ProxyUpdateNote"
+  },
+  {
+    "cli": "boss notes rm",
+    "mcp": "delete_note",
+    "api": "ProxyDeleteNote"
+  },
+  {
+    "cli": "boss notes org ls",
+    "mcp": "list_organization_notes",
+    "api": "ListOrganizationNotes"
+  },
+  {
+    "cli": "boss notes org show",
+    "mcp": "get_organization_note",
+    "api": "GetOrganizationNote"
+  },
+  {
+    "cli": "boss notes org add",
+    "mcp": "create_organization_note",
+    "api": "CreateOrganizationNote"
+  },
+  {
+    "cli": "boss notes org edit",
+    "mcp": "update_organization_note",
+    "api": "UpdateOrganizationNote"
+  },
+  {
+    "cli": "boss notes org rm",
+    "mcp": "delete_organization_note",
+    "api": "DeleteOrganizationNote"
+  },
+  {
+    "cli": "boss notes org quota",
+    "mcp": "get_organization_note_quota",
+    "api": "GetOrganizationNoteQuota"
+  },
+  {
+    "cli": "boss task ls",
+    "mcp": "list_human_tasks"
+  },
+  {
+    "cli": "boss task add",
+    "mcp": "create_human_task"
+  },
+  {
+    "cli": "boss task answer",
+    "mcp": "answer_human_task",
+    "api": "ProxyAnswerHumanTask"
+  },
+  {
+    "cli": "boss task assign",
+    "mcp": "assign_human_task",
+    "api": "ProxyAssignHumanTask"
+  },
+  {
+    "cli": "boss task cancel",
+    "mcp": "cancel_human_task",
+    "api": "ProxyCancelHumanTask"
+  },
+  {
+    "cli": "boss webhook events",
+    "mcp": "list_session_webhook_event_types",
+    "api": "ListSessionWebhookEventTypes"
+  },
+  {
+    "cli": "boss webhook formats",
+    "api": "ListSessionWebhookFormats"
+  },
+  {
+    "cli": "boss webhook ls",
+    "mcp": "list_session_webhooks",
+    "api": "ListSessionWebhooks"
+  },
+  {
+    "cli": "boss webhook add",
+    "mcp": "save_session_webhook",
+    "api": "CreateSessionWebhook"
+  },
+  {
+    "cli": "boss webhook edit",
+    "mcp": "save_session_webhook",
+    "api": "UpdateSessionWebhook"
+  },
+  {
+    "cli": "boss webhook rm",
+    "mcp": "delete_session_webhook",
+    "api": "DeleteSessionWebhook"
+  },
+  {
+    "cli": "boss webhook test",
+    "mcp": "test_session_webhook",
+    "api": "SendSessionWebhookTestEvent"
+  },
+  {
+    "cli": "boss webhook rotate-secret",
+    "api": "RotateSessionWebhookSecret"
+  },
+  {
+    "cli": "boss webhook deliveries",
+    "mcp": "list_session_webhook_deliveries",
+    "api": "ListSessionWebhookDeliveries"
+  },
+  {
+    "cli": "boss webhook delivery",
+    "mcp": "get_session_webhook_delivery",
+    "api": "GetSessionWebhookDelivery"
+  },
+  {
+    "cli": "boss devices list",
+    "mcp": "list_devices"
+  },
+  {
+    "cli": "boss devices request",
+    "mcp": "request_device_approval"
+  },
+  {
+    "cli": "boss account ls",
+    "mcp": "list_accounts",
+    "api": "ProxyManageListAgentAccounts"
+  },
+  {
+    "cli": "boss account add",
+    "mcp": "add_account",
+    "api": "ProxyAddAgentAccount"
+  },
+  {
+    "cli": "boss account refresh",
+    "mcp": "refresh_account",
+    "api": "ProxyRefreshAgentAccount"
+  },
+  {
+    "cli": "boss account test",
+    "mcp": "test_account",
+    "api": "ProxyTestAgentAccount"
+  },
+  {
+    "cli": "boss account update",
+    "mcp": "update_account",
+    "api": "ProxyUpdateAgentAccount"
+  },
+  {
+    "cli": "boss account remove",
+    "mcp": "remove_account",
+    "api": "ProxyRemoveAgentAccount"
+  },
+  {
+    "cli": "boss account switch",
+    "mcp": "switch_account",
+    "api": "ProxySwitchSessionAgentAccount"
+  },
+  {
+    "cli": "boss agents",
+    "mcp": "list_agents",
+    "api": "ProxyListAgents"
+  },
+  {
+    "cli": "boss plugin list",
+    "mcp": "list_plugins",
+    "api": "ProxyListPlugins"
+  },
+  {
+    "cli": "boss plugin acp available",
+    "api": "ProxyListAddableAgents"
+  },
+  {
+    "cli": "boss plugin acp add",
+    "api": "ProxySaveAgent"
+  },
+  {
+    "cli": "boss plugin acp remove",
+    "api": "ProxyRemoveAgent"
+  },
+  {
+    "cli": "boss settings",
+    "mcp": "get_settings",
+    "api": "ProxyGetDaemonSettings"
+  },
+  {
+    "mcp": "update_settings",
+    "api": "ProxyUpdateDaemonSettings"
+  },
+  {
+    "cli": "boss daemon remove",
+    "mcp": "remove_daemon",
+    "api": "RemoveDaemon"
+  },
+  {
+    "cli": "boss daemon restart",
+    "api": "ProxyRestartDaemon"
+  },
+  {
+    "cli": "boss repair doctor",
+    "mcp": "repair_doctor",
+    "api": "ProxyRepairDoctor"
+  },
+  {
+    "cli": "boss repair start",
+    "mcp": "start_repair_workflow"
+  },
+  {
+    "cli": "boss cost",
+    "mcp": "get_run_cost"
+  },
+  {
+    "cli": "boss proof open",
+    "mcp": "open_proof_page"
+  },
+  {
+    "mcp": "get_proof_view_link",
+    "api": "MintProofViewLink"
+  },
+  {
+    "cli": "boss proof hosting status",
+    "mcp": "get_proof_hosting",
+    "api": "GetOrganizationProofHosting"
+  },
+  {
+    "cli": "boss proof hosting on",
+    "mcp": "set_proof_hosting",
+    "api": "SetOrganizationProofHosting"
+  },
+  {
+    "cli": "boss proof hosting off",
+    "mcp": "set_proof_hosting",
+    "api": "SetOrganizationProofHosting"
+  }
+]

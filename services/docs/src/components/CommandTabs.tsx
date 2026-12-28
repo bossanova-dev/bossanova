@@ -2,80 +2,103 @@ import React from 'react'
 import Tabs from '@theme/Tabs'
 import TabItem from '@theme/TabItem'
 import CodeBlock from '@theme/CodeBlock'
+import { boldParts } from '../lib/bold'
 
 /**
- * Tab-sync group for the Chat | CLI | MCP triplet. Docusaurus persists and
- * syncs the selected tab per `groupId`, so every `<CommandTabs>` on the site
- * must share this one — and it must stay distinct from the `os` group that
- * `quick-start.md` uses for platform tabs, or picking macOS would also pick a
- * command interface.
+ * Tab-sync group for the ways to do one thing. Docusaurus remembers the choice
+ * per `groupId`, so every `<CommandTabs>` shares this one. It must differ from
+ * the `os` group, or picking macOS would also pick an interface.
  */
 export const COMMAND_TABS_GROUP_ID = 'interface'
 
-/**
- * Rendered in place of an example when a command has no counterpart on that
- * interface. The tab still renders: the absence is the point, not an oversight.
- */
-export const NO_EQUIVALENT_NOTE = 'No equivalent — this command runs locally'
+const API_BASE = 'https://orchestrator.bossanova.dev/bossanova.v1.OrchestratorService'
 
 export type CommandTabsProps = {
-  /** Natural-language prompt to the `/boss` skill, e.g. `"list my repos"`. */
+  /** Where to click in the Mac, web and iPhone apps. `**bold**` marks a label. */
+  app?: string
+  /** What to ask an agent that has the boss skill, e.g. `list my repos`. */
   chat?: string
-  /** The `boss` CLI invocation, e.g. `boss notes ls`. */
+  /** The `boss` command, e.g. `boss notes ls`. */
   cli?: string
   /**
-   * Bare MCP tool name as registered in the `lib/bossalib/kit/bossmcp` package (the
-   * tools are registered across `tools.go`, `tools_mutating.go` and
-   * `tools_destructive.go` — `manifest.go` itself registers none).
-   *
-   * `scripts/guards/check-docs-mcp-props.mjs` gates this prop in `make lint`, but
-   * presence in the tool set is **necessary, not sufficient**: the gate only
-   * proves the name exists. It cannot tell whether the named tool does what the
-   * `cli` example beside it does, and a real tool with the wrong parameters
-   * passes it while still documenting a wrong equivalence. Before adding or
-   * changing this prop, read the named tool's parameters and confirm they
-   * actually express the CLI command's effect — a green gate is not an
-   * endorsement of the equivalence.
+   * Registered MCP tool name. `scripts/guards/check-docs-mcp-props.mjs` proves
+   * it exists and `services/docs/scripts/check-examples.mjs` proves the arguments
+   * do. Neither can tell whether the tool does what the command beside it
+   * does: read its page before you pair them.
    */
   mcp?: string
+  mcpArgs?: Record<string, unknown>
+  /** API method name, e.g. `ListTriggers`. */
+  api?: string
+  apiBody?: Record<string, unknown>
 }
 
-/**
- * The body of one tab: the example if the caller supplied one, otherwise the
- * explicit no-equivalent note. An empty string counts as not supplied — a
- * conditional call site that renders `mcp={tool ?? ''}` should get the note
- * rather than an empty code block, which reads as a rendering bug.
- *
- * Examples go through `@theme/CodeBlock` rather than a raw `<pre><code>`: MDX
- * maps fenced blocks onto that component, and a hand-rolled `<pre>` in a React
- * component does not go through `MDXComponents`, so it would silently lose
- * Prism highlighting and the copy button that every other code block on the
- * site has.
- */
-function pane(value: string | undefined, language: string): React.ReactElement {
-  if (value === undefined || value === '') {
-    return <p className="commandTabs__noEquivalent">{NO_EQUIVALENT_NOTE}</p>
-  }
-  return <CodeBlock language={language}>{value}</CodeBlock>
-}
-
-/**
- * Renders one operation three ways — as a chat prompt, a CLI command, and an
- * MCP tool name — as a site-synced tab group. Every tab always renders; an
- * omitted prop produces the no-equivalent note rather than a hidden tab.
- */
-export default function CommandTabs({ chat, cli, mcp }: CommandTabsProps): React.ReactElement {
+function AppSteps({ text }: { text: string }): React.ReactElement {
   return (
-    <Tabs groupId={COMMAND_TABS_GROUP_ID}>
-      <TabItem value="chat" label="Chat" attributes={{ 'data-testid': 'command-tab-chat' }}>
-        {pane(chat, 'text')}
-      </TabItem>
-      <TabItem value="cli" label="CLI" default attributes={{ 'data-testid': 'command-tab-cli' }}>
-        {pane(cli, 'bash')}
-      </TabItem>
-      <TabItem value="mcp" label="MCP" attributes={{ 'data-testid': 'command-tab-mcp' }}>
-        {pane(mcp, 'text')}
-      </TabItem>
+    <p className="commandTabs__app">
+      {boldParts(text).map((part) =>
+        part.isBold ? <strong key={part.at}>{part.text}</strong> : part.text,
+      )}
+    </p>
+  )
+}
+
+export function mcpCall(name: string, args?: Record<string, unknown>): string {
+  return args ? JSON.stringify({ name, arguments: args }, null, 2) : name
+}
+
+export function apiCall(method: string, body: Record<string, unknown> = {}): string {
+  return [
+    `curl ${API_BASE}/${method} \\`,
+    '  -H "Authorization: Bearer $BOSSANOVA_TOKEN" \\',
+    '  -H "Content-Type: application/json" \\',
+    '  -H "Connect-Protocol-Version: 1" \\',
+    `  -d '${JSON.stringify(body)}'`,
+  ].join('\n')
+}
+
+/**
+ * One operation, shown each way you can do it. A way that does not exist gets
+ * no tab.
+ */
+export default function CommandTabs(props: CommandTabsProps): React.ReactElement {
+  const { app, chat, cli, mcp, mcpArgs, api, apiBody } = props
+  const tabs = [
+    app && { value: 'app', label: 'App', body: <AppSteps text={app} /> },
+    chat && {
+      value: 'chat',
+      label: 'Ask an agent',
+      body: <CodeBlock language="text">{chat}</CodeBlock>,
+    },
+    cli && {
+      value: 'cli',
+      label: 'Command line',
+      body: <CodeBlock language="bash">{cli}</CodeBlock>,
+    },
+    mcp && {
+      value: 'mcp',
+      label: 'MCP',
+      body: <CodeBlock language={mcpArgs ? 'json' : 'text'}>{mcpCall(mcp, mcpArgs)}</CodeBlock>,
+    },
+    api && {
+      value: 'api',
+      label: 'API',
+      body: <CodeBlock language="bash">{apiCall(api, apiBody)}</CodeBlock>,
+    },
+  ].filter((tab) => typeof tab === 'object')
+
+  return (
+    <Tabs groupId={COMMAND_TABS_GROUP_ID} className="commandTabs">
+      {tabs.map((tab) => (
+        <TabItem
+          key={tab.value}
+          value={tab.value}
+          label={tab.label}
+          attributes={{ 'data-testid': `command-tab-${tab.value}` }}
+        >
+          {tab.body}
+        </TabItem>
+      ))}
     </Tabs>
   )
 }

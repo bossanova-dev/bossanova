@@ -105,8 +105,10 @@ before(() => {
   }
 })
 
-test('static/_headers is one path block of lines Cloudflare Pages accepts', () => {
-  assert.deepEqual(headers.match(/^\/\S*$/gm), ['/*'])
+test('static/_headers has the expected path blocks, in lines Cloudflare Pages accepts', () => {
+  // Cloudflare Pages applies every matching block, so the security headers in
+  // /* also cover the Markdown copies.
+  assert.deepEqual(headers.match(/^\/\S*$/gm), ['/*', '/*.md', '/llms-full.txt'])
   // Cloudflare Pages rejects a _headers line over 2,000 characters.
   const long = headers.split('\n').filter((line) => line.length > 2000)
   assert.deepEqual(long, [], 'a _headers line is over the 2,000-character limit')
@@ -218,11 +220,8 @@ test('the CSP allows the GA4 collection endpoints but not arbitrary GTM containe
 })
 
 test('the CSP allows what the bundled libraries load at runtime', () => {
-  // asciinema-player compiles WebAssembly; Redoc starts its search worker from
-  // a blob: URL and shows the Redocly logo from its CDN; the local search
-  // plugin runs a same-origin worker.
+  // asciinema-player compiles WebAssembly; the local search plugin runs a
+  // same-origin worker.
   assert.ok(sources('script-src').includes("'wasm-unsafe-eval'"), 'asciinema-player')
-  assert.ok(sources('worker-src').includes('blob:'), 'Redoc search worker')
   assert.ok(sources('worker-src').includes("'self'"), 'local search worker')
-  assert.ok(allows('img-src', 'https://cdn.redoc.ly/redoc/logo-mini.svg'), 'Redocly logo')
 })

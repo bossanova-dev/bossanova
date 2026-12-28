@@ -31,6 +31,8 @@ full lists.
   own machine first.
 - Bug reports (the `ctrl+g` modal) leave your machine only when you press
   _Submit_.
+- The iPhone app sends a crash report when it crashes or freezes. You can turn that
+  off. See [What the iPhone app sends](#what-the-iphone-app-sends).
 - The hosted web app sends nothing to PostHog or Sentry. See
   [What the web app records](#what-the-web-app-records).
 
@@ -140,6 +142,24 @@ The web app does use:
 - A **first-touch cookie**, `bossanova_ft`, which records how you first arrived.
   The web app sends it to Boss Cloud on each page load until one request
   succeeds. We store it when your account is created.
+
+## What the iPhone app sends
+
+When the iPhone app crashes or freezes, it sends us a report through Sentry. The
+report holds:
+
+- where in our code it happened, and what iOS said about it. Anything in quotes,
+  web addresses, file paths and email addresses are removed first.
+- the iPhone's model and the iOS and app versions.
+- a random ID for that install, which is not linked to your account.
+- the country or region, which Sentry works out from the internet address. We don't
+  keep the address.
+
+It never holds your sessions, messages, files, screens or account. The app sends
+nothing when it runs normally, and no usage analytics.
+
+This is on by default. Turn it off under **Settings → Preferences → Send crash
+reports**. Apple collects its own crash reports as you set in iOS.
 
 ## What our servers record
 

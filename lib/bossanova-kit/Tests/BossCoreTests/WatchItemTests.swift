@@ -112,6 +112,9 @@ private func session(_ kind: AttentionKind, _ change: (inout Session) -> Void = 
   #expect(items.map(\.id) == ["s/t1", "s/t2"])
   #expect(items[0].text == "Which plan first?" && items[0].note == "Pro earns more." && items[0].choices.map(\.title) == ["Pro", "Free"])
   #expect(items.allSatisfy { $0.takesWords })
+  // An answer is given from the body, so none of it is left out.
+  let long = HumanTask(id: "t4", chatID: "c", title: "Long", body: String(repeating: "word ", count: 399) + "last")
+  #expect(WatchItem(long, sessionID: "s", session: "Paid plans", agent: "Claude").note.hasSuffix("last"))
   // One session, however much it asks.
   let state = WatchState(needs: items, needsCount: 3, asOf: Date())
   let left = state.leaving([.init(items[0], at: Date())])

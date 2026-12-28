@@ -62,7 +62,7 @@ struct TrustedRepositoryRow: View {
 
   var body: some View {
     SettingsRow(
-      "Trusted on this Mac", description: error ?? "Lets its sessions here use secrets such as proof upload keys"
+      "Trusted on this Mac", description: error ?? "Lets its sessions here use its connected tools, and secrets such as proof upload keys"
     ) {
       SettingsToggle(label: "Trusted on this Mac", isOn: Binding(get: { isTrusted }, set: { save($0) }))
     }

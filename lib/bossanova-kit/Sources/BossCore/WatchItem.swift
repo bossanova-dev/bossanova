@@ -54,6 +54,8 @@ public struct WatchItem: Codable, Sendable, Hashable, Identifiable {
   /// The longest text the watch is sent. A longer command is not approved from there.
   static let textLimit = 700
   static let noteLimit = 280
+  /// All a computer takes as a task's body, since the answer is given from it.
+  static let taskLimit = 2000
 
   public init(kind: Kind, sessionID: String, chatID: String = "", questionID: String = "", session: String, agent: String, since: Date? = nil) {
     (self.kind, self.sessionID, self.chatID, self.questionID) = (kind, sessionID, chatID, questionID)
@@ -115,7 +117,7 @@ public struct WatchItem: Codable, Sendable, Hashable, Identifiable {
     self.init(kind: .question, sessionID: sessionID, chatID: task.chatID, session: session, agent: agent, since: task.createdAt)
     taskID = task.id
     text = Self.cut(Self.plain(task.title), Self.textLimit)
-    note = Self.cut(Self.plain(task.body), Self.textLimit)
+    note = Self.cut(Self.plain(task.body), Self.taskLimit)
     choices = task.options.enumerated().map { Choice(index: $0.offset, title: Self.plain($0.element)) }
     takesWords = true
   }

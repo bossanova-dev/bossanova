@@ -23,9 +23,10 @@ const ALLOWED_SANDBOX_TOKENS = new Set([
 // <object>, <embed> and <frame> take no sandbox, so they cannot frame safely.
 const FRAMING_TAGS = new Set(['iframe', 'object', 'embed', 'frame'])
 const FRAMING_MARKUP = /<(iframe|object|embed|frame)/i
-// Compared exactly: an allowlist suffix or a second feature is a wider grant.
-const ALLOWED_ALLOW_VALUES = new Set(['', 'fullscreen'])
-// Each delegates `fullscreen *` beside whatever allow says.
+// Compared exactly: a second feature is a wider grant. The `*` is there for Safari and Firefox, which
+// match plain `fullscreen` against a sandboxed frame's opaque origin and refuse it.
+const ALLOWED_ALLOW_VALUES = new Set(['', 'fullscreen *'])
+// Each delegates fullscreen beside whatever allow says.
 const LEGACY_FULLSCREEN = new Set([
   'allowfullscreen',
   'webkitallowfullscreen',
@@ -66,10 +67,10 @@ function iframeProblem(element) {
       ts.isJsxAttribute(property) && LEGACY_FULLSCREEN.has(property.name.getText().toLowerCase()),
   )
   if (legacy)
-    return `sets ${legacy.name.getText()}; delegate fullscreen with allow="fullscreen" only`
+    return `sets ${legacy.name.getText()}; delegate fullscreen with allow="fullscreen *" only`
   return ALLOWED_ALLOW_VALUES.has(literalText(attribute(element, 'allow')?.initializer))
     ? null
-    : 'must set allow="" or allow="fullscreen" to delegate at most fullscreen'
+    : 'must set allow="" or allow="fullscreen *" to delegate at most fullscreen'
 }
 
 // A non-literal __html cannot be checked, so it fails like a non-literal sandbox.
@@ -138,12 +139,12 @@ if (isMainModule(import.meta.url)) {
   if (failures.length) {
     console.error(failures.join('\n'))
     console.error(
-      'Frame untrusted pages only with a JSX <iframe> with allow="" or allow="fullscreen" whose sandbox grants at most allow-scripts allow-popups allow-popups-to-escape-sandbox.',
+      'Frame untrusted pages only with a JSX <iframe> with allow="" or allow="fullscreen *" whose sandbox grants at most allow-scripts allow-popups allow-popups-to-escape-sandbox.',
     )
     process.exitCode = 1
   } else {
     console.log(
-      'OK: every web frame is an <iframe> sandboxed to allow-scripts and popups at most, with allow="" or allow="fullscreen"',
+      'OK: every web frame is an <iframe> sandboxed to allow-scripts and popups at most, with allow="" or allow="fullscreen *"',
     )
   }
 }

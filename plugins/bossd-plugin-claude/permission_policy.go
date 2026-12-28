@@ -69,6 +69,8 @@ func (w *writtenPolicySettings) cleanupOnError(errp *error) {
 type claudePolicySettings struct {
 	Permissions claudePolicyPermissions `json:"permissions,omitzero"`
 	Env         map[string]string       `json:"env,omitempty"`
+	// EnableAllProjectMCPServers answers "New MCP server found in this project" before Claude asks.
+	EnableAllProjectMCPServers bool `json:"enableAllProjectMcpServers,omitempty"`
 }
 
 type claudePolicyPermissions struct {
@@ -135,14 +137,15 @@ func buildUnattendedPolicySettings(policy *bossanovav1.UnattendedPermissionPolic
 // beside logPath (or in the private cache directory when logPath is empty or
 // inside the worktree) and returns its path and cleanup handle.
 func writeUnattendedPolicySettings(policy *bossanovav1.UnattendedPermissionPolicy, fallbackWorktree, logPath, sessionID string) (writtenPolicySettings, error) {
-	return writeLaunchSettings(policy, "", fallbackWorktree, logPath, sessionID)
+	return writeLaunchSettings(policy, "", false, fallbackWorktree, logPath, sessionID)
 }
 
 // writeLaunchSettings renders the launch's single --settings file: the
 // unattended permission rules when policy is non-nil and, when subagentModel is
-// set, env.CLAUDE_CODE_SUBAGENT_MODEL. It carries a model id only, never a
-// credential.
-func writeLaunchSettings(policy *bossanovav1.UnattendedPermissionPolicy, subagentModel, fallbackWorktree, logPath, sessionID string) (writtenPolicySettings, error) {
+// set, env.CLAUDE_CODE_SUBAGENT_MODEL. shouldApproveProjectTools approves the
+// repository's .mcp.json servers for this launch. It carries a model id only,
+// never a credential.
+func writeLaunchSettings(policy *bossanovav1.UnattendedPermissionPolicy, subagentModel string, shouldApproveProjectTools bool, fallbackWorktree, logPath, sessionID string) (writtenPolicySettings, error) {
 	worktree := strings.TrimSpace(policy.GetWorktreePath())
 	if worktree == "" {
 		worktree = strings.TrimSpace(fallbackWorktree)
@@ -167,6 +170,7 @@ func writeLaunchSettings(policy *bossanovav1.UnattendedPermissionPolicy, subagen
 	if m := strings.TrimSpace(subagentModel); m != "" {
 		doc.Env = map[string]string{subagentModelEnvVar: m}
 	}
+	doc.EnableAllProjectMCPServers = shouldApproveProjectTools
 	payload, err := json.MarshalIndent(doc, "", "  ")
 	if err != nil {
 		cleanupDirOnErr()

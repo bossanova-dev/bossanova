@@ -132,7 +132,7 @@ Update repository settings
 - `--setup-script` — Set setup script (empty string to clear)
 - `--subagent-pool` — Set the vendor pool new sessions of this repository send their subagents to when none is chosen (empty string or anthropic to clear)
 - `--tracker-key-stdin` — Store the Linear API key read from stdin under this environment variable name, such as ISSUES_LINEAR_API_KEY; sessions and gates of the repository receive it
-- `--trusted` — Trust this repository's own configuration: Codex project trust, Claude project configuration, and proof secrets for its sessions (--trusted=false revokes)
+- `--trusted` — Trust this repository's own configuration: Codex project trust, Claude project configuration and the tools in its .mcp.json, and proof secrets for its sessions (--trusted=false revokes)
 - `--worktree-base-dir` — Set the absolute directory new session worktrees are created under (applies to new sessions)
 
 ```bash

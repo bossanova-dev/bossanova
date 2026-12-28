@@ -477,7 +477,7 @@ struct ReplyCompose {
   var record: (() async -> Bool)?
 }
 
-/// What to do with the session's finished work, over the reply box: open its proof, and merge.
+/// What to do with the session's finished work, over the reply box: open its review page, and merge.
 struct NextSteps: View {
   let session: Session
   let model: AppModel
@@ -488,7 +488,7 @@ struct NextSteps: View {
       GlassEffectContainer(spacing: Scale.sp8) {
         HStack(spacing: Scale.sp8) {
           if model.applies(.proof, to: session) {
-            Button { model.turn(to: .proof) } label: { words("Open proof", .proof) }
+            Button { model.turn(to: .proof) } label: { words("Review page", .proof) }
               .foregroundStyle(Palette.title)
               .glassEffect(.regular.interactive(), in: .capsule)
           }

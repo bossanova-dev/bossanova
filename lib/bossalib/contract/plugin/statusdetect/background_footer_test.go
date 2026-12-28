@@ -357,3 +357,43 @@ func TestPermissionMenusWithBackgroundTasks_ChatPicker_AC281603(t *testing.T) {
 		}
 	})
 }
+
+func TestBackgroundCountAndAgentRows_ChatPicker_AC554701(t *testing.T) {
+	shellPane := string(readCapturedPane(t, "claude_status_line_shell_plain.txt"))
+	agentPane := string(readCapturedPane(t, "claude_agent_panel_plain.txt"))
+	const agentRow = "  ◯ pstack:poteto-agent  Waiting on lint and test gates                       46m 34s · ↓\n"
+	const shellRow = "  ⏵⏵ bypass permissions on · PR #5033 · 1 shell · ↓ to manage\n"
+
+	live := map[string]string{"shell on the status line": shellPane, "agent in the panel": agentPane}
+	for _, row := range []string{
+		"  ⏵⏵ bypass permissions on · 5 shells · ↓ to manage\n",
+		"  ⏵⏵ bypass permissions on · 1 shell · /tasks to see subagents · ↓ to manage\n",
+		"  ⏵⏵ bypass permissions on · 2 monitors · ↓ to manage\n",
+		"  ? for shortcuts · 3 agents · ↓ to manage\n",
+	} {
+		live[row] = strings.Replace(shellPane, shellRow, row, 1)
+	}
+	for _, row := range []string{
+		"  ◯ general-purpose  Reading the docs                59s · ↓ 91.4k tokens\n",
+		"  ◯ general-purpose  Checking the build         1h 2m 3s · ↓ 1.2m tokens\n",
+		"  ◯ reviewer  waiting on 1 shell · Review the PR · since 11:09 AM\n",
+	} {
+		live[row] = strings.Replace(agentPane, agentRow, row, 1)
+	}
+	for name, pane := range live {
+		if !HasLiveBackgroundTasks([]byte(pane)) || !HasWorkingIndicator([]byte(pane)) {
+			t.Errorf("%s: not read as live background work", name)
+		}
+	}
+
+	idle := strings.Replace(agentPane, agentRow, "", 1)
+	for name, pane := range map[string]string{
+		"no row, and a bare ↓ to manage": idle,
+		"rows quoted in the transcript":  shellRow + agentRow + idle,
+		"rows quoted in a draft":         strings.Replace(idle, "❯ \n", "❯ why does it show\n"+shellRow+agentRow, 1),
+	} {
+		if HasLiveBackgroundTasks([]byte(pane)) || HasWorkingIndicator([]byte(pane)) {
+			t.Errorf("%s: read as live background work", name)
+		}
+	}
+}

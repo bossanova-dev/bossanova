@@ -110,7 +110,7 @@ public enum NativeScreen: String, CaseIterable, Sendable {
     case .newView: "Naming the filter as a new view"
     case .filterMenu: "The filter menu, open on a facet's values"
     case .terminal: "A chat's terminal, beside the chat list"
-    case .search: "Find in view"
+    case .search: "Searching the sessions"
     case .empty: "No sessions"
     case .offline: "Bossanova on this Mac unreachable"
     case .machineOffline: "No sessions while a registered machine is offline"

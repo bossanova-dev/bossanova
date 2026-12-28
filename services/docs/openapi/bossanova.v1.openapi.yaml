@@ -19591,7 +19591,7 @@ components:
           $ref: '#/components/schemas/google.protobuf.Timestamp'
       title: HumanTaskAsk
       additionalProperties: false
-      description: HumanTaskAsk is the oldest open human task a session waits on a member for.
+      description: HumanTaskAsk says which open human task a session waits on whom for.
     bossanova.v1.HumanTaskDeliveryState:
       type: string
       title: HumanTaskDeliveryState
@@ -19604,6 +19604,42 @@ components:
       description: |-
         HumanTaskDeliveryState says what became of an answer on its way to the chat
          that asked. The answer is kept whatever this says.
+    bossanova.v1.HumanTaskNotice:
+      type: object
+      properties:
+        humanTaskId:
+          type: string
+          title: human_task_id
+        sessionId:
+          type: string
+          title: session_id
+        agentSessionId:
+          type: string
+          title: agent_session_id
+        title:
+          type: string
+          title: title
+        body:
+          type: string
+          title: body
+        options:
+          type: array
+          items:
+            type: string
+          title: options
+        isBodyCut:
+          type: boolean
+          title: is_body_cut
+          description: Set when body was cut, so the person is told there is more.
+        sealedBody:
+          title: sealed_body
+          $ref: '#/components/schemas/bossanova.v1.SealedBody'
+      title: HumanTaskNotice
+      additionalProperties: false
+      description: |-
+        HumanTaskNotice is a HumanTask as a notification carries it, its body cut to
+         fit. It is a type of its own, bound to the task's id, so that no other sealed
+         message opens as one.
     bossanova.v1.HumanTaskResult:
       type: object
       properties:
@@ -33919,6 +33955,17 @@ components:
              names them. attention then names the reader's own task if nothing stronger
              is asked. No dated API bump: additive output field older clients ignore.
              See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+        openHumanTaskAsks:
+          type: array
+          items:
+            $ref: '#/components/schemas/bossanova.v1.HumanTaskAsk'
+          title: open_human_task_asks
+          description: |-
+            Every open human task, oldest first, by id alone; user_id is empty while it
+             waits for the machine's owner. The orchestrator tells a new task from one it
+             has seen by it, which attention cannot say: that names one need at a time.
+             No dated API bump: additive output field older clients ignore. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
       title: Session
       additionalProperties: false
       description: Session represents a coding-agent session.
@@ -34210,6 +34257,17 @@ components:
              no dated API version bump. See
              docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
           $ref: '#/components/schemas/bossanova.v1.SessionWebhookPlaintext'
+        humanTaskNotice:
+          title: human_task_notice
+          description: |-
+            What this delta's newly asked human task says, for the notification to the
+             person it waits for. Sealed: the orchestrator passes it on to their phone
+             and cannot read it. bosso strips this field in the stream registry before
+             anything else sees the delta. Additive stream field: older bosso builds
+             ignore it, and older daemons omit it (the notification then says only that
+             there is a question); no dated API version bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+          $ref: '#/components/schemas/bossanova.v1.HumanTaskNotice'
       title: SessionDelta
       additionalProperties: false
       description: |-

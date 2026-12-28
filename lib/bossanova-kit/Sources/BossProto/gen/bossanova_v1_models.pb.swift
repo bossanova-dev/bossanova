@@ -4318,6 +4318,16 @@ public nonisolated struct Bossanova_V1_Session: @unchecked Sendable {
     set {_uniqueStorage()._callerUserID = newValue}
   }
 
+  /// Every open human task, oldest first, by id alone; user_id is empty while it
+  /// waits for the machine's owner. The orchestrator tells a new task from one it
+  /// has seen by it, which attention cannot say: that names one need at a time.
+  /// No dated API bump: additive output field older clients ignore. See
+  /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  public var openHumanTaskAsks: [Bossanova_V1_HumanTaskAsk] {
+    get {_storage._openHumanTaskAsks}
+    set {_uniqueStorage()._openHumanTaskAsks = newValue}
+  }
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -4525,7 +4535,7 @@ public nonisolated struct Bossanova_V1_SessionLabel: Sendable {
   fileprivate var _updatedAt: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
 }
 
-/// HumanTaskAsk is the oldest open human task a session waits on a member for.
+/// HumanTaskAsk says which open human task a session waits on whom for.
 public nonisolated struct Bossanova_V1_HumanTaskAsk: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -9144,7 +9154,7 @@ nonisolated extension Bossanova_V1_ArchiveRefusal: SwiftProtobuf.Message, SwiftP
 
 nonisolated extension Bossanova_V1_Session: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Session"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}repo_id\0\u{1}title\0\u{1}plan\0\u{3}worktree_path\0\u{3}branch_name\0\u{3}base_branch\0\u{1}state\0\u{3}agent_session_id\0\u{3}pr_number\0\u{3}pr_url\0\u{3}last_check_state\0\u{3}is_automation_enabled\0\u{3}attempt_count\0\u{3}blocked_reason\0\u{3}archived_at\0\u{3}created_at\0\u{3}updated_at\0\u{3}repo_display_name\0\u{3}display_status\0\u{3}display_has_failures\0\u{3}attention_status\0\u{3}display_has_changes_requested\0\u{3}display_is_repairing\0\u{3}workflow_display_status\0\u{3}workflow_display_leg\0\u{3}workflow_display_max_legs\0\u{3}has_active_chat\0\u{3}tracker_id\0\u{3}tracker_url\0\u{3}tmux_session_name\0\u{3}pr_display_head_sha\0\u{3}display_label\0\u{3}display_intent\0\u{3}display_spinner\0\u{3}transferring_to\0\u{3}transferring_from\0\u{3}agent_name\0\u{3}last_repair_started_at\0\u{3}last_repair_runner_error\0\u{3}last_repair_exit_error\0\u{3}last_repair_attempt_count\0\u{3}last_chat_activity_at\0\u{3}last_repair_head_sha\0\u{3}last_repair_display_status\0\u{3}repo_origin_url\0\u{3}last_repair_review_fingerprint\0\u{3}display_setting_up\0\u{3}repo_can_auto_repair\0\u{3}setup_error\0\u{3}last_repair_blocked_reason\0\u{3}last_repair_blocked_at\0\u{3}repair_active\0\u{3}pr_mergeable\0\u{3}merge_block\0\u{3}last_agent_activity_at\0\u{3}account_id\0\u{3}account_label\0\u{3}rotation_events\0\u{3}display_merging\0\u{3}repo_should_archive_sessions_after_merge\0\u{3}archive_pending\0\u{3}http_endpoints\0\u{3}repair_stalled_at\0\u{3}last_check_state_observed\0\u{3}last_check_state_head_sha\0\u{3}last_check_state_at\0\u{3}state_entered_at\0\u{3}effective_model\0\u{3}effective_effort\0\u{3}organization_id\0\u{3}owner_user_id\0\u{3}owner_display_name\0\u{3}list_rank\0\u{3}is_waiting_demoted\0\u{3}has_build_receipt\0\u{3}is_ready_over_waiting\0\u{1}attention\0\u{3}is_working_over_waiting\0\u{3}last_repair_base_sha\0\u{3}verify_park_codes\0\u{3}is_verify_only\0\u{3}merged_confidence_level\0\u{3}pr_added_line_count\0\u{3}pr_deleted_line_count\0\u{3}pr_changed_file_count\0\u{3}pr_proof_digest\0\u{3}tracker_rank\0\u{3}pr_proof_url\0\u{3}pr_proof_head_sha\0\u{3}cloud_control\0\u{3}pr_base_branch\0\u{3}repo_default_branch\0\u{3}pr_stacked_on\0\u{3}verify_park\0\u{3}pr_proof_summary\0\u{3}service_links\0\u{3}caller_snooze\0\u{3}daemon_id\0\u{3}chat_count\0\u{3}working_chat_count\0\u{3}has_serve_command\0\u{3}is_serve_running\0\u{3}serve_error\0\u{1}labels\0\u{3}pr_author_login\0\u{3}pr_target_branch\0\u{3}pr_head_proof_confidence\0\u{3}pr_proof_page_problem\0\u{3}policy_ref\0\u{3}repair_queued_at\0\u{3}sealed_body\0\u{3}is_orchestrator\0\u{3}subagent_pool\0\u{3}subagent_model\0\u{3}parent_session_id\0\u{3}parent_tracker_id\0\u{4}\u{3}parent_archived_merged_count\0\u{3}auto_archive_reason\0\u{3}auto_archive_hold\0\u{3}human_tasks\0\u{3}human_task_asks\0\u{3}caller_user_id\0\u{b}repo_mark_color\0\u{b}repo_mark_icon\0\u{c}v\u{1}\u{1}\u{c}w\u{1}\u{1}")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}repo_id\0\u{1}title\0\u{1}plan\0\u{3}worktree_path\0\u{3}branch_name\0\u{3}base_branch\0\u{1}state\0\u{3}agent_session_id\0\u{3}pr_number\0\u{3}pr_url\0\u{3}last_check_state\0\u{3}is_automation_enabled\0\u{3}attempt_count\0\u{3}blocked_reason\0\u{3}archived_at\0\u{3}created_at\0\u{3}updated_at\0\u{3}repo_display_name\0\u{3}display_status\0\u{3}display_has_failures\0\u{3}attention_status\0\u{3}display_has_changes_requested\0\u{3}display_is_repairing\0\u{3}workflow_display_status\0\u{3}workflow_display_leg\0\u{3}workflow_display_max_legs\0\u{3}has_active_chat\0\u{3}tracker_id\0\u{3}tracker_url\0\u{3}tmux_session_name\0\u{3}pr_display_head_sha\0\u{3}display_label\0\u{3}display_intent\0\u{3}display_spinner\0\u{3}transferring_to\0\u{3}transferring_from\0\u{3}agent_name\0\u{3}last_repair_started_at\0\u{3}last_repair_runner_error\0\u{3}last_repair_exit_error\0\u{3}last_repair_attempt_count\0\u{3}last_chat_activity_at\0\u{3}last_repair_head_sha\0\u{3}last_repair_display_status\0\u{3}repo_origin_url\0\u{3}last_repair_review_fingerprint\0\u{3}display_setting_up\0\u{3}repo_can_auto_repair\0\u{3}setup_error\0\u{3}last_repair_blocked_reason\0\u{3}last_repair_blocked_at\0\u{3}repair_active\0\u{3}pr_mergeable\0\u{3}merge_block\0\u{3}last_agent_activity_at\0\u{3}account_id\0\u{3}account_label\0\u{3}rotation_events\0\u{3}display_merging\0\u{3}repo_should_archive_sessions_after_merge\0\u{3}archive_pending\0\u{3}http_endpoints\0\u{3}repair_stalled_at\0\u{3}last_check_state_observed\0\u{3}last_check_state_head_sha\0\u{3}last_check_state_at\0\u{3}state_entered_at\0\u{3}effective_model\0\u{3}effective_effort\0\u{3}organization_id\0\u{3}owner_user_id\0\u{3}owner_display_name\0\u{3}list_rank\0\u{3}is_waiting_demoted\0\u{3}has_build_receipt\0\u{3}is_ready_over_waiting\0\u{1}attention\0\u{3}is_working_over_waiting\0\u{3}last_repair_base_sha\0\u{3}verify_park_codes\0\u{3}is_verify_only\0\u{3}merged_confidence_level\0\u{3}pr_added_line_count\0\u{3}pr_deleted_line_count\0\u{3}pr_changed_file_count\0\u{3}pr_proof_digest\0\u{3}tracker_rank\0\u{3}pr_proof_url\0\u{3}pr_proof_head_sha\0\u{3}cloud_control\0\u{3}pr_base_branch\0\u{3}repo_default_branch\0\u{3}pr_stacked_on\0\u{3}verify_park\0\u{3}pr_proof_summary\0\u{3}service_links\0\u{3}caller_snooze\0\u{3}daemon_id\0\u{3}chat_count\0\u{3}working_chat_count\0\u{3}has_serve_command\0\u{3}is_serve_running\0\u{3}serve_error\0\u{1}labels\0\u{3}pr_author_login\0\u{3}pr_target_branch\0\u{3}pr_head_proof_confidence\0\u{3}pr_proof_page_problem\0\u{3}policy_ref\0\u{3}repair_queued_at\0\u{3}sealed_body\0\u{3}is_orchestrator\0\u{3}subagent_pool\0\u{3}subagent_model\0\u{3}parent_session_id\0\u{3}parent_tracker_id\0\u{4}\u{3}parent_archived_merged_count\0\u{3}auto_archive_reason\0\u{3}auto_archive_hold\0\u{3}human_tasks\0\u{3}human_task_asks\0\u{3}caller_user_id\0\u{3}open_human_task_asks\0\u{b}repo_mark_color\0\u{b}repo_mark_icon\0\u{c}v\u{1}\u{1}\u{c}w\u{1}\u{1}")
 
   fileprivate class _StorageClass {
     var _id: String = String()
@@ -9270,6 +9280,7 @@ nonisolated extension Bossanova_V1_Session: SwiftProtobuf.Message, SwiftProtobuf
     var _humanTasks: [Bossanova_V1_HumanTask] = []
     var _humanTaskAsks: [Bossanova_V1_HumanTaskAsk] = []
     var _callerUserID: String = String()
+    var _openHumanTaskAsks: [Bossanova_V1_HumanTaskAsk] = []
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -9403,6 +9414,7 @@ nonisolated extension Bossanova_V1_Session: SwiftProtobuf.Message, SwiftProtobuf
       _humanTasks = source._humanTasks
       _humanTaskAsks = source._humanTaskAsks
       _callerUserID = source._callerUserID
+      _openHumanTaskAsks = source._openHumanTaskAsks
     }
   }
 
@@ -9544,6 +9556,7 @@ nonisolated extension Bossanova_V1_Session: SwiftProtobuf.Message, SwiftProtobuf
         case 123: try { try decoder.decodeRepeatedMessageField(value: &_storage._humanTasks) }()
         case 124: try { try decoder.decodeRepeatedMessageField(value: &_storage._humanTaskAsks) }()
         case 125: try { try decoder.decodeSingularStringField(value: &_storage._callerUserID) }()
+        case 126: try { try decoder.decodeRepeatedMessageField(value: &_storage._openHumanTaskAsks) }()
         default: break
         }
       }
@@ -9925,6 +9938,9 @@ nonisolated extension Bossanova_V1_Session: SwiftProtobuf.Message, SwiftProtobuf
       if !_storage._callerUserID.isEmpty {
         try visitor.visitSingularStringField(value: _storage._callerUserID, fieldNumber: 125)
       }
+      if !_storage._openHumanTaskAsks.isEmpty {
+        try visitor.visitRepeatedMessageField(value: _storage._openHumanTaskAsks, fieldNumber: 126)
+      }
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -10057,6 +10073,7 @@ nonisolated extension Bossanova_V1_Session: SwiftProtobuf.Message, SwiftProtobuf
         if _storage._humanTasks != rhs_storage._humanTasks {return false}
         if _storage._humanTaskAsks != rhs_storage._humanTaskAsks {return false}
         if _storage._callerUserID != rhs_storage._callerUserID {return false}
+        if _storage._openHumanTaskAsks != rhs_storage._openHumanTaskAsks {return false}
         return true
       }
       if !storagesAreEqual {return false}

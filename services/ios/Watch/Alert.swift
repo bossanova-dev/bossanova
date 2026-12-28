@@ -61,10 +61,12 @@ final class AlertModel {
     (self.item, self.title, self.body, exchange) = (item, title, body, nil)
     guard let item else { return }
     WatchModel.shared.heard(of: item)
-    // One that says only "Has a question for you" is filled in once the iPhone answers.
+    // One that says only "Has a question for you", or part of a task, is filled in once the iPhone answers.
     Task {
       await WatchModel.shared.refresh()
-      if exchange == nil, item.chatID.isEmpty, let more = WatchModel.shared.state?.newest(in: item.sessionID) { self.item = more }
+      let state = WatchModel.shared.state
+      let more = item.chatID.isEmpty ? state?.newest(in: item.sessionID) : item.taskID.isEmpty ? nil : state?.needs.first { $0.id == item.id }
+      if exchange == nil, let more { self.item = more }
     }
   }
 }

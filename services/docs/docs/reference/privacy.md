@@ -422,7 +422,9 @@ These stay:
 
 - **Your computers:** your sessions, agents and code. The computers are
   signed out.
-- **Stripe:** records of past payments.
+- **Stripe:** records of past payments and subscriptions, with your email
+  address. If you sign up again with that address, we look there to see whether
+  you already had a free trial.
 - **PostHog, Google Analytics:** the usage events already recorded, as
   described in [What our servers record](#what-our-servers-record).
 - **Boss Cloud:** a one-way hash of your WorkOS user ID, so that a machine

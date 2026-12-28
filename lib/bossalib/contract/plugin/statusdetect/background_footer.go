@@ -1,6 +1,9 @@
 package statusdetect
 
-import "regexp"
+import (
+	"bytes"
+	"regexp"
+)
 
 // waitingOnSubagentsRe matches Claude Code's current background-subagent wait
 // row, e.g. "◯ general-purpose (+1)  waiting on 1 subagent · <task> · since 8:33 PM"
@@ -34,12 +37,52 @@ var backgroundTasksRowRe = regexp.MustCompile(
 	`(?m)^[ \t]*(?:(?:[·•][ \t]+)?|` + backgroundTasksInlinePrefix + `)[0-9]+ background tasks? · ↓ to manage` + backgroundTasksTrailing,
 )
 
+// backgroundCountRowRe matches the same segment as newer Claude Code versions
+// draw it, naming what runs: "⏵⏵ bypass permissions on · 2 shells · ↓ to manage",
+// with key hints sometimes between the two ("· 1 shell · /tasks to see subagents ·
+// ↓ to manage"). A bare "· ↓ to manage" carries no count and is not live work.
+var backgroundCountRowRe = regexp.MustCompile(
+	`(?m)^[ \t]*(?:(?:[·•][ \t]+)?|` + backgroundTasksInlinePrefix + `)[0-9]+ (?:shells?|monitors?|(?:local )?agents?)(?: · [^·"` + "`" + `\n]+){0,2} · ↓ to manage` + backgroundTasksTrailing,
+)
+
+// agentPanelRowRe matches a background agent in the panel below the status
+// line: "◯ general-purpose  Reading the docs      33m 49s · ↓ 104.2k tokens",
+// or, while the agent itself waits, "◯ reviewer  waiting on 1 shell · Review
+// the PR · since 4:49 PM". ● and ⏺ mark the agent on screen, and also open Claude's
+// replies, so only the timer proves such a row. The main agent's row ("● main")
+// has none.
+var agentPanelRowRe = regexp.MustCompile(
+	`(?m)^[ \t]*(?:[◯●⏺][ \t]+[^\n]*?[ \t]{2,}(?:[0-9]+h )?(?:[0-9]+m )?[0-9]+s · ↓(?: [0-9.]+[kKmM]? tokens)?|◯[ \t]+[^\n]*?[ \t]waiting on [0-9]+ (?:shells?|monitors?|(?:sub)?agents?)(?: · [^\n]*)?)[ \t]*$`,
+)
+
+// inputBoxBorderRe matches the rule that closes the input box.
+var inputBoxBorderRe = regexp.MustCompile(`^[ \t]*[╰└]?[─━]{10,}`)
+
+// regionBelowInputBox returns what the CLI draws below the closed input box, or
+// nil when no closed box is on screen. A copy of a status row in the transcript
+// or in a draft is above that rule.
+func regionBelowInputBox(tail []byte) []byte {
+	lines := bytes.Split(StatusRegionBelowPrompt(tail), []byte("\n"))
+	for i := len(lines) - 1; i >= 0; i-- {
+		if inputBoxBorderRe.Match(lines[i]) {
+			return bytes.Join(lines[i+1:], []byte("\n"))
+		}
+	}
+	return nil
+}
+
 func backgroundTasksRowIsLive(tail []byte) bool {
-	return lastFooterIsLive(tail, backgroundTasksRowRe, turnEndedAfterFooter)
+	if lastFooterIsLive(tail, backgroundTasksRowRe, turnEndedAfterFooter) {
+		return true
+	}
+	below := regionBelowInputBox(tail)
+	return lastFooterIsLive(below, backgroundCountRowRe, turnEndedAfterFooter) ||
+		lastFooterIsLive(below, agentPanelRowRe, turnEndedAfterFooter)
 }
 
 // HasLiveBackgroundTasks reports whether the current screen tail shows a live
-// Claude Code background-tasks row ("· N background task(s) · ↓ to manage").
+// Claude Code row for background work: "· N background task(s) · ↓ to manage",
+// the same with shells, monitors or agents, or an agent in the panel below.
 // It uses the same ANSI-stripped tail window as HasWorkingIndicator so the
 // daemon poller can distinguish a live tasks row from a frozen completed-turn
 // "still running" summary.
@@ -51,5 +94,6 @@ func HasLiveBackgroundTasks(data []byte) bool {
 }
 
 func isBackgroundStatusRow(line []byte) bool {
-	return waitingOnSubagentsRe.Match(line) || backgroundTasksRowRe.Match(line)
+	return waitingOnSubagentsRe.Match(line) || backgroundTasksRowRe.Match(line) ||
+		backgroundCountRowRe.Match(line) || agentPanelRowRe.Match(line)
 }

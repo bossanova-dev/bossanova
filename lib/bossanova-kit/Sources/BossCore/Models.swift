@@ -144,6 +144,16 @@ public enum QuestionAnswer: Sendable, Equatable {
   case option(Int)
   case text(String)
   case choices([Int], text: String)
+
+  /// What a task that offers `options` is told: a task takes its answer as words. Nil for an option it
+  /// does not have, and for several.
+  public func words(from options: [String]) -> String? {
+    switch self {
+    case .option(let i): options.indices.contains(i) ? options[i] : nil
+    case .text(let said): String(said.prefix(HumanTask.maxAnswer))
+    case .choices: nil
+    }
+  }
 }
 
 /// What a sent message's answer says about delivery. The web's `sendNotice` reads the same three

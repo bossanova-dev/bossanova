@@ -21,6 +21,24 @@ public struct SealedQuestion: Sendable, Equatable {
   }
 }
 
+/// The task a push notification carries, a serialized `HumanTaskNotice`, encrypted and read as a
+/// `SealedQuestion` is.
+public struct SealedTask: Sendable, Equatable {
+  public let task: HumanTask
+  /// Its details were too long for a notification.
+  public let isCut: Bool
+
+  /// Nil unless `payload` opens with one of `keys` and holds a task of `sessionID`.
+  public init?(payload: String, sessionID: String, keys: [KeyRef: Data], now: Date = Date()) {
+    guard let sealed = Data(base64Encoded: payload) else { return nil }
+    let opened = SealedEnvelope.open(type: "bossanova.v1.HumanTaskNotice", message: sealed) { keys[$0] }
+    guard let notice = try? ProtoFields(opened), notice.string(2) == sessionID, !notice.string(1).isEmpty, !notice.string(4).isEmpty else { return nil }
+    task = HumanTask(
+      id: notice.string(1), chatID: notice.string(3), title: notice.string(4), body: notice.string(5), options: notice.strings(6), createdAt: now)
+    isCut = notice.bool(7)
+  }
+}
+
 /// A protobuf message's fields by number, the last occurrence winning, as the format asks.
 private struct ProtoFields {
   private var values: [UInt32: [ProtoWireValue]] = [:]

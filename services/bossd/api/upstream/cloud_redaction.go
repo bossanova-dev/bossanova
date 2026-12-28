@@ -125,6 +125,9 @@ func (r *cloudRedactor) redactContent(ctx context.Context, obj proto.Message) bo
 	case *pb.ChatStatusDelta:
 		r.sealChatStatus(ctx, value)
 		return true
+	case *pb.HumanTaskNotice:
+		r.sealHumanTaskNotice(ctx, value)
+		return true
 	case *pb.CommandResult:
 		r.sealResultError(ctx, value)
 		return false

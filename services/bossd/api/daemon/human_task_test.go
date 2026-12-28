@@ -185,3 +185,27 @@ func TestAssignHumanTask_GoesToAMemberAndBack_HumanTasks_AC544102(t *testing.T) 
 		t.Fatalf("attention = %+v; want the task again", a)
 	}
 }
+
+func TestHumanTask_AnAskCarriesItsWordsForTheNotification(t *testing.T) {
+	h := newHumanTaskHarness(t)
+	var asked []*pb.HumanTaskNotice
+	h.srv.onHumanTaskAsked = func(_ context.Context, _ *pb.Session, notice *pb.HumanTaskNotice) { asked = append(asked, notice) }
+	asker := asAgentChat(t.Context(), "asker", h.sessionID)
+	for _, title := range []string{"Which plan?", "Which color?"} {
+		if _, err := h.srv.CreateHumanTask(asker, connect.NewRequest(&pb.CreateHumanTaskRequest{Title: title, Body: "Why it matters."})); err != nil {
+			t.Fatalf("create: %v", err)
+		}
+	}
+	if len(asked) != 2 || asked[1].GetTitle() != "Which color?" || asked[1].GetBody() != "Why it matters." || asked[1].GetAgentSessionId() != "asker" || len(h.published) != 0 {
+		t.Fatalf("asked = %v and published %d; want each task's words once", asked, len(h.published))
+	}
+	if open := h.session(t).GetOpenHumanTaskAsks(); len(open) != 2 || open[1].GetHumanTaskId() != asked[1].GetHumanTaskId() || open[1].GetUserId() != "" {
+		t.Fatalf("open tasks = %v, want both, for the owner", open)
+	}
+	if _, err := h.srv.AnswerHumanTask(t.Context(), connect.NewRequest(&pb.AnswerHumanTaskRequest{Id: asked[0].GetHumanTaskId(), Answer: "Pro"})); err != nil {
+		t.Fatalf("answer: %v", err)
+	}
+	if len(asked) != 2 || len(h.published) != 1 {
+		t.Fatalf("asked %d times and published %d after an answer", len(asked), len(h.published))
+	}
+}

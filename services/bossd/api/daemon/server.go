@@ -306,6 +306,7 @@ type Server struct {
 	gitHubReadCredentials GitHubReadCredentials
 	onSessionDeleted      func(context.Context, string)
 	onSessionUpdated      func(context.Context, *pb.Session)
+	onHumanTaskAsked      func(context.Context, *pb.Session, *pb.HumanTaskNotice)
 	autoArchiveRecords    autoArchiveRecordStore
 	findUnsavedWork       UnsavedWorkFinder
 	publishedHeadReads    sync.Map // sessionID -> publishedHead
@@ -646,6 +647,10 @@ type Config struct {
 	// reverse stream; archive/resurrect depend on it because they hide/show
 	// rows in the default web session list without deleting the DB row.
 	OnSessionUpdated func(context.Context, *pb.Session)
+	// OnHumanTaskAsked, when non-nil, is invoked instead of OnSessionUpdated
+	// when a human task starts waiting for somebody, with its words for the
+	// notification that tells them.
+	OnHumanTaskAsked func(context.Context, *pb.Session, *pb.HumanTaskNotice)
 	// AutoArchiveRecords records what the automatic archive rules read.
 	// Optional: without it a skipped archive's reason reaches only the log.
 	AutoArchiveRecords autoArchiveRecordStore
@@ -826,6 +831,7 @@ func New(cfg Config) *Server {
 		gitHubReadCredentials: cfg.GitHubReadCredentials,
 		onSessionDeleted:      cfg.OnSessionDeleted,
 		onSessionUpdated:      cfg.OnSessionUpdated,
+		onHumanTaskAsked:      cfg.OnHumanTaskAsked,
 		autoArchiveRecords:    cfg.AutoArchiveRecords,
 		findUnsavedWork:       cfg.FindUnsavedWork,
 		logger:                cfg.Logger,

@@ -36,11 +36,16 @@ make ios-test    # runs the tests on a simulator; IOS_SIMULATOR names another on
 
 ## Notifications
 
-The phone is notified when a session on one of the person's own machines starts needing them. Bosso
-sends it through Apple ([`pushnotify`](../bosso/internal/pushnotify/notifier.go)) and cannot read the
-session's title, so the message carries only the session's id and what it needs. The app keeps the
-titles in an app group, and the extension in `Notifications` puts the title in before iOS shows the
-notification.
+The phone is notified when a session on one of the person's own machines starts needing them, and once
+for each question or task a chat asks after that. Bosso sends it through Apple
+([`pushnotify`](../bosso/internal/pushnotify/notifier.go)) and can read neither the session's title nor
+what was asked. The message carries the session's id, what it needs, and the question or task still
+sealed. The app keeps the titles in an app group, and the content keys in the keychain while "Answer from
+the notification" is on. The extension in `Notifications` puts both in before iOS shows the notification.
+
+iOS shows the first 256 characters of a notification, or about 16 lines, and drops the rest without a
+sign. `QuestionNotice` ends a longer one with "…" and offers "Read it all" first. A command that does not
+fit can only be approved in the app.
 
 Bosso needs an Apple push key: `BOSSO_APNS_PRIVATE_KEY`, `BOSSO_APNS_KEY_ID` and
 `BOSSO_APNS_TEAM_ID` in [`deploy/env.manifest`](../../deploy/env.manifest). Without the key it sends

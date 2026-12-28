@@ -137,7 +137,7 @@ func TestIsSealedRootAndUnmarkedFields(t *testing.T) {
 		"bossanova.v1.BroadcastCommand", "bossanova.v1.BroadcastEgress", "bossanova.v1.ChatDelta", "bossanova.v1.ChatStatusDelta",
 		"bossanova.v1.CreateCronJobCommand", "bossanova.v1.CreateNoteCommand", "bossanova.v1.CreateOrganizationNoteRequest", "bossanova.v1.CreateSavedViewRequest",
 		"bossanova.v1.CreateSessionCommand", "bossanova.v1.CreateTriggerRequest", "bossanova.v1.CredentialAgentAccount", "bossanova.v1.CronJob",
-		"bossanova.v1.GitHubCallback", "bossanova.v1.LaunchTriggerSessionCommand", "bossanova.v1.NoteSyncItem", "bossanova.v1.OrganizationNote",
+		"bossanova.v1.GitHubCallback", "bossanova.v1.HumanTaskNotice", "bossanova.v1.LaunchTriggerSessionCommand", "bossanova.v1.NoteSyncItem", "bossanova.v1.OrganizationNote",
 		"bossanova.v1.PRSummary", "bossanova.v1.ProxyAddAgentAccountRequest",
 		"bossanova.v1.ProxyAnswerChatQuestionRequest", "bossanova.v1.ProxyAnswerHumanTaskRequest", "bossanova.v1.ProxyCreateCronJobRequest", "bossanova.v1.ProxyCreateNoteRequest", "bossanova.v1.ProxyCreateSessionRequest",
 		"bossanova.v1.ProxyGetChatTranscriptResponse", "bossanova.v1.ProxySaveAgentRequest", "bossanova.v1.ProxySendChatMessageRequest", "bossanova.v1.ProxyUpdateAgentAccountRequest",

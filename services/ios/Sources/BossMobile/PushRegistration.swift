@@ -121,9 +121,19 @@ public final class PushRegistration: NSObject {
     } catch { warn(sessionID: sessionID) }
   }
 
-  func warn(sessionID: String) {
-    let title = SessionTitles.shared?.title(of: sessionID) ?? "Bossanova"
-    system.warn(title, "Your answer didn’t go through. Tap to answer in Bossanova.", sessionID)
+  /// Sends the answer to a task a chat registered, which it takes as words: one of `options`, or the
+  /// person's own.
+  func answer(_ answer: QuestionAnswer, to task: HumanTask, sessionID: String) async {
+    guard let words = answer.words(from: task.options) else { return warn(sessionID: sessionID) }
+    do {
+      guard try await model.router.current.closeTask(task, sessionID: sessionID, answer: words) else {
+        return warn(sessionID: sessionID, "That was already answered or dismissed, so your answer wasn’t sent.")
+      }
+    } catch { warn(sessionID: sessionID) }
+  }
+
+  func warn(sessionID: String, _ why: String = "Your answer didn’t go through. Tap to answer in Bossanova.") {
+    system.warn(SessionTitles.shared?.title(of: sessionID) ?? "Bossanova", why, sessionID)
   }
 
   func open(_ userInfo: [AnyHashable: Any]) {
@@ -141,11 +151,19 @@ extension PushRegistration: @MainActor UNUserNotificationCenterDelegate {
     let info = response.notification.request.content.userInfo
     let id = info["session_id"] as? String ?? ""
     let words = (response as? UNTextInputNotificationResponse)?.userText
-    if let chat = info["chat_id"] as? String, let question = info["question_id"] as? String {
-      let picked = QuestionNotice.read(actionID: response.actionIdentifier, about: question)
+    let (question, taskID) = (info["question_id"] as? String, info["task_id"] as? String)
+    if let chat = info["chat_id"] as? String, let asked = taskID ?? question {
+      let picked = QuestionNotice.read(actionID: response.actionIdentifier, about: asked)
       if let answer = QuestionNotice.answer(actionID: picked.action, reply: words) {
+        let task = taskID.map { HumanTask(id: $0, chatID: chat, title: "", options: info["answers"] as? [String] ?? []) }
         Task {
-          if picked.isCurrent { await self.answer(answer, sessionID: id, chatID: chat, questionID: question) } else { warn(sessionID: id) }
+          if !picked.isCurrent {
+            warn(sessionID: id)
+          } else if let task {
+            await self.answer(answer, to: task, sessionID: id)
+          } else {
+            await self.answer(answer, sessionID: id, chatID: chat, questionID: asked)
+          }
           done()
         }
         return

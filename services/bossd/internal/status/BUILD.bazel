@@ -73,9 +73,11 @@ go_test(
         "waiting_test.go",
     ],
     data = [
+        "//lib/bossalib/contract/plugin/statusdetect:testdata/claude_agent_panel_plain.txt",
         "//lib/bossalib/contract/plugin/statusdetect:testdata/claude_approval_menu_background_tasks_plain.txt",
         "//lib/bossalib/contract/plugin/statusdetect:testdata/claude_background_tasks_plain.txt",
         "//lib/bossalib/contract/plugin/statusdetect:testdata/claude_permission_menu_background_tasks_plain.txt",
+        "//lib/bossalib/contract/plugin/statusdetect:testdata/claude_status_line_shell_plain.txt",
         "//lib/bossalib/contract/plugin/statusdetect:testdata/claude_turn_done_background_shell_plain.txt",
         "//lib/bossalib/contract/plugin/statusdetect:testdata/claude_waiting_on_subagent_plain.txt",
         "//services/bossd/migrations:sql",

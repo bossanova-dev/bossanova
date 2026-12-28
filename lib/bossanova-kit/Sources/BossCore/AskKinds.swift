@@ -56,7 +56,7 @@ public enum AskAction: String, Sendable, CaseIterable, Codable {
     case .openChecks: "Open checks"
     case .sendToRepair: "Send to repair"
     case .resume: "Resume"
-    case .openProof: "Open proof"
+    case .openProof: "Review page"
     case .merge: "Merge"
     case .openChat: "Open chat"
     case .github: "Open on GitHub"

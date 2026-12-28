@@ -1,0 +1,10 @@
+⏺ The gate is running.
+
+✻ Brewed for 1s · done 9:54 AM · 1 shell still running
+────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────
+  Opus 5.5 | Context: 58% remaining | /path (main)
+  ⏵⏵ bypass permissions on · PR #5033 · 1 shell · ↓ to manage
+
+  ⏺ main

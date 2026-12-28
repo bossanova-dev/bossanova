@@ -3,6 +3,7 @@ package server
 import (
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/models"
@@ -29,5 +30,24 @@ func TestWaitingQuestionFitsANotificationAndSaysWhenItCutACommand(t *testing.T) 
 	client.menu = nil
 	if got := s.WaitingQuestion(t.Context(), "s1", "agent-1"); got != nil {
 		t.Fatalf("question = %v once it was answered, want none", got)
+	}
+}
+
+func TestNoticeHumanTaskFitsANotificationAndSaysWhenItCutTheBody(t *testing.T) {
+	task := domain.HumanTask{ID: "t1", SessionID: "s1", AgentSessionID: "c1", Title: "Which plan?", Body: "Short.", Options: []string{"Pro", "Free"}}
+	if got := noticeHumanTask(task); got.GetBody() != "Short." || got.GetIsBodyCut() || len(got.GetOptions()) != 2 {
+		t.Fatalf("notice = %v, want the task whole", got)
+	}
+	for name, body := range map[string]string{"latin": strings.Repeat("long ", 600), "wide": strings.Repeat("長い", 1000)} {
+		task.Body = body
+		got := noticeHumanTask(task)
+		size := len(got.GetTitle()) + len(got.GetBody()) + len(strings.Join(got.GetOptions(), ""))
+		if !got.GetIsBodyCut() || size > noticeTaskBytes || size < noticeTaskBytes-8 || !utf8.ValidString(got.GetBody()) || !strings.HasSuffix(got.GetBody(), "…") {
+			t.Fatalf("%s: %d bytes, cut %v, ends %q", name, size, got.GetIsBodyCut(), got.GetBody()[len(got.GetBody())-6:])
+		}
+	}
+	task.Options = []string{strings.Repeat("長", 120), strings.Repeat("長", 120), strings.Repeat("長", 120), strings.Repeat("長", 120), strings.Repeat("長", 120), strings.Repeat("長", 120), strings.Repeat("長", 120)}
+	if got := noticeHumanTask(task); got.GetTitle() != "Which plan?" || got.GetBody() != "" || len(got.GetOptions()) != 0 || !got.GetIsBodyCut() {
+		t.Fatalf("notice = %v, want the title alone where the answers do not fit", got)
 	}
 }

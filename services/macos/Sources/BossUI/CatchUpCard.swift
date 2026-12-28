@@ -125,7 +125,7 @@ struct CatchUpCard: View {
     case .sendToRepair:
       return CardAction(title: "Send back", key: SessionAction.sendback.key, isEnabled: can) { model.sendBack(session, note: "") }
     case .reply, .openChat: return open("Reply", key: CardKeys.enter)
-    case .openProof: return CardAction(title: "Review page", key: "o", isEnabled: can) { model.perform(ask, on: session) }
+    case .openProof: return CardAction(title: ask.label, key: "o", isEnabled: can) { model.perform(ask, on: session) }
     default:
       return CardAction(title: ask.label, key: "o", isEnabled: can) {
         if let url = session.page(for: ask) { model.openExternal(url) } else { model.perform(ask, on: session) }

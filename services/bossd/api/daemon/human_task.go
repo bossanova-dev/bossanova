@@ -173,7 +173,7 @@ func (s *Server) closeHumanTask(ctx context.Context, id, chatID string, decide f
 func (s *Server) humanTaskChanged(ctx context.Context, task domain.HumanTask, event string) {
 	s.logger.Info().Str("human_task_id", task.ID).Str("session_id", task.SessionID).Str("agent_session_id", task.AgentSessionID).
 		Str("state", string(task.State)).Str("answered_by", task.AnsweredBy).Str("assignee_user_id", task.Assignee.UserID).Msg(event)
-	if s.onSessionUpdated == nil {
+	if s.onSessionUpdated == nil && s.onHumanTaskAsked == nil {
 		return
 	}
 	sess, err := s.sessions.Get(ctx, task.SessionID)
@@ -181,7 +181,13 @@ func (s *Server) humanTaskChanged(ctx context.Context, task domain.HumanTask, ev
 		s.logger.Warn().Err(err).Str("session_id", task.SessionID).Msg("reload the session of a human task")
 		return
 	}
-	s.onSessionUpdated(ctx, s.sessionProtoWithRepo(ctx, sess))
+	updated := s.sessionProtoWithRepo(ctx, sess)
+	switch {
+	case task.State == domain.HumanTaskOpen && s.onHumanTaskAsked != nil:
+		s.onHumanTaskAsked(ctx, updated, noticeHumanTask(task))
+	case s.onSessionUpdated != nil:
+		s.onSessionUpdated(ctx, updated)
+	}
 }
 
 // openHumanTasks reads one session's open tasks. A failed read is logged and

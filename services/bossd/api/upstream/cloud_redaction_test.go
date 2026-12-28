@@ -323,6 +323,10 @@ func seedRoutingHeaders(msg protoreflect.Message) {
 	case *pb.ChatStatusDelta:
 		m.SessionId = "sess"
 		m.AgentSessionId = "chat"
+	case *pb.HumanTaskNotice:
+		m.HumanTaskId = "task"
+		m.SessionId = "sess"
+		m.AgentSessionId = "chat"
 	case *pb.CronJob:
 		m.Id = "cron-1"
 		m.RepoId = "repo"
@@ -479,6 +483,12 @@ func seededRedactContentEntries() []egressCoverageEntry {
 			name: "ChatStatusDelta", marker: "egress-marker-status",
 			build: func() proto.Message {
 				return &pb.ChatStatusDelta{SessionId: "sess", AgentSessionId: "chat", WaitingReason: "egress-marker-status-wait"}
+			},
+		},
+		{
+			name: "HumanTaskNotice", marker: "egress-marker-task",
+			build: func() proto.Message {
+				return &pb.SessionDelta{HumanTaskNotice: &pb.HumanTaskNotice{HumanTaskId: "task", SessionId: "sess", AgentSessionId: "chat", Title: "egress-marker-task-title", Body: "egress-marker-task-body", Options: []string{"egress-marker-task-option"}}}
 			},
 		},
 		{

@@ -531,6 +531,29 @@ message SessionDelta {
   // no dated API version bump. See
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
   SessionWebhookPlaintext webhook_plaintext = 4;
+  // What this delta's newly asked human task says, for the notification to the
+  // person it waits for. Sealed: the orchestrator passes it on to their phone
+  // and cannot read it. bosso strips this field in the stream registry before
+  // anything else sees the delta. Additive stream field: older bosso builds
+  // ignore it, and older daemons omit it (the notification then says only that
+  // there is a question); no dated API version bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  HumanTaskNotice human_task_notice = 5;
+}
+
+// HumanTaskNotice is a HumanTask as a notification carries it, its body cut to
+// fit. It is a type of its own, bound to the task's id, so that no other sealed
+// message opens as one.
+message HumanTaskNotice {
+  string human_task_id = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string session_id = 2 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string agent_session_id = 3 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string title = 4 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  string body = 5 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  repeated string options = 6 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  // Set when body was cut, so the person is told there is more.
+  bool is_body_cut = 7 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  SealedBody sealed_body = 8 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 // SessionWebhookPlaintext carries the session fields that bosso needs only to

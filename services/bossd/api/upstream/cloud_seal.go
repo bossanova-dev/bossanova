@@ -37,6 +37,7 @@ var sessionIdentityFields = []string{"id", "organization_id", "repo_id", "owner_
 var chatIdentityFields = []string{"id", "session_id", "agent_session_id", "created_at"}
 var agentChatIdentityFields = []string{"id", "session_id", "agent_session_id", "created_at"}
 var chatStatusIdentityFields = []string{"session_id", "agent_session_id"}
+var humanTaskNoticeIdentityFields = []string{"human_task_id", "session_id", "agent_session_id"}
 var broadcastIdentityFields = []string{"broadcast_id", "origin_chat_id", "selector", "expires_at"}
 var callbackIdentityFields = []string{"id", "target_chat_id"}
 var noteIdentityFields = []string{"id", "repo_id"}
@@ -271,6 +272,12 @@ func (r *cloudRedactor) sealChatStatus(ctx context.Context, status *pb.ChatStatu
 		scope, known = r.contentScope(ctx, status.GetSessionId(), "", "")
 	}
 	sealContent(r, status, scope.Scope, known, chatStatusIdentityFields)
+}
+
+// sealHumanTaskNotice leaves nothing but ids where the session's key is missing.
+func (r *cloudRedactor) sealHumanTaskNotice(ctx context.Context, notice *pb.HumanTaskNotice) {
+	scope, known := r.contentScope(ctx, notice.GetSessionId(), "", "")
+	sealContent(r, notice, scope.Scope, known, humanTaskNoticeIdentityFields)
 }
 
 func (r *cloudRedactor) broadcastScope(ctx context.Context, originChatID, repo string) (contentkeys.Scope, bool) {

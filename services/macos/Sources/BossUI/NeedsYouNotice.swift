@@ -22,8 +22,11 @@ struct NeedsYouNotice: Equatable {
   let title: String
   let body: String
   var offer: Offer = .nothing
+  /// Set when it is about one task of the session, which can have several notices at once.
+  var taskID = ""
 
-  static func identifier(_ sessionID: String) -> String { "needs-\(sessionID)" }
+  static func identifier(_ needID: String) -> String { "needs-\(needID)" }
+  private var identifier: String { Self.identifier(taskID.isEmpty ? sessionID : Need.id(sessionID, task: taskID)) }
 
   var userInfo: [String: String] {
     guard case .answers(_, let chat, let question) = offer else { return ["sessionID": sessionID] }
@@ -55,7 +58,14 @@ struct NeedsYouNotice: Equatable {
     }
     await NotificationPermission.asked()
     try? await UNUserNotificationCenter.current().add(
-      UNNotificationRequest(identifier: Self.identifier(sessionID), content: content, trigger: nil))
+      UNNotificationRequest(identifier: identifier, content: content, trigger: nil))
+  }
+}
+
+extension NeedsYouNotice {
+  /// A task is answered in the app, where its details can be read.
+  init(_ task: HumanTask, of s: Session) {
+    self.init(sessionID: s.id, title: "\(SessionNeed.answer.label): \(s.displayTitle)", body: task.title, taskID: task.id)
   }
 }
 
@@ -68,7 +78,6 @@ extension NeedsYouNotifier {
     var notice = NeedsYouNotice(sessionID: s.id, title: title, body: s.attention.sentence.isEmpty ? s.reference : s.attention.sentence)
     switch s.ask.map({ $0.primary }) {
     case .merge where model.canPerform(.merge, on: s): notice.offer = .merge
-    // A task is answered in the app, where its details can be read.
     case .answer where s.attention.humanTaskID.isEmpty && model.answersFromNotification && model.capabilities.isSuperset(of: [.machineContent, .answerQuestions]):
       guard let asked = await question(of: s) else { break }
       let words = QuestionNotice(asked, agent: AgentChoice.agentLabel(s.agentName))

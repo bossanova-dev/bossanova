@@ -58,7 +58,7 @@ struct MissingSetupNote: View {
       }
     }
     .tokenSheet(isPresented: $isAdding) {
-      AddRepositorySheet(mac: model.thisMacBackend, known: repositories) { try? await $repositories.load() }
+      AddRepositorySheet(model: model) { _ in try? await $repositories.load() }
     }
   }
 }

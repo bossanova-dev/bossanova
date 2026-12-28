@@ -205,6 +205,7 @@ struct GlassIconButton: View {
   var isProminent = false
   var badge: Int?
   var dot = false
+  var dotColor: Color?
   let action: () -> Void
   @Environment(\.isEnabled) private var isEnabled
 
@@ -241,8 +242,8 @@ struct GlassIconButton: View {
         .background(Capsule().fill(Token.accent))
         .offset(x: Scale.sp2, y: -Scale.sp2)
         .accessibilityHidden(true)
-    } else if dot {
-      Circle().fill(Token.orange).frame(width: Scale.sp8, height: Scale.sp8).offset(x: -Scale.sp3, y: Scale.sp3)
+    } else if dot || dotColor != nil {
+      Circle().fill(dotColor ?? Token.orange).frame(width: Scale.sp8, height: Scale.sp8).offset(x: -Scale.sp3, y: Scale.sp3)
     }
   }
 }

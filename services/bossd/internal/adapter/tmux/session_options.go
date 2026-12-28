@@ -22,4 +22,7 @@ type NewSessionOpts struct {
 	// ExitOnCompletion overrides inherited remain-on-exit for service panes.
 	// It leaves the existing default for other callers unchanged.
 	ExitOnCompletion bool
+	// OutputTail names a file that gets the end of what the pane printed once the
+	// pane is gone, as nothing is left to capture then. Its directory must exist.
+	OutputTail string
 }

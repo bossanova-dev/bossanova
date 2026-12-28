@@ -66,6 +66,7 @@ struct ChatsView: View {
       .padding(.leading, Scale.sp18)
       .padding(.trailing, Scale.sp10)
       .frame(height: Scale.hBar)
+      ListedTask(session: session, model: model, shownChatID: model.detailTab == .terminal ? nil : selected?.id)
       // With its machine offline the chats are not known, so none is not said.
       if list.chats.isEmpty, !list.isDaemonOffline {
         Text(noChat.line)
@@ -98,7 +99,7 @@ struct ChatsView: View {
               Button {
                 model.selectedChatID = chat.id
               } label: {
-                ChatListRow(chat: chat, title: names[chat.id] ?? chat.title, isSelected: isOn)
+                ChatListRow(chat: chat, title: names[chat.id] ?? chat.title, isAsking: session.isAsking(chat), isSelected: isOn)
               }
               .buttonStyle(.plain)
               .accessibilityAddTraits(isOn ? .isSelected : [])
@@ -159,6 +160,12 @@ struct ChatsView: View {
         .fixedSize(horizontal: false, vertical: true)
         }
         Spacer()
+        if let asking = list.newestFirst.first(where: { $0.id != selected?.id && session.isAsking($0) }) {
+          Button { model.selectedChatID = asking.id } label: { StatusPill(text: "? question", intent: .warning, spinner: false) }
+            .buttonStyle(.plain)
+            .help("Open the chat that asks")
+            .accessibilityLabel("Open the chat that asks")
+        }
         newChatButton.labelStyle(.iconOnly).help("New chat")
       }
       .padding(.horizontal, 12)
@@ -321,6 +328,8 @@ struct ChatRow: View {
 struct ChatListRow: View {
   let chat: Chat
   let title: String
+  /// It waits for the person, whatever its agent does.
+  var isAsking = false
   var isSelected = false
   /// A one-pane window's full-width row (`.session-phone-crow`) pads all round and stands taller.
   var inset: CGFloat?
@@ -358,7 +367,8 @@ struct ChatListRow: View {
   /// The pill (SessionChats.tsx `CHAT_PILL`): a question warns, work spins green, a chat waiting
   /// on its reset spins blue. A chat with no live status has stopped, as the web's pill says.
   var pill: (text: String, intent: DisplayIntent, spinner: Bool) {
-    switch chat.status {
+    if isAsking { return ("? question", .warning, false) }
+    return switch chat.status {
     case .question: ("? question", .warning, false)
     case .working: ("working", .success, true)
     case .limited: ("limited", .warning, false)
@@ -389,6 +399,8 @@ struct TranscriptView: View {
   let files: ReplyFiles
   @State var isSending = false
   @State var isAnswering = false
+  /// The task the person said the message they are writing is not about.
+  @State var setAside: String?
   /// What is later than this came while the person was away.
   @State var newSince: Date?
   @FocusState var isInputFocused: Bool
@@ -457,6 +469,7 @@ struct TranscriptView: View {
   var placeholder: String {
     // A question waiting asks for an answer, as the web's box does.
     chat.status == .question && !transcript.queuesReply(behind: openQuestion, agentName: chat.agentName, replies: pending)
+      || answering != nil
       ? "Answer \(AgentChoice.agentLabel(chat.agentName))…" : compose?.placeholder ?? "Reply…"
   }
 
@@ -520,8 +533,10 @@ struct TranscriptView: View {
               if block.id == firstNew { NewLine() }
               TranscriptBlockView(block: spoken(block), isLive: block.id == liveWork, now: now, files: sentFiles(block)) { quoteInReply($0) }.id(block.id)
             }
+            let unanswered = pending.isEmpty ? SignedOutAgent.unanswered(shown) : nil
+            if let unanswered { SignedOutRow(model: model, session: session, chatID: chat.id, message: unanswered) }
             // At work before its next step shows, where that step will show.
-            if running, liveWork == nil, !isLoadingConversation { WorkingRow(since: transcript.messages.last.flatMap { TranscriptFolding.time($0.timestamp) }) }
+            if running, unanswered == nil, liveWork == nil, !isLoadingConversation { WorkingRow(since: transcript.messages.last.flatMap { TranscriptFolding.time($0.timestamp) }) }
             ForEach(pending) { entry in
               PendingReplyRow(entry: entry, files: model.sentFiles.files(of: entry), isAnswerableHere: isAnswerableHere, isAgentWorking: running) { action in
                 Task {
@@ -584,6 +599,9 @@ struct TranscriptView: View {
           TaskDock(task: task, session: session, model: model).id(task.id)
         }
         compose?.above
+        if let task = askedTask {
+          AnswersLine(title: task.title, isOn: Binding(get: { setAside != task.id }, set: { setAside = $0 ? nil : task.id }))
+        }
         VStack(spacing: Scale.sp8) {
           ReplyBox(
             text: Binding(get: { draft }, set: { draft = $0 }), placeholder: placeholder, files: files, isSending: isSending,
@@ -670,11 +688,17 @@ struct TranscriptView: View {
       draft = ""
       return give(.option(picked), to: q)
     }
+    if sendAnswer() { return }
+    // An answer that had to go as a message, for its files or its length, closes the task after it.
+    let task = answering
     guard !isSending,
       let sending = model.sendReply(
         session: session, chatID: chat.id, transcript: transcript,
-        compose: compose.map { compose in { compose.take($0) } }, record: compose?.start?.record)
+        compose: compose.map { compose in { compose.take($0) } }, record: compose?.start?.record,
+        delivered: task.map { task in { _ = await model.answerTask(task, of: session, reply: HumanTask.sentAsMessage) } })
     else { return }
+    // Only for the one message: left off, the next would leave the task open unnoticed.
+    setAside = nil
     isSending = true
     Task {
       await sending.value

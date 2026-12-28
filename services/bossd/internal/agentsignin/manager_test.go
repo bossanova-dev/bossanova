@@ -20,7 +20,7 @@ while [ ! -e "$GO" ]; do sleep 0.02; done
 echo '{"tokens":{"access_token":"a","refresh_token":"r","id_token":"i"}}' > "$CODEX_HOME/auth.json"`,
 	"claude": `printf '\033[2G\033[1mOpening\033[12Gbrowser\n\033]8;id=1;https://claude.ai/oauth/authorize?state=abc\007\033[38;5;248mhttps://claude.ai/oauth/authorize?state=abc\033[39m\033]8;;\007\r\n\r\nPaste code here if prompted\n'
 read -r code
-[ "$code" = "right#abc" ] || { echo 'OAuth error: Invalid code'; sleep 30; }
+[ "$code" = "right#abc" ] || { printf 'OAuth\033[10Gerror: Invalid code\n'; sleep 30; }
 echo 'Your OAuth token (valid for 1 year):'
 echo 'sk-ant-oat01-0123456789abcdefghij-'
 sleep 30`,
@@ -28,6 +28,7 @@ sleep 30`,
 [ "$*" = "login --no-browser" ] || exit 4
 printf 'Open this URL:\n\n  https://accounts.google.com/o/oauth2/auth?state=abc\n\nPaste the authorization code (or full callback URL) and press Enter:\n'
 read -r code
+[ "$code" = wrong ] && { echo 'Error: token exchange failed: oauth2: "invalid_grant"' >&2; exit 1; }
 mkdir -p "$HOME/.gemini/antigravity-cli"
 echo "{\"token\":{\"refresh_token\":\"$code\"}}" > "$HOME/.gemini/antigravity-cli/antigravity-oauth-token"`,
 	"grok": `printf 'Open https://accounts.x.ai/device?user_code=ABCD-EFGH in a browser\n'
@@ -131,18 +132,28 @@ func TestACodeFromThePageSignsIn(t *testing.T) {
 	}
 }
 
-func TestAWrongCodeSaysToStartAgain(t *testing.T) {
+// Proves accounts.AC552901.
+func TestAWrongCodeSaysToStartAgain_Accounts_AC552901(t *testing.T) {
 	m, got, _ := newTestManager(t)
 	s := waitFor(t, m, start(t, m, "claude", "").ID, Waiting)
 	var refusal *Refusal
-	if _, err := m.Submit(s.ID, "two\nlines"); !errors.As(err, &refusal) {
-		t.Fatalf("a code with a key press in it gave %v", err)
+	for _, notACode := range []string{"two\nlines", "half-of-it"} {
+		if _, err := m.Submit(s.ID, notACode); !errors.As(err, &refusal) {
+			t.Fatalf("%q gave %v", notACode, err)
+		}
 	}
-	if _, err := m.Submit(s.ID, "wrong"); err != nil {
-		t.Fatal(err)
+	// Refusing those left the page and its program waiting for the real one.
+	if s, err := m.Get(s.ID); err != nil || s.State != Waiting || s.Link == "" {
+		t.Fatalf("after a refusal = %+v, %v", s, err)
 	}
-	if s = waitFor(t, m, s.ID, Failed); !strings.Contains(s.Failure, "didn’t accept that code") || len(got) != 0 {
-		t.Fatalf("failed = %+v", s)
+	for provider, code := range map[string]string{"claude": "wrong#abc", "antigravity": "wrong"} {
+		s := waitFor(t, m, start(t, m, provider, "").ID, Waiting)
+		if _, err := m.Submit(s.ID, code); err != nil {
+			t.Fatal(err)
+		}
+		if s = waitFor(t, m, s.ID, Failed); !strings.Contains(s.Failure, "didn’t accept that code") || len(got) != 0 {
+			t.Fatalf("failed = %+v", s)
+		}
 	}
 }
 
@@ -173,5 +184,16 @@ func TestAStoppedSignInStoresNothing(t *testing.T) {
 	approve()
 	if len(got) != 0 {
 		t.Fatal("a stopped sign-in stored an account")
+	}
+}
+
+func TestGitHubCodeIsReadAsEachVersionPrintsIt(t *testing.T) {
+	for _, output := range []string{
+		"\n! First copy your one-time code: 12AB-34CD\n",
+		"\n! One-time code (12AB-34CD) copied to clipboard\n",
+	} {
+		if p, ok := githubPrompt(output); !ok || p.code != "12AB-34CD" {
+			t.Errorf("%q read as %+v", output, p)
+		}
 	}
 }

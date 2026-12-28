@@ -60,20 +60,10 @@ struct TaskDock: View {
         .padding(.vertical, Scale.sp8)
         .overlay(RoundedRectangle(cornerRadius: Scale.rControl).strokeBorder(Token.chipBorder, lineWidth: 1))
         .accessibilityLabel("Your answer")
-      HStack(spacing: Scale.sp6) {
-        Spacer(minLength: 0)
-        Button("Dismiss") { close(nil) }.secondaryButton()
-        if !takers.isEmpty {
-          DropdownMenu(edge: .trailing) {
-            ForEach(takers) { member in
-              MenuCheckRow(member.displayName, isOn: member.userID == session.holderID(task)) { assign(member) }
-            }
-          } label: {
-            Text("Assign")
-          }
-          .secondaryButton()
-        }
-        Button("Send answer", action: send).primaryButton().disabled(typed.isEmpty)
+      // A chat list's column is too narrow for the long name beside Assign.
+      ViewThatFits(in: .horizontal) {
+        controls(send: "Send answer")
+        controls(send: "Send")
       }
     }
     .disabled(isClosing || !model.capabilities.contains(.answerQuestions))
@@ -91,6 +81,24 @@ struct TaskDock: View {
       guard takesFocus.wrappedValue else { return }
       isFocused = true
       takesFocus.wrappedValue = false
+    }
+  }
+
+  func controls(send name: String) -> some View {
+    HStack(spacing: Scale.sp6) {
+      Spacer(minLength: 0)
+      Button("Dismiss") { close(nil) }.secondaryButton()
+      if !takers.isEmpty {
+        DropdownMenu(edge: .trailing) {
+          ForEach(takers) { member in
+            MenuCheckRow(member.displayName, isOn: member.userID == session.holderID(task)) { assign(member) }
+          }
+        } label: {
+          Text("Assign")
+        }
+        .secondaryButton()
+      }
+      Button(name, action: send).primaryButton().disabled(typed.isEmpty).accessibilityLabel("Send answer")
     }
   }
 

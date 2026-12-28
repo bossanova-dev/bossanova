@@ -4951,6 +4951,15 @@ public nonisolated struct Bossanova_V1_UpdateRepoCommand: @unchecked Sendable {
   /// Clears the value of `shouldArchiveIdleSessions`. Subsequent reads from it will return its default value.
   public mutating func clearShouldArchiveIdleSessions() {_uniqueStorage()._shouldArchiveIdleSessions = nil}
 
+  public var shouldCopyEnvFiles: Bool {
+    get {_storage._shouldCopyEnvFiles ?? false}
+    set {_uniqueStorage()._shouldCopyEnvFiles = newValue}
+  }
+  /// Returns true if `shouldCopyEnvFiles` has been explicitly set.
+  public var hasShouldCopyEnvFiles: Bool {_storage._shouldCopyEnvFiles != nil}
+  /// Clears the value of `shouldCopyEnvFiles`. Subsequent reads from it will return its default value.
+  public mutating func clearShouldCopyEnvFiles() {_uniqueStorage()._shouldCopyEnvFiles = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -13940,7 +13949,7 @@ nonisolated extension Bossanova_V1_GetRepoSetupCommand: SwiftProtobuf.Message, S
 
 nonisolated extension Bossanova_V1_UpdateRepoCommand: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".UpdateRepoCommand"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}repo_id\0\u{3}display_name\0\u{3}setup_script\0\u{3}merge_strategy\0\u{3}can_auto_merge\0\u{3}can_auto_merge_dependabot\0\u{3}can_auto_repair\0\u{3}sentry_org\0\u{3}linear_key\0\u{3}sentry_key\0\u{3}expected_updated_at\0\u{3}should_archive_sessions_after_merge\0\u{3}serve_script\0\u{3}should_keep_branches_current\0\u{3}can_auto_delete_branches\0\u{3}can_auto_rotate\0\u{3}default_subagent_pool\0\u{4}\u{3}should_archive_sessions_after_pr_close\0\u{3}should_archive_idle_sessions\0\u{b}mark_color\0\u{b}mark_icon\0\u{c}\u{12}\u{1}\u{c}\u{13}\u{1}")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}repo_id\0\u{3}display_name\0\u{3}setup_script\0\u{3}merge_strategy\0\u{3}can_auto_merge\0\u{3}can_auto_merge_dependabot\0\u{3}can_auto_repair\0\u{3}sentry_org\0\u{3}linear_key\0\u{3}sentry_key\0\u{3}expected_updated_at\0\u{3}should_archive_sessions_after_merge\0\u{3}serve_script\0\u{3}should_keep_branches_current\0\u{3}can_auto_delete_branches\0\u{3}can_auto_rotate\0\u{3}default_subagent_pool\0\u{4}\u{3}should_archive_sessions_after_pr_close\0\u{3}should_archive_idle_sessions\0\u{3}should_copy_env_files\0\u{b}mark_color\0\u{b}mark_icon\0\u{c}\u{12}\u{1}\u{c}\u{13}\u{1}")
 
   fileprivate class _StorageClass {
     var _repoID: String = String()
@@ -13962,6 +13971,7 @@ nonisolated extension Bossanova_V1_UpdateRepoCommand: SwiftProtobuf.Message, Swi
     var _defaultSubagentPool: String? = nil
     var _shouldArchiveSessionsAfterPrClose: Bool? = nil
     var _shouldArchiveIdleSessions: Bool? = nil
+    var _shouldCopyEnvFiles: Bool? = nil
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -13991,6 +14001,7 @@ nonisolated extension Bossanova_V1_UpdateRepoCommand: SwiftProtobuf.Message, Swi
       _defaultSubagentPool = source._defaultSubagentPool
       _shouldArchiveSessionsAfterPrClose = source._shouldArchiveSessionsAfterPrClose
       _shouldArchiveIdleSessions = source._shouldArchiveIdleSessions
+      _shouldCopyEnvFiles = source._shouldCopyEnvFiles
     }
   }
 
@@ -14028,6 +14039,7 @@ nonisolated extension Bossanova_V1_UpdateRepoCommand: SwiftProtobuf.Message, Swi
         case 17: try { try decoder.decodeSingularStringField(value: &_storage._defaultSubagentPool) }()
         case 20: try { try decoder.decodeSingularBoolField(value: &_storage._shouldArchiveSessionsAfterPrClose) }()
         case 21: try { try decoder.decodeSingularBoolField(value: &_storage._shouldArchiveIdleSessions) }()
+        case 22: try { try decoder.decodeSingularBoolField(value: &_storage._shouldCopyEnvFiles) }()
         default: break
         }
       }
@@ -14097,6 +14109,9 @@ nonisolated extension Bossanova_V1_UpdateRepoCommand: SwiftProtobuf.Message, Swi
       try { if let v = _storage._shouldArchiveIdleSessions {
         try visitor.visitSingularBoolField(value: v, fieldNumber: 21)
       } }()
+      try { if let v = _storage._shouldCopyEnvFiles {
+        try visitor.visitSingularBoolField(value: v, fieldNumber: 22)
+      } }()
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -14125,6 +14140,7 @@ nonisolated extension Bossanova_V1_UpdateRepoCommand: SwiftProtobuf.Message, Swi
         if _storage._defaultSubagentPool != rhs_storage._defaultSubagentPool {return false}
         if _storage._shouldArchiveSessionsAfterPrClose != rhs_storage._shouldArchiveSessionsAfterPrClose {return false}
         if _storage._shouldArchiveIdleSessions != rhs_storage._shouldArchiveIdleSessions {return false}
+        if _storage._shouldCopyEnvFiles != rhs_storage._shouldCopyEnvFiles {return false}
         return true
       }
       if !storagesAreEqual {return false}

@@ -86,6 +86,11 @@ private struct NewSessionComposer: View {
   @State var options = OptionsRead.loading
   @State var createMore = false
   @State var isBranchShown = false
+  /// Whether another project is being added, to start in at once.
+  @State var isAdding = false
+  static let addProject = "add"
+  /// The agents that will not work in this Mac's copy of the repository until it is trusted.
+  @State var wantingTrust: Set<String> = []
   /// What the composer was opened for, whose machine picks the repository until one is chosen.
   @State var start: NewSessionStart?
 
@@ -139,7 +144,7 @@ private struct NewSessionComposer: View {
         .padding(.trailing, 12)
         .padding(.top, 12)
       }
-      TextField("Session name", text: model.draft(.newSessionName), prompt: Text("Session name").foregroundStyle(Palette.tertiary))
+      TextField("Session name", text: model.draft(.newSessionName), prompt: Text("Session name (optional)").foregroundStyle(Palette.tertiary))
         .textFieldStyle(.plain)
         .font(Typography.composeTitle)
         .foregroundStyle(Palette.title)
@@ -172,6 +177,12 @@ private struct NewSessionComposer: View {
       FlowLayout(spacing: 8) { pills }
         .padding(.horizontal, 16)
         .padding(.top, 16)
+      if asksTrust {
+        Text(trustWords).font(.system(size: Scale.fsSmall)).foregroundStyle(Palette.secondary)
+          .fixedSize(horizontal: false, vertical: true)
+          .padding(.horizontal, 20)
+          .padding(.top, 12)
+      }
       HStack(spacing: 12) {
         Spacer()
         Toggle("Create more", isOn: $createMore)
@@ -179,7 +190,7 @@ private struct NewSessionComposer: View {
           .controlSize(.small)
           .foregroundStyle(Palette.secondary)
           .help("Keep this window open for another session")
-        Button(isCreating ? "Creating…" : "Create session", action: create)
+        Button(isCreating ? "Creating…" : asksTrust ? "Trust and create" : "Create session", action: create)
           .keyboardShortcut(.defaultAction)
           .primaryButton()
           .disabled(isCreating || repo == nil || machine == nil || missingPick)
@@ -190,6 +201,17 @@ private struct NewSessionComposer: View {
     .background(Palette.content)
     .task(id: "\(kind.rawValue)|\(repo?.id ?? "")|\(machine ?? "")|\(issueQuery)") { await loadOptions() }
     .onAppear { model.newSessionStart = nil }
+    .tokenSheet(isPresented: $isAdding) {
+      AddRepositorySheet(model: model) { project in
+        // The cloud's own list can take a moment to name it.
+        for _ in 0..<20 {
+          try? await $repositories.load()
+          if repositories.contains(where: { $0.id == project.id }) { break }
+          try? await Task.sleep(for: .milliseconds(250))
+        }
+        (repoID, machineID) = (project.id, nil)
+      }
+    }
     // The window was open already.
     .onChange(of: model.newSessionStart) { _, start in
       guard let start else { return }
@@ -206,6 +228,11 @@ private struct NewSessionComposer: View {
       }
       agents = read
       if !agent.agent.isEmpty && !agents.contains(agent.agent) { agent = AgentChoice() }
+    }
+    .task(id: ownRepoID) {
+      wantingTrust = []
+      guard let ownRepoID else { return }
+      wantingTrust = (try? await model.thisMachine.agentsWantingTrust(repoID: ownRepoID)) ?? []
     }
     // With no agent picked, the models are those of the agent the session starts on.
     .task(id: "\(machine ?? "")|\(agentName)") {
@@ -235,9 +262,12 @@ private struct NewSessionComposer: View {
       pick: { kind = NewSession.Kind(rawValue: $0) ?? kind })
     PillMenu(
       title: repo?.displayName ?? "Repository", icon: .repo, placeholder: "Repository…", selected: repo?.id,
-      groups: { q in PickGroups.menu(repositories.map { PickRow(value: $0.id, label: $0.displayName) }, query: q) },
+      groups: { q in
+        PickGroups.menu(repositories.map { PickRow(value: $0.id, label: $0.displayName) }, query: q)
+          + (model.isCloudOnly ? [] : [PickGroup(label: nil, rows: [PickRow(value: Self.addProject, label: "Add a project…", icon: WebIconName.plus.rawValue)])])
+      },
       empty: repositories.isEmpty ? $repositories.emptyNote("No repositories yet").text : nil,
-      pick: { repoID = $0 })
+      pick: { if $0 == Self.addProject { isAdding = true } else { repoID = $0 } })
     PillMenu(
       title: onlineMachines.first { $0.id == machine }?.hostname ?? noMachine, icon: .computer, placeholder: "Computer…",
       selected: machine,
@@ -310,19 +340,31 @@ private struct NewSessionComposer: View {
   var defaultAgent: String { NewSessionDefaults.agent(agents, repository: repo, sessions: list.sessions) ?? "" }
   var agentName: String { agent.agent.isEmpty ? defaultAgent : agent.agent }
 
+  /// The picked computer's copy of the repository, as that computer names it.
+  var ownRepoID: String? { machine.flatMap { repo?.machineRepoIDs[$0] } }
+  var asksTrust: Bool { wantingTrust.contains(agentName) }
+
+  /// A session on a pull request goes by its title until it is given a name.
+  var pullRequestTitle: String { kind == .existingPullRequest ? pullRequests.first { $0.number == pullRequest }?.title ?? "" : "" }
+
   func create() {
     guard let repo, let machine else { return }
     var request = NewSession(
       kind: kind, repository: repo, machineID: machine,
-      baseBranch: baseBranch.isEmpty ? repo.defaultBranch : baseBranch, title: title, firstMessage: message,
+      baseBranch: baseBranch.isEmpty ? repo.defaultBranch : baseBranch, title: title.isEmpty ? pullRequestTitle : title, firstMessage: message,
       pullRequest: kind == .existingPullRequest ? pullRequest : nil, issue: kind == .issue ? issue : nil)
     // The agent the pills show is the one the session starts on, never the daemon's guess.
     request.agent = agent.resolved(in: [defaultAgent])
     isCreating = true
     error = nil
     let backend = router.current
+    let trust = asksTrust ? model.thisMachine : nil
     Task {
       do {
+        if let trust {
+          try await trust.setTrusted(repositoryID: repo.id, true)
+          wantingTrust = []
+        }
         var created: Session?
         for try await event in backend.startSession(request) {
           switch event {
@@ -344,7 +386,7 @@ private struct NewSessionComposer: View {
               model.open(sessionID: created.id, tab: .chats, chatID: chatID)
             }
           } catch {
-            model.banner = AppModel.Banner(text: "The session started, but its first chat did not: \(error.localizedDescription)", isError: true)
+            await model.openUnsent(sessionID: created.id, message: request.firstMessage, on: backend, because: error)
           }
         }
         model.forget(.newSessionName, sent: request.title)

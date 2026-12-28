@@ -20,6 +20,7 @@ type repoSettings struct {
 	ShouldKeepBranchesCurrent         bool    `json:"shouldKeepBranchesCurrent"`
 	ShouldArchiveSessionsAfterPRClose bool    `json:"shouldArchiveSessionsAfterPrClose"`
 	ShouldArchiveIdleSessions         bool    `json:"shouldArchiveIdleSessions"`
+	ShouldCopyEnvFiles                bool    `json:"shouldCopyEnvFiles"`
 	MergeStrategy                     string  `json:"mergeStrategy"`
 	WorktreeBaseDir                   string  `json:"worktreeBaseDir"`
 	DefaultSubagentPool               string  `json:"defaultSubagentPool"`
@@ -41,7 +42,8 @@ func repoSettingsFor(c Client, r *pb.Repo) repoSettings {
 		ShouldArchiveSessionsAfterMerge: r.ShouldArchiveSessionsAfterMerge,
 		CanAutoDeleteBranches:           r.CanAutoDeleteBranches, ShouldKeepBranchesCurrent: r.ShouldKeepBranchesCurrent,
 		ShouldArchiveSessionsAfterPRClose: r.ShouldArchiveSessionsAfterPrClose, ShouldArchiveIdleSessions: r.ShouldArchiveIdleSessions,
-		MergeStrategy: r.MergeStrategy, WorktreeBaseDir: r.WorktreeBaseDir, DefaultSubagentPool: r.DefaultSubagentPool, SetupScript: r.SetupScript, ServeScript: r.ServeScript,
+		ShouldCopyEnvFiles: r.ShouldCopyEnvFiles,
+		MergeStrategy:      r.MergeStrategy, WorktreeBaseDir: r.WorktreeBaseDir, DefaultSubagentPool: r.DefaultSubagentPool, SetupScript: r.SetupScript, ServeScript: r.ServeScript,
 		SentryOrg: r.SentryOrg, HasLinearAPIKey: r.LinearApiKey != "", HasSentryAuthToken: r.SentryApiKey != "",
 		TrackerKeyNames: trackerKeyNames(c, r),
 	}

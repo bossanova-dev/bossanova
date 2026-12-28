@@ -176,6 +176,8 @@ func shot(_ screen: NativeScreen) -> Shot {
     return s
   case .newSession:
     return Shot(screen: screen, size: CGSize(width: 640, height: 340)) { _, m in AnyView(NewSessionPreviewHost(model: m)) }
+  case .servicesMenu:
+    return Shot(screen: screen, size: CGSize(width: 660, height: 400)) { _, m in AnyView(ServicesMenuPreview(model: m)) }
   case .sessionMore:
     return Shot(screen: screen, size: CGSize(width: 340, height: 720)) { _, m in AnyView(SessionMorePreview(model: m)) }
   case .dropdownMenus:
@@ -193,7 +195,7 @@ func shot(_ screen: NativeScreen) -> Shot {
   case .repositorySettings:
     return Shot(screen: screen, size: Shot.settingsPage) { _, m in AnyView(RepoSettingsPreview(model: m)) }
   case .addRepository:
-    return Shot(screen: screen, size: CGSize(width: 688, height: 420)) { _, m in AnyView(AddRepositoryPreview(model: m)) }
+    return Shot(screen: screen, size: CGSize(width: 584, height: 460)) { _, m in AnyView(AddRepositoryPreview(model: m)) }
   case .machines:
     return Shot(screen: screen, size: Shot.settingsPage) { _, m in AnyView(MachinesPreview(model: m)) }
   case .machineSettings:

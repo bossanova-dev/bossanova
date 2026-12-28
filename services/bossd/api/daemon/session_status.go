@@ -253,7 +253,7 @@ var agentAuthFailedBlockedReason = sessionreason.AgentAuthFailed()
 
 // agentAuthFailedSummary is the human-readable attention summary for a
 // login-required (auth-failed) session.
-const agentAuthFailedSummary = "agent not logged in — run /login to re-authenticate"
+const agentAuthFailedSummary = "The agent is signed out. Sign in to it again."
 
 // agentStalledBlockedReason is the stable, machine-matchable blocked_reason
 // stamped on a session whose agent claims to be working but has made no

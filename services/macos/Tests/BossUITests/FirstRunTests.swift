@@ -15,7 +15,7 @@ import Testing
       let model = AppModel(preferences: UserDefaults(suiteName: "first-run-\(UUID())")!)
       let installed = Installed(programs)
       let shelf = AgentShelf(
-        find: { installed.has($0) ? "/bin/\($0)" : nil }, hasGit: true, install: { agent, _ in installed.add(agent.program) }, openPage: { _, _ in }
+        find: { installed.has($0) ? "/bin/\($0)" : nil }, install: { agent, _ in installed.add(agent.program) }, openPage: { _, _ in }
       ) { fake }
       return FirstRun(model: model, shelf: shelf, find: { [FoundProject(path: "/Users/me/Code/web")] }, askToNotify: asked)
     }
@@ -60,6 +60,23 @@ import Testing
     #expect(asks == 1)
   }
 
+  @Test("the person's own shell says where npm put their agents @onboarding-auth.AC551802")
+  func asksTheShellForNode() async throws {
+    let home = FileManager.default.temporaryDirectory.appending(path: "shell-\(UUID())")
+    defer { try? FileManager.default.removeItem(at: home) }
+    let bin = home.appending(path: ".nvm/bin")
+    try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+    for program in ["node", "claude"] {
+      try Data("#!/bin/sh\n".utf8).write(to: bin.appending(path: program))
+      try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: bin.appending(path: program).path)
+    }
+    try Data("echo Welcome back\nexport PATH=\(bin.path):$PATH\n".utf8).write(to: home.appending(path: ".zshrc"))
+    var tools = MacTools(home: home.path)
+    #expect(tools.find("claude")?.hasPrefix(home.path) != true)
+    tools.nodeFolder = await tools.askShellForNode(shell: "/bin/zsh")
+    #expect(tools.find("claude") == bin.appending(path: "claude").path)
+  }
+
   @Test("GitHub is installed and signed in to the way an agent is @onboarding-auth.AC543003")
   func gitHubIsConnectedInPlace() async throws {
     let run = firstRun([], fake: FakeBackend())
@@ -73,20 +90,72 @@ import Testing
 
   @Test("the first task starts a session on the chosen project and opens its chat @onboarding-auth.AC551603")
   func theFirstTaskOpensItsChat() async throws {
+    let web = Repository(id: "github.com/acme/web", displayName: "web", originURL: "", machineRepoIDs: ["m": "r"])
     let fake = FakeBackend()
+    fake.update { $0.repositories = [web] }
     let run = firstRun(["claude"], fake: fake)
     await run.look()
     await run.begin()
-    await run.choose(.known(Repository(id: "github.com/acme/web", displayName: "web", originURL: "", machineRepoIDs: ["m": "r"])))
+    await withDependencies { $0.backend = BackendRouter(fake) } operation: { await run.choose(.known(web)) }
     #expect(run.step == .task)
-    #expect(run.asksTrust, "Claude Code has never worked there")
+    #expect(run.asksTrust, "Claude Code would stop and ask")
     run.task = "Show me around"
-    await run.start()
+    await withDependencies { $0.backend = BackendRouter(fake) } operation: { await run.start() }
     #expect(run.startError == nil)
     #expect(!run.asksTrust)
     #expect(run.model.hasCompletedFirstRun)
     #expect(run.model.selectedSessionID != nil)
+    #expect(fake.calls.contains("start web Show me around"))
     #expect(run.model.selectedChatID != nil)
+  }
+
+  @Test("another project is added the way the first was, past those Bossanova has @repos.AC552401")
+  func addsAnotherProject() async throws {
+    let fake = FakeBackend()
+    fake.update { $0.repositories = [Repository(id: "github.com/acme/web", displayName: "web", originURL: "", machineRepoIDs: ["m": "r"])] }
+    let run = firstRun([], fake: fake)
+    await withDependencies { $0.backend = BackendRouter(fake) } operation: {
+      await run.lookForProjects()
+      #expect(run.found?.map(\.name) == ["web"])
+      #expect(FirstRunProject(run: run, isAdding: true).rows.isEmpty, "it has web already")
+      await run.choose(.remote(Repository(id: "github.com/acme/harbour", displayName: "harbour", originURL: "https://github.com/acme/harbour.git", machineRepoIDs: [:])))
+    }
+    #expect(run.projectError == nil)
+    #expect(run.project != nil, "the sheet hands it on")
+    #expect(run.step == .task)
+  }
+
+  @Test("a private project says to connect GitHub, not what git printed @repos.AC552401")
+  func aPrivateProjectSaysWhatToDo() {
+    let printed = "clone: git clone -- https://github.com/acme/web /Users/me/Code/web: exit status 128: Cloning into '/Users/me/Code/web'...\nfatal: could not read Username for 'https://github.com': Device not configured"
+    let web = Repository(id: "github.com/acme/web", displayName: "web", originURL: "", machineRepoIDs: [:])
+    #expect(DownloadProblem(printed) == .notShown)
+    #expect(DownloadProblem(printed).words(for: web, isGitHubReady: false) == "GitHub didn’t show “web”. If it’s private, connect GitHub and Bossanova will try again.")
+    #expect(DownloadProblem("fatal: unable to access 'https://github.com/acme/web/': Could not resolve host: github.com") == .offline)
+    #expect(DownloadProblem("clone: exit status 128: fatal: early EOF\nfatal: disk full") == .other("disk full"))
+  }
+
+  @Test("an agent that could not be installed says why in plain words @accounts.AC552902")
+  func aFailedInstallSaysWhy() {
+    let claude = AgentShelf.agents[0]
+    #expect(AgentShelf.installFailure(claude, said: "curl: (7) Failed to connect to downloads.claude.ai port 443 after 4026 ms: Couldn't connect to server").words == "Anthropic’s site didn’t answer. Check your connection and try again.")
+    #expect(AgentShelf.installFailure(claude, said: "Error: disk full").words == "Anthropic’s installer stopped: disk full")
+  }
+
+  @Test("a first message that does not get through waits in the chat to send again @onboarding-auth.AC551804")
+  func anUnsentFirstMessageWaitsInTheChat() async throws {
+    let fake = FakeBackend()
+    fake.failFirstMessages(with: BackendError(.failed, "send message (delivery state: composer occupied): refused to type into tmux session \"boss-1\""))
+    let run = firstRun(["claude"], fake: fake)
+    await run.look()
+    await run.begin()
+    await run.choose(.known(Repository(id: "github.com/acme/web", displayName: "web", originURL: "", machineRepoIDs: ["m": "r"])))
+    run.task = "Show me around"
+    await withDependencies { $0.backend = BackendRouter(fake) } operation: { await run.start() }
+    #expect(run.model.hasCompletedFirstRun, "a second Start would make a second session")
+    let chat = try #require(run.model.selectedChatID)
+    #expect(run.model[draft: .reply(chatID: chat)] == "Show me around")
+    #expect(run.model.banner?.text.contains("tmux") == false)
   }
 
   /// A first launch reads the list before bossd is up, which used to look like a failure.

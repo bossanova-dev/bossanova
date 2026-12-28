@@ -132,6 +132,7 @@ public final class DaemonSupervisor {
     guard let helpers else { return }
     try installPlugins(from: helpers)
     try installTmux(from: helpers)
+    try installGit(from: helpers)
     for args in startCommands() { try await run(helpers.appendingPathComponent("boss"), args) }
   }
 

@@ -33,16 +33,16 @@ func SeedAPIKeyApproval(claudeJSONPath, suffix string) error {
 	})
 }
 
-// SkipClaudeFirstRun marks Claude Code's own first run as done, for a person
-// who signed in to Claude through Bossanova. That sign-in leaves ~/.claude.json
-// without the mark, so on a new Mac the first chat would wait for ever behind
-// Claude's "choose a text style" screen, which no chat view can answer. A
-// person who has run Claude themselves has the mark, and their file is left as
-// it is.
-func SkipClaudeFirstRun(claudeJSONPath string) error {
+// SkipClaudeFirstRun marks Claude Code's own first run as done for a person who
+// is signed in to Claude. Signing in through Bossanova, or anywhere but Claude's
+// own terminal, leaves ~/.claude.json without the mark, so the first chat would
+// wait for ever behind Claude's "choose a text style" screen, which no chat view
+// can answer. A person who has run Claude there has the mark: their file is left
+// as it is and isSignedIn is not asked.
+func SkipClaudeFirstRun(claudeJSONPath string, isSignedIn func() bool) error {
 	const mark = "hasCompletedOnboarding"
 	return editClaudeJSON(claudeJSONPath, func(doc map[string]any) bool {
-		if done, _ := doc[mark].(bool); done {
+		if done, _ := doc[mark].(bool); done || !isSignedIn() {
 			return false
 		}
 		doc[mark] = true

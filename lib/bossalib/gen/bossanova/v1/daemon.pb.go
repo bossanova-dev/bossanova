@@ -2522,8 +2522,10 @@ type UpdateRepoRequest struct {
 	// Additive: an older daemon ignores it, which a caller can tell because
 	// Repo.tracker_key_names then lacks a name it set.
 	TrackerKeyUpdates []*TrackerKeyUpdate `protobuf:"bytes,31,rep,name=tracker_key_updates,json=trackerKeyUpdates,proto3" json:"tracker_key_updates,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// See Repo.should_copy_env_files. Absent leaves it unchanged.
+	ShouldCopyEnvFiles *bool `protobuf:"varint,32,opt,name=should_copy_env_files,json=shouldCopyEnvFiles,proto3,oneof" json:"should_copy_env_files,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *UpdateRepoRequest) Reset() {
@@ -2722,6 +2724,13 @@ func (x *UpdateRepoRequest) GetTrackerKeyUpdates() []*TrackerKeyUpdate {
 		return x.TrackerKeyUpdates
 	}
 	return nil
+}
+
+func (x *UpdateRepoRequest) GetShouldCopyEnvFiles() bool {
+	if x != nil && x.ShouldCopyEnvFiles != nil {
+		return *x.ShouldCopyEnvFiles
+	}
+	return false
 }
 
 // TrackerKeyUpdate sets or clears one named tracker key of a repository.
@@ -27700,7 +27709,7 @@ const file_bossanova_v1_daemon_proto_rawDesc = "" +
 	"\x11RemoveRepoRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x120\n" +
 	"\x14should_discard_files\x18\x02 \x01(\bR\x12shouldDiscardFiles\"\x14\n" +
-	"\x12RemoveRepoResponse\"\xa1\x0e\n" +
+	"\x12RemoveRepoResponse\"\xf3\x0e\n" +
 	"\x11UpdateRepoRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12&\n" +
 	"\fdisplay_name\x18\x02 \x01(\tH\x00R\vdisplayName\x88\x01\x01\x12)\n" +
@@ -27730,7 +27739,8 @@ const file_bossanova_v1_daemon_proto_rawDesc = "" +
 	"\x15default_subagent_pool\x18\x1a \x01(\tH\x10R\x13defaultSubagentPool\x88\x01\x01\x12V\n" +
 	"&should_archive_sessions_after_pr_close\x18\x1d \x01(\bH\x11R!shouldArchiveSessionsAfterPrClose\x88\x01\x01\x12D\n" +
 	"\x1cshould_archive_idle_sessions\x18\x1e \x01(\bH\x12R\x19shouldArchiveIdleSessions\x88\x01\x01\x12N\n" +
-	"\x13tracker_key_updates\x18\x1f \x03(\v2\x1e.bossanova.v1.TrackerKeyUpdateR\x11trackerKeyUpdatesB\x0f\n" +
+	"\x13tracker_key_updates\x18\x1f \x03(\v2\x1e.bossanova.v1.TrackerKeyUpdateR\x11trackerKeyUpdates\x126\n" +
+	"\x15should_copy_env_files\x18  \x01(\bH\x13R\x12shouldCopyEnvFiles\x88\x01\x01B\x0f\n" +
 	"\r_display_nameB\x11\n" +
 	"\x0f_can_auto_mergeB\x1c\n" +
 	"\x1a_can_auto_merge_dependabotB\x11\n" +
@@ -27749,7 +27759,8 @@ const file_bossanova_v1_daemon_proto_rawDesc = "" +
 	"\x10_can_auto_rotateB\x18\n" +
 	"\x16_default_subagent_poolB)\n" +
 	"'_should_archive_sessions_after_pr_closeB\x1f\n" +
-	"\x1d_should_archive_idle_sessionsJ\x04\b\x05\x10\x06J\x04\b\x06\x10\aJ\x04\b\x0e\x10\x0fJ\x04\b\n" +
+	"\x1d_should_archive_idle_sessionsB\x18\n" +
+	"\x16_should_copy_env_filesJ\x04\b\x05\x10\x06J\x04\b\x06\x10\aJ\x04\b\x0e\x10\x0fJ\x04\b\n" +
 	"\x10\vJ\x04\b\r\x10\x0eJ\x04\b\x1b\x10\x1cJ\x04\b\x1c\x10\x1dR\n" +
 	"mark_colorR\tmark_icon\"T\n" +
 	"\x10TrackerKeyUpdate\x12\x12\n" +

@@ -11,6 +11,8 @@ public final class AgentSigner {
   /// Why it could not start or ended without an account.
   public private(set) var error: String?
   public private(set) var isBusy = false
+  /// The account the last sign-in added or renewed.
+  public private(set) var accountID = ""
 
   @ObservationIgnored private let backend: @MainActor () -> any BossBackend
   @ObservationIgnored private let pause: Duration
@@ -88,6 +90,7 @@ public final class AgentSigner {
     switch next.state {
     case .done:
       signIn = nil
+      accountID = next.accountID
       done(next.provider)
     case .failed(let why):
       signIn = nil

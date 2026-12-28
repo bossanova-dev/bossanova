@@ -5,7 +5,7 @@ import Testing
 @testable import BossApp
 @testable import BossUI
 
-/// The spinner turns on its own layer, and stands still when off.
+/// The spinner turns in place, and stands still when off.
 @MainActor
 @Suite struct SpinningIconTests {
   static func icon(on: Bool) throws -> (NSWindow, SpinningIcon.Icon) {
@@ -18,18 +18,24 @@ import Testing
     return (window, try #require(icons(root).first, "the icon is in the window"))
   }
 
-  @Test func aSpinnerTurnsOnItsLayer() throws {
+  @Test func aSpinnerTurnsAboutItsCentreWhereverItMoves() throws {
     let (window, icon) = try Self.icon(on: true)
     defer { window.close() }
-    let turn = try #require(icon.layer?.animation(forKey: SpinningIcon.Icon.turnKey) as? CABasicAnimation, "the layer turns")
-    #expect(turn.repeatCount == .infinity)
-    #expect(icon.layer?.anchorPoint == CGPoint(x: 0.5, y: 0.5), "it turns about its centre")
     #expect(icon.frame.size == CGSize(width: Scale.iconLg, height: Scale.iconLg), "it takes the icon's size: \(icon.frame.size)")
+    // Reduce Motion on the Mac running this stops the SwiftUI side asking for it.
+    icon.turns = true
+    icon.setFrameOrigin(CGPoint(x: 7, y: 9))
+    icon.displayIfNeeded()
+    let turn = try #require(icon.glyph.animation(forKey: SpinningIcon.Icon.turnKey) as? CABasicAnimation, "the icon turns")
+    #expect(turn.repeatCount == .infinity)
+    #expect(icon.glyph.anchorPoint == CGPoint(x: 0.5, y: 0.5))
+    #expect(icon.glyph.position == CGPoint(x: icon.bounds.midX, y: icon.bounds.midY))
+    #expect(icon.glyph.contents != nil, "it is drawn")
   }
 
   @Test func aStillSpinnerHasNoAnimation() throws {
     let (window, icon) = try Self.icon(on: false)
     defer { window.close() }
-    #expect(icon.layer?.animation(forKey: SpinningIcon.Icon.turnKey) == nil)
+    #expect(icon.glyph.animation(forKey: SpinningIcon.Icon.turnKey) == nil)
   }
 }

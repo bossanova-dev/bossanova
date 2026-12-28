@@ -726,6 +726,7 @@ import Testing
       func revokeViewerDevice(id: String) async throws {}
       func isTrusted(repositoryID: String) async throws -> Bool? { nil }
       func setTrusted(repositoryID: String, _ isTrusted: Bool) async throws {}
+      func agentsWantingTrust(repoID: String) async throws -> Set<String> { [] }
       func recoveryPhraseNeeded() async throws -> Bool { false }
       func refusedMachineLimit() async throws -> Int? { nil }
       func ownFingerprint() async throws -> String? { nil }

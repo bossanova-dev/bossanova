@@ -385,6 +385,7 @@ type Repo struct {
 	DefaultSubagentPool               string
 	ShouldArchiveSessionsAfterPrClose bool
 	ShouldArchiveIdleSessions         bool
+	ShouldCopyEnvFiles                bool
 }
 
 type RotationEvent struct {

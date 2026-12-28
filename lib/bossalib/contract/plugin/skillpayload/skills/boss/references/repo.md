@@ -115,6 +115,7 @@ Update repository settings
 - `--auto-merge-dependabot` — Enable auto-merge for Dependabot PRs
 - `--auto-repair` — Enable automatic repair (failing checks, conflicts, review feedback)
 - `--clear-tracker-key` — Remove the stored Linear API key of this name (repeatable)
+- `--copy-env-files` — Copy .env files that are not in git into each new session
 - `--delete-branches` — Enable deleting safe local branches after archiving
 - `--keep-branches-current` — Enable proactively rebasing in-flight session branches when the base advances
 - `--merge-strategy` — Set merge strategy (merge, rebase, squash)
@@ -124,6 +125,7 @@ Update repository settings
 - `--no-auto-merge` — Disable auto-merge
 - `--no-auto-merge-dependabot` — Disable auto-merge for Dependabot PRs
 - `--no-auto-repair` — Disable automatic repair
+- `--no-copy-env-files` — Leave .env files out of new sessions
 - `--no-delete-branches` — Disable deleting local branches after archiving
 - `--no-keep-branches-current` — Disable proactively rebasing in-flight session branches when the base advances
 - `--path` — Move the repository to the checkout of the same origin at this path and repair its worktrees' links (~ and relative paths are expanded)

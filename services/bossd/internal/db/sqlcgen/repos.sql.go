@@ -33,7 +33,7 @@ func (q *Queries) CountRepos(ctx context.Context) (int64, error) {
 
 const createRepo = `-- name: CreateRepo :one
 INSERT INTO repos (id, display_name, local_path, origin_url, default_base_branch, worktree_base_dir, setup_script, serve_script, can_auto_merge, can_auto_merge_dependabot, can_auto_repair, can_auto_rotate, should_archive_sessions_after_merge, can_auto_delete_branches, should_keep_branches_current, should_archive_sessions_after_pr_close, should_archive_idle_sessions, merge_strategy, linear_api_key, sentry_api_key, sentry_org, is_trusted, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 1, 1, 1, 1, 0, 0, 1, 1, 'merge', '', '', '', ?, ?, ?) RETURNING id, display_name, local_path, origin_url, default_base_branch, worktree_base_dir, setup_script, created_at, updated_at, can_auto_merge, can_auto_merge_dependabot, merge_strategy, linear_api_key, sentry_api_key, sentry_org, can_auto_repair, can_auto_rotate, should_archive_sessions_after_merge, can_auto_delete_branches, should_keep_branches_current, is_trusted, has_keyring_secrets, serve_script, default_subagent_pool, should_archive_sessions_after_pr_close, should_archive_idle_sessions
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 1, 1, 1, 1, 0, 0, 1, 1, 'merge', '', '', '', ?, ?, ?) RETURNING id, display_name, local_path, origin_url, default_base_branch, worktree_base_dir, setup_script, created_at, updated_at, can_auto_merge, can_auto_merge_dependabot, merge_strategy, linear_api_key, sentry_api_key, sentry_org, can_auto_repair, can_auto_rotate, should_archive_sessions_after_merge, can_auto_delete_branches, should_keep_branches_current, is_trusted, has_keyring_secrets, serve_script, default_subagent_pool, should_archive_sessions_after_pr_close, should_archive_idle_sessions, should_copy_env_files
 `
 
 type CreateRepoParams struct {
@@ -92,6 +92,7 @@ func (q *Queries) CreateRepo(ctx context.Context, arg CreateRepoParams) (Repo, e
 		&i.DefaultSubagentPool,
 		&i.ShouldArchiveSessionsAfterPrClose,
 		&i.ShouldArchiveIdleSessions,
+		&i.ShouldCopyEnvFiles,
 	)
 	return i, err
 }
@@ -181,7 +182,7 @@ func (q *Queries) DeleteRepoWorkflows(ctx context.Context, repoID string) error 
 }
 
 const getRepo = `-- name: GetRepo :one
-SELECT id, display_name, local_path, origin_url, default_base_branch, worktree_base_dir, setup_script, created_at, updated_at, can_auto_merge, can_auto_merge_dependabot, merge_strategy, linear_api_key, sentry_api_key, sentry_org, can_auto_repair, can_auto_rotate, should_archive_sessions_after_merge, can_auto_delete_branches, should_keep_branches_current, is_trusted, has_keyring_secrets, serve_script, default_subagent_pool, should_archive_sessions_after_pr_close, should_archive_idle_sessions FROM repos WHERE id = ?
+SELECT id, display_name, local_path, origin_url, default_base_branch, worktree_base_dir, setup_script, created_at, updated_at, can_auto_merge, can_auto_merge_dependabot, merge_strategy, linear_api_key, sentry_api_key, sentry_org, can_auto_repair, can_auto_rotate, should_archive_sessions_after_merge, can_auto_delete_branches, should_keep_branches_current, is_trusted, has_keyring_secrets, serve_script, default_subagent_pool, should_archive_sessions_after_pr_close, should_archive_idle_sessions, should_copy_env_files FROM repos WHERE id = ?
 `
 
 func (q *Queries) GetRepo(ctx context.Context, id string) (Repo, error) {
@@ -214,12 +215,13 @@ func (q *Queries) GetRepo(ctx context.Context, id string) (Repo, error) {
 		&i.DefaultSubagentPool,
 		&i.ShouldArchiveSessionsAfterPrClose,
 		&i.ShouldArchiveIdleSessions,
+		&i.ShouldCopyEnvFiles,
 	)
 	return i, err
 }
 
 const getRepoByLocalPath = `-- name: GetRepoByLocalPath :one
-SELECT id, display_name, local_path, origin_url, default_base_branch, worktree_base_dir, setup_script, created_at, updated_at, can_auto_merge, can_auto_merge_dependabot, merge_strategy, linear_api_key, sentry_api_key, sentry_org, can_auto_repair, can_auto_rotate, should_archive_sessions_after_merge, can_auto_delete_branches, should_keep_branches_current, is_trusted, has_keyring_secrets, serve_script, default_subagent_pool, should_archive_sessions_after_pr_close, should_archive_idle_sessions FROM repos WHERE local_path = ?
+SELECT id, display_name, local_path, origin_url, default_base_branch, worktree_base_dir, setup_script, created_at, updated_at, can_auto_merge, can_auto_merge_dependabot, merge_strategy, linear_api_key, sentry_api_key, sentry_org, can_auto_repair, can_auto_rotate, should_archive_sessions_after_merge, can_auto_delete_branches, should_keep_branches_current, is_trusted, has_keyring_secrets, serve_script, default_subagent_pool, should_archive_sessions_after_pr_close, should_archive_idle_sessions, should_copy_env_files FROM repos WHERE local_path = ?
 `
 
 func (q *Queries) GetRepoByLocalPath(ctx context.Context, localPath string) (Repo, error) {
@@ -252,12 +254,13 @@ func (q *Queries) GetRepoByLocalPath(ctx context.Context, localPath string) (Rep
 		&i.DefaultSubagentPool,
 		&i.ShouldArchiveSessionsAfterPrClose,
 		&i.ShouldArchiveIdleSessions,
+		&i.ShouldCopyEnvFiles,
 	)
 	return i, err
 }
 
 const getRepoByOriginURL = `-- name: GetRepoByOriginURL :one
-SELECT id, display_name, local_path, origin_url, default_base_branch, worktree_base_dir, setup_script, created_at, updated_at, can_auto_merge, can_auto_merge_dependabot, merge_strategy, linear_api_key, sentry_api_key, sentry_org, can_auto_repair, can_auto_rotate, should_archive_sessions_after_merge, can_auto_delete_branches, should_keep_branches_current, is_trusted, has_keyring_secrets, serve_script, default_subagent_pool, should_archive_sessions_after_pr_close, should_archive_idle_sessions FROM repos WHERE origin_url = ?
+SELECT id, display_name, local_path, origin_url, default_base_branch, worktree_base_dir, setup_script, created_at, updated_at, can_auto_merge, can_auto_merge_dependabot, merge_strategy, linear_api_key, sentry_api_key, sentry_org, can_auto_repair, can_auto_rotate, should_archive_sessions_after_merge, can_auto_delete_branches, should_keep_branches_current, is_trusted, has_keyring_secrets, serve_script, default_subagent_pool, should_archive_sessions_after_pr_close, should_archive_idle_sessions, should_copy_env_files FROM repos WHERE origin_url = ?
 `
 
 func (q *Queries) GetRepoByOriginURL(ctx context.Context, originUrl string) (Repo, error) {
@@ -290,6 +293,7 @@ func (q *Queries) GetRepoByOriginURL(ctx context.Context, originUrl string) (Rep
 		&i.DefaultSubagentPool,
 		&i.ShouldArchiveSessionsAfterPrClose,
 		&i.ShouldArchiveIdleSessions,
+		&i.ShouldCopyEnvFiles,
 	)
 	return i, err
 }
@@ -328,7 +332,7 @@ func (q *Queries) GetRepoKeys(ctx context.Context, id string) (GetRepoKeysRow, e
 }
 
 const listRepos = `-- name: ListRepos :many
-SELECT id, display_name, local_path, origin_url, default_base_branch, worktree_base_dir, setup_script, created_at, updated_at, can_auto_merge, can_auto_merge_dependabot, merge_strategy, linear_api_key, sentry_api_key, sentry_org, can_auto_repair, can_auto_rotate, should_archive_sessions_after_merge, can_auto_delete_branches, should_keep_branches_current, is_trusted, has_keyring_secrets, serve_script, default_subagent_pool, should_archive_sessions_after_pr_close, should_archive_idle_sessions FROM repos ORDER BY created_at DESC
+SELECT id, display_name, local_path, origin_url, default_base_branch, worktree_base_dir, setup_script, created_at, updated_at, can_auto_merge, can_auto_merge_dependabot, merge_strategy, linear_api_key, sentry_api_key, sentry_org, can_auto_repair, can_auto_rotate, should_archive_sessions_after_merge, can_auto_delete_branches, should_keep_branches_current, is_trusted, has_keyring_secrets, serve_script, default_subagent_pool, should_archive_sessions_after_pr_close, should_archive_idle_sessions, should_copy_env_files FROM repos ORDER BY created_at DESC
 `
 
 func (q *Queries) ListRepos(ctx context.Context) ([]Repo, error) {
@@ -367,6 +371,7 @@ func (q *Queries) ListRepos(ctx context.Context) ([]Repo, error) {
 			&i.DefaultSubagentPool,
 			&i.ShouldArchiveSessionsAfterPrClose,
 			&i.ShouldArchiveIdleSessions,
+			&i.ShouldCopyEnvFiles,
 		); err != nil {
 			return nil, err
 		}
@@ -471,15 +476,16 @@ can_auto_delete_branches = COALESCE(CAST(?15 AS BOOLEAN), can_auto_delete_branch
 should_keep_branches_current = COALESCE(CAST(?16 AS BOOLEAN), should_keep_branches_current),
 should_archive_sessions_after_pr_close = COALESCE(CAST(?17 AS BOOLEAN), should_archive_sessions_after_pr_close),
 should_archive_idle_sessions = COALESCE(CAST(?18 AS BOOLEAN), should_archive_idle_sessions),
-merge_strategy = COALESCE(?19, merge_strategy),
-sentry_org = COALESCE(?20, sentry_org),
-default_subagent_pool = COALESCE(?21, default_subagent_pool),
-is_trusted = COALESCE(CAST(?22 AS BOOLEAN), is_trusted),
-linear_api_key = CASE WHEN CAST(?23 AS BOOLEAN) THEN ?24 ELSE linear_api_key END,
-sentry_api_key = CASE WHEN CAST(?23 AS BOOLEAN) THEN ?25 ELSE sentry_api_key END,
-has_keyring_secrets = CASE WHEN CAST(?23 AS BOOLEAN) THEN CAST(?26 AS BOOLEAN) ELSE has_keyring_secrets END,
-updated_at = ?27
-WHERE id = ?28 RETURNING id, display_name, local_path, origin_url, default_base_branch, worktree_base_dir, setup_script, created_at, updated_at, can_auto_merge, can_auto_merge_dependabot, merge_strategy, linear_api_key, sentry_api_key, sentry_org, can_auto_repair, can_auto_rotate, should_archive_sessions_after_merge, can_auto_delete_branches, should_keep_branches_current, is_trusted, has_keyring_secrets, serve_script, default_subagent_pool, should_archive_sessions_after_pr_close, should_archive_idle_sessions
+should_copy_env_files = COALESCE(CAST(?19 AS BOOLEAN), should_copy_env_files),
+merge_strategy = COALESCE(?20, merge_strategy),
+sentry_org = COALESCE(?21, sentry_org),
+default_subagent_pool = COALESCE(?22, default_subagent_pool),
+is_trusted = COALESCE(CAST(?23 AS BOOLEAN), is_trusted),
+linear_api_key = CASE WHEN CAST(?24 AS BOOLEAN) THEN ?25 ELSE linear_api_key END,
+sentry_api_key = CASE WHEN CAST(?24 AS BOOLEAN) THEN ?26 ELSE sentry_api_key END,
+has_keyring_secrets = CASE WHEN CAST(?24 AS BOOLEAN) THEN CAST(?27 AS BOOLEAN) ELSE has_keyring_secrets END,
+updated_at = ?28
+WHERE id = ?29 RETURNING id, display_name, local_path, origin_url, default_base_branch, worktree_base_dir, setup_script, created_at, updated_at, can_auto_merge, can_auto_merge_dependabot, merge_strategy, linear_api_key, sentry_api_key, sentry_org, can_auto_repair, can_auto_rotate, should_archive_sessions_after_merge, can_auto_delete_branches, should_keep_branches_current, is_trusted, has_keyring_secrets, serve_script, default_subagent_pool, should_archive_sessions_after_pr_close, should_archive_idle_sessions, should_copy_env_files
 `
 
 type UpdateRepoParams struct {
@@ -501,6 +507,7 @@ type UpdateRepoParams struct {
 	ShouldKeepBranchesCurrent         *bool
 	ShouldArchiveSessionsAfterPrClose *bool
 	ShouldArchiveIdleSessions         *bool
+	ShouldCopyEnvFiles                *bool
 	MergeStrategy                     *string
 	SentryOrg                         *string
 	DefaultSubagentPool               *string
@@ -533,6 +540,7 @@ func (q *Queries) UpdateRepo(ctx context.Context, arg UpdateRepoParams) (Repo, e
 		arg.ShouldKeepBranchesCurrent,
 		arg.ShouldArchiveSessionsAfterPrClose,
 		arg.ShouldArchiveIdleSessions,
+		arg.ShouldCopyEnvFiles,
 		arg.MergeStrategy,
 		arg.SentryOrg,
 		arg.DefaultSubagentPool,
@@ -572,6 +580,7 @@ func (q *Queries) UpdateRepo(ctx context.Context, arg UpdateRepoParams) (Repo, e
 		&i.DefaultSubagentPool,
 		&i.ShouldArchiveSessionsAfterPrClose,
 		&i.ShouldArchiveIdleSessions,
+		&i.ShouldCopyEnvFiles,
 	)
 	return i, err
 }

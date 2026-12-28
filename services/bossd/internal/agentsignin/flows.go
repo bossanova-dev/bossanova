@@ -30,7 +30,10 @@ type flow struct {
 	// wantsCode is set when the page ends by showing a code to pass back. The
 	// program then needs a terminal to read it from.
 	wantsCode bool
-	prompt    func(output string) (prompt, bool)
+	// isCode, when set, says whether pasted text can be the code at all. One
+	// that can't is refused while the page is still good, so it can be pasted again.
+	isCode func(string) bool
+	prompt func(output string) (prompt, bool)
 	// credential returns what the program got, or nil while it has nothing. It
 	// is asked as output arrives, and once more when the program has ended.
 	credential func(home, output string, hasEnded bool) ([]byte, error)
@@ -76,6 +79,12 @@ var flows = map[string]flow{
 		prompt:    link(googleLinkRE),
 		credential: tokenFile(antigravityCredential,
 			".gemini/antigravity-cli/antigravity-oauth-token", ".gemini/antigravity-cli/antigravity-oauth-token-unified"),
+		failure: func(output string) string {
+			if !strings.Contains(output, "token exchange failed") {
+				return ""
+			}
+			return "Google didn’t accept that code. Start again, and paste the new code."
+		},
 	},
 	"claude": {
 		name: "Claude", bin: "claude",
@@ -84,6 +93,7 @@ var flows = map[string]flow{
 		// must not open a browser of its own.
 		env:       func(home string) []string { return []string{"CLAUDE_CONFIG_DIR=" + home, "BROWSER=true"} },
 		wantsCode: true,
+		isCode:    func(code string) bool { return strings.Contains(code, "#") },
 		prompt:    link(claudeLinkRE),
 		credential: func(_, output string, _ bool) ([]byte, error) {
 			if m := claudeTokenLineRE.FindStringSubmatch(agentcred.StripANSI(output)); m != nil {
@@ -92,7 +102,9 @@ var flows = map[string]flow{
 			return nil, nil
 		},
 		failure: func(output string) string {
-			if !strings.Contains(agentcred.StripANSI(output), "OAuth error") {
+			// claude places some words with cursor moves, which leave no space.
+			text := strings.Join(strings.Fields(agentcred.StripANSI(output)), "")
+			if !strings.Contains(text, "OAutherror") && !strings.Contains(text, "doesn'tlooklikethefullcode") {
 				return ""
 			}
 			return "Claude didn’t accept that code. Start again, and paste the new code."
@@ -117,7 +129,8 @@ var (
 	googleLinkRE = regexp.MustCompile(`(https://accounts\.google\.com/\S+)\s`)
 	claudeLinkRE = regexp.MustCompile(`(https://(?:[a-z]+\.)?claude\.(?:ai|com)/\S*oauth/authorize\S+)\s`)
 	grokLinkRE   = regexp.MustCompile(`(https://accounts\.x\.ai/\S*[?&]user_code=([A-Za-z0-9-]+)\S*)\s`)
-	githubCodeRE = regexp.MustCompile(`\b([A-Z0-9]{4}-[A-Z0-9]{4})\s`)
+	// gh prints "one-time code: AB12-CD34", or since 2.108 "One-time code (AB12-CD34) copied to clipboard".
+	githubCodeRE = regexp.MustCompile(`\b([A-Z0-9]{4}-[A-Z0-9]{4})[\s)]`)
 
 	claudeTokenLineRE = regexp.MustCompile(`(?:^|[^A-Za-z0-9_-])(sk-ant-[A-Za-z0-9_-]{20,})\s`)
 )

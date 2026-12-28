@@ -434,9 +434,13 @@ func TestToolSurfaceSizeRatchet(t *testing.T) {
 	// method. assign_human_task hands a task to another member, and
 	// create_human_task can name one. It is its own tool because the task it
 	// changes stays open, unlike with every other write to a task.
+	// RE-PINNED DOWN 2026-12-28: 103 tools / 77,483 bytes (-36 bytes), same
+	// method. update_repo gains should_copy_env_files (boss repo update
+	// --copy-env-files); register_repo and clone_and_register_repo argument docs
+	// that restated the argument names pay for it.
 	const (
 		maxToolCount   = 103
-		maxSchemaBytes = 77519
+		maxSchemaBytes = 77483
 	)
 
 	const perTurnCost = "Every tool's name, description and input schema is resident in the cached prompt prefix and is re-paid on EVERY turn of EVERY session, on both providers — Codex cannot even shed it to a subagent."

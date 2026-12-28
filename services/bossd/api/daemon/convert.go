@@ -159,6 +159,7 @@ func repoToProto(r *models.Repo) *pb.Repo {
 		UpdatedAt:                         timestamppb.New(r.UpdatedAt),
 		ShouldArchiveSessionsAfterPrClose: r.ShouldArchiveSessionsAfterPRClose,
 		ShouldArchiveIdleSessions:         r.ShouldArchiveIdleSessions,
+		ShouldCopyEnvFiles:                r.ShouldCopyEnvFiles,
 	}
 	if r.SetupScript != nil {
 		p.SetupScript = protoStringPtr(r.SetupScript)
@@ -218,6 +219,7 @@ func repoToRepoSettings(r *models.Repo) *pb.RepoSettings {
 
 		ShouldArchiveSessionsAfterPrClose: r.ShouldArchiveSessionsAfterPRClose,
 		ShouldArchiveIdleSessions:         r.ShouldArchiveIdleSessions,
+		ShouldCopyEnvFiles:                r.ShouldCopyEnvFiles,
 		HasLinearKey:                      r.LinearAPIKey != "",
 		HasSentryKey:                      r.SentryAPIKey != "",
 		UpdatedAt:                         timestamppb.New(r.UpdatedAt),

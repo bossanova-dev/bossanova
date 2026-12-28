@@ -2380,14 +2380,15 @@ func (l *Lifecycle) StartSession(ctx context.Context, sessionID string, opts Sta
 	} else if existingBranch != "" {
 		worktreeResult = "checked_out_existing"
 		result, err = l.worktrees.CreateFromExistingBranch(ctx, gitpkg.CreateFromExistingBranchOpts{
-			RepoPath:          repo.LocalPath,
-			BranchName:        existingBranch,
-			WorktreeBaseDir:   repo.WorktreeBaseDir,
-			RepoName:          repo.DisplayName,
-			SetupScript:       setupScript,
-			SetupScriptOutput: setupOutput,
-			OnWorktreeAdded:   l.recordAddedWorktree(ctx, sessionID),
-			MayClear:          l.mayClearForCreate(repo, existingBranch, false),
+			RepoPath:           repo.LocalPath,
+			BranchName:         existingBranch,
+			WorktreeBaseDir:    repo.WorktreeBaseDir,
+			RepoName:           repo.DisplayName,
+			SetupScript:        setupScript,
+			ShouldCopyEnvFiles: repo.ShouldCopyEnvFiles,
+			SetupScriptOutput:  setupOutput,
+			OnWorktreeAdded:    l.recordAddedWorktree(ctx, sessionID),
+			MayClear:           l.mayClearForCreate(repo, existingBranch, false),
 		})
 		if retriesAsFreshCreate(err) {
 			// Preserve the existing fallback for any checkout failure. The
@@ -2402,37 +2403,39 @@ func (l *Lifecycle) StartSession(ctx context.Context, sessionID string, opts Sta
 			worktreeResult = "created_fresh_after_existing_checkout_error"
 			createdFreshBranch = true
 			result, err = l.worktrees.Create(ctx, gitpkg.CreateOpts{
-				RepoID:            repo.ID,
-				RepoPath:          repo.LocalPath,
-				BaseBranch:        session.BaseBranch,
-				WorktreeBaseDir:   repo.WorktreeBaseDir,
-				RepoName:          repo.DisplayName,
-				Title:             session.Title,
-				BranchName:        existingBranch,
-				ExistingBranch:    true,
-				SetupScript:       setupScript,
-				SetupScriptOutput: setupOutput,
-				OnWorktreeAdded:   l.recordAddedWorktree(ctx, sessionID),
-				MayClear:          l.mayClearForCreate(repo, existingBranch, true),
-				Force:             forceBranch,
-				OnWorktreeReady:   l.recordCreatedWorktree(sessionID),
+				RepoID:             repo.ID,
+				RepoPath:           repo.LocalPath,
+				BaseBranch:         session.BaseBranch,
+				WorktreeBaseDir:    repo.WorktreeBaseDir,
+				RepoName:           repo.DisplayName,
+				Title:              session.Title,
+				BranchName:         existingBranch,
+				ExistingBranch:     true,
+				SetupScript:        setupScript,
+				ShouldCopyEnvFiles: repo.ShouldCopyEnvFiles,
+				SetupScriptOutput:  setupOutput,
+				OnWorktreeAdded:    l.recordAddedWorktree(ctx, sessionID),
+				MayClear:           l.mayClearForCreate(repo, existingBranch, true),
+				Force:              forceBranch,
+				OnWorktreeReady:    l.recordCreatedWorktree(sessionID),
 			})
 		}
 	} else {
 		result, err = l.worktrees.Create(ctx, gitpkg.CreateOpts{
-			RepoID:            repo.ID,
-			RepoPath:          repo.LocalPath,
-			BaseBranch:        session.BaseBranch,
-			WorktreeBaseDir:   repo.WorktreeBaseDir,
-			RepoName:          repo.DisplayName,
-			Title:             session.Title,
-			BranchName:        opts.BranchName,
-			SetupScript:       setupScript,
-			SetupScriptOutput: setupOutput,
-			OnWorktreeAdded:   l.recordAddedWorktree(ctx, sessionID),
-			MayClear:          l.mayClearForCreate(repo, opts.BranchName, true),
-			Force:             forceBranch,
-			OnWorktreeReady:   l.recordCreatedWorktree(sessionID),
+			RepoID:             repo.ID,
+			RepoPath:           repo.LocalPath,
+			BaseBranch:         session.BaseBranch,
+			WorktreeBaseDir:    repo.WorktreeBaseDir,
+			RepoName:           repo.DisplayName,
+			Title:              session.Title,
+			BranchName:         opts.BranchName,
+			SetupScript:        setupScript,
+			ShouldCopyEnvFiles: repo.ShouldCopyEnvFiles,
+			SetupScriptOutput:  setupOutput,
+			OnWorktreeAdded:    l.recordAddedWorktree(ctx, sessionID),
+			MayClear:           l.mayClearForCreate(repo, opts.BranchName, true),
+			Force:              forceBranch,
+			OnWorktreeReady:    l.recordCreatedWorktree(sessionID),
 		})
 	}
 	if err != nil {
@@ -4421,9 +4424,10 @@ func (l *Lifecycle) ResurrectSession(ctx context.Context, sessionID string, opts
 			BranchName:   session.BranchName,
 			// Base branch lets Resurrect recreate the branch when it was
 			// safe-deleted on archive (BOS-180). See BOS-421.
-			BaseBranch:        session.BaseBranch,
-			SetupScript:       repo.SetupScript,
-			SetupScriptOutput: setupOutput,
+			BaseBranch:         session.BaseBranch,
+			SetupScript:        repo.SetupScript,
+			ShouldCopyEnvFiles: repo.ShouldCopyEnvFiles,
+			SetupScriptOutput:  setupOutput,
 		})
 		if err != nil {
 			return nil, fmt.Errorf("resurrect worktree: %w", err)

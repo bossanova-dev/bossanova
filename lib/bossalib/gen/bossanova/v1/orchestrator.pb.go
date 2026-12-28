@@ -8898,6 +8898,7 @@ type ProxyUpdateRepoRequest struct {
 	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff
 	ShouldArchiveSessionsAfterPrClose *bool `protobuf:"varint,21,opt,name=should_archive_sessions_after_pr_close,json=shouldArchiveSessionsAfterPrClose,proto3,oneof" json:"should_archive_sessions_after_pr_close,omitempty"`
 	ShouldArchiveIdleSessions         *bool `protobuf:"varint,22,opt,name=should_archive_idle_sessions,json=shouldArchiveIdleSessions,proto3,oneof" json:"should_archive_idle_sessions,omitempty"`
+	ShouldCopyEnvFiles                *bool `protobuf:"varint,23,opt,name=should_copy_env_files,json=shouldCopyEnvFiles,proto3,oneof" json:"should_copy_env_files,omitempty"`
 	unknownFields                     protoimpl.UnknownFields
 	sizeCache                         protoimpl.SizeCache
 }
@@ -9068,6 +9069,13 @@ func (x *ProxyUpdateRepoRequest) GetShouldArchiveSessionsAfterPrClose() bool {
 func (x *ProxyUpdateRepoRequest) GetShouldArchiveIdleSessions() bool {
 	if x != nil && x.ShouldArchiveIdleSessions != nil {
 		return *x.ShouldArchiveIdleSessions
+	}
+	return false
+}
+
+func (x *ProxyUpdateRepoRequest) GetShouldCopyEnvFiles() bool {
+	if x != nil && x.ShouldCopyEnvFiles != nil {
+		return *x.ShouldCopyEnvFiles
 	}
 	return false
 }
@@ -34836,7 +34844,7 @@ const file_bossanova_v1_orchestrator_proto_rawDesc = "" +
 	"\tdaemon_id\x18\x01 \x01(\tR\bdaemonId\x12\x17\n" +
 	"\arepo_id\x18\x02 \x01(\tR\x06repoId\"Q\n" +
 	"\x19ProxyGetRepoSetupResponse\x124\n" +
-	"\x06fields\x18\x01 \x03(\v2\x1c.bossanova.v1.RepoSetupFieldR\x06fields\"\x85\f\n" +
+	"\x06fields\x18\x01 \x03(\v2\x1c.bossanova.v1.RepoSetupFieldR\x06fields\"\xd7\f\n" +
 	"\x16ProxyUpdateRepoRequest\x12\x1b\n" +
 	"\tdaemon_id\x18\x01 \x01(\tR\bdaemonId\x12\x17\n" +
 	"\arepo_id\x18\x02 \x01(\tR\x06repoId\x12&\n" +
@@ -34862,7 +34870,8 @@ const file_bossanova_v1_orchestrator_proto_rawDesc = "" +
 	"\x0fcan_auto_rotate\x18\x11 \x01(\bH\vR\rcanAutoRotate\x88\x01\x01\x127\n" +
 	"\x15default_subagent_pool\x18\x12 \x01(\tH\fR\x13defaultSubagentPool\x88\x01\x01\x12V\n" +
 	"&should_archive_sessions_after_pr_close\x18\x15 \x01(\bH\rR!shouldArchiveSessionsAfterPrClose\x88\x01\x01\x12D\n" +
-	"\x1cshould_archive_idle_sessions\x18\x16 \x01(\bH\x0eR\x19shouldArchiveIdleSessions\x88\x01\x01B\x0f\n" +
+	"\x1cshould_archive_idle_sessions\x18\x16 \x01(\bH\x0eR\x19shouldArchiveIdleSessions\x88\x01\x01\x126\n" +
+	"\x15should_copy_env_files\x18\x17 \x01(\bH\x0fR\x12shouldCopyEnvFiles\x88\x01\x01B\x0f\n" +
 	"\r_display_nameB\x0f\n" +
 	"\r_setup_scriptB\x11\n" +
 	"\x0f_merge_strategyB\x11\n" +
@@ -34877,7 +34886,8 @@ const file_bossanova_v1_orchestrator_proto_rawDesc = "" +
 	"\x10_can_auto_rotateB\x18\n" +
 	"\x16_default_subagent_poolB)\n" +
 	"'_should_archive_sessions_after_pr_closeB\x1f\n" +
-	"\x1d_should_archive_idle_sessionsJ\x04\b\x13\x10\x14J\x04\b\x14\x10\x15R\n" +
+	"\x1d_should_archive_idle_sessionsB\x18\n" +
+	"\x16_should_copy_env_filesJ\x04\b\x13\x10\x14J\x04\b\x14\x10\x15R\n" +
 	"mark_colorR\tmark_icon\"Q\n" +
 	"\x17ProxyUpdateRepoResponse\x126\n" +
 	"\bsettings\x18\x01 \x01(\v2\x1a.bossanova.v1.RepoSettingsR\bsettings\"\x80\x01\n" +

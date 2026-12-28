@@ -77,3 +77,39 @@ final class RepoSetup {
     return landed
   }
 }
+
+/// Why git could not download a project, from what it printed.
+enum DownloadProblem: Equatable {
+  /// It is private, or not there: the site doesn't say which.
+  case notShown
+  case offline
+  /// Something is at its place in the Code folder already.
+  case taken
+  case other(String)
+
+  init(_ message: String) {
+    let has = { (marks: [String]) in marks.contains { message.localizedCaseInsensitiveContains($0) } }
+    self =
+      if has(["could not read Username", "Repository not found", "Authentication failed", "Permission denied", "returned error: 40"]) {
+        .notShown
+      } else if has(["Could not resolve host", "Failed to connect", "Couldn't connect", "timed out", "unable to access"]) {
+        .offline
+      } else if has(["already exists"]) {
+        .taken
+      } else {
+        .other(MacTools.lastLine(message).replacing(#/^(fatal|error): /#.ignoresCase(), with: ""))
+      }
+  }
+
+  func words(for repository: Repository, isGitHubReady: Bool) -> String {
+    let name = repository.displayName
+    let site = repository.id.hasPrefix("github.com/") ? "GitHub" : "Its site"
+    return switch self {
+    case .notShown where site == "GitHub" && !isGitHubReady: "GitHub didn’t show “\(name)”. If it’s private, connect GitHub and Bossanova will try again."
+    case .notShown: "\(site) didn’t show “\(name)”. Check the link, and that your account can open it."
+    case .offline: "\(site) didn’t answer. Check your connection and try again."
+    case .taken: "Your Code folder has a “\(name)” already. Open that folder instead."
+    case .other(let words): "“\(name)” didn’t download: \(words)"
+    }
+  }
+}

@@ -17,7 +17,7 @@ extension FakeBackend {
   public func agentSignIn(machineID: String, id: String) async throws -> AgentSignIn {
     try mutate { w in
       guard var signIn = w.agentSignIns[id] else { throw BackendError(.notFound, "No such sign-in.") }
-      if signIn.state == .checking || (signIn.state == .waiting && !signIn.isCodeWanted) { signIn.state = .done }
+      if signIn.state == .checking || (signIn.state == .waiting && !signIn.isCodeWanted) { (signIn.state, signIn.accountID) = (.done, "account-\(signIn.provider)") }
       w.agentSignIns[id] = signIn
       return signIn
     }
@@ -30,6 +30,10 @@ extension FakeBackend {
       w.agentSignIns[id]?.state = code == "wrong" ? .failed("That code was refused. Start again to get a new one.") : .checking
       return w.agentSignIns[id]!
     }
+  }
+
+  public func switchAccount(sessionID: String, chatID: String, accountID: String) async throws {
+    record("switchAccount \(sessionID) \(chatID) \(accountID)")
   }
 
   public func cancelAgentSignIn(machineID: String, id: String) async throws {

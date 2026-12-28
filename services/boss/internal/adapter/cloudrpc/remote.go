@@ -164,6 +164,7 @@ func (c *RemoteClient) UpdateRepo(ctx context.Context, req *pb.UpdateRepoRequest
 		ExpectedUpdatedAt:                 req.GetExpectedUpdatedAt(),
 		ShouldArchiveSessionsAfterPrClose: req.ShouldArchiveSessionsAfterPrClose,
 		ShouldArchiveIdleSessions:         req.ShouldArchiveIdleSessions,
+		ShouldCopyEnvFiles:                req.ShouldCopyEnvFiles,
 	}
 	if req.MergeStrategy != nil {
 		ms := remoteMergeStrategyStringToEnum(req.GetMergeStrategy())

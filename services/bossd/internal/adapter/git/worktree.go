@@ -671,17 +671,20 @@ type VerifyPushedBranchAheadOfBaseOpts struct {
 
 // CreateOpts holds the parameters for creating a new worktree.
 type CreateOpts struct {
-	RepoID            string    // Tracker-independent repository identity for prepared worktree matching.
-	ExistingBranch    bool      // Exclude PR checkout fallbacks from prepared-worktree adoption.
-	RepoPath          string    // Path to the main repository.
-	BaseBranch        string    // Branch to base the worktree on (e.g. "main").
-	WorktreeBaseDir   string    // Directory under which worktrees are created.
-	RepoName          string    // Display name of the repo, used to derive worktree subdirectory.
-	Title             string    // Session title, used to derive branch name.
-	BranchName        string    // If set, use this branch name instead of deriving from Title.
-	SetupScript       *string   // Optional setup script to run after creation.
-	SetupScriptOutput io.Writer // If non-nil, setup script output is written here.
-	Force             bool      // If true, remove any existing branch with the same name.
+	RepoID          string // Tracker-independent repository identity for prepared worktree matching.
+	ExistingBranch  bool   // Exclude PR checkout fallbacks from prepared-worktree adoption.
+	RepoPath        string // Path to the main repository.
+	BaseBranch      string // Branch to base the worktree on (e.g. "main").
+	WorktreeBaseDir string // Directory under which worktrees are created.
+	RepoName        string // Display name of the repo, used to derive worktree subdirectory.
+	Title           string // Session title, used to derive branch name.
+	BranchName      string // If set, use this branch name instead of deriving from Title.
+	// ShouldCopyEnvFiles copies the checkout's .env files that are not in git
+	// into the worktree, before the setup script runs.
+	ShouldCopyEnvFiles bool
+	SetupScript        *string   // Optional setup script to run after creation.
+	SetupScriptOutput  io.Writer // If non-nil, setup script output is written here.
+	Force              bool      // If true, remove any existing branch with the same name.
 
 	// OnWorktreeReady, when non-nil, is called once `git worktree add` has
 	// succeeded and BEFORE the setup script runs, with the branch name this
@@ -748,13 +751,16 @@ type CreateResult struct {
 // CreateFromExistingBranchOpts holds the parameters for creating a worktree
 // from an existing remote branch (e.g. a PR head branch).
 type CreateFromExistingBranchOpts struct {
-	RepoPath          string    // Path to the main repository.
-	BranchName        string    // Remote branch to check out (e.g. "feature/foo").
-	WorktreeBaseDir   string    // Directory under which worktrees are created.
-	RepoName          string    // Display name of the repo, used to derive worktree subdirectory.
-	SetupScript       *string   // Optional setup script to run after creation.
-	SetupScriptOutput io.Writer // If non-nil, setup script output is written here.
-	OnWorktreeAdded   func(path string) error
+	RepoPath        string // Path to the main repository.
+	BranchName      string // Remote branch to check out (e.g. "feature/foo").
+	WorktreeBaseDir string // Directory under which worktrees are created.
+	RepoName        string // Display name of the repo, used to derive worktree subdirectory.
+	// ShouldCopyEnvFiles copies the checkout's .env files that are not in git
+	// into the worktree, before the setup script runs.
+	ShouldCopyEnvFiles bool
+	SetupScript        *string   // Optional setup script to run after creation.
+	SetupScriptOutput  io.Writer // If non-nil, setup script output is written here.
+	OnWorktreeAdded    func(path string) error
 	// MayClear is CreateOpts.MayClear.
 	MayClear func(ctx context.Context, path string) error
 }
@@ -768,9 +774,12 @@ type ResurrectOpts struct {
 	// the local branch is missing — e.g. after a BOS-180 safe-delete on archive
 	// (merged into base, or a zero-commit NO_CHANGE branch). May be empty for
 	// legacy call sites; recreation then fails loudly rather than orphaning.
-	BaseBranch        string
-	SetupScript       *string   // Optional setup script to run after creation.
-	SetupScriptOutput io.Writer // If non-nil, setup script output is written here.
+	BaseBranch string
+	// ShouldCopyEnvFiles copies the checkout's .env files that are not in git
+	// into the worktree, before the setup script runs.
+	ShouldCopyEnvFiles bool
+	SetupScript        *string   // Optional setup script to run after creation.
+	SetupScriptOutput  io.Writer // If non-nil, setup script output is written here.
 }
 
 // ResurrectResult reports what a successful Resurrect did.
@@ -2213,12 +2222,13 @@ func (m *Manager) Create(ctx context.Context, opts CreateOpts) (*CreateResult, e
 	// worktree down and blocking the whole session.
 	var setupErr error
 	setupScriptDuration, err := m.runAndLogSetup(ctx, setupRunOpts{
-		Op:       "create",
-		RepoPath: opts.RepoPath,
-		Worktree: wtPath,
-		Branch:   branch,
-		Script:   opts.SetupScript,
-		Output:   opts.SetupScriptOutput,
+		Op:                 "create",
+		RepoPath:           opts.RepoPath,
+		Worktree:           wtPath,
+		Branch:             branch,
+		Script:             opts.SetupScript,
+		ShouldCopyEnvFiles: opts.ShouldCopyEnvFiles,
+		Output:             opts.SetupScriptOutput,
 	})
 	if err != nil {
 		setupErr = fmt.Errorf("setup script: %w", err)
@@ -2597,12 +2607,13 @@ func (m *Manager) Resurrect(ctx context.Context, opts ResurrectOpts) (*Resurrect
 	// that ticket this error was dropped here and the distinction was
 	// unavailable to every caller.
 	setupDuration, setupErr := m.runAndLogSetup(ctx, setupRunOpts{
-		Op:       "resurrect",
-		RepoPath: opts.RepoPath,
-		Worktree: opts.WorktreePath,
-		Branch:   opts.BranchName,
-		Script:   opts.SetupScript,
-		Output:   opts.SetupScriptOutput,
+		Op:                 "resurrect",
+		RepoPath:           opts.RepoPath,
+		Worktree:           opts.WorktreePath,
+		Branch:             opts.BranchName,
+		Script:             opts.SetupScript,
+		ShouldCopyEnvFiles: opts.ShouldCopyEnvFiles,
+		Output:             opts.SetupScriptOutput,
 
 		IsExistingWorktree: isPresent,
 	})
@@ -4642,12 +4653,13 @@ func (m *Manager) CreateFromExistingBranch(ctx context.Context, opts CreateFromE
 	// Run setup script if provided. Non-fatal — see Create for rationale.
 	var setupErr error
 	setupScriptDuration, err := m.runAndLogSetup(ctx, setupRunOpts{
-		Op:       "create_from_existing_branch",
-		RepoPath: opts.RepoPath,
-		Worktree: wtPath,
-		Branch:   opts.BranchName,
-		Script:   opts.SetupScript,
-		Output:   opts.SetupScriptOutput,
+		Op:                 "create_from_existing_branch",
+		RepoPath:           opts.RepoPath,
+		Worktree:           wtPath,
+		Branch:             opts.BranchName,
+		Script:             opts.SetupScript,
+		ShouldCopyEnvFiles: opts.ShouldCopyEnvFiles,
+		Output:             opts.SetupScriptOutput,
 	})
 	if err != nil {
 		setupErr = fmt.Errorf("setup script: %w", err)

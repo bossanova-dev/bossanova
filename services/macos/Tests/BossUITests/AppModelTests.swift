@@ -1013,6 +1013,7 @@ extension KeyboardFocusTests {
       var labels: String?
       var history: String?
       var chatTrash: String?
+      var services: String?
       var leaving: Set<String>
       var calls: [String]
     }
@@ -1035,6 +1036,7 @@ extension KeyboardFocusTests {
           tab: m.detailTab, renaming: m.renamingSessionID, sendBack: m.sendBackSession?.id, confirm: m.confirm?.title,
           opened: opened, copied: copied, details: m.isInspectorShown, labels: m.labelPickerSessionID,
           history: m.historySession?.id, chatTrash: m.chatTrashSession?.id,
+          services: m.servicesSessionID,
           leaving: m.leaving, calls: fake.calls)
       }
       let probe = withDependencies { $0.backend = BackendRouter(FakeBackend.preview()) } operation: { model() }
@@ -1165,7 +1167,7 @@ extension KeyboardFocusTests {
     for try await e in fake.startSession(NewSession(kind: .issue, repository: repo, machineID: "d-studio", baseBranch: "main", issue: issue)) {
       if case .created(let s) = e { created = s }
     }
-    #expect(created?.title == "Show the merge policy in the inspector")
+    #expect(created?.title == "[BOS-2812] Show the merge policy in the inspector")
   }
 
   @MainActor @Test func aLinkedPRWithASessionOpensItThereElseSaysItCannot() {

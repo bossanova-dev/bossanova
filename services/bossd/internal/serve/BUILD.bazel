@@ -4,6 +4,7 @@ go_test(
     name = "serve_test",
     srcs = [
         "cache_test.go",
+        "ended_test.go",
         "poll_error_test.go",
         "runner_test.go",
         "services_file_test.go",
@@ -20,6 +21,7 @@ go_test(
 go_library(
     name = "serve",
     srcs = [
+        "ended.go",
         "poll.go",
         "runner.go",
         "services_file.go",
@@ -27,6 +29,7 @@ go_library(
     importpath = "github.com/recurser/bossd/internal/serve",
     visibility = ["//services/bossd:__subpackages__"],
     deps = [
+        "//lib/bossalib/contract/plugin/statusdetect",
         "//lib/bossalib/machine",
         "//lib/bossalib/models",
         "//services/bossd/internal/adapter/setupscript",

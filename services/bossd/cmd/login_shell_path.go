@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -51,7 +52,7 @@ func probeLoginShellNode(ctx context.Context, shell, dir string) ([]byte, error)
 		}
 	}
 	args := append(loginshell.Flags(shell), loginshell.CommandLine(shell, "command -v node"))
-	cmd := exec.CommandContext(ctx, shell, args...)
+	cmd := exec.CommandContext(ctx, shell, args...) //nolint:gosec // G702: the account's own shell, one of those loginshell.IsSupported names
 	cmd.Dir = dir
 	cmd.Stdin = nil
 	var stdout bytes.Buffer
@@ -286,9 +287,15 @@ func persistLoginShellNodeResult(
 }
 
 func (w *daemonWiring) wireLoginShellPath() error {
+	shell := w.settings.LoginShell
+	if shell == "" && runtime.GOOS == "darwin" {
+		// Only the TUI records it, and a person with the Mac app may never open
+		// that. launchd passes on the account's own shell.
+		shell = os.Getenv("SHELL")
+	}
 	result := resolveLoginShellNode(
 		context.Background(),
-		w.settings.LoginShell,
+		shell,
 		probeLoginShellNode,
 		os.Getenv,
 		os.Setenv,

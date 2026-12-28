@@ -76,6 +76,17 @@ public struct NewSession: Sendable, Equatable {
     self.title = title
     self.firstMessage = firstMessage
   }
+
+  /// What the session is called: the name it was given, else its issue's, else the start of the
+  /// first message. bossd takes no session without one.
+  public var name: String {
+    let given = title.trimmingCharacters(in: .whitespacesAndNewlines)
+    if !given.isEmpty { return given }
+    if let issue { return "[\(issue.id)] \(issue.title)".trimmingCharacters(in: .whitespaces) }
+    if let pullRequest { return "Pull request #\(pullRequest)" }
+    let asked = SessionName.from(firstMessage)
+    return asked.isEmpty ? kind == .quickChat ? kind.label : "New session" : asked
+  }
 }
 
 /// Progress while a session starts: setup output lines, then the session or an error.
@@ -174,6 +185,9 @@ public protocol BossBackend: Sendable {
   func emptyTrash() async throws -> Int
   func startSession(_ request: NewSession) -> AsyncThrowingStream<SessionStartEvent, Error>
   func setServing(sessionID: String, on: Bool) async throws
+  /// Restarts a chat under another of its machine's accounts, taking its conversation along, even
+  /// one that is at work.
+  func switchAccount(sessionID: String, chatID: String, accountID: String) async throws
 
   func timeline(sessionID: String) async throws -> [TimelineStep]
   /// The labels a session on `machineID` can carry.

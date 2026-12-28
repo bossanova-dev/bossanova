@@ -296,6 +296,10 @@ public final class AppModel {
   /// Where the open session last stood among those that need the person, from 0, so the next one
   /// is still the next once it no longer needs them.
   @ObservationIgnored public var queuePlace = 0
+  /// The session whose Services menu is open.
+  public var servicesSessionID: String?
+  /// The starts (true) and stops of a session's services asked for here and not done yet.
+  var serving: [String: Bool] = [:]
   /// The merges started here, by session: running, then done for `mergedShown`.
   public internal(set) var merges: [String: MergeStage] = [:]
   @ObservationIgnored public var mergedShown: Duration = .seconds(2)
@@ -743,7 +747,8 @@ public final class AppModel {
     case .chat, .terminal, .chattrash, .history:
       return capabilities.contains(.machineContent)
     case .serve:
-      return capabilities.contains(.machineContent) && s.hasServeCommand
+      return capabilities.contains(.machineContent)
+        && (s.hasServeCommand || s.isServeRunning || !s.safeServiceLinks.isEmpty || !s.serveError.isEmpty)
     case .sendback:
       return capabilities.contains(.machineContent) && (s.need == .merge || s.need == .review) && s.prNumber != nil
     }
@@ -780,7 +785,7 @@ public final class AppModel {
     case .chat: detailTab = .chats
     case .terminal: detailTab = .terminal
     case .details: toggleDetails()
-    case .serve: setServing(s, !s.isServeRunning)
+    case .serve: servicesSessionID = s.id
     case .sendback: sendBackSession = s
     case .merge: askMerge(s)
     case .resume: askResume(s)
@@ -1235,7 +1240,7 @@ public final class AppModel {
   }
 
   /// Reads the list again now, so a change made here shows at once and not at the next poll.
-  private func refreshSessions() async { try? await SharedReader(.sessions).load() }
+  func refreshSessions() async { try? await SharedReader(.sessions).load() }
 
   /// Renames the session, with Undo to its old title while the banner shows.
   public func rename(_ s: Session, to title: String) {
@@ -1435,10 +1440,6 @@ public final class AppModel {
     merges[id] = nil
   }
 
-  public func setServing(_ s: Session, _ on: Bool) {
-    change { try await $0.setServing(sessionID: s.id, on: on) }
-  }
-
   /// Sends a message and says what happened to it, as the web's reply box does: a notice when the
   /// agent is not known to have it, an error when it failed. Returns false when the words should
   /// go back in the composer, which is only on a failure: an unconfirmed send may have gone in.
@@ -1504,6 +1505,20 @@ public final class AppModel {
     self[draft: .task(task.id)] = ""
     catchUp?.finish(Need.id(session.id, task: task.id), !isOurs ? .settled : answer == nil ? .dismissed : .answered)
     if !isOurs, catchUp == nil { banner = Banner(text: "That was already answered or dismissed.", isError: false) }
+    Task { await refreshSessions() }
+    return true
+  }
+
+  /// Gives a task the words of a chat's own reply. False when somebody had closed it already, so
+  /// the words still have to go as a message; nil when it could not, which the banner says.
+  public func answerTask(_ task: HumanTask, of session: Session, reply words: String) async -> Bool? {
+    do {
+      guard try await router.current.closeTask(task, sessionID: session.id, answer: words) else { return false }
+    } catch {
+      banner = Banner(text: error.localizedDescription, isError: true)
+      return nil
+    }
+    self[draft: .task(task.id)] = ""
     Task { await refreshSessions() }
     return true
   }

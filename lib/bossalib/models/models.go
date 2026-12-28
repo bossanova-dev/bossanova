@@ -73,6 +73,9 @@ type Repo struct {
 	// repository added after the upgrade that introduced them, off before.
 	ShouldArchiveSessionsAfterPRClose bool
 	ShouldArchiveIdleSessions         bool
+	// ShouldCopyEnvFiles copies the checkout's .env files that are not in git
+	// into each new session's worktree. Defaults false.
+	ShouldCopyEnvFiles bool
 	// CanAutoDeleteBranches controls whether the daemon deletes a session's git
 	// branch once its session is archived. Defaults true.
 	CanAutoDeleteBranches bool

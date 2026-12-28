@@ -243,6 +243,7 @@ func printRepoSettings(w io.Writer, c Client, repo *pb.Repo) {
 	_, _ = fmt.Fprintf(w, "  Delete branches:        %v\n", repo.CanAutoDeleteBranches)
 	_, _ = fmt.Fprintf(w, "  Archive after merge:   %v\n", repo.ShouldArchiveSessionsAfterMerge)
 	_, _ = fmt.Fprintf(w, "  Archive closed PRs:     %v\n  Archive idle sessions:  %v\n", repo.ShouldArchiveSessionsAfterPrClose, repo.ShouldArchiveIdleSessions)
+	_, _ = fmt.Fprintf(w, "  Copy .env files:        %v\n", repo.ShouldCopyEnvFiles)
 	_, _ = fmt.Fprintf(w, "  Sentry org:            %s\n  Linear API key:        %s\n  Sentry auth token:     %s\n", repo.SentryOrg, secretPresence(repo.LinearApiKey), secretPresence(repo.SentryApiKey))
 	printTrackerKeyNames(w, c, repo)
 	_, _ = fmt.Fprintf(w, "  Keep branches current:  %v\n", repo.ShouldKeepBranchesCurrent)
@@ -314,6 +315,7 @@ func buildRepoUpdateRequest(cmd *cobra.Command, repoID string) (*pb.UpdateRepoRe
 		{"keep-branches-current", "no-keep-branches-current", func(v bool) { req.ShouldKeepBranchesCurrent = &v }},
 		{"archive-closed-pr", "no-archive-closed-pr", func(v bool) { req.ShouldArchiveSessionsAfterPrClose = &v }},
 		{"archive-idle", "no-archive-idle", func(v bool) { req.ShouldArchiveIdleSessions = &v }},
+		{"copy-env-files", "no-copy-env-files", func(v bool) { req.ShouldCopyEnvFiles = &v }},
 	}
 	for _, bp := range boolPairs {
 		enableChanged := cmd.Flags().Changed(bp.enable)

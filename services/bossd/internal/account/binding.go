@@ -137,6 +137,9 @@ type Resolver struct {
 	log                  zerolog.Logger
 	staleness            time.Duration
 	proactive5hThreshold float64
+	// readyClaude prepares Claude Code to start without its own first run; nil
+	// leaves it as it is.
+	readyClaude func(ctx context.Context, managed bool) error
 }
 
 // ResolverOption configures a Resolver at construction.
@@ -161,6 +164,12 @@ func WithProactive5hThreshold(threshold float64) ResolverOption {
 			r.proactive5hThreshold = threshold
 		}
 	}
+}
+
+// WithReadyClaude runs ready before each real Claude launch. managed says whether
+// the launch is on an account Bossanova holds, rather than Claude's own login.
+func WithReadyClaude(ready func(ctx context.Context, managed bool) error) ResolverOption {
+	return func(r *Resolver) { r.readyClaude = ready }
 }
 
 // NewResolver builds a Resolver. reg and mat may be nil; the resolver tolerates
@@ -409,7 +418,13 @@ func moreEligible(candidate, current Meta, now time.Time) bool {
 //   - otherwise materialize the account's env, best-effort bump last-used
 //     (log-and-continue on error), and return the env.
 func (r *Resolver) ResolveSpawnEnv(ctx context.Context, accountID, provider string, now time.Time) (map[string]string, error) {
-	return r.resolveSpawnEnv(ctx, accountID, provider, now, true)
+	env, err := r.resolveSpawnEnv(ctx, accountID, provider, now, true)
+	if err == nil && r != nil && r.readyClaude != nil && (provider == "" || provider == "claude") {
+		if err := r.readyClaude(ctx, accountID != SystemDefaultAgentAccountID); err != nil {
+			r.logWarn().Err(err).Msg("could not mark Claude Code's first run as done; its first chat may wait on that screen")
+		}
+	}
+	return env, err
 }
 
 // ResolveSpawnEnvForProbe produces the SAME environment ResolveSpawnEnv does,

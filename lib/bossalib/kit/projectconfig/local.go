@@ -643,6 +643,7 @@ func (p *planner) repoDiff(repo *pb.Repo, all bool) ([]FieldDiff, *pb.UpdateRepo
 		boolean("settings.shouldKeepBranchesCurrent", s.ShouldKeepBranchesCurrent, repo.GetShouldKeepBranchesCurrent(), func(v *bool) { req.ShouldKeepBranchesCurrent = v })
 		boolean("settings.shouldArchiveSessionsAfterPrClose", s.ShouldArchiveSessionsAfterPRClose, repo.GetShouldArchiveSessionsAfterPrClose(), func(v *bool) { req.ShouldArchiveSessionsAfterPrClose = v })
 		boolean("settings.shouldArchiveIdleSessions", s.ShouldArchiveIdleSessions, repo.GetShouldArchiveIdleSessions(), func(v *bool) { req.ShouldArchiveIdleSessions = v })
+		boolean("settings.shouldCopyEnvFiles", s.ShouldCopyEnvFiles, repo.GetShouldCopyEnvFiles(), func(v *bool) { req.ShouldCopyEnvFiles = v })
 	}
 	if r.Unsupported() && r.Settings != nil && r.Settings.MergeStrategy != nil {
 		p.warn(fmt.Sprintf("repo.settings.mergeStrategy: %q is not a value this boss understands; left alone", *r.Settings.MergeStrategy))

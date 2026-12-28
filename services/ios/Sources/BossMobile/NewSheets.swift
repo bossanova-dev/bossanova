@@ -281,11 +281,14 @@ private struct NewSessionComposer: View {
     }
   }
 
+  /// A session on a pull request goes by its title until it is given a name.
+  var pullRequestTitle: String { kind == .existingPullRequest ? pullRequests.first { $0.number == pullRequest }?.title ?? "" : "" }
+
   func create() {
     guard let repo, let machine else { return }
     var request = NewSession(
       kind: kind, repository: repo, machineID: machine, baseBranch: baseBranch.isEmpty ? repo.defaultBranch : baseBranch,
-      title: name.trimmingCharacters(in: .whitespacesAndNewlines), firstMessage: message, pullRequest: kind == .existingPullRequest ? pullRequest : nil,
+      title: name.isEmpty ? pullRequestTitle : name, firstMessage: message, pullRequest: kind == .existingPullRequest ? pullRequest : nil,
       issue: kind == .issue ? issue : nil)
     // The agent the pills show is the one the session starts on, never the daemon's guess.
     request.agent = agent.resolved(in: [defaultAgent])
@@ -315,7 +318,7 @@ private struct NewSessionComposer: View {
               model.open(sessionID: created.id, tab: .chats, chatID: chatID)
             }
           } catch {
-            model.banner = AppModel.Banner(text: "The session started, but its first chat did not: \(error.localizedDescription)", isError: true)
+            await model.openUnsent(sessionID: created.id, message: request.firstMessage, on: backend, because: error)
           }
         }
         if createMore {

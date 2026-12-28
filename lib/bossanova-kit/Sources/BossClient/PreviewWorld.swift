@@ -85,6 +85,7 @@ extension FakeBackend.World {
     w.organizations = [org, personal]
     w.machines = [studio, laptop]
     w.repositories = [api, web]
+    w.trustedRepositories = [api.id, web.id]
     w.sessions = [
       session(
         "s-question", "Pick a retry policy for webhook deliveries", repo: api, pr: 4812, kind: .question,

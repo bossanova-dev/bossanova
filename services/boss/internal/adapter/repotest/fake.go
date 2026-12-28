@@ -66,6 +66,9 @@ func applyArchiveRules(r *pb.Repo, req *pb.UpdateRepoRequest) {
 	if req.ShouldArchiveIdleSessions != nil {
 		r.ShouldArchiveIdleSessions = *req.ShouldArchiveIdleSessions
 	}
+	if req.ShouldCopyEnvFiles != nil {
+		r.ShouldCopyEnvFiles = *req.ShouldCopyEnvFiles
+	}
 }
 
 func applyTrackerKeyNames(r *pb.Repo, req *pb.UpdateRepoRequest) {

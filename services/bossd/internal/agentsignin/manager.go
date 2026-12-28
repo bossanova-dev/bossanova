@@ -175,7 +175,7 @@ func (m *Manager) Submit(id, code string) (Status, error) {
 	}
 	code = strings.TrimSpace(code)
 	// The program reads a terminal, where a control character is a key press.
-	if code == "" || strings.ContainsFunc(code, func(c rune) bool { return c < ' ' || c == 0x7f }) {
+	if code == "" || strings.ContainsFunc(code, func(c rune) bool { return c < ' ' || c == 0x7f }) || r.flow.isCode != nil && !r.flow.isCode(code) {
 		return Status{}, Refuse("That isn’t the code from the page. Copy it again and paste all of it.")
 	}
 	r.mu.Lock()

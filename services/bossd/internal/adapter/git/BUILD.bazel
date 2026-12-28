@@ -3,6 +3,7 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 go_library(
     name = "git",
     srcs = [
+        "env_files.go",
         "kept_marker.go",
         "patch_ids.go",
         "pathsafety.go",
@@ -42,6 +43,7 @@ go_library(
 go_test(
     name = "git_test",
     srcs = [
+        "env_files_test.go",
         "keepcurrent_test.go",
         "kept_marker_test.go",
         "patch_ids_test.go",

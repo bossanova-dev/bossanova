@@ -64,7 +64,7 @@ private struct InspectorContent: View {
         if session.isOrchestrator && model.capabilities.contains(.machineContent) {
           InspectorSchedule(session: session, model: model)
         }
-        if model.applies(.serve, to: session) || !session.safeServiceLinks.isEmpty { services }
+        if model.applies(.serve, to: session) { services }
         if !session.labels.isEmpty || model.applies(.labels, to: session) {
           DetailsGroup(title: "Labels") { labels }
         }
@@ -88,24 +88,28 @@ private struct InspectorContent: View {
     .accessibilityLabel("Details")
   }
 
-  /// Services: each published link, then Start or Stop as an action row.
+  /// Services: how they stand and each published link, then Start or Stop as an action row.
   @ViewBuilder var services: some View {
+    let status = model.serveStatus(session)
     DetailsGroup(title: "Services") {
+      if status != .stopped { DetailsRow(label: "Status") { ServeStatusPill(status: status) } }
+      if !session.serveError.isEmpty { ServeError(words: session.serveError).padding(.bottom, Scale.sp6) }
       ForEach(session.safeServiceLinks, id: \.url) { link in
         DetailsRow(label: link.label) { DetailsLink(text: link.url.host() ?? link.url.absoluteString, url: link.url) }
       }
-      if model.applies(.serve, to: session) {
-        Button { model.setServing(session, !session.isServeRunning) } label: {
-          HStack(spacing: Scale.sp10) {
-            Image(web: session.isServeRunning ? .stop : .play, size: Scale.iconMd)
-            Text(session.isServeRunning ? "Stop serving" : "Start serving")
-          }
-          .foregroundStyle(Palette.secondary)
-          .frame(maxWidth: .infinity, minHeight: Scale.hCtl, alignment: .leading)
-          .contentShape(Rectangle())
+      if status.awaitsLinks, session.safeServiceLinks.isEmpty { ServeWaiting().frame(minHeight: Scale.hCtl) }
+      Button { model.setServing(session, !status.isOn) } label: {
+        HStack(spacing: Scale.sp10) {
+          Image(web: status.isOn ? .stop : .play, size: Scale.iconMd)
+          Text(status.isOn ? "Stop serving" : status == .failed ? "Try again" : "Start serving")
         }
-        .buttonStyle(.plain)
+        .foregroundStyle(Palette.secondary)
+        .frame(maxWidth: .infinity, minHeight: Scale.hCtl, alignment: .leading)
+        .contentShape(Rectangle())
       }
+      .buttonStyle(.plain)
+      .disabled(model.serveBlock(session) != nil)
+      .help(model.serveBlock(session) ?? "")
     }
   }
 

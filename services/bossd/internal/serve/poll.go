@@ -50,6 +50,9 @@ func (r *Runner) refresh(ctx context.Context, id string, s *tracked) {
 		return
 	}
 	if !alive {
+		if why := r.whyEnded(ctx, id); why != "" {
+			s.LastError = why
+		}
 		_ = r.clear(id, s)
 		return
 	}

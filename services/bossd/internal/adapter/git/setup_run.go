@@ -36,12 +36,14 @@ type setupResidue struct {
 
 // setupRunOpts names the per-call-site inputs of runAndLogSetup.
 type setupRunOpts struct {
-	Op       string    // "create" | "resurrect" | "create_from_existing_branch"; tags the log event
-	RepoPath string    // main repo path
-	Worktree string    // worktree the script runs in
-	Branch   string    // branch checked out there; log context only
-	Script   *string   // the stored setup_script value; nil or blank means "no setup step"
-	Output   io.Writer // caller's live stream; nil falls back to os.Stderr inside setupscript
+	Op       string  // "create" | "resurrect" | "create_from_existing_branch"; tags the log event
+	RepoPath string  // main repo path
+	Worktree string  // worktree the script runs in
+	Branch   string  // branch checked out there; log context only
+	Script   *string // the stored setup_script value; nil or blank means "no setup step"
+	// ShouldCopyEnvFiles copies the checkout's private .env files in first.
+	ShouldCopyEnvFiles bool
+	Output             io.Writer // caller's live stream; nil falls back to os.Stderr inside setupscript
 	// IsExistingWorktree means the worktree was there before this call, so it
 	// may hold work that is not this run's output.
 	IsExistingWorktree bool
@@ -58,6 +60,9 @@ type setupRunOpts struct {
 // The error is the setup failure, which every call site treats as non-fatal;
 // it is already logged here.
 func (m *Manager) runAndLogSetup(ctx context.Context, opts setupRunOpts) (time.Duration, error) {
+	if opts.ShouldCopyEnvFiles {
+		m.copyEnvFiles(ctx, opts.RepoPath, opts.Worktree)
+	}
 	if opts.Script == nil || strings.TrimSpace(*opts.Script) == "" {
 		return 0, nil
 	}

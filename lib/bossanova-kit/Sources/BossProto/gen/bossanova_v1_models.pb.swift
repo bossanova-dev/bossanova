@@ -2892,6 +2892,15 @@ public nonisolated struct Bossanova_V1_Repo: @unchecked Sendable {
     set {_uniqueStorage()._trackerKeyNames = newValue}
   }
 
+  /// Whether the daemon copies the checkout's .env files that are not in git
+  /// into each new session's worktree. Off by default. Additive: older clients
+  /// ignore it; no dated API bump. See
+  /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff
+  public var shouldCopyEnvFiles: Bool {
+    get {_storage._shouldCopyEnvFiles}
+    set {_uniqueStorage()._shouldCopyEnvFiles = newValue}
+  }
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -2990,6 +2999,11 @@ public nonisolated struct Bossanova_V1_RepoSettings: @unchecked Sendable {
   public var shouldArchiveIdleSessions: Bool {
     get {_storage._shouldArchiveIdleSessions}
     set {_uniqueStorage()._shouldArchiveIdleSessions = newValue}
+  }
+
+  public var shouldCopyEnvFiles: Bool {
+    get {_storage._shouldCopyEnvFiles}
+    set {_uniqueStorage()._shouldCopyEnvFiles = newValue}
   }
 
   public var sentryOrg: String {
@@ -8465,7 +8479,7 @@ nonisolated extension Bossanova_V1_RotationEvent: SwiftProtobuf.Message, SwiftPr
 
 nonisolated extension Bossanova_V1_Repo: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Repo"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}display_name\0\u{3}local_path\0\u{3}origin_url\0\u{3}default_base_branch\0\u{3}worktree_base_dir\0\u{3}setup_script\0\u{3}created_at\0\u{3}updated_at\0\u{3}can_auto_merge\0\u{3}can_auto_merge_dependabot\0\u{4}\u{3}merge_strategy\0\u{3}linear_api_key\0\u{4}\u{2}sentry_api_key\0\u{3}sentry_org\0\u{4}\u{3}can_auto_repair\0\u{3}should_archive_sessions_after_merge\0\u{3}can_auto_delete_branches\0\u{3}should_keep_branches_current\0\u{3}is_trusted\0\u{3}is_missing_webhooks\0\u{3}serve_script\0\u{3}can_auto_rotate\0\u{3}has_linear_api_key\0\u{3}has_sentry_api_key\0\u{3}sealed_body\0\u{3}default_subagent_pool\0\u{4}\u{3}should_archive_sessions_after_pr_close\0\u{3}should_archive_idle_sessions\0\u{3}tracker_key_names\0\u{b}mark_color\0\u{b}mark_icon\0\u{c}\u{c}\u{1}\u{c}\u{d}\u{1}\u{c}\u{14}\u{1}\u{c}\u{10}\u{1}\u{c}\u{13}\u{1}\u{c}!\u{1}\u{c}\"\u{1}")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}display_name\0\u{3}local_path\0\u{3}origin_url\0\u{3}default_base_branch\0\u{3}worktree_base_dir\0\u{3}setup_script\0\u{3}created_at\0\u{3}updated_at\0\u{3}can_auto_merge\0\u{3}can_auto_merge_dependabot\0\u{4}\u{3}merge_strategy\0\u{3}linear_api_key\0\u{4}\u{2}sentry_api_key\0\u{3}sentry_org\0\u{4}\u{3}can_auto_repair\0\u{3}should_archive_sessions_after_merge\0\u{3}can_auto_delete_branches\0\u{3}should_keep_branches_current\0\u{3}is_trusted\0\u{3}is_missing_webhooks\0\u{3}serve_script\0\u{3}can_auto_rotate\0\u{3}has_linear_api_key\0\u{3}has_sentry_api_key\0\u{3}sealed_body\0\u{3}default_subagent_pool\0\u{4}\u{3}should_archive_sessions_after_pr_close\0\u{3}should_archive_idle_sessions\0\u{3}tracker_key_names\0\u{3}should_copy_env_files\0\u{b}mark_color\0\u{b}mark_icon\0\u{c}\u{c}\u{1}\u{c}\u{d}\u{1}\u{c}\u{14}\u{1}\u{c}\u{10}\u{1}\u{c}\u{13}\u{1}\u{c}!\u{1}\u{c}\"\u{1}")
 
   fileprivate class _StorageClass {
     var _id: String = String()
@@ -8498,6 +8512,7 @@ nonisolated extension Bossanova_V1_Repo: SwiftProtobuf.Message, SwiftProtobuf._M
     var _shouldArchiveSessionsAfterPrClose: Bool = false
     var _shouldArchiveIdleSessions: Bool = false
     var _trackerKeyNames: [String] = []
+    var _shouldCopyEnvFiles: Bool = false
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -8538,6 +8553,7 @@ nonisolated extension Bossanova_V1_Repo: SwiftProtobuf.Message, SwiftProtobuf._M
       _shouldArchiveSessionsAfterPrClose = source._shouldArchiveSessionsAfterPrClose
       _shouldArchiveIdleSessions = source._shouldArchiveIdleSessions
       _trackerKeyNames = source._trackerKeyNames
+      _shouldCopyEnvFiles = source._shouldCopyEnvFiles
     }
   }
 
@@ -8586,6 +8602,7 @@ nonisolated extension Bossanova_V1_Repo: SwiftProtobuf.Message, SwiftProtobuf._M
         case 35: try { try decoder.decodeSingularBoolField(value: &_storage._shouldArchiveSessionsAfterPrClose) }()
         case 36: try { try decoder.decodeSingularBoolField(value: &_storage._shouldArchiveIdleSessions) }()
         case 37: try { try decoder.decodeRepeatedStringField(value: &_storage._trackerKeyNames) }()
+        case 38: try { try decoder.decodeSingularBoolField(value: &_storage._shouldCopyEnvFiles) }()
         default: break
         }
       }
@@ -8688,6 +8705,9 @@ nonisolated extension Bossanova_V1_Repo: SwiftProtobuf.Message, SwiftProtobuf._M
       if !_storage._trackerKeyNames.isEmpty {
         try visitor.visitRepeatedStringField(value: _storage._trackerKeyNames, fieldNumber: 37)
       }
+      if _storage._shouldCopyEnvFiles != false {
+        try visitor.visitSingularBoolField(value: _storage._shouldCopyEnvFiles, fieldNumber: 38)
+      }
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -8727,6 +8747,7 @@ nonisolated extension Bossanova_V1_Repo: SwiftProtobuf.Message, SwiftProtobuf._M
         if _storage._shouldArchiveSessionsAfterPrClose != rhs_storage._shouldArchiveSessionsAfterPrClose {return false}
         if _storage._shouldArchiveIdleSessions != rhs_storage._shouldArchiveIdleSessions {return false}
         if _storage._trackerKeyNames != rhs_storage._trackerKeyNames {return false}
+        if _storage._shouldCopyEnvFiles != rhs_storage._shouldCopyEnvFiles {return false}
         return true
       }
       if !storagesAreEqual {return false}
@@ -8777,7 +8798,7 @@ nonisolated extension Bossanova_V1_SecretUpdate: SwiftProtobuf.Message, SwiftPro
 
 nonisolated extension Bossanova_V1_RepoSettings: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".RepoSettings"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}display_name\0\u{3}setup_script\0\u{3}merge_strategy\0\u{3}can_auto_merge\0\u{3}can_auto_merge_dependabot\0\u{3}can_auto_repair\0\u{3}sentry_org\0\u{3}has_linear_key\0\u{3}has_sentry_key\0\u{3}updated_at\0\u{3}should_archive_sessions_after_merge\0\u{3}serve_script\0\u{3}should_keep_branches_current\0\u{3}can_auto_delete_branches\0\u{3}can_auto_rotate\0\u{3}is_trusted\0\u{3}sealed_body\0\u{3}default_subagent_pool\0\u{4}\u{3}should_archive_sessions_after_pr_close\0\u{3}should_archive_idle_sessions\0\u{b}mark_color\0\u{b}mark_icon\0\u{c}\u{14}\u{1}\u{c}\u{15}\u{1}")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}display_name\0\u{3}setup_script\0\u{3}merge_strategy\0\u{3}can_auto_merge\0\u{3}can_auto_merge_dependabot\0\u{3}can_auto_repair\0\u{3}sentry_org\0\u{3}has_linear_key\0\u{3}has_sentry_key\0\u{3}updated_at\0\u{3}should_archive_sessions_after_merge\0\u{3}serve_script\0\u{3}should_keep_branches_current\0\u{3}can_auto_delete_branches\0\u{3}can_auto_rotate\0\u{3}is_trusted\0\u{3}sealed_body\0\u{3}default_subagent_pool\0\u{4}\u{3}should_archive_sessions_after_pr_close\0\u{3}should_archive_idle_sessions\0\u{3}should_copy_env_files\0\u{b}mark_color\0\u{b}mark_icon\0\u{c}\u{14}\u{1}\u{c}\u{15}\u{1}")
 
   fileprivate class _StorageClass {
     var _id: String = String()
@@ -8790,6 +8811,7 @@ nonisolated extension Bossanova_V1_RepoSettings: SwiftProtobuf.Message, SwiftPro
     var _shouldArchiveSessionsAfterMerge: Bool = false
     var _shouldArchiveSessionsAfterPrClose: Bool = false
     var _shouldArchiveIdleSessions: Bool = false
+    var _shouldCopyEnvFiles: Bool = false
     var _sentryOrg: String = String()
     var _hasLinearKey_p: Bool = false
     var _hasSentryKey_p: Bool = false
@@ -8821,6 +8843,7 @@ nonisolated extension Bossanova_V1_RepoSettings: SwiftProtobuf.Message, SwiftPro
       _shouldArchiveSessionsAfterMerge = source._shouldArchiveSessionsAfterMerge
       _shouldArchiveSessionsAfterPrClose = source._shouldArchiveSessionsAfterPrClose
       _shouldArchiveIdleSessions = source._shouldArchiveIdleSessions
+      _shouldCopyEnvFiles = source._shouldCopyEnvFiles
       _sentryOrg = source._sentryOrg
       _hasLinearKey_p = source._hasLinearKey_p
       _hasSentryKey_p = source._hasSentryKey_p
@@ -8871,6 +8894,7 @@ nonisolated extension Bossanova_V1_RepoSettings: SwiftProtobuf.Message, SwiftPro
         case 19: try { try decoder.decodeSingularStringField(value: &_storage._defaultSubagentPool) }()
         case 22: try { try decoder.decodeSingularBoolField(value: &_storage._shouldArchiveSessionsAfterPrClose) }()
         case 23: try { try decoder.decodeSingularBoolField(value: &_storage._shouldArchiveIdleSessions) }()
+        case 24: try { try decoder.decodeSingularBoolField(value: &_storage._shouldCopyEnvFiles) }()
         default: break
         }
       }
@@ -8946,6 +8970,9 @@ nonisolated extension Bossanova_V1_RepoSettings: SwiftProtobuf.Message, SwiftPro
       if _storage._shouldArchiveIdleSessions != false {
         try visitor.visitSingularBoolField(value: _storage._shouldArchiveIdleSessions, fieldNumber: 23)
       }
+      if _storage._shouldCopyEnvFiles != false {
+        try visitor.visitSingularBoolField(value: _storage._shouldCopyEnvFiles, fieldNumber: 24)
+      }
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -8965,6 +8992,7 @@ nonisolated extension Bossanova_V1_RepoSettings: SwiftProtobuf.Message, SwiftPro
         if _storage._shouldArchiveSessionsAfterMerge != rhs_storage._shouldArchiveSessionsAfterMerge {return false}
         if _storage._shouldArchiveSessionsAfterPrClose != rhs_storage._shouldArchiveSessionsAfterPrClose {return false}
         if _storage._shouldArchiveIdleSessions != rhs_storage._shouldArchiveIdleSessions {return false}
+        if _storage._shouldCopyEnvFiles != rhs_storage._shouldCopyEnvFiles {return false}
         if _storage._sentryOrg != rhs_storage._sentryOrg {return false}
         if _storage._hasLinearKey_p != rhs_storage._hasLinearKey_p {return false}
         if _storage._hasSentryKey_p != rhs_storage._hasSentryKey_p {return false}

@@ -3,7 +3,8 @@
 #
 # Signs the app `make macos-release` built, on Linux with rcodesign (.github/workflows/sign-macos-app.yml).
 # First it puts in boss, bossd and the plugins from the release's own darwin binaries, so the app runs the
-# code Homebrew installs. The tmux build-tmux.sh made on the Mac stays, and is signed here.
+# code Homebrew installs. The tmux and git that build-tmux.sh and
+# build-git.sh made on the Mac stay, and are signed here.
 set -euo pipefail
 
 fail() {
@@ -24,9 +25,10 @@ plugins=$(cd "$binaries" && for f in bossd-plugin-*-darwin-arm64; do echo "${f%-
 [ "$plugins" != 'bossd-plugin-*' ] || fail "the release has no plugins"
 
 helpers="$app/Contents/Helpers"
-tmux=$(mktemp)
-trap 'rm -f -- "$tmux"' EXIT
-cp "$helpers/tmux" "$tmux" || fail "the app has no tmux"
+own=(tmux git git-remote-http git-sh-i18n--envsubst)
+kept=$(mktemp -d)
+trap 'rm -rf -- "$kept"' EXIT
+for program in "${own[@]}"; do cp "$helpers/$program" "$kept/" || fail "the app has no $program"; done
 rm -rf -- "$helpers"
 mkdir -p "$helpers/plugins"
 sign() {
@@ -46,9 +48,11 @@ universal() { # universal <output> <binary name>
 universal "$helpers/boss" boss
 universal "$helpers/bossd" bossd
 for plugin in $plugins; do universal "$helpers/plugins/$plugin" "$plugin"; done
-cp "$tmux" "$helpers/tmux"
-chmod 755 "$helpers/tmux"
-sign --binary-identifier dev.bossanova.tmux "$helpers/tmux"
+for program in "${own[@]}"; do
+  cp "$kept/$program" "$helpers/$program"
+  chmod 755 "$helpers/$program"
+  sign --binary-identifier "dev.bossanova.$program" "$helpers/$program"
+done
 
 # Only code may sit in Helpers, so the checksums bossd checks the plugins against live in Resources.
 node "$repo/scripts/release/gen-plugin-sums.mjs" "$helpers/plugins"

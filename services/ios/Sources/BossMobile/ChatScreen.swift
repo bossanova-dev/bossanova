@@ -34,6 +34,10 @@ struct ChatScreen: View {
   @SharedReader(.machines) private var machines
   /// The files of messages held from this screen, for taking one back.
   @State private var heldFiles: [UUID: [ReplyFiles.Item]] = [:]
+  /// The task the person said the message they are writing is not about.
+  @State private var setAside: String?
+  /// The message to send again once the person has signed in to the agent it found signed out.
+  @State private var signingIn: UnansweredMessage?
 
   init(session: Session, chat: Chat, model: AppModel, compose: ReplyCompose? = nil) {
     self.session = session
@@ -73,6 +77,13 @@ struct ChatScreen: View {
     guard openQuestion == nil, transcript.exists, !transcript.isAwaitingAnswer else { return false }
     return held.contains { $0.needsTerminal(asking: openQuestion) } || chat.status == .question && !transcript.asksInWords
   }
+  /// The task the words in the reply box can answer, and whether they will.
+  var askedTask: HumanTask? {
+    guard compose == nil, model.capabilities.contains(.answerQuestions) else { return nil }
+    return session.taskForReply(in: chat.id, isPrompted: openQuestion != nil || isPromptHidden)
+  }
+  var answering: HumanTask? { askedTask.flatMap { $0.id == setAside ? nil : $0 } }
+
   /// The session's computer, when this iPhone has not confirmed it.
   var untrusted: DeviceList.Device? { model.devices?.untrusted(session.daemonID) }
 
@@ -177,6 +188,8 @@ struct ChatScreen: View {
     .scrollEdgeEffectHidden(true, for: .bottom)
     .safeAreaInset(edge: .bottom, spacing: 0) { foot.background { FootFade() } }
     .safeProseLinks()
+    // Here and not on its row, which goes as soon as the chat moves on.
+    .phoneSheet(item: $signingIn, detents: [.large]) { SignedOutSheet(model: model, session: session, chatID: chat.id, message: $0.text) }
     .findsUntrustedComputer(model, when: !files.failures.isEmpty)
     // The computer was confirmed, so the files it refused go now.
     .onChange(of: untrusted) { old, new in if old != nil, new == nil { files.retry() } }
@@ -185,6 +198,7 @@ struct ChatScreen: View {
     .onChange(of: model.filesForChat[chat.id], initial: true) {
       guard files.canAttach, let sent = model.filesForChat.removeValue(forKey: chat.id) else { return }
       files.add(sent)
+      $isFocused.takeOnceShown()
     }
     // The agent finished while the person had its chat open.
     .sensoryFeedback(trigger: chat.status) { old, new in
@@ -229,7 +243,9 @@ struct ChatScreen: View {
         BlockView(block: b, isLive: b.id == live, now: now, files: files(of: b), copy: model.copy, quote: quote).equatable().id(b.id)
       }
       ForEach(pending) { UserBubble(text: $0.text, files: model.sentFiles.files(of: $0.id)) }
-      if chat.status == .working, live == nil {
+      let unanswered = model.capabilities.contains(.machineContent) ? UnansweredMessage.text(in: blocks, hasUnsent: !pending.isEmpty || !held.isEmpty) : nil
+      if let unanswered { SignedOutRow { signingIn = UnansweredMessage(text: unanswered) } }
+      if chat.status == .working, live == nil, unanswered == nil {
         WorkingLine(label: TranscriptFolding.workLabel(startedAt: askedAt, endedAt: nil, live: true, now: now))
       }
       waiting
@@ -303,9 +319,12 @@ struct ChatScreen: View {
       }
       if let notice = compose?.notice { notice }
       if compose == nil { NextSteps(session: session, model: model) }
+      if let task = askedTask, isFocused || !draft.isEmpty || !files.items.isEmpty {
+        AnswersLine(title: task.title, isOn: Binding(get: { setAside != task.id }, set: { setAside = $0 ? nil : task.id }))
+      }
       ReplyBar(
         text: Binding(get: { draft }, set: { draft = $0 }),
-        placeholder: isAskingForWords ? "Answer \(agent)…" : compose?.placeholder ?? "Reply…",
+        placeholder: isAskingForWords || answering != nil ? "Answer \(agent)…" : compose?.placeholder ?? "Reply…",
         files: files, isSending: isSending, allowsFiles: compose?.record == nil,
         hasMore: compose?.hasReplies ?? false, fix: fileFix, focus: $isFocused, fail: { model.banner = AppModel.Banner(text: $0, isError: true) },
         stop: chat.status == .working && model.capabilities.contains(.stopChats) ? { model.askStopChat(session, chat) } : nil, send: send)
@@ -344,6 +363,24 @@ struct ChatScreen: View {
     Keyboard.close()
     draft = ""
     isSending = true
+    let task = answering
+    // Only for the one message: left off, the next would leave the task open unnoticed.
+    setAside = nil
+    if let task, HumanTask.isAnswer(composed.message, hasFiles: !ready.isEmpty) {
+      let words = composed.message
+      Task {
+        let isTaken = await model.answerTask(task, of: session, reply: words)
+        isSending = false
+        guard isTaken != true else { return }
+        if draft.isEmpty { draft = text }
+        // Somebody closed it first: the words go as an ordinary message.
+        if isTaken == false, draft == text {
+          setAside = task.id
+          send()
+        }
+      }
+      return
+    }
     let message = files.sendsPaths ? LocalAttachments.message(paths: ready, text: composed.message) : composed.message
     let uploads = files.sendsPaths ? [] : ready
     let record = compose?.record
@@ -376,6 +413,8 @@ struct ChatScreen: View {
         if draft.isEmpty { draft = text }
         files.putBack(taken)
         composed.giveBack()
+      } else if let task {
+        _ = await model.answerTask(task, of: session, reply: HumanTask.sentAsMessage)
       }
       isSending = false
     }
@@ -538,14 +577,15 @@ struct ReplyBar: View {
     .onDisappear { dictation.cancel() }
     .fullScreenCover(item: $marking) { m in MarkupScreen(marked: m.picture) { files.replace(m.id, with: $0) } }
     .fileImporter(isPresented: $isPickingFile, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
-      if case .success(let urls) = result { files.add(urls.compactMap(PickedFile.copy)) }
+      if case .success(let urls) = result { attach(urls.compactMap(PickedFile.copy)) }
     }
-    .fullScreenCover(isPresented: $isTakingPhoto) { CameraScreen { files.add([$0]) }.ignoresSafeArea() }
+    .fullScreenCover(isPresented: $isTakingPhoto) { CameraScreen { attach([$0]) }.ignoresSafeArea() }
     .photosPicker(isPresented: $isPickingPhoto, selection: $photos, maxSelectionCount: 10)
     .onChange(of: photos) {
       let picked = photos
       guard !picked.isEmpty else { return }
       photos = []
+      focus.takeOnceShown()
       Task {
         for item in picked {
           if let file = try? await item.loadTransferable(type: PickedPhoto.self) { files.add([file.url]) }
@@ -567,6 +607,13 @@ struct ReplyBar: View {
     .frame(maxWidth: .infinity, alignment: .leading)
     .padding(.horizontal, Scale.sp12)
     .padding(.bottom, Scale.sp4)
+  }
+
+  /// Adds what was picked, and puts the cursor in the message to say what it is about.
+  func attach(_ urls: [URL]) {
+    guard !urls.isEmpty else { return }
+    files.add(urls)
+    focus.takeOnceShown()
   }
 
   func takePhoto() {
@@ -695,6 +742,18 @@ struct DictationBar: View {
     }
     .buttonStyle(.plain)
     .accessibilityLabel(label)
+  }
+}
+
+extension FocusState<Bool>.Binding {
+  /// Focuses the field once nothing covers it: a picker still sliding away keeps it from taking focus.
+  @MainActor func takeOnceShown() {
+    Task {
+      for _ in 0..<20 where !wrappedValue {
+        try? await Task.sleep(for: .milliseconds(100))
+        wrappedValue = true
+      }
+    }
   }
 }
 

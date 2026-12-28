@@ -135,6 +135,8 @@ struct GitHubSettingsRow: View {
 
 struct ConnectGitHubSheet: View {
   let shelf: AgentShelf
+  /// The person has just pressed Connect, so nothing more is asked before it starts.
+  var startsNow = true
   @Environment(\.dismiss) var dismiss
 
   var body: some View {
@@ -148,7 +150,13 @@ struct ConnectGitHubSheet: View {
         .keyboardShortcut(shelf.isGitHubReady ? .defaultAction : .cancelAction)
     }
     .padding(Scale.sp32)
+    // The sheet grows with its steps; without this they are squeezed into its first height.
+    .fixedSize(horizontal: false, vertical: true)
     .frame(width: 520)
+    .onAppear {
+      let state = shelf.states?[AgentShelf.github.id]
+      if startsNow, state == .missing || state == .signedOut { shelf.setUp(AgentShelf.github) }
+    }
     .onDisappear { shelf.stopSigningIn() }
   }
 }

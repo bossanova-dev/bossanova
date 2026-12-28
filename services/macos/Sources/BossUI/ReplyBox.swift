@@ -96,7 +96,7 @@ struct ReplyBox: View {
           if canAttach {
             RoundButton(icon: .attach, label: "Attach files", style: .quiet) { isPicking = true }
               .fileImporter(isPresented: $isPicking, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
-                if case .success(let urls) = result { files.add(urls) }
+                if case .success(let urls) = result { attach(urls) }
               }
           }
           Spacer()
@@ -123,9 +123,21 @@ struct ReplyBox: View {
     }
     .dropDestination(for: URL.self) { urls, _ in
       guard canAttach else { return false }
-      files.add(urls)
+      attach(urls)
       return true
     } isTargeted: { isDropping = $0 && canAttach }
+  }
+
+  /// Adds the files, and puts the cursor in the message to say what they are about.
+  func attach(_ urls: [URL]) {
+    guard !urls.isEmpty else { return }
+    files.add(urls)
+    focus.wrappedValue = true
+    // Once more when the file panel or the drag has let go of the keyboard.
+    Task {
+      try? await Task.sleep(for: .milliseconds(200))
+      focus.wrappedValue = true
+    }
   }
 }
 

@@ -3,8 +3,12 @@ package tmux
 import (
 	"context"
 	"fmt"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
+	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -78,5 +82,31 @@ func TestServeChecksPaneAfterDisablingRetention(t *testing.T) {
 				t.Fatalf("error=%v killed=%v, want error=%v kill=%v", err, killed, tc.wantError, tc.wantKill)
 			}
 		})
+	}
+}
+
+// Runs a real tmux, on a server of its own: the pipe has to be there before a command that
+// fails at once has printed.
+func TestServeKeepsTheOutputOfACommandThatFailsAtOnce(t *testing.T) {
+	bin, err := exec.LookPath("tmux")
+	if err != nil {
+		t.Skip("no tmux")
+	}
+	socket := filepath.Join(t.TempDir(), "s")
+	client := NewClient(WithCommandFactory(func(ctx context.Context, _ string, args ...string) *exec.Cmd {
+		return exec.CommandContext(ctx, bin, append([]string{"-f", "/dev/null", "-S", socket}, args...)...)
+	}))
+	t.Cleanup(func() { _ = exec.Command(bin, "-S", socket, "kill-server").Run() })
+	// Reading a named pipe waits for the output to be written.
+	path := filepath.Join(t.TempDir(), "it's a #1 pipe")
+	if err := syscall.Mkfifo(path, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := client.NewSession(t.Context(), NewSessionOpts{Name: "boss-serve", WorkDir: t.TempDir(), Command: []string{"sh", "-c", "echo port in use >&2; exit 1"}, ExitOnCompletion: true, OutputTail: path}); err != nil {
+		t.Fatal(err)
+	}
+	output, err := os.ReadFile(path)
+	if err != nil || !strings.Contains(string(output), "port in use") {
+		t.Fatalf("kept %q, %v", output, err)
 	}
 }

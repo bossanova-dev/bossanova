@@ -65,6 +65,17 @@ extension ViewerCommand {
     return command
   }
 
+  /// Mirrors `ProxySwitchSessionAgentAccount`.
+  public static func switchAccount(
+    _ request: Bossanova_V1_ProxySwitchSessionAgentAccountRequest
+  ) -> Bossanova_V1_OrchestratorCommand {
+    var arm = Bossanova_V1_SwitchAgentAccountCommand()
+    (arm.sessionID, arm.agentSessionID, arm.accountID, arm.force) = (request.sessionID, request.agentSessionID, request.accountID, request.force)
+    var command = Bossanova_V1_OrchestratorCommand()
+    command.switchAccount = arm
+    return command
+  }
+
   /// Mirrors `ProxyStartSessionServe` in `proxy_serve.go`.
   public static func startSessionServe(
     _ request: Bossanova_V1_ProxyStartSessionServeRequest
@@ -322,6 +333,7 @@ extension ViewerCommand {
       arm.shouldArchiveSessionsAfterPrClose = request.shouldArchiveSessionsAfterPrClose
     }
     if request.hasShouldArchiveIdleSessions { arm.shouldArchiveIdleSessions = request.shouldArchiveIdleSessions }
+    if request.hasShouldCopyEnvFiles { arm.shouldCopyEnvFiles = request.shouldCopyEnvFiles }
     if request.hasShouldKeepBranchesCurrent { arm.shouldKeepBranchesCurrent = request.shouldKeepBranchesCurrent }
     if request.hasCanAutoDeleteBranches { arm.canAutoDeleteBranches = request.canAutoDeleteBranches }
     if request.hasCanAutoRotate { arm.canAutoRotate = request.canAutoRotate }

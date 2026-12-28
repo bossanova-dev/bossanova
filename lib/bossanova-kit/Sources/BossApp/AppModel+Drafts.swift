@@ -62,4 +62,15 @@ extension AppModel {
     draftSave?.cancel()
     draftStore?.clear()
   }
+
+  /// Opens a session that started but whose first message did not reach its agent. The words go
+  /// back in the box to send again, in the chat if there is one.
+  public func openUnsent(sessionID: String, message: String, on backend: any BossBackend, because error: any Error) async {
+    var chats = backend.chats(sessionID: sessionID).makeAsyncIterator()
+    let chat = (try? await chats.next())?.chats.last
+    self[draft: chat.map { .reply(chatID: $0.id) } ?? .newChat(sessionID)] = message
+    sidebarSelection = .view(.all)
+    open(sessionID: sessionID, tab: .chats, chatID: chat?.id)
+    banner = Banner(text: "Your first message didn’t get through, so it’s back in the box. \(UndeliveredReason.text(error.localizedDescription))", isError: true)
+  }
 }

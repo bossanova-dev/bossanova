@@ -51,14 +51,18 @@ struct DetailsScreen: View {
     .accessibilityLabel("Details")
   }
 
+  /// How they are doing and their links; stopping them and what went wrong are on their sheet.
   var services: some View {
-    DetailsCard(title: "Services") {
+    let status = model.serveStatus(session)
+    return DetailsCard(title: "Services") {
+      if model.applies(.serve, to: session) { DetailsRow(label: "Status") { StatusPill(status) } }
       ForEach(session.safeServiceLinks, id: \.url) { link in
-        DetailsRow(label: link.label) { LinkValue(text: link.url.host() ?? link.url.absoluteString, url: link.url) }
+        DetailsRow(label: link.label) { LinkValue(text: link.url.shortAddress, url: link.url) }
       }
       if model.applies(.serve, to: session) {
-        ActionRow(title: session.isServeRunning ? "Stop serving" : "Start serving", icon: session.isServeRunning ? .stop : .play) {
-          model.setServing(session, !session.isServeRunning)
+        ActionRow(title: status == .stopped ? "Start services" : "Show services", icon: .play) {
+          model.servicesSessionID = session.id
+          if status == .stopped, model.serveBlock(session) == nil { model.setServing(session, true) }
         }
       }
     }

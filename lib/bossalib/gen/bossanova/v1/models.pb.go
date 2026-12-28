@@ -3124,8 +3124,13 @@ type Repo struct {
 	// older clients ignore it; no dated API bump. See
 	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff
 	TrackerKeyNames []string `protobuf:"bytes,37,rep,name=tracker_key_names,json=trackerKeyNames,proto3" json:"tracker_key_names,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// Whether the daemon copies the checkout's .env files that are not in git
+	// into each new session's worktree. Off by default. Additive: older clients
+	// ignore it; no dated API bump. See
+	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff
+	ShouldCopyEnvFiles bool `protobuf:"varint,38,opt,name=should_copy_env_files,json=shouldCopyEnvFiles,proto3" json:"should_copy_env_files,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *Repo) Reset() {
@@ -3368,6 +3373,13 @@ func (x *Repo) GetTrackerKeyNames() []string {
 	return nil
 }
 
+func (x *Repo) GetShouldCopyEnvFiles() bool {
+	if x != nil {
+		return x.ShouldCopyEnvFiles
+	}
+	return false
+}
+
 // SecretUpdate carries a secret mutation. value is required iff action == SET
 // and is ignored otherwise. Never populated on read/aggregate responses.
 type SecretUpdate struct {
@@ -3443,6 +3455,7 @@ type RepoSettings struct {
 	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff
 	ShouldArchiveSessionsAfterPrClose bool                   `protobuf:"varint,22,opt,name=should_archive_sessions_after_pr_close,json=shouldArchiveSessionsAfterPrClose,proto3" json:"should_archive_sessions_after_pr_close,omitempty"`
 	ShouldArchiveIdleSessions         bool                   `protobuf:"varint,23,opt,name=should_archive_idle_sessions,json=shouldArchiveIdleSessions,proto3" json:"should_archive_idle_sessions,omitempty"`
+	ShouldCopyEnvFiles                bool                   `protobuf:"varint,24,opt,name=should_copy_env_files,json=shouldCopyEnvFiles,proto3" json:"should_copy_env_files,omitempty"`
 	SentryOrg                         string                 `protobuf:"bytes,8,opt,name=sentry_org,json=sentryOrg,proto3" json:"sentry_org,omitempty"`
 	HasLinearKey                      bool                   `protobuf:"varint,9,opt,name=has_linear_key,json=hasLinearKey,proto3" json:"has_linear_key,omitempty"`
 	HasSentryKey                      bool                   `protobuf:"varint,10,opt,name=has_sentry_key,json=hasSentryKey,proto3" json:"has_sentry_key,omitempty"`
@@ -3568,6 +3581,13 @@ func (x *RepoSettings) GetShouldArchiveSessionsAfterPrClose() bool {
 func (x *RepoSettings) GetShouldArchiveIdleSessions() bool {
 	if x != nil {
 		return x.ShouldArchiveIdleSessions
+	}
+	return false
+}
+
+func (x *RepoSettings) GetShouldCopyEnvFiles() bool {
+	if x != nil {
+		return x.ShouldCopyEnvFiles
 	}
 	return false
 }
@@ -12839,7 +12859,7 @@ const file_bossanova_v1_models_proto_rawDesc = "" +
 	" \x01(\tR\x06detail\x129\n" +
 	"\n" +
 	"created_at\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAtB\v\n" +
-	"\t_reset_at\"\x93\r\n" +
+	"\t_reset_at\"\xcc\r\n" +
 	"\x04Repo\x12\x14\n" +
 	"\x02id\x18\x01 \x01(\tB\x04\x90\xf4\x18\x01R\x02id\x12'\n" +
 	"\fdisplay_name\x18\x02 \x01(\tB\x04\x90\xf4\x18\x01R\vdisplayName\x12#\n" +
@@ -12878,14 +12898,16 @@ const file_bossanova_v1_models_proto_rawDesc = "" +
 	"\x15default_subagent_pool\x18  \x01(\tB\x04\x90\xf4\x18\x01R\x13defaultSubagentPool\x12W\n" +
 	"&should_archive_sessions_after_pr_close\x18# \x01(\bB\x04\x90\xf4\x18\x01R!shouldArchiveSessionsAfterPrClose\x12E\n" +
 	"\x1cshould_archive_idle_sessions\x18$ \x01(\bB\x04\x90\xf4\x18\x01R\x19shouldArchiveIdleSessions\x120\n" +
-	"\x11tracker_key_names\x18% \x03(\tB\x04\x90\xf4\x18\x02R\x0ftrackerKeyNamesB\x0f\n" +
+	"\x11tracker_key_names\x18% \x03(\tB\x04\x90\xf4\x18\x02R\x0ftrackerKeyNames\x127\n" +
+	"\x15should_copy_env_files\x18& \x01(\bB\x04\x90\xf4\x18\x01R\x12shouldCopyEnvFilesB\x0f\n" +
 	"\r_setup_scriptB\x0f\n" +
 	"\r_serve_scriptJ\x04\b\f\x10\rJ\x04\b\r\x10\x0eJ\x04\b\x14\x10\x15J\x04\b\x10\x10\x11J\x04\b\x13\x10\x14J\x04\b!\x10\"J\x04\b\"\x10#R\n" +
 	"mark_colorR\tmark_icon\"g\n" +
 	"\fSecretUpdate\x122\n" +
 	"\x06action\x18\x01 \x01(\x0e2\x1a.bossanova.v1.SecretActionR\x06action\x12\x19\n" +
 	"\x05value\x18\x02 \x01(\tH\x00R\x05value\x88\x01\x01B\b\n" +
-	"\x06_value\"\xd9\t\n" +
+	"\x06_value\"\x92\n" +
+	"\n" +
 	"\fRepoSettings\x12\x14\n" +
 	"\x02id\x18\x01 \x01(\tB\x04\x90\xf4\x18\x01R\x02id\x12'\n" +
 	"\fdisplay_name\x18\x02 \x01(\tB\x04\x90\xf4\x18\x01R\vdisplayName\x12,\n" +
@@ -12896,7 +12918,8 @@ const file_bossanova_v1_models_proto_rawDesc = "" +
 	"\x0fcan_auto_repair\x18\a \x01(\bB\x04\x90\xf4\x18\x01R\rcanAutoRepair\x12R\n" +
 	"#should_archive_sessions_after_merge\x18\f \x01(\bB\x04\x90\xf4\x18\x01R\x1fshouldArchiveSessionsAfterMerge\x12W\n" +
 	"&should_archive_sessions_after_pr_close\x18\x16 \x01(\bB\x04\x90\xf4\x18\x01R!shouldArchiveSessionsAfterPrClose\x12E\n" +
-	"\x1cshould_archive_idle_sessions\x18\x17 \x01(\bB\x04\x90\xf4\x18\x01R\x19shouldArchiveIdleSessions\x12#\n" +
+	"\x1cshould_archive_idle_sessions\x18\x17 \x01(\bB\x04\x90\xf4\x18\x01R\x19shouldArchiveIdleSessions\x127\n" +
+	"\x15should_copy_env_files\x18\x18 \x01(\bB\x04\x90\xf4\x18\x01R\x12shouldCopyEnvFiles\x12#\n" +
 	"\n" +
 	"sentry_org\x18\b \x01(\tB\x04\x90\xf4\x18\x01R\tsentryOrg\x12*\n" +
 	"\x0ehas_linear_key\x18\t \x01(\bB\x04\x90\xf4\x18\x01R\fhasLinearKey\x12*\n" +

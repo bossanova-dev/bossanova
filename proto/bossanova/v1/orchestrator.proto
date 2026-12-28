@@ -3004,6 +3004,7 @@ message ProxyUpdateRepoRequest {
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff
   optional bool should_archive_sessions_after_pr_close = 21;
   optional bool should_archive_idle_sessions = 22;
+  optional bool should_copy_env_files = 23;
 }
 message ProxyUpdateRepoResponse { RepoSettings settings = 1; }
 

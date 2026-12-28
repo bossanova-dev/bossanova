@@ -38,11 +38,13 @@ extension AppModel {
   /// the words and files back, ahead of anything typed meanwhile. Nil when there is nothing to send,
   /// or when a file in the box has to be attached again, which the banner says; else a task that
   /// ends when the send has answered. `compose` builds the review page's message
-  /// from the typed words, and `record` records its chat before the first send.
+  /// from the typed words, `record` records its chat before the first send,
+  /// and `delivered` runs once the agent has the reply, and not for one the daemon holds.
   public func sendReply(
     session: Session, chatID: String, transcript: Transcript,
     compose: ((String) -> (message: String, giveBack: () -> Void))? = nil,
-    record: (() async -> Bool)? = nil
+    record: (() async -> Bool)? = nil,
+    delivered: (() async -> Void)? = nil
   ) -> Task<Void, Never>? {
     let text = replyDrafts[chatID, default: ""].trimmingCharacters(in: .whitespacesAndNewlines)
     let files = replyFiles(for: session, chatID: chatID)
@@ -86,6 +88,7 @@ extension AppModel {
         case .delivered, .handled:
           say(outcome)
           outbox[chatID] = ChatOutbox.sent(outbox[chatID] ?? [], entry: entry.id)
+          await delivered?()
         }
       } catch where holds && Self.isAnswerLost(error) {
         await lostSend(entry.id, sessionID: session.id, chatID: chatID)

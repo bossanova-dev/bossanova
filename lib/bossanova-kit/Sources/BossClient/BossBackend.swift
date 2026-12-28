@@ -191,8 +191,6 @@ public protocol BossBackend: Sendable {
   /// A link that shows the session's review page to this viewer, or nil when it has none.
   func proofViewURL(_ session: Session) async throws -> URL?
 
-  /// The machine's setup checks: agent CLIs installed and logged in, required tools present.
-  func setupFindings() async throws -> [SetupFinding]
   func checkRepository(path: String) async throws -> RepoCheck
   func registerRepository(path: String, name: String) async throws -> Repository
   /// Clones a repository to a folder on this machine and registers it; a folder that already holds

@@ -16,8 +16,45 @@ import (
 // unreadable or parse-broken file returns an error the caller logs and ignores
 // (the approval just won't be pre-seeded and the first session may prompt once).
 func SeedAPIKeyApproval(claudeJSONPath, suffix string) error {
+	return editClaudeJSON(claudeJSONPath, func(doc map[string]any) bool {
+		resp, _ := doc["customApiKeyResponses"].(map[string]any)
+		if resp == nil {
+			resp = map[string]any{}
+		}
+		approved, _ := resp["approved"].([]any)
+		for _, v := range approved {
+			if s, _ := v.(string); s == suffix {
+				return false // already approved — idempotent no-op
+			}
+		}
+		resp["approved"] = append(approved, suffix)
+		doc["customApiKeyResponses"] = resp
+		return true
+	})
+}
+
+// SkipClaudeFirstRun marks Claude Code's own first run as done, for a person
+// who signed in to Claude through Bossanova. That sign-in leaves ~/.claude.json
+// without the mark, so on a new Mac the first chat would wait for ever behind
+// Claude's "choose a text style" screen, which no chat view can answer. A
+// person who has run Claude themselves has the mark, and their file is left as
+// it is.
+func SkipClaudeFirstRun(claudeJSONPath string) error {
+	const mark = "hasCompletedOnboarding"
+	return editClaudeJSON(claudeJSONPath, func(doc map[string]any) bool {
+		if done, _ := doc[mark].(bool); done {
+			return false
+		}
+		doc[mark] = true
+		return true
+	})
+}
+
+// editClaudeJSON merges what edit changes into the document, creating a missing
+// file. edit reports whether it changed anything; nothing is written if not.
+func editClaudeJSON(claudeJSONPath string, edit func(doc map[string]any) bool) error {
 	doc := map[string]any{}
-	// #nosec G304 -- reads ~/.claude.json to merge API-key approval into Claude REPL state; internal $HOME path (secret-adjacent)
+	// #nosec G304 -- reads ~/.claude.json to merge into Claude REPL state; internal $HOME path (secret-adjacent)
 	// owner=@recurser review-by=2027-01-18 issue=BOS-28
 	if b, err := os.ReadFile(claudeJSONPath); err == nil {
 		if err := json.Unmarshal(b, &doc); err != nil {
@@ -26,19 +63,12 @@ func SeedAPIKeyApproval(claudeJSONPath, suffix string) error {
 	} else if !os.IsNotExist(err) {
 		return fmt.Errorf("read %s: %w", claudeJSONPath, err)
 	}
-
-	resp, _ := doc["customApiKeyResponses"].(map[string]any)
-	if resp == nil {
-		resp = map[string]any{}
+	if doc == nil {
+		doc = map[string]any{}
 	}
-	approved, _ := resp["approved"].([]any)
-	for _, v := range approved {
-		if s, _ := v.(string); s == suffix {
-			return nil // already approved — idempotent no-op
-		}
+	if !edit(doc) {
+		return nil
 	}
-	resp["approved"] = append(approved, suffix)
-	doc["customApiKeyResponses"] = resp
 
 	out, err := json.MarshalIndent(doc, "", "  ")
 	if err != nil {

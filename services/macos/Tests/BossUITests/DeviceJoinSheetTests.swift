@@ -257,8 +257,7 @@ import Testing
     var deliveries: [DeviceJoinNotifier.Delivery] = []
     let notifier = DeviceJoinNotifier(
       model: model,
-      deliver: { deliveries.append($0) },
-      requestAuthorization: {}
+      deliver: { deliveries.append($0) }
     )
 
     notifier.handle(model.pendingDeviceJoins)
@@ -305,16 +304,13 @@ import Testing
     let model = isolatedModel(machine: fake)
 
     var deliveries: [DeviceJoinNotifier.Delivery] = []
-    var authRequested = false
     let notifier = DeviceJoinNotifier(
       model: model,
-      deliver: { deliveries.append($0) },
-      requestAuthorization: { authRequested = true }
+      deliver: { deliveries.append($0) }
     )
     notifier.start()
     defer { notifier.stop() }
 
-    #expect(authRequested)
     #expect(deliveries.isEmpty)
 
     fake.update { $0.pendingDeviceJoins = [first] }

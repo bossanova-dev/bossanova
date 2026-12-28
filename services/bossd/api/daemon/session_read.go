@@ -222,7 +222,6 @@ func (s *Server) ListSessions(ctx context.Context, req *connect.Request[pb.ListS
 	for _, p := range pbSessions {
 		_, hasDisplayEntry := entries[p.Id]
 		chatStatus, _, ok, agg := s.chatStatusAndWaitingAggregate(ctx, chatsBySession[p.Id], chatsLoaded)
-		p.HasActiveChat = ok && chatIsActive(chatStatus)
 		if !ok || (!hasDisplayEntry && chatStatus == pb.ChatStatus_CHAT_STATUS_STOPPED) {
 			continue
 		}

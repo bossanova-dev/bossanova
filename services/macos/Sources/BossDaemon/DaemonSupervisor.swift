@@ -131,6 +131,7 @@ public final class DaemonSupervisor {
   func installAndStart() async throws {
     guard let helpers else { return }
     try installPlugins(from: helpers)
+    try installTmux(from: helpers)
     for args in startCommands() { try await run(helpers.appendingPathComponent("boss"), args) }
   }
 
@@ -154,6 +155,19 @@ public final class DaemonSupervisor {
       try? fm.removeItem(at: to)
       try fm.copyItem(at: from, to: to)
     }
+  }
+
+  /// Copies the bundled tmux, which chats run in, to the last directory on bossd's PATH, so a Mac
+  /// with a tmux of its own keeps using that one.
+  func installTmux(from helpers: URL, to dest: URL = DaemonEndpoint.defaultAppDataDir.appendingPathComponent("bin", isDirectory: true)) throws {
+    let from = helpers.appendingPathComponent("tmux")
+    let to = dest.appendingPathComponent("tmux")
+    let fm = FileManager.default
+    guard fm.fileExists(atPath: from.path), !fm.contentsEqual(atPath: from.path, andPath: to.path) else { return }
+    try fm.createDirectory(at: dest, withIntermediateDirectories: true)
+    // Removed first: a running tmux keeps the file it started from.
+    try? fm.removeItem(at: to)
+    try fm.copyItem(at: from, to: to)
   }
 
   /// The `boss` CLI this Mac runs: the app's own copy, else a Homebrew, Go or user install.

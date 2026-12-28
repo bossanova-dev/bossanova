@@ -96,3 +96,27 @@ func TestSeedAPIKeyApproval_PreservesExistingApprovals(t *testing.T) {
 		t.Errorf("approved = %v, want both suffixes in order", approved)
 	}
 }
+
+// On a new Mac the file is missing or has no mark, so the first run is marked
+// done; a person who has run Claude themselves keeps their file byte for byte.
+func TestSkipClaudeFirstRun_OnboardingAuth(t *testing.T) {
+	p := filepath.Join(t.TempDir(), ".claude.json")
+	if err := SkipClaudeFirstRun(p); err != nil {
+		t.Fatal(err)
+	}
+	var doc map[string]any
+	b, _ := os.ReadFile(p)
+	if err := json.Unmarshal(b, &doc); err != nil || doc["hasCompletedOnboarding"] != true {
+		t.Fatalf("document = %s (%v), want the first run marked done", b, err)
+	}
+	own := `{"hasCompletedOnboarding":true,"theme":"dark"}`
+	if err := os.WriteFile(p, []byte(own), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := SkipClaudeFirstRun(p); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(p); string(b) != own {
+		t.Fatalf("document = %s, want it untouched", b)
+	}
+}

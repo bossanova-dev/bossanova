@@ -421,6 +421,12 @@ func TestCompute_Cases(t *testing.T) {
 			progress: "waiting",
 		},
 		{
+			name:     "a chat out of usage waits for its limit",
+			in:       attention.Input{ChatStatus: pb.ChatStatus_CHAT_STATUS_LIMITED, StateSince: stateSince},
+			kind:     pb.AttentionKind_ATTENTION_KIND_IN_PROGRESS,
+			progress: "waiting: limit",
+		},
+		{
 			name: "waiting label beats the phase",
 			in: func() attention.Input {
 				in := withParks(factory, "base-ci-red")

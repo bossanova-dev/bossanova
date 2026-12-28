@@ -87,12 +87,6 @@ extension LiveDaemonTests {
 }
 
 extension LiveDaemonTests {
-  @Test func setupFindingsComeFromTheDaemon() async throws {
-    let findings = try await LocalDaemonBackend().setupFindings()
-    #expect(!findings.isEmpty)
-    #expect(findings.allSatisfy { !$0.title.isEmpty })
-  }
-
   @Test func aFolderThatIsNotARepositoryIsRefused() async throws {
     let check = try await LocalDaemonBackend().checkRepository(path: FileManager.default.temporaryDirectory.path)
     #expect(!check.isValid)

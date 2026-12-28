@@ -105,6 +105,7 @@ struct MachinesPage: View {
           if let setting = model.cloudAccess, let access = Binding($cloudAccess) {
             CloudAccessRow(setting: setting, access: access)
           }
+          if model.runBoss != nil { GitHubSettingsRow(model: model) }
         }
         .frame(maxWidth: SettingsMetrics.column)
       }

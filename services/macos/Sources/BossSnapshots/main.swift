@@ -52,6 +52,16 @@ func shot(_ screen: NativeScreen) -> Shot {
       return AnyView(RootView(model: m, opaqueColumns: true, showsFirstRun: false))
     }
   }
+  func firstRun(_ at: FirstRunPreview.Screen) -> Shot {
+    Shot(screen: screen, size: CGSize(width: 1100, height: 760)) { fake, m in
+      // A new Mac has none yet.
+      fake.update { $0.repositories = [] }
+      m.account = AccountModel(
+        auth: CloudAuth(store: MemoryTokenStore()), local: { fake }, worksSignedOut: true, enrolmentStore: MemoryDeviceEnrolmentStore(),
+        deviceKeyStore: { _ in MemoryDeviceKeyStore() }, joinAnchorStore: MemoryDeviceJoinAnchorStore(), enrolmentRefresher: { _, _ in .empty })
+      return AnyView(FirstRunPreview(model: m, screen: at))
+    }
+  }
   switch screen {
   case .list: return window()
   case .needsYou: return window { _, m in m.view = .needs }
@@ -287,15 +297,16 @@ func shot(_ screen: NativeScreen) -> Shot {
     return Shot(screen: screen, size: Shot.settingsPage) { _, m in AnyView(ApproveViewerPreview(model: m)) }
   case .shortcuts:
     return Shot(screen: screen, size: CGSize(width: 420, height: 560)) { _, _ in AnyView(ShortcutsPreview()) }
-  case .firstRunAccount:
-    return Shot(screen: screen, size: CGSize(width: 620, height: 500)) { _, m in AnyView(FirstRunPreview(model: m, step: .account)) }
-  case .firstRunSkills:
-    return Shot(screen: screen, size: CGSize(width: 620, height: 500)) { _, m in AnyView(FirstRunPreview(model: m, step: .skills)) }
-  case .firstRunAgents:
-    return Shot(screen: screen, size: CGSize(width: 620, height: 500)) { fake, m in
-      fake.update { $0.findings = FakeBackend.World.preview.findings }
-      return AnyView(FirstRunPreview(model: m, step: .agents))
-    }
+  case .firstRunWelcome: return firstRun(.welcome)
+  case .firstRunAgents: return firstRun(.agents)
+  case .firstRunSignIn: return firstRun(.signIn)
+  case .firstRunProjects: return firstRun(.projects)
+  case .firstRunTask: return firstRun(.task)
+  case .firstRunNew: return firstRun(.new)
+  case .connectGitHub:
+    return Shot(screen: screen, size: CGSize(width: Metrics.sidebarWidth, height: 160)) { _, m in AnyView(ConnectGitHubPreview(model: m, isSheet: false)) }
+  case .connectGitHubSheet:
+    return Shot(screen: screen, size: CGSize(width: 520, height: 280)) { _, m in AnyView(ConnectGitHubPreview(model: m, isSheet: true)) }
   case .menuBar:
     // The panel alone at its own size, with the session the window has open selected.
     return Shot(screen: screen, size: CGSize(width: Metrics.menuBarPanelWidth, height: 656), isBorderless: true) { _, m in

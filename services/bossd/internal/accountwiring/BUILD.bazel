@@ -11,6 +11,7 @@ go_library(
         "refresh_broker.go",
         "refresh_failure_class.go",
         "smoke.go",
+        "spawn_env.go",
         "upstream.go",
     ],
     importpath = "github.com/recurser/bossd/internal/accountwiring",

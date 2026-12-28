@@ -94,6 +94,11 @@ extension AskFactAction {
   }
 }
 
+extension Bossanova_V1_Session {
+  /// Older daemons leave `has_active_chat` unset on what they stream, and count the chats at work.
+  var hasRunningChat: Bool { hasActiveChat_p || workingChatCount > 0 }
+}
+
 extension Session {
   public init(_ p: Bossanova_V1_Session) {
     self.init(fields: p)
@@ -132,7 +137,7 @@ extension Session {
       prDeletedLines: Int(p.prDeletedLineCount), prChangedFiles: Int(p.prChangedFileCount),
       checks: ChecksState(p.lastCheckState), mergedConfidence: Confidence(p.mergedConfidenceLevel),
       trackerID: p.hasTrackerID ? p.trackerID : nil, trackerURL: p.hasTrackerURL ? p.trackerURL : nil,
-      agentName: p.agentName, model: p.effectiveModel, hasActiveChat: p.hasActiveChat_p,
+      agentName: p.agentName, model: p.effectiveModel, hasActiveChat: p.hasRunningChat,
       chatCount: p.hasChatCount ? Int(p.chatCount) : nil,
       workingChatCount: p.hasWorkingChatCount ? Int(p.workingChatCount) : nil,
       displayLabel: p.displayLabel, displayIntent: DisplayIntent(p.displayIntent),
@@ -151,7 +156,7 @@ extension Session {
     ownerUserID = p.ownerUserID
     // The server points the ask at the reader's own task without being able to read its title.
     if let asked = humanTasks.first(where: { $0.id == attention.humanTaskID }) { attention.sentence = asked.title }
-    agentActiveAt = p.hasLastAgentActivityAt && !p.hasActiveChat_p ? p.lastAgentActivityAt.dateValue : nil
+    agentActiveAt = p.hasLastAgentActivityAt && !p.hasRunningChat ? p.lastAgentActivityAt.dateValue : nil
   }
 }
 

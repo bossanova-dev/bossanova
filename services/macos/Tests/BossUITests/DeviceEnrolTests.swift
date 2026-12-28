@@ -2060,7 +2060,7 @@ private final class FakeLocalApprover: LocalDeviceApprover, Sendable {
       await model.enrolAutomatically(cloud: cloud, transport: transport)
 
       var deliveries: [DeviceJoinNotifier.Delivery] = []
-      let notifier = DeviceJoinNotifier(model: model, deliver: { deliveries.append($0) }, requestAuthorization: {})
+      let notifier = DeviceJoinNotifier(model: model, deliver: { deliveries.append($0) })
       notifier.start()
       defer { notifier.stop() }
       await model.refreshDeviceJoins()

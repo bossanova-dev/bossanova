@@ -36,7 +36,7 @@ cd "$repo"
 
 # --- Preflight: everything that can be checked before the checkout is touched. ---
 [ "$(uname -s)" = Darwin ] || fail "the app builds only on macOS"
-for tool in xcodebuild xcrun gh ditto shasum codesign spctl jq; do
+for tool in xcodebuild xcrun gh ditto shasum codesign spctl jq curl make; do
   command -v "$tool" >/dev/null || fail "$tool is not installed"
 done
 gh auth status >/dev/null 2>&1 || fail "gh is not signed in (gh auth login)"
@@ -83,6 +83,7 @@ gh release view "$version" --repo "$PUBLIC_REPO" >/dev/null 2>&1 ||
 # detached, so a production branch checked out in another worktree never blocks it.
 git checkout -q --detach "$version"
 echo "macos-release: building Bossanova.app $version"
+"$repo/scripts/release/build-tmux.sh" "$work/tmux"
 
 # --- Build the app for both architectures, with neither a signature nor the daemon. ---
 make -s macos-project
@@ -91,6 +92,10 @@ xcodebuild -project services/macos/Bossanova.xcodeproj -scheme Bossanova -config
   ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO \
   MARKETING_VERSION="${version#v}" CURRENT_PROJECT_VERSION="$(git rev-list --count HEAD)" \
   BOSS_HELPERS_DIR="$work/none" build
+contents="$work/derived/Build/Products/Release/Bossanova.app/Contents"
+mkdir -p "$contents/Helpers"
+cp "$work/tmux" "$contents/Helpers/tmux"
+cp "$work/tmux-licenses.txt" "$contents/Resources/tmux-licenses.txt"
 ditto -c -k --norsrc --keepParent "$work/derived/Build/Products/Release/Bossanova.app" "$work/unsigned.zip"
 
 # --- Sign and notarize it on GitHub. ---
@@ -118,7 +123,7 @@ mv "$work/signed/Bossanova.zip" "$zip"
 ditto -x -k "$zip" "$work/check"
 app="$work/check/Bossanova.app"
 codesign --verify --deep --strict --all-architectures --verbose=2 "$app"
-for code in "$app" "$app"/Contents/Helpers/boss "$app"/Contents/Helpers/bossd "$app"/Contents/Helpers/plugins/*; do
+for code in "$app" "$app"/Contents/Helpers/boss "$app"/Contents/Helpers/bossd "$app"/Contents/Helpers/tmux "$app"/Contents/Helpers/plugins/*; do
   # Read it all before matching: grep -q closing the pipe early would fail codesign under pipefail.
   details=$(codesign -dvv "$code" 2>&1)
   grep -q "^TeamIdentifier=$TEAM$" <<<"$details" || fail "${code#"$work/check/"} is not signed by team $TEAM"
@@ -149,8 +154,21 @@ sed -n 's/^- //p' "$notes" | jq -R . | jq -s \
   --arg sha256 "$(shasum -a 256 "$zip" | cut -d' ' -f1)" \
   --arg system "$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$app/Contents/Info.plist")" \
   '{version: $version, url: $url, size: $size, sha256: $sha256, minimumSystem: $system, notes: .}' >"$work/latest.json"
-gh release upload "$DOWNLOAD_TAG" "$zip" --repo "$PUBLIC_REPO" --clobber
-gh release upload "$DOWNLOAD_TAG" "$work/latest.json" --repo "$PUBLIC_REPO" --clobber
+# --clobber takes the old file away before the new one is up, and GitHub remembers the missing file
+# for a minute more, so the download link was dead for minutes. The new one goes up under another
+# name and then takes the old one's place.
+replace_asset() { # file name
+  local ids old new
+  mkdir -p "$work/next" && cp "$1" "$work/next/next-$2"
+  gh release upload "$DOWNLOAD_TAG" "$work/next/next-$2" --repo "$PUBLIC_REPO" --clobber
+  ids=$(gh api "repos/$PUBLIC_REPO/releases/tags/$DOWNLOAD_TAG" -q '.assets[] | "\(.name) \(.id)"')
+  old=$(awk -v n="$2" '$1 == n { print $2 }' <<<"$ids")
+  new=$(awk -v n="next-$2" '$1 == n { print $2 }' <<<"$ids")
+  [ -z "$old" ] || gh api -X DELETE "repos/$PUBLIC_REPO/releases/assets/$old"
+  gh api -X PATCH "repos/$PUBLIC_REPO/releases/assets/$new" -f name="$2" >/dev/null
+}
+replace_asset "$zip" Bossanova.zip
+replace_asset "$work/latest.json" latest.json
 gh release edit "$DOWNLOAD_TAG" --repo "$PUBLIC_REPO" --latest=false \
   --notes "The newest Bossanova for Mac, now $version. Needs macOS 26 or later." >/dev/null
 echo "macos-release: published $version at https://github.com/$PUBLIC_REPO/releases/download/$DOWNLOAD_TAG/Bossanova.zip"

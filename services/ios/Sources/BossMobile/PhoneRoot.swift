@@ -278,32 +278,16 @@ struct BannerHost: View {
   var body: some View {
     VStack {
       if let b = model.visibleBanner {
-        HStack(spacing: Scale.sp10) {
-          Image(web: b.isError ? .info : .check, size: Scale.fs18).foregroundStyle(b.isError ? Token.red : Token.green)
-          Text(b.text).font(Face.smallMedium).foregroundStyle(Palette.title).lineLimit(4).frame(maxWidth: .infinity, alignment: .leading)
-          if let undo = b.undo {
-            Button("Undo") {
-              undo()
-              close(b)
-            }
-            .font(Face.smallMedium.weight(.semibold))
-            .foregroundStyle(Token.link)
-            .frame(minHeight: Phone.target)
+        Toast(banner: b) { close(b) }
+          // The next toast starts where this one did, however far this one was pushed.
+          .id(b.id)
+          .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
+          .task(id: b.id) {
+            guard isRoot else { return }
+            AccessibilityNotification.Announcement(b.text).post()
+            do { try await Task.sleep(for: .seconds(b.isError || b.undo != nil ? 6 : 3)) } catch { return }
+            close(b)
           }
-        }
-        .padding(.horizontal, Scale.sp16)
-        .padding(.vertical, b.undo == nil ? Scale.sp14 : Scale.sp4)
-        .glassEffect(.regular.tint(Palette.content.opacity(0.92)).interactive(), in: .rect(cornerRadius: 24))
-        .padding(.horizontal, Phone.gutter)
-        .onTapGesture { close(b) }
-        .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
-        .accessibilityElement(children: .contain)
-        .task(id: b.id) {
-          guard isRoot else { return }
-          AccessibilityNotification.Announcement(b.text).post()
-          do { try await Task.sleep(for: .seconds(b.isError || b.undo != nil ? 6 : 3)) } catch { return }
-          close(b)
-        }
       }
     }
     .animation(.snappy(duration: 0.3), value: model.visibleBanner)
@@ -321,6 +305,56 @@ struct BannerHost: View {
   func close(_ b: AppModel.Banner) {
     if model.banner?.id == b.id { model.banner = nil }
   }
+}
+
+/// One toast. It covers the bar beneath it, so a flick up puts it away, as a tap does; it follows
+/// the finger until then.
+struct Toast: View {
+  let banner: AppModel.Banner
+  let close: () -> Void
+  @State private var push: CGFloat = 0
+  /// Falls back to false by itself when the system takes the touch away.
+  @GestureState private var isHeld = false
+
+  var body: some View {
+    HStack(spacing: Scale.sp10) {
+      Image(web: banner.isError ? .info : .check, size: Scale.fs18).foregroundStyle(banner.isError ? Token.red : Token.green)
+      Text(banner.text).font(Face.smallMedium).foregroundStyle(Palette.title).lineLimit(4).frame(maxWidth: .infinity, alignment: .leading)
+      if let undo = banner.undo {
+        Button("Undo") {
+          undo()
+          close()
+        }
+        .font(Face.smallMedium.weight(.semibold))
+        .foregroundStyle(Token.link)
+        .frame(minHeight: Phone.target)
+      }
+    }
+    .padding(.horizontal, Scale.sp16)
+    .padding(.vertical, banner.undo == nil ? Scale.sp14 : Scale.sp4)
+    .glassEffect(.regular.tint(Palette.content.opacity(0.92)).interactive(), in: .rect(cornerRadius: 24))
+    // Glass takes no touches of its own, so between the words and Undo they fell to the bar beneath.
+    .contentShape(.rect(cornerRadius: 24))
+    .padding(.horizontal, Phone.gutter)
+    .offset(y: push)
+    .onTapGesture(perform: close)
+    // Ahead of Undo, so a flick that starts on it moves the toast and a tap there still undoes.
+    .highPriorityGesture(
+      DragGesture(minimumDistance: 8, coordinateSpace: .global)
+        .updating($isHeld) { _, held, _ in held = true }
+        .onChanged { push = Self.follow($0.translation.height) }
+        .onEnded { if Self.isFlickedAway($0.translation.height, heading: $0.predictedEndTranslation.height) { close() } }
+    )
+    .onChange(of: isHeld) { if !isHeld { withAnimation(.snappy(duration: 0.25)) { push = 0 } } }
+    .accessibilityElement(children: .contain)
+    .accessibilityAction(named: "Dismiss", close)
+  }
+
+  /// Up goes with the finger; down gives a little, since there is nowhere to go.
+  nonisolated static func follow(_ y: CGFloat) -> CGFloat { y < 0 ? y : min(y / 6, 10) }
+
+  /// A short push up is enough, or a quick flick heading up.
+  nonisolated static func isFlickedAway(_ y: CGFloat, heading: CGFloat) -> Bool { y < -24 || (y < 0 && heading < -60) }
 }
 
 /// Where a screenshot run opens the preview world, from `BOSS_DEMO`: a view, a session's screen or

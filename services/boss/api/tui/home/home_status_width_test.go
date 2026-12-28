@@ -43,7 +43,7 @@ func TestHomeProgressLabelSetsFitColumn(t *testing.T) {
 	labels = append(labels, attention.VerifyUnknownLabel)
 	labels = append(labels, attention.CallbackWaitLabels()...)
 	labels = append(labels, attention.VerifyWaitLabels()...)
-	labels = append(labels, attention.VerifyingLabel)
+	labels = append(labels, attention.VerifyingLabel, attention.LimitWaitLabel)
 	for _, label := range labels {
 		t.Run(label, func(t *testing.T) {
 			cell := h.renderProgressStatus(label)

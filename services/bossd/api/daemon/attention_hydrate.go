@@ -216,10 +216,23 @@ func (s *Server) hydrateAttention(ctx context.Context, p *pb.Session, d attentio
 	}
 	if s.chatStatus != nil {
 		served, reason, _, _ := s.chatStatusAndWaitingAggregate(ctx, d.chats, true)
+		// Set here, where every read and the reverse stream pass, so a session
+		// is filed the same on every device.
+		//
+		// No dated apiversion bump, and why: the stream always carried the field
+		// as false, so web and native clients filed every session as idle. A
+		// down-convert could only restore that. See
+		// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+		p.HasActiveChat = chatIsActive(served)
+		atWork := s.chatAtWork(d, p.GetAgentSessionId())
+		if served == pb.ChatStatus_CHAT_STATUS_LIMITED && atWork {
+			// One chat out of usage does not stop the others.
+			served = pb.ChatStatus_CHAT_STATUS_WORKING
+		}
 		in.Wait = callbackWaitForSession(p, reason)
 		in.ChatStatus = served
 		in.ProgressPhase = s.phaseForChats(d.chats, served)
-		in.ChatAtWork = served == pb.ChatStatus_CHAT_STATUS_WORKING && s.chatAtWork(d, p.GetAgentSessionId())
+		in.ChatAtWork = served == pb.ChatStatus_CHAT_STATUS_WORKING && atWork
 	}
 	s.hydrateRepairAttention(ctx, p, d, &in)
 	in.BlockerTallies, in.BlockerFiles = s.attentionBlockers(p, d, in)

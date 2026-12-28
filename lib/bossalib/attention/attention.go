@@ -659,6 +659,10 @@ func progressLabel(in Input, codes []string) string {
 			checks = ChecksSettled
 		}
 		return CallbackWaitLabel(in.Wait, checks)
+	case pb.ChatStatus_CHAT_STATUS_LIMITED:
+		// No dated apiversion bump, for the reason above: every client styles a
+		// "waiting" prefix as a wait, and "idle" hid why the chat had stopped.
+		return LimitWaitLabel
 	default:
 		return "idle"
 	}

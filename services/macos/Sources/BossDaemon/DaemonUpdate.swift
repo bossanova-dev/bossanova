@@ -59,6 +59,7 @@ extension DaemonSupervisor {
       _ = try await output(of: boss, theirs < bundled ? ["upgrade", "--yes"] : ["daemon", "restart"])
     } else {
       try installPlugins(from: helpers, to: appData.appendingPathComponent("plugins", isDirectory: true))
+      try installTmux(from: helpers, to: appData.appendingPathComponent("bin", isDirectory: true))
       _ = try await output(of: helpers.appendingPathComponent("boss"), ["daemon", "restart"])
     }
   }

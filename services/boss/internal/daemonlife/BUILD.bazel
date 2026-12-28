@@ -12,6 +12,7 @@ go_library(
         "mcpprocess.go",
         "process.go",
         "servicepath.go",
+        "servicepath_darwin.go",
         "servicesettings.go",
         "servingmode.go",
         "servingmode_darwin.go",

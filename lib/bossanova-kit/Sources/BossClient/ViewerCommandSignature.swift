@@ -219,6 +219,8 @@ public enum ViewerCommand {
     arm.agentSessionID = request.agentSessionID
     arm.maxMessages = request.maxMessages
     arm.shouldIncludeActivity = request.shouldIncludeActivity
+    arm.knownRevision = request.knownRevision
+    arm.maxWaitMs = request.maxWaitMs
     var command = Bossanova_V1_OrchestratorCommand()
     command.getChatTranscript = arm
     return command

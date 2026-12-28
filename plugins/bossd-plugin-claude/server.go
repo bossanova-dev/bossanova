@@ -633,6 +633,10 @@ func (s *Server) ReadTranscript(_ context.Context, req *bossanovav1.ReadTranscri
 	if err != nil {
 		return &bossanovav1.ReadTranscriptResponse{Exists: false}, nil
 	}
+	revision := agentruntime.FileRevision(path)
+	if revision != "" && revision == req.GetKnownRevision() {
+		return &bossanovav1.ReadTranscriptResponse{Revision: revision}, nil
+	}
 	read := readTranscript
 	if req.GetShouldIncludeActivity() {
 		read = func(path string, maxMessages int32) ([]*bossanovav1.ChatMessage, string, bool, error) {
@@ -647,6 +651,7 @@ func (s *Server) ReadTranscript(_ context.Context, req *bossanovav1.ReadTranscri
 		Messages:           msgs,
 		FinalAssistantText: finalAssistant,
 		Exists:             exists,
+		Revision:           revision,
 	}, nil
 }
 

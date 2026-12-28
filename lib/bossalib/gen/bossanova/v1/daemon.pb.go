@@ -9099,8 +9099,14 @@ type GetChatTranscriptRequest struct {
 	MaxMessages int32  `protobuf:"varint,3,opt,name=max_messages,json=maxMessages,proto3" json:"max_messages,omitempty"` // 0 = all; otherwise the most recent N
 	// should_include_activity asks for the structured transcript (see ChatMessage).
 	ShouldIncludeActivity bool `protobuf:"varint,4,opt,name=should_include_activity,json=shouldIncludeActivity,proto3" json:"should_include_activity,omitempty"`
-	unknownFields         protoimpl.UnknownFields
-	sizeCache             protoimpl.SizeCache
+	// known_revision is the revision of the answer the caller holds. The daemon
+	// answers with only what changed since, and waits up to max_wait_ms (20 s at
+	// most) while nothing has. A signing client sets either field only after an
+	// answer carried a revision, as with can_hold_replies.
+	KnownRevision string `protobuf:"bytes,5,opt,name=known_revision,json=knownRevision,proto3" json:"known_revision,omitempty"`
+	MaxWaitMs     int32  `protobuf:"varint,6,opt,name=max_wait_ms,json=maxWaitMs,proto3" json:"max_wait_ms,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *GetChatTranscriptRequest) Reset() {
@@ -9161,6 +9167,20 @@ func (x *GetChatTranscriptRequest) GetShouldIncludeActivity() bool {
 	return false
 }
 
+func (x *GetChatTranscriptRequest) GetKnownRevision() string {
+	if x != nil {
+		return x.KnownRevision
+	}
+	return ""
+}
+
+func (x *GetChatTranscriptRequest) GetMaxWaitMs() int32 {
+	if x != nil {
+		return x.MaxWaitMs
+	}
+	return 0
+}
+
 type GetChatTranscriptResponse struct {
 	state              protoimpl.MessageState `protogen:"open.v1"`
 	Messages           []*ChatMessage         `protobuf:"bytes,1,rep,name=messages,proto3" json:"messages,omitempty"`
@@ -9189,8 +9209,22 @@ type GetChatTranscriptResponse struct {
 	// API bump. See
 	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
 	CanHoldReplies bool `protobuf:"varint,7,opt,name=can_hold_replies,json=canHoldReplies,proto3" json:"can_hold_replies,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// revision names this answer, for the next read's known_revision. The same one
+	// as asked with means that nothing changed, and every other field is then
+	// empty. Empty when the daemon cannot say what changed: max_messages was 0, or
+	// the content was left out. It says nothing about the content. Additive field:
+	// older clients ignore it; no dated API bump. See
+	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+	Revision string `protobuf:"bytes,8,opt,name=revision,proto3" json:"revision,omitempty"`
+	// The caller's messages now are the ones it held under known_revision, less
+	// the first dropped_message_count, cut to kept_message_count, then messages.
+	// Both are 0 when messages is the whole answer. Additive fields: only a caller
+	// that sent known_revision gets them; no dated API bump. See
+	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+	DroppedMessageCount int32 `protobuf:"varint,9,opt,name=dropped_message_count,json=droppedMessageCount,proto3" json:"dropped_message_count,omitempty"`
+	KeptMessageCount    int32 `protobuf:"varint,10,opt,name=kept_message_count,json=keptMessageCount,proto3" json:"kept_message_count,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *GetChatTranscriptResponse) Reset() {
@@ -9270,6 +9304,27 @@ func (x *GetChatTranscriptResponse) GetCanHoldReplies() bool {
 		return x.CanHoldReplies
 	}
 	return false
+}
+
+func (x *GetChatTranscriptResponse) GetRevision() string {
+	if x != nil {
+		return x.Revision
+	}
+	return ""
+}
+
+func (x *GetChatTranscriptResponse) GetDroppedMessageCount() int32 {
+	if x != nil {
+		return x.DroppedMessageCount
+	}
+	return 0
+}
+
+func (x *GetChatTranscriptResponse) GetKeptMessageCount() int32 {
+	if x != nil {
+		return x.KeptMessageCount
+	}
+	return 0
 }
 
 // HeldReplyAttachment is one file a held reply carries.
@@ -28277,13 +28332,15 @@ const file_bossanova_v1_daemon_proto_rawDesc = "" +
 	"\aservers\x18\x06 \x03(\v2\x1d.bossanova.v1.MCPServerReportR\aservers\x12\x1f\n" +
 	"\vprobe_error\x18\a \x01(\tR\n" +
 	"probeError\x127\n" +
-	"\tprobed_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\bprobedAt\"\xbe\x01\n" +
+	"\tprobed_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\bprobedAt\"\x85\x02\n" +
 	"\x18GetChatTranscriptRequest\x12(\n" +
 	"\x10agent_session_id\x18\x01 \x01(\tR\x0eagentSessionId\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x02 \x01(\tR\tsessionId\x12!\n" +
 	"\fmax_messages\x18\x03 \x01(\x05R\vmaxMessages\x126\n" +
-	"\x17should_include_activity\x18\x04 \x01(\bR\x15shouldIncludeActivity\"\xff\x02\n" +
+	"\x17should_include_activity\x18\x04 \x01(\bR\x15shouldIncludeActivity\x12%\n" +
+	"\x0eknown_revision\x18\x05 \x01(\tR\rknownRevision\x12\x1e\n" +
+	"\vmax_wait_ms\x18\x06 \x01(\x05R\tmaxWaitMs\"\x8f\x04\n" +
 	"\x19GetChatTranscriptResponse\x12;\n" +
 	"\bmessages\x18\x01 \x03(\v2\x19.bossanova.v1.ChatMessageB\x04\x90\xf4\x18\x02R\bmessages\x126\n" +
 	"\x14final_assistant_text\x18\x02 \x01(\tB\x04\x90\xf4\x18\x02R\x12finalAssistantText\x12\x1c\n" +
@@ -28292,7 +28349,11 @@ const file_bossanova_v1_daemon_proto_rawDesc = "" +
 	"\vsealed_body\x18\x05 \x01(\v2\x18.bossanova.v1.SealedBodyB\x04\x90\xf4\x18\x01R\n" +
 	"sealedBody\x12@\n" +
 	"\fheld_replies\x18\x06 \x03(\v2\x17.bossanova.v1.HeldReplyB\x04\x90\xf4\x18\x02R\vheldReplies\x12.\n" +
-	"\x10can_hold_replies\x18\a \x01(\bB\x04\x90\xf4\x18\x01R\x0ecanHoldReplies\"R\n" +
+	"\x10can_hold_replies\x18\a \x01(\bB\x04\x90\xf4\x18\x01R\x0ecanHoldReplies\x12 \n" +
+	"\brevision\x18\b \x01(\tB\x04\x90\xf4\x18\x01R\brevision\x128\n" +
+	"\x15dropped_message_count\x18\t \x01(\x05B\x04\x90\xf4\x18\x01R\x13droppedMessageCount\x122\n" +
+	"\x12kept_message_count\x18\n" +
+	" \x01(\x05B\x04\x90\xf4\x18\x01R\x10keptMessageCount\"R\n" +
 	"\x13HeldReplyAttachment\x12!\n" +
 	"\tupload_id\x18\x01 \x01(\tB\x04\x90\xf4\x18\x01R\buploadId\x12\x18\n" +
 	"\x04name\x18\x02 \x01(\tB\x04\x90\xf4\x18\x02R\x04name\"\x90\x03\n" +

@@ -5,7 +5,7 @@ info:
   description: >-
     OpenAPI reference for the bossanova.v1 OrchestratorService, the Connect API served by bosso. Callers select a date-based API version with the Bossanova-Version request header; see the API changelog for version history.
   license:
-    name: Proprietary
+    name: MIT
 paths:
   /bossanova.v1.OrchestratorService/AbortProofUpload:
     post:
@@ -17593,6 +17593,14 @@ components:
           type: boolean
           title: should_include_activity
           description: should_include_activity asks for the structured transcript (see ChatMessage).
+        knownRevision:
+          type: string
+          title: known_revision
+          description: See GetChatTranscriptRequest.known_revision.
+        maxWaitMs:
+          type: integer
+          title: max_wait_ms
+          format: int32
       title: GetChatTranscriptCommand
       additionalProperties: false
       description: |-
@@ -17622,6 +17630,18 @@ components:
           type: boolean
           title: should_include_activity
           description: should_include_activity asks for the structured transcript (see ChatMessage).
+        knownRevision:
+          type: string
+          title: known_revision
+          description: |-
+            known_revision is the revision of the answer the caller holds. The daemon
+             answers with only what changed since, and waits up to max_wait_ms (20 s at
+             most) while nothing has. A signing client sets either field only after an
+             answer carried a revision, as with can_hold_replies.
+        maxWaitMs:
+          type: integer
+          title: max_wait_ms
+          format: int32
       title: GetChatTranscriptRequest
       additionalProperties: false
     bossanova.v1.GetChatTranscriptResponse:
@@ -17675,6 +17695,30 @@ components:
              well, so it reads false. Additive field: older clients ignore it; no dated
              API bump. See
              docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+        revision:
+          type: string
+          title: revision
+          description: |-
+            revision names this answer, for the next read's known_revision. The same one
+             as asked with means that nothing changed, and every other field is then
+             empty. Empty when the daemon cannot say what changed: max_messages was 0, or
+             the content was left out. It says nothing about the content. Additive field:
+             older clients ignore it; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+        droppedMessageCount:
+          type: integer
+          title: dropped_message_count
+          format: int32
+          description: |-
+            The caller's messages now are the ones it held under known_revision, less
+             the first dropped_message_count, cut to kept_message_count, then messages.
+             Both are 0 when messages is the whole answer. Additive fields: only a caller
+             that sent known_revision gets them; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+        keptMessageCount:
+          type: integer
+          title: kept_message_count
+          format: int32
       title: GetChatTranscriptResponse
       additionalProperties: false
     bossanova.v1.GetCheckResultsRequest:
@@ -26765,6 +26809,14 @@ components:
             should_include_activity asks for the structured transcript: steps, events
              and questions as their own kinds, harness wrappers removed (ChatMessage).
              A daemon older than the field ignores it and answers the flat stream.
+        knownRevision:
+          type: string
+          title: known_revision
+          description: See GetChatTranscriptRequest.known_revision.
+        maxWaitMs:
+          type: integer
+          title: max_wait_ms
+          format: int32
       title: ProxyGetChatTranscriptRequest
       additionalProperties: false
       description: |-
@@ -26814,6 +26866,22 @@ components:
              unless both the daemon and bosso know should_hold_if_blocked. Additive
              field: older clients ignore it; no dated API bump. See
              docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+        revision:
+          type: string
+          title: revision
+          description: |-
+            These mirror the same fields of GetChatTranscriptResponse, copied one by one
+             like can_hold_replies. Additive fields: older clients ignore revision and
+             never get the counts; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+        droppedMessageCount:
+          type: integer
+          title: dropped_message_count
+          format: int32
+        keptMessageCount:
+          type: integer
+          title: kept_message_count
+          format: int32
       title: ProxyGetChatTranscriptResponse
       additionalProperties: false
       description: |-
@@ -29680,6 +29748,12 @@ components:
           description: |-
             should_include_activity asks for steps, events and questions as their own
              ChatMessage kinds, with harness wrappers removed (see ChatMessage).
+        knownRevision:
+          type: string
+          title: known_revision
+          description: |-
+            known_revision is the revision of the last answer to this same request. The
+             plugin answers with nothing but the same revision while it still holds.
       title: ReadTranscriptRequest
       additionalProperties: false
     bossanova.v1.ReadTranscriptResponse:
@@ -29702,6 +29776,12 @@ components:
           type: string
           title: last_turn_error_message
           description: Error ending the newest turn; empty for clean/running turns or unsupported runners.
+        revision:
+          type: string
+          title: revision
+          description: |-
+            revision changes whenever the transcript may have. Empty when the plugin
+             cannot tell without reading it.
       title: ReadTranscriptResponse
       additionalProperties: false
     bossanova.v1.RecentWorkDir:

@@ -551,8 +551,8 @@ private let service = "/bossanova.v1.OrchestratorService/"
     #expect(opened.hasSealedBody)
     #expect(opened.messages.isEmpty)
     #expect(opened.finalAssistantText.isEmpty)
-    #expect(CloudBackend.transcript(from: opened).messages.isEmpty)
-    #expect(!CloudBackend.transcript(from: opened).exists)
+    #expect(TranscriptPage(opened).transcript.messages.isEmpty)
+    #expect(!TranscriptPage(opened).transcript.exists)
   }
 
   @Test func relayedDescriptorsAreWireIdentical() throws {

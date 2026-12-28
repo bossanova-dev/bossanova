@@ -12,13 +12,16 @@ final class RecordingHTTPClient: HTTPClientInterface, Sendable {
   private let recordedInputs = Mutex<[StreamInput]>([])
   private let responder: @Sendable (HTTPRequest<Data?>) -> HTTPResponse
   private let streamMessages: @Sendable (HTTPRequest<Data?>) -> [Data]
+  private let holdsStreams: Bool
 
   init(
     responder: @escaping @Sendable (HTTPRequest<Data?>) -> HTTPResponse = { _ in RecordingHTTPClient.ok() },
-    streamMessages: @escaping @Sendable (HTTPRequest<Data?>) -> [Data] = { _ in [] }
+    streamMessages: @escaping @Sendable (HTTPRequest<Data?>) -> [Data] = { _ in [] },
+    holdsStreams: Bool = false
   ) {
     self.responder = responder
     self.streamMessages = streamMessages
+    self.holdsStreams = holdsStreams
   }
 
   static func ok(_ data: Data = Data()) -> HTTPResponse {
@@ -59,7 +62,7 @@ final class RecordingHTTPClient: HTTPClientInterface, Sendable {
         responseCallbacks.receiveResponseData(Envelope._packMessage(message, using: nil))
       }
     }
-    responseCallbacks.receiveClose(.ok, [:], nil)
+    if !holdsStreams { responseCallbacks.receiveClose(.ok, [:], nil) }
     let path = request.url.path
     return RequestCallbacks(
       cancel: {},

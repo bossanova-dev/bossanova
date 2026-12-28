@@ -106,12 +106,18 @@ public protocol BossBackend: Sendable {
   func renewConnections()
 
   func sessions() async throws -> SessionList
+  /// The session list, live: an answer when it opens, and each time a session changes or nothing has
+  /// for a while. Nil, or `.unsupported`, where the list can only be polled.
+  func sessionChanges() -> AsyncThrowingStream<SessionList, Error>?
   func session(id: String) async throws -> Session
   /// The session's chats, live: a new value whenever a chat or its status changes.
   func chats(sessionID: String) -> AsyncThrowingStream<ChatList, Error>
   func transcript(sessionID: String, chatID: String) async throws -> Transcript
   /// The newest `limit` messages, for a caller that needs no more.
   func transcript(sessionID: String, chatID: String, limit: Int) async throws -> Transcript
+  /// The transcript for a reader that stays. A read that names the answer before it is held until
+  /// there is something newer, `TranscriptPage.hold` at most, and is then sent only that.
+  func transcript(sessionID: String, chatID: String, after last: TranscriptPage?) async throws -> TranscriptPage
   func machines() async throws -> [Machine]
   /// The caller's registered machines that are not connected, which only a cloud records.
   func offlineMachines() async throws -> [Machine]
@@ -474,6 +480,8 @@ extension BossBackend {
   public var crossesNetwork: Bool { true }
   public func renewConnections() {}
 
+  public func sessionChanges() -> AsyncThrowingStream<SessionList, Error>? { nil }
+
   public func archiveSession(id: String) async throws {
     try await archiveSession(id: id, discardFiles: false)
   }
@@ -715,5 +723,9 @@ extension BossBackend {
     var t = try await transcript(sessionID: sessionID, chatID: chatID)
     t.messages = t.messages.suffix(limit)
     return t
+  }
+
+  public func transcript(sessionID: String, chatID: String, after last: TranscriptPage?) async throws -> TranscriptPage {
+    TranscriptPage(try await transcript(sessionID: sessionID, chatID: chatID))
   }
 }

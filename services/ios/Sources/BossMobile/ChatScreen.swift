@@ -239,11 +239,13 @@ struct ChatScreen: View {
         if let at = TranscriptFolding.stamp(transcript.messages, now: now) { stamp(at) }
       }
       let live = chat.status == .working ? blocks.last.flatMap { if case .work = $0 { $0.id } else { nil } } : nil
+      let replies = ChatOutbox.placed(pending, among: blocks)
       ForEach(drawn) { b in
+        ForEach(replies.above[b.id] ?? []) { UserBubble(text: $0.text, files: model.sentFiles.files(of: $0.id)) }
         BlockView(block: b, isLive: b.id == live, now: now, files: files(of: b), copy: model.copy, quote: quote).equatable().id(b.id)
       }
-      ForEach(pending) { UserBubble(text: $0.text, files: model.sentFiles.files(of: $0.id)) }
-      let unanswered = model.capabilities.contains(.machineContent) ? UnansweredMessage.text(in: blocks, hasUnsent: !pending.isEmpty || !held.isEmpty) : nil
+      ForEach(replies.atEnd) { UserBubble(text: $0.text, files: model.sentFiles.files(of: $0.id)) }
+      let unanswered = model.capabilities.contains(.machineContent) ? UnansweredMessage.text(in: blocks, hasUnsent: !replies.atEnd.isEmpty || !held.isEmpty) : nil
       if let unanswered { SignedOutRow { signingIn = UnansweredMessage(text: unanswered) } }
       if chat.status == .working, live == nil, unanswered == nil {
         WorkingLine(label: TranscriptFolding.workLabel(startedAt: askedAt, endedAt: nil, live: true, now: now))
@@ -404,7 +406,11 @@ struct ChatScreen: View {
       } else if isReady {
         outcome = await model.deliver(message, session: session, chatID: chatID, uploadIDs: uploads)
       }
-      if outcome != .sent { model.outbox[chatID]?.removeAll { $0.id == entry.id } }
+      if outcome == .sent {
+        model.outbox[chatID] = ChatOutbox.sent(model.outbox[chatID] ?? [], entry: entry.id)
+      } else {
+        model.outbox[chatID]?.removeAll { $0.id == entry.id }
+      }
       if case .waits(let reason) = outcome {
         if !taken.isEmpty { heldFiles[entry.id] = taken }
         model.hold(

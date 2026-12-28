@@ -17,12 +17,10 @@
 # this CSP does not allow; the failure prints the hash to add here.
 #
 # Origins (keep in sync with what the site really loads):
-#   - 'wasm-unsafe-eval': asciinema-player (src/components/AsciinemaDemo.tsx)
+#   - 'wasm-unsafe-eval': asciinema-player (src/components/TerminalDemo.tsx)
 #     compiles its terminal emulator from WebAssembly.
-#   - worker-src 'self' blob:: the local search index runs in a same-origin
-#     worker (@easyops-cn/docusaurus-search-local), and Redoc builds its search
-#     worker from a blob: URL (redocusaurus, /reference/api).
-#   - cdn.redoc.ly (img-src): the "API docs by Redocly" logo on /reference/api.
+#   - worker-src 'self': the local search index runs in a same-origin worker
+#     (@easyops-cn/docusaurus-search-local).
 #   - k.bossanova.dev / k-staging.bossanova.dev: the first-party PostHog proxy
 #     (src/theme/Root.tsx, PUBLIC_POSTHOG_HOST), which also serves the SDK's
 #     lazy-loaded extension scripts (surveys, web vitals, dead clicks).
@@ -42,4 +40,13 @@
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
   Referrer-Policy: strict-origin-when-cross-origin
-  Content-Security-Policy: default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-0xt7rjlfRsoD7aukiSWSNvMBWU159Lh5cl3WNaV1g+w=' 'sha256-yjJ797QQq/UCxCa++V+5HS+UIQopKNOYVrgkv/NZ0B8=' https://static.cloudflareinsights.com https://www.googletagmanager.com/gtag/ https://k.bossanova.dev https://k-staging.bossanova.dev; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://cdn.redoc.ly https://k.bossanova.dev https://k-staging.bossanova.dev https://*.google-analytics.com https://*.googletagmanager.com https://www.google.com; font-src 'self' data:; connect-src 'self' https://k.bossanova.dev https://k-staging.bossanova.dev https://o4511396716871680.ingest.de.sentry.io https://cloudflareinsights.com https://*.google-analytics.com https://analytics.google.com https://*.analytics.google.com https://stats.g.doubleclick.net https://www.google.com https://www.googletagmanager.com; upgrade-insecure-requests
+  Content-Security-Policy: default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-0xt7rjlfRsoD7aukiSWSNvMBWU159Lh5cl3WNaV1g+w=' 'sha256-yjJ797QQq/UCxCa++V+5HS+UIQopKNOYVrgkv/NZ0B8=' https://static.cloudflareinsights.com https://www.googletagmanager.com/gtag/ https://k.bossanova.dev https://k-staging.bossanova.dev; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://k.bossanova.dev https://k-staging.bossanova.dev https://*.google-analytics.com https://*.googletagmanager.com https://www.google.com; font-src 'self' data:; connect-src 'self' https://k.bossanova.dev https://k-staging.bossanova.dev https://o4511396716871680.ingest.de.sentry.io https://cloudflareinsights.com https://*.google-analytics.com https://analytics.google.com https://*.analytics.google.com https://stats.g.doubleclick.net https://www.google.com https://www.googletagmanager.com; upgrade-insecure-requests
+
+# The Markdown copies are for agents (plugins/agent-pages.mjs). A search engine
+# should show people the page itself.
+/*.md
+  Content-Type: text/markdown; charset=utf-8
+  X-Robots-Tag: noindex
+
+/llms-full.txt
+  X-Robots-Tag: noindex

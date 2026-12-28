@@ -1,18 +1,33 @@
 import React from 'react'
+import type { TabItemProps } from './TabItem'
 
 /**
  * Test double for Docusaurus's `@theme/Tabs`.
  *
  * The real module only resolves inside a Docusaurus build, so `vitest.config.ts`
- * aliases `@theme/Tabs` here. Tests identify tab groups by comparing an element's
- * `type` against this component and then read its props; they do not exercise
- * Docusaurus's selection behaviour, which is not ours to test.
+ * aliases `@theme/Tabs` here. It draws every tab and every panel: which one is
+ * open is Docusaurus's business, not ours to test.
  */
 export type TabsProps = {
   groupId?: string
+  className?: string
   children?: React.ReactNode
 }
 
 export default function Tabs({ children }: TabsProps): React.ReactElement {
-  return <div>{children}</div>
+  const items = React.Children.toArray(children).filter((child) =>
+    React.isValidElement<TabItemProps>(child),
+  )
+  return (
+    <div>
+      <ul role="tablist">
+        {items.map((item) => (
+          <li key={item.props.value} role="tab" {...item.props.attributes}>
+            {item.props.label}
+          </li>
+        ))}
+      </ul>
+      {items}
+    </div>
+  )
 }

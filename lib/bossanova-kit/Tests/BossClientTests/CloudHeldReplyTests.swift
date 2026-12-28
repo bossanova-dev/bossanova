@@ -142,7 +142,7 @@ import Testing
     ]
 
     #expect(
-      CloudBackend.transcript(from: response).heldReplies == [
+      TranscriptPage(response).transcript.heldReplies == [
         HeldReply(id: "h1", state: .delivering, text: "go on", createdAt: Date(timeIntervalSince1970: 60)),
         HeldReply(id: "h2", state: .unconfirmed, text: "", reason: "why"),
       ])

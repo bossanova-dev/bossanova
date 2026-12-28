@@ -12,8 +12,10 @@ const TERM_DEFINITION_RE = /^(\s*(?:(?:[-+*]|\d+[.)])\s+)?\*\*[^*\n]+\*\*)\s+—
 function collectDocumentFiles(directory, root, files) {
   for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
     const fullPath = path.join(directory, entry.name)
-    if (entry.isDirectory()) collectDocumentFiles(fullPath, root, files)
-    else if (DOC_EXTENSIONS.has(path.extname(entry.name))) {
+    // Pages made from the program are not prose anyone wrote here.
+    if (entry.isDirectory()) {
+      if (entry.name !== 'generated') collectDocumentFiles(fullPath, root, files)
+    } else if (DOC_EXTENSIONS.has(path.extname(entry.name))) {
       files.push(path.relative(root, fullPath).split(path.sep).join('/'))
     }
   }

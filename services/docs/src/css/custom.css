@@ -1,182 +1,704 @@
-/* Bossanova docs: design tokens.
- * Mirrors services/web/src/app/index.css. Dark by default; light via
- * [data-theme='light']. Tokens map onto Docusaurus's --ifm-* vars.
- */
+/* The docs theme. Colours, type and shapes come from the marketing site
+ * (services/marketing/src/styles/theme.css), so moving between the two feels
+ * like one place. Component rules read these tokens and hold no colour. */
 
+@import './fonts.css';
+
+/* Infima sets its dark colours on `html[data-theme='dark']`, which beats `:root`,
+ * so both selectors carry the tokens and only the palette below changes. */
 :root,
-[data-theme='dark'] {
-  /* Brand */
-  --ifm-color-primary: #4b9df8;
-  --ifm-color-primary-dark: #2c8af6;
-  --ifm-color-primary-darker: #1d80f5;
-  --ifm-color-primary-darkest: #086abf;
-  --ifm-color-primary-light: #74b5fa;
-  --ifm-color-primary-lighter: #84befb;
-  --ifm-color-primary-lightest: #b3d6fc;
+html[data-theme='dark'] {
+  --page: #ffffff;
+  --ink: #19171c;
+  --ink-secondary: #6e6e73;
+  --tile: #f2f1f3;
+  --tile-hover: #e5e4e7;
+  --card: #ffffff;
+  --panel: #19171c;
+  --panel-text: #e8ebf2;
+  --panel-comment: #8f96a5;
+  --border: #e5e4e7;
+  --blue: #1a6fe6;
+  --blue-hover: #135bc4;
+  --blue-fill: #1a6fe6;
+  --sky: #dcebff;
+  --header: rgb(255 255 255 / 0.86);
+  --shadow: 0 20px 60px rgb(25 23 28 / 0.12);
+  --radius: 16px;
+  --radius-small: 12px;
 
-  /* Surfaces */
-  --ifm-background-color: #0c0e14;
-  --ifm-background-surface-color: #12151c;
-
-  /* Text */
-  --ifm-color-content: #b3bcd0;
-  --ifm-color-content-secondary: #6b7387;
-  --ifm-heading-color: #f3f5fa;
-
-  /* Code */
-  --ifm-code-background: #1a1f2b;
-  --ifm-code-font-size: 90%;
-  --docusaurus-highlighted-code-line-bg: rgba(75, 157, 248, 0.12);
-
-  /* Borders / TOC */
-  --ifm-toc-border-color: #232838;
-  --ifm-color-emphasis-200: #1c2030;
-  --ifm-color-emphasis-300: #232838;
-
-  /* Type */
-  --ifm-font-family-base:
-    -apple-system, BlinkMacSystemFont, 'Inter', system-ui, 'Segoe UI', Roboto, 'Helvetica Neue',
-    sans-serif;
-  --ifm-font-family-monospace:
-    'JetBrains Mono', 'SF Mono', ui-monospace, 'Fira Code', Menlo, Consolas, monospace;
-  --ifm-heading-font-family: var(--ifm-font-family-base);
+  --ifm-color-primary: var(--blue);
+  --ifm-color-primary-dark: var(--blue-hover);
+  --ifm-color-primary-darker: var(--blue-hover);
+  --ifm-color-primary-darkest: var(--blue-hover);
+  --ifm-color-primary-light: var(--blue);
+  --ifm-color-primary-lighter: var(--blue);
+  --ifm-color-primary-lightest: var(--blue);
+  --ifm-background-color: var(--page);
+  --ifm-background-surface-color: var(--card);
+  --ifm-navbar-background-color: var(--header);
+  --ifm-navbar-height: 68px;
+  --ifm-navbar-shadow: none;
+  --ifm-font-color-base: var(--ink);
+  --ifm-color-content: var(--ink);
+  --ifm-color-content-secondary: var(--ink-secondary);
+  --ifm-heading-color: var(--ink);
+  --ifm-link-color: var(--blue);
+  --ifm-link-hover-color: var(--blue-hover);
+  --ifm-toc-border-color: transparent;
+  --ifm-hr-background-color: var(--border);
+  --ifm-table-border-color: var(--border);
+  --ifm-table-stripe-background: transparent;
+  --ifm-code-background: var(--tile);
+  --ifm-code-font-size: 0.875em;
+  --ifm-code-border-radius: 6px;
+  --ifm-code-padding-horizontal: 0.35em;
+  --ifm-code-padding-vertical: 0.15em;
+  --ifm-pre-background: var(--panel);
+  --ifm-pre-border-radius: var(--radius);
+  --ifm-pre-padding: 1.25rem 1.4rem;
+  --ifm-global-radius: var(--radius-small);
+  --ifm-font-family-base: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --ifm-heading-font-family:
+    'Inter Display', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --ifm-font-family-monospace: 'Geist Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+  --ifm-font-size-base: 16px;
+  --ifm-line-height-base: 1.65;
+  --ifm-heading-font-weight: 700;
+  --ifm-h1-font-size: 2.75rem;
+  --ifm-h2-font-size: 1.75rem;
+  --ifm-h3-font-size: 1.25rem;
+  --ifm-menu-color: var(--ink-secondary);
+  --ifm-menu-color-active: var(--ink);
+  --ifm-menu-color-background-hover: var(--tile);
+  --ifm-menu-color-background-active: var(--tile);
+  --ifm-menu-link-padding-vertical: 0.42rem;
+  --ifm-menu-link-padding-horizontal: 0.75rem;
+  --ifm-breadcrumb-color-active: var(--ink);
+  --ifm-breadcrumb-item-background-active: transparent;
+  --ifm-container-width-xl: 1440px;
+  --doc-sidebar-width: 292px !important;
+  --docusaurus-highlighted-code-line-bg: rgb(106 170 255 / 0.16);
 }
 
-[data-theme='light'] {
-  --ifm-background-color: #fafafa;
-  --ifm-background-surface-color: #ffffff;
-  --ifm-color-content: #2b3142;
-  --ifm-color-content-secondary: #5b6378;
-  --ifm-heading-color: #0c0e14;
-  --ifm-code-background: #f1f3f8;
-  --ifm-toc-border-color: #e3e6ee;
-  --ifm-color-emphasis-200: #eef0f5;
-  --ifm-color-emphasis-300: #e3e6ee;
+html[data-theme='dark'] {
+  --page: #0e1014;
+  --ink: #f3f2f5;
+  --ink-secondary: #aeadb5;
+  --tile: #19191f;
+  --tile-hover: #232329;
+  --card: #292931;
+  --panel: #191b21;
+  --border: #2e2d35;
+  --blue: #6aaaff;
+  --blue-hover: #93c2ff;
+  --sky: #152740;
+  --header: rgb(14 16 20 / 0.86);
+  --shadow: 0 20px 60px rgb(0 0 0 / 0.4);
 }
+
+html {
+  scroll-padding-top: 88px;
+}
+
+body {
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+
+/* ---------- Header ---------- */
 
 .navbar {
-  height: 72px;
-  padding: 0 clamp(1.25rem, 4vw, 4rem);
-  border-bottom: 1px solid var(--ifm-color-emphasis-200);
-  background: var(--ifm-background-surface-color);
-  box-shadow: none;
-}
-
-.navbar__inner {
-  max-width: 1720px;
-  margin: 0 auto;
+  padding: 0 28px;
+  border-bottom: 1px solid var(--border);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
 }
 
 .navbar__brand {
-  margin-right: auto;
-  color: var(--ifm-heading-color);
-  font-weight: 700;
+  margin-right: 28px;
 }
 
 .navbar__logo {
-  width: 32px;
-  height: 32px;
-  margin-right: 0.75rem;
+  width: auto;
+  height: 28px;
+  margin: 0 10px 0 0;
 }
 
-.navbar__logo img {
-  display: block;
-  border-radius: 2px;
+.navbar__link {
+  padding: 6px 12px;
+  border-radius: 999px;
+  color: var(--ink-secondary);
+  font-size: 0.94rem;
+  font-weight: 550;
 }
 
-.navbar__title {
-  font-size: 1.125rem;
-  letter-spacing: 0;
+.navbar__link:hover {
+  background: var(--tile);
+  color: var(--ink);
+}
+
+.navbar__link--active {
+  color: var(--ink);
 }
 
 .navbar__items--right {
-  gap: clamp(1rem, 2vw, 1.75rem);
+  gap: 4px;
 }
 
-.navbar__items--right > .navbar__link {
-  padding: 0;
-  color: var(--ifm-color-content-secondary);
-  font-size: 0.95rem;
-  font-weight: 700;
-  letter-spacing: 0;
-}
-
-.navbar__items--right > .navbar__link:hover,
-.navbar__items--right > .navbar__link--active {
-  color: var(--ifm-heading-color);
-}
-
-.navbar__items--right > .navbar__link--active {
-  color: var(--ifm-color-primary);
-}
-
-.navbar__items--right > .navbar__link--cta {
-  min-height: 40px;
-  padding: 0.55rem 1rem;
-  border-radius: 8px;
-  background: var(--ifm-color-primary);
-  color: #f8fbff;
-}
-
-.navbar__items--right > .navbar__link--cta:hover,
-.navbar__items--right > .navbar__link--cta.navbar__link--active {
-  background: var(--ifm-color-primary-dark);
-  color: #f8fbff;
-}
-
-.navbar__items--right > .navbar__link [class*='iconExternalLink'] {
+.navbar__link svg {
   display: none;
 }
 
-.navbar__search,
-.navbar__items--right > div[class*='colorModeToggle'] {
-  display: none;
+.navbar__link.navbar__download {
+  margin-left: 8px;
+  padding: 8px 18px;
+  background: var(--blue-fill);
+  color: #ffffff;
 }
 
-@media (max-width: 996px) {
-  .navbar {
-    height: 64px;
-    padding: 0 1rem;
-  }
-
-  .navbar__items--right {
-    gap: 0.75rem;
-  }
-
-  .navbar__items--right > .navbar__link:not(.navbar__link--cta) {
-    display: none;
-  }
+.navbar__link.navbar__download:hover {
+  background: #135bc4;
 }
 
-.introDemo {
-  margin: 2rem 0;
-  overflow: hidden;
-  border: 1px solid var(--ifm-color-emphasis-200);
-  border-radius: 8px;
-  background: #0a0d13;
-  box-shadow: 0 18px 48px rgb(0 0 0 / 24%);
+.navbar .navbar__search-input {
+  width: 220px;
+  height: 38px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background-color: var(--tile);
+  color: var(--ink);
+  font-size: 0.94rem;
 }
 
-.asciinemaDemo,
-.asciinemaDemo .ap-player,
-.asciinemaDemo .ap-wrapper {
-  width: 100%;
-  background: #0a0d13;
+/* The search plugin draws its icon in black. */
+html[data-theme='dark'] .navbar .navbar__search-input {
+  background-image: url("data:image/svg+xml;utf8,<svg fill='%23aeadb5' xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' height='16px' width='16px'><path d='M6.02945,10.20327a4.17382,4.17382,0,1,1,4.17382-4.17382A4.15609,4.15609,0,0,1,6.02945,10.20327Zm9.69195,4.2199L10.8989,9.59979A5.88021,5.88021,0,0,0,12.058,6.02856,6.00467,6.00467,0,1,0,9.59979,10.8989l4.82338,4.82338a.89729.89729,0,0,0,1.29912,0,.89749.89749,0,0,0-.00087-1.29909Z'/></svg>");
+}
+
+.navbar .navbar__search-input::placeholder {
+  color: var(--ink-secondary);
+}
+
+.navbar .navbar__search-input:focus {
+  border-color: var(--blue);
+  outline: none;
+}
+
+.navbar-sidebar {
+  background: var(--page);
+}
+
+/* The mobile menu holds the page over it, which a blurred parent would clip. */
+.navbar-sidebar--show {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* ---------- Sidebar ---------- */
+
+.theme-doc-sidebar-container {
+  border-right: 1px solid var(--border) !important;
+}
+
+.menu {
+  padding: 22px 14px 40px 20px !important;
+  font-size: 0.92rem;
+  scrollbar-width: thin;
+}
+
+.menu__link {
+  border-radius: 9px;
+  line-height: 1.35;
+}
+
+.menu__link--active:not(.menu__link--sublist) {
+  font-weight: 600;
+}
+
+.theme-doc-sidebar-item-category-level-1 {
+  margin-bottom: 6px;
+}
+
+.theme-doc-sidebar-item-category-level-1 > .menu__list-item-collapsible > .menu__link {
+  color: var(--ink);
+  font-weight: 650;
+}
+
+.menu__caret::before,
+.menu__link--sublist-caret::after {
+  width: 1rem;
+  height: 1rem;
+  min-width: 1rem;
+  background-size: 1.4rem 1.4rem;
+  opacity: 0.5;
+}
+
+.menu__list-item-collapsible--active,
+.menu__list-item-collapsible:hover {
+  background: var(--tile);
+}
+
+.menu__list .menu__list {
+  margin-top: 2px;
+  padding-left: 8px;
+}
+
+/* ---------- Page ---------- */
+
+[class*='docItemContainer'] {
+  max-width: 780px;
+  margin: 0 auto;
+}
+
+.theme-doc-markdown {
+  margin-top: 6px;
+}
+
+.markdown {
+  --ifm-h1-vertical-rhythm-bottom: 0.8;
+  --ifm-leading: 1.15rem;
+}
+
+.markdown h1:first-child {
+  --ifm-h1-font-size: clamp(2.1rem, 4vw, 2.75rem);
+  letter-spacing: -0.032em;
+  line-height: 1.08;
+  text-wrap: balance;
+}
+
+.markdown > h2 {
+  --ifm-h2-font-size: 1.7rem;
+  margin-top: 3rem;
+  letter-spacing: -0.022em;
+  line-height: 1.2;
+}
+
+.markdown > h3 {
+  margin-top: 2.1rem;
+  letter-spacing: -0.012em;
+}
+
+.markdown a:not([class]) {
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--blue) 35%, transparent);
+  text-underline-offset: 3px;
+}
+
+.markdown a:not([class]):hover {
+  text-decoration-color: currentcolor;
+}
+
+.markdown li + li {
+  margin-top: 0.45rem;
+}
+
+.markdown li::marker {
+  color: var(--ink-secondary);
+}
+
+code {
   border: 0;
 }
 
-.asciinemaDemo .ap-control-bar {
-  display: none !important;
+.markdown a code {
+  color: inherit;
 }
 
-/* Webhooks guide: keep every table column except the last (prose) one on a
- * single line, so values such as `✓ passing` never break at their space. The
- * prose column keeps a readable minimum width; on a narrow screen the table
- * scrolls horizontally (Docusaurus tables do) instead of squeezing it. */
-.docs-doc-id-guides\/webhooks .markdown table td:not(:last-child) {
+.markdown table {
+  display: block;
+  width: 100%;
+  overflow-x: auto;
+  font-size: 0.92rem;
+}
+
+.markdown table thead tr {
+  border-bottom: 1px solid var(--border);
+}
+
+.markdown table th {
+  padding: 0.6rem 1.2rem 0.6rem 0;
+  border: 0;
+  color: var(--ink-secondary);
+  font-weight: 550;
+  text-align: left;
   white-space: nowrap;
 }
 
-.docs-doc-id-guides\/webhooks .markdown table td:last-child {
-  min-width: 16rem;
+.markdown table td {
+  min-width: 130px;
+  padding: 0.7rem 1.2rem 0.7rem 0;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+
+.markdown table td:last-child {
+  width: 100%;
+  min-width: 220px;
+}
+
+/* A prompt is prose, so it wraps instead of scrolling sideways. */
+[role='tabpanel'] .language-text code {
+  white-space: pre-wrap;
+}
+
+@media (min-width: 997px) {
+  .markdown table td:first-child code {
+    white-space: nowrap;
+  }
+}
+
+.markdown details {
+  border: 1px solid var(--border);
+  background: transparent;
+  color: inherit;
+  box-shadow: none;
+  --ifm-alert-border-color: var(--border);
+}
+
+/* ---------- Code ---------- */
+
+.theme-code-block {
+  border-radius: var(--radius);
+  box-shadow: none;
+}
+
+[class*='codeBlockTitle'] {
+  border-bottom-color: rgb(255 255 255 / 0.08) !important;
+  background: var(--panel);
+  color: var(--panel-comment);
+}
+
+/* ---------- Tabs ---------- */
+
+.tabs {
+  gap: 4px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--tile);
+}
+
+.tabs__item {
+  padding: 5px 14px;
+  border: 0;
+  border-radius: 999px;
+  color: var(--ink-secondary);
+  font-size: 0.88rem;
+  font-weight: 550;
+}
+
+.tabs__item:hover {
+  background: var(--tile-hover);
+}
+
+.tabs__item--active {
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: 0 1px 3px rgb(25 23 28 / 0.14);
+}
+
+.tabs-container > .margin-top--md {
+  margin-top: 0.75rem !important;
+}
+
+.commandTabs__app {
+  margin: 0;
+  padding: 1.1rem 1.4rem;
+  border-radius: var(--radius);
+  background: var(--tile);
+}
+
+/* ---------- Notes ---------- */
+
+.theme-admonition {
+  padding: 1rem 1.25rem;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--tile);
+  box-shadow: none;
+  color: var(--ink);
+}
+
+.theme-admonition a {
+  --ifm-alert-foreground-color: var(--blue);
+  color: var(--blue);
+}
+
+.theme-admonition-tip,
+.theme-admonition-info {
+  background: var(--sky);
+}
+
+.theme-admonition [class*='admonitionHeading'] {
+  font-size: 0.94rem;
+  font-weight: 650;
+  text-transform: none;
+}
+
+.theme-admonition [class*='admonitionIcon'] svg {
+  width: 1.1em;
+  height: 1.1em;
+  fill: currentcolor;
+}
+
+/* ---------- Breadcrumbs and page actions ---------- */
+
+.pageTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 36px;
+  margin: 6px 0 14px;
+}
+
+.pageTop .breadcrumbs {
+  font-size: 0.88rem;
+}
+
+.pageTop nav {
+  margin-bottom: 0;
+}
+
+.breadcrumbs__link {
+  padding-left: 0;
+  background: transparent !important;
+  color: var(--ink-secondary);
+}
+
+.pageActions {
+  display: flex;
+  flex-shrink: 0;
+  gap: 6px;
+}
+
+.pageActions a,
+.pageActions button {
+  padding: 5px 13px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-secondary);
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 550;
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.pageActions a:hover,
+.pageActions button:hover {
+  background: var(--tile);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+/* ---------- On this page, previous and next ---------- */
+
+.table-of-contents {
+  padding-top: 22px;
+  font-size: 0.84rem;
+}
+
+.table-of-contents__link {
+  color: var(--ink-secondary);
+}
+
+.table-of-contents__link:hover,
+.table-of-contents__link--active {
+  color: var(--ink);
+}
+
+.table-of-contents__link code {
+  background: none;
+  padding: 0;
+}
+
+.pagination-nav__link {
+  border-color: var(--border);
+  border-radius: var(--radius);
+}
+
+.pagination-nav__sublabel {
+  color: var(--ink-secondary);
+}
+
+/* ---------- Pictures ---------- */
+
+.shot {
+  margin: 1.8rem 0;
+}
+
+.shot__stage {
+  display: flex;
+  justify-content: center;
+  overflow: hidden;
+  padding: clamp(14px, 4vw, 34px);
+  border-radius: 20px;
+  background: var(--sky);
+}
+
+.shot__stage img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: 10px;
+  box-shadow: var(--shadow);
+}
+
+.shot--wide .shot__stage {
+  padding: clamp(14px, 4vw, 34px) 0 0 clamp(14px, 4vw, 34px);
+}
+
+.shot--wide .shot__stage img {
+  border-radius: 10px 0 0;
+}
+
+.shot--phone .shot__stage img {
+  width: 264px;
+  border-radius: 34px;
+}
+
+.shot--watch .shot__stage img {
+  width: 190px;
+  border-radius: 40px;
+}
+
+.shot figcaption {
+  margin-top: 0.7rem;
+  color: var(--ink-secondary);
+  font-size: 0.88rem;
+}
+
+.shotRow {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 16px;
+  margin: 1.8rem 0;
+}
+
+.shotRow .shot {
+  margin: 0;
+}
+
+[data-theme='light'] .shot__dark,
+[data-theme='dark'] .shot__light {
+  display: none !important;
+}
+
+.terminalDemo {
+  overflow: hidden;
+  margin: 1.8rem 0;
+  border-radius: var(--radius);
+  background: #121314;
+}
+
+/* ---------- Cards ---------- */
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 14px;
+  margin: 1.4rem 0 2rem;
+}
+
+.cards .card {
+  display: block;
+  padding: 1.25rem 1.35rem 1.35rem;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--tile);
+  box-shadow: none;
+  color: var(--ink-secondary);
+  font-size: 0.94rem;
+  line-height: 1.5;
+  text-decoration: none;
+  transition: background-color 0.15s ease;
+}
+
+.cards .card:hover {
+  background: var(--tile-hover);
+}
+
+.card__title {
+  display: block;
+  margin-bottom: 0.3rem;
+  color: var(--ink);
+  font-size: 1.02rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.card__text p {
+  margin: 0;
+}
+
+kbd {
+  padding: 0.1em 0.45em;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--tile);
+  box-shadow: none;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 0.85em;
+}
+
+/* ---------- Footer ---------- */
+
+.footer {
+  --ifm-footer-background-color: transparent;
+  --ifm-footer-color: var(--ink-secondary);
+  --ifm-footer-title-color: var(--ink);
+  --ifm-footer-link-color: var(--ink-secondary);
+  --ifm-footer-link-hover-color: var(--ink);
+  padding: 48px 28px 40px;
+  border-top: 1px solid var(--border);
+  font-size: 0.9rem;
+}
+
+.footer__title {
+  font-size: 0.9rem;
+  font-weight: 650;
+}
+
+.footer__copyright {
+  margin-top: 28px;
+  color: var(--ink-secondary);
+  font-size: 0.84rem;
+  text-align: left;
+}
+
+.footer__link-item svg {
+  display: none;
+}
+
+@media (width <= 996px) {
+  .navbar {
+    padding: 0 16px;
+  }
+
+  .pageTop .breadcrumbs {
+    display: none;
+  }
+
+  .pageTop {
+    justify-content: flex-end;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    scroll-behavior: auto !important;
+    transition: none !important;
+  }
 }

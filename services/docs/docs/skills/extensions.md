@@ -1,148 +1,126 @@
 ---
-title: Extension System
-description: How repo-local extensions add behaviour to a core boss-* skill without editing its body, and the extension roles available.
+title: Extend the skills
+description: Add your own step to a Bossanova skill, such as an extra check, a release or a way to write plans, without changing the skill.
 slug: /skills/extensions
 ---
 
-# Extension System
+An extension is a small skill in your repository that one of ours calls at the right moment. Your team gets it with the code, and an update of Bossanova doesn't touch it.
 
-A core `boss-*` skill ships a project-agnostic workflow. The **extension system**
-lets one repository plug in its own behaviour (an extra plan reviewer, a pre-review polish
-pass, end-of-run notes) without editing the skill body
-and without forcing that behaviour on any other repo. Extensions live in the
-repository, are discovered at run time, and an absent extension is a silent no-op.
+## An example {#example}
 
-## The model: core + repo-local extension
+This one makes sure that verify checks your translations. Save it as `.claude/skills/boss-verify-translations/SKILL.md`:
 
-Every core skill discovers its extensions from the repository's own
-`.claude/skills/` directory. Because a Bossanova worktree (including cron
-checkouts) runs with its working directory set to the worktree, and the repo commits
-its extensions, every checkout carries and finds its own add-ons. The core skills are
-installed globally; the extensions live in the repository.
-
-## Naming convention
-
-An extension of a core skill named `<core>` is a skill directory named
-`<core>-<suffix>` under `.claude/skills/`. For example, a polish pass for
-`boss-build` is `.claude/skills/boss-build-comments/`.
-
-## The `x-boss-extension` discovery marker
-
-The name prefix is not enough on its own. A directory is only treated as an extension
-when its `SKILL.md` frontmatter carries an `x-boss-extension` marker block:
-
-```yaml
+```markdown
+---
+name: boss-verify-translations
+description: Checks that every text has a translation.
+disable-model-invocation: true
 x-boss-extension:
-  extends: boss-build
-  role: polish
-  order: 50
+  extends: boss-verify
+  role: verify
+  order: 40
+---
+
+Run `pnpm run i18n:check` in the worktree you are given.
+
+- If it passes, answer `pass` and name the command as evidence.
+- If it fails, answer `fail` with one finding for each missing text.
+- If the pull request changes no texts, answer `abstain`.
+
+Don't change any files.
 ```
 
-- `extends` — the core skill this extension joins. An extension is only accepted when
-  `extends` equals the core being discovered.
-- `role` — one of the roles below; it decides which pipeline the extension
-  plugs into.
-- `order` — optional integer run order, default `100`. Extensions run in ascending
-  `(order, name)` order, so runs are reproducible regardless of filesystem
-  enumeration.
-- `modes`: the run modes the extension is discovered in, a comma-separated subset of
-  `interactive` and `headless` (for example `modes: interactive`). Absent means every mode. A
-  present but unusable value (empty, or a token outside that set) is skipped as `invalid-modes`
-  rather than read as "every mode". When a caller passes `--mode`, an extension whose `modes` omits
-  it is skipped as `mode-not-declared`.
+Commit it. From then on, `boss-verify` runs it for every pull request once it is on your main branch.
 
-### Discovery command
+## The rules {#rules}
 
-Each core discovers its extensions by shelling out to the shipped helper:
+- The folder's name starts with the skill it extends: `boss-verify-translations`, `boss-build-tidy`.
+- `extends` names that skill, and `role` says where the extension joins in.
+- `order` decides which goes first. Small numbers come first, and without one it is `100`.
+- `modes: interactive` runs it only when somebody is there. `headless` is for scheduled runs.
+- Extensions are found in `.claude/skills` and `.codex/skills`.
 
-```bash
-node scripts/skills/skill-extensions.mjs discover --core <core> --role <role> --json
-```
+## What you can add {#roles}
 
-It prints an ordered `extensions` array of matched descriptors plus a `skipped` array
-recording any directory that was excluded and why. With nothing installed it prints
-`{"extensions":[],"skipped":[]}` and exits `0`, never an error.
+| `role`           | Extends        | When it runs                                                             |
+| ---------------- | -------------- | ------------------------------------------------------------------------ |
+| `draft`          | `boss-plan`    | Instead of our way to write a plan                                       |
+| `plan-reviewer`  | `boss-plan`    | Once the plan is written, as one more reader                             |
+| `polish`         | `boss-build`   | After building, before the review. May commit                            |
+| `knowledge`      | `boss-build`   | Before the pull request, to save what was learned. May commit            |
+| `notes`          | `boss-build`   | At the very end, to report somewhere                                     |
+| `verify`         | `boss-verify`  | For each pull request, to say whether it is fine                         |
+| `proof-describe` | `boss-verify`  | To explain a kind of change on [the review page](/sessions/review-pages) |
+| `proof-section`  | `boss-verify`  | To add a section to the review page                                      |
+| `proof-media`    | `boss-verify`  | To add pictures and recordings                                           |
+| `release`        | `boss-release` | To bring a commit to an environment                                      |
 
-Passing `--mode <interactive|headless>` names the run mode the caller is in. Omitting it applies
-no mode filter; an unknown value exits `2` before scanning.
+## What it receives {#input}
 
-Each `skipped` entry carries four fields: the extension `name`, the human `reason`, a stable `code`
-to branch on, and a `deliberate` classification.
+Your extension gets a short JSON document with the `role`, the skill that calls it (`core`), a `context`, a folder for temporary files (`runTmp`) and the file to write the answer to (`outPath`). The `context` depends on the role:
+
+| `role`          | In `context`                                                                                     |
+| --------------- | ------------------------------------------------------------------------------------------------ |
+| `draft`         | `mode`, `planPath`, `ticket`, and `designDoc` if there is one                                    |
+| `plan-reviewer` | `planPath`, `ticket`                                                                             |
+| `polish`        | `mergeBase`, `planPath`                                                                          |
+| `knowledge`     | `mode`, `core`, `planPath`, `mergeBase`, `head`, `repoId`                                        |
+| `notes`         | `mode`, `core`, `outcome`, `repoId`, `observationPath`, and `runId` if there is one              |
+| `verify`        | `pr`, `headSha`, `baseSha`, `changedPaths`, `ticket`, and `range` and `intent` if they are known |
+| `release`       | `environment`, `fromRef`, `toRef`, `commits`                                                     |
+
+## What it has to answer {#answers}
+
+### verify {#verify}
 
 ```json
 {
-  "extensions": [],
-  "skipped": [
-    {
-      "name": "boss-build-comments",
-      "reason": "invalid \"modes\" (expected a comma-separated subset of interactive, headless)",
-      "code": "invalid-modes",
-      "deliberate": false
-    },
-    {
-      "name": "boss-review-helper",
-      "reason": "missing x-boss-extension marker",
-      "code": "missing-marker",
-      "deliberate": true
-    }
-  ]
+  "ok": true,
+  "extension": "boss-verify-translations",
+  "role": "verify",
+  "verdict": "pass",
+  "evidence": [{ "kind": "test", "ref": "pnpm run i18n:check" }],
+  "findings": []
 }
 ```
 
-`deliberate: true` means the skip is the contract working as designed: the directory is a
-same-prefix skill that simply is not an extension of this core — a markerless helper, or one
-extending a core that this one's prefix merely nests into (`boss-` also matches `boss-plan-notes`),
-or an extension that declared it does not run in the requested `--mode`. Reporting it would cry
-wolf on every run. Only three codes are classified that way (`missing-marker`, `extends-other-core`
-and `mode-not-declared`).
+| `verdict` | Meaning                                                                                                                                                           |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pass`    | It is fine. There has to be evidence                                                                                                                              |
+| `fail`    | It isn't. There has to be at least one finding with a `title`                                                                                                     |
+| `human`   | A person has to look. Add evidence, and `human-review:security`, `human-review:database` or `human-review:ui` as the `reason`. Any other reason counts as a crash |
+| `wait`    | Ask again later. Add a `reason` such as `stack-busy`                                                                                                              |
+| `abstain` | This has nothing to do with me                                                                                                                                    |
 
-A wrong `extends` is **not** one of them. An extension of `<core>` is a directory named
-`<core>-<suffix>`, so `boss-review-x` declaring `extends: boss-plan` is unreachable from
-`boss-plan` too, so nothing anywhere would report it. That case gets its own reportable code,
-`extends-unrelated-core`, with the same `reason` sentence.
+If the extension crashes, takes too long or gives a `pass` without evidence, the pull request waits for a person. Write `optional: true` next to `role` if it shouldn't.
 
-Every other code is a real misconfiguration, and a core **must record each one** as
-`extension <name>: skipped (<reason>)` in its ledger, at every site that calls `discover`. A
-misconfigured extension that vanishes with no ledger line is indistinguishable from one that was
-never installed, so the core's fallback tier reads as though it had always been the intended tier.
-Recording is all that is due; a discovery skip is never fatal and never changes control flow.
+### release {#release}
 
-## Extension roles
+Say which environments there are, in order:
 
-Each role attaches to a specific core skill and plugs into a
-specific step of that core's pipeline.
+```yaml
+x-boss-extension:
+  extends: boss-release
+  role: release
+  environments: staging, production
+```
 
-| Role            | Extends       | What it adds                                                                                      | Example extension                |
-| --------------- | ------------- | ------------------------------------------------------------------------------------------------- | -------------------------------- |
-| `surface`       | —             | An extra declarative evidence surface. The role stays in the schema; no in-repo core reads it.    | —                                |
-| `plan-reviewer` | `boss-plan`   | An extra plan-review voice scoped to plan sections.                                               | `boss-plan-<reviewer>`           |
-| `agent-driver`  | —             | A bespoke, code-driven evidence surface. The role stays in the schema; no in-repo core reads it.  | —                                |
-| `draft`         | `boss-plan`   | The plan-drafting methodology `boss-plan` runs to write the plan.                                 | `boss-plan-compound-engineering` |
-| `polish`        | `boss-build`  | A pre-review pass that tidies the implemented branch; review sees its commits.                    | `boss-build-comments`            |
-| `notes`         | `boss-build`  | Post-terminal persistence of end-of-run notes to an external store.                               | `boss-build-notes`               |
-| `knowledge`     | `boss-build`  | Pre-PR capture of what the run learned, committed as an artifact inside the PR.                   | `boss-build-knowledge`           |
-| `verify`        | `boss-verify` | A verification judgment on one PR head: `pass` with evidence, `fail` with findings, or `abstain`. | `boss-verify-<verifier>`         |
+It gets one environment and the commits for it, does the release, and answers:
 
-The `plan-reviewer` and `verify` roles have no default Bossanova extension
-shipped; their example names above are illustrative of the `<core>-<suffix>` convention. Every
-other role has a concrete reference extension committed under `.claude/skills/`.
+```json
+{ "action": "released", "reason": "Deployed", "ref": "0123456789abcdef0123456789abcdef01234567" }
+```
 
-## Graceful degradation
+`action` can also be `skipped` or `needs-human`. Production is only offered what staging already has.
 
-Extensions are additive and never load-bearing:
+## If it doesn't run {#problems}
 
-- **No extension installed** for a core → the phase is a silent no-op; the core runs
-  exactly as if the extension system were not present.
-- A **malformed extension** (bad frontmatter, wrong `extends`, or a mismatched `role`) is
-  recorded in the discovery `skipped` array and passed over with a warning; likewise an
-  extension that is discovered but returns a failing result at run time is skipped by the
-  core rather than folded in. Neither is ever a hard failure; it can never abort a core run
-  or block a merge.
-- Where a core defines a **fallback tier**, it uses that when no extension **ran
-  successfully**, not merely when none was discovered. A discovered extension that fails to
-  load or returns no valid result is recorded as skipped and the core falls through to the
-  next tier, so the layer is never silently dropped.
+Ask which extensions are found:
 
-Because discovery is repo-local and degradation is silent, a repository can adopt the
-`boss-*` cores as-is and add its own extensions incrementally, while other repos that
-install the same cores inherit none of them.
+```bash
+node ~/.claude/skills/boss-verify/toolbox/skill-extensions.mjs discover --core boss-verify --role verify --json
+```
+
+Those under `skipped` come with a reason. The usual ones are a wrong `extends`, or a comment behind a value in the header.
+
+An extension of `boss-plan` or `boss-build` that fails is left out, and the work goes on.

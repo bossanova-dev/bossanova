@@ -4971,8 +4971,11 @@ type ReadTranscriptRequest struct {
 	// should_include_activity asks for steps, events and questions as their own
 	// ChatMessage kinds, with harness wrappers removed (see ChatMessage).
 	ShouldIncludeActivity bool `protobuf:"varint,4,opt,name=should_include_activity,json=shouldIncludeActivity,proto3" json:"should_include_activity,omitempty"`
-	unknownFields         protoimpl.UnknownFields
-	sizeCache             protoimpl.SizeCache
+	// known_revision is the revision of the last answer to this same request. The
+	// plugin answers with nothing but the same revision while it still holds.
+	KnownRevision string `protobuf:"bytes,5,opt,name=known_revision,json=knownRevision,proto3" json:"known_revision,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ReadTranscriptRequest) Reset() {
@@ -5033,6 +5036,13 @@ func (x *ReadTranscriptRequest) GetShouldIncludeActivity() bool {
 	return false
 }
 
+func (x *ReadTranscriptRequest) GetKnownRevision() string {
+	if x != nil {
+		return x.KnownRevision
+	}
+	return ""
+}
+
 type ReadTranscriptResponse struct {
 	state              protoimpl.MessageState `protogen:"open.v1"`
 	Messages           []*ChatMessage         `protobuf:"bytes,1,rep,name=messages,proto3" json:"messages,omitempty"`
@@ -5040,8 +5050,11 @@ type ReadTranscriptResponse struct {
 	Exists             bool                   `protobuf:"varint,3,opt,name=exists,proto3" json:"exists,omitempty"`                                                    // false when no transcript file is found
 	// Error ending the newest turn; empty for clean/running turns or unsupported runners.
 	LastTurnErrorMessage string `protobuf:"bytes,4,opt,name=last_turn_error_message,json=lastTurnErrorMessage,proto3" json:"last_turn_error_message,omitempty"`
-	unknownFields        protoimpl.UnknownFields
-	sizeCache            protoimpl.SizeCache
+	// revision changes whenever the transcript may have. Empty when the plugin
+	// cannot tell without reading it.
+	Revision      string `protobuf:"bytes,5,opt,name=revision,proto3" json:"revision,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ReadTranscriptResponse) Reset() {
@@ -5098,6 +5111,13 @@ func (x *ReadTranscriptResponse) GetExists() bool {
 func (x *ReadTranscriptResponse) GetLastTurnErrorMessage() string {
 	if x != nil {
 		return x.LastTurnErrorMessage
+	}
+	return ""
+}
+
+func (x *ReadTranscriptResponse) GetRevision() string {
+	if x != nil {
+		return x.Revision
 	}
 	return ""
 }
@@ -7093,17 +7113,19 @@ const file_bossanova_v1_plugin_proto_rawDesc = "" +
 	"\bwork_dir\x18\x01 \x01(\tR\aworkDir\x12(\n" +
 	"\x10agent_session_id\x18\x02 \x01(\tR\x0eagentSessionId\"2\n" +
 	"\x18TranscriptExistsResponse\x12\x16\n" +
-	"\x06exists\x18\x01 \x01(\bR\x06exists\"\xb7\x01\n" +
+	"\x06exists\x18\x01 \x01(\bR\x06exists\"\xde\x01\n" +
 	"\x15ReadTranscriptRequest\x12\x19\n" +
 	"\bwork_dir\x18\x01 \x01(\tR\aworkDir\x12(\n" +
 	"\x10agent_session_id\x18\x02 \x01(\tR\x0eagentSessionId\x12!\n" +
 	"\fmax_messages\x18\x03 \x01(\x05R\vmaxMessages\x126\n" +
-	"\x17should_include_activity\x18\x04 \x01(\bR\x15shouldIncludeActivity\"\xd0\x01\n" +
+	"\x17should_include_activity\x18\x04 \x01(\bR\x15shouldIncludeActivity\x12%\n" +
+	"\x0eknown_revision\x18\x05 \x01(\tR\rknownRevision\"\xec\x01\n" +
 	"\x16ReadTranscriptResponse\x125\n" +
 	"\bmessages\x18\x01 \x03(\v2\x19.bossanova.v1.ChatMessageR\bmessages\x120\n" +
 	"\x14final_assistant_text\x18\x02 \x01(\tR\x12finalAssistantText\x12\x16\n" +
 	"\x06exists\x18\x03 \x01(\bR\x06exists\x125\n" +
-	"\x17last_turn_error_message\x18\x04 \x01(\tR\x14lastTurnErrorMessage\"c\n" +
+	"\x17last_turn_error_message\x18\x04 \x01(\tR\x14lastTurnErrorMessage\x12\x1a\n" +
+	"\brevision\x18\x05 \x01(\tR\brevision\"c\n" +
 	"\x1cProbeProgressLivenessRequest\x12\x19\n" +
 	"\bwork_dir\x18\x01 \x01(\tR\aworkDir\x12(\n" +
 	"\x10agent_session_id\x18\x02 \x01(\tR\x0eagentSessionId\"\x8f\x02\n" +

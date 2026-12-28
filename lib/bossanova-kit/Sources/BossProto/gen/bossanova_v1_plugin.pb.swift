@@ -2226,6 +2226,10 @@ public nonisolated struct Bossanova_V1_ReadTranscriptRequest: Sendable {
   /// ChatMessage kinds, with harness wrappers removed (see ChatMessage).
   public var shouldIncludeActivity: Bool = false
 
+  /// known_revision is the revision of the last answer to this same request. The
+  /// plugin answers with nothing but the same revision while it still holds.
+  public var knownRevision: String = String()
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -2246,6 +2250,10 @@ public nonisolated struct Bossanova_V1_ReadTranscriptResponse: Sendable {
 
   /// Error ending the newest turn; empty for clean/running turns or unsupported runners.
   public var lastTurnErrorMessage: String = String()
+
+  /// revision changes whenever the transcript may have. Empty when the plugin
+  /// cannot tell without reading it.
+  public var revision: String = String()
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -5795,7 +5803,7 @@ nonisolated extension Bossanova_V1_TranscriptExistsResponse: SwiftProtobuf.Messa
 
 nonisolated extension Bossanova_V1_ReadTranscriptRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".ReadTranscriptRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}work_dir\0\u{3}agent_session_id\0\u{3}max_messages\0\u{3}should_include_activity\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}work_dir\0\u{3}agent_session_id\0\u{3}max_messages\0\u{3}should_include_activity\0\u{3}known_revision\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -5807,6 +5815,7 @@ nonisolated extension Bossanova_V1_ReadTranscriptRequest: SwiftProtobuf.Message,
       case 2: try { try decoder.decodeSingularStringField(value: &self.agentSessionID) }()
       case 3: try { try decoder.decodeSingularInt32Field(value: &self.maxMessages) }()
       case 4: try { try decoder.decodeSingularBoolField(value: &self.shouldIncludeActivity) }()
+      case 5: try { try decoder.decodeSingularStringField(value: &self.knownRevision) }()
       default: break
       }
     }
@@ -5825,6 +5834,9 @@ nonisolated extension Bossanova_V1_ReadTranscriptRequest: SwiftProtobuf.Message,
     if self.shouldIncludeActivity != false {
       try visitor.visitSingularBoolField(value: self.shouldIncludeActivity, fieldNumber: 4)
     }
+    if !self.knownRevision.isEmpty {
+      try visitor.visitSingularStringField(value: self.knownRevision, fieldNumber: 5)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -5833,6 +5845,7 @@ nonisolated extension Bossanova_V1_ReadTranscriptRequest: SwiftProtobuf.Message,
     if lhs.agentSessionID != rhs.agentSessionID {return false}
     if lhs.maxMessages != rhs.maxMessages {return false}
     if lhs.shouldIncludeActivity != rhs.shouldIncludeActivity {return false}
+    if lhs.knownRevision != rhs.knownRevision {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -5840,7 +5853,7 @@ nonisolated extension Bossanova_V1_ReadTranscriptRequest: SwiftProtobuf.Message,
 
 nonisolated extension Bossanova_V1_ReadTranscriptResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".ReadTranscriptResponse"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}messages\0\u{3}final_assistant_text\0\u{1}exists\0\u{3}last_turn_error_message\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}messages\0\u{3}final_assistant_text\0\u{1}exists\0\u{3}last_turn_error_message\0\u{1}revision\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -5852,6 +5865,7 @@ nonisolated extension Bossanova_V1_ReadTranscriptResponse: SwiftProtobuf.Message
       case 2: try { try decoder.decodeSingularStringField(value: &self.finalAssistantText) }()
       case 3: try { try decoder.decodeSingularBoolField(value: &self.exists) }()
       case 4: try { try decoder.decodeSingularStringField(value: &self.lastTurnErrorMessage) }()
+      case 5: try { try decoder.decodeSingularStringField(value: &self.revision) }()
       default: break
       }
     }
@@ -5870,6 +5884,9 @@ nonisolated extension Bossanova_V1_ReadTranscriptResponse: SwiftProtobuf.Message
     if !self.lastTurnErrorMessage.isEmpty {
       try visitor.visitSingularStringField(value: self.lastTurnErrorMessage, fieldNumber: 4)
     }
+    if !self.revision.isEmpty {
+      try visitor.visitSingularStringField(value: self.revision, fieldNumber: 5)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -5878,6 +5895,7 @@ nonisolated extension Bossanova_V1_ReadTranscriptResponse: SwiftProtobuf.Message
     if lhs.finalAssistantText != rhs.finalAssistantText {return false}
     if lhs.exists != rhs.exists {return false}
     if lhs.lastTurnErrorMessage != rhs.lastTurnErrorMessage {return false}
+    if lhs.revision != rhs.revision {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

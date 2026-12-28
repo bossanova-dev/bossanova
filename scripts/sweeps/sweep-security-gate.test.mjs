@@ -495,7 +495,7 @@ test('isDirectDependency handles relative subdir paths, workspace members, and i
     // Relative path without leading ./ used to fail CommonJS require() with MODULE_NOT_FOUND.
     assert.equal(isDirectDependency('services/docs', '@docusaurus/core'), true)
     assert.equal(isDirectDependency('services/docs', 'vitest'), true)
-    assert.equal(isDirectDependency('services/docs', 'js-yaml'), false)
+    assert.equal(isDirectDependency('services/docs', 'webpack'), false)
 
     // Root workspace covers both root and member package.json files.
     assert.equal(isDirectDependency('.', 'prettier'), true)
@@ -664,7 +664,7 @@ test('CLI is-direct and workspace-package-jsons work from repo root with relativ
   assert.equal(directRes.status, 0, directRes.stderr)
   assert.equal(directRes.stdout.trim(), '1')
 
-  const transRes = spawnSync(process.execPath, [cliPath, 'is-direct', 'services/docs', 'js-yaml'], {
+  const transRes = spawnSync(process.execPath, [cliPath, 'is-direct', 'services/docs', 'webpack'], {
     cwd: repoRoot,
     encoding: 'utf8',
   })

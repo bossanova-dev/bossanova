@@ -1871,6 +1871,12 @@ message GetChatTranscriptRequest {
   int32 max_messages = 3;       // 0 = all; otherwise the most recent N
   // should_include_activity asks for the structured transcript (see ChatMessage).
   bool should_include_activity = 4;
+  // known_revision is the revision of the answer the caller holds. The daemon
+  // answers with only what changed since, and waits up to max_wait_ms (20 s at
+  // most) while nothing has. A signing client sets either field only after an
+  // answer carried a revision, as with can_hold_replies.
+  string known_revision = 5;
+  int32 max_wait_ms = 6;
 }
 message GetChatTranscriptResponse {
   repeated ChatMessage messages = 1 [(bossanova.v1.seal) = SEAL_PART_BODY];
@@ -1899,6 +1905,20 @@ message GetChatTranscriptResponse {
   // API bump. See
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
   bool can_hold_replies = 7 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // revision names this answer, for the next read's known_revision. The same one
+  // as asked with means that nothing changed, and every other field is then
+  // empty. Empty when the daemon cannot say what changed: max_messages was 0, or
+  // the content was left out. It says nothing about the content. Additive field:
+  // older clients ignore it; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  string revision = 8 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // The caller's messages now are the ones it held under known_revision, less
+  // the first dropped_message_count, cut to kept_message_count, then messages.
+  // Both are 0 when messages is the whole answer. Additive fields: only a caller
+  // that sent known_revision gets them; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  int32 dropped_message_count = 9 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  int32 kept_message_count = 10 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 // HeldReplyState is where a held reply stands. Only WAITING replies are sent

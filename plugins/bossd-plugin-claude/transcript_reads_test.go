@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"google.golang.org/protobuf/proto"
+
+	bossanovav1 "github.com/recurser/bossalib/gen/bossanova/v1"
 )
 
 // A chat read as its transcript grows answers what a read of the whole file
@@ -52,5 +54,44 @@ func TestActivityReadsFollowAGrowingTranscript(t *testing.T) {
 	}
 	if _, _, exists, err := reads.read(path, activityWorkDir, 5); exists || err != nil {
 		t.Fatalf("a removed transcript: exists %v, err %v", exists, err)
+	}
+}
+
+// A reader that names the transcript it has gets no transcript until a line is added.
+func TestReadTranscriptAnswersAKnownRevisionAlone(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	work := t.TempDir()
+	const id = "0f1e2d3c-4b5a-4678-9abc-def012345678"
+	path, err := transcriptPath(work, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	line := `{"type":"user","message":{"role":"user","content":"hello"},"timestamp":"2026-12-28T00:00:00Z"}` + "\n"
+	write := func(text string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	server := &Server{}
+	read := func(known string) *bossanovav1.ReadTranscriptResponse {
+		t.Helper()
+		resp, err := server.ReadTranscript(t.Context(), &bossanovav1.ReadTranscriptRequest{WorkDir: work, AgentSessionId: id, ShouldIncludeActivity: true, KnownRevision: known})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return resp
+	}
+	write(line)
+	first := read("")
+	if again := read(first.GetRevision()); first.GetRevision() == "" || !proto.Equal(again, &bossanovav1.ReadTranscriptResponse{Revision: first.GetRevision()}) {
+		t.Fatalf("read again = %v, want the revision %q alone", again, first.GetRevision())
+	}
+	write(line + line)
+	if grown := read(first.GetRevision()); len(grown.GetMessages()) != 2 || grown.GetRevision() == first.GetRevision() {
+		t.Fatalf("a longer transcript = %v, want both messages under a new revision", grown)
 	}
 }

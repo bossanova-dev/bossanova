@@ -1,48 +1,71 @@
 ---
+title: Bossanova documentation
+description: Learn to run coding agents such as Claude Code, Codex and Antigravity side by side, answer the ones that need you, and merge their work.
 slug: /
-title: Introduction
-description: Hyper efficient orchestration for AI coding agents. Fast, lightweight, and PR-first, across your repositories and machines.
+hide_title: true
 ---
 
-import AsciinemaDemo from '@site/src/components/AsciinemaDemo'
+# Run your agents side by side
 
-# Bossanova
+Bossanova gives each coding agent its own copy of your project and one place to see them all. You say what you want, the agents work, and you answer questions, review and merge from your Mac, phone, browser or terminal.
 
-Hyper efficient orchestration for AI coding agents. Fast, lightweight, no Electron.
+<Screenshot
+  src="list"
+  alt="The Bossanova Mac app. Nine sessions need you, three are working and three are idle."
+  kind="wide"
+/>
 
-<div className="introDemo" aria-label="Bossanova terminal demo">
-  <AsciinemaDemo
-    src="/img/screenshots/boss-home-demo.cast"
-    cols={110}
-    rows={18}
-    speed={1.2}
-    idleTimeLimit={1}
-  />
-</div>
+## Start here
 
-## What you get
+<Cards>
+  <Card title="Quick start" href="/quick-start">
+    Your first agent at work in about five minutes, with no terminal needed.
+  </Card>
+  <Card title="Install" href="/install">
+    Mac, Linux, Windows, iPhone and Apple Watch, or a browser.
+  </Card>
+  <Card title="How it works" href="/how-it-works">
+    What runs where, and why your computer has to stay awake.
+  </Card>
+</Cards>
 
-- **`boss`:** Terminal UI (TUI) for managing coding-agent sessions across repositories.
-- **`bossd`:** Background daemon handling session lifecycle and git operations.
-- **Boss Cloud:** Optional managed service for driving the same sessions from a browser. See [Web App](./guides/web.md).
+## Find what you need
 
-`bossd` supports plugins (`bossd-plugin-*` binaries) for autonomous PR
-handling, dependency updates, CI repair, and other automation. The
-agents themselves also run as plugins. Each agent plugin owns the
-subprocess lifecycle for one CLI. The bundled `claude` plugin runs
-Claude Code, `codex` runs OpenAI Codex CLI, `antigravity` runs the
-Antigravity CLI and `grok` runs the Grok Build CLI. `opencode` is
-experimental and off until you opt in.
-The daemon needs at least one agent plugin loaded to start sessions.
+<Cards>
+  <Card title="Start and steer sessions" href="/sessions/start">
+    Give an agent a task, talk to it, and run several at once.
+  </Card>
+  <Card title="Catch up" href="/sessions/catch-up">
+    Go through everything that is waiting for you, one card at a time.
+  </Card>
+  <Card title="Review and merge" href="/guides/pr-lifecycle">
+    Follow a pull request from first commit to merge.
+  </Card>
+  <Card title="Automate" href="/automate/choose">
+    Schedules, triggers and a pipeline that takes tickets to merged pull requests.
+  </Card>
+  <Card title="Accounts" href="/guides/account-rotation">
+    Keep working when a plan runs out of usage.
+  </Card>
+  <Card title="Computers and teams" href="/guides/remote-daemons">
+    Use all your machines from anywhere, and share work.
+  </Card>
+</Cards>
 
-## Where to next
+## Build on it
 
-- **[Installation](./install.md):** Install via Homebrew or build from source.
-- **[Quick Start](./quick-start.md):** Add a repo and launch your first session.
-- **[How It Works](./how-it-works.md):** Worktrees, the daemon, and the plugin model.
+<Cards>
+  <Card title="Command line" href="/reference/cli">
+    Every `boss` command, with flags and examples.
+  </Card>
+  <Card title="MCP tools" href="/reference/mcp">
+    Let an agent start sessions, message other agents and merge.
+  </Card>
+  <Card title="API" href="/reference/api">
+    Call Bossanova over HTTP from your own code.
+  </Card>
+</Cards>
 
-## Talk to us
-
-- **GitHub Issues:** [bossanova-dev/bossanova/issues](https://github.com/bossanova-dev/bossanova/issues) for bug reports and feature requests.
-- **Email:** `support@bossanova.dev`.
-- **From inside the TUI:** press `ctrl+g` from anywhere to open the built-in bug report form. See [Reporting bugs](./help/troubleshooting.md#reporting-bugs) for what gets included.
+:::note[Are you an agent?]
+Every page here is also plain Markdown: add `.md` to its address, or ask for `text/markdown`. [`llms.txt`](pathname:///llms.txt) lists them all, and [For agents](/agents/start) tells you where to begin.
+:::

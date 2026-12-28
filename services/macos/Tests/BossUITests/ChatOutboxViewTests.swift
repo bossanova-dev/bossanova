@@ -28,6 +28,22 @@ extension KeyboardFocusTests {
       }
     }
 
+    /// The read already open may be held until something changes, and was asked for too early to say
+    /// where the reply stands.
+    @Test("A sent reply asks for the chat again at once @chat.AC556302")
+    func aSentReplyReadsTheChatAfresh() async throws {
+      try await SessionPageHost.open("s-question", width: 1100, { s, m in ChatsView(session: s, model: m) }) { page in
+        try await settle()
+        page.model.replyDrafts["c-q1"] = "see this"
+        let sentAt = ContinuousClock.now
+        try await press(#require(SessionPageHost.editor(in: page.window)), in: page) {
+          let read = page.model.router.latest(.transcript("s-question", "c-q1"), as: Transcript.self)
+          return read.map { $0.askedAt > sentAt } ?? false
+        }
+        #expect(sentAt.duration(to: .now) < .seconds(3), "a poll would have come after four")
+      }
+    }
+
     /// The daemon holding a reply is success: it leaves the box and waits in the chat.
     @Test("A reply the terminal cannot take yet leaves the box and shows as waiting @chat.AC536001")
     func aHeldReplyLeavesTheBoxAndWaits() async throws {

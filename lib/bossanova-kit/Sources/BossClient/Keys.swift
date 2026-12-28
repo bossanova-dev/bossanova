@@ -11,10 +11,13 @@ public struct ReadHealth: Sendable, Equatable {
   public var failure: BackendError?
   /// When a read was last answered.
   public var lastAnswer: Date?
+  /// Each change is being told as it happens.
+  public var isLive = false
 
-  public init(failure: BackendError? = nil, lastAnswer: Date? = nil) {
+  public init(failure: BackendError? = nil, lastAnswer: Date? = nil, isLive: Bool = false) {
     self.failure = failure
     self.lastAnswer = lastAnswer
+    self.isLive = isLive
   }
 }
 
@@ -25,7 +28,7 @@ public final class BackendRouter: Observable, Sendable {
   private struct State {
     var backend: any BossBackend
     var generation = 0
-    var listeners: [UUID: AsyncStream<(any BossBackend, Int)>.Continuation] = [:]
+    var listeners: [UUID: (ResourceID?, AsyncStream<(any BossBackend, Int)>.Continuation)] = [:]
     var recent = Recent()
     var health: [ResourceID: ReadHealth] = [:]
     var healthListeners: [UUID: (ResourceID, AsyncStream<ReadHealth>.Continuation)] = [:]
@@ -83,7 +86,14 @@ public final class BackendRouter: Observable, Sendable {
     guard cause == .device || backend.crossesNetwork else { return }
     backend.renewConnections()
     state.withLock { s in
-      for listener in s.listeners.values { listener.yield((s.backend, s.generation)) }
+      for (_, listener) in s.listeners.values { listener.yield((s.backend, s.generation)) }
+    }
+  }
+
+  /// Drops the resource's read in flight, which may be held until something changes, and asks again.
+  public func readAgain(_ id: ResourceID) {
+    state.withLock { s in
+      for (reads, listener) in s.listeners.values where reads == id { listener.yield((s.backend, s.generation)) }
     }
   }
 
@@ -100,7 +110,7 @@ public final class BackendRouter: Observable, Sendable {
         s.recent = Recent()
         // The new backend has neither answered nor failed yet.
         for id in Array(s.health.keys) { s.setHealth(ReadHealth(), of: id) }
-        for listener in s.listeners.values { listener.yield((backend, s.generation)) }
+        for (_, listener) in s.listeners.values { listener.yield((backend, s.generation)) }
       }
     }
   }
@@ -136,7 +146,15 @@ public final class BackendRouter: Observable, Sendable {
     state.withLock { s in
       guard s.generation == generation else { return }
       s.recent.set(id, value, askedAt: askedAt)
-      s.setHealth(ReadHealth(lastAnswer: Date()), of: id)
+      s.setHealth(ReadHealth(lastAnswer: Date(), isLive: s.health[id]?.isLive ?? false), of: id)
+    }
+  }
+
+  func setLive(_ id: ResourceID, _ isLive: Bool, generation: Int) {
+    state.withLock { s in
+      guard s.generation == generation, var health = s.health[id] else { return }
+      health.isLive = isLive
+      s.setHealth(health, of: id)
     }
   }
 
@@ -149,12 +167,13 @@ public final class BackendRouter: Observable, Sendable {
   }
 
   /// Each backend with the generation it serves, so a late answer from a replaced backend is
-  /// never remembered as the new one's. A restart sends the same generation again.
-  public func backends() -> AsyncStream<(any BossBackend, Int)> {
+  /// never remembered as the new one's. A restart sends the same generation again, and so does
+  /// `readAgain` to a reader of `resource`.
+  public func backends(readFor resource: ResourceID? = nil) -> AsyncStream<(any BossBackend, Int)> {
     let (stream, continuation) = AsyncStream<(any BossBackend, Int)>.makeStream(bufferingPolicy: .bufferingNewest(1))
     let id = UUID()
     let first = state.withLock { s in
-      s.listeners[id] = continuation
+      s.listeners[id] = (resource, continuation)
       return (s.backend, s.generation)
     }
     continuation.yield(first)
@@ -171,6 +190,11 @@ public final class BackendRouter: Observable, Sendable {
       guard let answer = s.recent.values[id], let value = answer.value as? Value else { return nil }
       return (value, answer.askedAt)
     }
+  }
+
+  /// The resource's value while each change to it is being told as it happens.
+  func liveValue<Value>(of id: ResourceID, as: Value.Type) -> Value? {
+    state.withLock { s in s.health[id]?.isLive == true ? s.recent.values[id]?.value as? Value : nil }
   }
 
   /// Counts the backends there have been, so something made for one is not used with the next.
@@ -198,6 +222,14 @@ public enum Poll {
     _ interval: Duration, clock: any Clock<Duration> = ContinuousClock(),
     _ fetch: @escaping @Sendable () async throws -> Value
   ) -> AsyncThrowingStream<Value, Error> {
+    every({ interval }, clock: clock, fetch)
+  }
+
+  /// The same, with the interval asked for after each fetch.
+  static func every<Value: Sendable & Equatable>(
+    _ interval: @escaping @Sendable () -> Duration, clock: any Clock<Duration>,
+    _ fetch: @escaping @Sendable () async throws -> Value
+  ) -> AsyncThrowingStream<Value, Error> {
     AsyncThrowingStream { continuation in
       let task = Task {
         var last: Value?
@@ -208,7 +240,7 @@ public enum Poll {
               continuation.yield(v)
               last = v
             }
-            try await clock.sleep(for: interval)
+            try await clock.sleep(for: interval())
           }
           continuation.finish()
         } catch is CancellationError {
@@ -283,6 +315,16 @@ func withDeadline<Value: Sendable>(
   throw CancellationError()
 }
 
+/// `read`, given up on over the network once it has taken `hold` and `polledReadTimeout` with no answer.
+private func limitedRead<Value: Sendable>(
+  from backend: any BossBackend, holdingFor hold: Duration = .zero, clock: any Clock<Duration>,
+  _ read: @escaping @Sendable () async throws -> Value
+) async throws -> Value {
+  guard backend.crossesNetwork else { return try await read() }
+  // A connection that answers nothing is not asked again.
+  return try await withDeadline(hold + polledReadTimeout, clock: clock, onTimeout: { backend.renewConnections() }, read)
+}
+
 /// A read-only shared value loaded and kept live through the current backend.
 ///
 /// `subscribe` follows the router: when the backend changes it drops the old source, clears the
@@ -294,11 +336,12 @@ func withDeadline<Value: Sendable>(
 public struct RemoteKey<Value: Sendable & Equatable>: SharedReaderKey {
   /// Told of each answer to a read and when the read was asked for.
   typealias Answered = @Sendable (Value, ContinuousClock.Instant) async -> Void
-  /// A source that calls `answered` each time a read is answered, changed or not.
-  typealias Source = @Sendable (any BossBackend, _ answered: @escaping Answered) -> AsyncThrowingStream<Value, Error>
+  /// A source that calls `answered` each time a read is answered, changed or not. `generation` is the
+  /// backend's.
+  typealias Source = @Sendable (any BossBackend, _ generation: Int, _ answered: @escaping Answered) -> AsyncThrowingStream<Value, Error>
 
   public let id: ResourceID
-  let source: Source
+  private(set) var source: Source
   /// What a reader opens on when this run has read nothing yet, and where each new value is kept.
   private var saved: (@Sendable () -> Value?)?
   private var save: (@Sendable (Value) -> Void)?
@@ -321,7 +364,7 @@ public struct RemoteKey<Value: Sendable & Equatable>: SharedReaderKey {
     isProgress: @escaping @Sendable (Value) -> Bool = { _ in true },
     source: @escaping @Sendable (any BossBackend) -> AsyncThrowingStream<Value, Error>
   ) {
-    self.init(id, once: once, cleared: cleared, isProgress: isProgress, answering: { b, _ in source(b) })
+    self.init(id, once: once, cleared: cleared, isProgress: isProgress, answering: { b, _, _ in source(b) })
   }
 
   private init(
@@ -348,13 +391,9 @@ public struct RemoteKey<Value: Sendable & Equatable>: SharedReaderKey {
   ) -> Self {
     @Dependency(\.readClock) var clock
     let limited: @Sendable (any BossBackend) async throws -> Value = { b in
-      guard b.crossesNetwork else { return try await fetch(b) }
-      // A connection that answers nothing is not asked again.
-      return try await withDeadline(polledReadTimeout, clock: clock, onTimeout: { b.renewConnections() }) {
-        try await fetch(b)
-      }
+      try await limitedRead(from: b, clock: clock) { try await fetch(b) }
     }
-    let source: Source = { b, answered in
+    let source: Source = { b, _, answered in
       Poll.every(interval, clock: clock) {
         let askedAt = ContinuousClock.now
         let value = try await limited(b)
@@ -364,6 +403,105 @@ public struct RemoteKey<Value: Sendable & Equatable>: SharedReaderKey {
     }
     var key = Self(id, once: limited, cleared: cleared, answering: source)
     // Unchanged answers are not yielded, so the poll says when one arrives.
+    key.reportsAnswers = true
+    return key
+  }
+
+  /// The same resource, followed through `changes` where the backend has them, and polled as before
+  /// where it has none or they stop.
+  func live(
+    every interval: Duration, _ changes: @escaping @Sendable (any BossBackend) -> AsyncThrowingStream<Value, Error>?
+  ) -> Self {
+    guard let once else { return self }
+    var key = self
+    key.source = { [source, router, clock, id] b, generation, answered in
+      guard changes(b) != nil else { return source(b, generation, answered) }
+      return LiveRead(
+        open: { changes(b) ?? AsyncThrowingStream { $0.finish() } }, interval: interval, clock: clock,
+        fetch: { try await once(b) }, answered: answered, setLive: { router.setLive(id, $0, generation: generation) },
+        onSilence: { b.renewConnections() }
+      ).values()
+    }
+    return key
+  }
+
+  /// The same resource, taken out of `other` for as long as that is live and has it.
+  func from<Other>(
+    _ other: ResourceID, as: Other.Type, every interval: Duration, _ find: @escaping @Sendable (Other) -> Value
+  ) -> Self where Value: ExpressibleByNilLiteral {
+    guard let once else { return self }
+    var key = self
+    key.source = { [router, clock] b, _, answered in
+      let (ticks, tick) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+      // Kept beside the ticks, as one from `other` may take the place of the timer's.
+      let timer = PollTimer()
+      let watching = Task { for await _ in router.health(of: other) { tick.yield() } }
+      let timing = Task {
+        while !Task.isCancelled {
+          timer.isDue.withLock { $0 = true }
+          tick.yield()
+          try await clock.sleep(for: interval)
+        }
+      }
+      return AsyncThrowingStream { continuation in
+        let task = Task {
+          var last: Value = nil
+          do {
+            for await _ in ticks {
+              let isDue = timer.takeDue()
+              let askedAt = ContinuousClock.now
+              var value: Value = router.liveValue(of: other, as: Other.self).map(find) ?? nil
+              if value == nil {
+                guard isDue else { continue }
+                value = try await once(b)
+              }
+              await answered(value, askedAt)
+              if value != last { continuation.yield(value) }
+              last = value
+            }
+            continuation.finish()
+          } catch is CancellationError {
+            continuation.finish()
+          } catch {
+            continuation.finish(throwing: error)
+          }
+        }
+        continuation.onTermination = { _ in
+          for running in [watching, task] { running.cancel() }
+          timing.cancel()
+        }
+      }
+    }
+    return key
+  }
+
+  /// A resource whose reads each name the answer before, so they are held until there is something
+  /// newer. Where answers have no names, it is polled every `interval`.
+  static func followed<Page: Sendable>(
+    _ id: ResourceID, orEvery interval: Duration, hold: Duration, value: @escaping @Sendable (Page) -> Value,
+    revision: @escaping @Sendable (Page) -> String,
+    _ read: @escaping @Sendable (any BossBackend, _ last: Page?) async throws -> Page
+  ) -> Self {
+    @Dependency(\.readClock) var clock
+    let once: @Sendable (any BossBackend) async throws -> Value = { b in
+      value(try await limitedRead(from: b, clock: clock) { try await read(b, nil) })
+    }
+    let source: Source = { b, _, answered in
+      let last = Mutex<Page?>(nil)
+      let gap = Mutex(interval)
+      return Poll.every({ gap.withLock { $0 } }, clock: clock) {
+        let held = last.withLock { $0 }.flatMap { revision($0).isEmpty ? nil : $0 }
+        let askedAt = ContinuousClock.now
+        let page = try await limitedRead(from: b, holdingFor: held == nil ? .zero : hold, clock: clock) { try await read(b, held) }
+        // An answer that says nothing and comes at once is from a computer that holds no more reads.
+        let isRefused = held.map { revision($0) == revision(page) && askedAt.duration(to: .now) < .seconds(2) } ?? false
+        last.withLock { $0 = page }
+        gap.withLock { $0 = isRefused || revision(page).isEmpty ? interval : .milliseconds(250) }
+        await answered(value(page), askedAt)
+        return value(page)
+      }
+    }
+    var key = Self(id, once: once, cleared: nil, answering: source)
     key.reportsAnswers = true
     return key
   }
@@ -413,7 +551,7 @@ public struct RemoteKey<Value: Sendable & Equatable>: SharedReaderKey {
       let turns = ReadTurns()
       var inner: Task<Void, Never>?
       var shown: Int?
-      for await (backend, generation) in router.backends() {
+      for await (backend, generation) in router.backends(readFor: id) {
         inner?.cancel()
         let turn = await turns.next()
         // Another backend's data must not stand in for this one's, even when it cannot answer.
@@ -428,7 +566,7 @@ public struct RemoteKey<Value: Sendable & Equatable>: SharedReaderKey {
           let wait: @Sendable (Int) -> Duration = { .milliseconds(min(8000, 250 * (1 << min($0, 5)))) }
           while !Task.isCancelled {
             do {
-              for try await v in source(backend, answered) {
+              for try await v in source(backend, generation, answered) {
                 if isProgress(v) { failures = 0 }
                 if !reportsAnswers { await answered(v, .now) }
                 await turns.deliver(turn) { subscriber.yield(v) }
@@ -461,20 +599,23 @@ public struct RemoteKey<Value: Sendable & Equatable>: SharedReaderKey {
 // MARK: - The app's resources, at the web's cadences.
 
 extension SharedReaderKey where Self == RemoteKey<SessionList>.Default {
-  /// Every session the caller can see, polled every 5 seconds. Until the first answer it holds
-  /// the snapshot the app saved last time, so a cold launch draws a populated window.
+  /// Every session the caller can see, as it changes, or polled every 5 seconds from a backend that
+  /// cannot say. Until the first answer it holds the snapshot the app saved last time, so a cold
+  /// launch draws a populated window.
   public static var sessions: Self {
     // A backend change clears to an empty list: the launch snapshot may be the other backend's.
     Self[
-      .polled(ResourceID("sessions"), every: .seconds(5), cleared: SessionList(isAwaitingAnswer: true)) { try await $0.sessions() },
+      .polled(.sessions, every: .seconds(5), cleared: SessionList(isAwaitingAnswer: true)) { try await $0.sessions() }
+        .live(every: .seconds(5)) { $0.sessionChanges() },
       default: SessionList.launchValue]
   }
 }
 
 extension SharedReaderKey where Self == RemoteKey<Session?>.Default {
-  /// One session, polled every 3 seconds.
+  /// One session, taken from the live list while that holds it, else polled every 3 seconds.
   public static func session(_ id: String) -> Self {
-    Self[.polled(ResourceID("session", id), every: .seconds(3)) { try await $0.session(id: id) }, default: nil]
+    let key = RemoteKey<Session?>.polled(ResourceID("session", id), every: .seconds(3)) { try await $0.session(id: id) }
+    return Self[key.from(.sessions, as: SessionList.self, every: .seconds(3)) { $0.sessions.first { $0.id == id } }, default: nil]
   }
 }
 
@@ -490,6 +631,8 @@ extension SharedReaderKey where Self == RemoteKey<ChatList>.Default {
 }
 
 extension ResourceID {
+  static let sessions = ResourceID("sessions")
+
   public static func chats(_ sessionID: String) -> ResourceID { ResourceID("chats", sessionID) }
 
   public static func transcript(_ sessionID: String, _ chatID: String) -> ResourceID {
@@ -498,12 +641,14 @@ extension ResourceID {
 }
 
 extension SharedReaderKey where Self == RemoteKey<Transcript>.Default {
-  /// A chat's transcript, polled every 4 seconds. Until a read answers it is awaiting one.
+  /// A chat's transcript as it grows, or polled every 4 seconds from a computer that cannot say what
+  /// is new. Until a read answers it is awaiting one.
   public static func transcript(_ sessionID: String, _ chatID: String) -> Self {
     @Dependency(\.transcriptStore) var store
-    let key = RemoteKey<Transcript>.polled(.transcript(sessionID, chatID), every: .seconds(4)) {
-      try await $0.transcript(sessionID: sessionID, chatID: chatID)
-    }
+    let key = RemoteKey<Transcript>.followed(
+      .transcript(sessionID, chatID), orEvery: .seconds(4), hold: TranscriptPage.hold, value: \.transcript,
+      revision: \.revision
+    ) { try await $0.transcript(sessionID: sessionID, chatID: chatID, after: $1) }
     return Self[
       store.map { s in key.kept(read: { s.read(chatID) }, save: { s.save($0, chatID: chatID) }) } ?? key, default: .awaitingAnswer]
   }
@@ -580,5 +725,17 @@ extension SharedReaderKey where Self == RemoteKey<[ScheduledJob]>.Default {
   /// Scheduled jobs on every machine the backend reaches, polled every 30 seconds.
   public static var scheduledJobs: Self {
     Self[.polled(ResourceID("scheduledJobs"), every: .seconds(30)) { try await $0.scheduledJobs() }, default: []]
+  }
+}
+
+/// Whether a poll has fallen due and not been taken.
+private final class PollTimer: Sendable {
+  let isDue = Mutex(false)
+
+  func takeDue() -> Bool {
+    isDue.withLock { due in
+      defer { due = false }
+      return due
+    }
   }
 }

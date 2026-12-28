@@ -364,7 +364,7 @@ func rootCmdWithGroups(g *skills.Group, daemonGroup daemonCommands) *cobra.Comma
 			return newRemoteClient(cmd, remote)
 		}
 		return newDaemonClient(cmd)
-	}), skills.LegacyConfigInit(), newGenSkillCmd())
+	}), skills.LegacyConfigInit(), newGenSkillCmd(), newGenDocsReferenceCmd())
 
 	// Installed once on the root, after the whole tree is registered: cobra's
 	// FlagErrorFunc walks up to the parent when a command sets none, so this

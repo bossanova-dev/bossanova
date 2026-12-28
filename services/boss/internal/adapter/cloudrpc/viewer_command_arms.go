@@ -171,6 +171,8 @@ func buildGetChatTranscriptCommand(msg proto.Message) (*pb.OrchestratorCommand, 
 		AgentSessionId:        req.GetAgentSessionId(),
 		MaxMessages:           req.GetMaxMessages(),
 		ShouldIncludeActivity: req.GetShouldIncludeActivity(),
+		KnownRevision:         req.GetKnownRevision(),
+		MaxWaitMs:             req.GetMaxWaitMs(),
 	}}}, true
 }
 

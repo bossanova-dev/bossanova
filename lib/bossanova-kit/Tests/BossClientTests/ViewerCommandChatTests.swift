@@ -108,6 +108,8 @@ import Testing
     req.agentSessionID = "chat_tx_1"
     req.maxMessages = 40
     req.shouldIncludeActivity = true
+    req.knownRevision = "rev-1"
+    req.maxWaitMs = 20000
 
     var expected = Bossanova_V1_OrchestratorCommand()
     expected.getChatTranscript = Bossanova_V1_GetChatTranscriptCommand.with {
@@ -115,6 +117,8 @@ import Testing
       $0.agentSessionID = "chat_tx_1"
       $0.maxMessages = 40
       $0.shouldIncludeActivity = true
+      $0.knownRevision = "rev-1"
+      $0.maxWaitMs = 20000
     }
     #expect(ViewerCommand.getChatTranscript(req) == expected)
 

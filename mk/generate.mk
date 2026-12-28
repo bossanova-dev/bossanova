@@ -1,10 +1,15 @@
-.PHONY: feature-coverage gen-skill generate generate-swift glossary-update sweep-schedule-update merging-doc-update feature-index-update projectconfig-schema projectconfig-schema-check setup-check-ids setup-check-ids-check readme-gifs rules-table-update skill-config-validator skill-config-validator-check proof-tokens proof-tokens-check review-page-style review-page-style-check test-manifest-update
+.PHONY: feature-coverage gen-docs-reference gen-skill generate generate-swift glossary-update sweep-schedule-update merging-doc-update feature-index-update projectconfig-schema projectconfig-schema-check setup-check-ids setup-check-ids-check readme-gifs rules-table-update skill-config-validator skill-config-validator-check proof-tokens proof-tokens-check review-page-style review-page-style-check test-manifest-update
 
 ## gen-skill: Regenerate the /boss skill command reference from the CLI.
 ## The reference region of lib/bossalib/contract/plugin/skillpayload/skills/boss/SKILL.md is
 ## generated from the cobra command tree; TestSkillMatchesGenerated fails if it drifts.
 gen-skill:
 	node scripts/skills/skill-source-rewrite-lock.mjs --repo-root "$(CURDIR)" -- sh -c 'cd services/boss && go run ./cmd/boss gen-skill'
+
+## gen-docs-reference: Regenerate the commands, MCP tools and API methods that the docs
+## site's reference pages are made from. TestDocsReferenceMatchesGenerated fails if they drift.
+gen-docs-reference:
+	cd services/boss && go run ./cmd/boss gen-docs-reference
 
 ## generate: Run buf generate to produce Go code from proto definitions
 generate: buf-check-version

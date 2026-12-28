@@ -113,7 +113,9 @@ function main() {
   const binary = valeBinary(minimum)
   const actualVersion = valeVersion(binary, minimum)
 
-  const report = JSON.parse(runVale(binary, ['--config=.vale.ini', '--output=JSON', 'docs']))
+  const report = JSON.parse(
+    runVale(binary, ['--config=.vale.ini', '--output=JSON', '--glob=!docs/generated/**', 'docs']),
+  )
   const actual = alertCounts(report)
   if (process.argv.includes('--write-baseline')) {
     fs.writeFileSync(BASELINE, `${JSON.stringify(actual, null, 2)}\n`)

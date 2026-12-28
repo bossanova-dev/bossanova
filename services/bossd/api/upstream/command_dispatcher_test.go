@@ -309,8 +309,8 @@ func (f *fakeCommandHandler) ListTrackerIssues(_ context.Context, repoID, query 
 	return f.issues, f.returnErr
 }
 
-func (f *fakeCommandHandler) GetChatTranscript(_ context.Context, sessionID, _ string, _ int32, _ bool) (*pb.GetChatTranscriptResponse, error) {
-	f.transcriptSession = sessionID
+func (f *fakeCommandHandler) GetChatTranscript(_ context.Context, read *pb.GetChatTranscriptCommand) (*pb.GetChatTranscriptResponse, error) {
+	f.transcriptSession = read.GetSessionId()
 	return f.transcript, f.returnErr
 }
 func (f *fakeCommandHandler) SendChatMessage(_ context.Context, agentSessionID, message string, _, submit bool, options ChatSendOptions) (*pb.SendChatMessageResponse, error) {

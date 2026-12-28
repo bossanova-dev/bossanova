@@ -18,7 +18,7 @@ import Testing
   @Test func admitsHeaderReadsAndAccountRPCsAndRefusesMachineContentByDefault() {
     let gate = CloudContentGate.keyless
 
-    for procedure in ["ProxyListSessions", "ProxyGetSession", "ProxyListReposAggregated"] {
+    for procedure in ["ProxyListSessions", "ProxyStreamSessions", "ProxyGetSession", "ProxyListReposAggregated"] {
       #expect(gate.admits(procedure: procedure), "expected \(procedure) to be admitted")
     }
 

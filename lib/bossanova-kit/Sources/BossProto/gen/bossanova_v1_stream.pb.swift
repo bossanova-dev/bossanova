@@ -5145,6 +5145,11 @@ public nonisolated struct Bossanova_V1_GetChatTranscriptCommand: Sendable {
   /// should_include_activity asks for the structured transcript (see ChatMessage).
   public var shouldIncludeActivity: Bool = false
 
+  /// See GetChatTranscriptRequest.known_revision.
+  public var knownRevision: String = String()
+
+  public var maxWaitMs: Int32 = 0
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -14506,7 +14511,7 @@ nonisolated extension Bossanova_V1_ListTrackerIssuesCommand: SwiftProtobuf.Messa
 
 nonisolated extension Bossanova_V1_GetChatTranscriptCommand: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".GetChatTranscriptCommand"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}session_id\0\u{3}agent_session_id\0\u{3}max_messages\0\u{3}should_include_activity\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}session_id\0\u{3}agent_session_id\0\u{3}max_messages\0\u{3}should_include_activity\0\u{3}known_revision\0\u{3}max_wait_ms\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -14518,6 +14523,8 @@ nonisolated extension Bossanova_V1_GetChatTranscriptCommand: SwiftProtobuf.Messa
       case 2: try { try decoder.decodeSingularStringField(value: &self.agentSessionID) }()
       case 3: try { try decoder.decodeSingularInt32Field(value: &self.maxMessages) }()
       case 4: try { try decoder.decodeSingularBoolField(value: &self.shouldIncludeActivity) }()
+      case 5: try { try decoder.decodeSingularStringField(value: &self.knownRevision) }()
+      case 6: try { try decoder.decodeSingularInt32Field(value: &self.maxWaitMs) }()
       default: break
       }
     }
@@ -14536,6 +14543,12 @@ nonisolated extension Bossanova_V1_GetChatTranscriptCommand: SwiftProtobuf.Messa
     if self.shouldIncludeActivity != false {
       try visitor.visitSingularBoolField(value: self.shouldIncludeActivity, fieldNumber: 4)
     }
+    if !self.knownRevision.isEmpty {
+      try visitor.visitSingularStringField(value: self.knownRevision, fieldNumber: 5)
+    }
+    if self.maxWaitMs != 0 {
+      try visitor.visitSingularInt32Field(value: self.maxWaitMs, fieldNumber: 6)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -14544,6 +14557,8 @@ nonisolated extension Bossanova_V1_GetChatTranscriptCommand: SwiftProtobuf.Messa
     if lhs.agentSessionID != rhs.agentSessionID {return false}
     if lhs.maxMessages != rhs.maxMessages {return false}
     if lhs.shouldIncludeActivity != rhs.shouldIncludeActivity {return false}
+    if lhs.knownRevision != rhs.knownRevision {return false}
+    if lhs.maxWaitMs != rhs.maxWaitMs {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

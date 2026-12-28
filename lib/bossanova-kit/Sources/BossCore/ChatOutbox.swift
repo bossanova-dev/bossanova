@@ -61,9 +61,12 @@ public struct OutboxEntry: Sendable, Equatable, Identifiable {
   /// The person's turns with these words that are not this reply, so the same words sent twice each
   /// wait for their own turn.
   var seen: Set<String>
+  /// When the newest message known to come before this reply was written, by its computer's clock;
+  /// nil until a read says. A turn written later came after it.
+  var since: Date?
   public private(set) var stage: Stage = .sending
   /// When what `stage` says was learned. A read asked for before then says nothing about it.
-  private(set) var asOf: ContinuousClock.Instant
+  public private(set) var asOf: ContinuousClock.Instant
   /// When the send began, or a read first listed a reply that is not from here. A read asked for
   /// since then may list it however late its answer comes. One asked for before may too, because the
   /// daemon reads its queue last, but it cannot tell this reply from an earlier one with the same words.
@@ -85,6 +88,7 @@ public struct OutboxEntry: Sendable, Equatable, Identifiable {
     asOf = sentAt
     seen = []
     seen = Set(turns(in: messages).map(\.mark))
+    since = Self.newest(messages)
   }
 
   init(adopting reply: HeldReply, messages: [ChatMessage], askedAt: ContinuousClock.Instant) {
@@ -102,6 +106,22 @@ public struct OutboxEntry: Sendable, Equatable, Identifiable {
       return said < created
     }
     seen = Set(turns(in: earlier).map(\.mark))
+    since = reply.createdAt ?? Self.newest(earlier)
+  }
+
+  static func newest(_ messages: some Sequence<ChatMessage>) -> Date? {
+    messages.compactMap { TranscriptFolding.time($0.timestamp) }.max()
+  }
+
+  /// Whether the reply came before what the person said at `time`. One still to be typed did not.
+  func isOvertaken(by time: Date) -> Bool {
+    let hasLeft =
+      switch stage {
+      case .sent, .released, .unaccounted, .left: true
+      case .held(let reply): reply.state == .unconfirmed
+      case .sending, .takingBack, .gone: false
+      }
+    return hasLeft && since.map { time > $0 } ?? false
   }
 
   public var heldReplyID: String? {
@@ -137,6 +157,13 @@ public struct OutboxEntry: Sendable, Equatable, Identifiable {
 
   /// The daemon typed it without queueing it, so a reply any read lists with these words is another.
   func answeredSent() -> OutboxEntry { moved(to: .sent, asOf: sentAt) }
+
+  /// A message this device kept back and has sent now, after all that was said since it was written.
+  func sentLate() -> OutboxEntry {
+    var sent = answeredSent()
+    sent.since = nil
+    return sent
+  }
 
   /// The turns with this reply's words. A turn is marked by when it was said, because the transcript
   /// drops its oldest turns as new ones come; one that does not say is marked by its place.
@@ -286,6 +313,26 @@ public enum ChatOutbox {
     return out
   }
 
+  /// Where to draw `replies` among `blocks`. A reply waits at the end until something the person said
+  /// after it shows, and then stands above that block: an agent can record a reply in words nothing
+  /// here knows for its own, and it must not stay under all that is said later.
+  public static func placed(
+    _ replies: [OutboxEntry], among blocks: [TranscriptBlock]
+  ) -> (above: [TranscriptBlock.ID: [OutboxEntry]], atEnd: [OutboxEntry]) {
+    guard !replies.isEmpty else { return ([:], []) }
+    let turns = TranscriptFolding.turns(blocks)
+    var above: [TranscriptBlock.ID: [OutboxEntry]] = [:]
+    var atEnd: [OutboxEntry] = []
+    for reply in replies {
+      if let next = turns.first(where: { $0.at.map(reply.isOvertaken) ?? false }) {
+        above[next.key, default: []].append(reply)
+      } else {
+        atEnd.append(reply)
+      }
+    }
+    return (above, atEnd)
+  }
+
   /// The replies the transcript still has to show, for a chat whose replies are never held.
   public static func reconcile(_ outbox: [OutboxEntry], with messages: [ChatMessage]) -> [OutboxEntry] {
     settle(outbox, with: messages, listed: [], askedAt: .now)
@@ -298,20 +345,25 @@ public enum ChatOutbox {
     _ outbox: [OutboxEntry], with messages: [ChatMessage], listed: [HeldReply]?, askedAt: ContinuousClock.Instant
   ) -> [OutboxEntry] {
     var taken: Set<Int> = []
-    var settled: Set<UUID> = []
+    var settled: [UUID: Date?] = [:]
     for entry in outbox.filter({ !$0.isUnaccounted }) + outbox.filter(\.isUnaccounted) {
       guard entry.isAwaitingTurn(listed: listed, askedAt: askedAt) == true,
         let turn = entry.turns(in: messages).first(where: { !entry.seen.contains($0.mark) && !taken.contains($0.offset) })
       else { continue }
       taken.insert(turn.offset)
-      settled.insert(entry.id)
+      settled[entry.id] = .some(TranscriptFolding.time(messages[turn.offset].timestamp))
     }
-    let left = outbox.compactMap { entry in
-      settled.contains(entry.id) ? entry.heldReplyID.map { entry.moved(to: .gone($0)) } : entry
-    }
-    return left.map { entry in
+    let newest = OutboxEntry.newest(messages)
+    var sentBefore: Date?
+    return outbox.compactMap { entry in
       var kept = entry
-      let isAnothers = entry.isAwaitingTurn(listed: listed, askedAt: askedAt) == false
+      if let own = settled[entry.id] {
+        sentBefore = [sentBefore, own].compactMap(\.self).max()
+        guard let id = entry.heldReplyID else { return nil }
+        kept = entry.moved(to: .gone(id))
+      }
+      let isAnothers = kept.isAwaitingTurn(listed: listed, askedAt: askedAt) == false
+      kept.since = [entry.since ?? newest, sentBefore, isAnothers ? newest : nil].compactMap(\.self).max()
       kept.seen.formUnion(entry.turns(in: messages).filter { isAnothers || taken.contains($0.offset) }.map(\.mark))
       return kept
     }
@@ -336,6 +388,9 @@ public enum ChatOutbox {
   public static func sent(_ outbox: [OutboxEntry], entry id: UUID) -> [OutboxEntry] {
     outbox.map { $0.id == id ? $0.answeredSent() : $0 }
   }
+
+  /// A message the iPhone kept back and has sent now.
+  public static func sentLate(_ entry: OutboxEntry) -> OutboxEntry { entry.sentLate() }
 
   public static func takingBack(_ outbox: [OutboxEntry], entry id: UUID) -> [OutboxEntry] {
     moving(outbox, id) { stage in

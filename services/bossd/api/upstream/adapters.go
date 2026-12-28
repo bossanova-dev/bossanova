@@ -852,15 +852,17 @@ func (a *CommandHandlerAdapter) ListTrackerIssues(ctx context.Context, repoID, q
 
 // GetChatTranscript implements SessionCommandHandler.GetChatTranscript by
 // delegating to the daemon's GetChatTranscript connect handler.
-func (a *CommandHandlerAdapter) GetChatTranscript(ctx context.Context, sessionID, agentSessionID string, maxMessages int32, withActivity bool) (*pb.GetChatTranscriptResponse, error) {
+func (a *CommandHandlerAdapter) GetChatTranscript(ctx context.Context, read *pb.GetChatTranscriptCommand) (*pb.GetChatTranscriptResponse, error) {
 	if a.Commands == nil {
 		return nil, errors.New("get_chat_transcript: command server not wired")
 	}
 	resp, err := a.Commands.GetChatTranscript(ctx, connect.NewRequest(&pb.GetChatTranscriptRequest{
-		AgentSessionId:        agentSessionID,
-		SessionId:             sessionID,
-		MaxMessages:           maxMessages,
-		ShouldIncludeActivity: withActivity,
+		AgentSessionId:        read.GetAgentSessionId(),
+		SessionId:             read.GetSessionId(),
+		MaxMessages:           read.GetMaxMessages(),
+		ShouldIncludeActivity: read.GetShouldIncludeActivity(),
+		KnownRevision:         read.GetKnownRevision(),
+		MaxWaitMs:             read.GetMaxWaitMs(),
 	}))
 	if err != nil {
 		return nil, fmt.Errorf("get chat transcript: %w", err)

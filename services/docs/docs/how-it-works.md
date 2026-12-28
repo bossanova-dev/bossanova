@@ -1,66 +1,63 @@
 ---
-title: How It Works
-description: How Bossanova orchestrates worktrees, the daemon, and plugins.
+title: How it works
+description: The parts of Bossanova, what runs on your computer, what goes through the cloud, and what happens in a session.
 ---
 
-# How It Works
-
-Bossanova uses git worktrees to isolate each agent session in its own
-directory. The daemon (`bossd`) manages session lifecycle, monitors PR
-status, and coordinates plugins. The Terminal UI (TUI), `boss`, provides a unified
-view across all active sessions.
-
-Sessions run in dedicated worktrees, so you work on several features at
-once without conflicts. Plugins listen for events like PR
-creation, CI failures, and merge conflicts, then take autonomous actions.
+Bossanova has two halves. A background service on your computer does the work. The apps are windows onto it.
 
 ```mermaid
-flowchart TD
-    User([You]) -->|manages sessions| Boss["boss — Terminal UI"]
-    Boss <-->|gRPC: state, config| Bossd["bossd — daemon"]
-    Bossd -->|creates + removes| Worktrees["git worktrees<br/>(one per session)"]
-    Bossd <-->|gRPC events| Agent["Agent plugins<br/>claude · codex · antigravity · grok"]
-    Bossd <-->|gRPC events| Tasks["Task-source plugins<br/>linear · sentry"]
-    Bossd <-->|gRPC events| Automation["Automation plugins<br/>dependabot · repair"]
-    Agent -->|runs coding-agent CLI in| Worktrees
+flowchart LR
+  subgraph apps [What you use]
+    Mac[Mac app]
+    Terminal[Terminal app and commands]
+    Phone[iPhone and Watch]
+    Web[Web app]
+    Agents[Other agents, through MCP]
+  end
+  subgraph computer [Your computer]
+    Service[Background service]
+    A[Session: Claude Code]
+    B[Session: Codex]
+  end
+  Mac --> Service
+  Terminal --> Service
+  Agents --> Service
+  Phone --> Cloud[Bossanova Cloud]
+  Web --> Cloud
+  Cloud --> Service
+  Service --> A
+  Service --> B
 ```
 
-## Components
+## The background service {#daemon}
 
-- **`boss`:** the TUI. Reads daemon state over gRPC and
-  presents the session list, session detail, and configuration views.
-- **`bossd`:** the background daemon. Owns worktree creation,
-  bookkeeping, PR polling, and plugin dispatch. Communicates with `boss`
-  and with plugins via gRPC.
-- **Plugins (`bossd-plugin-*`):** out-of-process binaries that
-  subscribe to bossd events. There are two flavors:
-  - _Agent plugins_ own a coding-agent CLI subprocess for each
-    session. The bundled `claude` plugin runs Claude Code, `codex` runs
-    OpenAI Codex CLI, `antigravity` runs the Antigravity CLI (`agy`) and
-    `grok` runs xAI's Grok Build CLI. `acp` runs the agents you
-    [add yourself](./guides/agent-plugins.md#other-agents). `opencode` is
-    bundled too but experimental: it stays off until you opt in via
-    `experimental_plugins`. The daemon needs at least one agent plugin
-    loaded to start sessions.
-  - _Task source plugins_ surface external issues in the new-session
-    picker. `linear` (Linear tickets) and `sentry` (unresolved Sentry
-    errors) are bundled and optional.
-  - _Automation plugins_ react to PR events. `dependabot` and `repair`
-    are bundled and optional.
+The service is a program called `bossd`. It starts agents, keeps them running, watches your pull requests and runs schedules. The Mac app and the terminal app both start it for you, and it carries on when you close them.
 
-## Worktree lifecycle
+Agents run on your computer, with your files and your agent accounts. **So the computer has to be on, awake and online while they work.** Close the lid of a laptop and its agents stop until you open it again. If you want them to run through the night, use a computer that stays on, or [set up a server](/computers/server).
 
-1. You create a session in `boss`. The daemon creates a new git worktree
-   under `worktree_base_dir` (configurable; defaults to
-   `~/.bossanova/worktrees`).
-2. If the repository has a setup script configured, the daemon runs it
-   inside the new worktree.
-3. The configured agent plugin spawns its agent CLI inside the
-   worktree.
-4. As the agent works, the daemon watches for PR events and notifies
-   plugins.
-5. When you close the session, the worktree is removed.
+## Sessions {#sessions}
 
-See [Plugins](./plugins.md) for what each plugin does, and
-[Skills](/skills) for the `boss-*` skill suite that automates the
-ticket-to-merged-PR lifecycle on top of this machinery.
+A session is one task. It has:
+
+- **its own copy of the project**, made with a git feature called a [worktree](/concepts/worktrees). Ten agents can edit the same project without touching each other's files.
+- **its own branch**, and usually a pull request.
+- **one or more chats.** Each chat is one agent. You can have Claude Code build something and Codex review it in the same session.
+
+## What happens when you start one {#lifecycle}
+
+1. Bossanova makes the copy and a new branch.
+2. It runs your project's [setup script](/guides/setup-scripts), if you have one.
+3. It starts the agent with your task.
+4. It watches the pull request. If checks fail or a conflict appears, it can [ask the agent to fix it](/sessions/repair).
+5. When something needs a person, the session moves to **Needs you**.
+6. After you merge, the session goes to the archive and the copy is removed. The branch stays.
+
+## Bossanova Cloud {#cloud}
+
+You don't need an account to use Bossanova on one computer. When you sign in, your computers connect out to Bossanova Cloud, and it passes messages between them and your phone or browser. Nothing on your network has to be opened up.
+
+Chats, terminals, notes and tasks are encrypted on your devices. Bossanova's servers pass them along and cannot read them. That is why you [approve each new device](/computers/devices) once. [Privacy](/reference/privacy) lists exactly what the servers do see, such as repository and branch names.
+
+## Agents and plugins {#plugins}
+
+Each kind of agent has a small plugin that knows how to start it, read its state and pass on your messages. Bossanova comes with plugins for Claude Code, Codex, Antigravity, Grok and OpenCode, and one that runs [any agent that speaks the Agent Client Protocol](/agents/more-agents). Other plugins fetch issues from Linear and Sentry, repair pull requests and handle Dependabot. [Plugins](/plugins) lists them.

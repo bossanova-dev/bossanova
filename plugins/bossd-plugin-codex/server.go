@@ -756,13 +756,13 @@ func (s *Server) ReadTranscript(_ context.Context, req *bossanovav1.ReadTranscri
 	if err != nil {
 		return &bossanovav1.ReadTranscriptResponse{Exists: false}, nil
 	}
+	parse := parseRolloutMessages
 	if req.GetShouldIncludeActivity() {
-		parse := func(path string) ([]*bossanovav1.ChatMessage, string, int, string, error) {
+		parse = func(path string) ([]*bossanovav1.ChatMessage, string, int, string, error) {
 			return parseRolloutActivity(path, req.GetWorkDir())
 		}
-		return readRolloutAt(root, req.WorkDir, req.AgentSessionId, req.MaxMessages, parse, s.logger)
 	}
-	return readTranscriptAt(root, req.WorkDir, req.AgentSessionId, req.MaxMessages, s.logger)
+	return readRolloutAt(root, req, parse, s.logger)
 }
 
 // RotationCapability: codex injects its credential as a per-account home dir.

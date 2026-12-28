@@ -266,12 +266,16 @@ func (s *Server) ReadTranscript(_ context.Context, req *bossanovav1.ReadTranscri
 	if !ok || !agentruntime.NonEmptyFile(path) {
 		return &bossanovav1.ReadTranscriptResponse{}, nil
 	}
+	revision := agentruntime.FileRevision(path)
+	if revision != "" && revision == req.GetKnownRevision() {
+		return &bossanovav1.ReadTranscriptResponse{Revision: revision}, nil
+	}
 	steps, err := readTranscriptSteps(path)
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "read transcript: %v", err)
 	}
 	msgs, final := transcriptMessages(steps, int(req.GetMaxMessages()))
-	return &bossanovav1.ReadTranscriptResponse{Messages: msgs, FinalAssistantText: final, Exists: true}, nil
+	return &bossanovav1.ReadTranscriptResponse{Messages: msgs, FinalAssistantText: final, Exists: true, Revision: revision}, nil
 }
 
 func (s *Server) ProbeProgressLiveness(_ context.Context, req *bossanovav1.ProbeProgressLivenessRequest) (*bossanovav1.ProbeProgressLivenessResponse, error) {

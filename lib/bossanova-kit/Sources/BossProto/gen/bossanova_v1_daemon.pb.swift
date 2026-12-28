@@ -4369,6 +4369,14 @@ public nonisolated struct Bossanova_V1_GetChatTranscriptRequest: Sendable {
   /// should_include_activity asks for the structured transcript (see ChatMessage).
   public var shouldIncludeActivity: Bool = false
 
+  /// known_revision is the revision of the answer the caller holds. The daemon
+  /// answers with only what changed since, and waits up to max_wait_ms (20 s at
+  /// most) while nothing has. A signing client sets either field only after an
+  /// answer carried a revision, as with can_hold_replies.
+  public var knownRevision: String = String()
+
+  public var maxWaitMs: Int32 = 0
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -4418,6 +4426,23 @@ public nonisolated struct Bossanova_V1_GetChatTranscriptResponse: Sendable {
   /// API bump. See
   /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
   public var canHoldReplies: Bool = false
+
+  /// revision names this answer, for the next read's known_revision. The same one
+  /// as asked with means that nothing changed, and every other field is then
+  /// empty. Empty when the daemon cannot say what changed: max_messages was 0, or
+  /// the content was left out. It says nothing about the content. Additive field:
+  /// older clients ignore it; no dated API bump. See
+  /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  public var revision: String = String()
+
+  /// The caller's messages now are the ones it held under known_revision, less
+  /// the first dropped_message_count, cut to kept_message_count, then messages.
+  /// Both are 0 when messages is the whole answer. Additive fields: only a caller
+  /// that sent known_revision gets them; no dated API bump. See
+  /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  public var droppedMessageCount: Int32 = 0
+
+  public var keptMessageCount: Int32 = 0
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -17535,7 +17560,7 @@ nonisolated extension Bossanova_V1_DescribeChatMCPResponse: SwiftProtobuf.Messag
 
 nonisolated extension Bossanova_V1_GetChatTranscriptRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".GetChatTranscriptRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}agent_session_id\0\u{3}session_id\0\u{3}max_messages\0\u{3}should_include_activity\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}agent_session_id\0\u{3}session_id\0\u{3}max_messages\0\u{3}should_include_activity\0\u{3}known_revision\0\u{3}max_wait_ms\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -17547,6 +17572,8 @@ nonisolated extension Bossanova_V1_GetChatTranscriptRequest: SwiftProtobuf.Messa
       case 2: try { try decoder.decodeSingularStringField(value: &self.sessionID) }()
       case 3: try { try decoder.decodeSingularInt32Field(value: &self.maxMessages) }()
       case 4: try { try decoder.decodeSingularBoolField(value: &self.shouldIncludeActivity) }()
+      case 5: try { try decoder.decodeSingularStringField(value: &self.knownRevision) }()
+      case 6: try { try decoder.decodeSingularInt32Field(value: &self.maxWaitMs) }()
       default: break
       }
     }
@@ -17565,6 +17592,12 @@ nonisolated extension Bossanova_V1_GetChatTranscriptRequest: SwiftProtobuf.Messa
     if self.shouldIncludeActivity != false {
       try visitor.visitSingularBoolField(value: self.shouldIncludeActivity, fieldNumber: 4)
     }
+    if !self.knownRevision.isEmpty {
+      try visitor.visitSingularStringField(value: self.knownRevision, fieldNumber: 5)
+    }
+    if self.maxWaitMs != 0 {
+      try visitor.visitSingularInt32Field(value: self.maxWaitMs, fieldNumber: 6)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -17573,6 +17606,8 @@ nonisolated extension Bossanova_V1_GetChatTranscriptRequest: SwiftProtobuf.Messa
     if lhs.sessionID != rhs.sessionID {return false}
     if lhs.maxMessages != rhs.maxMessages {return false}
     if lhs.shouldIncludeActivity != rhs.shouldIncludeActivity {return false}
+    if lhs.knownRevision != rhs.knownRevision {return false}
+    if lhs.maxWaitMs != rhs.maxWaitMs {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -17580,7 +17615,7 @@ nonisolated extension Bossanova_V1_GetChatTranscriptRequest: SwiftProtobuf.Messa
 
 nonisolated extension Bossanova_V1_GetChatTranscriptResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".GetChatTranscriptResponse"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}messages\0\u{3}final_assistant_text\0\u{1}exists\0\u{1}reason\0\u{3}sealed_body\0\u{3}held_replies\0\u{3}can_hold_replies\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}messages\0\u{3}final_assistant_text\0\u{1}exists\0\u{1}reason\0\u{3}sealed_body\0\u{3}held_replies\0\u{3}can_hold_replies\0\u{1}revision\0\u{3}dropped_message_count\0\u{3}kept_message_count\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -17595,6 +17630,9 @@ nonisolated extension Bossanova_V1_GetChatTranscriptResponse: SwiftProtobuf.Mess
       case 5: try { try decoder.decodeSingularMessageField(value: &self._sealedBody) }()
       case 6: try { try decoder.decodeRepeatedMessageField(value: &self.heldReplies) }()
       case 7: try { try decoder.decodeSingularBoolField(value: &self.canHoldReplies) }()
+      case 8: try { try decoder.decodeSingularStringField(value: &self.revision) }()
+      case 9: try { try decoder.decodeSingularInt32Field(value: &self.droppedMessageCount) }()
+      case 10: try { try decoder.decodeSingularInt32Field(value: &self.keptMessageCount) }()
       default: break
       }
     }
@@ -17626,6 +17664,15 @@ nonisolated extension Bossanova_V1_GetChatTranscriptResponse: SwiftProtobuf.Mess
     if self.canHoldReplies != false {
       try visitor.visitSingularBoolField(value: self.canHoldReplies, fieldNumber: 7)
     }
+    if !self.revision.isEmpty {
+      try visitor.visitSingularStringField(value: self.revision, fieldNumber: 8)
+    }
+    if self.droppedMessageCount != 0 {
+      try visitor.visitSingularInt32Field(value: self.droppedMessageCount, fieldNumber: 9)
+    }
+    if self.keptMessageCount != 0 {
+      try visitor.visitSingularInt32Field(value: self.keptMessageCount, fieldNumber: 10)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -17637,6 +17684,9 @@ nonisolated extension Bossanova_V1_GetChatTranscriptResponse: SwiftProtobuf.Mess
     if lhs._sealedBody != rhs._sealedBody {return false}
     if lhs.heldReplies != rhs.heldReplies {return false}
     if lhs.canHoldReplies != rhs.canHoldReplies {return false}
+    if lhs.revision != rhs.revision {return false}
+    if lhs.droppedMessageCount != rhs.droppedMessageCount {return false}
+    if lhs.keptMessageCount != rhs.keptMessageCount {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

@@ -28,6 +28,7 @@ public struct CloudContentGate: Sendable, Equatable {
 
   private static let keylessAdmittedProxyProcedures: Set<String> = [
     "ProxyListSessions",
+    "ProxyStreamSessions",
     "ProxyGetSession",
     "ProxyListReposAggregated",
   ]

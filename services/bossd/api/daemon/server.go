@@ -225,6 +225,7 @@ type Server struct {
 	// chatAttachments resolves a send's upload ids; nil without an upload directory.
 	chatAttachments ChatAttachmentResolver
 	heldReplies     heldReplyDesk
+	transcripts     transcriptChanges
 	chatFiles       chatFiles
 	// bootstrapRunner owns session bootstraps: it runs them on the daemon's
 	// context rather than the RPC's, so a client disconnect cannot abort one.

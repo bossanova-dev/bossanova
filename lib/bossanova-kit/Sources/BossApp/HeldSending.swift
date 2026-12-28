@@ -74,7 +74,7 @@ extension AppModel {
         do {
           try await post(next.text, sessionID: next.sessionID, chatID: chat, uploadIDs: next.uploadIDs)
           dropHeld(next.id)
-          outbox[chat, default: []].append(next.entry)
+          outbox[chat, default: []].append(ChatOutbox.sentLate(next.entry))
         } catch {
           heldTries[chat] = now
           if let reason = HeldMessage.Reason(error) {

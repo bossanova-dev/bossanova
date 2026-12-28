@@ -143,6 +143,7 @@ func (r *cloudRedactor) redactContent(ctx context.Context, obj proto.Message) bo
 			value.HeldReplies = nil
 			value.CanHoldReplies = false
 			value.SealedBody = nil
+			withoutRevision(value)
 			return true
 		}
 		// No dated apiversion bump: ProxyGetChatTranscript's bosso handler is

@@ -18,7 +18,7 @@ public struct RecordedFiles: Sendable, Equatable {
   public let words: String
 
   public init(_ turn: String) {
-    var rest = turn[...].drop(while: \.isWhitespace)
+    var rest = RecordedReply.unquoted(turn)[...].drop(while: \.isWhitespace)
     var files: [File] = []
     // Only a path or a mark starts so, and most turns are neither.
     while rest.hasPrefix("/") || rest.hasPrefix("[") {
@@ -40,7 +40,7 @@ public struct RecordedFiles: Sendable, Equatable {
   /// A turn's words without the files typed ahead of them as their own paths, as they are for an
   /// agent on this computer. The whole turn where it does not begin with them all.
   public static func words(of turn: String, typed paths: [String]) -> String {
-    var rest = turn[...].drop(while: \.isWhitespace)
+    var rest = RecordedReply.unquoted(turn)[...].drop(while: \.isWhitespace)
     for path in paths {
       let typed = LocalAttachments.typed(path)
       if rest.hasPrefix(typed) {

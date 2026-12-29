@@ -149,10 +149,12 @@ private final class FakeJoinTransport: DeviceJoinTransport, Sendable {
   private let state = Mutex(State())
   let requestID: String
   let expiresAt: Date
+  let connectedDaemonIDs: [String]
 
-  init(requestID: String, expiresAt: Date = EnrolTestSupport.baseDate.addingTimeInterval(600)) {
+  init(requestID: String, expiresAt: Date = EnrolTestSupport.baseDate.addingTimeInterval(600), connectedDaemonIDs: [String] = []) {
     self.requestID = requestID
     self.expiresAt = expiresAt
+    self.connectedDaemonIDs = connectedDaemonIDs
   }
 
   var counts: (create: Int, get: Int, respond: Int) {
@@ -183,7 +185,8 @@ private final class FakeJoinTransport: DeviceJoinTransport, Sendable {
         id: requestID,
         requesterPayload: requesterPayload,
         state: .pending,
-        expiresAt: expiresAt
+        expiresAt: expiresAt,
+        connectedDaemonIDs: connectedDaemonIDs
       )
       s.record = rec
       return rec
@@ -235,7 +238,6 @@ private final class FakeJoinTransport: DeviceJoinTransport, Sendable {
       moveViews: { _ in },
       enrolmentStore: enrolmentStore,
       deviceKeyStore: { _ in keyStore },
-      joinAnchorStore: MemoryDeviceJoinAnchorStore(),
       enrolmentRefresher: { _, _ in throw BackendError(.offline, "offline") }
     )
 
@@ -277,7 +279,6 @@ private final class FakeJoinTransport: DeviceJoinTransport, Sendable {
           moveViews: { _ in },
           enrolmentStore: enrolmentStore,
           deviceKeyStore: { _ in MemoryDeviceKeyStore() },
-          joinAnchorStore: MemoryDeviceJoinAnchorStore(),
           enrolmentRefresher: { _, _ in throw BackendError(.offline, "offline") }
         )
 
@@ -313,7 +314,6 @@ private final class FakeJoinTransport: DeviceJoinTransport, Sendable {
         moveViews: { _ in },
         enrolmentStore: enrolmentStore,
         deviceKeyStore: { _ in ThrowingDeviceKeyStore() },
-        joinAnchorStore: MemoryDeviceJoinAnchorStore(),
         enrolmentRefresher: { _, _ in throw BackendError(.offline, "offline") }
       )
 
@@ -345,7 +345,6 @@ private final class FakeJoinTransport: DeviceJoinTransport, Sendable {
         moveViews: { _ in },
         enrolmentStore: enrolmentStore,
         deviceKeyStore: { _ in freshKeyStore },
-        joinAnchorStore: MemoryDeviceJoinAnchorStore(),
         enrolmentRefresher: { _, _ in throw BackendError(.offline, "offline") }
       )
 
@@ -428,7 +427,6 @@ private final class FakeJoinTransport: DeviceJoinTransport, Sendable {
           moveViews: { _ in },
           enrolmentStore: enrolmentStore,
           deviceKeyStore: { _ in keyStore },
-          joinAnchorStore: MemoryDeviceJoinAnchorStore(),
           enrolmentRefresher: { _, _ in throw BackendError(.offline, "offline") }
         )
 
@@ -461,7 +459,6 @@ private final class FakeJoinTransport: DeviceJoinTransport, Sendable {
           moveViews: { _ in },
           enrolmentStore: enrolmentStore,
           deviceKeyStore: { _ in keyStore },
-          joinAnchorStore: MemoryDeviceJoinAnchorStore(),
           enrolmentRefresher: { _, _ in throw BackendError(.offline, "offline") }
         )
 
@@ -488,7 +485,6 @@ private final class FakeJoinTransport: DeviceJoinTransport, Sendable {
       moveViews: { _ in },
       enrolmentStore: MemoryDeviceEnrolmentStore(),
       deviceKeyStore: { _ in MemoryDeviceKeyStore() },
-      joinAnchorStore: MemoryDeviceJoinAnchorStore(),
       enrolmentRefresher: { _, _ in .empty }
     )
 
@@ -516,7 +512,6 @@ private final class FakeJoinTransport: DeviceJoinTransport, Sendable {
         moveViews: { _ in },
         enrolmentStore: enrolmentStore,
         deviceKeyStore: { _ in keyStore },
-        joinAnchorStore: MemoryDeviceJoinAnchorStore(),
         enrolmentRefresher: { _, _ in .empty }
       )
       _ = account.initialBackend()
@@ -529,84 +524,6 @@ private final class FakeJoinTransport: DeviceJoinTransport, Sendable {
       #expect(swapped.capabilities.contains(.sessionActions))
       #expect(swapped.terminalChannel(sessionID: "s1", chatID: "c1", daemonID: "d1") != nil)
     }
-  }
-
-  /// Signs in an already enrolled Mac whose roster entry `daemonKey` admitted, with `anchorStore`
-  /// as the anchor it holds, and lets the enrolment refresh run against a daemon naming `ownDeviceID`.
-  private func refreshEnrolledMac(
-    daemonKey: Curve25519.Signing.PrivateKey,
-    ownDeviceID: String?,
-    anchorStore: MemoryDeviceJoinAnchorStore
-  ) async throws -> (approver: FakeLocalApprover, account: AccountModel) {
-    let fake = FakeBackend.preview()
-    let router = BackendRouter(fake)
-    let keyStore = MemoryDeviceKeyStore()
-    let keys = try keyStore.loadOrCreate()
-    let roster = try EnrolTestSupport.signedRoster(approverKey: daemonKey, macKeys: keys, cloudID: "viewer-heal")
-    let stored = DeviceEnrolment(deviceID: keys.deviceID, registryID: "viewer-heal")
-    let approver = FakeLocalApprover(trusted: true, ownDeviceID: ownDeviceID)
-    let account = try await withDependencies { $0.backend = router } operation: {
-      let account = AccountModel(
-        auth: CloudAuth(store: MemoryTokenStore(EnrolTestSupport.tokens())),
-        local: { fake },
-        moveViews: { _ in },
-        enrolmentStore: MemoryDeviceEnrolmentStore(stored, environment: .production, accountScope: EnrolTestSupport.userSubject),
-        deviceKeyStore: { _ in keyStore },
-        joinAnchorStore: anchorStore,
-        localDeviceApprover: approver,
-        enrolmentRefresher: { _, _ in .verified(roster) }
-      )
-      let cloud = try #require(account.initialBackend() as? CloudBackend)
-      router.set(cloud)
-      await account.refreshTask?.value
-      #expect(account.enrolment == stored)
-      return account
-    }
-    return (approver, account)
-  }
-
-  @Test("An enrolled Mac with no anchor pins the local daemon that admitted it on its next enrolment refresh")
-  func refreshAnchorsAnEnrolledMacToItsAdmittingDaemon() async throws {
-    let daemonKey = Curve25519.Signing.PrivateKey()
-    let daemonPub = daemonKey.publicKey.rawRepresentation
-    let anchorStore = MemoryDeviceJoinAnchorStore()
-    let (approver, _) = try await refreshEnrolledMac(
-      daemonKey: daemonKey,
-      ownDeviceID: try DeviceRoster.deviceID(daemonPub),
-      anchorStore: anchorStore
-    )
-    #expect(approver.identityCalls == 1)
-    #expect(anchorStore.load(environment: .production, accountScope: EnrolTestSupport.userSubject) == daemonPub)
-  }
-
-  @Test("An enrolment refresh never asks the daemon while an anchor is already held")
-  func refreshLeavesAnExistingAnchorAlone() async throws {
-    let daemonKey = Curve25519.Signing.PrivateKey()
-    let held = Data(repeating: 0x5A, count: 32)
-    let anchorStore = MemoryDeviceJoinAnchorStore()
-    try anchorStore.save(held, environment: .production, accountScope: EnrolTestSupport.userSubject)
-    let (approver, _) = try await refreshEnrolledMac(
-      daemonKey: daemonKey,
-      ownDeviceID: try DeviceRoster.deviceID(daemonKey.publicKey.rawRepresentation),
-      anchorStore: anchorStore
-    )
-    #expect(approver.identityCalls == 0)
-    #expect(anchorStore.load(environment: .production, accountScope: EnrolTestSupport.userSubject) == held)
-  }
-
-  @Test("An enrolment refresh pins nothing from a daemon that cannot name itself or did not admit this Mac")
-  func refreshPinsNothingWithoutAnAdmittingDaemonIdentity() async throws {
-    let unnamed = MemoryDeviceJoinAnchorStore()
-    _ = try await refreshEnrolledMac(daemonKey: Curve25519.Signing.PrivateKey(), ownDeviceID: nil, anchorStore: unnamed)
-    #expect(unnamed.load(environment: .production, accountScope: EnrolTestSupport.userSubject) == nil)
-
-    let other = MemoryDeviceJoinAnchorStore()
-    _ = try await refreshEnrolledMac(
-      daemonKey: Curve25519.Signing.PrivateKey(),
-      ownDeviceID: try DeviceRoster.deviceID(Curve25519.Signing.PrivateKey().publicKey.rawRepresentation),
-      anchorStore: other
-    )
-    #expect(other.load(environment: .production, accountScope: EnrolTestSupport.userSubject) == nil)
   }
 
   @Test func signOutClearsStoredEnrolmentAndKeepsDeviceKeys() throws {
@@ -629,7 +546,6 @@ private final class FakeJoinTransport: DeviceJoinTransport, Sendable {
         moveViews: { _ in },
         enrolmentStore: enrolmentStore,
         deviceKeyStore: { _ in keyStore },
-        joinAnchorStore: MemoryDeviceJoinAnchorStore(),
         enrolmentRefresher: { _, _ in throw BackendError(.offline, "offline") }
       )
       let initial = account.initialBackend()
@@ -664,7 +580,6 @@ private final class FakeJoinTransport: DeviceJoinTransport, Sendable {
           moveViews: { _ in },
           enrolmentStore: enrolmentStore,
           deviceKeyStore: { _ in keyStore },
-          joinAnchorStore: MemoryDeviceJoinAnchorStore(),
           enrolmentRefresher: { _, _ in throw BackendError(.offline, "unreachable") }
         )
         router.set(account.initialBackend())
@@ -685,7 +600,6 @@ private final class FakeJoinTransport: DeviceJoinTransport, Sendable {
           moveViews: { _ in },
           enrolmentStore: enrolmentStore,
           deviceKeyStore: { _ in keyStore },
-          joinAnchorStore: MemoryDeviceJoinAnchorStore(),
           enrolmentRefresher: { _, _ in throw RosterError.badSignature }
         )
         router.set(account.initialBackend())
@@ -712,7 +626,6 @@ private final class FakeJoinTransport: DeviceJoinTransport, Sendable {
           moveViews: { _ in },
           enrolmentStore: enrolmentStore,
           deviceKeyStore: { _ in keyStore },
-          joinAnchorStore: MemoryDeviceJoinAnchorStore(),
           enrolmentRefresher: { _, _ in .verified(mismatchRoster) }
         )
         router.set(account.initialBackend())
@@ -734,7 +647,6 @@ private final class FakeJoinTransport: DeviceJoinTransport, Sendable {
           moveViews: { _ in },
           enrolmentStore: enrolmentStore,
           deviceKeyStore: { _ in keyStore },
-          joinAnchorStore: MemoryDeviceJoinAnchorStore(),
           enrolmentRefresher: { _, _ in .verified(revokedRoster) }
         )
         router.set(account.initialBackend())
@@ -746,12 +658,11 @@ private final class FakeJoinTransport: DeviceJoinTransport, Sendable {
     }
   }
 
-  @Test("Enrol flow shows code after reveal, adopts on Matches and anchors admitting key @device-roster.AC295001")
-  func enrolModelMovesWaitingToComparingToEnrolledAndAnchorsAdmittingApprover() async throws {
+  @Test("Enrol flow shows the code after reveal and is enrolled once approved, with nothing to confirm here @device-roster.AC295001")
+  func enrolModelMovesWaitingToComparingToEnrolled() async throws {
     let clock = TestClock()
     let keyStore = MemoryDeviceKeyStore()
     let keys = try keyStore.loadOrCreate()
-    let anchorStore = MemoryDeviceJoinAnchorStore()
     let approver = Curve25519.Signing.PrivateKey()
     let approverPub = approver.publicKey.rawRepresentation
     let commitA = try DeviceRoster.joinCommit(nonce: EnrolTestSupport.nonceA)
@@ -778,7 +689,6 @@ private final class FakeJoinTransport: DeviceJoinTransport, Sendable {
         transport: transport,
         rosterReader: { rosterState.withLock { $0 } },
         deviceKeyStore: keyStore,
-        joinAnchorStore: anchorStore,
         environment: .production,
         accountScope: EnrolTestSupport.userSubject,
         approvalBaseURL: CloudEnvironment.production.webURL.appendingPathComponent("devices/approve"),
@@ -812,21 +722,13 @@ private final class FakeJoinTransport: DeviceJoinTransport, Sendable {
         rec.approverNonce = EnrolTestSupport.nonceA
       }
       await model.pollOnce()
-      guard case .comparing(let comparingID, _, let code, let confirmed) = model.phase else {
+      guard case .comparing(let comparingID, _, let code) = model.phase else {
         Issue.record("expected .comparing, got \(model.phase)")
         return
       }
       #expect(comparingID == requestID)
       #expect(code == expectedCode)
       #expect(DeviceEnrolModel.formattedCode(code) == "\(code.prefix(3)) \(code.dropFirst(3))")
-      #expect(!confirmed)
-
-      model.confirmMatches()
-      if case .comparing(_, _, _, let confirmedAfter) = model.phase {
-        #expect(confirmedAfter)
-      } else {
-        Issue.record("expected .comparing with confirmedMatches=true, got \(model.phase)")
-      }
 
       transport.mutate { $0.state = .completed }
       rosterState.withLock { $0 = .verified(verifiedRoster) }
@@ -835,141 +737,7 @@ private final class FakeJoinTransport: DeviceJoinTransport, Sendable {
       let expectedEnrolment = DeviceEnrolment(deviceID: keys.deviceID, registryID: "viewer-42")
       #expect(model.phase == .enrolled(expectedEnrolment))
       #expect(enrolledResult == expectedEnrolment)
-      #expect(anchorStore.load(environment: .production, accountScope: EnrolTestSupport.userSubject) == approverPub)
       #expect(!model.isPollingActive)
-    }
-  }
-
-  @Test("Choosing Doesn't match stops polling with warning and records no anchor @device-roster.AC295001")
-  func enrolModelDoesNotMatchStopsPollingAndRecordsNoAnchor() async throws {
-    let clock = TestClock()
-    let keyStore = MemoryDeviceKeyStore()
-    _ = try keyStore.loadOrCreate()
-    let anchorStore = MemoryDeviceJoinAnchorStore()
-    let approver = Curve25519.Signing.PrivateKey()
-    let commitA = try DeviceRoster.joinCommit(nonce: EnrolTestSupport.nonceA)
-    let requestID = EnrolTestSupport.requestUUID.uuidString.lowercased()
-    let transport = FakeJoinTransport(requestID: requestID)
-
-    await withDependencies {
-      $0.continuousClock = clock
-      $0.date = .constant(EnrolTestSupport.baseDate)
-      $0.uuid = .constant(EnrolTestSupport.requestUUID)
-    } operation: {
-      let model = DeviceEnrolModel(
-        transport: transport,
-        rosterReader: { .empty },
-        deviceKeyStore: keyStore,
-        joinAnchorStore: anchorStore,
-        environment: .production,
-        accountScope: EnrolTestSupport.userSubject,
-        approvalBaseURL: CloudEnvironment.production.webURL.appendingPathComponent("devices/approve"),
-        randomNonce: { EnrolTestSupport.nonceB }
-      )
-
-      await model.beginRequest()
-      transport.mutate { rec in
-        rec.state = .committed
-        rec.approverCommit = commitA
-        rec.approverSigningPublicKey = approver.publicKey.rawRepresentation
-      }
-      await model.pollOnce()
-      transport.mutate { rec in
-        rec.state = .revealed
-        rec.approverNonce = EnrolTestSupport.nonceA
-      }
-      await model.pollOnce()
-      if case .comparing = model.phase {} else {
-        Issue.record("expected .comparing, got \(model.phase)")
-      }
-
-      model.confirmMismatch()
-      #expect(model.phase == .mismatch)
-      #expect(DeviceEnrolModel.mismatchMessage == "Don't approve it on the other device. Start again.")
-      #expect(!model.isPollingActive)
-      #expect(anchorStore.load(environment: .production, accountScope: EnrolTestSupport.userSubject) == nil)
-    }
-  }
-
-  @Test func qrCompletionAndDifferentAdmitterRecordNoAnchor() async throws {
-    let clock = TestClock()
-    let keyStore = MemoryDeviceKeyStore()
-    let keys = try keyStore.loadOrCreate()
-    let approver = Curve25519.Signing.PrivateKey()
-    let otherApprover = Curve25519.Signing.PrivateKey()
-    let requestID = EnrolTestSupport.requestUUID.uuidString.lowercased()
-
-    do {
-      let anchorStore = MemoryDeviceJoinAnchorStore()
-      let roster = try EnrolTestSupport.signedRoster(approverKey: approver, macKeys: keys, cloudID: "viewer-qr")
-      let transport = FakeJoinTransport(requestID: requestID)
-      await withDependencies {
-        $0.continuousClock = clock
-        $0.date = .constant(EnrolTestSupport.baseDate)
-        $0.uuid = .constant(EnrolTestSupport.requestUUID)
-      } operation: {
-        let model = DeviceEnrolModel(
-          transport: transport,
-          rosterReader: { .verified(roster) },
-          deviceKeyStore: keyStore,
-          joinAnchorStore: anchorStore,
-          environment: .production,
-          accountScope: EnrolTestSupport.userSubject,
-          approvalBaseURL: CloudEnvironment.production.webURL.appendingPathComponent("devices/approve"),
-          randomNonce: { EnrolTestSupport.nonceB }
-        )
-        await model.beginRequest()
-        transport.mutate { $0.state = .completed }
-        await model.pollOnce()
-        #expect(model.phase == .enrolled(DeviceEnrolment(deviceID: keys.deviceID, registryID: "viewer-qr")))
-        #expect(anchorStore.load(environment: .production, accountScope: EnrolTestSupport.userSubject) == nil)
-      }
-    }
-
-    do {
-      let anchorStore = MemoryDeviceJoinAnchorStore()
-      let commitA = try DeviceRoster.joinCommit(nonce: EnrolTestSupport.nonceA)
-      let roster = try EnrolTestSupport.signedRoster(
-        approverKey: approver,
-        macKeys: keys,
-        cloudID: "viewer-other-admitter",
-        extraApproverKey: otherApprover,
-        admittedByExtra: true
-      )
-      let transport = FakeJoinTransport(requestID: requestID)
-      await withDependencies {
-        $0.continuousClock = clock
-        $0.date = .constant(EnrolTestSupport.baseDate)
-        $0.uuid = .constant(EnrolTestSupport.requestUUID)
-      } operation: {
-        let model = DeviceEnrolModel(
-          transport: transport,
-          rosterReader: { .verified(roster) },
-          deviceKeyStore: keyStore,
-          joinAnchorStore: anchorStore,
-          environment: .production,
-          accountScope: EnrolTestSupport.userSubject,
-          approvalBaseURL: CloudEnvironment.production.webURL.appendingPathComponent("devices/approve"),
-          randomNonce: { EnrolTestSupport.nonceB }
-        )
-        await model.beginRequest()
-        transport.mutate { rec in
-          rec.state = .committed
-          rec.approverCommit = commitA
-          rec.approverSigningPublicKey = approver.publicKey.rawRepresentation
-        }
-        await model.pollOnce()
-        transport.mutate { rec in
-          rec.state = .revealed
-          rec.approverNonce = EnrolTestSupport.nonceA
-        }
-        await model.pollOnce()
-        model.confirmMatches()
-        transport.mutate { $0.state = .completed }
-        await model.pollOnce()
-        #expect(model.phase == .enrolled(DeviceEnrolment(deviceID: keys.deviceID, registryID: "viewer-other-admitter")))
-        #expect(anchorStore.load(environment: .production, accountScope: EnrolTestSupport.userSubject) == nil)
-      }
     }
   }
 
@@ -1013,7 +781,6 @@ private final class FakeJoinTransport: DeviceJoinTransport, Sendable {
         moveViews: { _ in },
         enrolmentStore: enrolmentStore,
         deviceKeyStore: { _ in keyStore },
-        joinAnchorStore: MemoryDeviceJoinAnchorStore(),
         enrolmentRefresher: { _, _ in .empty }
       )
       _ = account.initialBackend()
@@ -1048,7 +815,6 @@ private final class FakeJoinTransport: DeviceJoinTransport, Sendable {
     let clock = TestClock()
     let keyStore = MemoryDeviceKeyStore()
     _ = try keyStore.loadOrCreate()
-    let anchorStore = MemoryDeviceJoinAnchorStore()
     let requestID = EnrolTestSupport.requestUUID.uuidString.lowercased()
     let transport = FakeJoinTransport(requestID: requestID)
 
@@ -1061,7 +827,6 @@ private final class FakeJoinTransport: DeviceJoinTransport, Sendable {
         transport: transport,
         rosterReader: { .empty },
         deviceKeyStore: keyStore,
-        joinAnchorStore: anchorStore,
         environment: .production,
         accountScope: EnrolTestSupport.userSubject,
         approvalBaseURL: CloudEnvironment.production.webURL.appendingPathComponent("devices/approve"),
@@ -1108,7 +873,6 @@ private final class FakeJoinTransport: DeviceJoinTransport, Sendable {
     let keyStore = MemoryDeviceKeyStore()
     let keys = try keyStore.loadOrCreate()
     let enrolmentStore = MemoryDeviceEnrolmentStore()
-    let anchorStore = MemoryDeviceJoinAnchorStore()
     let approver = Curve25519.Signing.PrivateKey()
     let commitA = try DeviceRoster.joinCommit(nonce: EnrolTestSupport.nonceA)
     let rosterA = try EnrolTestSupport.signedRoster(
@@ -1138,7 +902,6 @@ private final class FakeJoinTransport: DeviceJoinTransport, Sendable {
         moveViews: { _ in },
         enrolmentStore: enrolmentStore,
         deviceKeyStore: { _ in keyStore },
-        joinAnchorStore: anchorStore,
         enrolmentRefresher: { _, tokens in
           if tokens.subject == scopeA {
             let callIndex = accountAReadCount.withLock { c -> Int in
@@ -1174,7 +937,6 @@ private final class FakeJoinTransport: DeviceJoinTransport, Sendable {
           try await account.readVerifiedRoster(using: cloudA, environment: .production, accountScope: scopeA)
         },
         deviceKeyStore: keyStore,
-        joinAnchorStore: anchorStore,
         environment: .production,
         accountScope: scopeA,
         approvalBaseURL: CloudEnvironment.production.webURL.appendingPathComponent("devices/approve"),
@@ -1197,9 +959,7 @@ private final class FakeJoinTransport: DeviceJoinTransport, Sendable {
       }
       await enrolA.pollOnce()
       transport.mutate { $0.state = .completed }
-      await enrolA.pollOnce()
-
-      enrolA.confirmMatches()
+      let adopting = Task { await enrolA.pollOnce() }
       for await _ in accountAAdoptStarted.stream {
         break
       }
@@ -1211,7 +971,7 @@ private final class FakeJoinTransport: DeviceJoinTransport, Sendable {
 
       accountAAdoptGate.continuation.yield()
       accountAAdoptGate.continuation.finish()
-      await enrolA.adoptTask?.value
+      await adopting.value
 
       #expect(account.enrolment == nil)
       #expect(enrolmentStore.load(environment: .production, accountScope: scopeB) == nil)
@@ -1274,7 +1034,6 @@ private final class FakeJoinTransport: DeviceJoinTransport, Sendable {
     let clock = TestClock()
     let keyStore = MemoryDeviceKeyStore()
     let keys = try keyStore.loadOrCreate()
-    let anchorStore = MemoryDeviceJoinAnchorStore()
     let approver = Curve25519.Signing.PrivateKey()
     let commitA = try DeviceRoster.joinCommit(nonce: EnrolTestSupport.nonceA)
     let roster = try EnrolTestSupport.signedRoster(approverKey: approver, macKeys: keys, cloudID: "viewer-race")
@@ -1307,7 +1066,6 @@ private final class FakeJoinTransport: DeviceJoinTransport, Sendable {
         transport: transport,
         rosterReader: { .empty },
         deviceKeyStore: keyStore,
-        joinAnchorStore: anchorStore,
         environment: .production,
         accountScope: EnrolTestSupport.userSubject,
         approvalBaseURL: CloudEnvironment.production.webURL.appendingPathComponent("devices/approve"),
@@ -1317,9 +1075,6 @@ private final class FakeJoinTransport: DeviceJoinTransport, Sendable {
       model.start()
       let firstStart = model.startTask
       for await _ in createStarted.stream { break }
-      model.confirmMismatch()
-      #expect(model.phase == .mismatch)
-
       model.startAgain()
       await model.startTask?.value
       if case .waiting = model.phase {} else {
@@ -1374,6 +1129,7 @@ private final class FakeJoinTransport: DeviceJoinTransport, Sendable {
 
       let adoptTransport = FakeJoinTransport(requestID: requestID)
       let adoptCallCount = Mutex(0)
+      let firstAdoptStarted = AsyncStream<Void>.makeStream()
       let secondAdoptStarted = AsyncStream<Void>.makeStream()
       let firstAdoptRelease = AsyncStream<Void>.makeStream()
       let secondAdoptRelease = AsyncStream<Void>.makeStream()
@@ -1386,6 +1142,7 @@ private final class FakeJoinTransport: DeviceJoinTransport, Sendable {
             return c
           }
           if call == 1 {
+            firstAdoptStarted.continuation.yield()
             for await _ in firstAdoptRelease.stream { break }
             return .verified(roster)
           }
@@ -1394,7 +1151,6 @@ private final class FakeJoinTransport: DeviceJoinTransport, Sendable {
           throw RosterError.badSignature
         },
         deviceKeyStore: keyStore,
-        joinAnchorStore: anchorStore,
         environment: .production,
         accountScope: EnrolTestSupport.userSubject,
         approvalBaseURL: CloudEnvironment.production.webURL.appendingPathComponent("devices/approve"),
@@ -1414,16 +1170,14 @@ private final class FakeJoinTransport: DeviceJoinTransport, Sendable {
       }
       await raceModel.pollOnce()
       adoptTransport.mutate { $0.state = .completed }
-      await raceModel.pollOnce()
-
-      raceModel.confirmMatches()
-      let adoptTask = raceModel.adoptTask
+      let adopting = Task { await raceModel.pollOnce() }
+      for await _ in firstAdoptStarted.stream { break }
       let concurrentPoll = Task { await raceModel.pollOnce() }
       for await _ in secondAdoptStarted.stream { break }
 
       firstAdoptRelease.continuation.yield()
       firstAdoptRelease.continuation.finish()
-      await adoptTask?.value
+      await adopting.value
 
       let expectedEnrolment = DeviceEnrolment(deviceID: keys.deviceID, registryID: "viewer-race")
       #expect(raceModel.phase == .enrolled(expectedEnrolment))
@@ -1489,7 +1243,6 @@ private final class FakeJoinTransport: DeviceJoinTransport, Sendable {
           keyStoreFactoryCalls.withLock { $0 += 1 }
           return keyStore
         },
-        joinAnchorStore: MemoryDeviceJoinAnchorStore(),
         enrolmentRefresher: { _, _ in throw BackendError(.offline, "offline") }
       )
       let cloudKeyless = try #require(account.initialBackend() as? CloudBackend)
@@ -1506,7 +1259,6 @@ private final class FakeJoinTransport: DeviceJoinTransport, Sendable {
         transport: transport,
         rosterReader: { .empty },
         deviceKeyStore: keyStore,
-        joinAnchorStore: MemoryDeviceJoinAnchorStore(),
         environment: .production,
         accountScope: "user_redraw_a",
         approvalBaseURL: CloudEnvironment.production.webURL.appendingPathComponent("devices/approve"),
@@ -1550,7 +1302,6 @@ private final class FakeJoinTransport: DeviceJoinTransport, Sendable {
     let clock = TestClock()
     let keyStore = MemoryDeviceKeyStore()
     _ = try keyStore.loadOrCreate()
-    let anchorStore = MemoryDeviceJoinAnchorStore()
     let requestID = EnrolTestSupport.requestUUID.uuidString.lowercased()
     let transport = FakeJoinTransport(requestID: requestID)
     let resolveStarted = AsyncStream<Void>.makeStream()
@@ -1566,7 +1317,6 @@ private final class FakeJoinTransport: DeviceJoinTransport, Sendable {
         transport: transport,
         rosterReader: { .empty },
         deviceKeyStore: keyStore,
-        joinAnchorStore: anchorStore,
         environment: .production,
         accountScope: EnrolTestSupport.userSubject,
         approvalBaseURL: CloudEnvironment.production.webURL.appendingPathComponent("devices/approve"),
@@ -1642,7 +1392,6 @@ private final class FakeJoinTransport: DeviceJoinTransport, Sendable {
         moveViews: { _ in },
         enrolmentStore: enrolmentStore,
         deviceKeyStore: { _ in keyStore },
-        joinAnchorStore: MemoryDeviceJoinAnchorStore(),
         enrolmentRefresher: { _, _ in .pendingReset(pending) },
         resetTruster: { _, _, pending in
           trusted.withLock { $0.append(pending) }
@@ -1667,30 +1416,21 @@ private final class FakeJoinTransport: DeviceJoinTransport, Sendable {
   }
 }
 
-/// This Mac's daemon as the enrol model sees it: approving or refusing the app's own request, and
-/// naming its own roster device (`ownDeviceID` nil stands for a daemon too old to name one).
+/// This Mac's daemon as the enrol model sees it: approving or refusing the app's own request.
 private final class FakeLocalApprover: LocalDeviceApprover, Sendable {
   struct Refused: Error {}
 
-  private let state = Mutex<(trusted: Bool, calls: [(id: String, payload: String)], identityCalls: Int)>((false, [], 0))
+  private let state = Mutex<(trusted: Bool, calls: [(id: String, payload: String)])>((false, []))
   private let onApprove: @Sendable () -> Void
-  private let ownDeviceID: String?
 
-  init(trusted: Bool, ownDeviceID: String? = nil, onApprove: @escaping @Sendable () -> Void = {}) {
+  init(trusted: Bool, onApprove: @escaping @Sendable () -> Void = {}) {
     self.onApprove = onApprove
-    self.ownDeviceID = ownDeviceID
     state.withLock { $0.trusted = trusted }
   }
 
   var calls: [(id: String, payload: String)] { state.withLock { $0.calls } }
-  var identityCalls: Int { state.withLock { $0.identityCalls } }
 
   func trust() { state.withLock { $0.trusted = true } }
-
-  func ownRosterDeviceID() async throws -> String? {
-    state.withLock { $0.identityCalls += 1 }
-    return ownDeviceID
-  }
 
   func approveOwnDeviceJoin(id: String, requesterPayload: String) async throws {
     let trusted = state.withLock { s -> Bool in
@@ -1711,7 +1451,6 @@ private final class FakeLocalApprover: LocalDeviceApprover, Sendable {
     keyStore: MemoryDeviceKeyStore,
     roster: @escaping @Sendable () -> RosterRead,
     approver: FakeLocalApprover,
-    anchorStore: MemoryDeviceJoinAnchorStore = MemoryDeviceJoinAnchorStore(),
     localRetryPolls: Int = 8,
     onEnrolled: @escaping @MainActor (DeviceEnrolment) -> Void = { _ in }
   ) -> DeviceEnrolModel {
@@ -1719,7 +1458,6 @@ private final class FakeLocalApprover: LocalDeviceApprover, Sendable {
       transport: transport,
       rosterReader: { roster() },
       deviceKeyStore: keyStore,
-      joinAnchorStore: anchorStore,
       environment: .production,
       accountScope: EnrolTestSupport.userSubject,
       approvalBaseURL: CloudEnvironment.production.webURL.appendingPathComponent("devices/approve"),
@@ -1762,69 +1500,6 @@ private final class FakeLocalApprover: LocalDeviceApprover, Sendable {
       #expect(payload.signingPub == keys.signingPublicKey)
       #expect(payload.sealingPub == keys.sealingPublicKey)
     }
-  }
-
-  /// Enrols through the local daemon, which names itself as `ownDeviceID`, and returns the anchor
-  /// store it wrote to and the approver.
-  private func enrolThroughLocalDaemon(
-    ownDeviceID: String?,
-    approverKey: Curve25519.Signing.PrivateKey
-  ) async throws -> (anchor: MemoryDeviceJoinAnchorStore, approver: FakeLocalApprover, model: DeviceEnrolModel) {
-    let keyStore = MemoryDeviceKeyStore()
-    let keys = try keyStore.loadOrCreate()
-    let roster = try EnrolTestSupport.signedRoster(approverKey: approverKey, macKeys: keys, cloudID: "viewer-local")
-    let transport = FakeJoinTransport(requestID: requestID)
-    let approver = FakeLocalApprover(trusted: true, ownDeviceID: ownDeviceID) {
-      transport.mutate { $0.state = .completed }
-    }
-    let anchorStore = MemoryDeviceJoinAnchorStore()
-    let model = try await withDependencies {
-      $0.continuousClock = TestClock()
-      $0.date = .constant(EnrolTestSupport.baseDate)
-      $0.uuid = .constant(EnrolTestSupport.requestUUID)
-    } operation: {
-      let model = enrolModel(
-        transport: transport, keyStore: keyStore, roster: { .verified(roster) }, approver: approver, anchorStore: anchorStore
-      )
-      await model.beginRequest()
-      #expect(model.phase == .enrolled(DeviceEnrolment(deviceID: keys.deviceID, registryID: "viewer-local")))
-      #expect(transport.counts.respond == 0)
-      return model
-    }
-    return (anchorStore, approver, model)
-  }
-
-  @Test("A local approval pins the admitting daemon's signing key as the join anchor @device-roster.AC302101")
-  func localApprovalAnchorsTheAdmittingDaemon() async throws {
-    let daemonKey = Curve25519.Signing.PrivateKey()
-    let daemonPub = daemonKey.publicKey.rawRepresentation
-    let (anchorStore, approver, _) = try await enrolThroughLocalDaemon(
-      ownDeviceID: try DeviceRoster.deviceID(daemonPub),
-      approverKey: daemonKey
-    )
-    #expect(approver.identityCalls == 1)
-    #expect(anchorStore.load(environment: .production, accountScope: EnrolTestSupport.userSubject) == daemonPub)
-  }
-
-  @Test("A daemon that names a device other than the admitter pins nothing")
-  func localApprovalByAnotherAdmitterPinsNothing() async throws {
-    let otherID = try DeviceRoster.deviceID(Curve25519.Signing.PrivateKey().publicKey.rawRepresentation)
-    let (anchorStore, approver, _) = try await enrolThroughLocalDaemon(
-      ownDeviceID: otherID,
-      approverKey: Curve25519.Signing.PrivateKey()
-    )
-    #expect(approver.identityCalls == 1)
-    #expect(anchorStore.load(environment: .production, accountScope: EnrolTestSupport.userSubject) == nil)
-  }
-
-  @Test("A daemon too old to name its device enrols this Mac with no anchor, as before")
-  func localApprovalByAnUnnamedDaemonPinsNothing() async throws {
-    let (anchorStore, approver, _) = try await enrolThroughLocalDaemon(
-      ownDeviceID: nil,
-      approverKey: Curve25519.Signing.PrivateKey()
-    )
-    #expect(approver.identityCalls == 1)
-    #expect(anchorStore.load(environment: .production, accountScope: EnrolTestSupport.userSubject) == nil)
   }
 
   @Test("An untrusted local daemon's refusal leaves the request for another device, and a later trusted daemon approves it @device-roster.AC302102")
@@ -1876,6 +1551,56 @@ private final class FakeLocalApprover: LocalDeviceApprover, Sendable {
     }
   }
 
+  @Test("A signed-in Mac waits to be let in, and asks a person when no computer did in 15 seconds @device-roster.AC561202")
+  func aSignedInMacIsLetInOrAsksAfterAWhile() async throws {
+    let keyStore = MemoryDeviceKeyStore()
+    let keys = try keyStore.loadOrCreate()
+    let roster = try EnrolTestSupport.signedRoster(approverKey: Curve25519.Signing.PrivateKey(), macKeys: keys, cloudID: "viewer-let-in")
+    let clock = TestClock()
+
+    func enrolling(_ transport: FakeJoinTransport) -> DeviceEnrolModel {
+      DeviceEnrolModel(
+        transport: transport, rosterReader: { .verified(roster) }, deviceKeyStore: keyStore, environment: .production,
+        accountScope: EnrolTestSupport.userSubject, approvalBaseURL: CloudEnvironment.production.webURL.appendingPathComponent("devices/approve"),
+        letsNewDevicesIn: { true })
+    }
+
+    await withDependencies {
+      $0.continuousClock = clock
+      $0.date = .constant(EnrolTestSupport.baseDate)
+      $0.uuid = .constant(EnrolTestSupport.requestUUID)
+    } operation: {
+      let transport = FakeJoinTransport(requestID: requestID, connectedDaemonIDs: ["alpha"])
+      let letIn = enrolling(transport)
+      await letIn.beginRequest()
+      guard case .lettingIn = letIn.phase else {
+        Issue.record("expected to be let in, got \(letIn.phase)")
+        return
+      }
+      transport.mutate { $0.state = .completed }
+      await letIn.pollOnce()
+      #expect(letIn.phase == .enrolled(DeviceEnrolment(deviceID: keys.deviceID, registryID: "viewer-let-in")))
+
+      let unanswered = enrolling(FakeJoinTransport(requestID: requestID, connectedDaemonIDs: ["alpha"]))
+      await unanswered.beginRequest()
+      await clock.advance(by: .seconds(15))
+      await unanswered.pollOnce()
+      guard case .waiting = unanswered.phase else {
+        Issue.record("expected to wait for a person, got \(unanswered.phase)")
+        return
+      }
+      #expect(!unanswered.isNoComputerRunning)
+
+      let alone = enrolling(FakeJoinTransport(requestID: requestID))
+      await alone.beginRequest()
+      guard case .waiting = alone.phase else {
+        Issue.record("expected to wait for a person, got \(alone.phase)")
+        return
+      }
+      #expect(alone.isNoComputerRunning)
+    }
+  }
+
   fileprivate func signedInAppModel(
     keyStore: MemoryDeviceKeyStore,
     roster: @escaping @Sendable () -> RosterRead,
@@ -1889,7 +1614,6 @@ private final class FakeLocalApprover: LocalDeviceApprover, Sendable {
       moveViews: { _ in },
       enrolmentStore: MemoryDeviceEnrolmentStore(),
       deviceKeyStore: { _ in keyStore },
-      joinAnchorStore: MemoryDeviceJoinAnchorStore(),
       enrolmentRefresher: { _, _ in roster() }
     )
     let cloud = try #require(account.initialBackend() as? CloudBackend)
@@ -2088,7 +1812,6 @@ private final class FakeLocalApprover: LocalDeviceApprover, Sendable {
     let clock = TestClock()
     let keyStore = MemoryDeviceKeyStore()
     let keys = try keyStore.loadOrCreate()
-    let anchorStore = MemoryDeviceJoinAnchorStore()
     let approver = Curve25519.Signing.PrivateKey()
     let commitA = try DeviceRoster.joinCommit(nonce: EnrolTestSupport.nonceA)
     let requestID = EnrolTestSupport.requestUUID.uuidString.lowercased()
@@ -2103,7 +1826,6 @@ private final class FakeLocalApprover: LocalDeviceApprover, Sendable {
         transport: transport,
         rosterReader: { throw RosterError.unknownEntryKind },
         deviceKeyStore: keyStore,
-        joinAnchorStore: anchorStore,
         environment: .production,
         accountScope: EnrolTestSupport.userSubject,
         approvalBaseURL: CloudEnvironment.production.webURL.appendingPathComponent("devices/approve"),
@@ -2122,7 +1844,6 @@ private final class FakeLocalApprover: LocalDeviceApprover, Sendable {
         rec.approverNonce = EnrolTestSupport.nonceA
       }
       await model.pollOnce()
-      model.confirmMatches()
       transport.mutate { $0.state = .completed }
       await model.pollOnce()
 
@@ -2148,7 +1869,6 @@ private final class FakeLocalApprover: LocalDeviceApprover, Sendable {
         moveViews: { _ in },
         enrolmentStore: enrolmentStore,
         deviceKeyStore: { _ in keyStore },
-        joinAnchorStore: MemoryDeviceJoinAnchorStore(),
         enrolmentRefresher: { _, _ in throw RosterError.unknownEntryKind }
       )
       router.set(account.initialBackend())

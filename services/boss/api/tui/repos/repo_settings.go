@@ -2,6 +2,7 @@ package repos
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/url"
 	"slices"
@@ -18,11 +19,6 @@ import (
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/kit/vcs"
 	"github.com/recurser/bossalib/models"
-)
-
-const (
-	unverifiedInstallationHint = "Polling only — GitHub App installation for %s needs admin verification; press [g] to re-verify"
-	reverifyGitHubAppAction    = "[g] re-verify Github app"
 )
 
 // RepoSettingsLoadedMsg carries the loaded repo for the settings view.
@@ -113,6 +109,7 @@ const (
 	repoSettingsRowSentryOrg
 	repoSettingsRowCloudAccess
 	repoSettingsRowSubagentPool
+	repoSettingsRowGitHubUpdates
 )
 
 type repoSettingsGitHubMode int
@@ -121,6 +118,7 @@ const (
 	repoSettingsGitHubModeNone repoSettingsGitHubMode = iota
 	repoSettingsGitHubModePrompt
 	repoSettingsGitHubModeOpening
+	repoSettingsGitHubModeNeedsCloud
 )
 
 // RepoOrganizationClient is the narrow slice of the authenticated cloud client
@@ -299,6 +297,8 @@ type RepoSettingsModel struct {
 	githubAppStatus            *pb.GitHubAppRepoStatus
 	githubAppUnverifiedAccount string
 	githubAppStatusErr         error
+	isGitHubAppRead            bool
+	isFreePlan                 bool
 	githubAppMode              repoSettingsGitHubMode
 	githubAppAttempt           int
 	githubAppInstallURL        string
@@ -404,6 +404,9 @@ func (m RepoSettingsModel) visibleRows() []rowID {
 	}
 	if m.organizationRowVisible() {
 		rows = append(rows, repoSettingsRowOrganization)
+	}
+	if m.githubUpdatesRowVisible() {
+		rows = append(rows, repoSettingsRowGitHubUpdates)
 	}
 	rows = append(rows, repoSettingsRowMergeStrategy)
 	if m.subagentPoolRowVisible() {
@@ -587,6 +590,7 @@ func (m RepoSettingsModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.githubAppStatusErr = nil
+		m.isGitHubAppRead = true
 		m.githubAppStatus = githubAppStatusForRepo(msg.repos, m.githubRepoNWO())
 		m.githubAppUnverifiedAccount = githubAppUnverifiedAccountForRepo(msg.unverifiedInstallations, m.githubRepoNWO())
 		return m, nil
@@ -611,8 +615,12 @@ func (m RepoSettingsModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.githubAppInstallErr = msg.err
 		if msg.err == nil {
 			m.githubAppMode = repoSettingsGitHubModeNone
+			return m, m.pollGitHubAppStatus(0)
 		}
 		return m, nil
+
+	case repoSettingsGitHubPollMsg:
+		return m, m.handleGitHubPoll(msg)
 
 	case repoSettingsOrganizationsMsg:
 		m.organizations = msg.orgs
@@ -672,6 +680,10 @@ func (m RepoSettingsModel) updateGitHubMode(msg tea.KeyMsg) (tea.Model, tea.Cmd)
 		m.githubAppInstallErr = nil
 		return m, nil
 	case "enter":
+		if m.githubAppMode == repoSettingsGitHubModeNeedsCloud {
+			m.githubAppMode = repoSettingsGitHubModeNone
+			return m, func() tea.Msg { return StartCloudMsg{} }
+		}
 		if m.githubAppMode == repoSettingsGitHubModePrompt {
 			if m.githubAppInstalled() {
 				// Confirmed: open the installation settings page in the browser.
@@ -837,6 +849,8 @@ func (m RepoSettingsModel) activateRow() (tea.Model, tea.Cmd) {
 	case repoSettingsRowServeScript:
 		m.editingField = repoSettingsRowServeScript
 		return m, m.serveInput.Focus()
+	case repoSettingsRowGitHubUpdates:
+		return m.activateGitHubAction()
 	case repoSettingsRowOrganization:
 		if !m.organizationRowVisible() {
 			return m, nil
@@ -950,7 +964,11 @@ func (m RepoSettingsModel) activateGitHubAction() (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	if m.githubAppClient == nil {
-		m.err = fmt.Errorf("github app connection unavailable")
+		m.err = errors.New("sign in to Bossanova to make GitHub updates instant")
+		return m, nil
+	}
+	if m.isFreePlan {
+		m.githubAppMode = repoSettingsGitHubModeNeedsCloud
 		return m, nil
 	}
 	m.githubAppMode = repoSettingsGitHubModePrompt
@@ -1159,16 +1177,6 @@ func (m RepoSettingsModel) orgMembershipRefusal() string {
 		"). New sessions for this repo will not be published to it until the mapping is changed."
 }
 
-func (m RepoSettingsModel) loadGitHubAppStatus() tea.Cmd {
-	if m.githubAppClient == nil || m.githubRepoNWO() == "" {
-		return nil
-	}
-	return func() tea.Msg {
-		repos, err := m.githubAppClient.ListGitHubAppRepos(m.ctx)
-		return repoSettingsGitHubStatusMsg{repos: repos.GetRepos(), unverifiedInstallations: repos.GetUnverifiedInstallations(), err: err}
-	}
-}
-
 func (m RepoSettingsModel) startGitHubConnect() (RepoSettingsModel, tea.Cmd) {
 	m.githubAppMode = repoSettingsGitHubModeOpening
 	m.githubAppAttempt++
@@ -1200,26 +1208,6 @@ func (m RepoSettingsModel) githubRepoNWO() string {
 		return ""
 	}
 	return vcs.GitHubNWO(m.repo.GetOriginUrl())
-}
-
-func (m RepoSettingsModel) githubAppInstalled() bool {
-	if m.githubAppStatus == nil || !m.githubAppStatus.GetInstalled() {
-		return false
-	}
-	return strings.EqualFold(m.githubAppStatus.GetOwner()+"/"+m.githubAppStatus.GetName(), m.githubRepoNWO())
-}
-
-func (m RepoSettingsModel) githubAppActionLabel() string {
-	if m.githubRepoNWO() == "" {
-		return ""
-	}
-	if m.githubAppInstalled() {
-		return "[g]ithub app"
-	}
-	if m.githubAppUnverifiedAccount != "" {
-		return reverifyGitHubAppAction
-	}
-	return "[g] connect Github"
 }
 
 func githubAppUnverifiedAccountForRepo(installations []*pb.GitHubAppUnverifiedInstallation, nwo string) string {
@@ -1297,6 +1285,9 @@ func (m RepoSettingsModel) View() tea.View {
 		}
 		return tea.NewView(githubAppInstallPromptContent(m.githubAppRepoLabel()))
 	}
+	if m.githubAppMode == repoSettingsGitHubModeNeedsCloud {
+		return tea.NewView(m.githubNeedsCloudView())
+	}
 	if m.githubAppMode == repoSettingsGitHubModeOpening {
 		return tea.NewView(m.githubAppOpeningView())
 	}
@@ -1323,6 +1314,9 @@ func (m RepoSettingsModel) View() tea.View {
 	keys := []ui.KeyValue{
 		{Key: "Name"}, {Key: "Setup command"}, {Key: "Serve command"},
 		{Key: "Organization"}, {Key: "Merge strategy"}, {Key: "Cloud access"},
+	}
+	if m.githubUpdatesRowVisible() {
+		keys = append(keys, ui.KeyValue{Key: githubUpdatesLabel})
 	}
 	if m.subagentPoolRowVisible() {
 		keys = append(keys, ui.KeyValue{Key: subagentPoolLabel})
@@ -1367,6 +1361,8 @@ func (m RepoSettingsModel) View() tea.View {
 			b.WriteString(m.renderOrgNotice(notice))
 		}
 	}
+
+	b.WriteString(m.renderGitHubUpdatesRow(cur, keyWidth, rowWidth))
 
 	// Row 3: Merge strategy
 	b.WriteString(ui.RenderFieldRow(
@@ -1419,14 +1415,6 @@ func (m RepoSettingsModel) View() tea.View {
 		{"Delete branches after archiving", m.repo.CanAutoDeleteBranches, repoSettingsRowCanAutoDeleteBranches},
 	} {
 		renderCheckbox(cb)
-		if cb.row == repoSettingsRowShouldArchiveSessionsAfterMerge && m.repo.GetIsMissingWebhooks() {
-			hint := missingWebhooksHint
-			if m.githubAppUnverifiedAccount != "" {
-				hint = fmt.Sprintf(unverifiedInstallationHint, m.githubAppUnverifiedAccount)
-			}
-			b.WriteString(lipgloss.NewStyle().Faint(true).Padding(0, 4).Width(m.width).Render(hint))
-			b.WriteString("\n")
-		}
 		b.WriteString(m.autoArchiveHintAfter(cb.row))
 	}
 
@@ -1489,38 +1477,4 @@ func (m RepoSettingsModel) View() tea.View {
 	}
 
 	return tea.NewView(b.String())
-}
-
-func (m RepoSettingsModel) githubAppRepoLabel() string {
-	label := m.githubRepoNWO()
-	if label == "" && m.repo != nil {
-		label = m.repo.DisplayName
-	}
-	if label == "" {
-		label = "this repository"
-	}
-	return label
-}
-
-func (m RepoSettingsModel) githubAppSettingsPromptContent() string {
-	padding := lipgloss.NewStyle().Padding(0, 2)
-	body := "Open the Bossanova GitHub App settings for " + m.githubAppRepoLabel() + " in your browser?"
-	return padding.Render(body) + "\n" +
-		ui.StyleActionBar.Render("[enter] open  [esc] back")
-}
-
-func (m RepoSettingsModel) githubAppOpeningView() string {
-	padding := lipgloss.NewStyle().Padding(0, 2)
-	body := "Opening GitHub App installation page…"
-	if m.githubAppInstallOpen {
-		body = "GitHub App installation page opened for " + m.githubAppRepoLabel() + "."
-	}
-	if m.githubAppInstallErr != nil && m.githubAppInstallURL != "" {
-		body += "\nOpen this GitHub App URL: " + m.githubAppInstallURL
-	}
-	if m.githubAppInstallErr != nil && m.githubAppInstallURL == "" {
-		body = "Could not start GitHub App installation: " + m.githubAppInstallErr.Error()
-	}
-	return padding.Render(body) + "\n" +
-		ui.StyleActionBar.Render("[enter] re-open  [esc] back")
 }

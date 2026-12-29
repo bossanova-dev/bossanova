@@ -2305,6 +2305,29 @@ public nonisolated struct Bossanova_V1_WatchSessionSetupResponse: Sendable {
   public init() {}
 }
 
+public nonisolated struct Bossanova_V1_WatchSessionsRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Bossanova_V1_WatchSessionsResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// Sessions changed since the previous response. One that is gone is named too.
+  public var sessionIds: [String] = []
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
 public nonisolated struct Bossanova_V1_SessionSetupSettled: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -3299,6 +3322,51 @@ public nonisolated struct Bossanova_V1_UpdateSessionRequest: Sendable {
   /// Clears the value of `epicTrackerID`. Subsequent reads from it will return its default value.
   public mutating func clearEpicTrackerID() {self._epicTrackerID = nil}
 
+  /// Moves the session's branch and PR onto another open PR, or back onto the
+  /// default branch. Local daemon only. No dated API bump: as epic_tracker_id.
+  public var stackOn: Bossanova_V1_StackOnRequest {
+    get {_stackOn ?? Bossanova_V1_StackOnRequest()}
+    set {_stackOn = newValue}
+  }
+  /// Returns true if `stackOn` has been explicitly set.
+  public var hasStackOn: Bool {self._stackOn != nil}
+  /// Clears the value of `stackOn`. Subsequent reads from it will return its default value.
+  public mutating func clearStackOn() {self._stackOn = nil}
+
+  /// Ends the session's pull request where it is and opens the next one on top
+  /// of it, for the same chat to go on in. A new session with no chat looks after
+  /// the finished one. Local daemon only. No dated API bump: as epic_tracker_id.
+  public var split: Bossanova_V1_SplitSessionRequest {
+    get {_split ?? Bossanova_V1_SplitSessionRequest()}
+    set {_split = newValue}
+  }
+  /// Returns true if `split` has been explicitly set.
+  public var hasSplit: Bool {self._split != nil}
+  /// Clears the value of `split`. Subsequent reads from it will return its default value.
+  public mutating func clearSplit() {self._split = nil}
+
+  /// Undoes every split of this session whose lower part is still open: its work
+  /// becomes one pull request again. No dated API bump: as epic_tracker_id.
+  public var fold: Bossanova_V1_FoldSessionRequest {
+    get {_fold ?? Bossanova_V1_FoldSessionRequest()}
+    set {_fold = newValue}
+  }
+  /// Returns true if `fold` has been explicitly set.
+  public var hasFold: Bool {self._fold != nil}
+  /// Clears the value of `fold`. Subsequent reads from it will return its default value.
+  public mutating func clearFold() {self._fold = nil}
+
+  /// Decides about the session in same_code. No dated API bump: as
+  /// epic_tracker_id.
+  public var sameCode: Bossanova_V1_SameCodeRequest {
+    get {_sameCode ?? Bossanova_V1_SameCodeRequest()}
+    set {_sameCode = newValue}
+  }
+  /// Returns true if `sameCode` has been explicitly set.
+  public var hasSameCode: Bool {self._sameCode != nil}
+  /// Clears the value of `sameCode`. Subsequent reads from it will return its default value.
+  public mutating func clearSameCode() {self._sameCode = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -3308,6 +3376,77 @@ public nonisolated struct Bossanova_V1_UpdateSessionRequest: Sendable {
   fileprivate var _trackerID: String? = nil
   fileprivate var _isOrchestrator: Bool? = nil
   fileprivate var _epicTrackerID: String? = nil
+  fileprivate var _stackOn: Bossanova_V1_StackOnRequest? = nil
+  fileprivate var _split: Bossanova_V1_SplitSessionRequest? = nil
+  fileprivate var _fold: Bossanova_V1_FoldSessionRequest? = nil
+  fileprivate var _sameCode: Bossanova_V1_SameCodeRequest? = nil
+}
+
+public nonisolated struct Bossanova_V1_SplitSessionRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// What the finished part does; its pull request and session are named this.
+  public var finishedTitle: String = String()
+
+  /// As StackOnRequest.caller_session_id.
+  public var callerSessionID: String = String()
+
+  /// A person asked for this part. Agents stop at four by themselves.
+  public var isAskedFor: Bool = false
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// SameCodeRequest stacks a session on an older one that changes the same
+/// function, once its agent lets it, or leaves the two side by side for good.
+public nonisolated struct Bossanova_V1_SameCodeRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// Session.same_code.other_session_id.
+  public var otherSessionID: String = String()
+
+  public var shouldIgnore: Bool = false
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Bossanova_V1_FoldSessionRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// As StackOnRequest.caller_session_id.
+  public var callerSessionID: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// StackOnRequest names what a session's pull request is based on.
+public nonisolated struct Bossanova_V1_StackOnRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// The open PR to stack on; 0 is the repository's default branch.
+  public var prNumber: Int32 = 0
+
+  /// The session whose agent asks. An agent may move its own branch while it
+  /// works; anyone else has to wait until it has finished its turn.
+  public var callerSessionID: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
 }
 
 public nonisolated struct Bossanova_V1_UpdateSessionResponse: Sendable {
@@ -12236,6 +12375,91 @@ public nonisolated struct Bossanova_V1_HashOrganizationNoteTagsResponse: Sendabl
   public init() {}
 }
 
+public nonisolated struct Bossanova_V1_GetMergeOrderRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var repoID: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Bossanova_V1_GetMergeOrderResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// The run in progress, else the order worked out just now.
+  public var order: Bossanova_V1_MergeOrder {
+    get {_order ?? Bossanova_V1_MergeOrder()}
+    set {_order = newValue}
+  }
+  /// Returns true if `order` has been explicitly set.
+  public var hasOrder: Bool {self._order != nil}
+  /// Clears the value of `order`. Subsequent reads from it will return its default value.
+  public mutating func clearOrder() {self._order = nil}
+
+  /// How the last run ended; absent while one is in progress, a day after it
+  /// ended, and once the daemon restarts.
+  public var lastRun: Bossanova_V1_MergeOrder {
+    get {_lastRun ?? Bossanova_V1_MergeOrder()}
+    set {_lastRun = newValue}
+  }
+  /// Returns true if `lastRun` has been explicitly set.
+  public var hasLastRun: Bool {self._lastRun != nil}
+  /// Clears the value of `lastRun`. Subsequent reads from it will return its default value.
+  public mutating func clearLastRun() {self._lastRun = nil}
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _order: Bossanova_V1_MergeOrder? = nil
+  fileprivate var _lastRun: Bossanova_V1_MergeOrder? = nil
+}
+
+public nonisolated struct Bossanova_V1_RunMergeOrderRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var repoID: String = String()
+
+  /// The ones to merge. Everything a pick is stacked on has to be picked too.
+  public var picks: [Bossanova_V1_MergePick] = []
+
+  /// Ends the run after the merge it is making, instead of starting one.
+  public var shouldStop: Bool = false
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Bossanova_V1_RunMergeOrderResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var order: Bossanova_V1_MergeOrder {
+    get {_order ?? Bossanova_V1_MergeOrder()}
+    set {_order = newValue}
+  }
+  /// Returns true if `order` has been explicitly set.
+  public var hasOrder: Bool {self._order != nil}
+  /// Clears the value of `order`. Subsequent reads from it will return its default value.
+  public mutating func clearOrder() {self._order = nil}
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _order: Bossanova_V1_MergeOrder? = nil
+}
+
 // MARK: - Code below here is support for the SwiftProtobuf runtime.
 
 fileprivate nonisolated let _protobuf_package = "bossanova.v1"
@@ -14213,6 +14437,55 @@ nonisolated extension Bossanova_V1_WatchSessionSetupResponse: SwiftProtobuf.Mess
   }
 }
 
+nonisolated extension Bossanova_V1_WatchSessionsRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".WatchSessionsRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap()
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    // Load everything into unknown fields
+    while try decoder.nextFieldNumber() != nil {}
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Bossanova_V1_WatchSessionsRequest, rhs: Bossanova_V1_WatchSessionsRequest) -> Bool {
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Bossanova_V1_WatchSessionsResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".WatchSessionsResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}session_ids\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeRepeatedStringField(value: &self.sessionIds) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.sessionIds.isEmpty {
+      try visitor.visitRepeatedStringField(value: self.sessionIds, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Bossanova_V1_WatchSessionsResponse, rhs: Bossanova_V1_WatchSessionsResponse) -> Bool {
+    if lhs.sessionIds != rhs.sessionIds {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
 nonisolated extension Bossanova_V1_SessionSetupSettled: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".SessionSetupSettled"
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}setup_error\0")
@@ -15938,7 +16211,7 @@ nonisolated extension Bossanova_V1_RemoveSessionResponse: SwiftProtobuf.Message,
 
 nonisolated extension Bossanova_V1_UpdateSessionRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".UpdateSessionRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{1}title\0\u{3}tracker_url\0\u{3}tracker_id\0\u{3}is_orchestrator\0\u{3}epic_tracker_id\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{1}title\0\u{3}tracker_url\0\u{3}tracker_id\0\u{3}is_orchestrator\0\u{3}epic_tracker_id\0\u{3}stack_on\0\u{1}split\0\u{1}fold\0\u{3}same_code\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -15952,6 +16225,10 @@ nonisolated extension Bossanova_V1_UpdateSessionRequest: SwiftProtobuf.Message, 
       case 4: try { try decoder.decodeSingularStringField(value: &self._trackerID) }()
       case 5: try { try decoder.decodeSingularBoolField(value: &self._isOrchestrator) }()
       case 6: try { try decoder.decodeSingularStringField(value: &self._epicTrackerID) }()
+      case 7: try { try decoder.decodeSingularMessageField(value: &self._stackOn) }()
+      case 8: try { try decoder.decodeSingularMessageField(value: &self._split) }()
+      case 9: try { try decoder.decodeSingularMessageField(value: &self._fold) }()
+      case 10: try { try decoder.decodeSingularMessageField(value: &self._sameCode) }()
       default: break
       }
     }
@@ -15980,6 +16257,18 @@ nonisolated extension Bossanova_V1_UpdateSessionRequest: SwiftProtobuf.Message, 
     try { if let v = self._epicTrackerID {
       try visitor.visitSingularStringField(value: v, fieldNumber: 6)
     } }()
+    try { if let v = self._stackOn {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 7)
+    } }()
+    try { if let v = self._split {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 8)
+    } }()
+    try { if let v = self._fold {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 9)
+    } }()
+    try { if let v = self._sameCode {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 10)
+    } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -15990,6 +16279,150 @@ nonisolated extension Bossanova_V1_UpdateSessionRequest: SwiftProtobuf.Message, 
     if lhs._trackerID != rhs._trackerID {return false}
     if lhs._isOrchestrator != rhs._isOrchestrator {return false}
     if lhs._epicTrackerID != rhs._epicTrackerID {return false}
+    if lhs._stackOn != rhs._stackOn {return false}
+    if lhs._split != rhs._split {return false}
+    if lhs._fold != rhs._fold {return false}
+    if lhs._sameCode != rhs._sameCode {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Bossanova_V1_SplitSessionRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".SplitSessionRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}finished_title\0\u{3}caller_session_id\0\u{3}is_asked_for\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.finishedTitle) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.callerSessionID) }()
+      case 3: try { try decoder.decodeSingularBoolField(value: &self.isAskedFor) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.finishedTitle.isEmpty {
+      try visitor.visitSingularStringField(value: self.finishedTitle, fieldNumber: 1)
+    }
+    if !self.callerSessionID.isEmpty {
+      try visitor.visitSingularStringField(value: self.callerSessionID, fieldNumber: 2)
+    }
+    if self.isAskedFor != false {
+      try visitor.visitSingularBoolField(value: self.isAskedFor, fieldNumber: 3)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Bossanova_V1_SplitSessionRequest, rhs: Bossanova_V1_SplitSessionRequest) -> Bool {
+    if lhs.finishedTitle != rhs.finishedTitle {return false}
+    if lhs.callerSessionID != rhs.callerSessionID {return false}
+    if lhs.isAskedFor != rhs.isAskedFor {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Bossanova_V1_SameCodeRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".SameCodeRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}other_session_id\0\u{3}should_ignore\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.otherSessionID) }()
+      case 2: try { try decoder.decodeSingularBoolField(value: &self.shouldIgnore) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.otherSessionID.isEmpty {
+      try visitor.visitSingularStringField(value: self.otherSessionID, fieldNumber: 1)
+    }
+    if self.shouldIgnore != false {
+      try visitor.visitSingularBoolField(value: self.shouldIgnore, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Bossanova_V1_SameCodeRequest, rhs: Bossanova_V1_SameCodeRequest) -> Bool {
+    if lhs.otherSessionID != rhs.otherSessionID {return false}
+    if lhs.shouldIgnore != rhs.shouldIgnore {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Bossanova_V1_FoldSessionRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".FoldSessionRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}caller_session_id\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.callerSessionID) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.callerSessionID.isEmpty {
+      try visitor.visitSingularStringField(value: self.callerSessionID, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Bossanova_V1_FoldSessionRequest, rhs: Bossanova_V1_FoldSessionRequest) -> Bool {
+    if lhs.callerSessionID != rhs.callerSessionID {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Bossanova_V1_StackOnRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".StackOnRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}pr_number\0\u{3}caller_session_id\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularInt32Field(value: &self.prNumber) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.callerSessionID) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.prNumber != 0 {
+      try visitor.visitSingularInt32Field(value: self.prNumber, fieldNumber: 1)
+    }
+    if !self.callerSessionID.isEmpty {
+      try visitor.visitSingularStringField(value: self.callerSessionID, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Bossanova_V1_StackOnRequest, rhs: Bossanova_V1_StackOnRequest) -> Bool {
+    if lhs.prNumber != rhs.prNumber {return false}
+    if lhs.callerSessionID != rhs.callerSessionID {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -30210,6 +30643,149 @@ nonisolated extension Bossanova_V1_HashOrganizationNoteTagsResponse: SwiftProtob
   public static func ==(lhs: Bossanova_V1_HashOrganizationNoteTagsResponse, rhs: Bossanova_V1_HashOrganizationNoteTagsResponse) -> Bool {
     if lhs.tagHashes != rhs.tagHashes {return false}
     if lhs.isLegacy != rhs.isLegacy {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Bossanova_V1_GetMergeOrderRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".GetMergeOrderRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}repo_id\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.repoID) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.repoID.isEmpty {
+      try visitor.visitSingularStringField(value: self.repoID, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Bossanova_V1_GetMergeOrderRequest, rhs: Bossanova_V1_GetMergeOrderRequest) -> Bool {
+    if lhs.repoID != rhs.repoID {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Bossanova_V1_GetMergeOrderResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".GetMergeOrderResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}order\0\u{3}last_run\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularMessageField(value: &self._order) }()
+      case 2: try { try decoder.decodeSingularMessageField(value: &self._lastRun) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    try { if let v = self._order {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 1)
+    } }()
+    try { if let v = self._lastRun {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 2)
+    } }()
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Bossanova_V1_GetMergeOrderResponse, rhs: Bossanova_V1_GetMergeOrderResponse) -> Bool {
+    if lhs._order != rhs._order {return false}
+    if lhs._lastRun != rhs._lastRun {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Bossanova_V1_RunMergeOrderRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".RunMergeOrderRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}repo_id\0\u{1}picks\0\u{3}should_stop\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.repoID) }()
+      case 2: try { try decoder.decodeRepeatedMessageField(value: &self.picks) }()
+      case 3: try { try decoder.decodeSingularBoolField(value: &self.shouldStop) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.repoID.isEmpty {
+      try visitor.visitSingularStringField(value: self.repoID, fieldNumber: 1)
+    }
+    if !self.picks.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.picks, fieldNumber: 2)
+    }
+    if self.shouldStop != false {
+      try visitor.visitSingularBoolField(value: self.shouldStop, fieldNumber: 3)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Bossanova_V1_RunMergeOrderRequest, rhs: Bossanova_V1_RunMergeOrderRequest) -> Bool {
+    if lhs.repoID != rhs.repoID {return false}
+    if lhs.picks != rhs.picks {return false}
+    if lhs.shouldStop != rhs.shouldStop {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Bossanova_V1_RunMergeOrderResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".RunMergeOrderResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}order\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularMessageField(value: &self._order) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    try { if let v = self._order {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 1)
+    } }()
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Bossanova_V1_RunMergeOrderResponse, rhs: Bossanova_V1_RunMergeOrderResponse) -> Bool {
+    if lhs._order != rhs._order {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

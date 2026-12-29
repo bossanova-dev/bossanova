@@ -436,6 +436,7 @@ type Lifecycle struct {
 	accountSwitchBinding     accountBinding
 	accountSwitchRegistry    accountRegistry
 	accountSwitchWorking     chatStatusReader
+	chatHandovers            chatHandoverStore
 	accountSwitchTranscripts transcriptProbe
 
 	// blockedRun wires MarkWorkingBlockedRuns (SetBlockedRunDeps).
@@ -2389,6 +2390,7 @@ func (l *Lifecycle) StartSession(ctx context.Context, sessionID string, opts Sta
 			SetupScriptOutput:  setupOutput,
 			OnWorktreeAdded:    l.recordAddedWorktree(ctx, sessionID),
 			MayClear:           l.mayClearForCreate(repo, existingBranch, false),
+			IsTaken:            l.takenByOther(ctx, sessionID, repo, existingBranch),
 		})
 		if retriesAsFreshCreate(err) {
 			// Preserve the existing fallback for any checkout failure. The
@@ -2416,6 +2418,7 @@ func (l *Lifecycle) StartSession(ctx context.Context, sessionID string, opts Sta
 				SetupScriptOutput:  setupOutput,
 				OnWorktreeAdded:    l.recordAddedWorktree(ctx, sessionID),
 				MayClear:           l.mayClearForCreate(repo, existingBranch, true),
+				IsTaken:            l.takenByOther(ctx, sessionID, repo, existingBranch),
 				Force:              forceBranch,
 				OnWorktreeReady:    l.recordCreatedWorktree(sessionID),
 			})
@@ -2434,6 +2437,7 @@ func (l *Lifecycle) StartSession(ctx context.Context, sessionID string, opts Sta
 			SetupScriptOutput:  setupOutput,
 			OnWorktreeAdded:    l.recordAddedWorktree(ctx, sessionID),
 			MayClear:           l.mayClearForCreate(repo, opts.BranchName, true),
+			IsTaken:            l.takenByOther(ctx, sessionID, repo, opts.BranchName),
 			Force:              forceBranch,
 			OnWorktreeReady:    l.recordCreatedWorktree(sessionID),
 		})

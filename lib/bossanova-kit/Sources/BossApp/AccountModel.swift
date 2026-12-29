@@ -49,7 +49,6 @@ public final class AccountModel {
   @ObservationIgnored let moveViews: @Sendable (any BossBackend) async -> Void
   @ObservationIgnored let enrolmentStore: any DeviceEnrolmentStore
   @ObservationIgnored let deviceKeyStore: DeviceKeyStoreFactory
-  @ObservationIgnored public let joinAnchorStore: any DeviceJoinAnchorStore
   @ObservationIgnored let pinStore: any ComputerPinStore
   /// The account's devices and the computers this one trusts; nil until this one is approved.
   public private(set) var devices: DeviceList?
@@ -72,7 +71,6 @@ public final class AccountModel {
     moveViews: @escaping @Sendable (any BossBackend) async -> Void = { await LocalSavedViews().moveAll(to: $0) },
     enrolmentStore: any DeviceEnrolmentStore = KeychainDeviceEnrolmentStore(),
     deviceKeyStore: @escaping DeviceKeyStoreFactory = { KeychainDeviceKeyStore(environment: $0) },
-    joinAnchorStore: any DeviceJoinAnchorStore = KeychainDeviceJoinAnchorStore(),
     pinStore: any ComputerPinStore = KeychainComputerPinStore(),
     localDeviceApprover: (any LocalDeviceApprover)? = nil,
     enrolmentRefresher: @escaping EnrolmentRefresher = AccountModel.defaultEnrolmentRefresher,
@@ -83,7 +81,6 @@ public final class AccountModel {
     self.moveViews = moveViews
     self.enrolmentStore = enrolmentStore
     self.deviceKeyStore = deviceKeyStore
-    self.joinAnchorStore = joinAnchorStore
     self.pinStore = pinStore
     self.localDeviceApprover = localDeviceApprover
     self.enrolmentRefresher = enrolmentRefresher
@@ -173,6 +170,15 @@ public final class AccountModel {
     return try await enrolmentRefresher(cloud, tokens)
   }
 
+  /// Whether one of the account's computers lets this device in for signing in alone. No, whenever
+  /// that cannot be read or does not verify: then a person approves it.
+  func letsNewDevicesIn(using cloud: CloudBackend, environment: CloudEnvironment, accountScope: String) async -> Bool {
+    guard case .verified(let roster)? = try? await readVerifiedRoster(using: cloud, environment: environment, accountScope: accountScope),
+      let page = try? await cloud.newDevices(sinceSeq: roster.head.seq + 1)
+    else { return false }
+    return (try? roster.letsNewDevicesIn(page.policy)) ?? false
+  }
+
   private func resolvedGate(
     for candidate: DeviceEnrolment?,
     environment: CloudEnvironment
@@ -196,7 +202,6 @@ public final class AccountModel {
     let custody = EnrolledDeviceCustody(
       enrolment: enrolment,
       keyStore: deviceKeyStore(tokens.environment),
-      joinAnchorStore: joinAnchorStore,
       pinStore: pinStore,
       environment: tokens.environment,
       accountScope: scope,
@@ -204,14 +209,19 @@ public final class AccountModel {
         try await refresher(baseCloud, tokens)
       }
     )
-    let (environment, anchors, pins) = (tokens.environment, joinAnchorStore, pinStore)
+    let (environment, pins, keyStore) = (tokens.environment, pinStore, deviceKeyStore(tokens.environment))
     devices = DeviceList(
       source: DeviceList.Source(
         roster: { try await refresher(baseCloud, tokens) }, deviceID: enrolment.deviceID,
-        joinAnchor: { anchors.load(environment: environment, accountScope: scope) },
         pin: { try pins.load(computer: $0, environment: environment, accountScope: scope) },
         save: { try pins.save($0, computer: $1, environment: environment, accountScope: scope) },
-        forget: { try pins.forget(computer: $0, environment: environment, accountScope: scope) }))
+        forget: { try pins.forget(computer: $0, environment: environment, accountScope: scope) },
+        newDevices: DeviceList.NewDevicesSource(
+          read: { try await baseCloud.newDevices(sinceSeq: $0) }, save: { try await baseCloud.setNewDevicePolicy($0) },
+          sign: { statement in
+            guard let keys = try keyStore.load(), keys.deviceID == enrolment.deviceID else { throw SealedAttachCustodyError.keysUnreadable }
+            return try keys.sign(statement)
+          })))
     return CloudBackend(
       environment: tokens.environment,
       auth: auth,
@@ -351,21 +361,6 @@ public final class AccountModel {
       }
     } else {
       adopted = nil
-    }
-    // A Mac this daemon admitted before the app pinned local approvals is enrolled with no anchor,
-    // so no terminal opens; the daemon names itself over the local socket and fills the gap.
-    if case .verified(let verified) = read, let adopted, let localDeviceApprover,
-      joinAnchorStore.load(environment: tokens.environment, accountScope: scope) == nil
-    {
-      await DeviceEnrolment.anchorToLocalDaemon(
-        roster: verified,
-        deviceID: adopted.deviceID,
-        daemon: localDeviceApprover,
-        store: joinAnchorStore,
-        environment: tokens.environment,
-        accountScope: scope
-      )
-      guard isStillSignedIn(environment: tokens.environment, accountScope: scope) else { return }
     }
     guard adopted != enrolment else {
       devices?.show(read)

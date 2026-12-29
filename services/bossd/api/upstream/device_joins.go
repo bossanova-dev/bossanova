@@ -70,8 +70,8 @@ func (r *DeviceJoinRemote) Respond(ctx context.Context, id string, step devicero
 	}
 	return localJoin(res.Msg.JoinRequest)
 }
-func (r *DeviceJoinRemote) Complete(ctx context.Context, id string) (deviceroster.JoinRequest, error) {
-	q := connect.NewRequest(&pb.CompleteDaemonDeviceJoinRequestRequest{Id: id})
+func (r *DeviceJoinRemote) Complete(ctx context.Context, id string, isLetInBySignIn bool) (deviceroster.JoinRequest, error) {
+	q := connect.NewRequest(&pb.CompleteDaemonDeviceJoinRequestRequest{Id: id, IsLetInBySignIn: isLetInBySignIn})
 	q.Header().Set("Authorization", "Bearer "+r.Roster.Token())
 	res, e := r.Roster.Client.CompleteDaemonDeviceJoinRequest(ctx, q)
 	if e != nil {
@@ -109,6 +109,7 @@ func localJoin(v *pb.DeviceJoinRequest) (deviceroster.JoinRequest, error) {
 		RequesterDeviceKind:    v.RequesterDeviceKind,
 		RequesterLocation:      loc,
 		IsOtherUser:            v.IsOtherUser,
+		IsSignedIn:             v.IsSignedIn,
 		OrganizationID:         v.OrganizationId,
 		OrganizationName:       v.OrganizationName,
 		OwnerApprovalSignature: v.OwnerApprovalSignature,

@@ -21,7 +21,7 @@ public enum SealedAttachCustodyError: Error, Sendable, Equatable, LocalizedError
   case deviceNotApproved
   case daemonNotOnRoster
   case daemonRemoved
-  /// Nothing this device trusts vouches for the computer.
+  /// The computer has a new key, which the person has not compared.
   case daemonUnconfirmed
   /// The computer's key is not the one confirmed here.
   case daemonKeyChanged
@@ -72,7 +72,7 @@ public enum SealedAttachCustodyError: Error, Sendable, Equatable, LocalizedError
     case .daemonRemoved:
       "This computer was removed from your devices. It can’t join again with its current key, so its files and terminals don’t open here."
     case .daemonUnconfirmed:
-      "\(ThisDevice.subject) is approved, but hasn’t confirmed this computer yet. Confirm it once under \(Self.confirmPage)."
+      "This computer has a new key. Check it once under \(Self.confirmPage)."
     case .daemonKeyChanged:
       "This computer’s key changed since \(ThisDevice.words) confirmed it. Check it under \(Self.confirmPage)."
     case .rosterUpgradeRequired:
@@ -104,11 +104,10 @@ enum UnknownDeviceRefusal {
     "\(ThisDevice.subject) is approved, but this computer doesn’t know it yet, or is signed in to another account. Check on that computer that Bossanova is signed in to this account, then try again."
 }
 
-/// Resolves viewer sealing custody and anchored daemon identity from an enrolled Mac's local state.
+/// Resolves viewer sealing custody and daemon identity from an enrolled Mac's local state.
 public struct EnrolledDeviceCustody: SealedAttachCustody {
   public let enrolment: DeviceEnrolment
   public let keyStore: any DeviceKeyStore
-  public let joinAnchorStore: any DeviceJoinAnchorStore
   public let pinStore: any ComputerPinStore
   public let environment: CloudEnvironment
   public let accountScope: String
@@ -117,7 +116,6 @@ public struct EnrolledDeviceCustody: SealedAttachCustody {
   public init(
     enrolment: DeviceEnrolment,
     keyStore: any DeviceKeyStore,
-    joinAnchorStore: any DeviceJoinAnchorStore,
     pinStore: any ComputerPinStore = MemoryComputerPinStore(),
     environment: CloudEnvironment,
     accountScope: String,
@@ -125,7 +123,6 @@ public struct EnrolledDeviceCustody: SealedAttachCustody {
   ) {
     self.enrolment = enrolment
     self.keyStore = keyStore
-    self.joinAnchorStore = joinAnchorStore
     self.pinStore = pinStore
     self.environment = environment
     self.accountScope = accountScope
@@ -162,7 +159,7 @@ public struct EnrolledDeviceCustody: SealedAttachCustody {
     }
 
     guard
-      let thisDevice = roster.devices.first(where: {
+      roster.devices.contains(where: {
         $0.id == enrolment.deviceID
           && $0.isActive
           && $0.signingPub == keys.signingPublicKey
@@ -181,9 +178,7 @@ public struct EnrolledDeviceCustody: SealedAttachCustody {
     }
     let trust: ComputerTrust
     do {
-      trust = try ComputerTrust.of(
-        daemon, in: roster, for: thisDevice, joinAnchor: joinAnchorStore.load(environment: environment, accountScope: accountScope),
-        pin: { try pinStore.load(computer: $0, environment: environment, accountScope: accountScope) })
+      trust = try ComputerTrust.of(daemon) { try pinStore.load(computer: $0, environment: environment, accountScope: accountScope) }
     } catch { throw SealedAttachCustodyError.keysUnreadable }
     switch trust {
     case .trusted: break

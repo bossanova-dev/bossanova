@@ -12,6 +12,7 @@ go_library(
         "broadcast.go",
         "caller.go",
         "chat_delivery.go",
+        "chat_handover.go",
         "check_snapshot.go",
         "cloud_target.go",
         "cron_job.go",
@@ -40,6 +41,7 @@ go_library(
         "resume_attempt.go",
         "rotation.go",
         "rotation_event.go",
+        "same_code_pair.go",
         "session.go",
         "session_create.go",
         "session_endpoint.go",
@@ -65,6 +67,7 @@ go_library(
     visibility = ["//services/bossd:__subpackages__"],
     deps = [
         "//lib/bossalib/agentcred",
+        "//lib/bossalib/contract/cloud/deviceroster",
         "//lib/bossalib/contract/cloud/sqlutil",
         "//lib/bossalib/contract/plugin/agenterr",
         "//lib/bossalib/models",

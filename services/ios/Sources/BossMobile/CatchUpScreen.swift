@@ -59,6 +59,7 @@ private struct CatchUpScreen: View {
       .clipped()
     }
     .background(Palette.content.ignoresSafeArea())
+    .closesKeyboard()
     .animation(.snappy(duration: 0.35), value: pass)
     .sensoryFeedback(trigger: pass) { old, new in feel(from: old, to: new) }
     .onChange(of: isMergingHere) { if isMergingHere { merging = current } }

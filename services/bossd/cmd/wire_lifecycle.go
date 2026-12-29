@@ -93,5 +93,6 @@ func (w *daemonWiring) wireLifecycle() {
 		return e != nil && e.Status == bossanovav1.ChatStatus_CHAT_STATUS_WORKING
 	}
 	w.lifecycle.SetAgentAccountSwitchDeps(w.accounts, w.agentClients, w.chatWorking)
+	w.lifecycle.SetChatHandovers(w.chatHandovers)
 
 }

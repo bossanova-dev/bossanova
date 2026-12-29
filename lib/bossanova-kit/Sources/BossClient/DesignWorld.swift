@@ -49,7 +49,9 @@ public struct DesignWorld: Sendable {
       w.favorites = r.favorites.sorted { $0.position < $1.position }.map(\.target)
     }
     if let r = message(Bossanova_V1_ListSavedViewsResponse.self, raw["savedViews"]) {
-      w.savedViews = r.views.sorted { $0.position < $1.position }.map(CloudBackend.savedView)
+      let views = CloudBackend.savedViews(r)
+      w.savedViews = views.views
+      w.viewTabs = views.tabs
     }
     // The organization pages draw the first organization's members, notes and note quota.
     if let id = w.organizations.first?.id {

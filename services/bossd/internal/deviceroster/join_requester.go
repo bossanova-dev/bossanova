@@ -24,14 +24,7 @@ func (s *Service) pollJoins(ctx context.Context) {
 	}
 }
 
-func (s *Service) processOwnerApprovedJoins(ctx context.Context) {
-	if s.cfg.JoinRemote == nil {
-		return
-	}
-	joins, err := s.cfg.JoinRemote.List(ctx)
-	if err != nil {
-		return
-	}
+func (s *Service) processOwnerApprovedJoins(ctx context.Context, joins []JoinRequest) {
 	for _, req := range joins {
 		if req.IsOtherUser || req.State != "revealed" || len(req.OwnerApprovalSignature) == 0 {
 			continue
@@ -113,7 +106,7 @@ func (s *Service) ProcessOwnerApprovedJoin(ctx context.Context, req JoinRequest)
 	}), scope); err != nil {
 		return err
 	}
-	_, err = remote.Complete(ctx, req.ID)
+	_, err = remote.Complete(ctx, req.ID, false)
 	return err
 }
 func (s *Service) isTrustedApprover(ctx context.Context, req JoinRequest) bool {

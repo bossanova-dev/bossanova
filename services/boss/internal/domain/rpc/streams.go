@@ -50,6 +50,14 @@ type CreateSessionStream interface {
 	Close() error
 }
 
+// WatchSessionsStream names the sessions that change. Its first response names none.
+type WatchSessionsStream interface {
+	Receive() bool
+	Msg() *pb.WatchSessionsResponse
+	Err() error
+	Close() error
+}
+
 // WatchSessionSetupStream streams a bootstrap's replay tail, live output and outcome.
 type WatchSessionSetupStream interface {
 	Receive() bool

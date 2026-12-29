@@ -80,16 +80,34 @@ struct SessionPageHost {
   /// Presses the button VoiceOver reads as `label`; false when none appears. SwiftUI builds the
   /// elements only while an assistive app is on, and they answer without declaring the protocol.
   func pressButton(_ label: String) async throws -> Bool {
+    try await assisted {
+      for _ in 0..<200 {
+        if let button = window.contentView.flatMap({ Self.element(label, in: $0) }) {
+          return button.perform(#selector(NSView.accessibilityPerformPress)) != nil
+        }
+        try await Task.sleep(for: .milliseconds(25))
+      }
+      return false
+    }
+  }
+
+  /// Waits for what VoiceOver reads as `label` to go, as a view is drawn a moment after its model
+  /// changes; false when it stays.
+  func goes(_ label: String) async throws -> Bool {
+    try await assisted {
+      for _ in 0..<200 {
+        if window.contentView.flatMap({ Self.element(label, in: $0) }) == nil { return true }
+        try await Task.sleep(for: .milliseconds(25))
+      }
+      return false
+    }
+  }
+
+  private func assisted(_ body: () async throws -> Bool) async throws -> Bool {
     let enhanced = NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface")
     NSApplication.shared.accessibilitySetValue(true, forAttribute: enhanced)
     defer { NSApplication.shared.accessibilitySetValue(false, forAttribute: enhanced) }
-    for _ in 0..<200 {
-      if let button = window.contentView.flatMap({ Self.element(label, in: $0) }) {
-        return button.perform(#selector(NSView.accessibilityPerformPress)) != nil
-      }
-      try await Task.sleep(for: .milliseconds(25))
-    }
-    return false
+    return try await body()
   }
 
   private static func element(_ label: String, in node: NSObject) -> NSObject? {

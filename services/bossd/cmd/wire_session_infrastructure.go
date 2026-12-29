@@ -190,6 +190,10 @@ func (w *daemonWiring) wireSessionInfrastructure() error {
 		w.sessions, w.repos, w.ghProvider, w.displayTracker,
 		w.settings.DisplayPollInterval(), log.Logger,
 	)
+	w.changeProbe = session.NewChangeProbe(
+		w.sessions, w.repos, w.ghProvider, w.displayTracker,
+		w.settings.DisplayPollInterval(), w.readChangedPR, log.Logger,
+	)
 	// Persist every poll's check list so `boss session checks <id>` can show
 	// the daemon's view of CI history. Disk volume is bounded by poll
 	// interval × active sessions and is fine for ops debugging. The same

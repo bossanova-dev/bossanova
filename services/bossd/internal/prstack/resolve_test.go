@@ -10,7 +10,7 @@ func TestResolve(t *testing.T) {
 		return PR{Number: n, Title: head + " title", URL: "https://example.test/pull/" + head, HeadBranch: head, BaseBranch: base}
 	}
 	parent := func(p PR, shared, commits int, isBase bool) Parent {
-		return Parent{Number: p.Number, Title: p.Title, URL: p.URL, HeadBranch: p.HeadBranch, SharedCommits: shared, Commits: commits, IsBaseBranch: isBase}
+		return Parent{Number: p.Number, Title: p.Title, URL: p.URL, HeadBranch: p.HeadBranch, BaseBranch: p.BaseBranch, SharedCommits: shared, Commits: commits, IsBaseBranch: isBase, IsContained: commits > 0}
 	}
 	a, b, c, d := pr(10, "feat-a", "main"), pr(11, "feat-b", "main"), pr(12, "feat-c", "main"), pr(9, "feat-d", "main")
 	onA := pr(12, "feat-c", "feat-a")

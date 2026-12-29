@@ -1,11 +1,25 @@
 ---
-title: Approve your devices
-description: Why every new phone, browser and computer has to be approved once, how to do it, and how to get back in with your recovery phrase.
+title: Your devices
+description: How a new phone, browser or computer gets to your encrypted sessions, how to decide that yourself, and how to get back in with your recovery phrase.
 ---
 
-Your sessions are encrypted so that we can't read them. Only your own devices have the key. That is why a new one has to be approved by one you already use.
+Your sessions are encrypted, and only your own devices have the key. A new device gets it from one of your computers.
+
+## Sign in on a new device {#sign-in}
+
+Sign in, and wait a few seconds. One of your computers adds the new device to your list, and your sessions open. That computer has to be on, with Bossanova running. If none is, [approve the device](#approve) from another one.
+
+You get an email and a notification each time. If you don't know the device, [remove it](#remove) at once, then change the password of the account you sign in with.
+
+### Decide about each device yourself {#ask-first}
+
+This way, whoever gets into your account, or into your email, can also read your sessions. So could our own servers, if somebody took them over. If you don't want that, open **Settings**, **Devices** at [app.bossanova.dev](https://app.bossanova.dev) and turn off **Let new devices in when I sign in**. In the Mac and iPhone apps, the switch is under **Settings**, **Security & access**. From then on, signing in isn't enough. A new device waits until you approve it on one you already use.
+
+Only a device on your list can change this. Your computers check that for themselves, so we can't turn it back on.
 
 ## Approve a new device {#approve}
+
+You need this if you turned off letting new devices in, or if none of your computers is on.
 
 1. Sign in on the new device. It shows a code with six digits.
 2. On a device you already use, Bossanova asks about it. Compare the two codes.
@@ -61,19 +75,19 @@ Computers that you still have then ask whether they should trust the new device.
 boss devices trust-reset --fingerprint <fingerprint>
 ```
 
-## Trust a computer {#confirm}
+## Your computers {#confirm}
 
-Before a browser shows the terminal of a computer, it wants to be sure that it is really yours. Under **Settings**, **Devices** (on the Mac, **Security & access**), choose **Confirm…** next to the computer.
+A device you have approved trusts every computer on your list. You don't have to confirm them one by one.
 
-You see its fingerprint, a row of letters and digits. Look up the same one on the computer itself, under **Settings**, **Security & access**, or with:
+Bossanova only stops you if a computer's fingerprint, a row of letters and digits, is no longer the one this device confirmed before. Terminals and files on that computer then stay closed. That is normal after you have set up the computer again. If you haven't, find out why first.
+
+To open it again, go to **Settings**, **Devices** (on the Mac, **Security & access**). Compare the fingerprint with the one that the computer shows under **Settings**, **Security & access**, or with:
 
 ```bash
 boss devices fingerprint
 ```
 
-Choose **It matches** only if they are the same.
-
-If the fingerprint changes later, you get a warning. That is normal after you have set up the computer again. If you haven't, find out why first. Then choose **Forget old** or **Forget old key** and confirm the new one.
+If they are the same, choose **Forget old** or **Forget old key**. The Mac and iPhone apps then ask you to confirm the new one.
 
 ## Remove a device {#remove}
 
@@ -101,4 +115,4 @@ If your organization shares sessions, an owner has to confirm you once. You read
 | **This browser doesn't support the keys Bossanova needs** | Update the browser                                                                              |
 | **Couldn't send the approval request**                    | Try again                                                                                       |
 
-Browsers can delete what a site has saved, for example when you clear your history. Then approve the browser again, and remove the old entry when it is offered.
+Browsers can delete what a site has saved, for example when you clear your history. The browser then counts as a new device. Remove the old entry when it is offered.

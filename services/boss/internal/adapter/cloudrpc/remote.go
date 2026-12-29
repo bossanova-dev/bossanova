@@ -224,6 +224,10 @@ func (c *RemoteClient) CreateSession(_ context.Context, _ *pb.CreateSessionReque
 	return nil, rpcerror.WrapError(errLocalOnly("CreateSession"))
 }
 
+func (c *RemoteClient) WatchSessions(context.Context) (rpc.WatchSessionsStream, error) {
+	return nil, rpcerror.WrapError(errLocalOnly("WatchSessions"))
+}
+
 func (c *RemoteClient) WatchSessionSetup(_ context.Context, _ string) (rpc.WatchSessionSetupStream, error) {
 	return nil, rpcerror.WrapError(errLocalOnly("WatchSessionSetup"))
 }
@@ -370,9 +374,8 @@ func (c *RemoteClient) RemoveSession(ctx context.Context, id string) error {
 }
 
 func (c *RemoteClient) UpdateSession(ctx context.Context, req *pb.UpdateSessionRequest) (*pb.Session, error) {
-	// The orchestrator's proxy does not carry it, so say so rather than drop it.
-	if req.EpicTrackerId != nil {
-		return nil, rpcerror.WrapError(errLocalOnly("set-parent"))
+	if command := localOnlyUpdate(req); command != "" {
+		return nil, rpcerror.WrapError(errLocalOnly(command))
 	}
 	resp, err := c.rpc.ProxyUpdateSession(ctx, connect.NewRequest(&pb.ProxyUpdateSessionRequest{
 		Id:         req.GetId(),
@@ -629,8 +632,8 @@ func (c *RemoteClient) GetChatTranscript(ctx context.Context, req *pb.GetChatTra
 	return &pb.GetChatTranscriptResponse{
 		Messages:           resp.Msg.GetMessages(),
 		FinalAssistantText: resp.Msg.GetFinalAssistantText(),
-		Exists:             resp.Msg.GetExists(),
-		Reason:             resp.Msg.GetReason(), HeldReplies: resp.Msg.GetHeldReplies(), CanHoldReplies: resp.Msg.GetCanHoldReplies(),
+		Exists:             resp.Msg.GetExists(), Reason: resp.Msg.GetReason(), HeldReplies: resp.Msg.GetHeldReplies(), CanHoldReplies: resp.Msg.GetCanHoldReplies(),
+		AgentOptions: resp.Msg.GetAgentOptions(), AgentLimit: resp.Msg.GetAgentLimit(),
 	}, nil
 }
 
@@ -1570,10 +1573,11 @@ func (c *RemoteClient) TestAgentAccount(_ context.Context, _ string) (*pb.TestAg
 // daemon treats empty and unset identically).
 func (c *RemoteClient) SwitchSessionAgentAccount(ctx context.Context, req *pb.SwitchSessionAgentAccountRequest) (*pb.SwitchSessionAgentAccountResponse, error) {
 	resp, err := c.rpc.ProxySwitchSessionAgentAccount(ctx, connect.NewRequest(&pb.ProxySwitchSessionAgentAccountRequest{
-		SessionId:      req.GetSessionId(),
-		AgentSessionId: req.GetAgentSessionId(),
-		AccountId:      req.GetAccountId(),
-		Force:          req.GetForce(),
+		SessionId:         req.GetSessionId(),
+		AgentSessionId:    req.GetAgentSessionId(),
+		AccountId:         req.GetAccountId(),
+		Force:             req.GetForce(),
+		ContinueWithAgent: req.GetContinueWithAgent(),
 	}))
 	if err != nil {
 		return nil, rpcerror.WrapError(err)

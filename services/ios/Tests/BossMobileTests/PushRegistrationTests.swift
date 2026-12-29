@@ -69,6 +69,17 @@ private final class Phone {
   }
 }
 
+@Test("a tap on the alert about a device that was let in opens the devices @device-roster.AC561201") @MainActor
+func aTappedDeviceAlertOpensTheDevices() {
+  withDependencies {
+    $0.backend = BackendRouter(FakeBackend.preview())
+  } operation: {
+    let model = AppModel()
+    PushRegistration(model: model, system: Phone().system, isSignedIn: { true }).open(["screen": "devices"])
+    #expect(model.requestedSettingsPage == .devices)
+  }
+}
+
 @Test("a tapped question opens the chat that asked it @human-tasks.AC557501") @MainActor
 func aTappedQuestionOpensTheChatThatAskedIt() async throws {
   let backend = FakeBackend.preview()

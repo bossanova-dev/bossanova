@@ -55,7 +55,7 @@ func TestGetInfo(t *testing.T) {
 	}
 }
 
-func TestBuildInteractiveCommand(t *testing.T) {
+func TestBuildInteractiveCommand_Chat_AC560702(t *testing.T) {
 	ctx := context.Background()
 	tests := []struct {
 		name        string
@@ -73,7 +73,7 @@ func TestBuildInteractiveCommand(t *testing.T) {
 				InitialPrompt:      "implement the plan",
 				Model:              "openai/gpt-5.5",
 			},
-			wantArgv:    []string{"opencode", "--auto", "--model", "openai/gpt-5.5", "--prompt", "boss context\n\nimplement the plan"},
+			wantArgv:    []string{"opencode", "--auto", "--model", "openai/gpt-5.5", "--prompt", "<system-reminder>\nboss context\n</system-reminder>\n\nimplement the plan"},
 			wantSupport: bossanovav1.AppendSystemPromptSupport_APPEND_SYSTEM_PROMPT_SUPPORT_IN_ARGV,
 		},
 		{
@@ -83,18 +83,18 @@ func TestBuildInteractiveCommand(t *testing.T) {
 				AppendSystemPrompt: "boss context",
 				InitialCommand:     "boss-repair watch",
 			},
-			wantArgv:    []string{"opencode", "--auto", "--prompt", "/boss-repair watch\n\nboss context"},
+			wantArgv:    []string{"opencode", "--auto", "--prompt", "/boss-repair watch\n\n<system-reminder>\nboss context\n</system-reminder>"},
 			wantSupport: bossanovav1.AppendSystemPromptSupport_APPEND_SYSTEM_PROMPT_SUPPORT_IN_ARGV,
 		},
 		{
-			name:   "resume uses provider session and legacy permission flag",
+			name:   "resume leaves the input to bossd and uses the legacy permission flag",
 			server: newServer(nil, zerolog.Nop(), WithCLIVersion("1.17.11")),
 			req: &bossanovav1.BuildInteractiveCommandRequest{
 				SessionId:      "ses_resume",
 				Resume:         true,
 				InitialCommand: "boss-repair watch",
 			},
-			wantArgv:    []string{"opencode", "--session", "ses_resume", "--dangerously-skip-permissions", "--prompt", "/boss-repair watch"},
+			wantArgv:    []string{"opencode", "--session", "ses_resume", "--dangerously-skip-permissions"},
 			wantSupport: bossanovav1.AppendSystemPromptSupport_APPEND_SYSTEM_PROMPT_SUPPORT_NONE,
 		},
 		{
@@ -144,7 +144,8 @@ func TestBuildInteractiveCommand(t *testing.T) {
 			if resp.CommandPrefix != "/" {
 				t.Errorf("CommandPrefix = %q, want /", resp.CommandPrefix)
 			}
-			if resp.ConsumesInitialInput != (tt.req.GetInitialPrompt() != "" || tt.req.GetInitialCommand() != "") {
+			hasInput := tt.req.GetInitialPrompt() != "" || tt.req.GetInitialCommand() != ""
+			if resp.ConsumesInitialInput != (hasInput && !tt.req.GetResume()) {
 				t.Errorf("ConsumesInitialInput = %v", resp.ConsumesInitialInput)
 			}
 			if resp.AppendSystemPromptSupport != tt.wantSupport {

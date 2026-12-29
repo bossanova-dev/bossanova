@@ -6,13 +6,15 @@ import Testing
 
 /// Views saved on this Mac while signed out move into the account once it is signed in.
 @Suite struct LocalSavedViewsTests {
-  @Test func viewsKeepTheOrderTheyWerePutInAndALaterOneFollowsThem() throws {
+  @Test("Every tab keeps the place it was put in, built-in views too, and the rest follow @web-dashboard.AC560502") func viewsKeepTheOrderTheyWerePutInAndALaterOneFollowsThem() throws {
     let local = LocalSavedViews(defaults: try #require(UserDefaults(suiteName: "local-views-\(UUID().uuidString)")))
     let ids = ["b", "a", "c"].map { local.add(name: $0, description: "", filter: FacetFilter()).id }
-    #expect(local.list().inTabOrder.map(\.name) == ["a", "b", "c"], "by name until one is moved")
-    local.reorder([ids[2], ids[0], ids[1]])
-    _ = local.add(name: "0 later", description: "", filter: FacetFilter())
-    #expect(local.list().inTabOrder.map(\.name) == ["c", "b", "a", "0 later"])
+    let builtins = BuiltinView.allCases.map(\.target)
+    let tab = { "view:\(ids[$0])" }
+    #expect(local.ordered.tabTargets == builtins + [tab(1), tab(0), tab(2)], "by name until one is moved")
+    local.reorder([tab(2), "builtin:needs", tab(0), "builtin:all", tab(1)])
+    let later = local.add(name: "0 later", description: "", filter: FacetFilter())
+    #expect(local.ordered.tabTargets == [tab(2), "builtin:needs", tab(0), "builtin:all", tab(1), "builtin:working", later.target])
   }
 
   @Test func signingInMovesTheLocalViewsIntoTheAccountOnce() async throws {

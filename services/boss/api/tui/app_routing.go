@@ -238,6 +238,7 @@ func (a *App) enterRepoSettings(msg ui.SwitchViewMsg) tea.Cmd {
 	if githubAppClient, ok := a.cloudAccess.(repos.GitHubAppClient); ok {
 		a.repoSettings.SetGitHubAppInstall(githubAppClient)
 	}
+	a.repoSettings.SetFreePlan(a.home.CloudStatus.GetIsFreeTier())
 	// The organization mapping lives in bosso, so the field only exists for a
 	// user who can actually reach it. a.home.LoggedIn is the cached auth state
 	// the rest of the app already routes on — reading it costs nothing, whereas
@@ -302,6 +303,7 @@ func (a App) newChatPickerModel(sessionID, highlightAgentSessionID string) chatp
 	m := chatpicker.NewModel(a.client, a.ctx, sessionID, highlightAgentSessionID, chatpicker.ExternalActions{ChatTitle: agentChatTitle, SupportsNewTab: hasNewTabSupport(), OpenNewTab: openInNewTab, OpenURL: func(url string) error { return openURLFunc(url) }})
 	m.SetTelemetry(a.telemetry)
 	m.SetFocused(a.focused)
+	m.Live.On = a.isLive
 	// A settings read that fails leaves preferredAgent empty, which falls back
 	// to the session's own agent — the pre-fix behaviour, not a crash.
 	if settings, err := config.Load(); err == nil {
@@ -362,6 +364,7 @@ func (a *App) newHomeModel() HomeModel {
 	home.StartedAt = a.startedAt
 	home.SetSettings(a.userSettings)
 	home.SetCloudSubscription(a.cloudAccess, a.checkoutReturnURL, a.checkoutCancelURL)
+	home.Live.On = a.isLive
 	home.Width = a.width
 	home.Height = a.height
 	// Folded parents stay folded for the run, and machine names are reread only

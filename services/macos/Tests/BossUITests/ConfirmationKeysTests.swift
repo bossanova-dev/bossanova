@@ -39,7 +39,8 @@ import Testing
       var sheet: NSWindow?
       for _ in 0..<400 where sheet == nil {
         try await Task.sleep(for: .milliseconds(25))
-        sheet = window.attachedSheet.flatMap { Self.button("Keep session", in: $0.contentView) == nil ? nil : $0 }
+        // The button is given Return a moment after the alert shows.
+        sheet = window.attachedSheet.flatMap { Self.button("Keep session", in: $0.contentView)?.keyEquivalent == "\r" ? $0 : nil }
       }
       let alert = try #require(sheet, "the second alert appears")
       let press = try #require(

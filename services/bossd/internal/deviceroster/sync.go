@@ -59,10 +59,11 @@ func (s *Service) syncLocked(ctx context.Context) error {
 		return s.failure(err)
 	}
 	for attempt := 0; attempt < 2; attempt++ {
-		records, head, err := s.cfg.Remote.List(ctx, uint64(len(s.snapshot.Entries)))
+		listing, err := s.cfg.Remote.List(ctx, uint64(len(s.snapshot.Entries)))
 		if err != nil {
 			return s.failure(err)
 		}
+		records, head := listing.Records, listing.Head
 		if head == nil && len(s.snapshot.Entries) == 0 && len(records) == 0 {
 			if attempt != 0 {
 				return s.failure(errors.New("roster remained empty after genesis"))
@@ -90,11 +91,14 @@ func (s *Service) syncLocked(ctx context.Context) error {
 		if err != nil {
 			return s.failure(err)
 		}
+		policy, letsIn := s.newestPolicy(roster, listing.NewDevicePolicy)
+		snapshot.NewDevicePolicy = policy
 		if err := s.cfg.Store.Set(ctx, snapshot); err != nil {
 			return s.failure(err)
 		}
 		s.snapshot = snapshot
 		s.publish(roster)
+		s.setLetsIn(letsIn)
 		return nil
 	}
 	return s.failure(errors.New("roster genesis could not be synchronized"))

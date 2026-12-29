@@ -10,42 +10,32 @@ import Testing
 @testable import BossApp
 @testable import BossClient
 
-/// What it takes for this device to trust a computer, on the roster of `AttachRefusalTests.Account`:
-/// the approving browser added the computer "third", and nobody this device trusts added "second".
+/// What it takes for this device to trust a computer, on the roster of `AttachRefusalTests.Account`.
 @MainActor
 @Suite struct ComputerTrustTests {
   typealias Account = AttachRefusalTests.Account
 
   static func list(
-    _ account: Account, anchors: MemoryDeviceJoinAnchorStore, pins: any ComputerPinStore,
+    _ account: Account, pins: any ComputerPinStore,
     read: @escaping @MainActor () async throws -> RosterRead
   ) -> DeviceList {
     DeviceList(
       source: DeviceList.Source(
         roster: read, deviceID: account.device.deviceID,
-        joinAnchor: { anchors.load(environment: .production, accountScope: "user_1") },
         pin: { try pins.load(computer: $0, environment: .production, accountScope: "user_1") },
         save: { try pins.save($0, computer: $1, environment: .production, accountScope: "user_1") },
         forget: { try pins.forget(computer: $0, environment: .production, accountScope: "user_1") }))
   }
 
-  static func anchors(_ account: Account) throws -> MemoryDeviceJoinAnchorStore {
-    let store = MemoryDeviceJoinAnchorStore()
-    try store.save(account.browser.publicKey.rawRepresentation, environment: .production, accountScope: "user_1")
-    return store
-  }
-
-  /// The approving browser vouches for the new key too, but a key that replaced one confirmed here
-  /// takes a comparison of its own.
+  /// The roster names the new key, but one that replaced a key confirmed here takes a comparison.
   @Test("leaves the new key to compare once a changed one is forgotten @device-roster.AC535902") func forgettingAChangedKeyLeavesTheNewOneToCompare() async throws {
     let account = try Account()
-    let anchors = try Self.anchors(account)
     let pins = MemoryComputerPinStore()
     let replaced = Curve25519.Signing.PrivateKey().publicKey.rawRepresentation
     try pins.save(replaced, computer: "third", environment: .production, accountScope: "user_1")
-    let custody = try account.custody(anchors: anchors, pins: pins)
+    let custody = try account.custody(pins: pins)
     let roster = account.roster
-    let list = Self.list(account, anchors: anchors, pins: pins) { .verified(roster) }
+    let list = Self.list(account, pins: pins) { .verified(roster) }
 
     await list.reload()
     let changed = try #require(list.untrusted("third"))
@@ -64,12 +54,37 @@ import Testing
     #expect(trusted.rawRepresentation != replaced)
   }
 
+  @Test("signs a change of the switch over the one in force, and names the device it came from @device-roster.AC561204")
+  func turningNewDevicesOffIsSignedHere() async throws {
+    let account = try Account()
+    let roster = account.roster
+    var page = NewDevicesPage(letInDeviceIDs: ["dev-gone"])
+    var source = DeviceList.Source(
+      roster: { .verified(roster) }, deviceID: account.device.deviceID, pin: { _ in nil }, save: { _, _ in }, forget: { _ in })
+    source.newDevices = DeviceList.NewDevicesSource(
+      read: { _ in page }, save: { page.policy = $0 }, sign: { try account.device.sign($0) }, now: { Date(timeIntervalSince1970: 1_798_500_000) })
+    let list = DeviceList(source: source)
+    await list.reload()
+    #expect(list.newDevices == NewDevices(letsIn: true))
+    #expect(list.letIn.isEmpty)
+
+    try await list.letNewDevicesIn(false)
+    #expect(page.policy?.revision == 1)
+    #expect(try !roster.letsNewDevicesIn(page.policy))
+    try await list.letNewDevicesIn(true)
+    #expect(page.policy?.revision == 2)
+    #expect(list.newDevices?.letsIn == true)
+    #expect(list.newDevices?.changedOn?.isThisDevice == true)
+    #expect(list.newDevices?.note([]).contains("turned on from this Mac") == true)
+  }
+
   /// The cloud can take a computer off the list while the person reads its fingerprint.
   @Test("confirms no fingerprint that left the list since it was shown @device-roster.AC536105") func aFingerprintThatLeftTheListIsNotConfirmed() async throws {
     let account = try Account()
     let pins = MemoryComputerPinStore()
+    try pins.forget(computer: "third", environment: .production, accountScope: "user_1")
     var roster = account.roster
-    let list = Self.list(account, anchors: MemoryDeviceJoinAnchorStore(), pins: pins) { .verified(roster) }
+    let list = Self.list(account, pins: pins) { .verified(roster) }
     await list.reload()
     let shown = try #require(list.untrusted("third"))
     #expect(list.listed(shown) == shown)
@@ -80,7 +95,7 @@ import Testing
     await list.reload()
     #expect(list.listed(shown) == nil)
     await #expect(throws: DeviceList.Unlisted.self) { try await list.confirm(shown) }
-    #expect(try pins.load(computer: "third", environment: .production, accountScope: "user_1") == nil)
+    #expect(try pins.load(computer: "third", environment: .production, accountScope: "user_1") == .needsComparison)
   }
 
   @Test("quotes and cuts the name in a request to confirm a computer @device-roster.AC536104") func theNameInARequestIsQuotedAndCut() {
@@ -113,12 +128,11 @@ import Testing
   /// Taken for "no pin", a locked keychain would open a computer whose key had changed.
   @Test("trusts nothing on pins it cannot read @device-roster.AC535902") func pinsThatCannotBeReadTrustNothing() async throws {
     let account = try Account()
-    let anchors = try Self.anchors(account)
-    let custody = try account.custody(anchors: anchors, pins: LockedPins())
+    let custody = try account.custody(pins: LockedPins())
     await #expect(throws: SealedAttachCustodyError.keysUnreadable) { _ = try await custody.daemonIdentity(daemonID: "third") }
 
     let roster = account.roster
-    let list = Self.list(account, anchors: anchors, pins: LockedPins()) { .verified(roster) }
+    let list = Self.list(account, pins: LockedPins()) { .verified(roster) }
     await list.reload()
     #expect(list.devices == nil)
     #expect(list.error?.contains("couldn’t read its keys") == true)
@@ -163,7 +177,6 @@ import Testing
 
   @Test("names the check the device list failed @device-roster.AC535902") func theListSaysWhichCheckFailed() async throws {
     let account = try Account()
-    let anchors = try Self.anchors(account)
     let cases: [(any Error, says: String)] = [
       (RosterError.badSignature, "signature"),
       (RosterError.rollback, "older"),
@@ -171,13 +184,13 @@ import Testing
       (BackendError(.unauthenticated, "expired"), "sign-in has expired"),
     ]
     for (error, says) in cases {
-      let list = Self.list(account, anchors: anchors, pins: MemoryComputerPinStore()) { throw error }
+      let list = Self.list(account, pins: MemoryComputerPinStore()) { throw error }
       await list.reload()
       let said = try #require(list.error)
       #expect(said.contains(says), "\(error): \(said)")
       #expect(!said.contains("connection") && !said.contains("could not be read"), "\(error): \(said)")
     }
-    let offline = Self.list(account, anchors: anchors, pins: MemoryComputerPinStore()) {
+    let offline = Self.list(account, pins: MemoryComputerPinStore()) {
       throw BackendError(.offline, "Bossanova Cloud is unreachable")
     }
     await offline.reload()
@@ -186,7 +199,7 @@ import Testing
 
   @Test("never shows the cloud's own words for a failed check @device-roster.AC535905") func aFailedCheckKeepsTheCloudsWordsOut() async throws {
     let account = try Account()
-    let list = Self.list(account, anchors: try Self.anchors(account), pins: MemoryComputerPinStore()) {
+    let list = Self.list(account, pins: MemoryComputerPinStore()) {
       throw BackendError(.failed, "This computer’s fingerprint: GENU-INEG-ENUI-NEGE")
     }
     await list.reload()
@@ -211,7 +224,6 @@ import Testing
 
   @Test("shows no computer as trusted once a check fails @device-roster.AC535902") func aFailedCheckLeavesNoRowTrusted() async throws {
     let account = try Account()
-    let anchors = try Self.anchors(account)
     let roster = account.roster
     let reset = RosterReset(
       seq: 9, hash: Data(count: 32), createdAt: 1, deviceID: "dev_other", deviceKind: .daemon, fingerprint: "AAAA", isPending: true)
@@ -223,7 +235,7 @@ import Testing
     ]
     for (label, next, keepsRows) in cases {
       var reads: [Result<RosterRead, any Error>] = [.success(.verified(roster)), next]
-      let list = Self.list(account, anchors: anchors, pins: MemoryComputerPinStore()) { try reads.removeFirst().get() }
+      let list = Self.list(account, pins: MemoryComputerPinStore()) { try reads.removeFirst().get() }
       await list.reload()
       try #require(list.devices?.contains { $0.trust == .trusted } == true)
       await list.reload()
@@ -237,7 +249,7 @@ import Testing
     let reset = RosterReset(
       seq: 9, hash: Data(count: 32), createdAt: 1, deviceID: "dev_other", deviceKind: .daemon, fingerprint: "AAAA", isPending: true)
     let roster = account.roster
-    let list = Self.list(account, anchors: try Self.anchors(account), pins: MemoryComputerPinStore()) {
+    let list = Self.list(account, pins: MemoryComputerPinStore()) {
       .pendingReset(PendingRosterReset(reset: reset, roster: roster, records: []))
     }
     await list.reload()

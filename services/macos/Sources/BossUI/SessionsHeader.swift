@@ -70,30 +70,12 @@ struct SessionsHeader: View {
   }
 
   var tabs: some View {
-    let saved = model.tabOrder(savedViews)
-    return HStack(spacing: 4) {
+    HStack(spacing: 4) {
       ScrollViewReader { proxy in
       ScrollView(.horizontal, showsIndicators: false) {
         HStack(spacing: Scale.sp4) {
-          ForEach(BuiltinView.allCases, id: \.self) { v in
-            ViewTab(
-              title: v.label, icon: nil, count: v == .needs ? SessionGrouping.needsYouCount(model.staying(list.sessions)) : nil,
-              isOn: model.savedViewID == nil && model.quick.isEmpty && model.view == v,
-              isFocused: model.focusedViewTab == .view(v)
-            ) { model.show(.view(v)) }
-            .id(SidebarItem.view(v))
-          }
-          ForEach(saved) { v in
-            ViewTab(
-              title: v.name, icon: nil, count: nil, isOn: model.savedViewID == v.id && model.quick.isEmpty,
-              isFocused: model.focusedViewTab == .saved(v.id)
-            ) {
-              model.open(v)
-            }
-            .id(SidebarItem.saved(v.id))
-            .help(v.description)
-            .contextMenu { SavedViewMenu(model: model, view: v) }
-            .modifier(DraggedTab(id: v.id, saved: saved, model: model, drag: tabDrag))
+          ForEach(model.viewTabs(savedViews), id: \.self) { item in
+            tab(item).modifier(DraggedTab(target: item.viewTarget ?? "", saved: savedViews, model: model, drag: tabDrag))
           }
           if model.isNamingView {
             WebTab(isOn: true, isDashed: true, action: {}) {
@@ -129,6 +111,22 @@ struct SessionsHeader: View {
     }
     .padding(.horizontal, Scale.sp8)
     .frame(height: 43)
+  }
+
+  @ViewBuilder func tab(_ item: SidebarItem) -> some View {
+    if case .view(let v) = item {
+      ViewTab(
+        title: v.label, icon: nil, count: v == .needs ? SessionGrouping.needsYouCount(model.staying(list.sessions)) : nil,
+        isOn: model.savedViewID == nil && model.quick.isEmpty && model.view == v,
+        isFocused: model.focusedViewTab == item
+      ) { model.show(item) }
+    } else if case .saved(let id) = item, let v = savedViews.first(where: { $0.id == id }) {
+      ViewTab(
+        title: v.name, icon: nil, count: nil, isOn: model.savedViewID == id && model.quick.isEmpty, isFocused: model.focusedViewTab == item
+      ) { model.open(v) }
+      .help(v.description)
+      .contextMenu { SavedViewMenu(model: model, view: v) }
+    }
   }
 
   /// Find in view (shared/ui/views/FindBox.css `.ui-find`): a 160pt field on the page ground
@@ -267,23 +265,23 @@ struct ViewTab: View {
   }
 }
 
-/// A saved view's tab that the pointer drags along the row; a click still opens it.
+/// A view's tab that the pointer drags along the row; a click still opens it.
 private struct DraggedTab: ViewModifier {
-  let id: String
-  let saved: [SavedView]
+  let target: String
+  let saved: SavedViews
   let model: AppModel
   let drag: ViewTabDrag
 
   func body(content: Content) -> some View {
     content
-      .slides(id, in: drag)
+      .slides(target, in: drag)
       .highPriorityGesture(
         DragGesture(minimumDistance: 5, coordinateSpace: .global)
-          .onChanged { drag.move(id, of: saved.map(\.id), to: $0.location.x, from: $0.startLocation.x) }
-          .onEnded { _ in if let ids = drag.end() { model.reorderViews(ids) } }
+          .onChanged { drag.move(target, of: model.viewTabs(saved).compactMap(\.viewTarget), to: $0.location.x, from: $0.startLocation.x) }
+          .onEnded { _ in if let targets = drag.end() { model.reorderViewTabs(targets) } }
       )
-      .accessibilityAction(named: "Move left") { model.moveView(id, by: -1, saved: saved) }
-      .accessibilityAction(named: "Move right") { model.moveView(id, by: 1, saved: saved) }
+      .accessibilityAction(named: "Move left") { model.moveViewTab(target, by: -1, saved: saved) }
+      .accessibilityAction(named: "Move right") { model.moveViewTab(target, by: 1, saved: saved) }
   }
 }
 

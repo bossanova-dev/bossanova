@@ -19,7 +19,6 @@ extension KeyboardFocusTests {
       try await SessionPageHost.open("s-question", height: 1000, world: world, { ChatsView(session: $0, model: $1) }) { page in
         let root = try #require(page.window.contentView)
         let scroller = try #require(LongChatScrollTests.transcriptScroller(in: root))
-        // The page's length is partly estimated and moves by itself, so its foot is told by where the view ends.
         @MainActor func settled() async throws -> (foot: CGFloat, height: CGFloat) {
           try await Task.sleep(for: .milliseconds(600))
           return (scroller.documentVisibleRect.maxY, scroller.documentVisibleRect.height)

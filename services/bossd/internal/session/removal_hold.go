@@ -8,6 +8,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
+	"slices"
 
 	"github.com/recurser/bossalib/models"
 
@@ -86,6 +88,19 @@ func (l *Lifecycle) mayClearForCreate(
 		l.logger.Warn().Str("worktree", path).Str("hold", string(hold)).Str("detail", detail).
 			Msg("not clearing a directory with unsaved work")
 		return gitpkg.ErrWorktreeHoldsWork
+	}
+}
+
+// takenByOther asks whether another live session works at a path on a branch
+// other than branch, as one that split its work does. When that cannot be read
+// the path counts as taken: a second directory costs less than somebody's work.
+func (l *Lifecycle) takenByOther(ctx context.Context, sessionID string, repo *models.Repo, branch string) func(string) bool {
+	return func(path string) bool {
+		sessions, err := l.sessions.ListActive(ctx, repo.ID)
+		return err != nil || slices.ContainsFunc(sessions, func(other *models.Session) bool {
+			return other.ID != sessionID && other.BranchName != branch && other.WorktreePath != "" &&
+				filepath.Clean(other.WorktreePath) == filepath.Clean(path)
+		})
 	}
 }
 

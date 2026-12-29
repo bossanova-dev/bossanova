@@ -4438,6 +4438,44 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/bossanova.v1.ProxyGetDaemonSoftwareResponse'
+  /bossanova.v1.OrchestratorService/ProxyGetMergeOrder:
+    post:
+      tags:
+        - bossanova.v1.OrchestratorService
+      summary: ProxyGetMergeOrder
+      description: |-
+        The order in which a repository's pull requests that are ready should
+         merge, and the run that merges them; see DaemonService.GetMergeOrder.
+      operationId: bossanova.v1.OrchestratorService.ProxyGetMergeOrder
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/bossanova.v1.ProxyGetMergeOrderRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/bossanova.v1.ProxyGetMergeOrderResponse'
   /bossanova.v1.OrchestratorService/ProxyGetNote:
     post:
       tags:
@@ -6172,6 +6210,41 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/bossanova.v1.ProxyRunCronJobNowResponse'
+  /bossanova.v1.OrchestratorService/ProxyRunMergeOrder:
+    post:
+      tags:
+        - bossanova.v1.OrchestratorService
+      summary: ProxyRunMergeOrder
+      operationId: bossanova.v1.OrchestratorService.ProxyRunMergeOrder
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/bossanova.v1.ProxyRunMergeOrderRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/bossanova.v1.ProxyRunMergeOrderResponse'
   /bossanova.v1.OrchestratorService/ProxySaveAgent:
     post:
       tags:
@@ -8234,6 +8307,45 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/bossanova.v1.SetMemberSessionSharingResponse'
+  /bossanova.v1.OrchestratorService/SetNewDevicePolicy:
+    post:
+      tags:
+        - bossanova.v1.OrchestratorService
+      summary: SetNewDevicePolicy
+      description: |-
+        SetNewDevicePolicy stores a device's signed choice of whether signing in is
+         enough for a new device. New procedure only, so no dated bump; see
+         docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+      operationId: bossanova.v1.OrchestratorService.SetNewDevicePolicy
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/bossanova.v1.SetNewDevicePolicyRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/bossanova.v1.SetNewDevicePolicyResponse'
   /bossanova.v1.OrchestratorService/SetOrganizationMemberRole:
     post:
       tags:
@@ -11887,6 +11999,43 @@ components:
           $ref: '#/components/schemas/bossanova.v1.WorkflowStatusInfo'
       title: CancelWorkflowResponse
       additionalProperties: false
+    bossanova.v1.ChatAgentLimit:
+      type: object
+      properties:
+        resetsAt:
+          title: resets_at
+          description: When it can go on. Unset when that is not known.
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+        usedUpAccountCount:
+          type: integer
+          title: used_up_account_count
+          format: int32
+          description: How many accounts of the agent are used up; 0 when Bossanova manages none.
+        isWaiting:
+          type: boolean
+          title: is_waiting
+          description: 'Somebody chose to wait: at resets_at the chat goes on by itself.'
+      title: ChatAgentLimit
+      additionalProperties: false
+      description: ChatAgentLimit says that a chat's agent is at its usage limit.
+    bossanova.v1.ChatAgentOption:
+      type: object
+      properties:
+        agentName:
+          type: string
+          title: agent_name
+        weeklyLeft:
+          type:
+            - number
+            - "null"
+          title: weekly_left
+          format: double
+          description: |-
+            How much of its week the agent's best account has left, 0 to 1. Unset when
+             that is not known.
+      title: ChatAgentOption
+      additionalProperties: false
+      description: ChatAgentOption is an agent that can take a chat over now.
     bossanova.v1.ChatDelta:
       type: object
       properties:
@@ -11927,6 +12076,13 @@ components:
         url:
           type: string
           title: url
+        handover:
+          title: handover
+          description: |-
+            Set when the notice is that another agent took the chat over. text says so
+             too, for a client that does not know the field; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+          $ref: '#/components/schemas/bossanova.v1.ChatHandover'
       title: ChatEvent
       additionalProperties: false
       description: |-
@@ -11965,6 +12121,43 @@ components:
       title: ChatFilePart
       additionalProperties: false
       description: ChatFilePart is a run of bytes of a file that was sent with a message.
+    bossanova.v1.ChatHandover:
+      type: object
+      properties:
+        fromAgentName:
+          type: string
+          title: from_agent_name
+        toAgentName:
+          type: string
+          title: to_agent_name
+        isAutomatic:
+          type: boolean
+          title: is_automatic
+          description: Bossanova did it by itself, because the first agent was at its limit.
+        facts:
+          type: array
+          items:
+            $ref: '#/components/schemas/bossanova.v1.ChatHandoverFact'
+          title: facts
+      title: ChatHandover
+      additionalProperties: false
+      description: |-
+        ChatHandover is one agent taking a chat over from another, and what it was
+         given to go on with.
+    bossanova.v1.ChatHandoverFact:
+      type: object
+      properties:
+        name:
+          type: string
+          title: name
+        text:
+          type: string
+          title: text
+      title: ChatHandoverFact
+      additionalProperties: false
+      description: |-
+        ChatHandoverFact is one line of what the new agent was given, such as
+         "Changes" and "8 files, 2 not committed yet".
     bossanova.v1.ChatMessage:
       type: object
       properties:
@@ -13071,6 +13264,15 @@ components:
                 - listTrashedChats
             - type: object
               properties:
+                mergeOrder:
+                  title: merge_order
+                  description: Reply to get_merge_order and run_merge_order (reuses daemon.proto type).
+                  $ref: '#/components/schemas/bossanova.v1.GetMergeOrderResponse'
+              title: merge_order
+              required:
+                - mergeOrder
+            - type: object
+              properties:
                 moveSession:
                   title: move_session
                   description: |-
@@ -13329,6 +13531,13 @@ components:
         id:
           type: string
           title: id
+        isLetInBySignIn:
+          type: boolean
+          title: is_let_in_by_sign_in
+          description: |-
+            Whether the computer let the device in by itself, because its owner had
+             signed in. Additive, so no dated bump
+             (docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff).
       title: CompleteDaemonDeviceJoinRequestRequest
       additionalProperties: false
     bossanova.v1.CompleteDaemonDeviceJoinRequestResponse:
@@ -13873,6 +14082,15 @@ components:
         joinRequest:
           title: join_request
           $ref: '#/components/schemas/bossanova.v1.DeviceJoinRequest'
+        connectedDaemonIds:
+          type: array
+          items:
+            type: string
+          title: connected_daemon_ids
+          description: |-
+            The caller's computers that are connected now and could let the device in.
+             Additive, so no dated bump
+             (docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff).
       title: CreateDeviceJoinRequestResponse
       additionalProperties: false
     bossanova.v1.CreateError:
@@ -16781,6 +16999,12 @@ components:
         organizationName:
           type: string
           title: organization_name
+        isSignedIn:
+          type: boolean
+          title: is_signed_in
+          description: |-
+            Whether a person signed in on the device that asks, rather than something
+             holding an API token. Only such a request may be let in without approval.
       title: DeviceJoinRequest
       additionalProperties: false
     bossanova.v1.DeviceJoinRequestState:
@@ -17296,6 +17520,15 @@ components:
         - FIX_ATTEMPT_TRIGGER_CONFLICT
         - FIX_ATTEMPT_TRIGGER_REVIEW_FEEDBACK
       description: FixAttemptTrigger represents what triggered a fix attempt.
+    bossanova.v1.FoldSessionRequest:
+      type: object
+      properties:
+        callerSessionId:
+          type: string
+          title: caller_session_id
+          description: As StackOnRequest.caller_session_id.
+      title: FoldSessionRequest
+      additionalProperties: false
     bossanova.v1.FollowUpSessionPRNotesRequest:
       type: object
       properties:
@@ -17719,6 +17952,19 @@ components:
           type: integer
           title: kept_message_count
           format: int32
+        agentOptions:
+          type: array
+          items:
+            $ref: '#/components/schemas/bossanova.v1.ChatAgentOption'
+          title: agent_options
+          description: |-
+            The agents that can take the chat over now, and the limit the chat's own
+             agent is at, if any. Additive fields: older clients ignore them; no dated
+             API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+        agentLimit:
+          title: agent_limit
+          $ref: '#/components/schemas/bossanova.v1.ChatAgentLimit'
       title: GetChatTranscriptResponse
       additionalProperties: false
     bossanova.v1.GetCheckResultsRequest:
@@ -18076,6 +18322,38 @@ components:
           title: join_request
           $ref: '#/components/schemas/bossanova.v1.LocalDeviceJoinRequest'
       title: GetLocalDeviceJoinRequestResponse
+      additionalProperties: false
+    bossanova.v1.GetMergeOrderCommand:
+      type: object
+      properties:
+        repoId:
+          type: string
+          title: repo_id
+      title: GetMergeOrderCommand
+      additionalProperties: false
+      description: GetMergeOrderCommand mirrors daemon.proto's GetMergeOrderRequest.
+    bossanova.v1.GetMergeOrderRequest:
+      type: object
+      properties:
+        repoId:
+          type: string
+          title: repo_id
+      title: GetMergeOrderRequest
+      additionalProperties: false
+    bossanova.v1.GetMergeOrderResponse:
+      type: object
+      properties:
+        order:
+          title: order
+          description: The run in progress, else the order worked out just now.
+          $ref: '#/components/schemas/bossanova.v1.MergeOrder'
+        lastRun:
+          title: last_run
+          description: |-
+            How the last run ended; absent while one is in progress, a day after it
+             ended, and once the daemon restarts.
+          $ref: '#/components/schemas/bossanova.v1.MergeOrder'
+      title: GetMergeOrderResponse
       additionalProperties: false
     bossanova.v1.GetNewsletterStatusRequest:
       type: object
@@ -20625,6 +20903,10 @@ components:
         head:
           title: head
           $ref: '#/components/schemas/bossanova.v1.DeviceRosterHead'
+        newDevicePolicy:
+          title: new_device_policy
+          description: Additive; no dated bump, as in ListDeviceRosterResponse.
+          $ref: '#/components/schemas/bossanova.v1.NewDevicePolicy'
       title: ListDaemonDeviceRosterResponse
       additionalProperties: false
     bossanova.v1.ListDaemonsRequest:
@@ -20705,6 +20987,21 @@ components:
         head:
           title: head
           $ref: '#/components/schemas/bossanova.v1.DeviceRosterHead'
+        newDevicePolicy:
+          title: new_device_policy
+          description: |-
+            Additive fields, so no dated bump
+             (docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff).
+             Unset means nobody changed it, so new devices are let in.
+          $ref: '#/components/schemas/bossanova.v1.NewDevicePolicy'
+        letInDeviceIds:
+          type: array
+          items:
+            type: string
+          title: let_in_device_ids
+          description: |-
+            Devices a computer let in because their owner had signed in. bosso's own
+             record, for display only.
       title: ListDeviceRosterResponse
       additionalProperties: false
     bossanova.v1.ListFavoritesRequest:
@@ -21470,6 +21767,18 @@ components:
             $ref: '#/components/schemas/bossanova.v1.SavedView'
           title: views
           description: In position order.
+        tabTargets:
+          type: array
+          items:
+            type: string
+          title: tab_targets
+          description: |-
+            Every tab in the person's own order, built-in views included, spelt as
+             favorites are: view:<id> or builtin:<all|needs|working>. Empty until a
+             built-in view is moved. A tab it does not name goes after those it does:
+             built-in views first, then saved ones as is_placed says.
+             Additive field: older clients ignore it; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
       title: ListSavedViewsResponse
       additionalProperties: false
     bossanova.v1.ListSessionLabelsCommand:
@@ -22241,6 +22550,115 @@ components:
         - GATE_CONFLICT
         - GATE_BASE_SYNC
         - GATE_DRAFT
+    bossanova.v1.MergeOrder:
+      type: object
+      properties:
+        repoId:
+          type: string
+          title: repo_id
+        groups:
+          type: array
+          items:
+            $ref: '#/components/schemas/bossanova.v1.MergeOrderGroup'
+          title: groups
+          description: Nothing in one group affects another.
+        isRunning:
+          type: boolean
+          title: is_running
+          description: A run is merging these now.
+        startedAt:
+          title: started_at
+          description: Set for a run only.
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+        finishedAt:
+          title: finished_at
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+      title: MergeOrder
+      additionalProperties: false
+      description: |-
+        MergeOrder is the order in which a repository's pull requests that are ready
+         to merge need the fewest rebases, or the merge run working through one.
+    bossanova.v1.MergeOrderGroup:
+      type: object
+      properties:
+        kind:
+          title: kind
+          $ref: '#/components/schemas/bossanova.v1.MergeOrderGroupKind'
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/bossanova.v1.MergeOrderItem'
+          title: items
+          description: In the order they merge.
+      title: MergeOrderGroup
+      additionalProperties: false
+    bossanova.v1.MergeOrderGroupKind:
+      type: string
+      title: MergeOrderGroupKind
+      enum:
+        - MERGE_ORDER_GROUP_KIND_UNSPECIFIED
+        - MERGE_ORDER_GROUP_KIND_INDEPENDENT
+        - MERGE_ORDER_GROUP_KIND_STACK
+        - MERGE_ORDER_GROUP_KIND_OVERLAPPING
+    bossanova.v1.MergeOrderItem:
+      type: object
+      properties:
+        sessionId:
+          type: string
+          title: session_id
+        prNumber:
+          type: integer
+          title: pr_number
+          format: int32
+        headSha:
+          type: string
+          title: head_sha
+          description: The commit that was ready, which is the one a run is asked to merge.
+        needsPrNumber:
+          type: integer
+          title: needs_pr_number
+          format: int32
+          description: The pull request in this order it is stacked on, or 0.
+        rebaseAfterPrNumbers:
+          type: array
+          items:
+            type: integer
+            format: int32
+          title: rebase_after_pr_numbers
+          description: |-
+            The ones earlier in the order it conflicts with: it is rebased once they
+             are in.
+        state:
+          title: state
+          $ref: '#/components/schemas/bossanova.v1.MergeOrderItemState'
+        skipReason:
+          title: skip_reason
+          description: Set with MERGE_ORDER_ITEM_STATE_SKIPPED only.
+          $ref: '#/components/schemas/bossanova.v1.MergeSkipReason'
+      title: MergeOrderItem
+      additionalProperties: false
+    bossanova.v1.MergeOrderItemState:
+      type: string
+      title: MergeOrderItemState
+      enum:
+        - MERGE_ORDER_ITEM_STATE_UNSPECIFIED
+        - MERGE_ORDER_ITEM_STATE_PLANNED
+        - MERGE_ORDER_ITEM_STATE_WAITING
+        - MERGE_ORDER_ITEM_STATE_MERGING
+        - MERGE_ORDER_ITEM_STATE_MERGED
+        - MERGE_ORDER_ITEM_STATE_SKIPPED
+    bossanova.v1.MergePick:
+      type: object
+      properties:
+        sessionId:
+          type: string
+          title: session_id
+        expectedHeadSha:
+          type: string
+          title: expected_head_sha
+      title: MergePick
+      additionalProperties: false
+      description: MergePick is a pull request to merge at the commit the person was shown.
     bossanova.v1.MergeSessionCommand:
       type: object
       properties:
@@ -22285,6 +22703,19 @@ components:
              strategy substitution. Empty when the merge ran exactly as configured.
       title: MergeSessionResponse
       additionalProperties: false
+    bossanova.v1.MergeSkipReason:
+      type: string
+      title: MergeSkipReason
+      enum:
+        - MERGE_SKIP_REASON_UNSPECIFIED
+        - MERGE_SKIP_REASON_FAILED
+        - MERGE_SKIP_REASON_NEEDS_PERSON
+        - MERGE_SKIP_REASON_NEEDS_SKIPPED
+        - MERGE_SKIP_REASON_CLOSED
+        - MERGE_SKIP_REASON_TIMED_OUT
+        - MERGE_SKIP_REASON_REFUSED
+        - MERGE_SKIP_REASON_STOPPED
+      description: MergeSkipReason says why a run left a pull request out.
     bossanova.v1.MergeStrategy:
       type: string
       title: MergeStrategy
@@ -22531,6 +22962,39 @@ components:
              re-render.
       title: MoveSessionResponse
       additionalProperties: false
+    bossanova.v1.NewDevicePolicy:
+      type: object
+      properties:
+        revision:
+          type:
+            - integer
+            - string
+          title: revision
+          format: int64
+          description: One more than the policy it replaces, starting at 1.
+        isLettingIn:
+          type: boolean
+          title: is_letting_in
+        setAtUnix:
+          type:
+            - integer
+            - string
+          title: set_at_unix
+          format: int64
+          description: In Unix seconds, as signed.
+        signerDeviceId:
+          type: string
+          title: signer_device_id
+        signature:
+          type: string
+          title: signature
+          format: byte
+      title: NewDevicePolicy
+      additionalProperties: false
+      description: |-
+        NewDevicePolicy says whether signing in is enough for a new device to join
+         the roster. A device signs it, and bosso only relays it: the signed bytes
+         are lib/bossalib/contract/cloud/deviceroster.EncodeNewDevicePolicy.
     bossanova.v1.NewsletterConsent:
       type: object
       properties:
@@ -23385,6 +23849,18 @@ components:
                 - getDaemonSoftware
             - type: object
               properties:
+                getMergeOrder:
+                  title: get_merge_order
+                  description: |-
+                    bosso → daemon: the merge order of a repository, and the run that merges
+                     it. Both reply CommandResult{merge_order}. Additive: older daemons
+                     answer unsupported.
+                  $ref: '#/components/schemas/bossanova.v1.GetMergeOrderCommand'
+              title: get_merge_order
+              required:
+                - getMergeOrder
+            - type: object
+              properties:
                 getNote:
                   title: get_note
                   description: 'bosso → daemon: read one note by id. Replies CommandResult{get_note}.'
@@ -23820,6 +24296,14 @@ components:
               title: run_cron_job_now
               required:
                 - runCronJobNow
+            - type: object
+              properties:
+                runMergeOrder:
+                  title: run_merge_order
+                  $ref: '#/components/schemas/bossanova.v1.RunMergeOrderCommand'
+              title: run_merge_order
+              required:
+                - runMergeOrder
             - type: object
               properties:
                 runTriggerGate:
@@ -26882,6 +27366,19 @@ components:
           type: integer
           title: kept_message_count
           format: int32
+        agentOptions:
+          type: array
+          items:
+            $ref: '#/components/schemas/bossanova.v1.ChatAgentOption'
+          title: agent_options
+          description: |-
+            The agents that can take the chat over now, and the limit the chat's own
+             agent is at, if any. Additive fields: older clients ignore them; no dated
+             API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+        agentLimit:
+          title: agent_limit
+          $ref: '#/components/schemas/bossanova.v1.ChatAgentLimit'
       title: ProxyGetChatTranscriptResponse
       additionalProperties: false
       description: |-
@@ -26953,6 +27450,29 @@ components:
           title: software
           $ref: '#/components/schemas/bossanova.v1.DaemonSoftware'
       title: ProxyGetDaemonSoftwareResponse
+      additionalProperties: false
+    bossanova.v1.ProxyGetMergeOrderRequest:
+      type: object
+      properties:
+        daemonId:
+          type: string
+          title: daemon_id
+        repoId:
+          type: string
+          title: repo_id
+      title: ProxyGetMergeOrderRequest
+      additionalProperties: false
+    bossanova.v1.ProxyGetMergeOrderResponse:
+      type: object
+      properties:
+        order:
+          title: order
+          description: As GetMergeOrderResponse.
+          $ref: '#/components/schemas/bossanova.v1.MergeOrder'
+        lastRun:
+          title: last_run
+          $ref: '#/components/schemas/bossanova.v1.MergeOrder'
+      title: ProxyGetMergeOrderResponse
       additionalProperties: false
     bossanova.v1.ProxyGetNoteRequest:
       type: object
@@ -28421,6 +28941,34 @@ components:
           description: The chat the prompt was posted into, for a job with a target chat.
       title: ProxyRunCronJobNowResponse
       additionalProperties: false
+    bossanova.v1.ProxyRunMergeOrderRequest:
+      type: object
+      properties:
+        daemonId:
+          type: string
+          title: daemon_id
+        repoId:
+          type: string
+          title: repo_id
+        picks:
+          type: array
+          items:
+            $ref: '#/components/schemas/bossanova.v1.MergePick'
+          title: picks
+          description: As RunMergeOrderRequest.
+        shouldStop:
+          type: boolean
+          title: should_stop
+      title: ProxyRunMergeOrderRequest
+      additionalProperties: false
+    bossanova.v1.ProxyRunMergeOrderResponse:
+      type: object
+      properties:
+        order:
+          title: order
+          $ref: '#/components/schemas/bossanova.v1.MergeOrder'
+      title: ProxyRunMergeOrderResponse
+      additionalProperties: false
     bossanova.v1.ProxySaveAgentRequest:
       type: object
       properties:
@@ -28834,6 +29382,10 @@ components:
         force:
           type: boolean
           title: force
+        continueWithAgent:
+          type: string
+          title: continue_with_agent
+          description: Mirrors SwitchSessionAgentAccountRequest.continue_with_agent.
       title: ProxySwitchSessionAgentAccountRequest
       additionalProperties: false
       description: |-
@@ -29356,6 +29908,23 @@ components:
              designation (false); unset leaves it unchanged. No dated API bump: an
              additive optional request field; a caller that omits it sees the old
              behavior. See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+        stackOnPrNumber:
+          type:
+            - integer
+            - "null"
+          title: stack_on_pr_number
+          format: int32
+          description: |-
+            Stacks the session's pull request on this open one; 0 is the repository's
+             default branch. No dated API bump: an additive optional request field.
+        shouldFold:
+          type: boolean
+          title: should_fold
+          description: 'As UpdateSessionRequest.fold. No dated API bump: an additive request field.'
+        sameCode:
+          title: same_code
+          description: 'As UpdateSessionRequest.same_code. No dated API bump: an additive request field.'
+          $ref: '#/components/schemas/bossanova.v1.SameCodeRequest'
       title: ProxyUpdateSessionRequest
       additionalProperties: false
     bossanova.v1.ProxyUpdateSessionResponse:
@@ -30687,6 +31256,18 @@ components:
           items:
             type: string
           title: view_ids
+        tabTargets:
+          type: array
+          items:
+            type: string
+          title: tab_targets
+          description: |-
+            The order of every tab, built-in views included, spelt as in
+             ListSavedViewsResponse. When set, bosso takes the order from it and
+             ignores view_ids, which a client still sends for an older bosso. It names
+             every saved view exactly once, and each built-in view at most once.
+             Additive field: older clients ignore it; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
       title: ReorderSavedViewsRequest
       additionalProperties: false
       description: |-
@@ -30700,6 +31281,15 @@ components:
           items:
             $ref: '#/components/schemas/bossanova.v1.SavedView'
           title: views
+        tabTargets:
+          type: array
+          items:
+            type: string
+          title: tab_targets
+          description: |-
+            As in ListSavedViewsResponse.
+             Additive field: older clients ignore it; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
       title: ReorderSavedViewsResponse
       additionalProperties: false
     bossanova.v1.RepairDoctorCheck:
@@ -32517,6 +33107,49 @@ components:
              target chat. session is then unset.
       title: RunCronJobNowResponse
       additionalProperties: false
+    bossanova.v1.RunMergeOrderCommand:
+      type: object
+      properties:
+        repoId:
+          type: string
+          title: repo_id
+        picks:
+          type: array
+          items:
+            $ref: '#/components/schemas/bossanova.v1.MergePick'
+          title: picks
+        shouldStop:
+          type: boolean
+          title: should_stop
+      title: RunMergeOrderCommand
+      additionalProperties: false
+      description: RunMergeOrderCommand mirrors daemon.proto's RunMergeOrderRequest.
+    bossanova.v1.RunMergeOrderRequest:
+      type: object
+      properties:
+        repoId:
+          type: string
+          title: repo_id
+        picks:
+          type: array
+          items:
+            $ref: '#/components/schemas/bossanova.v1.MergePick'
+          title: picks
+          description: The ones to merge. Everything a pick is stacked on has to be picked too.
+        shouldStop:
+          type: boolean
+          title: should_stop
+          description: Ends the run after the merge it is making, instead of starting one.
+      title: RunMergeOrderRequest
+      additionalProperties: false
+    bossanova.v1.RunMergeOrderResponse:
+      type: object
+      properties:
+        order:
+          title: order
+          $ref: '#/components/schemas/bossanova.v1.MergeOrder'
+      title: RunMergeOrderResponse
+      additionalProperties: false
     bossanova.v1.RunTriggerGateCommand:
       type: object
       properties:
@@ -32614,6 +33247,65 @@ components:
       description: |-
         RunTriggerGateResult is the reply to RunTriggerGateCommand
          (run_trigger_gate = 43).
+    bossanova.v1.SameCode:
+      type: object
+      properties:
+        otherSessionId:
+          type: string
+          title: other_session_id
+        otherTitle:
+          type: string
+          title: other_title
+        prNumber:
+          type: integer
+          title: pr_number
+          format: int32
+          description: The older session's pull request.
+        functionName:
+          type: string
+          title: function_name
+        file:
+          type: string
+          title: file
+        state:
+          title: state
+          $ref: '#/components/schemas/bossanova.v1.SameCodeState'
+        isTold:
+          type: boolean
+          title: is_told
+          description: |-
+            Whether this session's agent, and the older one's, were told. An agent that
+             was not at work then is not.
+        isOtherTold:
+          type: boolean
+          title: is_other_told
+      title: SameCode
+      additionalProperties: false
+      description: SameCode names the function a session and an older one both change.
+    bossanova.v1.SameCodeRequest:
+      type: object
+      properties:
+        otherSessionId:
+          type: string
+          title: other_session_id
+          description: Session.same_code.other_session_id.
+        shouldIgnore:
+          type: boolean
+          title: should_ignore
+      title: SameCodeRequest
+      additionalProperties: false
+      description: |-
+        SameCodeRequest stacks a session on an older one that changes the same
+         function, once its agent lets it, or leaves the two side by side for good.
+    bossanova.v1.SameCodeState:
+      type: string
+      title: SameCodeState
+      enum:
+        - SAME_CODE_STATE_UNSPECIFIED
+        - SAME_CODE_STATE_FOUND
+        - SAME_CODE_STATE_STACKING
+        - SAME_CODE_STATE_STACKED
+      description: SameCodeState is what was done about two sessions that change one function.
     bossanova.v1.SaveAgentCommand:
       type: object
       properties:
@@ -34172,6 +34864,25 @@ components:
              has seen by it, which attention cannot say: that names one need at a time.
              No dated API bump: additive output field older clients ignore. See
              docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+        splitFromSessionId:
+          type:
+            - string
+            - "null"
+          title: split_from_session_id
+          description: |-
+            The session whose chat wrote this one's pull request and then went on in the
+             next one, stacked on it. This session has no chat of its own until its pull
+             request needs one. A session id, so a plaintext header. No dated API bump:
+             additive output field older clients ignore. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+        sameCode:
+          title: same_code
+          description: |-
+            An older session of the same repository that changes the same function, or
+             did when this one was stacked on it. No dated API bump: additive output
+             field older clients ignore. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+          $ref: '#/components/schemas/bossanova.v1.SameCode'
       title: Session
       additionalProperties: false
       description: Session represents a coding-agent session.
@@ -35111,6 +35822,22 @@ components:
           $ref: '#/components/schemas/bossanova.v1.Organization'
       title: SetMemberSessionSharingResponse
       additionalProperties: false
+    bossanova.v1.SetNewDevicePolicyRequest:
+      type: object
+      properties:
+        policy:
+          title: policy
+          $ref: '#/components/schemas/bossanova.v1.NewDevicePolicy'
+      title: SetNewDevicePolicyRequest
+      additionalProperties: false
+    bossanova.v1.SetNewDevicePolicyResponse:
+      type: object
+      properties:
+        policy:
+          title: policy
+          $ref: '#/components/schemas/bossanova.v1.NewDevicePolicy'
+      title: SetNewDevicePolicyResponse
+      additionalProperties: false
     bossanova.v1.SetOrganizationMemberRoleRequest:
       type: object
       properties:
@@ -35614,6 +36341,40 @@ components:
           $ref: '#/components/schemas/bossanova.v1.SessionSnooze'
       title: SnoozeSessionResponse
       additionalProperties: false
+    bossanova.v1.SplitSessionRequest:
+      type: object
+      properties:
+        finishedTitle:
+          type: string
+          title: finished_title
+          description: What the finished part does; its pull request and session are named this.
+        callerSessionId:
+          type: string
+          title: caller_session_id
+          description: As StackOnRequest.caller_session_id.
+        isAskedFor:
+          type: boolean
+          title: is_asked_for
+          description: A person asked for this part. Agents stop at four by themselves.
+      title: SplitSessionRequest
+      additionalProperties: false
+    bossanova.v1.StackOnRequest:
+      type: object
+      properties:
+        prNumber:
+          type: integer
+          title: pr_number
+          format: int32
+          description: The open PR to stack on; 0 is the repository's default branch.
+        callerSessionId:
+          type: string
+          title: caller_session_id
+          description: |-
+            The session whose agent asks. An agent may move its own branch while it
+             works; anyone else has to wait until it has finished its turn.
+      title: StackOnRequest
+      additionalProperties: false
+      description: StackOnRequest names what a session's pull request is based on.
     bossanova.v1.StackedPullRequest:
       type: object
       properties:
@@ -36315,6 +37076,10 @@ components:
           type: boolean
           title: force
           description: interrupt a mid-turn (WORKING) chat
+        continueWithAgent:
+          type: string
+          title: continue_with_agent
+          description: Mirrors SwitchSessionAgentAccountRequest.continue_with_agent.
       title: SwitchAgentAccountCommand
       additionalProperties: false
       description: |-
@@ -36369,6 +37134,14 @@ components:
              a pool name binds the best usable key in it. It takes effect when the chat
              restarts, because the pane's settings are fixed at start; the daemon
              restarts the chat, as it does for an account switch.
+        continueWithAgent:
+          type: string
+          title: continue_with_agent
+          description: |-
+            Hands the chat to another agent, which is given what this one knew and
+             goes on in the same chat. account_id then names the new agent's account;
+             "" is its default one. Naming the agent the chat already runs on, while that
+             one is at its limit, lets it go on by itself once the limit ends.
       title: SwitchSessionAgentAccountRequest
       additionalProperties: false
     bossanova.v1.SwitchSessionAgentAccountResponse:
@@ -39065,6 +39838,21 @@ components:
             - boolean
             - "null"
           title: is_orchestrator
+        stackOnPrNumber:
+          type:
+            - integer
+            - "null"
+          title: stack_on_pr_number
+          format: int32
+          description: As ProxyUpdateSessionRequest.stack_on_pr_number.
+        shouldFold:
+          type: boolean
+          title: should_fold
+          description: As ProxyUpdateSessionRequest.should_fold.
+        sameCode:
+          title: same_code
+          description: As ProxyUpdateSessionRequest.same_code.
+          $ref: '#/components/schemas/bossanova.v1.SameCodeRequest'
       title: UpdateSessionCommand
       additionalProperties: false
       description: |-
@@ -39166,6 +39954,31 @@ components:
              it unchanged. Local daemon only. No dated API bump: additive input older
              clients never send. See
              docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+        stackOn:
+          title: stack_on
+          description: |-
+            Moves the session's branch and PR onto another open PR, or back onto the
+             default branch. Local daemon only. No dated API bump: as epic_tracker_id.
+          $ref: '#/components/schemas/bossanova.v1.StackOnRequest'
+        split:
+          title: split
+          description: |-
+            Ends the session's pull request where it is and opens the next one on top
+             of it, for the same chat to go on in. A new session with no chat looks after
+             the finished one. Local daemon only. No dated API bump: as epic_tracker_id.
+          $ref: '#/components/schemas/bossanova.v1.SplitSessionRequest'
+        fold:
+          title: fold
+          description: |-
+            Undoes every split of this session whose lower part is still open: its work
+             becomes one pull request again. No dated API bump: as epic_tracker_id.
+          $ref: '#/components/schemas/bossanova.v1.FoldSessionRequest'
+        sameCode:
+          title: same_code
+          description: |-
+            Decides about the session in same_code. No dated API bump: as
+             epic_tracker_id.
+          $ref: '#/components/schemas/bossanova.v1.SameCodeRequest'
       title: UpdateSessionRequest
       additionalProperties: false
     bossanova.v1.UpdateSessionResponse:
@@ -40583,6 +41396,21 @@ components:
           required:
             - setupSettled
       title: WatchSessionSetupResponse
+      additionalProperties: false
+    bossanova.v1.WatchSessionsRequest:
+      type: object
+      title: WatchSessionsRequest
+      additionalProperties: false
+    bossanova.v1.WatchSessionsResponse:
+      type: object
+      properties:
+        sessionIds:
+          type: array
+          items:
+            type: string
+          title: session_ids
+          description: Sessions changed since the previous response. One that is gone is named too.
+      title: WatchSessionsResponse
       additionalProperties: false
     bossanova.v1.WebhookAck:
       type: object

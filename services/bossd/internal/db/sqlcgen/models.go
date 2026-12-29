@@ -160,6 +160,26 @@ type BroadcastSubscription struct {
 	UpdatedAt        string
 }
 
+type ChatHandover struct {
+	ID                    int64
+	ChatID                string
+	FromAgentName         string
+	FromProviderSessionID *string
+	FromAccountID         *string
+	FromModel             string
+	FromEffort            string
+	ToAgentName           string
+	IsAutomatic           bool
+	FactsJson             string
+	CreatedAt             string
+}
+
+type ChatLimitWait struct {
+	AgentSessionID string
+	SessionID      string
+	ResumeAt       string
+}
+
 type CronJob struct {
 	ID                         string
 	RepoID                     string
@@ -280,6 +300,16 @@ type HumanTask struct {
 	CreatedAt                string
 	AssigneeUserID           string
 	AssigneeName             string
+}
+
+type NewDevicePolicy struct {
+	UserScope       string
+	SignedUserScope string
+	Revision        int64
+	IsLettingIn     bool
+	SetAtUnix       int64
+	SignerDeviceID  string
+	Signature       []byte
 }
 
 type Note struct {
@@ -404,6 +434,19 @@ type RotationEvent struct {
 	CreatedAt   string
 }
 
+type SameCodePair struct {
+	SessionID      string
+	OtherSessionID string
+	OtherBranch    string
+	State          string
+	FunctionName   string
+	File           string
+	IsTold         bool
+	IsOtherTold    bool
+	CreatedAt      string
+	UpdatedAt      string
+}
+
 type Session struct {
 	ID                              string
 	RepoID                          string
@@ -493,6 +536,7 @@ type Session struct {
 	ReplyTrackingStartedAt          *string
 	IsAwaitingAnswer                bool
 	IsRemovalHeld                   bool
+	SplitFromSessionID              *string
 }
 
 type SessionCheckSnapshot struct {

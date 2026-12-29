@@ -12,4 +12,7 @@ var ErrInvalidBranchName = errors.New("invalid branch name")
 type RebaseResult struct {
 	PriorHead string
 	NewHead   string
+	// IsSameChange is set when the branch's own change over its base is the
+	// same text at both heads. Only MoveBranch reports it.
+	IsSameChange bool
 }

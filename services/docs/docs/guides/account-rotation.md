@@ -43,7 +43,7 @@ You see the use of the last five hours and of the week, when it starts again, an
 
 If the agent was in the middle of an answer, that answer may be cut off. Bossanova doesn't send your last message again, so ask it to continue.
 
-When every account is at its limit, the chat waits and shows until when. It goes on by itself, and you get one notification.
+When every account is at its limit, the chat waits and shows until when, and you get one notification. You then choose: [another agent takes over](#continue), or the chat waits and goes on by itself when the limit ends.
 
 ### Which account is next {#order}
 
@@ -61,6 +61,24 @@ mcp="switch_account"
 
 An agent that is in the middle of something isn't switched, unless you add `--force`.
 
+## Continue with another agent {#continue}
+
+Another agent can go on with a chat, for example Codex when Claude is at its limit.
+
+<CommandTabs
+app="Click **Continue with …** when a chat is at its limit. At any other time, click the agent's name in the reply box."
+cli="boss chat continue <session-id> --with codex"
+mcp="switch_account"
+/>
+
+It stays the same chat. The new agent is told what the ticket is, which files changed, how the last test run ended, what you decided and what was said last, and it can look up the rest. The chat shows a short version of that.
+
+Each agent keeps its own memory of the chat. Go back to the first one later, and it still knows what it did.
+
+**Wait until …** leaves the chat with its agent. It goes on by itself when the limit ends.
+
+A run that nobody is watching, such as a scheduled job, doesn't ask. When all accounts of its agent are at their limit, the agent with the most left of its week takes over, if that is at least 10%. This happens three times at most in one chat.
+
 ## Turn switching off {#off}
 
 <CommandTabs
@@ -68,7 +86,7 @@ app="For one project: **Settings**, **Repositories**, your project, **Rotate acc
 cli="boss settings --no-managed-accounts"
 />
 
-The command turns it off for the whole computer. You can still switch by hand.
+The command turns it off for the whole computer. You can still switch by hand, and no other agent takes over by itself.
 
 ## When an account stops working {#trouble}
 

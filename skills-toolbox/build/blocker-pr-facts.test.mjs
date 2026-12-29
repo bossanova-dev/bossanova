@@ -11,6 +11,8 @@ const unknown = {
   files: null,
   checks: classifyChecks({ rollup: null, readError: 'invalid-rollup' }),
   green: false,
+  headRefName: undefined,
+  baseRefName: undefined,
 }
 const expectedFacts = { ...facts, ...unknown }
 
@@ -28,7 +30,13 @@ test('looks up PR facts once per URL, including simultaneous requests', async ()
   assert.equal(calls.length, 1)
   assert.deepEqual(calls[0].slice(0, 2), [
     'gh',
-    ['pr', 'view', url, '--json', 'state,isDraft,mergedAt,files,statusCheckRollup'],
+    [
+      'pr',
+      'view',
+      url,
+      '--json',
+      'state,isDraft,mergedAt,files,statusCheckRollup,headRefName,baseRefName',
+    ],
   ])
   assert.equal(calls[0][2].timeout, 1000)
   await lookup('https://github.com/owner/repo/pull/13')

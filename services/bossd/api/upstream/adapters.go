@@ -356,22 +356,23 @@ func (a *CommandHandlerAdapter) WakeChat(ctx context.Context, agentSessionID str
 // scoping is what bounds the accompanying V20260820 down-convert to this
 // procedure. See classifySwitchCommandError for why the shared classifier is
 // not widened.
-func (a *CommandHandlerAdapter) SwitchAgentAccount(ctx context.Context, sessionID, agentSessionID, accountID string, force bool) (bool, string, string, pb.CommandResult_ErrorCode, error) {
-	if sessionID == "" {
+func (a *CommandHandlerAdapter) SwitchAgentAccount(ctx context.Context, cmd *pb.SwitchAgentAccountCommand) (bool, string, string, pb.CommandResult_ErrorCode, error) {
+	if cmd.GetSessionId() == "" {
 		return false, "", "", pb.CommandResult_ERROR_CODE_UNSPECIFIED, errors.New("switch_account: session_id required")
 	}
 	if a.Commands == nil {
 		return false, "", "", pb.CommandResult_ERROR_CODE_UNSPECIFIED, errors.New("switch_account: command server not wired")
 	}
 	var agentSessionIDPtr *string
-	if agentSessionID != "" {
-		agentSessionIDPtr = proto.String(agentSessionID)
+	if cmd.GetAgentSessionId() != "" {
+		agentSessionIDPtr = proto.String(cmd.GetAgentSessionId())
 	}
 	resp, err := a.Commands.SwitchSessionAgentAccount(ctx, connect.NewRequest(&pb.SwitchSessionAgentAccountRequest{
-		SessionId:      sessionID,
-		AccountId:      accountID,
-		AgentSessionId: agentSessionIDPtr,
-		Force:          force,
+		SessionId:         cmd.GetSessionId(),
+		AccountId:         cmd.GetAccountId(),
+		AgentSessionId:    agentSessionIDPtr,
+		Force:             cmd.GetForce(),
+		ContinueWithAgent: cmd.GetContinueWithAgent(),
 	}))
 	if err != nil {
 		errorCode, wrappedErr := switchCommandFailure(err)
@@ -569,12 +570,19 @@ func (a *CommandHandlerAdapter) UpdateSession(ctx context.Context, req *pb.Updat
 	if a.Commands == nil {
 		return nil, errors.New("update_session: command server not wired")
 	}
-	resp, err := a.Commands.UpdateSession(ctx, connect.NewRequest(&pb.UpdateSessionRequest{
+	update := &pb.UpdateSessionRequest{
 		Id:         req.GetSessionId(),
 		Title:      req.Title,
 		TrackerUrl: req.TrackerUrl, TrackerId: req.TrackerId,
-		IsOrchestrator: req.IsOrchestrator,
-	}))
+		IsOrchestrator: req.IsOrchestrator, SameCode: req.GetSameCode(),
+	}
+	if req.StackOnPrNumber != nil {
+		update.StackOn = &pb.StackOnRequest{PrNumber: req.GetStackOnPrNumber()}
+	}
+	if req.GetShouldFold() {
+		update.Fold = &pb.FoldSessionRequest{}
+	}
+	resp, err := a.Commands.UpdateSession(ctx, connect.NewRequest(update))
 	if err != nil {
 		return nil, fmt.Errorf("update session: %w", err)
 	}

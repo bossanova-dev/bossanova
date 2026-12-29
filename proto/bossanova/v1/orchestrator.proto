@@ -370,6 +370,18 @@ service OrchestratorService {
     option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "repos:read";
   }
+  // The order in which a repository's pull requests that are ready should
+  // merge, and the run that merges them; see DaemonService.GetMergeOrder.
+  rpc ProxyGetMergeOrder(ProxyGetMergeOrderRequest) returns (ProxyGetMergeOrderResponse) {
+    option (bossanova.v1.authz_level) = AUTHZ_LEVEL_USER;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
+    option (bossanova.v1.permission) = "repos:read";
+  }
+  rpc ProxyRunMergeOrder(ProxyRunMergeOrderRequest) returns (ProxyRunMergeOrderResponse) {
+    option (bossanova.v1.authz_level) = AUTHZ_LEVEL_USER;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
+    option (bossanova.v1.permission) = "sessions:write";
+  }
   rpc ProxyUpdateRepo(ProxyUpdateRepoRequest) returns (ProxyUpdateRepoResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_USER;
     option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
@@ -905,6 +917,14 @@ service OrchestratorService {
     option (bossanova.v1.permission) = "account:write";
   }
   rpc CompleteDeviceJoinRequest(CompleteDeviceJoinRequestRequest) returns (CompleteDeviceJoinRequestResponse) {
+    option (bossanova.v1.authz_level) = AUTHZ_LEVEL_USER;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_NONE;
+    option (bossanova.v1.permission) = "account:write";
+  }
+  // SetNewDevicePolicy stores a device's signed choice of whether signing in is
+  // enough for a new device. New procedure only, so no dated bump; see
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  rpc SetNewDevicePolicy(SetNewDevicePolicyRequest) returns (SetNewDevicePolicyResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_USER;
     option (bossanova.v1.entitlement) = ENTITLEMENT_NONE;
     option (bossanova.v1.permission) = "account:write";
@@ -2499,6 +2519,8 @@ message ProxySwitchSessionAgentAccountRequest {
   string agent_session_id = 2; // optional; empty => session's primary live chat
   string account_id = 3;       // "" = system default
   bool force = 4;
+  // Mirrors SwitchSessionAgentAccountRequest.continue_with_agent.
+  string continue_with_agent = 5;
 }
 message ProxySwitchSessionAgentAccountResponse {
   bool resumed = 1;
@@ -2551,6 +2573,12 @@ message ProxyGetChatTranscriptResponse {
   string revision = 8 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   int32 dropped_message_count = 9 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   int32 kept_message_count = 10 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // The agents that can take the chat over now, and the limit the chat's own
+  // agent is at, if any. Additive fields: older clients ignore them; no dated
+  // API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  repeated ChatAgentOption agent_options = 11 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  ChatAgentLimit agent_limit = 12 [(bossanova.v1.seal) = SEAL_PART_BODY];
 }
 
 // ProxySendChatMessageRequest carries only agent_session_id (the MCP send tool
@@ -3014,6 +3042,21 @@ message ProxyGetRepoResponse { RepoSettings settings = 1; }
 message ProxyGetRepoSetupRequest { string daemon_id = 1; string repo_id = 2; }
 message ProxyGetRepoSetupResponse { repeated RepoSetupField fields = 1; }
 
+message ProxyGetMergeOrderRequest { string daemon_id = 1; string repo_id = 2; }
+message ProxyGetMergeOrderResponse {
+  // As GetMergeOrderResponse.
+  MergeOrder order = 1;
+  MergeOrder last_run = 2;
+}
+message ProxyRunMergeOrderRequest {
+  string daemon_id = 1;
+  string repo_id = 2;
+  // As RunMergeOrderRequest.
+  repeated MergePick picks = 3;
+  bool should_stop = 4;
+}
+message ProxyRunMergeOrderResponse { MergeOrder order = 1; }
+
 // ProxyUpdateRepoRequest mirrors the field-mask shape of daemon UpdateRepoRequest,
 // but uses the MergeStrategy enum and replaces the two plaintext secret string
 // fields with tri-state SecretUpdate messages. expected_updated_at drives
@@ -3086,6 +3129,13 @@ message ProxyUpdateSessionRequest {
   // additive optional request field; a caller that omits it sees the old
   // behavior. See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
   optional bool is_orchestrator = 5;
+  // Stacks the session's pull request on this open one; 0 is the repository's
+  // default branch. No dated API bump: an additive optional request field.
+  optional int32 stack_on_pr_number = 6;
+  // As UpdateSessionRequest.fold. No dated API bump: an additive request field.
+  bool should_fold = 7;
+  // As UpdateSessionRequest.same_code. No dated API bump: an additive request field.
+  SameCodeRequest same_code = 8;
 }
 message ProxyUpdateSessionResponse { Session session = 1; }
 
@@ -5807,6 +5857,13 @@ message ListSavedViewsRequest {}
 message ListSavedViewsResponse {
   // In position order.
   repeated SavedView views = 1;
+  // Every tab in the person's own order, built-in views included, spelt as
+  // favorites are: view:<id> or builtin:<all|needs|working>. Empty until a
+  // built-in view is moved. A tab it does not name goes after those it does:
+  // built-in views first, then saved ones as is_placed says.
+  // Additive field: older clients ignore it; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  repeated string tab_targets = 2;
 }
 
 // CreateSavedViewRequest appends a view after the person's last one.
@@ -5853,9 +5910,20 @@ message DeleteSavedViewResponse {}
 // once, in the new order.
 message ReorderSavedViewsRequest {
   repeated string view_ids = 1;
+  // The order of every tab, built-in views included, spelt as in
+  // ListSavedViewsResponse. When set, bosso takes the order from it and
+  // ignores view_ids, which a client still sends for an older bosso. It names
+  // every saved view exactly once, and each built-in view at most once.
+  // Additive field: older clients ignore it; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  repeated string tab_targets = 2;
 }
 message ReorderSavedViewsResponse {
   repeated SavedView views = 1;
+  // As in ListSavedViewsResponse.
+  // Additive field: older clients ignore it; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  repeated string tab_targets = 2;
 }
 
 // Favorite is one sidebar favorite. target is one of:
@@ -6029,6 +6097,9 @@ message DeviceJoinRequest {
   string owner_approver_device_id = 21;
   string owner_approver_user_id = 22;
   string organization_name = 23;
+  // Whether a person signed in on the device that asks, rather than something
+  // holding an API token. Only such a request may be let in without approval.
+  bool is_signed_in = 24;
 }
 
 message DeviceJoinOwnerApproval {
@@ -6057,6 +6128,33 @@ message ListDeviceRosterRequest {
 message ListDeviceRosterResponse {
   repeated DeviceRosterEntry entries = 1;
   DeviceRosterHead head = 2;
+  // Additive fields, so no dated bump
+  // (docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff).
+  // Unset means nobody changed it, so new devices are let in.
+  NewDevicePolicy new_device_policy = 3;
+  // Devices a computer let in because their owner had signed in. bosso's own
+  // record, for display only.
+  repeated string let_in_device_ids = 4;
+}
+
+// NewDevicePolicy says whether signing in is enough for a new device to join
+// the roster. A device signs it, and bosso only relays it: the signed bytes
+// are lib/bossalib/contract/cloud/deviceroster.EncodeNewDevicePolicy.
+message NewDevicePolicy {
+  // One more than the policy it replaces, starting at 1.
+  uint64 revision = 1;
+  bool is_letting_in = 2;
+  // In Unix seconds, as signed.
+  uint64 set_at_unix = 3;
+  string signer_device_id = 4;
+  bytes signature = 5;
+}
+
+message SetNewDevicePolicyRequest {
+  NewDevicePolicy policy = 1;
+}
+message SetNewDevicePolicyResponse {
+  NewDevicePolicy policy = 1;
 }
 
 message ListDaemonDeviceRosterRequest {
@@ -6065,6 +6163,8 @@ message ListDaemonDeviceRosterRequest {
 message ListDaemonDeviceRosterResponse {
   repeated DeviceRosterEntry entries = 1;
   DeviceRosterHead head = 2;
+  // Additive; no dated bump, as in ListDeviceRosterResponse.
+  NewDevicePolicy new_device_policy = 3;
 }
 
 message AppendDeviceRosterEntryRequest {
@@ -6153,6 +6253,10 @@ message CreateDeviceJoinRequestRequest {
 }
 message CreateDeviceJoinRequestResponse {
   DeviceJoinRequest join_request = 1;
+  // The caller's computers that are connected now and could let the device in.
+  // Additive, so no dated bump
+  // (docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff).
+  repeated string connected_daemon_ids = 2;
 }
 
 message CreateDaemonDeviceJoinRequestRequest {
@@ -6223,6 +6327,10 @@ message CompleteDeviceJoinRequestResponse {
 
 message CompleteDaemonDeviceJoinRequestRequest {
   string id = 1;
+  // Whether the computer let the device in by itself, because its owner had
+  // signed in. Additive, so no dated bump
+  // (docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff).
+  bool is_let_in_by_sign_in = 2;
 }
 message CompleteDaemonDeviceJoinRequestResponse {
   DeviceJoinRequest join_request = 1;

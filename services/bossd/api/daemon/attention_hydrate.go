@@ -130,6 +130,7 @@ func (s *Server) hydrateAttention(ctx context.Context, p *pb.Session, d attentio
 	p.PrProofDigest, p.PrProofUrl, p.PrProofHeadSha, p.PrProofSummary, p.PrProofPageProblem = "", "", "", "", nil
 	row := d.row
 	s.hydratePRStack(p, row)
+	s.hydrateSameCode(ctx, p, row)
 	var nesting *subsession.Pass
 	if d.batch != nil {
 		nesting = d.batch.nesting

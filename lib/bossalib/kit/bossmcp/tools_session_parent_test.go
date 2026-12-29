@@ -42,7 +42,26 @@ func TestSessionToolsSendTheParent_Sessions_AC306311(t *testing.T) {
 	}
 
 	call(Options{}, "update_session", map[string]any{"id": "sess-1", "parent_ticket": "ABC-2"})
-	if updated.GetEpicTrackerId() != "ABC-2" {
-		t.Errorf("request = %v, want epic_tracker_id ABC-2", updated)
+	if updated.GetEpicTrackerId() != "ABC-2" || updated.StackOn != nil {
+		t.Errorf("request = %v, want only epic_tracker_id ABC-2", updated)
+	}
+}
+
+// Zero is a request of its own: back onto the default branch.
+func TestUpdateSessionStacksOnAPR_Sessions_AC559108(t *testing.T) {
+	var got *pb.StackOnRequest
+	backend := &fakeBackend{updateSession: func(_ context.Context, req *pb.UpdateSessionRequest) (*pb.Session, error) {
+		got = req.StackOn
+		return &pb.Session{Id: req.GetId()}, nil
+	}}
+	client := newConnectedClient(t, backend, Options{CreatorSessionID: "sess-1"})
+	for _, pr := range []int32{7, 0} {
+		res, err := client.CallTool(context.Background(), &mcp.CallToolParams{Name: "update_session", Arguments: map[string]any{"id": "sess-1", "stack_on_pr": pr}})
+		if err != nil || res.IsError {
+			t.Fatalf("call: %v %v", err, res)
+		}
+		if got == nil || got.GetPrNumber() != pr || got.GetCallerSessionId() != "sess-1" {
+			t.Errorf("stack_on = %v; want PR %d asked by sess-1", got, pr)
+		}
 	}
 }

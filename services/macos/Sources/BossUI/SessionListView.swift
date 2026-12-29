@@ -475,7 +475,7 @@ struct SessionRow: View {
   func line(reference: CGFloat?, chips showsChips: Bool) -> some View {
     HStack(spacing: Scale.sp10) {
       if let reference {
-        Text(session.reference(showingRepository: model.properties.contains(.repository)))
+        SessionReference(session: session, showsRepository: model.properties.contains(.repository))
           .foregroundStyle(Palette.secondary)
           .lineLimit(1)
           .truncationMode(.tail)
@@ -497,11 +497,15 @@ struct SessionRow: View {
       .font(Typography.row)
     } else {
       HStack(spacing: Scale.sp6) {
-        Text(session.displayTitle)
-          .fontWeight(.medium)
-          .foregroundStyle(Token.text)
-          .lineLimit(1)
-          .truncationMode(.tail)
+        if session.isNameLoading {
+          LoadingName(seed: session.id)
+        } else {
+          Text(session.displayTitle)
+            .fontWeight(.medium)
+            .foregroundStyle(Token.text)
+            .lineLimit(1)
+            .truncationMode(.tail)
+        }
         NewMark(session: session)
       }
     }

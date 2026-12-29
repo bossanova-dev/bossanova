@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -45,6 +46,11 @@ type mergeGate struct {
 	// reading the gate again; the pinned provider merge still refuses a head
 	// that moved since. nil means the merge reads its own gate.
 	passed *mergeVerdict
+	// below are the open PRs under this one in its stack that merge with it,
+	// and ground the branch the whole stack merges into. Each passed its own
+	// gate in this same request.
+	below  []vcs.PinnedPR
+	ground string
 }
 
 func (s *Server) mergeSession(ctx context.Context, id string, g mergeGate) (*connect.Response[pb.MergeSessionResponse], error) {
@@ -203,7 +209,9 @@ func (s *Server) mergeSession(ctx context.Context, id string, g mergeGate) (*con
 		// read just proceeds to MergePR exactly as today. This read stays
 		// fresh even after a passed gate: a second press of the same merge
 		// queues here behind the first and must find it landed.
-		if merged, mergedHead := s.prAlreadyMerged(ctx, repo.OriginURL, *sess.PRNumber); merged {
+		merged, live := s.prAlreadyMerged(ctx, repo.OriginURL, *sess.PRNumber)
+		baseBranch = cmp.Or(live.BaseBranch, baseBranch)
+		if mergedHead := live.HeadSHA; merged {
 			// A pinned caller must not be told its head merged when the PR
 			// landed at another head. An unknown head keeps the idempotent
 			// success; a matching head is the stranded-retry case.
@@ -231,7 +239,13 @@ func (s *Server) mergeSession(ctx context.Context, id string, g mergeGate) (*con
 			if err := s.checkMergeSessionGate(ctx, repo, sess, *sess.PRNumber, g); err != nil {
 				return nil, err
 			}
+			if len(g.below) == 0 {
+				if err := s.stackedOnOpenPR(ctx, repo, sess, baseBranch); err != nil {
+					return nil, err
+				}
+			}
 		}
+		baseBranch = cmp.Or(g.ground, baseBranch)
 	}
 
 	switch {
@@ -302,7 +316,12 @@ func (s *Server) mergeSession(ctx context.Context, id string, g mergeGate) (*con
 				Msg("merge: substituted squash for rebase")
 		}
 
-		if err := s.provider.MergePR(ctx, repo.OriginURL, *sess.PRNumber, vcs.MergePROpts{Strategy: strategy, ExpectedHeadSHA: pin}); err != nil {
+		if err := s.provider.MergePR(ctx, repo.OriginURL, *sess.PRNumber, vcs.MergePROpts{Strategy: strategy, ExpectedHeadSHA: pin, Below: g.below}); err != nil {
+			// Terminal for this head: the ones below merge first, on their own
+			// verdicts.
+			if below, ok := errors.AsType[*vcs.StackedBelowError](err); ok {
+				return nil, connect.NewError(connect.CodeFailedPrecondition, below)
+			}
 			// The remote refused a head-pinned merge because the PR head moved
 			// (or has not yet settled after a push equal to the pin). Terminal:
 			// never fall back to squash and never surface it as CodeInternal,
@@ -351,7 +370,7 @@ func (s *Server) mergeSession(ctx context.Context, id string, g mergeGate) (*con
 				Int("pr", *sess.PRNumber).
 				Str("strategy", fallback).
 				Msg("merge: rebase merge refused by the remote; retrying once with squash")
-			if retryErr := s.provider.MergePR(ctx, repo.OriginURL, *sess.PRNumber, vcs.MergePROpts{Strategy: fallback, ExpectedHeadSHA: pin}); retryErr != nil {
+			if retryErr := s.provider.MergePR(ctx, repo.OriginURL, *sess.PRNumber, vcs.MergePROpts{Strategy: fallback, ExpectedHeadSHA: pin, Below: g.below}); retryErr != nil {
 				if errors.Is(retryErr, vcs.ErrHeadMismatch) {
 					return nil, s.remoteHeadMismatch(ctx, repo.OriginURL, *sess.PRNumber, pin, retryErr)
 				}

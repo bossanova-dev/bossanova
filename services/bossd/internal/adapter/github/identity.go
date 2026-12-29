@@ -83,6 +83,7 @@ var methodRoutes = map[string]methodRoute{
 	"GetPRStatus":               readRoute("pull_requests"),
 	"GetCheckResults":           readRoute("pull_requests", "checks", "statuses", "actions"),
 	"GetCheckSet":               readRoute("pull_requests", "checks", "statuses", "actions"),
+	"PRChanged":                 readRoute("pull_requests", "checks", "statuses"),
 	"ListDispatchedChecks":      readRoute("contents", "checks", "actions"),
 	"VerifyPassedAtHead":        readRoute("statuses"),
 	"GetReviewComments":         readRoute("pull_requests"),
@@ -108,6 +109,8 @@ var methodRoutes = map[string]methodRoute{
 	"MergePR":            {kind: routeOperator},
 	"UpdatePRTitle":      {kind: routeOperator},
 	"UpdatePRBody":       {kind: routeOperator},
+	"SetPRBase":          {kind: routeOperator},
+	"JoinStack":          {kind: routeOperator},
 	// QuotaStatus reports the user's quotas, which the crons and gates spend.
 	"QuotaStatus": {kind: routeOperator},
 

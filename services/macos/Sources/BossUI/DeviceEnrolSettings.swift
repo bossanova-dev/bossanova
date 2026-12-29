@@ -27,6 +27,7 @@ struct CloudDeviceEnrolSection: View {
   /// Opens the sheet that confirms a computer. The page that enrols a Mac has none and lists no
   /// computers, as a Mac that is not enrolled trusts nobody yet.
   var compare: ((DeviceList.Device) -> Void)?
+  @SharedReader(.machines) private var machines
   @State private var enrol: DeviceEnrolModel?
 
   private var placeholderPhase: DeviceEnrolModel.Phase {
@@ -44,13 +45,14 @@ struct CloudDeviceEnrolSection: View {
         }
       }
       if let enrol {
-        DeviceEnrolSection(enrol: enrol)
+        DeviceEnrolSection(enrol: enrol, machines: machines)
       } else {
         DeviceEnrolSection(enrol: DeviceEnrolModel.preview(phase: placeholderPhase, fingerprint: nil))
       }
       // A reset or an app too old for the roster has its own notice above.
       if let compare, let devices = account.devices, account.pendingReset == nil, !account.isRosterUpgradeRequired {
         ComputersSection(list: devices, compare: compare)
+        NewDevicesSection(list: devices) { model.openExternal(model.webURL("settings/devices")) }
       }
     }
     .onAppear {
@@ -71,8 +73,8 @@ struct CloudDeviceEnrolSection: View {
   }
 }
 
-/// The account's computers this Mac cannot vouch for: the person compares each one's fingerprint
-/// once, and its terminals, files and review pages open here. A list that could not be checked says
+/// The account's computers whose keys changed since this Mac confirmed them: the person compares
+/// each new one once, and its terminals, files and review pages open here. A list that could not be checked says
 /// why; nothing shows while all are trusted. No click here confirms a computer, since the rows can
 /// move under the pointer: `compare` opens the sheet that does.
 struct ComputersSection: View {
@@ -91,7 +93,7 @@ struct ComputersSection: View {
           }
         }
       } else if !waiting.isEmpty {
-        SettingsSection("Confirm these computers", note: "Once each, to open their terminals, files and review pages here") {
+        SettingsSection("Check these computers", note: "Their keys changed since this Mac confirmed them") {
           ForEach(waiting) { d in
             if d.trust == .changed {
               ComparisonRow(
@@ -118,6 +120,51 @@ struct ComputersSection: View {
   func act(_ work: @escaping () async throws -> Void) {
     error = nil
     Task { do { try await work() } catch { self.error = error.localizedDescription } }
+  }
+}
+
+/// The switch for letting a device in because its owner signed in on it, and the devices that came in
+/// that way, so a strange one stands out. Devices are removed on the web.
+struct NewDevicesSection: View {
+  let list: DeviceList
+  let openDevices: () -> Void
+  @SharedReader(.machines) private var machines
+  @State private var isAsking = false
+  @State private var isWorking = false
+  @State private var error: String?
+
+  var body: some View {
+    if let setting = list.newDevices {
+      SettingsSection("New devices") {
+        SettingsRow(NewDevices.title, description: error ?? setting.note(machines)) {
+          SettingsToggle(
+            label: NewDevices.title, isOn: Binding(get: { setting.letsIn }, set: { $0 ? isAsking = true : change(false) }))
+            .disabled(isWorking)
+        }
+        ForEach(list.letIn) { d in
+          SettingsRow(
+            d.title(machines), description: "\(NewDevices.tag) · added \(d.addedAt.formatted(.dateTime.month(.abbreviated).day())) · \(d.fingerprint)"
+          ) {
+            Button(action: openDevices) { ButtonLabel(title: "Remove on the web", icon: .ext) }.ghostButton()
+              .accessibilityLabel("Remove \(d.title(machines)) on the web")
+          }
+        }
+      }
+      .alert(NewDevices.question, isPresented: $isAsking) {
+        Button("Cancel", role: .cancel) {}
+        Button("Turn on") { change(true) }
+      } message: {
+        Text(NewDevices.cost)
+      }
+    }
+  }
+
+  func change(_ letsIn: Bool) {
+    (isWorking, error) = (true, nil)
+    Task {
+      do { try await list.letNewDevicesIn(letsIn) } catch { self.error = NewDevices.failure }
+      isWorking = false
+    }
   }
 }
 
@@ -228,9 +275,11 @@ struct ConfirmComputerView: View {
 
 public struct DeviceEnrolSection: View {
   let enrol: DeviceEnrolModel
+  let machines: [Machine]
 
-  public init(enrol: DeviceEnrolModel) {
+  public init(enrol: DeviceEnrolModel, machines: [Machine] = []) {
     self.enrol = enrol
+    self.machines = machines
   }
 
   private var headerNote: String? {
@@ -267,6 +316,12 @@ public struct DeviceEnrolSection: View {
             .accessibilityHidden(true)
         }
 
+      case .lettingIn:
+        SettingsRow("Letting this Mac in…", description: enrol.lettingInNote(machines)) {
+          SpinningIcon(name: .spin, size: Scale.iconLg, color: Palette.secondary)
+            .accessibilityHidden(true)
+        }
+
       case .waiting(_, let approvalURL):
         SettingsRow(
           "Waiting for approval",
@@ -276,6 +331,9 @@ public struct DeviceEnrolSection: View {
             text: "Expires in \(enrol.countdownText)",
             intent: enrol.isExpiryLow ? .warning : .muted
           )
+        }
+        if enrol.isNoComputerRunning {
+          SettingsRow(DeviceEnrolModel.noComputerTitle, description: DeviceEnrolModel.noComputerNote) { EmptyView() }
         }
         SettingsRow(
           "On a computer that runs Bossanova", description: "Open Bossanova on it. It asks you to approve this Mac."
@@ -292,7 +350,7 @@ public struct DeviceEnrolSection: View {
           .padding(.top, Scale.sp4)
         }
 
-      case .comparing(_, _, let code, let confirmedMatches):
+      case .comparing(_, _, let code):
         SettingsRow(
           "Check the code on your other device",
           description: "Approve it there only if it shows the same six digits."
@@ -314,27 +372,16 @@ public struct DeviceEnrolSection: View {
             .overlay(RoundedRectangle(cornerRadius: Scale.rMd).strokeBorder(Token.codeRing, lineWidth: Scale.strokeHair))
             .accessibilityLabel("Comparison code \(DeviceEnrolModel.formattedCode(code))")
 
-          if confirmedMatches {
-            HStack(spacing: Scale.sp8) {
-              StatusDot(text: "Confirmed", intent: .success)
-              Text("Waiting for approval on the other device…")
-                .font(.system(size: Scale.fsMini))
-                .foregroundStyle(Palette.cardSecondary)
-            }
-            .padding(.top, Scale.sp4)
-          } else {
-            HStack(spacing: Scale.sp12) {
-              Text("Does the other device show these six digits?")
-                .font(.system(size: Scale.fsSmall))
-                .foregroundStyle(Palette.cardBody)
-                .frame(maxWidth: .infinity, alignment: .leading)
-              Button("Doesn’t match") { enrol.confirmMismatch() }
-                .pillButton(small: true)
-              Button("Matches") { enrol.confirmMatches() }
-                .pillButton(.accent, small: true)
-            }
-            .padding(.top, Scale.sp4)
+          HStack(spacing: Scale.sp12) {
+            Text("Different digits, or no code there? Decline it there and start again. Someone else may have sent this request.")
+              .font(.system(size: Scale.fsMini))
+              .foregroundStyle(Palette.cardSecondary)
+              .fixedSize(horizontal: false, vertical: true)
+              .frame(maxWidth: .infinity, alignment: .leading)
+            Button("Start again") { enrol.startAgain() }
+              .pillButton(small: true)
           }
+          .padding(.top, Scale.sp4)
         }
 
       case .enrolled(let enrolment):
@@ -343,15 +390,6 @@ public struct DeviceEnrolSection: View {
           description: enrol.fingerprint.map { "Fingerprint \($0)" } ?? "Device \(enrolment.deviceID)"
         ) {
           StatusDot(text: "Approved", intent: .success)
-        }
-
-      case .mismatch:
-        SettingsRow(
-          "The codes didn’t match",
-          description: DeviceEnrolModel.mismatchMessage
-        ) {
-          Button("Start again") { enrol.startAgain() }
-            .pillButton(.accent, small: true)
         }
 
       case .expired:

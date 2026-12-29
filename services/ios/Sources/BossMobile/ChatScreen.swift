@@ -22,13 +22,16 @@ struct ChatScreen: View {
   @State private var isAway = false
   /// The first block drawn. Earlier ones are laid out as the reader nears them: a long chat's all at
   /// once would hold up its opening.
-  @State private var firstDrawn: String?
+  @State private var firstDrawn: (chatID: String, block: String)?
   @State private var isAddingEarlier = false
   @State private var isNearTop = false
   static let page = 10
   /// Counts the times the bars over the page's end changed height.
   @State private var roomChanges = 0
   @FocusState private var isFocused: Bool
+  /// An answer is being typed on a card over the reply box: only that card stays over the keyboard.
+  @State private var isAnsweringQuestion = false
+  @State private var isAnsweringTask = false
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.scenePhase) private var phase
   @SharedReader(.machines) private var machines
@@ -84,14 +87,14 @@ struct ChatScreen: View {
   }
   var answering: HumanTask? { askedTask.flatMap { $0.id == setAside ? nil : $0 } }
 
-  /// The session's computer, when this iPhone has not confirmed it.
+  /// The session's computer, when its key changed since this iPhone confirmed it.
   var untrusted: DeviceList.Device? { model.devices?.untrusted(session.daemonID) }
 
   static func trustWords(_ d: DeviceList.Device, _ machines: [Machine]) -> (why: String, action: String) {
     let name = d.quotedName(machines)
     return d.trust == .changed
       ? ("\(name) has a different key than the one this iPhone confirmed, so files can’t go to it.", "Check \(name)…")
-      : ("This iPhone is approved, but hasn’t confirmed \(name) yet, so files can’t go to it.", "Confirm \(name)…")
+      : ("\(name) has a new key. Check it once before files go to it.", "Check \(name)…")
   }
 
   /// The way past what refused the files, when that is about trust between the two devices.
@@ -123,11 +126,14 @@ struct ChatScreen: View {
 
   /// The blocks to draw: from the first one drawn so far, or the newest page.
   func drawn(_ blocks: [TranscriptBlock]) -> ArraySlice<TranscriptBlock> {
-    if let firstDrawn, let at = blocks.firstIndex(where: { $0.id == firstDrawn }) { return blocks[at...] }
-    return blocks.suffix(Self.page)
+    guard let firstDrawn, firstDrawn.chatID == chat.id else { return blocks.suffix(Self.page) }
+    // Gone as only the newest messages are read: every block left came after it.
+    return blocks[(blocks.firstIndex { $0.id == firstDrawn.block } ?? 0)...]
   }
 
-  var body: some View {
+  var body: some View { page.closesKeyboard() }
+
+  @ViewBuilder var page: some View {
     let running = chat.status == .working
     let blocks = TranscriptFolding.blocks(transcript.messages, role: chat.role, running: running)
     let drawn = drawn(blocks)
@@ -213,12 +219,12 @@ struct ChatScreen: View {
     page
       // The end stays in view as it grows, unless the reader has left it.
       .defaultScrollAnchor(isAddingEarlier || isAway ? .top : .bottom, for: .sizeChanges)
-      .onChange(of: drawn.first?.id, initial: true) { _, id in firstDrawn = id }
+      .onChange(of: drawn.first?.id, initial: true) { _, id in firstDrawn = id.map { (chat.id, $0) } }
       .onScrollGeometryChange(for: Bool.self, of: { $0.contentOffset.y < $0.containerSize.height * 1.5 }) { isNearTop = $1 }
       .task(id: isNearTop ? drawn.first?.id : nil) {
         guard isNearTop, drawn.startIndex > 0 else { return }
         isAddingEarlier = true
-        firstDrawn = blocks[max(0, drawn.startIndex - Self.page)].id
+        firstDrawn = (chat.id, blocks[max(0, drawn.startIndex - Self.page)].id)
         try? await Task.sleep(for: .milliseconds(100))
         isAddingEarlier = false
       }
@@ -304,7 +310,7 @@ struct ChatScreen: View {
       }
       if let q = openQuestion {
         QuestionCard(question: q, agent: agent, canAnswer: model.capabilities.contains(.answerQuestions),
-          words: model.draft(.answer(chatID: chat.id, questionID: q.id)), isMakingRoom: isFocused) {
+          words: model.draft(.answer(chatID: chat.id, questionID: q.id)), isMakingRoom: isFocused || isAnsweringTask, isAnswering: $isAnsweringQuestion) {
           model.go(.terminal(chatID: chat.id))
         } answer: {
           Keyboard.close()
@@ -313,29 +319,33 @@ struct ChatScreen: View {
         // Not its id, which moves on each second for a prompt that counts down.
         .id(q.asked)
       }
-      if let task = session.openTask(in: chat.id), !isFocused {
-        TaskCard(task: task, session: session, model: model, isUnderQuestion: openQuestion != nil, isRepliedBelow: askedTask?.id == task.id).id(task.id)
+      if let task = session.openTask(in: chat.id), !isFocused, !isAnsweringQuestion {
+        TaskCard(task: task, session: session, model: model, isUnderQuestion: openQuestion != nil, isRepliedBelow: askedTask?.id == task.id, isAnswering: $isAnsweringTask).id(task.id)
       } else if compose == nil, !isFocused, openQuestion == nil, !isPromptHidden, session.openTask(in: chat.id) == nil {
-        OtherChatAsk(session: session, shownChatID: chat.id, model: model).id(chat.id)
+        OtherChatAsk(session: session, shownChatID: chat.id, model: model, isAnswering: $isAnsweringTask).id(chat.id)
       }
       if isPromptHidden {
         HiddenPromptCard(agent: agent, isHolding: held.contains { $0.reason == .prompt }) { model.go(.terminal(chatID: chat.id)) }
       }
       if let notice = compose?.notice { notice }
-      if compose == nil { NextSteps(session: session, model: model) }
-      if let task = askedTask, isFocused || !draft.isEmpty || !files.items.isEmpty {
-        AnswersLine(title: task.title, isOn: Binding(get: { setAside != task.id }, set: { setAside = $0 ? nil : task.id }))
-      }
-      ReplyBar(
-        text: Binding(get: { draft }, set: { draft = $0 }),
-        placeholder: isAskingForWords || answering != nil ? "Answer \(agent)…" : compose?.placeholder ?? "Reply…",
-        files: files, isSending: isSending, allowsFiles: compose?.record == nil,
-        hasMore: compose?.hasReplies ?? false, fix: fileFix, focus: $isFocused, fail: { model.banner = AppModel.Banner(text: $0, isError: true) },
-        stop: chat.status == .working && model.capabilities.contains(.stopChats) ? { model.askStopChat(session, chat) } : nil, send: send)
+      if !isAnsweringQuestion, !isAnsweringTask { replying }
     }
     .padding(.horizontal, Scale.sp10)
     .padding(.top, Scale.sp8)
     .padding(.bottom, Scale.sp8)
+  }
+
+  @ViewBuilder var replying: some View {
+    if compose == nil { NextSteps(session: session, model: model) }
+    if let task = askedTask, isFocused || !draft.isEmpty || !files.items.isEmpty {
+      AnswersLine(title: task.title, isOn: Binding(get: { setAside != task.id }, set: { setAside = $0 ? nil : task.id }))
+    }
+    ReplyBar(
+      text: Binding(get: { draft }, set: { draft = $0 }),
+      placeholder: isAskingForWords || answering != nil ? "Answer \(agent)…" : compose?.placeholder ?? "Reply…",
+      files: files, isSending: isSending, allowsFiles: compose?.record == nil,
+      hasMore: compose?.hasReplies ?? false, fix: fileFix, focus: $isFocused, fail: { model.banner = AppModel.Banner(text: $0, isError: true) },
+      stop: chat.status == .working && model.capabilities.contains(.stopChats) ? { model.askStopChat(session, chat) } : nil, send: send)
   }
 
   func quote(_ text: String) {

@@ -45,15 +45,13 @@ import Testing
     }
 
     func custody(
-      keyStore: (any DeviceKeyStore)? = nil, anchors: MemoryDeviceJoinAnchorStore? = nil,
+      keyStore: (any DeviceKeyStore)? = nil,
       pins: any ComputerPinStore = MemoryComputerPinStore(), read: (@Sendable () async throws -> RosterRead)? = nil
     ) throws -> EnrolledDeviceCustody {
-      let anchorStore = anchors ?? MemoryDeviceJoinAnchorStore()
-      if anchors == nil { try anchorStore.save(browser.publicKey.rawRepresentation, environment: .production, accountScope: "user_1") }
       let roster = roster
       return EnrolledDeviceCustody(
         enrolment: DeviceEnrolment(deviceID: device.deviceID, registryID: "reg-1"), keyStore: keyStore ?? MemoryDeviceKeyStore(device),
-        joinAnchorStore: anchorStore, pinStore: pins, environment: .production, accountScope: "user_1",
+        pinStore: pins, environment: .production, accountScope: "user_1",
         readRoster: read ?? { .verified(roster) })
     }
   }
@@ -111,9 +109,10 @@ import Testing
 
   @Test("tells an approved device what stopped it @device-roster.AC535901") func anApprovedDeviceIsToldWhatStoppedIt() async throws {
     let account = try Account()
+    let forgotten = MemoryComputerPinStore()
+    try forgotten.forget(computer: "third", environment: .production, accountScope: "user_1")
     let cases: [(String, EnrolledDeviceCustody, computer: String, says: String)] = [
-      ("the approving browser did not add the computer", try account.custody(), "second", "hasn’t confirmed this computer"),
-      ("no approver was confirmed", try account.custody(anchors: MemoryDeviceJoinAnchorStore()), "third", "hasn’t confirmed this computer"),
+      ("a changed key was forgotten", try account.custody(pins: forgotten), "third", "has a new key"),
       ("the computer was removed", try account.custody(), "removed", "can’t join again"),
       ("the keychain is locked", try account.custody(keyStore: LockedKeyStore()), "third", "couldn’t read its keys"),
       ("the sign-in lapsed", try account.custody(read: { throw BackendError(.unauthenticated, "expired") }), "third", "sign-in has expired"),
@@ -130,6 +129,14 @@ import Testing
       #expect(said.terminal == said.upload, "\(label)")
       #expect(!said.upload.contains("Approve this"), "\(label): \(said.upload)")
     }
+  }
+
+  /// "second" was on the list before the browser that approved this device, and nothing links them.
+  @Test("opens every computer on the list, whoever added it @device-roster.AC560201") func anApprovedDeviceTrustsEveryComputerOnItsList() async throws {
+    let account = try Account()
+    let custody = try account.custody()
+    for computer in ["first", "second", "third"] { _ = try await custody.daemonIdentity(daemonID: computer) }
+    #expect(try await custody.daemonIdentity(daemonID: "second").rawRepresentation == account.second.publicKey.rawRepresentation)
   }
 
   @Test func aResetWaitingForThePersonIsNamed() async throws {

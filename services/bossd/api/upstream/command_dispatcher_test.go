@@ -206,7 +206,7 @@ func (f *fakeCommandHandler) WakeChat(_ context.Context, _ string, _ bool) (pb.W
 	f.wakeCalls.Add(1)
 	return f.wakeOutcome, f.wakeTmuxName, f.wakeReason, f.wakeErrorCode, f.wakeErr
 }
-func (f *fakeCommandHandler) SwitchAgentAccount(ctx context.Context, sessionID, agentSessionID, accountID string, force bool) (bool, string, string, pb.CommandResult_ErrorCode, error) {
+func (f *fakeCommandHandler) SwitchAgentAccount(ctx context.Context, cmd *pb.SwitchAgentAccountCommand) (bool, string, string, pb.CommandResult_ErrorCode, error) {
 	if f.switchBlock != nil {
 		select {
 		case <-f.switchBlock:
@@ -215,10 +215,8 @@ func (f *fakeCommandHandler) SwitchAgentAccount(ctx context.Context, sessionID, 
 		}
 	}
 	f.switchCalls.Add(1)
-	f.switchSessionID = sessionID
-	f.switchAgentID = agentSessionID
-	f.switchAccountID = accountID
-	f.switchForce = force
+	f.switchSessionID, f.switchAgentID = cmd.GetSessionId(), cmd.GetAgentSessionId()
+	f.switchAccountID, f.switchForce = cmd.GetAccountId(), cmd.GetForce()
 	return f.switchResumed, f.switchTargetLabel, f.switchNoticeText, f.switchErrorCode, f.switchErr
 }
 func (f *fakeCommandHandler) MergeSession(_ context.Context, _ string, expectedHead string) (*pb.Session, error) {

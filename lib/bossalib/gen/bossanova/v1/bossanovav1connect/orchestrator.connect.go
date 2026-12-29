@@ -178,6 +178,12 @@ const (
 	// OrchestratorServiceProxyGetRepoSetupProcedure is the fully-qualified name of the
 	// OrchestratorService's ProxyGetRepoSetup RPC.
 	OrchestratorServiceProxyGetRepoSetupProcedure = "/bossanova.v1.OrchestratorService/ProxyGetRepoSetup"
+	// OrchestratorServiceProxyGetMergeOrderProcedure is the fully-qualified name of the
+	// OrchestratorService's ProxyGetMergeOrder RPC.
+	OrchestratorServiceProxyGetMergeOrderProcedure = "/bossanova.v1.OrchestratorService/ProxyGetMergeOrder"
+	// OrchestratorServiceProxyRunMergeOrderProcedure is the fully-qualified name of the
+	// OrchestratorService's ProxyRunMergeOrder RPC.
+	OrchestratorServiceProxyRunMergeOrderProcedure = "/bossanova.v1.OrchestratorService/ProxyRunMergeOrder"
 	// OrchestratorServiceProxyUpdateRepoProcedure is the fully-qualified name of the
 	// OrchestratorService's ProxyUpdateRepo RPC.
 	OrchestratorServiceProxyUpdateRepoProcedure = "/bossanova.v1.OrchestratorService/ProxyUpdateRepo"
@@ -430,6 +436,9 @@ const (
 	// OrchestratorServiceCompleteDeviceJoinRequestProcedure is the fully-qualified name of the
 	// OrchestratorService's CompleteDeviceJoinRequest RPC.
 	OrchestratorServiceCompleteDeviceJoinRequestProcedure = "/bossanova.v1.OrchestratorService/CompleteDeviceJoinRequest"
+	// OrchestratorServiceSetNewDevicePolicyProcedure is the fully-qualified name of the
+	// OrchestratorService's SetNewDevicePolicy RPC.
+	OrchestratorServiceSetNewDevicePolicyProcedure = "/bossanova.v1.OrchestratorService/SetNewDevicePolicy"
 	// OrchestratorServicePrepareDeviceRosterResetProcedure is the fully-qualified name of the
 	// OrchestratorService's PrepareDeviceRosterReset RPC.
 	OrchestratorServicePrepareDeviceRosterResetProcedure = "/bossanova.v1.OrchestratorService/PrepareDeviceRosterReset"
@@ -926,6 +935,10 @@ type OrchestratorServiceClient interface {
 	// (RepoSettings); writes carry tri-state SecretUpdate + expected_updated_at.
 	ProxyGetRepo(context.Context, *connect.Request[v1.ProxyGetRepoRequest]) (*connect.Response[v1.ProxyGetRepoResponse], error)
 	ProxyGetRepoSetup(context.Context, *connect.Request[v1.ProxyGetRepoSetupRequest]) (*connect.Response[v1.ProxyGetRepoSetupResponse], error)
+	// The order in which a repository's pull requests that are ready should
+	// merge, and the run that merges them; see DaemonService.GetMergeOrder.
+	ProxyGetMergeOrder(context.Context, *connect.Request[v1.ProxyGetMergeOrderRequest]) (*connect.Response[v1.ProxyGetMergeOrderResponse], error)
+	ProxyRunMergeOrder(context.Context, *connect.Request[v1.ProxyRunMergeOrderRequest]) (*connect.Response[v1.ProxyRunMergeOrderResponse], error)
 	ProxyUpdateRepo(context.Context, *connect.Request[v1.ProxyUpdateRepoRequest]) (*connect.Response[v1.ProxyUpdateRepoResponse], error)
 	ProxyRemoveRepo(context.Context, *connect.Request[v1.ProxyRemoveRepoRequest]) (*connect.Response[v1.ProxyRemoveRepoResponse], error)
 	// Cron-job proxies for web cron-job management. ProxyListCronJobs aggregates
@@ -1129,6 +1142,10 @@ type OrchestratorServiceClient interface {
 	GetDeviceJoinRequest(context.Context, *connect.Request[v1.GetDeviceJoinRequestRequest]) (*connect.Response[v1.GetDeviceJoinRequestResponse], error)
 	RespondDeviceJoinRequest(context.Context, *connect.Request[v1.RespondDeviceJoinRequestRequest]) (*connect.Response[v1.RespondDeviceJoinRequestResponse], error)
 	CompleteDeviceJoinRequest(context.Context, *connect.Request[v1.CompleteDeviceJoinRequestRequest]) (*connect.Response[v1.CompleteDeviceJoinRequestResponse], error)
+	// SetNewDevicePolicy stores a device's signed choice of whether signing in is
+	// enough for a new device. New procedure only, so no dated bump; see
+	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+	SetNewDevicePolicy(context.Context, *connect.Request[v1.SetNewDevicePolicyRequest]) (*connect.Response[v1.SetNewDevicePolicyResponse], error)
 	// PrepareDeviceRosterReset and ResetDeviceRoster let an account owner who
 	// lost every device and the recovery phrase found a new roster epoch from a
 	// fresh browser. Both need an interactive login newer than the
@@ -1931,6 +1948,18 @@ func NewOrchestratorServiceClient(httpClient connect.HTTPClient, baseURL string,
 			connect.WithSchema(orchestratorServiceMethods.ByName("ProxyGetRepoSetup")),
 			connect.WithClientOptions(opts...),
 		),
+		proxyGetMergeOrder: connect.NewClient[v1.ProxyGetMergeOrderRequest, v1.ProxyGetMergeOrderResponse](
+			httpClient,
+			baseURL+OrchestratorServiceProxyGetMergeOrderProcedure,
+			connect.WithSchema(orchestratorServiceMethods.ByName("ProxyGetMergeOrder")),
+			connect.WithClientOptions(opts...),
+		),
+		proxyRunMergeOrder: connect.NewClient[v1.ProxyRunMergeOrderRequest, v1.ProxyRunMergeOrderResponse](
+			httpClient,
+			baseURL+OrchestratorServiceProxyRunMergeOrderProcedure,
+			connect.WithSchema(orchestratorServiceMethods.ByName("ProxyRunMergeOrder")),
+			connect.WithClientOptions(opts...),
+		),
 		proxyUpdateRepo: connect.NewClient[v1.ProxyUpdateRepoRequest, v1.ProxyUpdateRepoResponse](
 			httpClient,
 			baseURL+OrchestratorServiceProxyUpdateRepoProcedure,
@@ -2433,6 +2462,12 @@ func NewOrchestratorServiceClient(httpClient connect.HTTPClient, baseURL string,
 			httpClient,
 			baseURL+OrchestratorServiceCompleteDeviceJoinRequestProcedure,
 			connect.WithSchema(orchestratorServiceMethods.ByName("CompleteDeviceJoinRequest")),
+			connect.WithClientOptions(opts...),
+		),
+		setNewDevicePolicy: connect.NewClient[v1.SetNewDevicePolicyRequest, v1.SetNewDevicePolicyResponse](
+			httpClient,
+			baseURL+OrchestratorServiceSetNewDevicePolicyProcedure,
+			connect.WithSchema(orchestratorServiceMethods.ByName("SetNewDevicePolicy")),
 			connect.WithClientOptions(opts...),
 		),
 		prepareDeviceRosterReset: connect.NewClient[v1.PrepareDeviceRosterResetRequest, v1.PrepareDeviceRosterResetResponse](
@@ -3166,6 +3201,8 @@ type orchestratorServiceClient struct {
 	proxyListTrackerIssues                 *connect.Client[v1.ProxyListTrackerIssuesRequest, v1.ProxyListTrackerIssuesResponse]
 	proxyGetRepo                           *connect.Client[v1.ProxyGetRepoRequest, v1.ProxyGetRepoResponse]
 	proxyGetRepoSetup                      *connect.Client[v1.ProxyGetRepoSetupRequest, v1.ProxyGetRepoSetupResponse]
+	proxyGetMergeOrder                     *connect.Client[v1.ProxyGetMergeOrderRequest, v1.ProxyGetMergeOrderResponse]
+	proxyRunMergeOrder                     *connect.Client[v1.ProxyRunMergeOrderRequest, v1.ProxyRunMergeOrderResponse]
 	proxyUpdateRepo                        *connect.Client[v1.ProxyUpdateRepoRequest, v1.ProxyUpdateRepoResponse]
 	proxyRemoveRepo                        *connect.Client[v1.ProxyRemoveRepoRequest, v1.ProxyRemoveRepoResponse]
 	proxyListCronJobs                      *connect.Client[v1.ProxyListCronJobsRequest, v1.ProxyListCronJobsResponse]
@@ -3250,6 +3287,7 @@ type orchestratorServiceClient struct {
 	getDeviceJoinRequest                   *connect.Client[v1.GetDeviceJoinRequestRequest, v1.GetDeviceJoinRequestResponse]
 	respondDeviceJoinRequest               *connect.Client[v1.RespondDeviceJoinRequestRequest, v1.RespondDeviceJoinRequestResponse]
 	completeDeviceJoinRequest              *connect.Client[v1.CompleteDeviceJoinRequestRequest, v1.CompleteDeviceJoinRequestResponse]
+	setNewDevicePolicy                     *connect.Client[v1.SetNewDevicePolicyRequest, v1.SetNewDevicePolicyResponse]
 	prepareDeviceRosterReset               *connect.Client[v1.PrepareDeviceRosterResetRequest, v1.PrepareDeviceRosterResetResponse]
 	resetDeviceRoster                      *connect.Client[v1.ResetDeviceRosterRequest, v1.ResetDeviceRosterResponse]
 	getUserDeletion                        *connect.Client[v1.GetUserDeletionRequest, v1.GetUserDeletionResponse]
@@ -3607,6 +3645,16 @@ func (c *orchestratorServiceClient) ProxyGetRepo(ctx context.Context, req *conne
 // ProxyGetRepoSetup calls bossanova.v1.OrchestratorService.ProxyGetRepoSetup.
 func (c *orchestratorServiceClient) ProxyGetRepoSetup(ctx context.Context, req *connect.Request[v1.ProxyGetRepoSetupRequest]) (*connect.Response[v1.ProxyGetRepoSetupResponse], error) {
 	return c.proxyGetRepoSetup.CallUnary(ctx, req)
+}
+
+// ProxyGetMergeOrder calls bossanova.v1.OrchestratorService.ProxyGetMergeOrder.
+func (c *orchestratorServiceClient) ProxyGetMergeOrder(ctx context.Context, req *connect.Request[v1.ProxyGetMergeOrderRequest]) (*connect.Response[v1.ProxyGetMergeOrderResponse], error) {
+	return c.proxyGetMergeOrder.CallUnary(ctx, req)
+}
+
+// ProxyRunMergeOrder calls bossanova.v1.OrchestratorService.ProxyRunMergeOrder.
+func (c *orchestratorServiceClient) ProxyRunMergeOrder(ctx context.Context, req *connect.Request[v1.ProxyRunMergeOrderRequest]) (*connect.Response[v1.ProxyRunMergeOrderResponse], error) {
+	return c.proxyRunMergeOrder.CallUnary(ctx, req)
 }
 
 // ProxyUpdateRepo calls bossanova.v1.OrchestratorService.ProxyUpdateRepo.
@@ -4030,6 +4078,11 @@ func (c *orchestratorServiceClient) RespondDeviceJoinRequest(ctx context.Context
 // CompleteDeviceJoinRequest calls bossanova.v1.OrchestratorService.CompleteDeviceJoinRequest.
 func (c *orchestratorServiceClient) CompleteDeviceJoinRequest(ctx context.Context, req *connect.Request[v1.CompleteDeviceJoinRequestRequest]) (*connect.Response[v1.CompleteDeviceJoinRequestResponse], error) {
 	return c.completeDeviceJoinRequest.CallUnary(ctx, req)
+}
+
+// SetNewDevicePolicy calls bossanova.v1.OrchestratorService.SetNewDevicePolicy.
+func (c *orchestratorServiceClient) SetNewDevicePolicy(ctx context.Context, req *connect.Request[v1.SetNewDevicePolicyRequest]) (*connect.Response[v1.SetNewDevicePolicyResponse], error) {
+	return c.setNewDevicePolicy.CallUnary(ctx, req)
 }
 
 // PrepareDeviceRosterReset calls bossanova.v1.OrchestratorService.PrepareDeviceRosterReset.
@@ -4762,6 +4815,10 @@ type OrchestratorServiceHandler interface {
 	// (RepoSettings); writes carry tri-state SecretUpdate + expected_updated_at.
 	ProxyGetRepo(context.Context, *connect.Request[v1.ProxyGetRepoRequest]) (*connect.Response[v1.ProxyGetRepoResponse], error)
 	ProxyGetRepoSetup(context.Context, *connect.Request[v1.ProxyGetRepoSetupRequest]) (*connect.Response[v1.ProxyGetRepoSetupResponse], error)
+	// The order in which a repository's pull requests that are ready should
+	// merge, and the run that merges them; see DaemonService.GetMergeOrder.
+	ProxyGetMergeOrder(context.Context, *connect.Request[v1.ProxyGetMergeOrderRequest]) (*connect.Response[v1.ProxyGetMergeOrderResponse], error)
+	ProxyRunMergeOrder(context.Context, *connect.Request[v1.ProxyRunMergeOrderRequest]) (*connect.Response[v1.ProxyRunMergeOrderResponse], error)
 	ProxyUpdateRepo(context.Context, *connect.Request[v1.ProxyUpdateRepoRequest]) (*connect.Response[v1.ProxyUpdateRepoResponse], error)
 	ProxyRemoveRepo(context.Context, *connect.Request[v1.ProxyRemoveRepoRequest]) (*connect.Response[v1.ProxyRemoveRepoResponse], error)
 	// Cron-job proxies for web cron-job management. ProxyListCronJobs aggregates
@@ -4965,6 +5022,10 @@ type OrchestratorServiceHandler interface {
 	GetDeviceJoinRequest(context.Context, *connect.Request[v1.GetDeviceJoinRequestRequest]) (*connect.Response[v1.GetDeviceJoinRequestResponse], error)
 	RespondDeviceJoinRequest(context.Context, *connect.Request[v1.RespondDeviceJoinRequestRequest]) (*connect.Response[v1.RespondDeviceJoinRequestResponse], error)
 	CompleteDeviceJoinRequest(context.Context, *connect.Request[v1.CompleteDeviceJoinRequestRequest]) (*connect.Response[v1.CompleteDeviceJoinRequestResponse], error)
+	// SetNewDevicePolicy stores a device's signed choice of whether signing in is
+	// enough for a new device. New procedure only, so no dated bump; see
+	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+	SetNewDevicePolicy(context.Context, *connect.Request[v1.SetNewDevicePolicyRequest]) (*connect.Response[v1.SetNewDevicePolicyResponse], error)
 	// PrepareDeviceRosterReset and ResetDeviceRoster let an account owner who
 	// lost every device and the recovery phrase found a new roster epoch from a
 	// fresh browser. Both need an interactive login newer than the
@@ -5763,6 +5824,18 @@ func NewOrchestratorServiceHandler(svc OrchestratorServiceHandler, opts ...conne
 		connect.WithSchema(orchestratorServiceMethods.ByName("ProxyGetRepoSetup")),
 		connect.WithHandlerOptions(opts...),
 	)
+	orchestratorServiceProxyGetMergeOrderHandler := connect.NewUnaryHandler(
+		OrchestratorServiceProxyGetMergeOrderProcedure,
+		svc.ProxyGetMergeOrder,
+		connect.WithSchema(orchestratorServiceMethods.ByName("ProxyGetMergeOrder")),
+		connect.WithHandlerOptions(opts...),
+	)
+	orchestratorServiceProxyRunMergeOrderHandler := connect.NewUnaryHandler(
+		OrchestratorServiceProxyRunMergeOrderProcedure,
+		svc.ProxyRunMergeOrder,
+		connect.WithSchema(orchestratorServiceMethods.ByName("ProxyRunMergeOrder")),
+		connect.WithHandlerOptions(opts...),
+	)
 	orchestratorServiceProxyUpdateRepoHandler := connect.NewUnaryHandler(
 		OrchestratorServiceProxyUpdateRepoProcedure,
 		svc.ProxyUpdateRepo,
@@ -6265,6 +6338,12 @@ func NewOrchestratorServiceHandler(svc OrchestratorServiceHandler, opts ...conne
 		OrchestratorServiceCompleteDeviceJoinRequestProcedure,
 		svc.CompleteDeviceJoinRequest,
 		connect.WithSchema(orchestratorServiceMethods.ByName("CompleteDeviceJoinRequest")),
+		connect.WithHandlerOptions(opts...),
+	)
+	orchestratorServiceSetNewDevicePolicyHandler := connect.NewUnaryHandler(
+		OrchestratorServiceSetNewDevicePolicyProcedure,
+		svc.SetNewDevicePolicy,
+		connect.WithSchema(orchestratorServiceMethods.ByName("SetNewDevicePolicy")),
 		connect.WithHandlerOptions(opts...),
 	)
 	orchestratorServicePrepareDeviceRosterResetHandler := connect.NewUnaryHandler(
@@ -7043,6 +7122,10 @@ func NewOrchestratorServiceHandler(svc OrchestratorServiceHandler, opts ...conne
 			orchestratorServiceProxyGetRepoHandler.ServeHTTP(w, r)
 		case OrchestratorServiceProxyGetRepoSetupProcedure:
 			orchestratorServiceProxyGetRepoSetupHandler.ServeHTTP(w, r)
+		case OrchestratorServiceProxyGetMergeOrderProcedure:
+			orchestratorServiceProxyGetMergeOrderHandler.ServeHTTP(w, r)
+		case OrchestratorServiceProxyRunMergeOrderProcedure:
+			orchestratorServiceProxyRunMergeOrderHandler.ServeHTTP(w, r)
 		case OrchestratorServiceProxyUpdateRepoProcedure:
 			orchestratorServiceProxyUpdateRepoHandler.ServeHTTP(w, r)
 		case OrchestratorServiceProxyRemoveRepoProcedure:
@@ -7211,6 +7294,8 @@ func NewOrchestratorServiceHandler(svc OrchestratorServiceHandler, opts ...conne
 			orchestratorServiceRespondDeviceJoinRequestHandler.ServeHTTP(w, r)
 		case OrchestratorServiceCompleteDeviceJoinRequestProcedure:
 			orchestratorServiceCompleteDeviceJoinRequestHandler.ServeHTTP(w, r)
+		case OrchestratorServiceSetNewDevicePolicyProcedure:
+			orchestratorServiceSetNewDevicePolicyHandler.ServeHTTP(w, r)
 		case OrchestratorServicePrepareDeviceRosterResetProcedure:
 			orchestratorServicePrepareDeviceRosterResetHandler.ServeHTTP(w, r)
 		case OrchestratorServiceResetDeviceRosterProcedure:
@@ -7638,6 +7723,14 @@ func (UnimplementedOrchestratorServiceHandler) ProxyGetRepoSetup(context.Context
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.ProxyGetRepoSetup is not implemented"))
 }
 
+func (UnimplementedOrchestratorServiceHandler) ProxyGetMergeOrder(context.Context, *connect.Request[v1.ProxyGetMergeOrderRequest]) (*connect.Response[v1.ProxyGetMergeOrderResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.ProxyGetMergeOrder is not implemented"))
+}
+
+func (UnimplementedOrchestratorServiceHandler) ProxyRunMergeOrder(context.Context, *connect.Request[v1.ProxyRunMergeOrderRequest]) (*connect.Response[v1.ProxyRunMergeOrderResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.ProxyRunMergeOrder is not implemented"))
+}
+
 func (UnimplementedOrchestratorServiceHandler) ProxyUpdateRepo(context.Context, *connect.Request[v1.ProxyUpdateRepoRequest]) (*connect.Response[v1.ProxyUpdateRepoResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.ProxyUpdateRepo is not implemented"))
 }
@@ -7972,6 +8065,10 @@ func (UnimplementedOrchestratorServiceHandler) RespondDeviceJoinRequest(context.
 
 func (UnimplementedOrchestratorServiceHandler) CompleteDeviceJoinRequest(context.Context, *connect.Request[v1.CompleteDeviceJoinRequestRequest]) (*connect.Response[v1.CompleteDeviceJoinRequestResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.CompleteDeviceJoinRequest is not implemented"))
+}
+
+func (UnimplementedOrchestratorServiceHandler) SetNewDevicePolicy(context.Context, *connect.Request[v1.SetNewDevicePolicyRequest]) (*connect.Response[v1.SetNewDevicePolicyResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.SetNewDevicePolicy is not implemented"))
 }
 
 func (UnimplementedOrchestratorServiceHandler) PrepareDeviceRosterReset(context.Context, *connect.Request[v1.PrepareDeviceRosterResetRequest]) (*connect.Response[v1.PrepareDeviceRosterResetResponse], error) {

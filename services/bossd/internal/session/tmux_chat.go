@@ -174,12 +174,21 @@ type ChatInput struct {
 	// session id, StartTmuxChat keeps this logical id for bossd bookkeeping and
 	// passes the provider id to the agent CLI's resume flag.
 	ResumeAgentSessionID string
+	// IsNewConversation starts the agent on an empty conversation in the chat
+	// that ResumeAgentSessionID names: another agent takes that chat over.
+	IsNewConversation bool
 	// Role is the purpose of the chat a fresh launch creates. A resume keeps
 	// the resumed row's own role: a chat's role never changes.
 	Role domain.AgentChatRole
 	// ReplacesAgentSessionID is the chat a fresh launch takes the place of. Its
 	// held replies move in the same write that creates the new chat's row.
 	ReplacesAgentSessionID string
+}
+
+// continuesConversation reports a launch that opens what the agent recorded
+// before.
+func (i ChatInput) continuesConversation() bool {
+	return i.ResumeAgentSessionID != "" && !i.IsNewConversation
 }
 
 func (i ChatInput) render(commandPrefix string) string {
@@ -454,6 +463,7 @@ func (l *Lifecycle) StartTmuxChat(ctx context.Context, sessionID string, input C
 	// next repair iteration should send the resumed command into that same
 	// pane instead of tripping the generic duplicate-chat guard.
 	resuming := input.ResumeAgentSessionID != ""
+	continuesConversation := input.continuesConversation()
 	// resumeTargetID is the id the CALLER named. It may be bossd's durable
 	// agent_session_id or a provider session id, so it is kept verbatim for the
 	// live-pane match and for the provider-facing BuildInteractiveCommand on
@@ -712,7 +722,7 @@ func (l *Lifecycle) StartTmuxChat(ctx context.Context, sessionID string, input C
 	cmdResp, err := client.BuildInteractiveCommand(ctx, &bossanovav1.BuildInteractiveCommandRequest{
 		SubagentModel:        subagentModel,
 		SessionId:            providerSessionID,
-		Resume:               resuming,
+		Resume:               continuesConversation,
 		LogPath:              logPath,
 		InitialPrompt:        launch.prompt,
 		InitialCommand:       launch.command,
@@ -973,7 +983,7 @@ func (l *Lifecycle) StartTmuxChat(ctx context.Context, sessionID string, input C
 				return agentSessionID, nil
 			}
 		}
-		l.persistFreshProviderSessionID(ctx, client, sess.WorktreePath, agentSessionID, tmuxName, launchedAt, resuming)
+		l.persistFreshProviderSessionID(ctx, client, sess.WorktreePath, agentSessionID, tmuxName, launchedAt, continuesConversation)
 		return agentSessionID, nil
 	}
 
@@ -1075,7 +1085,7 @@ func (l *Lifecycle) StartTmuxChat(ctx context.Context, sessionID string, input C
 			Msg("optional chat notice not delivered; the pane was not proven gone and the launch stands")
 	}
 
-	l.persistFreshProviderSessionID(ctx, client, sess.WorktreePath, agentSessionID, tmuxName, launchedAt, resuming)
+	l.persistFreshProviderSessionID(ctx, client, sess.WorktreePath, agentSessionID, tmuxName, launchedAt, continuesConversation)
 	return agentSessionID, nil
 }
 
@@ -2326,6 +2336,9 @@ func bossSessionContext(f Facts) string {
 		", agent-session (chat) ID " + f.AgentSessionID + ", repository ID " + f.RepoID +
 		", agent " + f.Agent + ", worktree " + f.Worktree + ". These and the daemon's paths are in your " +
 		"environment as " + strings.Join(idVars, ", ") + ". " + bossCLIGuidance(f) + " " + humanTaskGuidance(f)
+	if split := splitGuidance(f); split != "" {
+		prompt += " " + split
+	}
 	if warning := installedSkillDriftWarning(f); warning != "" {
 		prompt += " " + warning
 	}
@@ -2360,6 +2373,20 @@ func humanTaskGuidance(f Facts) string {
 		guidance += " Still decide yourself whatever you can, and never wait for the answer."
 	}
 	return guidance
+}
+
+// splitGuidance tells a chat when to go on in a second pull request. An
+// unattended run gets none: its ticket was planned as one pull request, and the
+// skill it follows publishes and reviews exactly that one.
+func splitGuidance(f Facts) string {
+	if f.BossBin == "" || f.IsUnattended {
+		return ""
+	}
+	return "Work that outgrows one review goes into stacked pull requests, without asking. When the change so far is finished, tested " +
+		"and makes sense alone, and what comes next needs its code, commit, push and run `" + f.BossBin +
+		" session split --finished \"<title of the finished part>\"`, then go on in this worktree on the branch it prints. " +
+		"Don't split small work, and stop at four parts. To change a finished part, commit and push in the worktree that has " +
+		"its branch (`git worktree list`); the parts above follow by themselves. `" + f.BossBin + " session fold` makes it one pull request again."
 }
 
 // installedSkillDriftWarning returns the source-drift warning for a session's

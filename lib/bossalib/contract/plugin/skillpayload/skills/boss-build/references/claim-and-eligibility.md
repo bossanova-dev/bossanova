@@ -113,7 +113,7 @@ parents, and runs before workspace classification, claim
 comments, or tracker state moves.
 
 Accept an `unblocked` candidate for the blocker check. For every other verdict (including
-`blocked`), run `node "$BOSS_BUILD_TOOLBOX/build/blocker-verdict.mjs" --mode selection --id <id>`.
+`blocked`), run `node "$BOSS_BUILD_TOOLBOX/build/blocker-verdict.mjs" --mode selection --stack --id <id>`.
 The helper reads hydrated blockers through the adapter. Completed/canceled states and merged PRs
 clear in all modes. Selection additionally admits `review-clearable` blockers: configured in-review
 state, at least one open PR, every open PR non-draft and green, and all PR files disjoint from the
@@ -121,7 +121,12 @@ dependent's backticked Key changes paths. Directory paths cover their descendant
 unreadable checks or files, and truncated file pages fail closed. Strict mode and epic scheduling
 retain merged-only PR clearance. Carry each selected candidate's `softCleared: [{id, pr}]` to Step
 7.3 as an autonomous decision: built ahead of the blocker on the base; planned files are disjoint;
-merge after it. Named-ticket overrides do not use selection mode.
+merge after it.
+
+With `--stack`, a ticket whose open blockers are all in the in-review state, each with one non-draft,
+green PR in this repository, gets `stackOn: {id, pr, number, also}`: the PR that already contains the
+others, which the work then starts on. It is preferred over building beside a disjoint PR. Blockers
+side by side, or a line that already has four PRs, give none, and the ticket waits as before.
 For an exhausted walk, use `--mode selection`, repeat `--id` for each walked candidate and add `--summary`; quote the top
 `gating` entries (id, state, PR URLs, `dependentsHeld`) in the NO_CHANGE reason. The command prints
 one candidate JSON line, plus a final summary JSON line when requested, and exits 2 on an adapter

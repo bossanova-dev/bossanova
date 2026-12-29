@@ -987,6 +987,19 @@ message Session {
   // No dated API bump: additive output field older clients ignore. See
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
   repeated HumanTaskAsk open_human_task_asks = 126 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+
+  // The session whose chat wrote this one's pull request and then went on in the
+  // next one, stacked on it. This session has no chat of its own until its pull
+  // request needs one. A session id, so a plaintext header. No dated API bump:
+  // additive output field older clients ignore. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  optional string split_from_session_id = 127 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+
+  // An older session of the same repository that changes the same function, or
+  // did when this one was stacked on it. No dated API bump: additive output
+  // field older clients ignore. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  SameCode same_code = 128 [(bossanova.v1.seal) = SEAL_PART_BODY];
 }
 
 // HumanTaskState says whether a human task still waits for an answer.
@@ -1117,6 +1130,31 @@ message StackedPullRequest {
   int32 commit_count = 6;
   // The parent's head branch is this PR's base branch.
   bool is_base_branch = 7;
+}
+
+// SameCode names the function a session and an older one both change.
+message SameCode {
+  string other_session_id = 1;
+  string other_title = 2;
+  // The older session's pull request.
+  int32 pr_number = 3;
+  string function_name = 4;
+  string file = 5;
+  SameCodeState state = 6;
+  // Whether this session's agent, and the older one's, were told. An agent that
+  // was not at work then is not.
+  bool is_told = 7;
+  bool is_other_told = 8;
+}
+
+// SameCodeState is what was done about two sessions that change one function.
+enum SameCodeState {
+  SAME_CODE_STATE_UNSPECIFIED = 0;
+  // Nothing yet: a person can stack this session on the older one or ignore it.
+  SAME_CODE_STATE_FOUND = 1;
+  // This session moves onto the older one as soon as its agent lets it.
+  SAME_CODE_STATE_STACKING = 2;
+  SAME_CODE_STATE_STACKED = 3;
 }
 
 // DisplayIntent represents the semantic meaning of a session's display
@@ -2048,6 +2086,45 @@ message ChatEvent {
   string source = 1;
   string text = 2;
   string url = 3;
+  // Set when the notice is that another agent took the chat over. text says so
+  // too, for a client that does not know the field; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  ChatHandover handover = 4;
+}
+
+// ChatHandover is one agent taking a chat over from another, and what it was
+// given to go on with.
+message ChatHandover {
+  string from_agent_name = 1;
+  string to_agent_name = 2;
+  // Bossanova did it by itself, because the first agent was at its limit.
+  bool is_automatic = 3;
+  repeated ChatHandoverFact facts = 4;
+}
+
+// ChatHandoverFact is one line of what the new agent was given, such as
+// "Changes" and "8 files, 2 not committed yet".
+message ChatHandoverFact {
+  string name = 1;
+  string text = 2;
+}
+
+// ChatAgentOption is an agent that can take a chat over now.
+message ChatAgentOption {
+  string agent_name = 1;
+  // How much of its week the agent's best account has left, 0 to 1. Unset when
+  // that is not known.
+  optional double weekly_left = 2;
+}
+
+// ChatAgentLimit says that a chat's agent is at its usage limit.
+message ChatAgentLimit {
+  // When it can go on. Unset when that is not known.
+  google.protobuf.Timestamp resets_at = 1;
+  // How many accounts of the agent are used up; 0 when Bossanova manages none.
+  int32 used_up_account_count = 2;
+  // Somebody chose to wait: at resets_at the chat goes on by itself.
+  bool is_waiting = 3;
 }
 
 // ChatQuestion is a question or permission prompt the agent is waiting on in
@@ -2785,4 +2862,85 @@ message DaemonAgentSettingsUpdate {
   optional string sandbox = 3;
   optional string approval = 4;
   optional bool is_permission_bypass_enabled = 5;
+}
+
+// MergeOrder is the order in which a repository's pull requests that are ready
+// to merge need the fewest rebases, or the merge run working through one.
+message MergeOrder {
+  string repo_id = 1;
+  // Nothing in one group affects another.
+  repeated MergeOrderGroup groups = 2;
+  // A run is merging these now.
+  bool is_running = 3;
+  // Set for a run only.
+  google.protobuf.Timestamp started_at = 4;
+  google.protobuf.Timestamp finished_at = 5;
+}
+
+message MergeOrderGroup {
+  MergeOrderGroupKind kind = 1;
+  // In the order they merge.
+  repeated MergeOrderItem items = 2;
+}
+
+enum MergeOrderGroupKind {
+  MERGE_ORDER_GROUP_KIND_UNSPECIFIED = 0;
+  // These conflict with nothing else that is ready.
+  MERGE_ORDER_GROUP_KIND_INDEPENDENT = 1;
+  // One stack, from its bottom up, that conflicts with nothing else.
+  MERGE_ORDER_GROUP_KIND_STACK = 2;
+  // These change the same code as each other.
+  MERGE_ORDER_GROUP_KIND_OVERLAPPING = 3;
+}
+
+message MergeOrderItem {
+  string session_id = 1;
+  int32 pr_number = 2;
+  // The commit that was ready, which is the one a run is asked to merge.
+  string head_sha = 3;
+  // The pull request in this order it is stacked on, or 0.
+  int32 needs_pr_number = 4;
+  // The ones earlier in the order it conflicts with: it is rebased once they
+  // are in.
+  repeated int32 rebase_after_pr_numbers = 5;
+  MergeOrderItemState state = 6;
+  // Set with MERGE_ORDER_ITEM_STATE_SKIPPED only.
+  MergeSkipReason skip_reason = 7;
+}
+
+enum MergeOrderItemState {
+  MERGE_ORDER_ITEM_STATE_UNSPECIFIED = 0;
+  // Its turn has not come, or no run is working on it.
+  MERGE_ORDER_ITEM_STATE_PLANNED = 1;
+  // It is next, but is being rebased or checked first.
+  MERGE_ORDER_ITEM_STATE_WAITING = 2;
+  MERGE_ORDER_ITEM_STATE_MERGING = 3;
+  MERGE_ORDER_ITEM_STATE_MERGED = 4;
+  MERGE_ORDER_ITEM_STATE_SKIPPED = 5;
+}
+
+// MergeSkipReason says why a run left a pull request out.
+enum MergeSkipReason {
+  MERGE_SKIP_REASON_UNSPECIFIED = 0;
+  // Its checks failed or its conflicts could not be solved.
+  MERGE_SKIP_REASON_FAILED = 1;
+  // It needs a person: a sign-off, an answer, or a look at how a conflict was
+  // solved.
+  MERGE_SKIP_REASON_NEEDS_PERSON = 2;
+  // The one it is stacked on was skipped.
+  MERGE_SKIP_REASON_NEEDS_SKIPPED = 3;
+  // It was closed, or its session was removed.
+  MERGE_SKIP_REASON_CLOSED = 4;
+  // It was not ready again in time.
+  MERGE_SKIP_REASON_TIMED_OUT = 5;
+  // GitHub or a merge gate refused it.
+  MERGE_SKIP_REASON_REFUSED = 6;
+  // The run was stopped before its turn.
+  MERGE_SKIP_REASON_STOPPED = 7;
+}
+
+// MergePick is a pull request to merge at the commit the person was shown.
+message MergePick {
+  string session_id = 1;
+  string expected_head_sha = 2;
 }

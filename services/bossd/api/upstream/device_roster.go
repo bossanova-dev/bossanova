@@ -17,36 +17,45 @@ type DeviceRosterRemote struct {
 	Token  func() string
 }
 
-func (r *DeviceRosterRemote) List(ctx context.Context, since uint64) ([]core.Record, *core.Head, error) {
+func (r *DeviceRosterRemote) List(ctx context.Context, since uint64) (deviceroster.Listing, error) {
 	req := connect.NewRequest(&pb.ListDaemonDeviceRosterRequest{SinceSeq: since})
 	req.Header().Set("Authorization", "Bearer "+r.Token())
 	resp, err := r.Client.ListDaemonDeviceRoster(ctx, req)
 	if err != nil {
-		return nil, nil, err
+		return deviceroster.Listing{}, err
 	}
 	var head *core.Head
 	if h := resp.Msg.Head; h != nil {
 		if len(h.EntryHash) != 32 {
-			return nil, nil, errors.New("invalid roster head hash")
+			return deviceroster.Listing{}, errors.New("invalid roster head hash")
 		}
 		head = &core.Head{Seq: h.Seq, Hash: [32]byte(h.EntryHash)}
 	}
 	records := make([]core.Record, 0, len(resp.Msg.Entries))
 	for _, e := range resp.Msg.Entries {
 		if e == nil {
-			return nil, nil, errors.New("missing roster entry")
+			return deviceroster.Listing{}, errors.New("missing roster entry")
 		}
 		decoded, err := core.DecodeUnverified(e.Entry)
 		if err != nil {
-			return nil, nil, err
+			return deviceroster.Listing{}, err
 		}
 		hash := core.EntryHash(e.Entry)
 		if e.Seq != decoded.Seq || len(e.EntryHash) != 32 || [32]byte(e.EntryHash) != hash {
-			return nil, nil, errors.New("roster entry metadata mismatch")
+			return deviceroster.Listing{}, errors.New("roster entry metadata mismatch")
 		}
 		records = append(records, core.Record{Entry: e.Entry, Signature: e.Signature})
 	}
-	return records, head, nil
+	listing := deviceroster.Listing{Records: records, Head: head}
+	if p := resp.Msg.NewDevicePolicy; p != nil {
+		listing.NewDevicePolicy = &core.SignedNewDevicePolicy{
+			NewDevicePolicy: core.NewDevicePolicy{
+				Revision: p.Revision, LetsIn: p.IsLettingIn, SetAt: p.SetAtUnix, SignerDeviceID: p.SignerDeviceId,
+			},
+			Signature: p.Signature,
+		}
+	}
+	return listing, nil
 }
 
 func (r *DeviceRosterRemote) Append(ctx context.Context, record core.Record, prev *core.Head) error {

@@ -227,7 +227,7 @@
           "path": "boss merge",
           "synopsis": "Merge a session's pull request (or its local-only branch)",
           "usage": "boss merge <session-id> [flags]",
-          "long": "Merges the session's pull request through the daemon, which owns the merge gate, the per-repo merge serialization, and the merge-strategy resolution. A session with no PR takes the local-only-branch merge path. Prompts for confirmation unless -y/--yes is given; when the gate refuses, the command exits non-zero with the daemon's `merge blocked: gate=<slug>` message naming the gate that stopped it. Use --json for a machine-readable envelope: success prints {session, pr, detail}, failure prints {error:{code, connect_code, message}} on stdout with a stable `code` such as MERGE_STRATEGY_INCOMPATIBLE, FAILED_PRECONDITION or NOT_FOUND, so a driver can branch on the outcome without matching message text. Every failure still exits 1; the code, not the exit status, is the discriminator. Local PR merges pin the session's displayed head automatically and require boss/verify to have passed that head. --match-head <sha> overrides the pin with a 40-hex commit; HEAD_MISMATCH refuses a moved head. A PR whose latest commit is not known yet cannot merge without --match-head. NO_VERDICT means run verify or use --approve to record a head-pinned operator approval and merge. Plain --remote merges remain unpinned until the stream supports head pins; --remote --approve uses the pinned operator merge path.",
+          "long": "Merges the session's pull request through the daemon, which owns the merge gate, the per-repo merge serialization, and the merge-strategy resolution. A session with no PR takes the local-only-branch merge path. Prompts for confirmation unless -y/--yes is given; when the gate refuses, the command exits non-zero with the daemon's `merge blocked: gate=<slug>` message naming the gate that stopped it. Use --json for a machine-readable envelope: success prints {session, pr, detail}, failure prints {error:{code, connect_code, message}} on stdout with a stable `code` such as MERGE_STRATEGY_INCOMPATIBLE, FAILED_PRECONDITION or NOT_FOUND, so a driver can branch on the outcome without matching message text. Every failure still exits 1; the code, not the exit status, is the discriminator. Local PR merges pin the session's displayed head automatically and require boss/verify to have passed that head. --match-head <sha> overrides the pin with a 40-hex commit; HEAD_MISMATCH refuses a moved head. A PR whose latest commit is not known yet cannot merge without --match-head. NO_VERDICT means run verify or use --approve to record a head-pinned operator approval and merge. STACKED_BELOW names the open pull requests under this one in its GitHub stack; merge those first. Plain --remote merges remain unpinned until the stream supports head pins; --remote --approve uses the pinned operator merge path.",
           "flags": [
             {
               "name": "approve",
@@ -657,6 +657,44 @@
           "isGroup": true
         },
         {
+          "path": "boss chat continue",
+          "synopsis": "Let another agent go on with a chat",
+          "usage": "boss chat continue <session-id> [flags]",
+          "long": "Stops the chat's agent and lets another one go on in the same chat, for example when the first is at its usage limit. The new agent is given the ticket, the changed files, the last test run, what people decided and the end of the conversation, and can read the rest with `boss chat show`. The chat keeps its id and its history. An agent that is still working is only stopped with --force.",
+          "flags": [
+            {
+              "name": "account",
+              "type": "string",
+              "usage": "Account id or label for the new agent (empty picks its best one)"
+            },
+            {
+              "name": "chat",
+              "type": "string",
+              "usage": "One of the session's chats (empty is its main one)"
+            },
+            {
+              "name": "force",
+              "type": "",
+              "usage": "Stop the present agent in the middle of a turn"
+            },
+            {
+              "name": "with",
+              "type": "string",
+              "usage": "Agent that takes over, such as codex (required)",
+              "isRequired": true
+            }
+          ],
+          "examples": [
+            {
+              "command": "boss chat continue <session-id> --with codex"
+            },
+            {
+              "command": "boss chat continue <session-id> --with codex --force",
+              "explanation": "Stop the present agent in the middle of a turn"
+            }
+          ]
+        },
+        {
           "path": "boss chat delete",
           "synopsis": "Delete a chat: stop its agent pane and move it to its session's trash",
           "usage": "boss chat delete <chat-id> [flags]",
@@ -1058,6 +1096,37 @@
           "examples": [
             {
               "command": "boss repo ls"
+            }
+          ]
+        },
+        {
+          "path": "boss repo merge-order",
+          "synopsis": "Show, or merge in, the order that needs the fewest rebases",
+          "usage": "boss repo merge-order <repo-id> [flags]",
+          "long": "Show the order in which a repository's pull requests that are ready to merge need the fewest rebases. bossd tries the merges in memory, so nothing is changed. Pull requests that conflict with nothing come first, then each stack, then the ones that change the same code. --run merges them all in that order in the background. One that cannot merge is skipped with whatever is stacked on it, and the rest go on; run the command again to follow it, and --stop ends it after the merge it is making. Local daemon only.",
+          "flags": [
+            {
+              "name": "json",
+              "type": "",
+              "usage": "Print the order as JSON"
+            },
+            {
+              "name": "run",
+              "type": "",
+              "usage": "Merge everything that is ready, in this order, in the background"
+            },
+            {
+              "name": "stop",
+              "type": "",
+              "usage": "End the run after the merge it is making"
+            }
+          ],
+          "examples": [
+            {
+              "command": "boss repo merge-order abc123"
+            },
+            {
+              "command": "boss repo merge-order abc123 --run"
             }
           ]
         },
@@ -5002,6 +5071,17 @@
           ]
         },
         {
+          "path": "boss session fold",
+          "synopsis": "Make one pull request of a session's parts again",
+          "usage": "boss session fold [session-id]",
+          "long": "Make one pull request again of the parts a session split its work into. Its commits go onto the lowest part that is still open, and the sessions of the parts in between are archived. Commit and push first. Local daemon only.",
+          "examples": [
+            {
+              "command": "boss session fold abc123"
+            }
+          ]
+        },
+        {
           "path": "boss session label",
           "synopsis": "Attach, remove, or replace labels on a session",
           "usage": "boss session label <session-id> [flags]",
@@ -5233,6 +5313,46 @@
             },
             {
               "command": "boss session set-tracker abc123 GH-12"
+            }
+          ]
+        },
+        {
+          "path": "boss session split",
+          "synopsis": "End a session's pull request and go on in the next one",
+          "usage": "boss session split [session-id] [flags]",
+          "long": "End a session's pull request where it is and go on in the next one, for work that is easier to review in parts. The pull request is named with --finished and put up for review, and a session of its own looks after it. This session, with its chat and worktree, moves to a new branch with a draft pull request stacked on it. Uncommitted files come along. Commit and push the finished part first. An agent stops at four parts by itself; --asked-for goes on when a person wants more. Local daemon only.",
+          "flags": [
+            {
+              "name": "asked-for",
+              "type": "",
+              "usage": "a person asked for this part (needed for a fifth and later)"
+            },
+            {
+              "name": "finished",
+              "type": "string",
+              "usage": "what the finished part does, as its pull request's title"
+            }
+          ],
+          "examples": [
+            {
+              "command": "boss session split --finished \"Add a rounding helper\""
+            },
+            {
+              "command": "boss session split abc123 --finished \"Use it at checkout\" --asked-for"
+            }
+          ]
+        },
+        {
+          "path": "boss session stack-on",
+          "synopsis": "Stack a session's pull request on another open one",
+          "usage": "boss session stack-on <session-id> <pr-number|default>",
+          "long": "Move a session's branch and pull request onto another open pull request, for work that needs code only that one has. The session's own commits are replayed there, so its pull request shows just its own change. bossd then keeps it in place: it follows the one below when that has changed and passed, and moves to the default branch when that merges. Pass default to take it off again. Commit and push first. Local daemon only.",
+          "examples": [
+            {
+              "command": "boss session stack-on abc123 5512"
+            },
+            {
+              "command": "boss session stack-on abc123 default"
             }
           ]
         },
@@ -6852,15 +6972,24 @@
         "additionalProperties": false,
         "properties": {
           "id": {
-            "description": "the id of the session to update",
+            "description": "session id",
             "type": "string"
           },
           "parent_ticket": {
             "description": "epic that adopted it",
             "type": "string"
           },
+          "stack_on_pr": {
+            "description": "open PR to stack its PR on; 0 = the default branch. Push first",
+            "maximum": 2147483647,
+            "minimum": -2147483648,
+            "type": [
+              "null",
+              "integer"
+            ]
+          },
           "title": {
-            "description": "the new session title (also best-effort renames the linked GitHub PR)",
+            "description": "the new session title",
             "type": [
               "null",
               "string"
@@ -6874,7 +7003,7 @@
             ]
           },
           "tracker_url": {
-            "description": "URL to the issue in the external tracker (e.g. a Linear ticket); makes the TUI [l]inear shortcut open it",
+            "description": "issue URL",
             "type": [
               "null",
               "string"
@@ -7522,14 +7651,18 @@
         "additionalProperties": false,
         "properties": {
           "account_id": {
-            "description": "account id or label; empty = system default; omit with subagent_pool",
+            "description": "account id or label; empty: system default",
             "type": [
               "null",
               "string"
             ]
           },
+          "agent": {
+            "description": "agent to hand the chat to",
+            "type": "string"
+          },
           "agent_session_id": {
-            "description": "a specific chat; default: the session's primary live chat",
+            "description": "a chat; default: the session's primary live one",
             "type": "string"
           },
           "force": {
@@ -7537,11 +7670,11 @@
             "type": "boolean"
           },
           "session_id": {
-            "description": "the session whose live chat to switch",
+            "description": "the session whose chat to switch",
             "type": "string"
           },
           "subagent_pool": {
-            "description": "pool for the chat's subagents instead of an account: name, anthropic or empty (main pool); restarts the chat",
+            "description": "pool for the chat's subagents: name, anthropic or empty (main pool); restarts it",
             "type": [
               "null",
               "string"
@@ -9567,6 +9700,18 @@
       "entitlement": "FREE_RELAY"
     },
     {
+      "name": "ProxyGetMergeOrder",
+      "level": "USER",
+      "permission": "repos:read",
+      "entitlement": "FREE_RELAY"
+    },
+    {
+      "name": "ProxyRunMergeOrder",
+      "level": "USER",
+      "permission": "sessions:write",
+      "entitlement": "FREE_RELAY"
+    },
+    {
       "name": "ProxyUpdateRepo",
       "level": "USER",
       "permission": "repos:write",
@@ -10066,6 +10211,12 @@
     },
     {
       "name": "CompleteDeviceJoinRequest",
+      "level": "USER",
+      "permission": "account:write",
+      "entitlement": "NONE"
+    },
+    {
+      "name": "SetNewDevicePolicy",
       "level": "USER",
       "permission": "account:write",
       "entitlement": "NONE"

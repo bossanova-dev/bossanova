@@ -547,6 +547,30 @@ func TestCreateDoesNotClearADirectoryWithWork_Sessions_AC309105(t *testing.T) {
 	}
 }
 
+// A session that split its work stays in the directory named after its first
+// branch, and the session that takes that branch over gets one beside it.
+func TestCreateGoesBesideASessionThatMovedOn(t *testing.T) {
+	w := newRemovalWorld(t, agent.NoopRunner{})
+	created := w.worktree(t, "topic")
+	gitIn(t, created.WorktreePath, "push", "origin", created.BranchName)
+	gitIn(t, created.WorktreePath, "switch", "-c", "topic-2")
+	next := "topic-2"
+	w.session(t, "moved on", db.UpdateSessionParams{WorktreePath: &created.WorktreePath, BranchName: &next})
+	state := int(machine.CreatingWorktree)
+	part := w.session(t, "topic", db.UpdateSessionParams{State: &state})
+
+	if err := w.l.StartSession(context.Background(), part, StartSessionOpts{ExistingBranch: created.BranchName}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := w.l.sessions.Get(context.Background(), part)
+	if err != nil || got.WorktreePath != created.WorktreePath+"-2" {
+		t.Errorf("the part's worktree = %q, %v; want one beside %s", got.WorktreePath, err, created.WorktreePath)
+	}
+	if _, err := os.Stat(filepath.Join(created.WorktreePath, ".git")); err != nil {
+		t.Errorf("the directory in use is gone: %v", err)
+	}
+}
+
 func TestFinishedRunIgnoresWhatSetupLeft_Sessions_AC309107(t *testing.T) {
 	for name, tc := range map[string]struct {
 		edit string

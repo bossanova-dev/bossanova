@@ -116,13 +116,15 @@ struct SessionHeader: View {
       CrumbRoot(title: "Sessions") { model.selectedSessionID = nil }
         .help("Back to the sessions")
       CrumbSeparator()
-      IDValue(
-        value: session.reference, usesSurroundingFont: true,
-        action: session.repoOriginURL.isEmpty ? nil : { model.showRepository(of: session) },
-        actionHelp: "Show this repository's sessions"
-      )
-      .fixedSize()
-      CrumbSeparator()
+      if !session.reference.isEmpty {
+        IDValue(
+          value: session.reference, usesSurroundingFont: true,
+          action: session.repoOriginURL.isEmpty ? nil : { model.showRepository(of: session) },
+          actionHelp: "Show this repository's sessions"
+        )
+        .fixedSize()
+        CrumbSeparator()
+      }
       title
       if let note = session.snoozeNote(now: Date()) {
         Text(note)
@@ -143,6 +145,8 @@ struct SessionHeader: View {
         model.renamingSessionID = nil
       }
       .font(Typography.crumb)
+    } else if session.isNameLoading {
+      LoadingName(seed: session.id)
     } else if model.applies(.rename, to: session) {
       TitleCrumb(title: session.displayTitle) { model.perform(.rename, on: session) }
     } else {

@@ -5,9 +5,8 @@ import Foundation
 import Observation
 
 /// The devices on this account, and which of its computers this one trusts (the web's Devices
-/// page). A computer opens its terminal, takes files and hands over review pages here once this
-/// device trusts it: through the device that approved this one, or by the person comparing its
-/// fingerprint once.
+/// page). A computer opens its terminal, takes files and hands over review pages here, unless its
+/// key changed since a person confirmed it on this device: then they compare the new one once.
 @MainActor
 @Observable
 public final class DeviceList {
@@ -23,12 +22,14 @@ public final class DeviceList {
     public let isThisDevice: Bool
     /// Nil for anything but a computer.
     public let trust: ComputerTrust?
+    /// The device that added it.
+    public let addedBy: String
     /// The key the fingerprint was made from, so what is kept is what was compared.
     let signingPub: Data
 
     public init(
       id: String, kind: RosterDeviceKind, label: String, cloudID: String = "", fingerprint: String, addedAt: Date,
-      isThisDevice: Bool = false, trust: ComputerTrust? = nil, signingPub: Data = Data()
+      isThisDevice: Bool = false, trust: ComputerTrust? = nil, addedBy: String = "", signingPub: Data = Data()
     ) {
       self.id = id
       self.kind = kind
@@ -38,6 +39,7 @@ public final class DeviceList {
       self.addedAt = addedAt
       self.isThisDevice = isThisDevice
       self.trust = trust
+      self.addedBy = addedBy
       self.signingPub = signingPub
     }
 
@@ -78,15 +80,20 @@ public final class DeviceList {
   public struct Source {
     var roster: @MainActor () async throws -> RosterRead
     var deviceID: String
-    var joinAnchor: () -> Data?
     var pin: (String) throws -> ComputerPin?
     var save: (Data, String) throws -> Void
     var forget: (String) throws -> Void
+    var newDevices: NewDevicesSource?
   }
 
   /// Nil until the list has been read.
   public private(set) var devices: [Device]?
   public private(set) var error: String?
+  /// Whether signing in is enough for a new device; nil until it was read.
+  public private(set) var newDevices: NewDevices?
+  /// The devices a computer let in because somebody signed in on them, as the cloud recorded it.
+  public private(set) var letInIDs: Set<String> = []
+  @ObservationIgnored private var roster: VerifiedRoster?
   @ObservationIgnored private let source: Source?
   @ObservationIgnored private let previewTrusts: (Device) -> Void
 
@@ -96,10 +103,14 @@ public final class DeviceList {
   }
 
   /// A list to look at, for previews and screenshots. Confirming works on it, and `trusts` hears of it.
-  public init(preview devices: [Device], trusts: @escaping (Device) -> Void = { _ in }) {
+  public init(
+    preview devices: [Device], newDevices: NewDevices? = nil, letIn: Set<String> = [], trusts: @escaping (Device) -> Void = { _ in }
+  ) {
     source = nil
     previewTrusts = trusts
     self.devices = devices
+    self.newDevices = newDevices
+    letInIDs = letIn
   }
 
   public func reload() async {
@@ -108,11 +119,45 @@ public final class DeviceList {
       let read = try await source.roster()
       guard !Task.isCancelled else { return }
       show(read)
+      // What the setting cannot tell, the computers' trust does not wait for.
+      try? await readNewDevices()
     } catch is CancellationError {
     } catch {
       fail(error)
     }
   }
+
+  private func readNewDevices() async throws {
+    guard let source = source?.newDevices, let roster else { return }
+    let page = try await source.read(roster.head.seq + 1)
+    letInIDs = page.letInDeviceIDs
+    // A policy that does not verify lets nothing in, and shows as off.
+    let letsIn = (try? roster.letsNewDevicesIn(page.policy)) ?? false
+    newDevices = NewDevices(
+      letsIn: letsIn, changedAt: page.policy.map { Date(timeIntervalSince1970: TimeInterval($0.setAt)) },
+      changedOn: devices?.first { $0.id == page.policy?.signerDeviceID })
+  }
+
+  /// Reads which devices were let in by sign-in, and the list again when there is another one.
+  public func refreshLetIn() async {
+    let known = letInIDs
+    do { try await readNewDevices() } catch { return }
+    if error != nil || !letInIDs.isSubset(of: known) { await reload() }
+  }
+
+  /// Changes whether signing in is enough for a new device. This device signs it.
+  public func letNewDevicesIn(_ letsIn: Bool) async throws {
+    guard let source else {
+      newDevices = NewDevices(letsIn: letsIn, changedAt: Date(), changedOn: devices?.first(where: \.isThisDevice))
+      return
+    }
+    guard let to = source.newDevices, let roster else { throw SealedAttachCustodyError.checkFailed }
+    try await to.save(try await signedPolicy(letsIn, roster: roster, by: source.deviceID, to))
+    await reload()
+  }
+
+  /// The devices let in by sign-in that are still on the account, this one aside.
+  public var letIn: [Device] { (devices ?? []).filter { letInIDs.contains($0.id) && !$0.isThisDevice } }
 
   /// Names the check that failed, in the app's own words: the error's can be the cloud's.
   static func words(_ error: any Error) -> String {
@@ -125,6 +170,7 @@ public final class DeviceList {
     guard let source else { return }
     do {
       devices = try Self.rows(read, source)
+      if case .verified(let verified) = read { roster = verified } else { roster = nil }
       error = nil
     } catch {
       fail(error)
@@ -144,10 +190,9 @@ public final class DeviceList {
   private static func rows(_ read: RosterRead, _ source: Source) throws -> [Device] {
     if case .pendingReset = read { throw SealedAttachCustodyError.rosterResetPending }
     guard case .verified(let roster) = read, let me = roster.devices.first(where: { $0.id == source.deviceID && $0.isActive }) else { return [] }
-    let anchor = source.joinAnchor()
     func trust(_ d: RosterDevice) throws -> ComputerTrust? {
       guard d.kind == .daemon, !d.cloudID.isEmpty else { return nil }
-      do { return try ComputerTrust.of(d, in: roster, for: me, joinAnchor: anchor, pin: source.pin) } catch {
+      do { return try ComputerTrust.of(d, pin: source.pin) } catch {
         throw SealedAttachCustodyError.keysUnreadable
       }
     }
@@ -156,7 +201,7 @@ public final class DeviceList {
         id: d.id, kind: d.kind, label: d.label, cloudID: d.cloudID,
         fingerprint: (try? Fingerprint.device(signingPublicKey: d.signingPub, sealingPublicKey: d.sealingPub)) ?? "",
         addedAt: Date(timeIntervalSince1970: TimeInterval(d.addedAt)), isThisDevice: d.id == me.id,
-        trust: try trust(d), signingPub: d.signingPub)
+        trust: try trust(d), addedBy: d.addedBy, signingPub: d.signingPub)
     }
   }
 
@@ -165,7 +210,7 @@ public final class DeviceList {
     devices?.first { $0.cloudID == daemonID && $0.trust != nil && $0.trust != .trusted }
   }
 
-  /// The computers a person is asked to compare, as their keys are new or have changed.
+  /// The computers a person is asked to compare, as their keys have changed.
   public var toCompare: [Device] { (devices ?? []).filter { $0.trust == .unconfirmed || $0.trust == .changed } }
 
   /// `device` as the list has it now, or nil once the list no longer has its fingerprint.
@@ -200,7 +245,7 @@ public final class DeviceList {
     guard let at = devices?.firstIndex(where: { $0.id == device.id && $0.signingPub == device.signingPub }), let d = devices?[at] else { return }
     devices?[at] = Device(
       id: d.id, kind: d.kind, label: d.label, cloudID: d.cloudID, fingerprint: d.fingerprint, addedAt: d.addedAt,
-      isThisDevice: d.isThisDevice, trust: trust, signingPub: d.signingPub)
+      isThisDevice: d.isThisDevice, trust: trust, addedBy: d.addedBy, signingPub: d.signingPub)
   }
 }
 

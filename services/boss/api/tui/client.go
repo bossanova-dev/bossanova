@@ -18,6 +18,7 @@ import (
 // Client composes the contracts of the screens constructed by App.
 // Each screen continues to accept its own smaller interface.
 type Client interface {
+	SessionWatcher
 	accounts.ListClient
 	accounts.EditClient
 	accounts.RegisterClient

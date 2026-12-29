@@ -46,6 +46,7 @@ UPDATE agent_chats SET
  title = COALESCE(sqlc.narg(title), title),
  agent_name = COALESCE(sqlc.narg(agent_name), agent_name),
  model = COALESCE(sqlc.narg(model), model),
+ effort = COALESCE(sqlc.narg(effort), effort),
  account_id = CASE WHEN CAST(sqlc.arg(set_account_id) AS BOOLEAN) THEN sqlc.narg(account_id) ELSE account_id END,
  provider_session_id = CASE WHEN CAST(sqlc.arg(set_provider_session_id) AS BOOLEAN) THEN sqlc.narg(provider_session_id) ELSE provider_session_id END,
  start_error = CASE WHEN CAST(sqlc.arg(clear_start_error) AS BOOLEAN) THEN NULL ELSE start_error END,

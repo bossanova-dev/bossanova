@@ -3663,6 +3663,18 @@ func TestBossSessionContext_AsksForHumanTasks(t *testing.T) {
 	}
 }
 
+// A chat may split its work by itself; an unattended run ships the one pull
+// request its ticket was planned as.
+func TestBossSessionContext_SaysWhenToSplit(t *testing.T) {
+	const split = "`/trusted/boss session split --finished"
+	if got := bossSessionContext(Facts{SessionID: "s", BossBin: "/trusted/boss"}); !strings.Contains(got, split) {
+		t.Errorf("attended prompt = %q", got)
+	}
+	if got := bossSessionContext(Facts{SessionID: "s", BossBin: "/trusted/boss", IsUnattended: true}); strings.Contains(got, split) {
+		t.Errorf("unattended prompt = %q", got)
+	}
+}
+
 // Without a resolved binary the chat is given no boss command to run, and no
 // build recipe: `make build` exists only in Bossanova's own repository.
 func TestBossSessionContext_BossBinOmittedWhenUnresolved(t *testing.T) {

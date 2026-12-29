@@ -432,6 +432,7 @@ func (w *daemonWiring) wireUpstream() {
 		w.poller.SetWebhookHealth(webhookHealth)
 		w.cronScheduler.SetWebhookHealth(webhookHealth)
 		w.displayPoller.SetWebhookHealth(webhookHealth)
+		w.changeProbe.SetWebhookHealth(webhookHealth)
 		w.callbackEvaluator.SetWebhookHealth(webhookHealth)
 		w.ghProvider.SetWebhookHealth(webhookHealth)
 		w.prWaits.SetWebhookHealth(webhookHealth)

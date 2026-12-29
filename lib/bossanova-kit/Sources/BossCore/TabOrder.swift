@@ -15,7 +15,7 @@ public struct TabSlot: Sendable, Equatable {
   }
 }
 
-/// The saved views' tabs with one of them, `dragged`, moved `dx` from its place.
+/// The views' tabs with one of them, `dragged`, moved `dx` from its place.
 public struct TabOrder: Sendable, Equatable {
   public let slots: [TabSlot]
   public let dragged: String
@@ -73,5 +73,32 @@ extension Sequence<SavedView> {
   /// name.
   public var inTabOrder: [SavedView] {
     filter { $0.place != nil }.sorted { $0.place! < $1.place! } + filter { $0.place == nil }.sortedByName(\.name)
+  }
+}
+
+/// The person's saved views, with the order they put every tab in.
+public struct SavedViews: Sendable, Equatable, RandomAccessCollection, ExpressibleByArrayLiteral {
+  public var views: [SavedView]
+  /// The tabs in the person's own order, built-in views included, as favorite targets. Empty until
+  /// they moved a built-in view.
+  public var tabs: [String]
+
+  public init(_ views: [SavedView], tabs: [String] = []) {
+    self.views = views
+    self.tabs = tabs
+  }
+
+  public init(arrayLiteral elements: SavedView...) { self.init(elements) }
+
+  public var startIndex: Int { views.startIndex }
+  public var endIndex: Int { views.endIndex }
+  public subscript(position: Int) -> SavedView { views[position] }
+
+  /// Every tab's target in the order they show: those `tabs` names, then the rest, the built-in views
+  /// before the saved ones.
+  public var tabTargets: [String] {
+    let all = BuiltinView.allCases.map(\.target) + inTabOrder.map(\.target)
+    let placed = tabs.filter(all.contains)
+    return placed + all.filter { !placed.contains($0) }
   }
 }

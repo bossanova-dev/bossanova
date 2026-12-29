@@ -8,7 +8,7 @@ You only need an account to use more than one computer, your browser, your phone
 
 ## In the apps {#apps}
 
-Choose **Sign in** in the Mac app, the iPhone app or at [app.bossanova.dev](https://app.bossanova.dev). Your browser opens, and you are back in the app when you are done. The first time, you also [approve the new device](/computers/devices).
+Choose **Sign in** in the Mac app, the iPhone app or at [app.bossanova.dev](https://app.bossanova.dev). Your browser opens, and you are back in the app when you are done. The first time, one of your computers also [lets the new device in](/computers/devices). That takes a few seconds.
 
 ## In a terminal {#cli}
 

@@ -28,6 +28,7 @@ struct AnswerSheet: View {
       }
       .scrollBounceBehavior(.basedOnSize)
       .scrollDismissesKeyboard(.interactively)
+      .closesKeyboard()
     }
   }
 }

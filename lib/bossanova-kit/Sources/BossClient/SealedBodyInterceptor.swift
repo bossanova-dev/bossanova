@@ -35,11 +35,17 @@ public final class EnrolledContentKeys: ContentKeyProvider {
   }
 
   static let retryInterval: Duration = .seconds(30)
+  /// How often a missing key is looked for on a device that may have just joined, whose keys come
+  /// from another of the person's one by one.
+  private var retryInterval: Duration {
+    ContinuousClock.now - createdAt < AwaitedNames.patience ? AwaitedNames.retry : Self.retryInterval
+  }
   /// How long a sealing key may rest on one roster read, as the web's roster refresh interval.
   static let defaultRosterMaxAge: Duration = .seconds(300)
 
   private let load: @Sendable () async throws -> ContentKeyStore
   private let rosterMaxAge: Duration
+  private let createdAt = ContinuousClock.now
   private let loading = Mutex<Loading?>(nil)
   private let refreshing = Mutex<Refreshing?>(nil)
 
@@ -79,7 +85,7 @@ public final class EnrolledContentKeys: ContentKeyProvider {
 
   func store() async throws -> ContentKeyStore {
     let task = loading.withLock { current in
-      if let current, current.failedAt.map({ ContinuousClock.now - $0 < Self.retryInterval }) ?? true {
+      if let current, current.failedAt.map({ ContinuousClock.now - $0 < retryInterval }) ?? true {
         return current.task
       }
       let started = Task { try await load() }
@@ -126,7 +132,7 @@ public final class EnrolledContentKeys: ContentKeyProvider {
 
   private func reload() async {
     let task = refreshing.withLock { current in
-      if let current, ContinuousClock.now - current.startedAt < Self.retryInterval { return current.task }
+      if let current, ContinuousClock.now - current.startedAt < retryInterval { return current.task }
       let id = (current?.id ?? 0) &+ 1
       let started = Task { [self] in
         let reloaded: ContentKeyStore

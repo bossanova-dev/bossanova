@@ -47,6 +47,7 @@
 
 import { createPrLookup } from '../build/blocker-pr-facts.mjs'
 import { evaluateBlockerRows } from '../build/blocker-verdict.mjs'
+import { originRepo } from '../build/stack-parent.mjs'
 import { checkOpenPrLimit, createOpenPrLister, readOpenPrLimit } from '../build/open-pr-limit.mjs'
 import { gateExit, gateFail } from '../linear-gate-lib.mjs'
 import { isMainModule } from '../main-module.mjs'
@@ -141,6 +142,7 @@ async function scanForWork({ config, tracker, query, prLookup }) {
         tracker,
         prLookup,
         config,
+        stack: { repo: originRepo() },
       })
       if (row.verdict === 'unblocked') return true
       rejected.push({ ...row, noPaths: dependentPathCounts[id] === 0 })

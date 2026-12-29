@@ -107,7 +107,8 @@ extension Session {
     prProofHeadSHA = p.prProofHeadSha
     accountID = p.accountID
     isOrchestrator = p.isOrchestrator
-    isRepairPaused = !p.isAutomationEnabled
+    // Encrypted too, so one that can't be opened says nothing of it.
+    isRepairPaused = !p.isAutomationEnabled && !p.hasSealedBody
     parentSessionID = p.parentSessionID
     parentTrackerID = p.parentTrackerID
     parentArchivedMergedCount = Int(p.parentArchivedMergedCount)

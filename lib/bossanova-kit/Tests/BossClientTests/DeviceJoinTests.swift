@@ -791,108 +791,6 @@ private enum TestFixtures {
     }
   }
 
-  @Test func admittedByApproverChecksAdmittingDeviceSigningKey() {
-    let approver = RosterDevice(
-      id: "dev_approver",
-      kind: .daemon,
-      label: "Workstation",
-      signingPub: TestFixtures.approverSigningPub,
-      sealingPub: Data(),
-      cloudID: "",
-      isActive: true,
-      addedSeq: 0,
-      addedAt: 1_800_000_000,
-      addedBy: "dev_approver"
-    )
-    let joined = makeDevice(id: "dev_mac", addedBy: approver.id)
-    let roster = makeRoster(devices: [approver, joined])
-
-    #expect(
-      DeviceEnrolment.admittedByApprover(
-        roster: roster,
-        deviceID: "dev_mac",
-        approverSigningPublicKey: TestFixtures.approverSigningPub
-      ))
-    #expect(
-      !DeviceEnrolment.admittedByApprover(
-        roster: roster,
-        deviceID: "dev_mac",
-        approverSigningPublicKey: TestFixtures.otherApproverSigningPub
-      ))
-    #expect(
-      !DeviceEnrolment.admittedByApprover(
-        roster: makeRoster(devices: [approver, makeDevice(id: "dev_mac", isActive: false, addedBy: approver.id)]),
-        deviceID: "dev_mac",
-        approverSigningPublicKey: TestFixtures.approverSigningPub
-      ))
-  }
-
-  private func approverDevice() -> RosterDevice {
-    RosterDevice(
-      id: "dev_approver",
-      kind: .daemon,
-      label: "Workstation",
-      signingPub: TestFixtures.approverSigningPub,
-      sealingPub: Data(),
-      cloudID: "",
-      isActive: true,
-      addedSeq: 0,
-      addedAt: 1_800_000_000,
-      addedBy: "dev_approver"
-    )
-  }
-
-  @Test func admitterSigningPublicKeyNamesOnlyTheDeviceThatSignedTheAdmission() {
-    let approver = approverDevice()
-    let roster = makeRoster(devices: [approver, makeDevice(id: "dev_mac", addedBy: approver.id)])
-
-    #expect(
-      DeviceEnrolment.admitterSigningPublicKey(roster: roster, deviceID: "dev_mac", admitterDeviceID: "dev_approver")
-        == TestFixtures.approverSigningPub)
-    #expect(DeviceEnrolment.admitterSigningPublicKey(roster: roster, deviceID: "dev_mac", admitterDeviceID: "dev_other") == nil)
-    #expect(DeviceEnrolment.admitterSigningPublicKey(roster: roster, deviceID: "dev_mac", admitterDeviceID: "") == nil)
-    #expect(DeviceEnrolment.admitterSigningPublicKey(roster: roster, deviceID: "dev_approver", admitterDeviceID: "dev_approver") == TestFixtures.approverSigningPub)
-    let revoked = makeRoster(devices: [approver, makeDevice(id: "dev_mac", isActive: false, addedBy: approver.id)])
-    #expect(DeviceEnrolment.admitterSigningPublicKey(roster: revoked, deviceID: "dev_mac", admitterDeviceID: "dev_approver") == nil)
-  }
-
-  private struct NamedDaemon: LocalDeviceApprover {
-    struct Unreachable: Error {}
-    var id: String?
-    var reachable = true
-    func approveOwnDeviceJoin(id: String, requesterPayload: String) async throws {}
-    func ownRosterDeviceID() async throws -> String? {
-      guard reachable else { throw Unreachable() }
-      return id
-    }
-  }
-
-  @Test func anchorToLocalDaemonPinsTheAdmitterOnlyWhenTheDaemonNamesItself() async throws {
-    let approver = approverDevice()
-    let roster = makeRoster(devices: [approver, makeDevice(id: "dev_mac", addedBy: approver.id)])
-    let scope = "user_01"
-
-    let pinned = MemoryDeviceJoinAnchorStore()
-    await DeviceEnrolment.anchorToLocalDaemon(
-      roster: roster, deviceID: "dev_mac", daemon: NamedDaemon(id: "dev_approver"),
-      store: pinned, environment: .production, accountScope: scope)
-    #expect(pinned.load(environment: .production, accountScope: scope) == TestFixtures.approverSigningPub)
-
-    for daemon in [NamedDaemon(id: "dev_other"), NamedDaemon(id: nil), NamedDaemon(id: "dev_approver", reachable: false)] {
-      let empty = MemoryDeviceJoinAnchorStore()
-      await DeviceEnrolment.anchorToLocalDaemon(
-        roster: roster, deviceID: "dev_mac", daemon: daemon,
-        store: empty, environment: .production, accountScope: scope)
-      #expect(empty.load(environment: .production, accountScope: scope) == nil)
-    }
-
-    let unscoped = MemoryDeviceJoinAnchorStore()
-    await DeviceEnrolment.anchorToLocalDaemon(
-      roster: roster, deviceID: "dev_mac", daemon: NamedDaemon(id: "dev_approver"),
-      store: unscoped, environment: .production, accountScope: "")
-    #expect(unscoped.load(environment: .production, accountScope: "") == nil)
-  }
-
   @Test func memoryEnrolmentStoreScopesByEnvironmentAndAccount() throws {
     let store = MemoryDeviceEnrolmentStore()
     let prodUserA = DeviceEnrolment(deviceID: "dev_a", registryID: "reg_a")
@@ -913,20 +811,6 @@ private enum TestFixtures {
     #expect(store.load(environment: .production, accountScope: "user_a") == nil)
     #expect(store.load(environment: .staging, accountScope: "user_a") == stagingUserA)
     #expect(store.load(environment: .production, accountScope: "user_b") == prodUserB)
-  }
-
-  @Test func memoryJoinAnchorStoreValidatesLengthAndScopes() throws {
-    let store = MemoryDeviceJoinAnchorStore()
-    #expect(throws: DeviceEnrolmentError.invalidAnchorKey) {
-      try store.save(Data([1, 2, 3]), environment: .production, accountScope: "user_a")
-    }
-
-    try store.save(TestFixtures.approverSigningPub, environment: .production, accountScope: "user_a")
-    #expect(store.load(environment: .production, accountScope: "user_a") == TestFixtures.approverSigningPub)
-    #expect(store.load(environment: .staging, accountScope: "user_a") == nil)
-
-    try store.clear(environment: .production, accountScope: "user_a")
-    #expect(store.load(environment: .production, accountScope: "user_a") == nil)
   }
 
   #if canImport(Security)

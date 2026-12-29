@@ -3,6 +3,7 @@ import BossClient
 import BossCore
 import Sharing
 import SwiftUI
+import UIKit
 
 /// Where a question stands: on glass over a chat, in a box of its own on a page, or straight on a
 /// page that is all about it, as in Catch up.
@@ -53,6 +54,8 @@ struct OwnAnswer: View {
   let prompt: String
   @Binding var words: String
   var isFocused: FocusState<Bool>.Binding
+  /// It grows to this many lines, then scrolls inside itself with the cursor.
+  var lines = 8
   let send: (String) -> Void
 
   var typed: String { words.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -61,11 +64,12 @@ struct OwnAnswer: View {
     HStack(alignment: .bottom, spacing: Scale.sp8) {
       TextField(prompt, text: $words, axis: .vertical)
         .font(Face.body)
-        .lineLimit(1...8)
+        .lineLimit(1...lines)
         .focused(isFocused)
         .padding(.horizontal, Scale.sp16)
         .padding(.vertical, Scale.sp12)
         .frame(minHeight: 50)
+        .fixedSize(horizontal: false, vertical: true)
         .background(RoundedRectangle(cornerRadius: Scale.sp14, style: .continuous).fill(Token.field))
         .overlay(
           RoundedRectangle(cornerRadius: Scale.sp14, style: .continuous)
@@ -78,7 +82,87 @@ struct OwnAnswer: View {
       }
     }
     .animation(.snappy(duration: 0.2), value: typed.isEmpty)
+    .staysOverKeyboard(isFocused.wrappedValue)
   }
+}
+
+extension Phone {
+  /// Over the keyboard, a card's field and what is asked share the room: the field keeps this many
+  /// lines, and what is asked scrolls over it in this much of the screen.
+  static let linesOverKeyboard = 5
+  @MainActor static var roomOverField: CGFloat { screenHeight * 0.17 }
+}
+
+/// What a card over the chat asks, as tall as it is up to `height`, where it starts to scroll.
+struct ScrollingPart<Content: View>: View {
+  let height: CGFloat
+  @ViewBuilder let content: Content
+
+  var body: some View {
+    UpTo(height: height) {
+      ScrollView { content.frame(maxWidth: .infinity, alignment: .leading) }
+        .scrollBounceBehavior(.basedOnSize)
+        .scrollIndicatorsFlash(onAppear: true)
+    }
+  }
+
+  /// Less than its height where the screen has less, so the field under it keeps its lines.
+  struct UpTo: Layout {
+    let height: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+      let whole = subviews.first?.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil)) ?? .zero
+      return CGSize(width: whole.width, height: min(whole.height, height, proposal.height ?? .infinity))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+      subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+    }
+  }
+}
+
+extension View {
+  /// Keeps a field on a scrolling page, and the button beside it, over the keyboard as it grows:
+  /// the page itself only scrolls to a field when it is first tapped.
+  func staysOverKeyboard(_ isTyping: Bool) -> some View { background(FieldFollower(isTyping: isTyping)) }
+}
+
+private struct FieldFollower: UIViewRepresentable {
+  let isTyping: Bool
+
+  final class Marker: UIView {
+    var isTyping = false
+    private var height: CGFloat = 0
+
+    override init(frame: CGRect) {
+      super.init(frame: frame)
+      isUserInteractionEnabled = false
+      NotificationCenter.default.addObserver(self, selector: #selector(follow), name: UIResponder.keyboardDidShowNotification, object: nil)
+    }
+
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError("Made in code only") }
+
+    override func layoutSubviews() {
+      super.layoutSubviews()
+      guard bounds.height != height else { return }
+      height = bounds.height
+      // The page learns its new length after this.
+      DispatchQueue.main.async { [weak self] in self?.follow() }
+    }
+
+    @objc private func follow() {
+      guard isTyping else { return }
+      var above = superview
+      while let view = above, !(view is UIScrollView) { above = view.superview }
+      guard let scroll = above as? UIScrollView else { return }
+      let hidden = convert(bounds, to: scroll).maxY + Scale.sp12 - (scroll.bounds.maxY - scroll.adjustedContentInset.bottom)
+      guard hidden > 0 else { return }
+      UIView.animate(withDuration: 0.2) { scroll.contentOffset.y += hidden }
+    }
+  }
+
+  func makeUIView(context: Context) -> Marker { Marker() }
+  func updateUIView(_ marker: Marker, context: Context) { marker.isTyping = isTyping }
 }
 
 /// What the session's other chats ask, on one line over the reply box. A task's card unfolds in its
@@ -88,10 +172,13 @@ struct OtherChatAsk: View {
   /// The chat shown, whose own question is not another chat's.
   let shownChatID: String
   let model: AppModel
+  @Binding var isAnswering: Bool
   @SharedReader var chats: ChatList
-  @State private var openID: String?
+  /// The task the person opened; the ones after it open by themselves.
+  @State private var pressedID: String?
 
-  init(session: Session, shownChatID: String, model: AppModel) {
+  init(session: Session, shownChatID: String, model: AppModel, isAnswering: Binding<Bool>) {
+    _isAnswering = isAnswering
     self.session = session
     self.shownChatID = shownChatID
     self.model = model
@@ -102,10 +189,10 @@ struct OtherChatAsk: View {
     let asks = session.asks(beside: shownChatID, in: chats.chats)
     if let ask = asks.first {
       let from = chats.labels(sessionTitle: session.title)[ask.chatID]
-      if let task = ask.task, task.id == openID {
+      if let task = ask.task, model.answeringInChatID == shownChatID {
         TaskCard(
           task: task, session: session, model: model, asker: TaskCard.Asker(name: from ?? "A chat", more: asks.count - 1),
-          later: { moving { openID = nil } }
+          isAnswering: $isAnswering, isNext: task.id != pressedID, later: { moving { model.answeringInChatID = nil } }
         ).id(task.id)
       } else {
         line(ask, from: from ?? "A chat", more: asks.count - 1)
@@ -113,9 +200,14 @@ struct OtherChatAsk: View {
     }
   }
 
+  func unfold(_ task: HumanTask) {
+    pressedID = task.id
+    moving { model.answeringInChatID = shownChatID }
+  }
+
   func line(_ ask: ChatAsk, from: String, more: Int) -> some View {
     Button {
-      if let task = ask.task { moving { openID = task.id } } else { model.go(.chat(ask.chatID)) }
+      if let task = ask.task { unfold(task) } else { model.go(.chat(ask.chatID)) }
     } label: {
       HStack(spacing: Scale.sp10) {
         StatusGlyph(kind: .answer)

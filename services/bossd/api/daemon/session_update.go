@@ -178,6 +178,10 @@ func (s *Server) UpdateSession(ctx context.Context, req *connect.Request[pb.Upda
 		}
 	}
 
+	if err := s.stackChange(ctx, msg); err != nil {
+		return nil, err
+	}
+
 	sess, err := s.sessions.Update(ctx, msg.Id, params)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("update session: %w", err))

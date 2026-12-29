@@ -57,6 +57,8 @@ var commandTargets = targetTable(map[protoreflect.Name]CommandTargets{
 	"list_accounts":                    {Machine: true},
 	"get_repo":                         {Fields: []CommandTargetField{{Field: "repo_id", Kind: "repo", Optional: false}}},
 	"get_repo_setup":                   {Fields: []CommandTargetField{{Field: "repo_id", Kind: "repo", Optional: false}}},
+	"get_merge_order":                  {Fields: []CommandTargetField{{Field: "repo_id", Kind: "repo", Optional: false}}},
+	"run_merge_order":                  {Fields: []CommandTargetField{{Field: "repo_id", Kind: "repo", Optional: false}}},
 	"update_repo":                      {Fields: []CommandTargetField{{Field: "repo_id", Kind: "repo", Optional: false}}},
 	"get_daemon_settings":              {Machine: true},
 	"update_daemon_settings":           {Machine: true},

@@ -62,5 +62,5 @@ func (s *Service) ApproveLocalJoin(ctx context.Context, id, payload string) erro
 	if p.DeviceKind != core.DeviceKindBrowser {
 		return fmt.Errorf("%w: local approval admits only device apps", ErrJoin)
 	}
-	return s.admitOwnJoin(ctx, remote, id, req, p, scope)
+	return s.admitOwnJoin(ctx, req, p, scope, false)
 }

@@ -13,6 +13,7 @@ struct BossanovaApp: App {
   @State private var model: AppModel
   @State private var notifier: NeedsYouNotifier
   @State private var deviceJoinNotifier: DeviceJoinNotifier
+  @State private var letInNotifier: LetInNotifier
   @State private var supervisor = DaemonSupervisor()
   /// Keeps the downloaded app current. TestFlight updates its own copy, and the preview world has
   /// nothing to update.
@@ -60,6 +61,7 @@ struct BossanovaApp: App {
     _model = State(initialValue: model)
     _notifier = State(initialValue: NeedsYouNotifier(model: model))
     _deviceJoinNotifier = State(initialValue: DeviceJoinNotifier(model: model))
+    _letInNotifier = State(initialValue: LetInNotifier(model: model))
   }
 
   var body: some Scene {
@@ -79,6 +81,7 @@ struct BossanovaApp: App {
           AppIcon.apply(.current)
           if !isFake {
             notifier.start()
+            letInNotifier.start()
           }
           if !isFake, !Self.isSandboxed {
             deviceJoinNotifier.start()

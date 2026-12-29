@@ -12,6 +12,15 @@ public enum SidebarItem: Hashable, Sendable {
   case saved(String)
   case favorite(String)
   case trash
+
+  /// The favorite target of a view, which names its tab in the person's order; nil for the rest.
+  public var viewTarget: String? {
+    switch self {
+    case .view(let view): view.target
+    case .saved(let id): "view:\(id)"
+    case .favorite, .trash: nil
+    }
+  }
 }
 
 public enum DetailTab: String, CaseIterable, Identifiable, Sendable {
@@ -248,6 +257,10 @@ public final class AppModel {
   public var keepsKeyboardOnChatList = false
   /// Bumped by Enter or → on the chat list: the open chat's reply box takes the keyboard.
   public var replyFocusRequest = 0
+
+  /// The chat over whose reply box the person answers what the session's other chats ask: each next
+  /// question opens there by itself, until Later.
+  public var answeringInChatID: String?
   /// Each chat's unsent reply by chat id, as the web's chatDrafts.ts keeps it: a reply outlives a
   /// chat switch and the chat view's layout change. `subscript(draft:)` keeps the other sheets' words here.
   public var replyDrafts: [String: String] = [:] { didSet { if replyDrafts != oldValue { saveDraftsSoon() } } }
@@ -988,19 +1001,19 @@ public final class AppModel {
 
   // MARK: Display
 
-  private func openViewDisplay(_ saved: [SavedView]) -> ViewDisplayOptions? {
+  private func openViewDisplay(_ saved: some Sequence<SavedView>) -> ViewDisplayOptions? {
     guard let id = savedViewID else { return nil }
     return viewDisplayEdits[id] ?? saved.first { $0.id == id }?.display
   }
 
   /// How the list groups: the open saved view's own, else the person's.
-  public func shownGrouping(_ saved: [SavedView]) -> ListGrouping { openViewDisplay(saved)?.grouping ?? grouping }
+  public func shownGrouping(_ saved: some Sequence<SavedView>) -> ListGrouping { openViewDisplay(saved)?.grouping ?? grouping }
 
-  public func shownSubSessions(_ saved: [SavedView]) -> SubSessions { openViewDisplay(saved)?.subSessions ?? subSessions }
+  public func shownSubSessions(_ saved: some Sequence<SavedView>) -> SubSessions { openViewDisplay(saved)?.subSessions ?? subSessions }
 
   /// Display options' grouping or sub-sessions: saved to the open saved view, which then keeps
   /// both, else to the person's own, as on the web.
-  public func choose(_ change: ViewDisplayOptions, saved: [SavedView]) {
+  public func choose(_ change: ViewDisplayOptions, saved: some Sequence<SavedView>) {
     guard let id = savedViewID, let view = saved.first(where: { $0.id == id }) else {
       if let g = change.grouping { grouping = g }
       if let s = change.subSessions { subSessions = s }
@@ -1025,40 +1038,37 @@ public final class AppModel {
 
   // MARK: View tabs
 
-  /// The saved views in the order their tabs show.
-  public func tabOrder(_ saved: [SavedView]) -> [SavedView] {
-    guard let edit = viewOrderEdit else { return saved.inTabOrder }
-    return saved.map { v in
-      var v = v
-      v.place = edit.firstIndex(of: v.id)
-      return v
-    }.inTabOrder
+  /// The views' tabs in the order they show, as the person put them.
+  public func viewTabs(_ saved: SavedViews) -> [SidebarItem] {
+    (viewOrderEdit.map { SavedViews(saved.views, tabs: $0) } ?? saved).tabTargets.compactMap { target in
+      BuiltinView(target: target).map(SidebarItem.view) ?? SavedView.id(fromTarget: target).map(SidebarItem.saved)
+    }
   }
 
-  /// Puts the saved views' tabs in this order, here at once and then on every device. An order that
+  /// Puts every view's tab in this order, here at once and then on every device. An order that
   /// cannot be saved goes back, with the reason.
-  public func reorderViews(_ ids: [String]) {
-    viewOrderEdit = ids
+  public func reorderViewTabs(_ targets: [String]) {
+    viewOrderEdit = targets
     let backend = router.current
     displayWrites.enqueue { [self] in
       @SharedReader(.savedViews) var stored
       do {
-        try await backend.reorderSavedViews(ids)
+        try await backend.reorderViewTabs(targets)
       } catch {
         banner = Banner(text: error.localizedDescription, isError: true)
       }
       try? await $stored.load()
       // A later drag still on its way keeps the tabs as dragged.
-      if viewOrderEdit == ids { viewOrderEdit = nil }
+      if viewOrderEdit == targets { viewOrderEdit = nil }
     }
   }
 
-  /// Moves a saved view's tab one place, for the keyboard and VoiceOver; false at the row's end.
-  @discardableResult public func moveView(_ id: String, by step: Int, saved: [SavedView]) -> Bool {
-    var ids = tabOrder(saved).map(\.id)
-    guard let from = ids.firstIndex(of: id), ids.indices.contains(from + step) else { return false }
-    ids.swapAt(from, from + step)
-    reorderViews(ids)
+  /// Moves a view's tab one place, for the keyboard and VoiceOver; false at the row's end.
+  @discardableResult public func moveViewTab(_ target: String, by step: Int, saved: SavedViews) -> Bool {
+    var targets = viewTabs(saved).compactMap(\.viewTarget)
+    guard let from = targets.firstIndex(of: target), targets.indices.contains(from + step) else { return false }
+    targets.swapAt(from, from + step)
+    reorderViewTabs(targets)
     return true
   }
 

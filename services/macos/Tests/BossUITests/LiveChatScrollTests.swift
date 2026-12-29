@@ -97,6 +97,7 @@ extension KeyboardFocusTests {
         // Up from the newest turn in steps; each step's layout is done within 200ms, and the page
         // is still through the 200ms after that.
         var offset = scroller.contentView.bounds.origin.y
+        #expect(offset > 0, "the conversation is longer than its window")
         var worst = 0
         var steps = 0
         while offset > 0, steps < 60 {

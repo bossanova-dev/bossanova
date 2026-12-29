@@ -83,6 +83,23 @@ List registered repositories
 boss repo ls
 ```
 
+### `boss repo merge-order <repo-id> [flags]`
+
+Show, or merge in, the order that needs the fewest rebases
+
+Show the order in which a repository's pull requests that are ready to merge need the fewest rebases. bossd tries the merges in memory, so nothing is changed. Pull requests that conflict with nothing come first, then each stack, then the ones that change the same code. --run merges them all in that order in the background. One that cannot merge is skipped with whatever is stacked on it, and the rest go on; run the command again to follow it, and --stop ends it after the merge it is making. Local daemon only.
+
+**Flags:**
+
+- `--json` — Print the order as JSON
+- `--run` — Merge everything that is ready, in this order, in the background
+- `--stop` — End the run after the merge it is making
+
+```bash
+boss repo merge-order abc123
+boss repo merge-order abc123 --run
+```
+
 ### `boss repo remove <repo-id> [flags]`
 
 Remove a registered repository

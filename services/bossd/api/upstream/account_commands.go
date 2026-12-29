@@ -137,7 +137,7 @@ func (c *StreamClient) dispatchSwitchAccount(ctx context.Context, cmdID string, 
 		return commandErr(cmdID, "command handler not wired")
 	}
 	return c.runCancelableAsyncCommand(ctx, cmdID, outbound, func(commandCtx context.Context) *pb.DaemonEvent {
-		resumed, targetLabel, noticeText, errorCode, err := c.commandHandler.SwitchAgentAccount(commandCtx, req.GetSessionId(), req.GetAgentSessionId(), req.GetAccountId(), req.GetForce())
+		resumed, targetLabel, noticeText, errorCode, err := c.commandHandler.SwitchAgentAccount(commandCtx, req)
 		if err != nil {
 			return commandErrCode(cmdID, err.Error(), errorCode)
 		}

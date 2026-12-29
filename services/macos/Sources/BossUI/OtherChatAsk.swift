@@ -4,15 +4,16 @@ import Sharing
 import SwiftUI
 
 /// What the session's other chats ask, on one line over the reply box (OtherChatAsk.tsx). Answer
-/// unfolds a task's card there; any other question is answered in its own chat.
+/// unfolds a task's card there, and the ones after it, one by one; any other question is answered in
+/// its own chat.
 struct OtherChatAsk: View {
   let session: Session
   /// The chat shown, whose own question is not another chat's.
   let shownChatID: String
   let model: AppModel
   @SharedReader var chats: ChatList
-  /// The task whose card is unfolded.
-  @State var openID: String?
+  /// The task the person opened; the ones after it open by themselves.
+  @State var pressedID: String?
 
   init(session: Session, shownChatID: String, model: AppModel) {
     self.session = session
@@ -27,7 +28,7 @@ struct OtherChatAsk: View {
     let asks = session.asks(beside: shownChatID, in: chats.chats)
     if let ask = asks.first {
       let from = name(ask.chatID)
-      if let task = ask.task, task.id == openID {
+      if let task = ask.task, model.answeringInChatID == shownChatID {
         card(task, from: from ?? "the chat", more: asks.count - 1).id(task.id)
       } else {
         OtherAskLine(from: from ?? "A chat", words: ask.words, more: asks.count - 1) {
@@ -41,17 +42,18 @@ struct OtherChatAsk: View {
     TaskDock(
       task: task, session: session, model: model,
       head: Text("\(Text(from).foregroundStyle(Palette.body).fontWeight(.medium)) asks\(more > 0 ? " · \(more) more" : "")"),
-      askedBy: from, hasDigits: true, later: fold, onDone: { model.replyFocusRequest += 1 })
+      askedBy: from, hasDigits: true, later: fold, isNext: task.id != pressedID)
   }
 
   /// The card's keys work while no field has the keyboard, so the reply box gives it up.
   func unfold(_ task: HumanTask) {
     NSApp?.keyWindow?.makeFirstResponder(nil)
-    openID = task.id
+    pressedID = task.id
+    model.answeringInChatID = shownChatID
   }
 
   func fold() {
-    openID = nil
+    model.answeringInChatID = nil
     model.replyFocusRequest += 1
   }
 }

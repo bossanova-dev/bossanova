@@ -193,15 +193,15 @@ func TestMergePR_MalformedPinMakesNoGHCall(t *testing.T) {
 
 func TestMergePR_BranchCleanup(t *testing.T) {
 	for _, tc := range []struct{ name, body, readError, deleteError, path string }{
-		{name: "same repo escaped ref", body: `{"head":{"ref":"feat/a #?","repo":{"full_name":"OWNER/REPO"}},"base":{"repo":{"full_name":"owner/repo"}}}`, path: "repos/owner/repo/git/refs/heads/feat/a%20%23%3F"},
-		{name: "fork", body: `{"head":{"ref":"work","repo":{"full_name":"fork/repo"}},"base":{"repo":{"full_name":"owner/repo"}}}`},
-		{name: "missing head repo", body: `{"head":{"ref":"work"},"base":{"repo":{"full_name":"owner/repo"}}}`},
+		{name: "same repo escaped ref", body: `{"head":{"ref":"feat/a #?","repo":{"full_name":"OWNER/REPO"}},"base":{"ref":"main","repo":{"full_name":"owner/repo"}}}`, path: "repos/owner/repo/git/refs/heads/feat/a%20%23%3F"},
+		{name: "fork", body: `{"head":{"ref":"work","repo":{"full_name":"fork/repo"}},"base":{"ref":"main","repo":{"full_name":"owner/repo"}}}`},
+		{name: "missing head repo", body: `{"head":{"ref":"work"},"base":{"ref":"main","repo":{"full_name":"owner/repo"}}}`},
 		{name: "missing base repo", body: `{"head":{"ref":"work","repo":{"full_name":"owner/repo"}}}`},
-		{name: "empty ref", body: `{"head":{"repo":{"full_name":"owner/repo"}},"base":{"repo":{"full_name":"owner/repo"}}}`},
+		{name: "empty ref", body: `{"head":{"repo":{"full_name":"owner/repo"}},"base":{"ref":"main","repo":{"full_name":"owner/repo"}}}`},
 		{name: "read fails", readError: "read failed"},
-		{name: "delete fails", body: `{"head":{"ref":"work","repo":{"full_name":"owner/repo"}},"base":{"repo":{"full_name":"owner/repo"}}}`, deleteError: "gh: Internal Server Error (HTTP 500)", path: "repos/owner/repo/git/refs/heads/work"},
-		{name: "already deleted", body: `{"head":{"ref":"work","repo":{"full_name":"owner/repo"}},"base":{"repo":{"full_name":"owner/repo"}}}`, deleteError: "gh: Reference does not exist (HTTP 422)", path: "repos/owner/repo/git/refs/heads/work"},
-		{name: "not found", body: `{"head":{"ref":"work","repo":{"full_name":"owner/repo"}},"base":{"repo":{"full_name":"owner/repo"}}}`, deleteError: "gh: Not Found (HTTP 404)", path: "repos/owner/repo/git/refs/heads/work"},
+		{name: "delete fails", body: `{"head":{"ref":"work","repo":{"full_name":"owner/repo"}},"base":{"ref":"main","repo":{"full_name":"owner/repo"}}}`, deleteError: "gh: Internal Server Error (HTTP 500)", path: "repos/owner/repo/git/refs/heads/work"},
+		{name: "already deleted", body: `{"head":{"ref":"work","repo":{"full_name":"owner/repo"}},"base":{"ref":"main","repo":{"full_name":"owner/repo"}}}`, deleteError: "gh: Reference does not exist (HTTP 422)", path: "repos/owner/repo/git/refs/heads/work"},
+		{name: "not found", body: `{"head":{"ref":"work","repo":{"full_name":"owner/repo"}},"base":{"ref":"main","repo":{"full_name":"owner/repo"}}}`, deleteError: "gh: Not Found (HTTP 404)", path: "repos/owner/repo/git/refs/heads/work"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var deleted []string
@@ -223,6 +223,9 @@ func TestMergePR_BranchCleanup(t *testing.T) {
 				}
 				if tc.readError != "" {
 					return "", errors.New(tc.readError)
+				}
+				if strings.HasPrefix(args[1], "repos/owner/repo/pulls?") {
+					return "[]", nil
 				}
 				return tc.body, nil
 			}))

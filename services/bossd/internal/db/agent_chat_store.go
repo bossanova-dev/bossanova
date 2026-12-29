@@ -213,7 +213,7 @@ func (s *SQLiteAgentChatStore) UpdateAgentAccountIDByAgentSessionID(ctx context.
 func (s *SQLiteAgentChatStore) UpdateResumedChat(ctx context.Context, agentSessionID string, params UpdateResumedChatParams) error {
 	arg := sqlcgen.UpdateAgentChatResumedParams{
 		AgentSessionID: agentSessionID, NewAgentSessionID: params.NewAgentSessionID, SessionID: params.SessionID,
-		Title: params.Title, AgentName: params.AgentName, Model: params.Model, SetAccountID: params.AccountID != nil,
+		Title: params.Title, AgentName: params.AgentName, Model: params.Model, Effort: params.Effort, SetAccountID: params.AccountID != nil,
 		SetProviderSessionID: params.ProviderSessionID != nil, ClearStartError: params.ClearStartError,
 	}
 	if params.AccountID != nil {

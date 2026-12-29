@@ -146,7 +146,7 @@ func TestBuildInteractiveCommandProjectTrust(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			want := []string{"opencode", "--session", "ses_resume", "--auto", "--model", "provider/model", "--prompt", "run plan"}
+			want := []string{"opencode", "--session", "ses_resume", "--auto", "--model", "provider/model"}
 			if decision == bossanovav1.ProjectTrustDecision_PROJECT_TRUST_DECISION_REVOKE || decision == bossanovav1.ProjectTrustDecision_PROJECT_TRUST_DECISION_DENY {
 				want = append([]string{"env", "OPENCODE_DISABLE_PROJECT_CONFIG=1", "OPENCODE_PURE=1", "OPENCODE_DISABLE_EXTERNAL_SKILLS=1"}, want...)
 			}

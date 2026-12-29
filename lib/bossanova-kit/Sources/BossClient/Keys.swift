@@ -714,7 +714,7 @@ extension SharedReaderKey where Self == RemoteKey<[String]>.Default {
   }
 }
 
-extension SharedReaderKey where Self == RemoteKey<[SavedView]>.Default {
+extension SharedReaderKey where Self == RemoteKey<SavedViews>.Default {
   /// The operator's saved views, in their order.
   public static var savedViews: Self {
     Self[.polled(ResourceID("savedViews"), every: .seconds(30)) { try await $0.savedViews() }, default: []]

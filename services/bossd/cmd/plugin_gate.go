@@ -42,6 +42,22 @@ func finalizePluginConfigs(cfgs []config.PluginConfig, settings *config.Settings
 	return deps.verify(cfgs, explicitOverride)
 }
 
+// turnOnAgentsWhenAllOff repairs a settings file with every agent switched off, which boss wrote
+// when it was opened before any agent was installed. Such a bossd can't start a chat, and only the
+// terminal app can switch an agent back on.
+func turnOnAgentsWhenAllOff(cfgs []config.PluginConfig, settings *config.Settings) []config.PluginConfig {
+	next, on := config.TurnOnAgentsWhenAllOff(cfgs, *settings)
+	if len(on) == 0 {
+		return cfgs
+	}
+	log.Warn().Strs("agents", on).Msg("every agent was switched off; switching them on")
+	settings.Plugins = next
+	if err := config.Save(*settings); err != nil {
+		log.Warn().Err(err).Msg("failed to persist the agents switched on to settings")
+	}
+	return next
+}
+
 // dedupPluginConfigs self-heals a settings file that accumulated duplicate
 // plugin entries — e.g. a user added a plugin the discovery loop also wrote.
 // Duplicates would otherwise spawn parallel plugin subprocesses with

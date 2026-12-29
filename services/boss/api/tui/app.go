@@ -55,9 +55,11 @@ type App struct {
 	// supervisionProbe is copied into every rebuilt Home (newHomeModel).
 	supervisionProbe DaemonSupervisionProbe
 	// committedConfig is copied into every RepoAddModel (newRepoAddModel).
-	committedConfig       repos.CommittedConfigApplier
-	localLinearLabels     bool
-	activeView            ui.View
+	committedConfig   repos.CommittedConfigApplier
+	localLinearLabels bool
+	activeView        ui.View
+	// isLive says that the daemon reports changes, so views read on those.
+	isLive                bool
 	home                  HomeModel
 	newSession            newsession.Model
 	chatPicker            chatpicker.Model
@@ -264,7 +266,7 @@ func (a App) Init() tea.Cmd {
 	default:
 		viewCmd = a.home.Init()
 	}
-	cmds := []tea.Cmd{viewCmd, heartbeatTickCmd()}
+	cmds := []tea.Cmd{viewCmd, heartbeatTickCmd(), a.openLiveCmd()}
 	if pollCmd := a.startDeviceJoinPoll(); pollCmd != nil {
 		cmds = append(cmds, pollCmd)
 	}
@@ -435,6 +437,12 @@ func (a App) updateRouted(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	case heartbeatTickMsg:
 		return a, a.handleHeartbeat()
+	case liveChangeMsg:
+		return a.handleLiveChange(msg)
+	case liveEndedMsg:
+		return a.handleLiveEnded(msg)
+	case liveRetryMsg:
+		return a, a.openLiveCmd()
 	case deviceJoinPollTickMsg:
 		return a.handleDeviceJoinPollTick()
 	case deviceJoinPollResultMsg:
@@ -479,7 +487,7 @@ func (a App) updateRouted(msg tea.Msg) (tea.Model, tea.Cmd) {
 		a.handleDeleteProgressResult(msg)
 	case ui.SwitchViewMsg:
 		return a.handleSwitchView(msg)
-	case startSubscriptionFlowMsg:
+	case startSubscriptionFlowMsg, repos.StartCloudMsg:
 		return a.handleStartSubscriptionFlow()
 	}
 

@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	rostercontract "github.com/recurser/bossalib/contract/cloud/deviceroster"
 	"github.com/recurser/bossd/internal/domain"
 )
 
@@ -22,6 +23,10 @@ func TestDeviceRosterStoreAtomicScopedSnapshot(t *testing.T) {
 	want := domain.DeviceRosterSnapshot{
 		Entries: []domain.DeviceRosterEntry{{Seq: 0, Entry: []byte("genesis"), Signature: make([]byte, 64), EntryHash: hash, CreatedAt: now}},
 		Head:    &domain.DeviceRosterHead{Seq: 0, EntryHash: hash, VerifiedAt: now},
+		NewDevicePolicy: &rostercontract.SignedNewDevicePolicy{
+			NewDevicePolicy: rostercontract.NewDevicePolicy{UserScope: "usr_1", Revision: 2, LetsIn: true, SetAt: 9, SignerDeviceID: "dev_1"},
+			Signature:       make([]byte, 64),
+		},
 	}
 	if err := store.Set(ctx, want); err != nil {
 		t.Fatal(err)

@@ -673,7 +673,6 @@ import Testing
         local: { fake },
         enrolmentStore: MemoryDeviceEnrolmentStore(),
         deviceKeyStore: { _ in MemoryDeviceKeyStore() },
-        joinAnchorStore: MemoryDeviceJoinAnchorStore(),
         enrolmentRefresher: { _, _ in .empty })
       _ = account.initialBackend()
       #expect(account.name == "Old Name")
@@ -698,7 +697,6 @@ import Testing
         },
         enrolmentStore: MemoryDeviceEnrolmentStore(),
         deviceKeyStore: { _ in MemoryDeviceKeyStore() },
-        joinAnchorStore: MemoryDeviceJoinAnchorStore(),
         enrolmentRefresher: { _, _ in .empty })
       let flow = Task { await account.adopt(CloudTokens(accessToken: "a", refreshToken: "r", email: "d@acme.dev", environment: .production)) }
       account.flow = flow
@@ -725,7 +723,6 @@ import Testing
         auth: CloudAuth(store: store, session: URLSession(configuration: config)), local: { fake },
         enrolmentStore: MemoryDeviceEnrolmentStore(),
         deviceKeyStore: { _ in MemoryDeviceKeyStore() },
-        joinAnchorStore: MemoryDeviceJoinAnchorStore(),
         enrolmentRefresher: { _, _ in .empty })
       _ = account.initialBackend()
       account.signInAgain()
@@ -753,7 +750,6 @@ import Testing
         auth: auth, local: { fake }, worksSignedOut: true,
         enrolmentStore: MemoryDeviceEnrolmentStore(),
         deviceKeyStore: { _ in MemoryDeviceKeyStore() },
-        joinAnchorStore: MemoryDeviceJoinAnchorStore(),
         enrolmentRefresher: { _, _ in .empty })
       router.set(account.initialBackend())
       #expect(account.isSignedIn)

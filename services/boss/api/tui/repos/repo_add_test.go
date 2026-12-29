@@ -494,7 +494,7 @@ func TestRepoAdd_RegisteredMsg_SignedInGitHubRepoPromptsGitHubAppInstall(t *test
 	if gh.installURLCalls != 0 {
 		t.Fatalf("install URL calls = %d, want 0 before prompt accepted", gh.installURLCalls)
 	}
-	if view := rm.View().Content; !strings.Contains(view, "Install the Bossanova Github App on acme/widgets?") ||
+	if view := rm.View().Content; !strings.Contains(view, "Install the Bossanova GitHub App on acme/widgets?") ||
 		!strings.Contains(view, "This enables automated realtime response to conflicts, failing tests and code reviews.") ||
 		!strings.Contains(view, "You can always set this up later if you don't want to decide yet.") ||
 		!strings.Contains(view, "[enter] install  [esc] skip") {

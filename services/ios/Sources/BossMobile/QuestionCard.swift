@@ -18,6 +18,8 @@ struct QuestionCard: View {
   let answer: (QuestionAnswer) async -> Bool
   /// What is typed under the choices, kept until the question is answered.
   @Binding var words: String
+  /// Set while the card's own field is typed in, when what else is over the chat makes way.
+  @Binding var isAnswering: Bool
   @State private var ticked: Set<Int>
   /// Folded to its first line, so the conversation it is about can be read before answering.
   @State private var isFolded = false
@@ -31,7 +33,7 @@ struct QuestionCard: View {
   @FocusState private var isFieldFocused: Bool
 
   init(
-    question: ChatQuestion, agent: String, canAnswer: Bool, words: Binding<String>, isFloating: Bool = true, isMakingRoom: Bool = false, openTerminal: @escaping () -> Void,
+    question: ChatQuestion, agent: String, canAnswer: Bool, words: Binding<String>, isFloating: Bool = true, isMakingRoom: Bool = false, isAnswering: Binding<Bool> = .constant(false), openTerminal: @escaping () -> Void,
     answer: @escaping (QuestionAnswer) async -> Bool
   ) {
     self.isFloating = isFloating
@@ -40,6 +42,7 @@ struct QuestionCard: View {
     self.agent = agent
     self.canAnswer = canAnswer
     _words = words
+    _isAnswering = isAnswering
     self.openTerminal = openTerminal
     self.answer = answer
     _ticked = State(initialValue: Set(question.selectedOptionIndexes))
@@ -51,8 +54,10 @@ struct QuestionCard: View {
   var typed: String { isTypedElsewhere ? "" : words.trimmingCharacters(in: .whitespacesAndNewlines) }
   var caution: QuestionCaution { question.caution }
   var hasSubject: Bool { !question.detail.isEmpty || !caution.text.isEmpty || question.isPlan }
-  /// Saying what to change in a plan over the keyboard: the plan stays and its answers make way.
-  var isWriting: Bool { question.isPlan && isFloating && isFieldFocused }
+  /// Typing an answer over the keyboard, which leaves less room for what is asked.
+  var isTyping: Bool { isFloating && isFieldFocused }
+  /// Saying what to change in a plan: the plan stays and its answers make way.
+  var isWriting: Bool { question.isPlan && isTyping }
   var heading: String {
     question.isPlan ? "\(agent) has a plan ready" : question.isPermission ? "\(agent) needs your permission" : "\(agent) has a question"
   }
@@ -74,6 +79,8 @@ struct QuestionCard: View {
     }
     .accessibilityElement(children: .contain)
     .accessibilityLabel("Question")
+    .onChange(of: isFieldFocused) { moving { isAnswering = isFieldFocused } }
+    .onDisappear { isAnswering = false }
     .onChange(of: isMakingRoom) { moving { isFolded = isMakingRoom } }
     .onChange(of: caution.secondsLeft, initial: true) { _, left in deadline = left.map { Date(timeIntervalSinceNow: Double($0)) } }
     .sensoryFeedback(.impact(weight: .light), trigger: answers)
@@ -99,11 +106,15 @@ struct QuestionCard: View {
         if !isFloating {
           subject
           ask
+          own.staysOverKeyboard(isFieldFocused)
         } else if typeSize.isAccessibilitySize {
-          scrolling(isWriting ? 200 : 420) { VStack(alignment: .leading, spacing: Scale.sp10) { subject; ask } }
+          ScrollingPart(height: isTyping ? Phone.roomOverField : 420) { VStack(alignment: .leading, spacing: Scale.sp10) { subject; ask } }
+          own
         } else {
-          if hasSubject { scrolling(question.isPlan ? Phone.screenHeight * (isWriting ? 0.17 : 0.34) : 220) { subject } }
-          scrolling(320) { ask }
+          if hasSubject { ScrollingPart(height: question.isPlan ? Phone.screenHeight * (isTyping ? 0.17 : 0.34) : isTyping ? Phone.roomOverField / 2 : 220) { subject } }
+          if !isWriting { ScrollingPart(height: isTyping ? Phone.roomOverField : 320) { ask } }
+          // Under what scrolls, so a long answer is never typed out of sight.
+          own
         }
       }
     }
@@ -111,15 +122,6 @@ struct QuestionCard: View {
     .padding(.top, isFloating ? Scale.sp10 : 0)
     .padding(.bottom, !isFloating ? 0 : isFolded ? Scale.sp10 : Scale.sp16)
     .frame(maxWidth: .infinity, alignment: .leading)
-  }
-
-  /// As tall as its content, up to `height`, where it starts to scroll.
-  func scrolling(_ height: CGFloat, @ViewBuilder _ content: () -> some View) -> some View {
-    ScrollView { content().frame(maxWidth: .infinity, alignment: .leading) }
-      .scrollBounceBehavior(.basedOnSize)
-      .scrollIndicatorsFlash(onAppear: true)
-      .frame(maxHeight: height)
-      .fixedSize(horizontal: false, vertical: true)
   }
 
   var header: some View {
@@ -222,10 +224,24 @@ struct QuestionCard: View {
           }
         }
       }
-      if question.hasFreeText {
-        HStack(spacing: Scale.sp8) {
-          field
-          if !typed.isEmpty { Button("Send") { give(.text(typed)) }.buttonStyle(.pillPrimary).disabled(!isPickable).accessibilityLabel("Send answer") }
+    }
+  }
+
+  /// The person's own words, and Submit where several answers can be ticked.
+  @ViewBuilder var own: some View {
+    if question.isMultiSelect {
+      VStack(spacing: Scale.sp8) {
+        if question.hasFreeText { field }
+        Button(giving == nil ? "Submit" : "Sending…") { give(.choices(ticked.sorted(), text: typed)) }
+          .buttonStyle(.widePrimary)
+          .disabled(ticked.isEmpty && typed.isEmpty)
+      }
+      .disabled(!isPickable)
+    } else if question.hasFreeText {
+      HStack(alignment: .bottom, spacing: Scale.sp8) {
+        field
+        if !typed.isEmpty {
+          Button("Send") { give(.text(typed)) }.buttonStyle(.pillPrimary).frame(minHeight: 50).disabled(!isPickable).accessibilityLabel("Send answer")
         }
       }
     }
@@ -249,23 +265,22 @@ struct QuestionCard: View {
         .buttonStyle(.plain)
         .accessibilityAddTraits(ticked.contains(i) ? .isSelected : [])
       }
-      if question.hasFreeText { field }
-      Button(giving == nil ? "Submit" : "Sending…") { give(.choices(ticked.sorted(), text: typed)) }
-        .buttonStyle(.widePrimary)
-        .disabled(ticked.isEmpty && typed.isEmpty)
-        .padding(.top, Scale.sp4)
     }
     .disabled(!isPickable)
   }
 
   var field: some View {
-    TextField(question.isPlan ? "Say what to change" : "Type something", text: isTypedElsewhere ? .constant(question.freeText) : $words)
+    TextField(question.isPlan ? "Say what to change" : "Type something", text: isTypedElsewhere ? .constant(question.freeText) : $words, axis: .vertical)
+      .lineLimit(1...(isFloating ? Phone.linesOverKeyboard : 8))
       .focused($isFieldFocused)
       .font(Face.body)
       .padding(.horizontal, Scale.sp16)
+      .padding(.vertical, Scale.sp12)
       .frame(minHeight: 50)
+      .fixedSize(horizontal: false, vertical: true)
       .background(RoundedRectangle(cornerRadius: Scale.sp14, style: .continuous).fill(Token.field))
       .overlay(RoundedRectangle(cornerRadius: Scale.sp14, style: .continuous).strokeBorder(Token.fieldBorder, lineWidth: 1))
+      .accessibilityLabel(question.isPlan ? "What to change" : "Your answer")
       .disabled(!isPickable || isTypedElsewhere)
   }
 }

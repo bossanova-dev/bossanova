@@ -1274,7 +1274,7 @@ import Testing
     }
   }
 
-  @Test func enrolledDeviceCustodyReturnsAnchoredDaemonIdentityAndViewerKey() async throws {
+  @Test func enrolledDeviceCustodyReturnsDaemonIdentityAndViewerKey() async throws {
     let macKeys = try DeviceKeys.generate()
     let daemonKey = Curve25519.Signing.PrivateKey()
     let secondDaemonKey = Curve25519.Signing.PrivateKey()
@@ -1305,17 +1305,10 @@ import Testing
     let roster = try builder.verify()
 
     let keyStore = MemoryDeviceKeyStore(macKeys)
-    let anchorStore = MemoryDeviceJoinAnchorStore()
-    try anchorStore.save(
-      daemonKey.publicKey.rawRepresentation,
-      environment: .production,
-      accountScope: "user_1"
-    )
 
     let custody = EnrolledDeviceCustody(
       enrolment: DeviceEnrolment(deviceID: macKeys.deviceID, registryID: "reg-1"),
       keyStore: keyStore,
-      joinAnchorStore: anchorStore,
       environment: .production,
       accountScope: "user_1",
       readRoster: { .verified(roster) }
@@ -1335,7 +1328,7 @@ import Testing
     }
   }
 
-  @Test func enrolledDeviceCustodyRejectsRevokedUnanchoredEmptyFailingAndMismatchedKeys() async throws {
+  @Test func enrolledDeviceCustodyRejectsRevokedEmptyFailingAndMismatchedKeys() async throws {
     let macKeys = try DeviceKeys.generate()
     let genesisDaemonKey = Curve25519.Signing.PrivateKey()
     let cliKey = Curve25519.Signing.PrivateKey()
@@ -1385,17 +1378,10 @@ import Testing
 
     let enrolment = DeviceEnrolment(deviceID: macKeys.deviceID, registryID: "reg-1")
     let validKeyStore = MemoryDeviceKeyStore(macKeys)
-    let validAnchorStore = MemoryDeviceJoinAnchorStore()
-    try validAnchorStore.save(
-      cliKey.publicKey.rawRepresentation,
-      environment: .production,
-      accountScope: "user_1"
-    )
 
     let baseCustody = EnrolledDeviceCustody(
       enrolment: enrolment,
       keyStore: validKeyStore,
-      joinAnchorStore: validAnchorStore,
       environment: .production,
       accountScope: "user_1",
       readRoster: { .verified(roster) }
@@ -1408,69 +1394,32 @@ import Testing
       _ = try await baseCustody.daemonIdentity(daemonID: "daemon-revoked")
     }
 
-    await #expect(throws: SealedAttachCustodyError.daemonUnconfirmed) {
-      _ = try await baseCustody.daemonIdentity(daemonID: "daemon-unvouched")
-    }
+    // The approver did not add the genesis computer, but it is on the same verified roster.
+    let genesisIdentity = try await baseCustody.daemonIdentity(daemonID: "daemon-unvouched")
+    #expect(genesisIdentity.rawRepresentation == genesisDaemonKey.publicKey.rawRepresentation)
 
-    // Comparing its fingerprint once makes a computer nobody vouches for trusted, and only while
-    // the roster still names the key compared.
+    // A key confirmed here before still blocks a computer the roster now names with another.
     let pins = MemoryComputerPinStore()
-    func pinned(_ store: MemoryDeviceJoinAnchorStore) -> EnrolledDeviceCustody {
-      EnrolledDeviceCustody(
-        enrolment: enrolment, keyStore: validKeyStore, joinAnchorStore: store, pinStore: pins, environment: .production,
-        accountScope: "user_1", readRoster: { .verified(roster) })
-    }
+    let pinned = EnrolledDeviceCustody(
+      enrolment: enrolment, keyStore: validKeyStore, pinStore: pins, environment: .production,
+      accountScope: "user_1", readRoster: { .verified(roster) })
     try pins.save(genesisDaemonKey.publicKey.rawRepresentation, computer: "daemon-unvouched", environment: .production, accountScope: "user_1")
-    for store in [validAnchorStore, MemoryDeviceJoinAnchorStore()] {
-      let confirmed = try await pinned(store).daemonIdentity(daemonID: "daemon-unvouched")
-      #expect(confirmed.rawRepresentation == genesisDaemonKey.publicKey.rawRepresentation)
-    }
+    _ = try await pinned.daemonIdentity(daemonID: "daemon-unvouched")
     #expect(throws: ComputerPinError.changed) {
       try pins.save(cliKey.publicKey.rawRepresentation, computer: "daemon-unvouched", environment: .production, accountScope: "user_1")
     }
     try pins.save(cliKey.publicKey.rawRepresentation, computer: "daemon-vouched", environment: .production, accountScope: "user_1")
     await #expect(throws: SealedAttachCustodyError.daemonKeyChanged) {
-      _ = try await pinned(validAnchorStore).daemonIdentity(daemonID: "daemon-vouched")
+      _ = try await pinned.daemonIdentity(daemonID: "daemon-vouched")
     }
     try pins.save(revokedDaemonKey.publicKey.rawRepresentation, computer: "daemon-revoked", environment: .production, accountScope: "user_1")
     await #expect(throws: SealedAttachCustodyError.daemonRemoved) {
-      _ = try await pinned(validAnchorStore).daemonIdentity(daemonID: "daemon-revoked")
-    }
-
-    let missingAnchorCustody = EnrolledDeviceCustody(
-      enrolment: enrolment,
-      keyStore: validKeyStore,
-      joinAnchorStore: MemoryDeviceJoinAnchorStore(),
-      environment: .production,
-      accountScope: "user_1",
-      readRoster: { .verified(roster) }
-    )
-    await #expect(throws: SealedAttachCustodyError.daemonUnconfirmed) {
-      _ = try await missingAnchorCustody.daemonIdentity(daemonID: "daemon-vouched")
-    }
-
-    let wrongAnchorStore = MemoryDeviceJoinAnchorStore()
-    try wrongAnchorStore.save(
-      Curve25519.Signing.PrivateKey().publicKey.rawRepresentation,
-      environment: .production,
-      accountScope: "user_1"
-    )
-    let wrongAnchorCustody = EnrolledDeviceCustody(
-      enrolment: enrolment,
-      keyStore: validKeyStore,
-      joinAnchorStore: wrongAnchorStore,
-      environment: .production,
-      accountScope: "user_1",
-      readRoster: { .verified(roster) }
-    )
-    await #expect(throws: SealedAttachCustodyError.daemonUnconfirmed) {
-      _ = try await wrongAnchorCustody.daemonIdentity(daemonID: "daemon-vouched")
+      _ = try await pinned.daemonIdentity(daemonID: "daemon-revoked")
     }
 
     let emptyRosterCustody = EnrolledDeviceCustody(
       enrolment: enrolment,
       keyStore: validKeyStore,
-      joinAnchorStore: validAnchorStore,
       environment: .production,
       accountScope: "user_1",
       readRoster: { .empty }
@@ -1489,7 +1438,6 @@ import Testing
       let failingRosterCustody = EnrolledDeviceCustody(
         enrolment: enrolment,
         keyStore: validKeyStore,
-        joinAnchorStore: validAnchorStore,
         environment: .production,
         accountScope: "user_1",
         readRoster: { throw rosterError }
@@ -1502,7 +1450,6 @@ import Testing
     let outdatedRosterCustody = EnrolledDeviceCustody(
       enrolment: enrolment,
       keyStore: validKeyStore,
-      joinAnchorStore: validAnchorStore,
       environment: .production,
       accountScope: "user_1",
       readRoster: { throw RosterError.unknownEntryKind }
@@ -1515,7 +1462,6 @@ import Testing
     let offlineRosterCustody = EnrolledDeviceCustody(
       enrolment: enrolment,
       keyStore: validKeyStore,
-      joinAnchorStore: validAnchorStore,
       environment: .production,
       accountScope: "user_1",
       readRoster: { throw offlineError }
@@ -1528,7 +1474,6 @@ import Testing
     let unreachableRosterCustody = EnrolledDeviceCustody(
       enrolment: enrolment,
       keyStore: validKeyStore,
-      joinAnchorStore: validAnchorStore,
       environment: .production,
       accountScope: "user_1",
       readRoster: { throw hostUnreachableError }
@@ -1540,7 +1485,6 @@ import Testing
     let missingKeysCustody = EnrolledDeviceCustody(
       enrolment: enrolment,
       keyStore: MemoryDeviceKeyStore(nil),
-      joinAnchorStore: validAnchorStore,
       environment: .production,
       accountScope: "user_1",
       readRoster: { .verified(roster) }
@@ -1556,7 +1500,6 @@ import Testing
     let mismatchedKeysCustody = EnrolledDeviceCustody(
       enrolment: enrolment,
       keyStore: MemoryDeviceKeyStore(otherKeys),
-      joinAnchorStore: validAnchorStore,
       environment: .production,
       accountScope: "user_1",
       readRoster: { .verified(roster) }
@@ -1590,18 +1533,11 @@ import Testing
     let roster = try builder.verify()
 
     let keyStore = MemoryDeviceKeyStore(macKeys)
-    let anchorStore = MemoryDeviceJoinAnchorStore()
-    try anchorStore.save(
-      daemonKey.publicKey.rawRepresentation,
-      environment: .production,
-      accountScope: "user_1"
-    )
 
     let rosterReads = Mutex(0)
     let custody = EnrolledDeviceCustody(
       enrolment: DeviceEnrolment(deviceID: macKeys.deviceID, registryID: "reg-1"),
       keyStore: keyStore,
-      joinAnchorStore: anchorStore,
       environment: .production,
       accountScope: "user_1",
       readRoster: {
@@ -1697,12 +1633,6 @@ import Testing
     let macKeys = try DeviceKeys.generate()
     let daemonKey = Curve25519.Signing.PrivateKey()
     let keyStore = MemoryDeviceKeyStore(macKeys)
-    let anchorStore = MemoryDeviceJoinAnchorStore()
-    try anchorStore.save(
-      daemonKey.publicKey.rawRepresentation,
-      environment: .production,
-      accountScope: "user_1"
-    )
 
     let cases: [(any Error, SealedAttachCustodyError)] = [
       (RosterError.badSignature, .rosterUnverified),
@@ -1716,7 +1646,6 @@ import Testing
       let custody = EnrolledDeviceCustody(
         enrolment: DeviceEnrolment(deviceID: macKeys.deviceID, registryID: "reg-1"),
         keyStore: keyStore,
-        joinAnchorStore: anchorStore,
         environment: .production,
         accountScope: "user_1",
         readRoster: { throw failure }
@@ -2019,7 +1948,6 @@ import Testing
     daemonKey: Curve25519.Signing.PrivateKey,
     enrolment: DeviceEnrolment,
     keyStore: MemoryDeviceKeyStore,
-    anchorStore: MemoryDeviceJoinAnchorStore,
     rosterData: Data,
     rosterStore: RosterStore,
     tempDir: URL
@@ -2043,12 +1971,6 @@ import Testing
     )
     let rosterData = try builder.listResponseData()
     let keyStore = MemoryDeviceKeyStore(macKeys)
-    let anchorStore = MemoryDeviceJoinAnchorStore()
-    try anchorStore.save(
-      daemonKey.publicKey.rawRepresentation,
-      environment: .production,
-      accountScope: userScope
-    )
     let tempDir = FileManager.default.temporaryDirectory
       .appendingPathComponent("boss-sealed-attach-\(UUID().uuidString)", isDirectory: true)
     let rosterStore = RosterStore(directory: tempDir, environment: .production)
@@ -2057,7 +1979,6 @@ import Testing
       daemonKey,
       DeviceEnrolment(deviceID: macKeys.deviceID, registryID: "reg-1"),
       keyStore,
-      anchorStore,
       rosterData,
       rosterStore,
       tempDir
@@ -2125,7 +2046,6 @@ import Testing
     let custody = EnrolledDeviceCustody(
       enrolment: setup.enrolment,
       keyStore: setup.keyStore,
-      joinAnchorStore: setup.anchorStore,
       environment: .production,
       accountScope: "user_prod_test",
       readRoster: {
@@ -2176,7 +2096,6 @@ import Testing
     let custody = EnrolledDeviceCustody(
       enrolment: setup.enrolment,
       keyStore: setup.keyStore,
-      joinAnchorStore: setup.anchorStore,
       environment: .production,
       accountScope: "user_prod_test",
       readRoster: {
@@ -2245,7 +2164,6 @@ import Testing
     let custody = EnrolledDeviceCustody(
       enrolment: setup.enrolment,
       keyStore: setup.keyStore,
-      joinAnchorStore: setup.anchorStore,
       environment: .production,
       accountScope: "user_prod_test",
       readRoster: {
@@ -2321,7 +2239,6 @@ import Testing
       let custody = EnrolledDeviceCustody(
         enrolment: setup.enrolment,
         keyStore: setup.keyStore,
-        joinAnchorStore: setup.anchorStore,
         environment: .production,
         accountScope: "user_prod_test",
         readRoster: {
@@ -2339,40 +2256,5 @@ import Testing
       #expect(result.connects == 0)
       #expect(http.calls == 1)
     }
-
-    let wrongAnchorStore = MemoryDeviceJoinAnchorStore()
-    try wrongAnchorStore.save(
-      Curve25519.Signing.PrivateKey().publicKey.rawRepresentation,
-      environment: .production,
-      accountScope: "user_prod_test"
-    )
-    let unanchoredDir = setup.tempDir.appendingPathComponent(UUID().uuidString, isDirectory: true)
-    let unanchoredStore = RosterStore(directory: unanchoredDir, environment: .production)
-    let unanchoredHTTP = ScriptedRosterHTTPClient([.ok(setup.rosterData)])
-    let unanchoredBackend = CloudBackend(
-      environment: .production,
-      auth: CloudAuth(store: MemoryTokenStore(tokens)),
-      contentGate: .enrolled(setup.enrolment, keys: setup.macKeys),
-      httpClient: unanchoredHTTP
-    )
-    let unanchoredCustody = EnrolledDeviceCustody(
-      enrolment: setup.enrolment,
-      keyStore: setup.keyStore,
-      joinAnchorStore: wrongAnchorStore,
-      environment: .production,
-      accountScope: "user_prod_test",
-      readRoster: {
-        try await unanchoredBackend.verifiedRoster(store: unanchoredStore, userSubject: "user_prod_test")
-      }
-    )
-    let unanchoredResult = await Self.runSealedChannelWithCustody(
-      custody: unanchoredCustody,
-      daemon: daemon,
-      outputText: "never",
-      takeCount: 10
-    )
-    #expect(unanchoredResult.events == [.ended(SealedAttachCustodyError.daemonUnconfirmed.localizedDescription)])
-    #expect(unanchoredResult.connects == 0)
-    #expect(unanchoredHTTP.calls == 1)
   }
 }

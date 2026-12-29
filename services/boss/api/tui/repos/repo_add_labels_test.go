@@ -219,7 +219,7 @@ func TestRepoAddLinearLabels_ConfirmAndCreate_RepoSettings_AC274401(t *testing.T
 		if m.Done() {
 			t.Fatal("expected GitHub App prompt before Done()")
 		}
-		if view := stripANSI(m.View().Content); !strings.Contains(view, "Install the Bossanova Github App on acme/widgets?") {
+		if view := stripANSI(m.View().Content); !strings.Contains(view, "Install the Bossanova GitHub App on acme/widgets?") {
 			t.Fatalf("expected GitHub App prompt after label phase; got:\n%s", view)
 		}
 	})
@@ -317,7 +317,7 @@ func TestRepoAddLinearLabels_SkipWithEscAndCtrlX_RepoSettings_AC274402(t *testin
 		if m.Done() {
 			t.Fatal("expected GitHub App prompt before Done()")
 		}
-		if view := stripANSI(m.View().Content); !strings.Contains(view, "Install the Bossanova Github App on acme/widgets?") {
+		if view := stripANSI(m.View().Content); !strings.Contains(view, "Install the Bossanova GitHub App on acme/widgets?") {
 			t.Fatalf("expected GitHub App prompt after ctrl+x skip; got:\n%s", view)
 		}
 	})
@@ -335,7 +335,7 @@ func TestRepoAddLinearLabels_SkipWithEscAndCtrlX_RepoSettings_AC274402(t *testin
 		}
 
 		m, _ = updateRepoAddWithCmd(t, m, tea.KeyPressMsg{Code: tea.KeyEscape})
-		if view := stripANSI(m.View().Content); !strings.Contains(view, "Install the Bossanova Github App on acme/widgets?") {
+		if view := stripANSI(m.View().Content); !strings.Contains(view, "Install the Bossanova GitHub App on acme/widgets?") {
 			t.Fatalf("expected GitHub App prompt immediately after skipping check; got:\n%s", view)
 		}
 
@@ -347,7 +347,7 @@ func TestRepoAddLinearLabels_SkipWithEscAndCtrlX_RepoSettings_AC274402(t *testin
 		if strings.Contains(view, "Create the missing Linear labels") {
 			t.Fatalf("late check result re-opened confirm screen:\n%s", view)
 		}
-		if !strings.Contains(view, "Install the Bossanova Github App on acme/widgets?") {
+		if !strings.Contains(view, "Install the Bossanova GitHub App on acme/widgets?") {
 			t.Fatalf("expected GitHub App prompt to remain active; got:\n%s", view)
 		}
 	})
@@ -396,7 +396,7 @@ func TestRepoAddLinearLabels_SkipWhenNotApplicableOrNoneMissing_RepoSettings_AC2
 		if m.Done() {
 			t.Fatal("expected GitHub App prompt before Done()")
 		}
-		if view := stripANSI(m.View().Content); !strings.Contains(view, "Install the Bossanova Github App on acme/widgets?") {
+		if view := stripANSI(m.View().Content); !strings.Contains(view, "Install the Bossanova GitHub App on acme/widgets?") {
 			t.Fatalf("expected GitHub App prompt; got:\n%s", view)
 		}
 	})
@@ -430,7 +430,7 @@ func TestRepoAddLinearLabels_SkipWhenNotApplicableOrNoneMissing_RepoSettings_AC2
 		if fake.checkCalls != 0 {
 			t.Fatalf("checkCalls = %d, want 0", fake.checkCalls)
 		}
-		if view := stripANSI(m.View().Content); !strings.Contains(view, "Install the Bossanova Github App on acme/widgets?") {
+		if view := stripANSI(m.View().Content); !strings.Contains(view, "Install the Bossanova GitHub App on acme/widgets?") {
 			t.Fatalf("expected GitHub App prompt; got:\n%s", view)
 		}
 	})

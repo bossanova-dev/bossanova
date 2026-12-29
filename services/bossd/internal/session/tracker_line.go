@@ -37,6 +37,20 @@ func withTrackerLine(url *string, body string) string {
 	return trackerIssueLine(*url) + "\n\n" + body
 }
 
+// WithTicket names sess's ticket in the title and body of its pull request.
+func WithTicket(sess *models.Session, title, body string) (string, string) {
+	return withTrackerTitlePrefix(title, sess.TrackerID), withTrackerLine(sess.TrackerURL, body)
+}
+
+// WithoutTicket takes the ticket line off a pull request's body.
+func WithoutTicket(body string) string {
+	if !hasTrackerLine(body) {
+		return body
+	}
+	_, rest, _ := strings.Cut(strings.TrimLeft(body, "\r\n\t "), "\n")
+	return strings.TrimLeft(rest, "\r\n")
+}
+
 func bootstrapPRBody(sess *models.Session, repo *models.Repo) string {
 	webHost := ""
 	if repo != nil {

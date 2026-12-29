@@ -111,6 +111,15 @@ judgement.
    test "$MERGE_COUNT" = 0 || { echo "merge commits on this branch; linearize before pushing"; exit 1; }
    ```
 
+   A branch with a `refs/bossanova/stack/<branch>` ref is stacked on another pull request, which may
+   since have been amended or squash-merged. Replay only its own commits, then record the new start:
+
+   ```bash
+   STACK="refs/bossanova/stack/$(git branch --show-current)"
+   git rebase --onto "origin/$BASE_BRANCH" "$STACK"     # instead of: git rebase origin/$BASE_BRANCH
+   git update-ref "$STACK" "$(git rev-parse "origin/$BASE_BRANCH")"     # once the rebase has finished
+   ```
+
    If merge commits already exist, check whether any carries manual conflict resolution
    (`git show --remerge-diff <merge>` prints something); carry those edits into a normal commit
    first, then rebase to flatten. Never pass `--rebase-merges`.

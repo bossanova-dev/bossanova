@@ -40,6 +40,8 @@ type UpdateResumedChatParams struct {
 	AgentName *string
 	// Model replaces the per-chat model id.
 	Model *string
+	// Effort replaces the per-chat reasoning effort.
+	Effort *string
 	// AccountID replaces the bound account (nullable).
 	AccountID **string
 	// ProviderSessionID replaces the provider's own session id (nullable).

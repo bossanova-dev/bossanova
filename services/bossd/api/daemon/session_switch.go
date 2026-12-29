@@ -49,6 +49,9 @@ func (s *Server) SwitchSessionAgentAccount(ctx context.Context, req *connect.Req
 	if err != nil {
 		return nil, err
 	}
+	if msg.GetContinueWithAgent() != "" {
+		return s.continueChatOnRequest(ctx, msg, agentSessionID)
+	}
 	if msg.SubagentPool != nil {
 		return s.switchChatSubagentPool(ctx, msg, agentSessionID, agentName)
 	}
@@ -169,11 +172,18 @@ func (s *Server) executeAccountSwitch(ctx context.Context, sessionID, agentSessi
 
 // executeSwitch is executeAccountSwitch for a fully formed parameter set.
 func (s *Server) executeSwitch(ctx context.Context, params session.SwitchAgentAccountParams) (session.SwitchAgentAccountResult, error) {
-	sessionID, agentSessionID := params.SessionID, params.AgentSessionID
 	switchFn := s.switchAccountFn
 	if switchFn == nil {
 		switchFn = s.lifecycle.SwitchAgentAccount
 	}
+	return s.replacePane(ctx, params.SessionID, params.AgentSessionID, func(ctx context.Context) (session.SwitchAgentAccountResult, error) {
+		return switchFn(ctx, params)
+	})
+}
+
+// replacePane runs do, which stops a chat's agent and starts one in its place,
+// once at a time for each chat, and answers its errors with their codes.
+func (s *Server) replacePane(ctx context.Context, sessionID, agentSessionID string, do func(context.Context) (session.SwitchAgentAccountResult, error)) (session.SwitchAgentAccountResult, error) {
 
 	// Built only when the test-only seam is set, so production passes no option
 	// at all and the flight below is the unmodified primitive. The hook's
@@ -203,7 +213,7 @@ func (s *Server) executeSwitch(ctx context.Context, params session.SwitchAgentAc
 			// budgetCtx is detached from whichever caller happened to WIN the
 			// race to be leader and bounded only by the budget, so no caller's
 			// departure can cancel work a healthy joiner is still waiting on.
-			flightRes, switchErr := switchFn(budgetCtx, params)
+			flightRes, switchErr := do(budgetCtx)
 			if switchErr != nil {
 				return session.SwitchAgentAccountResult{}, switchErr
 			}
@@ -234,7 +244,7 @@ func (s *Server) executeSwitch(ctx context.Context, params session.SwitchAgentAc
 		case errors.Is(err, session.ErrChatMidTurn):
 			return session.SwitchAgentAccountResult{}, connect.NewError(connect.CodeFailedPrecondition,
 				fmt.Errorf("chat is mid-turn; confirm the switch (force) to interrupt it: %w", err))
-		case errors.Is(err, session.ErrChatBusy), errors.Is(err, session.ErrChatReplaced):
+		case errors.Is(err, session.ErrChatBusy), errors.Is(err, session.ErrChatReplaced), errors.Is(err, session.ErrSameAgent):
 			return session.SwitchAgentAccountResult{}, connect.NewError(connect.CodeFailedPrecondition, err)
 		// ErrAgentAccountAuthInvalid belongs here with the other target-eligibility
 		// refusals, not on the default arm. The Lifecycle reloads the target

@@ -426,6 +426,7 @@ public struct DemoRoute: Sendable {
         DeviceList.Device(id: "dev-web", kind: .browser, label: "Safari on Mac", fingerprint: "2SKD-EGZR-YBO6-MFTQ", addedAt: FakeBackend.previewNow.addingTimeInterval(-86400 * 9)),
         DeviceList.Device(id: "dev-me", kind: .browser, label: "Bossanova for iPhone", fingerprint: "MR3D-T2S6-RSU5-FJRB", addedAt: FakeBackend.previewNow, isThisDevice: true),
       ],
+      newDevices: NewDevices(letsIn: parts.last != "off"), letIn: ["dev-web"],
       trusts: { d in fake?.update { $0.unconfirmedMachines.remove(d.cloudID) } })
     switch parts.first {
     case "needs": model.show(.view(.needs))
@@ -488,6 +489,8 @@ public struct DemoRoute: Sendable {
           HeldMessage(entry: OutboxEntry(text: text, hasFiles: false, messages: []), sessionID: "s-question", chatID: "c-q1", heldAt: Date(), reason: .prompt))
       }
       if parts.count > 1 { model.open(sessionID: "s-question", tab: .chats, chatID: "c-q1") }
+    case "settings-security": model.requestedSettingsPage = .security
+    case "settings-devices": model.requestedSettingsPage = .devices
     case "untrusted":
       // The session's computer is not confirmed yet: a file fails, and the way to confirm it shows.
       if let first = machines.first { fake?.update { $0.unconfirmedMachines = [first.id] } }
@@ -525,6 +528,13 @@ public struct DemoRoute: Sendable {
         for (id, chats) in w.chats { for at in chats.indices where chats[at].id == "c-q1" { w.chats[id]?[at].status = .idle } }
       }
       model.open(sessionID: "s-question", tab: .chats, chatID: "c-q1")
+    case "words":
+      // The question also takes the person's own words, on the page the rest of the route names.
+      fake?.update { w in
+        guard let at = w.transcripts["c-q1"]?.messages.lastIndex(where: { $0.question != nil }) else { return }
+        w.transcripts["c-q1"]?.messages[at].question?.hasFreeText = true
+      }
+      DemoRoute(parts: Array(parts.dropFirst())).apply(to: model)
     case "plan":
       // A plan to approve; plan/part is cut short, and plan/none came without its text, as Grok's does.
       fake?.update { w in

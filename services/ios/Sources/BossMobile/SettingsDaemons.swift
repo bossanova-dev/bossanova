@@ -336,6 +336,7 @@ private struct RepositoryPage: View {
     Section(titled: "General") {
       FieldRow(title: "Display name", text: s.displayName)
       SetRow("Origin") { SetValue(text: repo.originURL).font(Face.mini) }
+      GitHubUpdatesRows(model: model, repo: repo)
       SetRow("Trusted repository") { SetValue(text: s.wrappedValue.isTrusted ? "Yes" : "No") }
     }
     Section(titled: "Commands") {

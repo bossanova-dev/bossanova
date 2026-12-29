@@ -109,10 +109,14 @@ type daemonWiring struct {
 	chatWorking                    func(agentSessionID string) bool
 	checkSnapshots                 *db.SQLiteCheckSnapshotStore
 	pendingTrackerMerges           db.PendingTrackerMergeStore
+	sameCode                       *db.SameCodeStore
+	chatHandovers                  *db.ChatHandoverStore
+	chatLimitWaits                 *db.ChatLimitWaitStore
 	proxyTokens                    db.ProxyTokenStore
 	triggerLaunches                db.TriggerLaunchStore
 	cmdHandlerStream               *upstream.CommandHandlerAdapter
 	creatorAdapter                 *upstream.SessionCreatorAdapter
+	changeProbe                    *session.ChangeProbe
 	cronActivity                   *session.CronActivityChecker
 	cronGate                       *session.CronCompletionGate
 	autoArchives                   *db.SQLiteAutoArchiveStore

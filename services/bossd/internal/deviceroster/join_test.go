@@ -18,6 +18,7 @@ import (
 type joinMemoryRelay struct {
 	mu       sync.Mutex
 	requests map[string]JoinRequest
+	letIn    []string
 }
 
 func (r *joinMemoryRelay) Create(_ context.Context, payload string) (JoinRequest, error) {
@@ -67,11 +68,14 @@ func (r *joinMemoryRelay) Respond(_ context.Context, id string, step JoinStep) (
 	r.requests[id] = v
 	return v, nil
 }
-func (r *joinMemoryRelay) Complete(_ context.Context, id string) (JoinRequest, error) {
+func (r *joinMemoryRelay) Complete(_ context.Context, id string, isLetInBySignIn bool) (JoinRequest, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	v := r.requests[id]
 	v.State = "completed"
+	if isLetInBySignIn {
+		r.letIn = append(r.letIn, id)
+	}
 	r.requests[id] = v
 	return v, nil
 }

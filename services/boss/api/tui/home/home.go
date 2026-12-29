@@ -214,7 +214,10 @@ type Model struct {
 	Settings              config.Settings
 	StartedAt             time.Time
 	lastSessionPollAt     time.Time
-	Now                   func() time.Time
+	lastUpkeepAt          time.Time
+	// Live is on while the daemon reports changes to sessions.
+	Live ui.LiveReads
+	Now  func() time.Time
 
 	// Upgrade banner / restart prompt
 	upgradeAvailable  bool
@@ -316,6 +319,7 @@ func NewModel(c Client, ctx context.Context, authMgr *auth.Manager, services ...
 		Settings:             config.DefaultSettings(),
 		StartedAt:            startedAt,
 		lastSessionPollAt:    startedAt,
+		lastUpkeepAt:         startedAt,
 		Now:                  now,
 		ArchivingOverrideIDs: make(map[string]struct{}),
 		ArchiveInFlightIDs:   make(map[string]struct{}),
@@ -444,6 +448,8 @@ func (h Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return h.handleSpinnerTick(msg)
 	case TickMsg:
 		return h.handleTick()
+	case ui.SessionsChangedMsg:
+		return h.handleSessionsChanged(msg)
 	case SignOffBatchTickMsg:
 		return h.handleSignOffBatchTick(msg)
 	case ui.AttentionActionResultMsg:
@@ -455,8 +461,7 @@ func (h Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.Action == pb.AttentionAction_ATTENTION_ACTION_MERGE && msg.Err == nil {
 			// Re-read now so the merged row leaves NEEDS YOU without waiting
 			// for the next poll.
-			h.NextSessionPollID++
-			return h, tea.Batch(expire, FetchSessions(h.Client, h.Ctx, h.Generation, h.NextSessionPollID, h.Settings.DisplayOpenPorts))
+			return h, tea.Batch(expire, h.readSessions())
 		}
 		return h, expire
 	case StatusExpiredMsg:
@@ -583,21 +588,47 @@ func (h Model) handleTick() (tea.Model, tea.Cmd) {
 	// Time-limited footer lines can expire without a probe or session update.
 	h.Table.SetHeight(h.TableHeight())
 	cmds := []tea.Cmd{TickCmd()}
-	if ui.PollDue(h.Focused, h.lastSessionPollAt, h.currentTime()) {
-		cmds = append(cmds, h.pollCmds()...)
+	now := h.currentTime()
+	if h.Live.PollDue(h.Focused, h.lastSessionPollAt, now) {
+		cmds = append(cmds, h.readSessions())
+	}
+	if ui.PollDue(h.Focused, h.lastUpkeepAt, now) {
+		cmds = append(cmds, h.upkeepCmds()...)
 	}
 	return h, tea.Batch(cmds...)
 }
 
-func (h *Model) pollCmds() []tea.Cmd {
+func (h Model) handleSessionsChanged(msg ui.SessionsChangedMsg) (Model, tea.Cmd) {
+	due, wait := h.Live.Changed(h.Focused, h.lastSessionPollAt, h.currentTime())
+	if due {
+		return h, h.readSessions()
+	}
+	if wait == 0 {
+		return h, nil
+	}
+	return h, tea.Tick(wait, func(time.Time) tea.Msg { return msg })
+}
+
+func (h *Model) readSessions() tea.Cmd {
 	h.lastSessionPollAt = h.currentTime()
-	// Re-poll auth status alongside sessions so the menu label
+	h.NextSessionPollID++
+	return FetchSessions(h.Client, h.Ctx, h.Generation, h.NextSessionPollID, h.Settings.DisplayOpenPorts)
+}
+
+// pollCmds reads everything the board shows.
+func (h *Model) pollCmds() []tea.Cmd {
+	return append([]tea.Cmd{h.readSessions()}, h.upkeepCmds()...)
+}
+
+// upkeepCmds reads what the daemon reports no changes to.
+func (h *Model) upkeepCmds() []tea.Cmd {
+	h.lastUpkeepAt = h.currentTime()
+	// Re-poll auth status so the menu label
 	// (e.g. [l]ogout vs [l]ogin) and the re-login warning catch up
 	// after the daemon flags the stored credentials on a terminal
 	// refresh failure. Without this, the TUI keeps showing the
 	// pre-expiry label until the user navigates away and back.
-	h.NextSessionPollID++
-	cmds := []tea.Cmd{FetchSessions(h.Client, h.Ctx, h.Generation, h.NextSessionPollID, h.Settings.DisplayOpenPorts)}
+	var cmds []tea.Cmd
 	if h.authMgr != nil {
 		cmds = append(cmds, fetchAuthStatus(h.authMgr, h.AuthStatusGeneration))
 	}

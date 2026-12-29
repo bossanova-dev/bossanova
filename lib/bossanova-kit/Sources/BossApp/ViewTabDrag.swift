@@ -3,7 +3,7 @@ import Foundation
 import Observation
 import SwiftUI
 
-/// A saved view's tab dragged along the row of tabs, on the Mac by the pointer and on the iPhone by
+/// A view's tab dragged along the row of tabs, on the Mac by the pointer and on the iPhone by
 /// a finger that held it. The tabs it passes slide out of its way, and near the row's edge the row
 /// scrolls under it.
 @MainActor @Observable public final class ViewTabDrag {

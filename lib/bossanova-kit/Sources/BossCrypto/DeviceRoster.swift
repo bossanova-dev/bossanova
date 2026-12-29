@@ -261,44 +261,6 @@ public struct VerifiedRoster: Sendable, Equatable {
   /// its head.
   public var pendingReset: RosterReset? { resets.last(where: \.isPending) }
 
-  /// The device whose signature admitted `device` to the roster, when a signing device signed it.
-  public func admittingDevice(for device: RosterDevice) -> RosterDevice? {
-    guard let signer = devices.first(where: { $0.id == device.addedBy }),
-      signer.signingPub.count == DeviceRoster.keySize
-    else {
-      return nil
-    }
-    return signer
-  }
-
-  /// The roster device IDs trusted from `thisDevice` through its own admission.
-  ///
-  /// Empty unless `thisDevice` is active with kind `.mac` or `.browser`, and the device that signed
-  /// its add entry is active and holds a signing public key in `authenticated`. That admitter starts
-  /// the set; walking devices in `addedSeq` order, a device joins when its `addedBy` is in the set
-  /// and still active. The recovery key never anchors.
-  public func anchoredDevices(from thisDevice: RosterDevice?, authenticated: [Data]) -> Set<String> {
-    guard let thisDevice, thisDevice.isActive,
-      thisDevice.kind == .mac || thisDevice.kind == .browser
-    else {
-      return []
-    }
-    guard let admitter = admittingDevice(for: thisDevice),
-      admitter.isActive,
-      authenticated.contains(admitter.signingPub)
-    else {
-      return []
-    }
-    var trusted: Set<String> = [admitter.id]
-    let active = Set(devices.filter(\.isActive).map(\.id))
-    for device in devices.sorted(by: { $0.addedSeq < $1.addedSeq }) {
-      if trusted.contains(device.addedBy) && active.contains(device.addedBy) {
-        trusted.insert(device.id)
-      }
-    }
-    return trusted
-  }
-
   /// Looks up this device on the roster by its signing and sealing public keys.
   ///
   /// Returns `nil` when absent. Throws `RosterError.deviceKeyMismatch` if a `.mac` or `.browser`

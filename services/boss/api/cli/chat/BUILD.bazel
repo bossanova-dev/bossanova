@@ -4,6 +4,7 @@ go_library(
     name = "chat",
     srcs = [
         "chat.go",
+        "chat_continue.go",
         "chat_delete.go",
         "chat_trash.go",
     ],
@@ -18,6 +19,7 @@ go_library(
         "//services/boss/internal/domain/rpcerr",
         "@com_github_google_uuid//:uuid",
         "@com_github_spf13_cobra//:cobra",
+        "@org_golang_google_protobuf//proto",
     ],
 )
 

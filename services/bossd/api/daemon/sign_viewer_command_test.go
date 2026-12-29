@@ -41,7 +41,7 @@ type viewerCmdTestRosterRemote struct {
 	records []core.Record
 }
 
-func (r *viewerCmdTestRosterRemote) List(_ context.Context, since uint64) ([]core.Record, *core.Head, error) {
+func (r *viewerCmdTestRosterRemote) List(_ context.Context, since uint64) (deviceroster.Listing, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	var head *core.Head
@@ -50,10 +50,10 @@ func (r *viewerCmdTestRosterRemote) List(_ context.Context, since uint64) ([]cor
 		head = &core.Head{Seq: uint64(len(r.records) - 1), Hash: core.EntryHash(last.Entry)}
 	}
 	if since >= uint64(len(r.records)) {
-		return nil, head, nil
+		return deviceroster.Listing{Head: head}, nil
 	}
 	out := append([]core.Record(nil), r.records[since:]...)
-	return out, head, nil
+	return deviceroster.Listing{Records: out, Head: head}, nil
 }
 
 func (r *viewerCmdTestRosterRemote) Append(_ context.Context, rec core.Record, prev *core.Head) error {

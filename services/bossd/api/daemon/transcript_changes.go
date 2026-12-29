@@ -147,6 +147,7 @@ func (t *transcriptChanges) revisionOf(req *pb.GetChatTranscriptRequest, resp *p
 	rest := &pb.GetChatTranscriptResponse{
 		FinalAssistantText: resp.GetFinalAssistantText(), Exists: resp.GetExists(), Reason: resp.GetReason(),
 		HeldReplies: resp.GetHeldReplies(), CanHoldReplies: resp.GetCanHoldReplies(),
+		AgentOptions: resp.GetAgentOptions(), AgentLimit: resp.GetAgentLimit(),
 	}
 	asked := &pb.GetChatTranscriptRequest{
 		SessionId: req.GetSessionId(), AgentSessionId: req.GetAgentSessionId(),
@@ -197,6 +198,8 @@ func keptMessages(held, now []uint64) (dropped, kept int) {
 type lastPluginRead struct {
 	agentSessionID string
 	resp           *pb.ReadTranscriptResponse
+	// earlier holds, by handover, what the agents before recorded.
+	earlier map[int64][]*pb.ChatMessage
 }
 
 func (l *lastPluginRead) read(ctx context.Context, client agent.RunnerClient, req *pb.ReadTranscriptRequest) (*pb.ReadTranscriptResponse, error) {

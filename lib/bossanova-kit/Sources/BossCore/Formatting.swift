@@ -43,7 +43,7 @@ public enum RelativeTime {
 extension Session {
   /// "web #4801", or the repository alone without a PR.
   public var reference: String {
-    prNumber.map { "\(repoDisplayName) #\($0)" } ?? repoDisplayName
+    [repoDisplayName, prNumber.map { "#\($0)" } ?? ""].filter { !$0.isEmpty }.joined(separator: " ")
   }
 
   /// The title without a leading tracker token such as "BOS-123: ".
@@ -126,7 +126,7 @@ extension Session {
 
   /// A review or merge is waiting without a review page to check it against.
   public var lacksProofPage: Bool {
-    (need == .review || need == .merge) && prProofURL.isEmpty
+    (need == .review || need == .merge) && prProofURL.isEmpty && !isNameLoading
   }
 }
 

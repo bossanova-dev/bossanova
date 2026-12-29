@@ -356,6 +356,11 @@ message OrchestratorCommand {
     // daemon that does not know it; no dated API version bump. See
     // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
     ReadChatFileCommand read_chat_file = 123;
+    // bosso → daemon: the merge order of a repository, and the run that merges
+    // it. Both reply CommandResult{merge_order}. Additive: older daemons
+    // answer unsupported.
+    GetMergeOrderCommand get_merge_order = 124;
+    RunMergeOrderCommand run_merge_order = 125;
   }
   // Signed authorization from a locally approved viewer device (BOS-2511).
   ViewerCommandSignature viewer_signature = 103;
@@ -858,6 +863,8 @@ message CommandResult {
     HumanTaskResult human_task = 76;
     // Reply to read_chat_file (reuses daemon.proto type).
     ReadChatFileResponse read_chat_file = 77;
+    // Reply to get_merge_order and run_merge_order (reuses daemon.proto type).
+    GetMergeOrderResponse merge_order = 78;
   }
   // Populated when ok == false. Lets bosso map structured failures
   // (CodeNotFound, CodeFailedPrecondition, …) without string-prefix games.
@@ -1066,6 +1073,8 @@ message SwitchAgentAccountCommand {
   string account_id = 3;
   // interrupt a mid-turn (WORKING) chat
   bool force = 4;
+  // Mirrors SwitchSessionAgentAccountRequest.continue_with_agent.
+  string continue_with_agent = 5;
 }
 
 // SwitchAgentAccountResult is the payload sent in a CommandResult for a successful
@@ -1485,6 +1494,16 @@ message GetRepoCommand { string repo_id = 1; }
 
 message GetRepoSetupCommand { string repo_id = 1; }
 
+// GetMergeOrderCommand mirrors daemon.proto's GetMergeOrderRequest.
+message GetMergeOrderCommand { string repo_id = 1; }
+
+// RunMergeOrderCommand mirrors daemon.proto's RunMergeOrderRequest.
+message RunMergeOrderCommand {
+  string repo_id = 1;
+  repeated MergePick picks = 2;
+  bool should_stop = 3;
+}
+
 // UpdateRepoCommand mirrors the browser-safe proxy update surface. SecretUpdate
 // values are forwarded unchanged to the daemon's existing UpdateRepo handler.
 message UpdateRepoCommand {
@@ -1629,6 +1648,12 @@ message UpdateSessionCommand {
   optional string tracker_url = 3;
   optional string tracker_id = 4;
   optional bool is_orchestrator = 5;
+  // As ProxyUpdateSessionRequest.stack_on_pr_number.
+  optional int32 stack_on_pr_number = 6;
+  // As ProxyUpdateSessionRequest.should_fold.
+  bool should_fold = 7;
+  // As ProxyUpdateSessionRequest.same_code.
+  SameCodeRequest same_code = 8;
 }
 
 // LinkSessionPRCommand asks the daemon to attach an existing PR to a session.

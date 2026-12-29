@@ -13,12 +13,17 @@ struct TaskCard: View {
   let ground: AnswerGround
   @SharedReader(.organizations) var organizations
   @State private var isClosing = false
+  @State private var openedAt = Date.now
   /// Set away from the chat that asked: its name, and the way into it.
   let asker: Asker?
   /// The reply box under it takes the person's own words.
   let isRepliedBelow: Bool
+  /// It opened by itself where another was just answered: a second tap on that one is not for it.
+  let isNext: Bool
   /// Puts the card away again, leaving the task open.
   let later: (() -> Void)?
+  /// Set while the card's own field is typed in, when what else is over the chat makes way.
+  @Binding var isAnswering: Bool
   /// Who it can be handed to; empty where nobody else could open it.
   @State private var takers: [OrganizationMember] = []
   /// Folded to its title over a chat, so the conversation it is about can be read first.
@@ -31,7 +36,7 @@ struct TaskCard: View {
   /// So does one over the list of chats, which it would push out of sight.
   init(
     task: HumanTask, session: Session, model: AppModel, ground: AnswerGround = .glass, isUnderQuestion: Bool = false, asker: Asker? = nil,
-    isRepliedBelow: Bool = false, later: (() -> Void)? = nil
+    isRepliedBelow: Bool = false, isAnswering: Binding<Bool> = .constant(false), isNext: Bool = false, later: (() -> Void)? = nil
   ) {
     self.task = task
     self.session = session
@@ -39,7 +44,9 @@ struct TaskCard: View {
     self.ground = ground
     self.asker = asker
     self.isRepliedBelow = isRepliedBelow
+    self.isNext = isNext
     self.later = later
+    _isAnswering = isAnswering
     _isFolded = State(initialValue: isUnderQuestion || ground == .box)
   }
 
@@ -52,12 +59,12 @@ struct TaskCard: View {
   var body: some View {
     Group {
       if ground == .glass {
-        ViewThatFits(in: .vertical) {
-          parts
-          ScrollView { parts }
+        // The field stays under what scrolls, so a long answer is never typed out of sight.
+        VStack(spacing: Scale.sp8) {
+          ScrollingPart(height: isFocused ? Phone.roomOverField : hasField ? 340 : 420) { parts }
+          if hasField { ownAnswer(lines: Phone.linesOverKeyboard).padding([.horizontal, .bottom], Scale.sp16) }
         }
-        .frame(maxHeight: 420)
-        .fixedSize(horizontal: false, vertical: true)
+        .animation(.snappy(duration: 0.25), value: isFocused)
       } else {
         parts
       }
@@ -69,6 +76,8 @@ struct TaskCard: View {
     .accessibilityLabel("Task")
     .task(id: organization) { takers = await model.taskTakers(in: organization) }
     .sensoryFeedback(.impact(weight: .light), trigger: answers)
+    .onChange(of: isFocused) { moving { isAnswering = isFocused } }
+    .onDisappear { isAnswering = false }
   }
 
   var parts: some View {
@@ -94,7 +103,17 @@ struct TaskCard: View {
       if let open = asker?.open, isFolded { AnswerLine(open: open) { moving { isFolded = false } } }
     }
     .padding(ground == .page ? 0 : Scale.sp16)
+    .padding(.bottom, ground == .glass && hasField ? -Scale.sp16 : 0)
     .frame(maxWidth: .infinity, alignment: .leading)
+  }
+
+  /// The person's own words are typed on the card.
+  var hasField: Bool { !isRepliedBelow && !isFolded }
+
+  func ownAnswer(lines: Int = 8) -> some View {
+    OwnAnswer(
+      prompt: task.options.isEmpty ? "Write an answer" : "Or write your own answer", words: model.draft(.task(task.id)), isFocused: $isFocused, lines: lines
+    ) { close($0) }
   }
 
   /// Who asks, and what else can be done with it, quieter than the question under them.
@@ -130,11 +149,7 @@ struct TaskCard: View {
       ForEach(Array(task.options.enumerated()), id: \.offset) { _, option in
         Button(option) { close(option) }.buttonStyle(.answer)
       }
-      if !isRepliedBelow {
-        OwnAnswer(
-          prompt: task.options.isEmpty ? "Write an answer" : "Or write your own answer", words: model.draft(.task(task.id)), isFocused: $isFocused
-        ) { close($0) }
-      }
+      if ground != .glass, hasField { ownAnswer() }
     }
     if ground == .page { HStack(spacing: Scale.sp20) { acts }.frame(maxWidth: .infinity) }
   }
@@ -152,7 +167,7 @@ struct TaskCard: View {
   }
 
   func close(_ answer: String?) {
-    guard !isClosing else { return }
+    guard !isClosing, !isNext || -openedAt.timeIntervalSinceNow > 0.5 else { return }
     Keyboard.close()
     isClosing = true
     if answer != nil { answers += 1 }

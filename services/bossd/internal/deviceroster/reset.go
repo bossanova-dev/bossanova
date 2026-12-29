@@ -31,10 +31,11 @@ func (s *Service) TrustReset(ctx context.Context, fingerprint string) (core.Rese
 	if err := s.load(ctx); err != nil {
 		return core.Reset{}, err
 	}
-	records, head, err := s.cfg.Remote.List(ctx, uint64(len(s.snapshot.Entries)))
+	listing, err := s.cfg.Remote.List(ctx, uint64(len(s.snapshot.Entries)))
 	if err != nil {
 		return core.Reset{}, err
 	}
+	records, head := listing.Records, listing.Head
 	if head == nil {
 		return core.Reset{}, core.ErrRollback
 	}
@@ -63,6 +64,7 @@ func (s *Service) TrustReset(ctx context.Context, fingerprint string) (core.Rese
 	if err != nil {
 		return core.Reset{}, err
 	}
+	snapshot.NewDevicePolicy = s.snapshot.NewDevicePolicy
 	if err := s.cfg.Store.Set(ctx, snapshot); err != nil {
 		return core.Reset{}, err
 	}

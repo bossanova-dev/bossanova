@@ -68,6 +68,7 @@ struct InviteSheet: View {
         SetPicker("Role", selection: $isOwner, options: [(false, "Member"), (true, "Owner")])
         if let error { ErrorNote(error) }
       }
+      .closesKeyboard()
       .toolbar { SaveButton(title: "Send", isBusy: isSending, action: invite) }
     }
   }

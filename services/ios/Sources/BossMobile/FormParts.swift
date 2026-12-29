@@ -566,6 +566,41 @@ extension View {
   }
 }
 
+extension View {
+  /// A button over the keyboard that puts it away, for the page around a field of several lines,
+  /// where Return starts a new one. What the page pins to its foot moves up to make room.
+  func closesKeyboard() -> some View { modifier(KeyboardCloser()) }
+}
+
+/// Not the keyboard's own toolbar: a bar pinned to the foot of a page only makes room for that once
+/// something is typed, and until then the button covers Send.
+private struct KeyboardCloser: ViewModifier {
+  @State private var isUp = false
+
+  func body(content: Content) -> some View {
+    content
+      .safeAreaInset(edge: .bottom, alignment: .trailing, spacing: 0) {
+        if isUp {
+          Button { Keyboard.close() } label: {
+            Image(systemName: "keyboard.chevron.compact.down").font(Face.body).foregroundStyle(Palette.title).frame(width: 40, height: 36)
+              .glassEffect(.regular.interactive(), in: Capsule())
+              .reach(4, 4)
+          }
+          .buttonStyle(.plain)
+          .accessibilityLabel("Close keyboard")
+          .padding(.trailing, Phone.gutter)
+          .padding(.bottom, Scale.sp6)
+          .transition(.opacity)
+        }
+      }
+      .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
+        // A keyboard on Bluetooth leaves only a strip on the screen, or nothing.
+        let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect ?? .zero
+        withAnimation(.snappy(duration: 0.25)) { isUp = Phone.screenHeight - frame.minY > 150 }
+      }
+  }
+}
+
 /// The box a message to an agent is written in, on every sheet that sends one.
 struct MessageField: View {
   let title: String

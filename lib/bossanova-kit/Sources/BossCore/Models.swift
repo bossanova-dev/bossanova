@@ -36,6 +36,13 @@ public struct Chat: Sendable, Equatable, Identifiable, Codable {
   /// The tmux session the chat's agent runs in, when the backend is on the same machine.
   public var tmuxSessionName: String?
   public var role: ChatRole
+  /// Its name is encrypted, and the key to it is on its way to this device.
+  public var isNameLoading = false
+
+  private enum CodingKeys: String, CodingKey {
+    case id, sessionID, title, agentName, preview, status, waitingReason, createdAt, updatedAt, lastOutputAt
+    case tmuxSessionName, role
+  }
 
   public init(
     id: String, sessionID: String, title: String, agentName: String = "", preview: String = "",

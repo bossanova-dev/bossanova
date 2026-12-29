@@ -709,6 +709,9 @@ type CreateOpts struct {
 	// worktree's path is removed; its error keeps the directory and fails the
 	// create. Force skips it: the caller asked for the clobber.
 	MayClear func(ctx context.Context, path string) error
+	// IsTaken reports whether another session works at path, on another branch.
+	// The worktree then goes beside it.
+	IsTaken func(path string) bool
 }
 
 // CreateResult holds the output of a successful worktree creation.
@@ -763,6 +766,8 @@ type CreateFromExistingBranchOpts struct {
 	OnWorktreeAdded    func(path string) error
 	// MayClear is CreateOpts.MayClear.
 	MayClear func(ctx context.Context, path string) error
+	// IsTaken is CreateOpts.IsTaken.
+	IsTaken func(path string) bool
 }
 
 // ResurrectOpts holds the parameters for resurrecting an archived worktree.
@@ -2101,7 +2106,7 @@ func (m *Manager) Create(ctx context.Context, opts CreateOpts) (*CreateResult, e
 	}
 
 	repoBase := worktreeRepoBase(opts.WorktreeBaseDir, opts.RepoName)
-	wtPath := filepath.Join(repoBase, branch)
+	wtPath := freeWorktreePath(repoBase, branch, opts.IsTaken)
 	if err := ensureWithin(repoBase, wtPath); err != nil {
 		return nil, err
 	}
@@ -2817,7 +2822,7 @@ func (m *Manager) BranchSafeToDelete(ctx context.Context, repoPath, branchTip, b
 
 // Push pushes the given branch to the "origin" remote.
 func (m *Manager) EmptyCommit(ctx context.Context, worktreePath, message string) error {
-	if _, err := runGit(ctx, worktreePath, "commit", "--allow-empty", "--no-verify", "-m", message); err != nil {
+	if _, err := runGit(ctx, worktreePath, "commit", "--allow-empty", "--only", "--no-verify", "-m", message); err != nil {
 		return fmt.Errorf("empty commit: %w", err)
 	}
 	return nil
@@ -3912,12 +3917,8 @@ func (m *Manager) RebaseOntoBase(ctx context.Context, worktreePath, branch, base
 	if err := m.verifyCurrentBranch(ctx, worktreePath, branch); err != nil {
 		return nil, fmt.Errorf("verify branch before rebase: %w", err)
 	}
-	dirty, err := runGit(ctx, worktreePath, "status", "--porcelain")
-	if err != nil {
-		return nil, fmt.Errorf("git status before rebase: %w", err)
-	}
-	if strings.TrimSpace(dirty) != "" {
-		return nil, fmt.Errorf("worktree %s has uncommitted changes; refusing to rebase", worktreePath)
+	if err := requireClean(ctx, worktreePath); err != nil {
+		return nil, err
 	}
 	if err := m.FetchBase(ctx, worktreePath, base); err != nil {
 		return nil, err
@@ -3930,28 +3931,7 @@ func (m *Manager) RebaseOntoBase(ctx context.Context, worktreePath, branch, base
 	priorHead = strings.TrimSpace(priorHead)
 
 	baseRef := "refs/remotes/origin/" + base
-	if _, rebaseErr := runGit(ctx, worktreePath, "rebase", baseRef); rebaseErr != nil {
-		// Classify BEFORE unwinding: the unwind erases the on-disk rebase state
-		// the detector reads.
-		conflicted := rebaseStoppedOnConflict(ctx, worktreePath)
-		m.restoreAfterFailedRebase(ctx, worktreePath, branch, priorHead)
-		sentinel := ErrRebaseFailed
-		if conflicted {
-			sentinel = ErrRebaseConflict
-		}
-		return nil, fmt.Errorf("%w: rebase %s onto %s: %v", sentinel, branch, baseRef, rebaseErr)
-	}
-
-	newHead, err := runGit(ctx, worktreePath, "rev-parse", "HEAD")
-	if err != nil {
-		// The rebase landed but we cannot name the new tip, so we cannot hand a
-		// lease anchor to the push half. Leaving the branch here would leave it
-		// rebased-but-unpushed — local ahead of origin on a rewritten history,
-		// the permanent wedge this whole path exists to avoid. Unwind.
-		m.forceRestoreTip(ctx, worktreePath, branch, priorHead, "resolving HEAD after rebase failed")
-		return nil, fmt.Errorf("resolve HEAD after rebase: %w", err)
-	}
-	return &RebaseResult{PriorHead: priorHead, NewHead: strings.TrimSpace(newHead)}, nil
+	return m.replay(ctx, worktreePath, branch, priorHead, baseRef, baseRef)
 }
 
 // rebaseStoppedOnConflict conservatively decides whether a failed `git rebase`
@@ -4551,7 +4531,7 @@ func (m *Manager) CreateFromExistingBranch(ctx context.Context, opts CreateFromE
 		return nil, err
 	}
 	repoBase := worktreeRepoBase(opts.WorktreeBaseDir, opts.RepoName)
-	wtPath := filepath.Join(repoBase, opts.BranchName)
+	wtPath := freeWorktreePath(repoBase, opts.BranchName, opts.IsTaken)
 	if err := ensureWithin(repoBase, wtPath); err != nil {
 		return nil, err
 	}

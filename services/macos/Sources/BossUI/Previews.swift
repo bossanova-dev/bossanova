@@ -404,7 +404,7 @@ public struct DeviceEnrolPreview: View {
     let fingerprint = (try? Fingerprint.device(signingPublicKey: payload.signingPub, sealingPublicKey: payload.sealingPub)) ?? ""
     let approvalURL = DeviceEnrolModel.approvalURL(base: model.webURL("devices/approve"), encodedPayload: encoded)
     let comparing = DeviceEnrolModel.preview(
-      phase: .comparing(requestID: payload.requestID, approvalURL: approvalURL, code: "482917", confirmedMatches: false),
+      phase: .comparing(requestID: payload.requestID, approvalURL: approvalURL, code: "482917"),
       fingerprint: fingerprint,
       remaining: .seconds(582)
     )
@@ -413,8 +413,17 @@ public struct DeviceEnrolPreview: View {
       fingerprint: fingerprint,
       remaining: .seconds(582)
     )
+    let lettingIn = DeviceEnrolModel.preview(
+      phase: .lettingIn(requestID: payload.requestID, approvalURL: approvalURL), fingerprint: fingerprint)
+    let mac = DeviceList.Device(id: "mac", kind: .browser, label: payload.label, fingerprint: fingerprint, addedAt: FakeBackend.previewNow, isThisDevice: true)
+    let strange = DeviceList.Device(
+      id: "strange", kind: .browser, label: "Chrome on Windows", fingerprint: "2SKD-EGZR-YBO6-MFTQ", addedAt: FakeBackend.previewNow)
+    let devices = DeviceList(
+      preview: [mac, strange], newDevices: NewDevices(letsIn: true, changedAt: FakeBackend.previewNow, changedOn: mac), letIn: ["strange"])
     SettingsPreviewFrame {
       SettingsPage("Security & access") {
+        DeviceEnrolSection(enrol: lettingIn)
+        NewDevicesSection(list: devices) {}
         DeviceEnrolSection(enrol: comparing)
         DeviceEnrolSection(enrol: waiting)
       }

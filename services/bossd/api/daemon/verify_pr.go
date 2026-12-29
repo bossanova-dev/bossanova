@@ -182,32 +182,15 @@ func (s *Server) operatorMerge(ctx context.Context, req *pb.OperatorMergeSession
 	defer releaseMerging()
 	verbs := s.verifyVerbsFor(withApprover(env, approver))
 	resp := &pb.OperatorMergeSessionResponse{}
-	gateStarted := time.Now()
-	verdict, err := s.operatorMergeGate(ctx, id, target.PR, pin)
-	phases.gate = time.Since(gateStarted)
+	c, err := s.clearMerge(ctx, verbs, target, id, pin, req.GetWaives(), req.GetShouldApprove(), budget, phases)
 	if err != nil {
 		return nil, target.PR, err
 	}
-	g := mergeGate{pin: pin, passed: &verdict}
-	if req.GetShouldApprove() || !verdict.verified {
-		approveCtx, cancel := context.WithTimeout(ctx, budget.approve)
-		approveStarted := time.Now()
-		r, err := verbs.Approve(approveCtx, target, &domain.VerifyMergeApproval{Head: pin, Waives: req.GetWaives()})
-		phases.approve = time.Since(approveStarted)
-		cancel()
-		if err != nil {
-			return nil, target.PR, s.verifyBridgeError("approve", target, err)
-		}
-		resp.Approval = approveResultProto(r)
-		if !r.Approved {
-			return resp, target.PR, nil
-		}
-		if approved, ok := vcs.NormalizeHeadSHA(r.HeadSHA); ok && strings.EqualFold(approved, pin) {
-			g.approvedHead = pin
-		}
+	if resp.Approval = c.approval; c.approval != nil && !c.approval.GetIsApproved() {
+		return resp, target.PR, nil
 	}
 	mergeStarted := time.Now()
-	merged, err := s.mergeSession(ctx, id, g)
+	merged, err := s.mergeSession(ctx, id, c.gate)
 	phases.merge = time.Since(mergeStarted)
 	releaseMerging()
 	if err != nil {
@@ -222,6 +205,46 @@ func (s *Server) operatorMerge(ctx context.Context, req *pb.OperatorMergeSession
 	o := s.handOffTrackerMerge(ctx, id, verbs, target)
 	resp.TrackerWrites, resp.TrackerWhy, resp.TrackerTicket = o.writes, o.why, o.ticket
 	return resp, target.PR, nil
+}
+
+// clearedMerge is a session an operator may merge at its pin: the live gate
+// passed there and, where verify had not, so did an approval. A refused
+// approval leaves gate without one.
+type clearedMerge struct {
+	id       string
+	target   domain.VerifyTarget
+	verbs    verifyVerbs
+	gate     mergeGate
+	approval *pb.VerifyApproveResult
+}
+
+// clearMerge runs the live gate at pin, then records an approval there when
+// the caller asks for one or verify has not passed it.
+func (s *Server) clearMerge(ctx context.Context, verbs verifyVerbs, target domain.VerifyTarget, id, pin string, waives []string, shouldApprove bool, budget operatorMergeBudget, phases *operatorMergePhases) (clearedMerge, error) {
+	c := clearedMerge{id: id, target: target, verbs: verbs}
+	gateStarted := time.Now()
+	verdict, err := s.operatorMergeGate(ctx, id, target.PR, pin)
+	phases.gate = time.Since(gateStarted)
+	if err != nil {
+		return c, err
+	}
+	c.gate = mergeGate{pin: pin, passed: &verdict}
+	if !shouldApprove && verdict.verified {
+		return c, nil
+	}
+	approveCtx, cancel := context.WithTimeout(ctx, budget.approve)
+	defer cancel()
+	approveStarted := time.Now()
+	r, err := verbs.Approve(approveCtx, target, &domain.VerifyMergeApproval{Head: pin, Waives: waives})
+	phases.approve = time.Since(approveStarted)
+	if err != nil {
+		return c, s.verifyBridgeError("approve", target, err)
+	}
+	c.approval = approveResultProto(r)
+	if approved, ok := vcs.NormalizeHeadSHA(r.HeadSHA); r.Approved && ok && strings.EqualFold(approved, pin) {
+		c.gate.approvedHead = pin
+	}
+	return c, nil
 }
 
 // logOperatorMergeOutcome records how an operator merge ended and how long

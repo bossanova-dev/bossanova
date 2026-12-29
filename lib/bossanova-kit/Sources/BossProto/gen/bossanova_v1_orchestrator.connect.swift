@@ -260,6 +260,14 @@ public protocol Bossanova_V1_OrchestratorServiceClientInterface: Sendable {
     @available(iOS 13, *)
     func `proxyGetRepoSetup`(request: Bossanova_V1_ProxyGetRepoSetupRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_ProxyGetRepoSetupResponse>
 
+    /// The order in which a repository's pull requests that are ready should
+    /// merge, and the run that merges them; see DaemonService.GetMergeOrder.
+    @available(iOS 13, *)
+    func `proxyGetMergeOrder`(request: Bossanova_V1_ProxyGetMergeOrderRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_ProxyGetMergeOrderResponse>
+
+    @available(iOS 13, *)
+    func `proxyRunMergeOrder`(request: Bossanova_V1_ProxyRunMergeOrderRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_ProxyRunMergeOrderResponse>
+
     @available(iOS 13, *)
     func `proxyUpdateRepo`(request: Bossanova_V1_ProxyUpdateRepoRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_ProxyUpdateRepoResponse>
 
@@ -630,6 +638,12 @@ public protocol Bossanova_V1_OrchestratorServiceClientInterface: Sendable {
 
     @available(iOS 13, *)
     func `completeDeviceJoinRequest`(request: Bossanova_V1_CompleteDeviceJoinRequestRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_CompleteDeviceJoinRequestResponse>
+
+    /// SetNewDevicePolicy stores a device's signed choice of whether signing in is
+    /// enough for a new device. New procedure only, so no dated bump; see
+    /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+    @available(iOS 13, *)
+    func `setNewDevicePolicy`(request: Bossanova_V1_SetNewDevicePolicyRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_SetNewDevicePolicyResponse>
 
     /// PrepareDeviceRosterReset and ResetDeviceRoster let an account owner who
     /// lost every device and the recovery phrase found a new roster epoch from a
@@ -1606,6 +1620,16 @@ public final class Bossanova_V1_OrchestratorServiceClient: Bossanova_V1_Orchestr
     }
 
     @available(iOS 13, *)
+    public func `proxyGetMergeOrder`(request: Bossanova_V1_ProxyGetMergeOrderRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_ProxyGetMergeOrderResponse> {
+        return await self.client.unary(path: "/bossanova.v1.OrchestratorService/ProxyGetMergeOrder", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
+    public func `proxyRunMergeOrder`(request: Bossanova_V1_ProxyRunMergeOrderRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_ProxyRunMergeOrderResponse> {
+        return await self.client.unary(path: "/bossanova.v1.OrchestratorService/ProxyRunMergeOrder", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
     public func `proxyUpdateRepo`(request: Bossanova_V1_ProxyUpdateRepoRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_ProxyUpdateRepoResponse> {
         return await self.client.unary(path: "/bossanova.v1.OrchestratorService/ProxyUpdateRepo", idempotencyLevel: .unknown, request: request, headers: headers)
     }
@@ -2023,6 +2047,11 @@ public final class Bossanova_V1_OrchestratorServiceClient: Bossanova_V1_Orchestr
     @available(iOS 13, *)
     public func `completeDeviceJoinRequest`(request: Bossanova_V1_CompleteDeviceJoinRequestRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_CompleteDeviceJoinRequestResponse> {
         return await self.client.unary(path: "/bossanova.v1.OrchestratorService/CompleteDeviceJoinRequest", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
+    public func `setNewDevicePolicy`(request: Bossanova_V1_SetNewDevicePolicyRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_SetNewDevicePolicyResponse> {
+        return await self.client.unary(path: "/bossanova.v1.OrchestratorService/SetNewDevicePolicy", idempotencyLevel: .unknown, request: request, headers: headers)
     }
 
     @available(iOS 13, *)
@@ -2640,6 +2669,8 @@ public final class Bossanova_V1_OrchestratorServiceClient: Bossanova_V1_Orchestr
             public static let proxyListTrackerIssues = Connect.MethodSpec(name: "ProxyListTrackerIssues", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let proxyGetRepo = Connect.MethodSpec(name: "ProxyGetRepo", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let proxyGetRepoSetup = Connect.MethodSpec(name: "ProxyGetRepoSetup", service: "bossanova.v1.OrchestratorService", type: .unary)
+            public static let proxyGetMergeOrder = Connect.MethodSpec(name: "ProxyGetMergeOrder", service: "bossanova.v1.OrchestratorService", type: .unary)
+            public static let proxyRunMergeOrder = Connect.MethodSpec(name: "ProxyRunMergeOrder", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let proxyUpdateRepo = Connect.MethodSpec(name: "ProxyUpdateRepo", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let proxyRemoveRepo = Connect.MethodSpec(name: "ProxyRemoveRepo", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let proxyListCronJobs = Connect.MethodSpec(name: "ProxyListCronJobs", service: "bossanova.v1.OrchestratorService", type: .unary)
@@ -2724,6 +2755,7 @@ public final class Bossanova_V1_OrchestratorServiceClient: Bossanova_V1_Orchestr
             public static let getDeviceJoinRequest = Connect.MethodSpec(name: "GetDeviceJoinRequest", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let respondDeviceJoinRequest = Connect.MethodSpec(name: "RespondDeviceJoinRequest", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let completeDeviceJoinRequest = Connect.MethodSpec(name: "CompleteDeviceJoinRequest", service: "bossanova.v1.OrchestratorService", type: .unary)
+            public static let setNewDevicePolicy = Connect.MethodSpec(name: "SetNewDevicePolicy", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let prepareDeviceRosterReset = Connect.MethodSpec(name: "PrepareDeviceRosterReset", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let resetDeviceRoster = Connect.MethodSpec(name: "ResetDeviceRoster", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let getUserDeletion = Connect.MethodSpec(name: "GetUserDeletion", service: "bossanova.v1.OrchestratorService", type: .unary)

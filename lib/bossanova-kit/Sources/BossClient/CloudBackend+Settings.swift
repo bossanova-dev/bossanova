@@ -520,6 +520,31 @@ extension CloudBackend {
     return RepoSettings(try call(await client.proxyGetRepo(request: req, headers: [:])).settings)
   }
 
+  public func gitHubUpdates(_ repo: Repository) async throws -> GitHubUpdates {
+    // The free plan is refused the App's list, so ask which plan it is first.
+    if try call(await client.getCloudAccessStatus(request: .init(), headers: [:])).status.isFreeTier {
+      return GitHubUpdates(speed: .withinAMinute, needsCloud: true)
+    }
+    let app = try call(await client.listGitHubAppRepos(request: .init(), headers: [:]))
+    return GitHubUpdates(
+      speed: GitHubUpdates.speed(
+        of: repo, installed: app.repos.filter(\.installed).map(\.repoOriginURL),
+        unconfirmed: app.unverifiedInstallations.map(\.accountLogin)))
+  }
+
+  public func gitHubInstallURL() async throws -> URL {
+    guard let url = httpsURL(try call(await client.getGitHubAppInstallURL(request: .init(), headers: [:])).installURL) else {
+      throw BackendError(.failed, "GitHub’s page could not be opened: the server sent no usable link")
+    }
+    return url
+  }
+
+  public func turnOffInstantUpdates(origin: String) async throws {
+    var req = Bossanova_V1_DisconnectGitHubAppRepoRequest()
+    req.repoOriginURL = origin
+    _ = try call(await client.disconnectGitHubAppRepo(request: req, headers: [:]))
+  }
+
   public func updateRepoSettings(_ repo: Repository, machineID: String, _ s: RepoSettings) async throws {
     var req = Bossanova_V1_ProxyUpdateRepoRequest()
     req.daemonID = machineID

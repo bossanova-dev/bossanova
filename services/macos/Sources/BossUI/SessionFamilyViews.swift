@@ -31,18 +31,24 @@ struct FoldButton: View {
 struct ParentCrumb: View {
   let family: SessionFamily
 
+  var isLoading: Bool { family.parent?.isNameLoading == true }
+
   var body: some View {
     HStack(spacing: Scale.sp4) {
       Text("in")
-      Text(family.name)
-        .lineLimit(1)
-        .truncationMode(.tail)
+      if isLoading {
+        LoadingName(seed: family.key, height: Scale.sp10)
+      } else {
+        Text(family.name)
+          .lineLimit(1)
+          .truncationMode(.tail)
+      }
     }
     .font(.system(size: Scale.fsMini))
     .foregroundStyle(Palette.secondary)
-    .help(family.name)
+    .help(isLoading ? "" : family.name)
     .accessibilityElement(children: .ignore)
-    .accessibilityLabel("in \(family.name)")
+    .accessibilityLabel(isLoading ? "Loading" : "in \(family.name)")
   }
 }
 

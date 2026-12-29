@@ -15,6 +15,7 @@ type PR struct {
 	URL        string
 	HeadBranch string
 	BaseBranch string
+	HeadSHA    string
 }
 
 // Parent is an open pull request another one is stacked on.
@@ -30,6 +31,17 @@ type Parent struct {
 	Commits int
 	// IsBaseBranch is set when the parent's head branch is the child's base.
 	IsBaseBranch bool
+	// IsContained is set when the child carries every commit of the parent and
+	// some of its own.
+	IsContained bool
+	HeadSHA     string
+	BaseBranch  string
+}
+
+// sameAs reports whether p and o serve the same thing, whatever their heads.
+func (p Parent) sameAs(o Parent) bool {
+	p.HeadSHA, o.HeadSHA = "", ""
+	return p == o
 }
 
 // Resolve returns each stacked PR's parents, nearest first: the PR whose head
@@ -75,12 +87,12 @@ func Resolve(defaultBranch string, prs []PR, patchIDs map[int][]string) map[int]
 		parents := make([]Parent, 0, len(shared)+1)
 		for n, count := range shared {
 			if !hasBase || n != base.Number {
-				parents = append(parents, newParent(byNumber[n], count, len(sets[n]), false))
+				parents = append(parents, newParent(byNumber[n], count, sets[n], sets[pr.Number], false))
 			}
 		}
 		slices.SortFunc(parents, func(a, b Parent) int { return cmp.Compare(b.Number, a.Number) })
 		if hasBase {
-			parents = slices.Insert(parents, 0, newParent(base, shared[base.Number], len(sets[base.Number]), true))
+			parents = slices.Insert(parents, 0, newParent(base, shared[base.Number], sets[base.Number], sets[pr.Number], true))
 		}
 		if len(parents) > 0 {
 			stacked[pr.Number] = parents
@@ -89,6 +101,16 @@ func Resolve(defaultBranch string, prs []PR, patchIDs map[int][]string) map[int]
 	return stacked
 }
 
-func newParent(pr PR, shared, commits int, isBase bool) Parent {
-	return Parent{Number: pr.Number, Title: pr.Title, URL: pr.URL, HeadBranch: pr.HeadBranch, SharedCommits: shared, Commits: commits, IsBaseBranch: isBase}
+func newParent(pr PR, shared int, own, child map[string]struct{}, isBase bool) Parent {
+	contained := len(own) > 0 && len(own) < len(child)
+	for id := range own {
+		if _, ok := child[id]; !ok {
+			contained = false
+			break
+		}
+	}
+	return Parent{
+		Number: pr.Number, Title: pr.Title, URL: pr.URL, HeadBranch: pr.HeadBranch, HeadSHA: pr.HeadSHA, BaseBranch: pr.BaseBranch,
+		SharedCommits: shared, Commits: len(own), IsBaseBranch: isBase, IsContained: contained,
+	}
 }

@@ -137,6 +137,10 @@ func (w *daemonWiring) wirePlugins() error {
 		}
 	}
 
+	if w.opts.plugins == nil {
+		pluginCfgs = turnOnAgentsWhenAllOff(pluginCfgs, &w.settings)
+	}
+
 	// Dedup, gate, and verify the resolved list, in that order. The three steps
 	// are sequenced inside finalizePluginConfigs rather than inline here because
 	// their order is load-bearing and this function is far too long and

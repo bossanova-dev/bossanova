@@ -24,12 +24,12 @@ func (s *credentialUpgradeStore) Set(_ context.Context, snapshot domain.DeviceRo
 
 type credentialUpgradeRelay struct{ records []core.Record }
 
-func (r *credentialUpgradeRelay) List(_ context.Context, since uint64) ([]core.Record, *core.Head, error) {
+func (r *credentialUpgradeRelay) List(_ context.Context, since uint64) (roster.Listing, error) {
 	if len(r.records) == 0 {
-		return nil, nil, nil
+		return roster.Listing{}, nil
 	}
 	head := &core.Head{Seq: uint64(len(r.records) - 1), Hash: core.EntryHash(r.records[len(r.records)-1].Entry)}
-	return append([]core.Record(nil), r.records[since:]...), head, nil
+	return roster.Listing{Records: append([]core.Record(nil), r.records[since:]...), Head: head}, nil
 }
 func (r *credentialUpgradeRelay) Append(_ context.Context, record core.Record, previous *core.Head) error {
 	if len(r.records) > 0 && (previous == nil || previous.Seq != uint64(len(r.records)-1) || previous.Hash != core.EntryHash(r.records[len(r.records)-1].Entry)) {

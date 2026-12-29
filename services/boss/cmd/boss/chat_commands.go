@@ -6,10 +6,17 @@ import (
 )
 
 func chatCmd() *cobra.Command {
-	return chat.New(func(cmd *cobra.Command) (chat.Client, error) {
+	cmd := chat.New(func(cmd *cobra.Command) (chat.Client, error) {
 		if remote := remoteURL(cmd); remote != "" {
 			return newRemoteClient(cmd, remote)
 		}
 		return newDaemonClient(cmd)
 	})
+	cmd.AddCommand(chat.ContinueCmd(func(cmd *cobra.Command) (chat.ContinueClient, error) {
+		if remote := remoteURL(cmd); remote != "" {
+			return newRemoteClient(cmd, remote)
+		}
+		return newDaemonClient(cmd)
+	}))
+	return cmd
 }

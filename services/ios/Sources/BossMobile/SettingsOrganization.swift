@@ -331,6 +331,7 @@ private struct NewNoteSheet: View {
         TextField("What agents should know", text: $detail, axis: .vertical).lineLimit(4...12)
         if let error { ErrorNote(error) }
       }
+      .closesKeyboard()
       .toolbar {
         SaveButton(isOff: title.trimmingCharacters(in: .whitespaces).isEmpty, isBusy: isSaving) {
           isSaving = true

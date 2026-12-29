@@ -1,0 +1,14 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "samecode",
+    srcs = ["functions.go"],
+    importpath = "github.com/recurser/bossd/internal/samecode",
+    visibility = ["//services/bossd:__subpackages__"],
+)
+
+go_test(
+    name = "samecode_test",
+    srcs = ["functions_test.go"],
+    embed = [":samecode"],
+)

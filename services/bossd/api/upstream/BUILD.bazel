@@ -53,6 +53,7 @@ go_library(
         "httpclient.go",
         "human_task.go",
         "machine_limit.go",
+        "merge_order_commands.go",
         "notifying_chat_store.go",
         "org_roster_found.go",
         "org_roster_lookup.go",

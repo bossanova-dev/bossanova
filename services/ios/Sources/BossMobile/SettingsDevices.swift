@@ -20,9 +20,9 @@ struct DevicesPage: View {
           Section {
             ForEach(waiting) { comparisonRow($0) }
           } header: {
-            CardTitle("Confirm these computers")
+            CardTitle("Check these computers")
           } footer: {
-            FootNote("This iPhone is approved. Confirm each of these once to open its terminals and send it files.")
+            FootNote("Their keys changed since this iPhone confirmed them. Check each one to open its terminals and send it files.")
           }
         }
         Section(titled: waiting.isEmpty ? "Devices" : "Trusted devices") {
@@ -47,7 +47,8 @@ struct DevicesPage: View {
 
   @ViewBuilder func row(_ d: DeviceList.Device) -> some View {
     let title = d.title(machines)
-    let detail = [d.isThisDevice ? "This iPhone" : d.kindWords, "added \(d.addedAt.formatted(.dateTime.day().month(.abbreviated)))"].joined(separator: " · ")
+    let kind = d.isThisDevice ? "This iPhone" : d.kindWords
+    let detail = [kind, model.devices?.letInIDs.contains(d.id) == true ? NewDevices.tag : nil, "added \(d.addedAt.formatted(.dateTime.day().month(.abbreviated)))"].compactMap { $0 }.joined(separator: " · ")
     SetRow(title, "\(detail)\n\(d.fingerprint)") {
       if d.trust == .trusted { StatusDot(text: "Trusted", intent: .success) }
     }
@@ -180,7 +181,7 @@ extension View {
     modifier(BannerHold(model: model, isComparing: isComparing))
   }
 
-  /// Reads the devices again, as something failed that an unconfirmed computer explains.
+  /// Reads the devices again, as something failed that a computer’s changed key explains.
   func findsUntrustedComputer(_ model: AppModel, when failed: Bool) -> some View {
     task(id: failed) { if failed { await model.devices?.reload() } }
   }

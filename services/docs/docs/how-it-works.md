@@ -56,7 +56,7 @@ A session is one task. It has:
 
 You don't need an account to use Bossanova on one computer. When you sign in, your computers connect out to Bossanova Cloud, and it passes messages between them and your phone or browser. Nothing on your network has to be opened up.
 
-Chats, terminals, notes and tasks are encrypted on your devices. Bossanova's servers pass them along and cannot read them. That is why you [approve each new device](/computers/devices) once. [Privacy](/reference/privacy) lists exactly what the servers do see, such as repository and branch names.
+Chats, terminals, notes and tasks are encrypted on your devices. Bossanova's servers pass them along and don't have the key. A new device gets it from one of your computers once you sign in. [You can require your approval instead](/computers/devices#ask-first). [Privacy](/reference/privacy) lists exactly what the servers do see, such as repository and branch names.
 
 ## Agents and plugins {#plugins}
 

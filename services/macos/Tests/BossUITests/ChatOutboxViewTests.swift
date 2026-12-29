@@ -179,7 +179,11 @@ extension KeyboardFocusTests {
         let isEdited = { page.model.replyDrafts["c-q1"] == "see this" && statuses(page) == [] }
         try await wait { isEdited() }
         #expect(isEdited() == (status == .idle))
-        #expect(try await page.pressButton("Dismiss “see this”") == (status == .working))
+        if status == .idle {
+          #expect(try await page.goes("Dismiss “see this”"))
+        } else {
+          #expect(try await page.pressButton("Dismiss “see this”"))
+        }
       }
     }
 

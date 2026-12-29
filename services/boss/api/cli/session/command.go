@@ -58,6 +58,9 @@ func (g *Group) SessionCmd() *cobra.Command {
 	})
 	cmd.AddCommand(g.sessionSetTrackerCmd())
 	cmd.AddCommand(g.sessionSetParentCmd())
+	cmd.AddCommand(g.sessionStackOnCmd())
+	cmd.AddCommand(g.sessionSplitCmd())
+	cmd.AddCommand(g.sessionFoldCmd())
 	cmd.AddCommand(g.sessionSetRankCmd())
 	cmd.AddCommand(g.sessionLabelCmd())
 	refreshPR := &cobra.Command{

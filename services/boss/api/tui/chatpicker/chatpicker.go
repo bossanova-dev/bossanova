@@ -68,6 +68,8 @@ type Model struct {
 	// A zero-value picker stays focused when the terminal reports no events.
 	blurred       bool
 	lastRefreshAt time.Time
+	// Live is on while the daemon reports changes to sessions.
+	Live ui.LiveReads
 
 	timeline          []*pb.TimelineStep
 	timelineKey       timelineKey
@@ -494,11 +496,14 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case tickMsg:
 		now := m.clock()
-		if !ui.PollDue(!m.blurred, m.lastRefreshAt, now) {
+		if !m.Live.PollDue(!m.blurred, m.lastRefreshAt, now) {
 			return m, tickCmd()
 		}
 		m.lastRefreshAt = now
 		return m, tea.Batch(m.refreshStatuses(), tickCmd())
+
+	case ui.SessionsChangedMsg:
+		return m.handleSessionsChanged(msg)
 
 	case RefreshMsg:
 		return m.handleRefresh(msg)

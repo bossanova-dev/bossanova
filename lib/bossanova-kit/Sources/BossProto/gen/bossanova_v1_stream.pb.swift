@@ -1322,6 +1322,25 @@ public nonisolated struct Bossanova_V1_OrchestratorCommand: @unchecked Sendable 
     set {_uniqueStorage()._cmd = .readChatFile(newValue)}
   }
 
+  /// bosso → daemon: the merge order of a repository, and the run that merges
+  /// it. Both reply CommandResult{merge_order}. Additive: older daemons
+  /// answer unsupported.
+  public var getMergeOrder: Bossanova_V1_GetMergeOrderCommand {
+    get {
+      if case .getMergeOrder(let v)? = _storage._cmd {return v}
+      return Bossanova_V1_GetMergeOrderCommand()
+    }
+    set {_uniqueStorage()._cmd = .getMergeOrder(newValue)}
+  }
+
+  public var runMergeOrder: Bossanova_V1_RunMergeOrderCommand {
+    get {
+      if case .runMergeOrder(let v)? = _storage._cmd {return v}
+      return Bossanova_V1_RunMergeOrderCommand()
+    }
+    set {_uniqueStorage()._cmd = .runMergeOrder(newValue)}
+  }
+
   /// Signed authorization from a locally approved viewer device (BOS-2511).
   public var viewerSignature: Bossanova_V1_ViewerCommandSignature {
     get {_storage._viewerSignature ?? Bossanova_V1_ViewerCommandSignature()}
@@ -1613,6 +1632,11 @@ public nonisolated struct Bossanova_V1_OrchestratorCommand: @unchecked Sendable 
     /// daemon that does not know it; no dated API version bump. See
     /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
     case readChatFile(Bossanova_V1_ReadChatFileCommand)
+    /// bosso → daemon: the merge order of a repository, and the run that merges
+    /// it. Both reply CommandResult{merge_order}. Additive: older daemons
+    /// answer unsupported.
+    case getMergeOrder(Bossanova_V1_GetMergeOrderCommand)
+    case runMergeOrder(Bossanova_V1_RunMergeOrderCommand)
 
   }
 
@@ -2951,6 +2975,15 @@ public nonisolated struct Bossanova_V1_CommandResult: @unchecked Sendable {
     set {_uniqueStorage()._payload = .readChatFile(newValue)}
   }
 
+  /// Reply to get_merge_order and run_merge_order (reuses daemon.proto type).
+  public var mergeOrder: Bossanova_V1_GetMergeOrderResponse {
+    get {
+      if case .mergeOrder(let v)? = _storage._payload {return v}
+      return Bossanova_V1_GetMergeOrderResponse()
+    }
+    set {_uniqueStorage()._payload = .mergeOrder(newValue)}
+  }
+
   /// Populated when ok == false. Lets bosso map structured failures
   /// (CodeNotFound, CodeFailedPrecondition, …) without string-prefix games.
   public var errorCode: Bossanova_V1_CommandResult.ErrorCode {
@@ -3131,6 +3164,8 @@ public nonisolated struct Bossanova_V1_CommandResult: @unchecked Sendable {
     case humanTask(Bossanova_V1_HumanTaskResult)
     /// Reply to read_chat_file (reuses daemon.proto type).
     case readChatFile(Bossanova_V1_ReadChatFileResponse)
+    /// Reply to get_merge_order and run_merge_order (reuses daemon.proto type).
+    case mergeOrder(Bossanova_V1_GetMergeOrderResponse)
 
   }
 
@@ -4863,6 +4898,36 @@ public nonisolated struct Bossanova_V1_GetRepoSetupCommand: Sendable {
   public init() {}
 }
 
+/// GetMergeOrderCommand mirrors daemon.proto's GetMergeOrderRequest.
+public nonisolated struct Bossanova_V1_GetMergeOrderCommand: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var repoID: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// RunMergeOrderCommand mirrors daemon.proto's RunMergeOrderRequest.
+public nonisolated struct Bossanova_V1_RunMergeOrderCommand: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var repoID: String = String()
+
+  public var picks: [Bossanova_V1_MergePick] = []
+
+  public var shouldStop: Bool = false
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
 /// UpdateRepoCommand mirrors the browser-safe proxy update surface. SecretUpdate
 /// values are forwarded unchanged to the daemon's existing UpdateRepo handler.
 public nonisolated struct Bossanova_V1_UpdateRepoCommand: @unchecked Sendable {
@@ -5387,6 +5452,29 @@ public nonisolated struct Bossanova_V1_UpdateSessionCommand: Sendable {
   /// Clears the value of `isOrchestrator`. Subsequent reads from it will return its default value.
   public mutating func clearIsOrchestrator() {self._isOrchestrator = nil}
 
+  /// As ProxyUpdateSessionRequest.stack_on_pr_number.
+  public var stackOnPrNumber: Int32 {
+    get {_stackOnPrNumber ?? 0}
+    set {_stackOnPrNumber = newValue}
+  }
+  /// Returns true if `stackOnPrNumber` has been explicitly set.
+  public var hasStackOnPrNumber: Bool {self._stackOnPrNumber != nil}
+  /// Clears the value of `stackOnPrNumber`. Subsequent reads from it will return its default value.
+  public mutating func clearStackOnPrNumber() {self._stackOnPrNumber = nil}
+
+  /// As ProxyUpdateSessionRequest.should_fold.
+  public var shouldFold: Bool = false
+
+  /// As ProxyUpdateSessionRequest.same_code.
+  public var sameCode: Bossanova_V1_SameCodeRequest {
+    get {_sameCode ?? Bossanova_V1_SameCodeRequest()}
+    set {_sameCode = newValue}
+  }
+  /// Returns true if `sameCode` has been explicitly set.
+  public var hasSameCode: Bool {self._sameCode != nil}
+  /// Clears the value of `sameCode`. Subsequent reads from it will return its default value.
+  public mutating func clearSameCode() {self._sameCode = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -5395,6 +5483,8 @@ public nonisolated struct Bossanova_V1_UpdateSessionCommand: Sendable {
   fileprivate var _trackerURL: String? = nil
   fileprivate var _trackerID: String? = nil
   fileprivate var _isOrchestrator: Bool? = nil
+  fileprivate var _stackOnPrNumber: Int32? = nil
+  fileprivate var _sameCode: Bossanova_V1_SameCodeRequest? = nil
 }
 
 /// LinkSessionPRCommand asks the daemon to attach an existing PR to a session.
@@ -7870,7 +7960,7 @@ nonisolated extension Bossanova_V1_DaemonEvent: SwiftProtobuf.Message, SwiftProt
 
 nonisolated extension Bossanova_V1_OrchestratorCommand: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".OrchestratorCommand"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}command_id\0\u{1}stop\0\u{1}pause\0\u{1}resume\0\u{1}transfer\0\u{1}webhook\0\u{1}attach\0\u{3}transfer_confirmed\0\u{3}transfer_cancel\0\u{3}wake_chat\0\u{1}merge\0\u{1}archive\0\u{3}record_chat\0\u{3}delete_chat\0\u{3}create_session\0\u{3}list_repos\0\u{3}list_agents\0\u{3}list_repo_prs\0\u{3}list_tracker_issues\0\u{3}get_chat_transcript\0\u{3}send_chat_message\0\u{3}switch_account\0\u{3}list_accounts\0\u{3}get_repo\0\u{3}update_repo\0\u{3}remove_repo\0\u{3}list_cron_jobs\0\u{3}create_cron_job\0\u{3}update_cron_job\0\u{3}delete_cron_job\0\u{3}run_cron_job_now\0\u{3}add_account\0\u{3}refresh_account\0\u{3}update_account\0\u{3}remove_account\0\u{3}test_account\0\u{3}list_chats\0\u{3}get_session_statuses\0\u{3}list_check_snapshots\0\u{3}list_plugins\0\u{3}get_cron_job\0\u{3}repair_doctor\0\u{3}close_session\0\u{3}resurrect_session\0\u{3}remove_session\0\u{3}empty_trash\0\u{3}retry_session\0\u{3}update_session\0\u{3}link_session_pr\0\u{3}update_chat_title\0\u{3}report_chat_status\0\u{3}create_github_callback\0\u{3}list_github_callbacks\0\u{3}delete_github_callback\0\u{3}create_note\0\u{3}get_note\0\u{3}list_notes\0\u{3}update_note\0\u{3}delete_note\0\u{1}broadcast\0\u{3}get_chat_statuses\0\u{3}command_cancel\0\u{3}move_session\0\u{3}launch_trigger_session\0\u{3}run_trigger_gate\0\u{4}\u{3}dismiss_session_alert\0\u{3}resume_session_run\0\u{3}operator_merge_session\0\u{3}apply_agent_account_sync\0\u{3}apply_agent_account_usage\0\u{3}agent_credential_available\0\u{3}agent_credential_devices_changed\0\u{3}send_back_to_repair\0\u{3}get_session_timeline\0\u{3}get_daemon_settings\0\u{3}update_daemon_settings\0\u{3}list_agent_models\0\u{4}\u{b}answer_chat_question\0\u{3}stop_chat\0\u{3}start_session_serve\0\u{3}stop_session_serve\0\u{3}list_session_labels\0\u{3}create_session_label\0\u{3}update_session_label\0\u{3}delete_session_label\0\u{3}set_session_labels\0\u{3}list_trashed_chats\0\u{3}restore_chat\0\u{3}device_roster_changed\0\u{3}device_join_requested\0\u{3}viewer_signature\0\u{3}get_proof_page_key\0\u{3}get_repo_setup\0\u{3}organization_roster_head\0\u{3}sync_session_webhook_full_orgs\0\u{3}remove_synced_agent_account\0\u{3}withdraw_held_reply\0\u{3}list_addable_agents\0\u{3}save_agent\0\u{3}remove_agent\0\u{3}get_daemon_software\0\u{3}update_daemon_software\0\u{3}restart_daemon\0\u{3}start_agent_sign_in\0\u{3}get_agent_sign_in\0\u{3}submit_agent_sign_in_code\0\u{3}cancel_agent_sign_in\0\u{3}answer_human_task\0\u{3}cancel_human_task\0\u{3}assign_human_task\0\u{3}read_chat_file\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}command_id\0\u{1}stop\0\u{1}pause\0\u{1}resume\0\u{1}transfer\0\u{1}webhook\0\u{1}attach\0\u{3}transfer_confirmed\0\u{3}transfer_cancel\0\u{3}wake_chat\0\u{1}merge\0\u{1}archive\0\u{3}record_chat\0\u{3}delete_chat\0\u{3}create_session\0\u{3}list_repos\0\u{3}list_agents\0\u{3}list_repo_prs\0\u{3}list_tracker_issues\0\u{3}get_chat_transcript\0\u{3}send_chat_message\0\u{3}switch_account\0\u{3}list_accounts\0\u{3}get_repo\0\u{3}update_repo\0\u{3}remove_repo\0\u{3}list_cron_jobs\0\u{3}create_cron_job\0\u{3}update_cron_job\0\u{3}delete_cron_job\0\u{3}run_cron_job_now\0\u{3}add_account\0\u{3}refresh_account\0\u{3}update_account\0\u{3}remove_account\0\u{3}test_account\0\u{3}list_chats\0\u{3}get_session_statuses\0\u{3}list_check_snapshots\0\u{3}list_plugins\0\u{3}get_cron_job\0\u{3}repair_doctor\0\u{3}close_session\0\u{3}resurrect_session\0\u{3}remove_session\0\u{3}empty_trash\0\u{3}retry_session\0\u{3}update_session\0\u{3}link_session_pr\0\u{3}update_chat_title\0\u{3}report_chat_status\0\u{3}create_github_callback\0\u{3}list_github_callbacks\0\u{3}delete_github_callback\0\u{3}create_note\0\u{3}get_note\0\u{3}list_notes\0\u{3}update_note\0\u{3}delete_note\0\u{1}broadcast\0\u{3}get_chat_statuses\0\u{3}command_cancel\0\u{3}move_session\0\u{3}launch_trigger_session\0\u{3}run_trigger_gate\0\u{4}\u{3}dismiss_session_alert\0\u{3}resume_session_run\0\u{3}operator_merge_session\0\u{3}apply_agent_account_sync\0\u{3}apply_agent_account_usage\0\u{3}agent_credential_available\0\u{3}agent_credential_devices_changed\0\u{3}send_back_to_repair\0\u{3}get_session_timeline\0\u{3}get_daemon_settings\0\u{3}update_daemon_settings\0\u{3}list_agent_models\0\u{4}\u{b}answer_chat_question\0\u{3}stop_chat\0\u{3}start_session_serve\0\u{3}stop_session_serve\0\u{3}list_session_labels\0\u{3}create_session_label\0\u{3}update_session_label\0\u{3}delete_session_label\0\u{3}set_session_labels\0\u{3}list_trashed_chats\0\u{3}restore_chat\0\u{3}device_roster_changed\0\u{3}device_join_requested\0\u{3}viewer_signature\0\u{3}get_proof_page_key\0\u{3}get_repo_setup\0\u{3}organization_roster_head\0\u{3}sync_session_webhook_full_orgs\0\u{3}remove_synced_agent_account\0\u{3}withdraw_held_reply\0\u{3}list_addable_agents\0\u{3}save_agent\0\u{3}remove_agent\0\u{3}get_daemon_software\0\u{3}update_daemon_software\0\u{3}restart_daemon\0\u{3}start_agent_sign_in\0\u{3}get_agent_sign_in\0\u{3}submit_agent_sign_in_code\0\u{3}cancel_agent_sign_in\0\u{3}answer_human_task\0\u{3}cancel_human_task\0\u{3}assign_human_task\0\u{3}read_chat_file\0\u{3}get_merge_order\0\u{3}run_merge_order\0")
 
   fileprivate class _StorageClass {
     var _commandID: String = String()
@@ -9326,6 +9416,32 @@ nonisolated extension Bossanova_V1_OrchestratorCommand: SwiftProtobuf.Message, S
             _storage._cmd = .readChatFile(v)
           }
         }()
+        case 124: try {
+          var v: Bossanova_V1_GetMergeOrderCommand?
+          var hadOneofValue = false
+          if let current = _storage._cmd {
+            hadOneofValue = true
+            if case .getMergeOrder(let m) = current {v = m}
+          }
+          try decoder.decodeSingularMessageField(value: &v)
+          if let v = v {
+            if hadOneofValue {try decoder.handleConflictingOneOf()}
+            _storage._cmd = .getMergeOrder(v)
+          }
+        }()
+        case 125: try {
+          var v: Bossanova_V1_RunMergeOrderCommand?
+          var hadOneofValue = false
+          if let current = _storage._cmd {
+            hadOneofValue = true
+            if case .runMergeOrder(let m) = current {v = m}
+          }
+          try decoder.decodeSingularMessageField(value: &v)
+          if let v = v {
+            if hadOneofValue {try decoder.handleConflictingOneOf()}
+            _storage._cmd = .runMergeOrder(v)
+          }
+        }()
         default: break
         }
       }
@@ -9783,6 +9899,14 @@ nonisolated extension Bossanova_V1_OrchestratorCommand: SwiftProtobuf.Message, S
       case .readChatFile?: try {
         guard case .readChatFile(let v)? = _storage._cmd else { preconditionFailure() }
         try visitor.visitSingularMessageField(value: v, fieldNumber: 123)
+      }()
+      case .getMergeOrder?: try {
+        guard case .getMergeOrder(let v)? = _storage._cmd else { preconditionFailure() }
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 124)
+      }()
+      case .runMergeOrder?: try {
+        guard case .runMergeOrder(let v)? = _storage._cmd else { preconditionFailure() }
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 125)
       }()
       default: break
       }
@@ -10806,7 +10930,7 @@ nonisolated extension Bossanova_V1_WebhookAck: SwiftProtobuf.Message, SwiftProto
 
 nonisolated extension Bossanova_V1_CommandResult: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".CommandResult"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}command_id\0\u{1}ok\0\u{1}error\0\u{1}session\0\u{3}transfer_confirmed\0\u{3}wake_chat\0\u{3}error_code\0\u{3}record_chat\0\u{3}list_repos\0\u{3}list_agents\0\u{3}list_repo_prs\0\u{3}list_tracker_issues\0\u{3}get_chat_transcript\0\u{3}send_chat_message\0\u{3}switch_account\0\u{3}list_accounts\0\u{3}get_repo\0\u{3}update_repo\0\u{3}list_cron_jobs\0\u{3}create_cron_job\0\u{3}update_cron_job\0\u{3}run_cron_job_now\0\u{3}add_account\0\u{3}refresh_account\0\u{3}update_account\0\u{3}test_account\0\u{3}list_chats\0\u{3}get_session_statuses\0\u{3}list_check_snapshots\0\u{3}list_plugins\0\u{3}get_cron_job\0\u{3}repair_doctor\0\u{3}empty_trash\0\u{3}create_github_callback\0\u{3}list_github_callbacks\0\u{3}create_note\0\u{3}get_note\0\u{3}list_notes\0\u{3}update_note\0\u{3}get_chat_statuses\0\u{3}move_session\0\u{3}launch_trigger_session\0\u{3}run_trigger_gate\0\u{3}operator_merge_session\0\u{3}is_stream_closed\0\u{3}send_back_to_repair\0\u{3}get_session_timeline\0\u{3}daemon_settings\0\u{3}agent_models\0\u{4}\u{b}answer_chat_question\0\u{3}session_serve\0\u{3}list_session_labels\0\u{3}create_session_label\0\u{3}update_session_label\0\u{3}list_trashed_chats\0\u{3}restore_chat\0\u{3}get_proof_page_key\0\u{3}get_repo_setup\0\u{3}sealed_error\0\u{3}archive_refusal\0\u{3}withdraw_held_reply\0\u{3}list_addable_agents\0\u{3}save_agent\0\u{3}daemon_software\0\u{3}agent_sign_in\0\u{3}human_task\0\u{3}read_chat_file\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}command_id\0\u{1}ok\0\u{1}error\0\u{1}session\0\u{3}transfer_confirmed\0\u{3}wake_chat\0\u{3}error_code\0\u{3}record_chat\0\u{3}list_repos\0\u{3}list_agents\0\u{3}list_repo_prs\0\u{3}list_tracker_issues\0\u{3}get_chat_transcript\0\u{3}send_chat_message\0\u{3}switch_account\0\u{3}list_accounts\0\u{3}get_repo\0\u{3}update_repo\0\u{3}list_cron_jobs\0\u{3}create_cron_job\0\u{3}update_cron_job\0\u{3}run_cron_job_now\0\u{3}add_account\0\u{3}refresh_account\0\u{3}update_account\0\u{3}test_account\0\u{3}list_chats\0\u{3}get_session_statuses\0\u{3}list_check_snapshots\0\u{3}list_plugins\0\u{3}get_cron_job\0\u{3}repair_doctor\0\u{3}empty_trash\0\u{3}create_github_callback\0\u{3}list_github_callbacks\0\u{3}create_note\0\u{3}get_note\0\u{3}list_notes\0\u{3}update_note\0\u{3}get_chat_statuses\0\u{3}move_session\0\u{3}launch_trigger_session\0\u{3}run_trigger_gate\0\u{3}operator_merge_session\0\u{3}is_stream_closed\0\u{3}send_back_to_repair\0\u{3}get_session_timeline\0\u{3}daemon_settings\0\u{3}agent_models\0\u{4}\u{b}answer_chat_question\0\u{3}session_serve\0\u{3}list_session_labels\0\u{3}create_session_label\0\u{3}update_session_label\0\u{3}list_trashed_chats\0\u{3}restore_chat\0\u{3}get_proof_page_key\0\u{3}get_repo_setup\0\u{3}sealed_error\0\u{3}archive_refusal\0\u{3}withdraw_held_reply\0\u{3}list_addable_agents\0\u{3}save_agent\0\u{3}daemon_software\0\u{3}agent_sign_in\0\u{3}human_task\0\u{3}read_chat_file\0\u{3}merge_order\0")
 
   fileprivate class _StorageClass {
     var _commandID: String = String()
@@ -11640,6 +11764,19 @@ nonisolated extension Bossanova_V1_CommandResult: SwiftProtobuf.Message, SwiftPr
             _storage._payload = .readChatFile(v)
           }
         }()
+        case 78: try {
+          var v: Bossanova_V1_GetMergeOrderResponse?
+          var hadOneofValue = false
+          if let current = _storage._payload {
+            hadOneofValue = true
+            if case .mergeOrder(let m) = current {v = m}
+          }
+          try decoder.decodeSingularMessageField(value: &v)
+          if let v = v {
+            if hadOneofValue {try decoder.handleConflictingOneOf()}
+            _storage._payload = .mergeOrder(v)
+          }
+        }()
         default: break
         }
       }
@@ -11922,6 +12059,10 @@ nonisolated extension Bossanova_V1_CommandResult: SwiftProtobuf.Message, SwiftPr
       case .readChatFile?: try {
         guard case .readChatFile(let v)? = _storage._payload else { preconditionFailure() }
         try visitor.visitSingularMessageField(value: v, fieldNumber: 77)
+      }()
+      case .mergeOrder?: try {
+        guard case .mergeOrder(let v)? = _storage._payload else { preconditionFailure() }
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 78)
       }()
       default: break
       }
@@ -14188,6 +14329,76 @@ nonisolated extension Bossanova_V1_GetRepoSetupCommand: SwiftProtobuf.Message, S
   }
 }
 
+nonisolated extension Bossanova_V1_GetMergeOrderCommand: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".GetMergeOrderCommand"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}repo_id\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.repoID) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.repoID.isEmpty {
+      try visitor.visitSingularStringField(value: self.repoID, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Bossanova_V1_GetMergeOrderCommand, rhs: Bossanova_V1_GetMergeOrderCommand) -> Bool {
+    if lhs.repoID != rhs.repoID {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Bossanova_V1_RunMergeOrderCommand: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".RunMergeOrderCommand"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}repo_id\0\u{1}picks\0\u{3}should_stop\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.repoID) }()
+      case 2: try { try decoder.decodeRepeatedMessageField(value: &self.picks) }()
+      case 3: try { try decoder.decodeSingularBoolField(value: &self.shouldStop) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.repoID.isEmpty {
+      try visitor.visitSingularStringField(value: self.repoID, fieldNumber: 1)
+    }
+    if !self.picks.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.picks, fieldNumber: 2)
+    }
+    if self.shouldStop != false {
+      try visitor.visitSingularBoolField(value: self.shouldStop, fieldNumber: 3)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Bossanova_V1_RunMergeOrderCommand, rhs: Bossanova_V1_RunMergeOrderCommand) -> Bool {
+    if lhs.repoID != rhs.repoID {return false}
+    if lhs.picks != rhs.picks {return false}
+    if lhs.shouldStop != rhs.shouldStop {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
 nonisolated extension Bossanova_V1_UpdateRepoCommand: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".UpdateRepoCommand"
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}repo_id\0\u{3}display_name\0\u{3}setup_script\0\u{3}merge_strategy\0\u{3}can_auto_merge\0\u{3}can_auto_merge_dependabot\0\u{3}can_auto_repair\0\u{3}sentry_org\0\u{3}linear_key\0\u{3}sentry_key\0\u{3}expected_updated_at\0\u{3}should_archive_sessions_after_merge\0\u{3}serve_script\0\u{3}should_keep_branches_current\0\u{3}can_auto_delete_branches\0\u{3}can_auto_rotate\0\u{3}default_subagent_pool\0\u{4}\u{3}should_archive_sessions_after_pr_close\0\u{3}should_archive_idle_sessions\0\u{3}should_copy_env_files\0\u{b}mark_color\0\u{b}mark_icon\0\u{c}\u{12}\u{1}\u{c}\u{13}\u{1}")
@@ -14918,7 +15129,7 @@ nonisolated extension Bossanova_V1_RetrySessionCommand: SwiftProtobuf.Message, S
 
 nonisolated extension Bossanova_V1_UpdateSessionCommand: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".UpdateSessionCommand"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}session_id\0\u{1}title\0\u{3}tracker_url\0\u{3}tracker_id\0\u{3}is_orchestrator\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}session_id\0\u{1}title\0\u{3}tracker_url\0\u{3}tracker_id\0\u{3}is_orchestrator\0\u{3}stack_on_pr_number\0\u{3}should_fold\0\u{3}same_code\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -14931,6 +15142,9 @@ nonisolated extension Bossanova_V1_UpdateSessionCommand: SwiftProtobuf.Message, 
       case 3: try { try decoder.decodeSingularStringField(value: &self._trackerURL) }()
       case 4: try { try decoder.decodeSingularStringField(value: &self._trackerID) }()
       case 5: try { try decoder.decodeSingularBoolField(value: &self._isOrchestrator) }()
+      case 6: try { try decoder.decodeSingularInt32Field(value: &self._stackOnPrNumber) }()
+      case 7: try { try decoder.decodeSingularBoolField(value: &self.shouldFold) }()
+      case 8: try { try decoder.decodeSingularMessageField(value: &self._sameCode) }()
       default: break
       }
     }
@@ -14956,6 +15170,15 @@ nonisolated extension Bossanova_V1_UpdateSessionCommand: SwiftProtobuf.Message, 
     try { if let v = self._isOrchestrator {
       try visitor.visitSingularBoolField(value: v, fieldNumber: 5)
     } }()
+    try { if let v = self._stackOnPrNumber {
+      try visitor.visitSingularInt32Field(value: v, fieldNumber: 6)
+    } }()
+    if self.shouldFold != false {
+      try visitor.visitSingularBoolField(value: self.shouldFold, fieldNumber: 7)
+    }
+    try { if let v = self._sameCode {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 8)
+    } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -14965,6 +15188,9 @@ nonisolated extension Bossanova_V1_UpdateSessionCommand: SwiftProtobuf.Message, 
     if lhs._trackerURL != rhs._trackerURL {return false}
     if lhs._trackerID != rhs._trackerID {return false}
     if lhs._isOrchestrator != rhs._isOrchestrator {return false}
+    if lhs._stackOnPrNumber != rhs._stackOnPrNumber {return false}
+    if lhs.shouldFold != rhs.shouldFold {return false}
+    if lhs._sameCode != rhs._sameCode {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

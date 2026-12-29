@@ -219,6 +219,8 @@ func (s *Server) keepCurrentSkipReason(ctx context.Context, sess *models.Session
 		return "no open pr"
 	case sess.State == machine.Merged, sess.State == machine.Closed, sess.State == machine.Orphaned:
 		return "session not in flight"
+	case sess.IsOpenedOutside:
+		return "opened outside Bossanova"
 	case sess.WorktreePath == "":
 		return "no worktree"
 	case sess.BranchName == "":
@@ -250,6 +252,12 @@ func sessionBaseBranch(sess *models.Session, fallback string) string {
 		return fallback
 	}
 	return sess.BaseBranch
+}
+
+// IsSessionBusy reports whether an agent works in the session or waits for an
+// answer there. One that cannot be read counts.
+func (s *Server) IsSessionBusy(ctx context.Context, sessionID string) bool {
+	return s.repairLease != nil && s.repairLease.Active(sessionID) || s.busyChatStatus(ctx, sessionID) != ""
 }
 
 // busyChatStatus returns a skip reason when any of the session's chats is

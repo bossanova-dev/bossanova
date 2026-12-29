@@ -12,6 +12,7 @@ go_library(
         "registry_session.go",
         "registry_show.go",
         "session_base_branch.go",
+        "session_move.go",
         "session_split.go",
         "session_stack.go",
     ],

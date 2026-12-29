@@ -220,19 +220,18 @@ public final class DeviceEnrolModel {
     }
   }
 
+  /// Takes on what the account says of this device. Not being enrolled is news only to a device that
+  /// was, so a request under way goes on: a screen that appears while one starts syncs too.
   public func syncEnrolment(_ enrolment: DeviceEnrolment?) {
     guard !isPreview else { return }
-    attemptID &+= 1
     if let enrolment {
       cancelPendingTasks()
       requester = nil
       approvalURL = nil
       phase = .enrolled(enrolment)
-    } else {
+    } else if case .enrolled = phase {
       cancelPendingTasks()
-      if case .enrolled = phase {
-        phase = .idle
-      }
+      phase = .idle
     }
   }
 

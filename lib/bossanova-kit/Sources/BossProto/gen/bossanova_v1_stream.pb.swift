@@ -265,145 +265,113 @@ public nonisolated struct Bossanova_V1_DaemonEvent: Sendable {
 /// OrchestratorCommand is the envelope for every command bosso sends down the
 /// stream. command_id is echoed back in the matching CommandResult, WebhookAck,
 /// or SessionAttachChunk.
-public nonisolated struct Bossanova_V1_OrchestratorCommand: @unchecked Sendable {
+public nonisolated struct Bossanova_V1_OrchestratorCommand: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
   /// Correlates with CommandResult/WebhookAck/SessionAttachChunk responses.
-  public var commandID: String {
-    get {_storage._commandID}
-    set {_uniqueStorage()._commandID = newValue}
-  }
+  public var commandID: String = String()
 
-  public var cmd: OneOf_Cmd? {
-    get {return _storage._cmd}
-    set {_uniqueStorage()._cmd = newValue}
-  }
+  public var cmd: Bossanova_V1_OrchestratorCommand.OneOf_Cmd? = nil
 
   public var stop: Bossanova_V1_StopSessionCommand {
     get {
-      if case .stop(let v)? = _storage._cmd {return v}
+      if case .stop(let v)? = cmd {return v}
       return Bossanova_V1_StopSessionCommand()
     }
-    set {_uniqueStorage()._cmd = .stop(newValue)}
+    set {cmd = .stop(newValue)}
   }
 
   public var pause: Bossanova_V1_PauseSessionCommand {
     get {
-      if case .pause(let v)? = _storage._cmd {return v}
+      if case .pause(let v)? = cmd {return v}
       return Bossanova_V1_PauseSessionCommand()
     }
-    set {_uniqueStorage()._cmd = .pause(newValue)}
+    set {cmd = .pause(newValue)}
   }
 
   public var resume: Bossanova_V1_ResumeSessionCommand {
     get {
-      if case .resume(let v)? = _storage._cmd {return v}
+      if case .resume(let v)? = cmd {return v}
       return Bossanova_V1_ResumeSessionCommand()
     }
-    set {_uniqueStorage()._cmd = .resume(newValue)}
+    set {cmd = .resume(newValue)}
   }
 
-  /// Coordinated transfer protocol (decision #14 in the design doc).
+  /// bosso → daemon: move a session to another computer of its owner. The
+  /// daemon that has the session does the whole of it, and answers once it has
+  /// started.
   public var transfer: Bossanova_V1_TransferSessionCommand {
     get {
-      if case .transfer(let v)? = _storage._cmd {return v}
+      if case .transfer(let v)? = cmd {return v}
       return Bossanova_V1_TransferSessionCommand()
     }
-    set {_uniqueStorage()._cmd = .transfer(newValue)}
+    set {cmd = .transfer(newValue)}
   }
 
   public var webhook: Bossanova_V1_WebhookEvent {
     get {
-      if case .webhook(let v)? = _storage._cmd {return v}
+      if case .webhook(let v)? = cmd {return v}
       return Bossanova_V1_WebhookEvent()
     }
-    set {_uniqueStorage()._cmd = .webhook(newValue)}
+    set {cmd = .webhook(newValue)}
   }
 
   /// bosso → daemon: start streaming stdout for a session. Replies flow as
   /// SessionAttachChunk events on the daemon→orchestrator side.
   public var attach: Bossanova_V1_AttachSessionCommand {
     get {
-      if case .attach(let v)? = _storage._cmd {return v}
+      if case .attach(let v)? = cmd {return v}
       return Bossanova_V1_AttachSessionCommand()
     }
-    set {_uniqueStorage()._cmd = .attach(newValue)}
-  }
-
-  /// Second half of the coordinated transfer protocol (decision #14). Sent
-  /// by bosso to the SOURCE daemon after the target's CommandResult has
-  /// confirmed a successful resume. The source DELETEs its copy and ACKs
-  /// with CommandResult{Ok:true}; this is the only place the UI's "one
-  /// copy visible" invariant transitions the visible session from source
-  /// to target.
-  public var transferConfirmed: Bossanova_V1_TransferConfirmed {
-    get {
-      if case .transferConfirmed(let v)? = _storage._cmd {return v}
-      return Bossanova_V1_TransferConfirmed()
-    }
-    set {_uniqueStorage()._cmd = .transferConfirmed(newValue)}
-  }
-
-  /// Rollback leg of the coordinated transfer protocol (decision #14).
-  /// Sent by bosso to EITHER the source (clear transferring_to → session
-  /// reappears) or the target (if it already CREATEd → delete the copy)
-  /// when any earlier step fails. Idempotent: a daemon that never saw a
-  /// matching transferring_to / transferring_from ACKs Ok:true with
-  /// no-op.
-  public var transferCancel: Bossanova_V1_TransferCancel {
-    get {
-      if case .transferCancel(let v)? = _storage._cmd {return v}
-      return Bossanova_V1_TransferCancel()
-    }
-    set {_uniqueStorage()._cmd = .transferCancel(newValue)}
+    set {cmd = .attach(newValue)}
   }
 
   /// bosso → daemon: bring a chat's tmux+claude back to life. Replies
   /// with CommandResult{WakeChatResult} carrying the Outcome enum.
   public var wakeChat: Bossanova_V1_WakeChatCommand {
     get {
-      if case .wakeChat(let v)? = _storage._cmd {return v}
+      if case .wakeChat(let v)? = cmd {return v}
       return Bossanova_V1_WakeChatCommand()
     }
-    set {_uniqueStorage()._cmd = .wakeChat(newValue)}
+    set {cmd = .wakeChat(newValue)}
   }
 
   /// bosso → daemon: merge a session's PR. Replies CommandResult{Session}.
   public var merge: Bossanova_V1_MergeSessionCommand {
     get {
-      if case .merge(let v)? = _storage._cmd {return v}
+      if case .merge(let v)? = cmd {return v}
       return Bossanova_V1_MergeSessionCommand()
     }
-    set {_uniqueStorage()._cmd = .merge(newValue)}
+    set {cmd = .merge(newValue)}
   }
 
   /// bosso → daemon: archive a session. Replies CommandResult{Session}.
   public var archive: Bossanova_V1_ArchiveSessionCommand {
     get {
-      if case .archive(let v)? = _storage._cmd {return v}
+      if case .archive(let v)? = cmd {return v}
       return Bossanova_V1_ArchiveSessionCommand()
     }
-    set {_uniqueStorage()._cmd = .archive(newValue)}
+    set {cmd = .archive(newValue)}
   }
 
   /// bosso → daemon: record/resume a chat. Replies CommandResult{record_chat}.
   public var recordChat: Bossanova_V1_RecordChatCommand {
     get {
-      if case .recordChat(let v)? = _storage._cmd {return v}
+      if case .recordChat(let v)? = cmd {return v}
       return Bossanova_V1_RecordChatCommand()
     }
-    set {_uniqueStorage()._cmd = .recordChat(newValue)}
+    set {cmd = .recordChat(newValue)}
   }
 
   /// bosso → daemon: delete a chat. Replies CommandResult{Ok} with no payload.
   public var deleteChat: Bossanova_V1_DeleteChatCommand {
     get {
-      if case .deleteChat(let v)? = _storage._cmd {return v}
+      if case .deleteChat(let v)? = cmd {return v}
       return Bossanova_V1_DeleteChatCommand()
     }
-    set {_uniqueStorage()._cmd = .deleteChat(newValue)}
+    set {cmd = .deleteChat(newValue)}
   }
 
   /// bosso → daemon: create a new session. The daemon replies with a STREAM of
@@ -411,411 +379,411 @@ public nonisolated struct Bossanova_V1_OrchestratorCommand: @unchecked Sendable 
   /// created/error) correlated by command_id.
   public var createSession: Bossanova_V1_CreateSessionCommand {
     get {
-      if case .createSession(let v)? = _storage._cmd {return v}
+      if case .createSession(let v)? = cmd {return v}
       return Bossanova_V1_CreateSessionCommand()
     }
-    set {_uniqueStorage()._cmd = .createSession(newValue)}
+    set {cmd = .createSession(newValue)}
   }
 
   /// bosso → daemon: list the daemon's repos. Replies CommandResult{list_repos}.
   public var listRepos: Bossanova_V1_ListReposCommand {
     get {
-      if case .listRepos(let v)? = _storage._cmd {return v}
+      if case .listRepos(let v)? = cmd {return v}
       return Bossanova_V1_ListReposCommand()
     }
-    set {_uniqueStorage()._cmd = .listRepos(newValue)}
+    set {cmd = .listRepos(newValue)}
   }
 
   /// bosso → daemon: list the daemon's agents. Replies CommandResult{list_agents}.
   public var listAgents: Bossanova_V1_ListAgentsCommand {
     get {
-      if case .listAgents(let v)? = _storage._cmd {return v}
+      if case .listAgents(let v)? = cmd {return v}
       return Bossanova_V1_ListAgentsCommand()
     }
-    set {_uniqueStorage()._cmd = .listAgents(newValue)}
+    set {cmd = .listAgents(newValue)}
   }
 
   /// bosso → daemon: list a repo's open PRs. Replies CommandResult{list_repo_prs}.
   public var listRepoPrs: Bossanova_V1_ListRepoPRsCommand {
     get {
-      if case .listRepoPrs(let v)? = _storage._cmd {return v}
+      if case .listRepoPrs(let v)? = cmd {return v}
       return Bossanova_V1_ListRepoPRsCommand()
     }
-    set {_uniqueStorage()._cmd = .listRepoPrs(newValue)}
+    set {cmd = .listRepoPrs(newValue)}
   }
 
   /// bosso → daemon: list a repo's tracker issues. Replies CommandResult{list_tracker_issues}.
   public var listTrackerIssues: Bossanova_V1_ListTrackerIssuesCommand {
     get {
-      if case .listTrackerIssues(let v)? = _storage._cmd {return v}
+      if case .listTrackerIssues(let v)? = cmd {return v}
       return Bossanova_V1_ListTrackerIssuesCommand()
     }
-    set {_uniqueStorage()._cmd = .listTrackerIssues(newValue)}
+    set {cmd = .listTrackerIssues(newValue)}
   }
 
   /// bosso → daemon: read a chat's transcript. Replies CommandResult{get_chat_transcript}.
   public var getChatTranscript: Bossanova_V1_GetChatTranscriptCommand {
     get {
-      if case .getChatTranscript(let v)? = _storage._cmd {return v}
+      if case .getChatTranscript(let v)? = cmd {return v}
       return Bossanova_V1_GetChatTranscriptCommand()
     }
-    set {_uniqueStorage()._cmd = .getChatTranscript(newValue)}
+    set {cmd = .getChatTranscript(newValue)}
   }
 
   /// bosso → daemon: send a user message into a chat. Replies CommandResult{send_chat_message}.
   public var sendChatMessage: Bossanova_V1_SendChatMessageCommand {
     get {
-      if case .sendChatMessage(let v)? = _storage._cmd {return v}
+      if case .sendChatMessage(let v)? = cmd {return v}
       return Bossanova_V1_SendChatMessageCommand()
     }
-    set {_uniqueStorage()._cmd = .sendChatMessage(newValue)}
+    set {cmd = .sendChatMessage(newValue)}
   }
 
   /// bosso → daemon: switch a session's live chat to a different account
   /// (stop+swap+resume). Replies CommandResult{SwitchAgentAccountResult}.
   public var switchAccount: Bossanova_V1_SwitchAgentAccountCommand {
     get {
-      if case .switchAccount(let v)? = _storage._cmd {return v}
+      if case .switchAccount(let v)? = cmd {return v}
       return Bossanova_V1_SwitchAgentAccountCommand()
     }
-    set {_uniqueStorage()._cmd = .switchAccount(newValue)}
+    set {cmd = .switchAccount(newValue)}
   }
 
   /// bosso → daemon: list the daemon's rotation accounts (web account-switch
   /// picker). Optional provider filter. Replies CommandResult{list_accounts}.
   public var listAccounts: Bossanova_V1_ListAgentAccountsCommand {
     get {
-      if case .listAccounts(let v)? = _storage._cmd {return v}
+      if case .listAccounts(let v)? = cmd {return v}
       return Bossanova_V1_ListAgentAccountsCommand()
     }
-    set {_uniqueStorage()._cmd = .listAccounts(newValue)}
+    set {cmd = .listAccounts(newValue)}
   }
 
   /// bosso → daemon: read a repo's web-safe settings. Replies
   /// CommandResult{get_repo}.
   public var getRepo: Bossanova_V1_GetRepoCommand {
     get {
-      if case .getRepo(let v)? = _storage._cmd {return v}
+      if case .getRepo(let v)? = cmd {return v}
       return Bossanova_V1_GetRepoCommand()
     }
-    set {_uniqueStorage()._cmd = .getRepo(newValue)}
+    set {cmd = .getRepo(newValue)}
   }
 
   /// bosso → daemon: update a repo. Replies CommandResult{update_repo}.
   public var updateRepo: Bossanova_V1_UpdateRepoCommand {
     get {
-      if case .updateRepo(let v)? = _storage._cmd {return v}
+      if case .updateRepo(let v)? = cmd {return v}
       return Bossanova_V1_UpdateRepoCommand()
     }
-    set {_uniqueStorage()._cmd = .updateRepo(newValue)}
+    set {cmd = .updateRepo(newValue)}
   }
 
   /// bosso → daemon: remove a repo. Replies CommandResult{Ok}.
   public var removeRepo: Bossanova_V1_RemoveRepoCommand {
     get {
-      if case .removeRepo(let v)? = _storage._cmd {return v}
+      if case .removeRepo(let v)? = cmd {return v}
       return Bossanova_V1_RemoveRepoCommand()
     }
-    set {_uniqueStorage()._cmd = .removeRepo(newValue)}
+    set {cmd = .removeRepo(newValue)}
   }
 
   /// bosso → daemon: list the daemon's cron jobs. Replies CommandResult{list_cron_jobs}.
   public var listCronJobs: Bossanova_V1_ListCronJobsCommand {
     get {
-      if case .listCronJobs(let v)? = _storage._cmd {return v}
+      if case .listCronJobs(let v)? = cmd {return v}
       return Bossanova_V1_ListCronJobsCommand()
     }
-    set {_uniqueStorage()._cmd = .listCronJobs(newValue)}
+    set {cmd = .listCronJobs(newValue)}
   }
 
   /// bosso → daemon: create a cron job. Replies CommandResult{create_cron_job}.
   public var createCronJob: Bossanova_V1_CreateCronJobCommand {
     get {
-      if case .createCronJob(let v)? = _storage._cmd {return v}
+      if case .createCronJob(let v)? = cmd {return v}
       return Bossanova_V1_CreateCronJobCommand()
     }
-    set {_uniqueStorage()._cmd = .createCronJob(newValue)}
+    set {cmd = .createCronJob(newValue)}
   }
 
   /// bosso → daemon: update a cron job. Replies CommandResult{update_cron_job}.
   public var updateCronJob: Bossanova_V1_UpdateCronJobCommand {
     get {
-      if case .updateCronJob(let v)? = _storage._cmd {return v}
+      if case .updateCronJob(let v)? = cmd {return v}
       return Bossanova_V1_UpdateCronJobCommand()
     }
-    set {_uniqueStorage()._cmd = .updateCronJob(newValue)}
+    set {cmd = .updateCronJob(newValue)}
   }
 
   /// bosso → daemon: delete a cron job. Replies CommandResult{Ok} with no payload.
   public var deleteCronJob: Bossanova_V1_DeleteCronJobCommand {
     get {
-      if case .deleteCronJob(let v)? = _storage._cmd {return v}
+      if case .deleteCronJob(let v)? = cmd {return v}
       return Bossanova_V1_DeleteCronJobCommand()
     }
-    set {_uniqueStorage()._cmd = .deleteCronJob(newValue)}
+    set {cmd = .deleteCronJob(newValue)}
   }
 
   /// bosso → daemon: fire a cron job immediately. Replies CommandResult{run_cron_job_now}.
   public var runCronJobNow: Bossanova_V1_RunCronJobNowCommand {
     get {
-      if case .runCronJobNow(let v)? = _storage._cmd {return v}
+      if case .runCronJobNow(let v)? = cmd {return v}
       return Bossanova_V1_RunCronJobNowCommand()
     }
-    set {_uniqueStorage()._cmd = .runCronJobNow(newValue)}
+    set {cmd = .runCronJobNow(newValue)}
   }
 
   /// bosso → daemon: register a new rotation account (web Settings > Accounts).
   /// The credential blob is inbound only. Replies CommandResult{add_account}.
   public var addAccount: Bossanova_V1_AddAgentAccountCommand {
     get {
-      if case .addAccount(let v)? = _storage._cmd {return v}
+      if case .addAccount(let v)? = cmd {return v}
       return Bossanova_V1_AddAgentAccountCommand()
     }
-    set {_uniqueStorage()._cmd = .addAccount(newValue)}
+    set {cmd = .addAccount(newValue)}
   }
 
   /// bosso → daemon: replace an account's stored credential. The credential
   /// blob is inbound only. Replies CommandResult{refresh_account}.
   public var refreshAccount: Bossanova_V1_RefreshAgentAccountCommand {
     get {
-      if case .refreshAccount(let v)? = _storage._cmd {return v}
+      if case .refreshAccount(let v)? = cmd {return v}
       return Bossanova_V1_RefreshAgentAccountCommand()
     }
-    set {_uniqueStorage()._cmd = .refreshAccount(newValue)}
+    set {cmd = .refreshAccount(newValue)}
   }
 
   /// bosso → daemon: edit an account's metadata. Replies CommandResult{update_account}.
   public var updateAccount: Bossanova_V1_UpdateAgentAccountCommand {
     get {
-      if case .updateAccount(let v)? = _storage._cmd {return v}
+      if case .updateAccount(let v)? = cmd {return v}
       return Bossanova_V1_UpdateAgentAccountCommand()
     }
-    set {_uniqueStorage()._cmd = .updateAccount(newValue)}
+    set {cmd = .updateAccount(newValue)}
   }
 
   /// bosso → daemon: remove an account. Replies CommandResult{Ok} with no payload.
   public var removeAccount: Bossanova_V1_RemoveAgentAccountCommand {
     get {
-      if case .removeAccount(let v)? = _storage._cmd {return v}
+      if case .removeAccount(let v)? = cmd {return v}
       return Bossanova_V1_RemoveAgentAccountCommand()
     }
-    set {_uniqueStorage()._cmd = .removeAccount(newValue)}
+    set {cmd = .removeAccount(newValue)}
   }
 
   /// bosso → daemon: run a live account validation. Replies CommandResult{test_account}.
   public var testAccount: Bossanova_V1_TestAgentAccountCommand {
     get {
-      if case .testAccount(let v)? = _storage._cmd {return v}
+      if case .testAccount(let v)? = cmd {return v}
       return Bossanova_V1_TestAgentAccountCommand()
     }
-    set {_uniqueStorage()._cmd = .testAccount(newValue)}
+    set {cmd = .testAccount(newValue)}
   }
 
   /// bosso → daemon: list a session's chats. Replies CommandResult{list_chats}.
   public var listChats: Bossanova_V1_ListChatsCommand {
     get {
-      if case .listChats(let v)? = _storage._cmd {return v}
+      if case .listChats(let v)? = cmd {return v}
       return Bossanova_V1_ListChatsCommand()
     }
-    set {_uniqueStorage()._cmd = .listChats(newValue)}
+    set {cmd = .listChats(newValue)}
   }
 
   /// bosso → daemon: aggregate status for the given sessions. Replies CommandResult{get_session_statuses}.
   public var getSessionStatuses: Bossanova_V1_GetSessionStatusesCommand {
     get {
-      if case .getSessionStatuses(let v)? = _storage._cmd {return v}
+      if case .getSessionStatuses(let v)? = cmd {return v}
       return Bossanova_V1_GetSessionStatusesCommand()
     }
-    set {_uniqueStorage()._cmd = .getSessionStatuses(newValue)}
+    set {cmd = .getSessionStatuses(newValue)}
   }
 
   /// bosso → daemon: list a session's recent CI check snapshots. Replies CommandResult{list_check_snapshots}.
   public var listCheckSnapshots: Bossanova_V1_ListCheckSnapshotsCommand {
     get {
-      if case .listCheckSnapshots(let v)? = _storage._cmd {return v}
+      if case .listCheckSnapshots(let v)? = cmd {return v}
       return Bossanova_V1_ListCheckSnapshotsCommand()
     }
-    set {_uniqueStorage()._cmd = .listCheckSnapshots(newValue)}
+    set {cmd = .listCheckSnapshots(newValue)}
   }
 
   /// bosso → daemon: list the daemon's configured plugins. Replies CommandResult{list_plugins}.
   public var listPlugins: Bossanova_V1_ListPluginsCommand {
     get {
-      if case .listPlugins(let v)? = _storage._cmd {return v}
+      if case .listPlugins(let v)? = cmd {return v}
       return Bossanova_V1_ListPluginsCommand()
     }
-    set {_uniqueStorage()._cmd = .listPlugins(newValue)}
+    set {cmd = .listPlugins(newValue)}
   }
 
   /// bosso → daemon: read a single cron job by id. Replies CommandResult{get_cron_job}.
   public var getCronJob: Bossanova_V1_GetCronJobCommand {
     get {
-      if case .getCronJob(let v)? = _storage._cmd {return v}
+      if case .getCronJob(let v)? = cmd {return v}
       return Bossanova_V1_GetCronJobCommand()
     }
-    set {_uniqueStorage()._cmd = .getCronJob(newValue)}
+    set {cmd = .getCronJob(newValue)}
   }
 
   /// bosso → daemon: run repair-doctor diagnostics. Replies CommandResult{repair_doctor}.
   public var repairDoctor: Bossanova_V1_RepairDoctorCommand {
     get {
-      if case .repairDoctor(let v)? = _storage._cmd {return v}
+      if case .repairDoctor(let v)? = cmd {return v}
       return Bossanova_V1_RepairDoctorCommand()
     }
-    set {_uniqueStorage()._cmd = .repairDoctor(newValue)}
+    set {cmd = .repairDoctor(newValue)}
   }
 
   /// bosso → daemon: close (abandon) a session. Replies CommandResult{session}.
   public var closeSession: Bossanova_V1_CloseSessionCommand {
     get {
-      if case .closeSession(let v)? = _storage._cmd {return v}
+      if case .closeSession(let v)? = cmd {return v}
       return Bossanova_V1_CloseSessionCommand()
     }
-    set {_uniqueStorage()._cmd = .closeSession(newValue)}
+    set {cmd = .closeSession(newValue)}
   }
 
   /// bosso → daemon: resurrect an archived session. Replies CommandResult{session}.
   public var resurrectSession: Bossanova_V1_ResurrectSessionCommand {
     get {
-      if case .resurrectSession(let v)? = _storage._cmd {return v}
+      if case .resurrectSession(let v)? = cmd {return v}
       return Bossanova_V1_ResurrectSessionCommand()
     }
-    set {_uniqueStorage()._cmd = .resurrectSession(newValue)}
+    set {cmd = .resurrectSession(newValue)}
   }
 
   /// bosso → daemon: permanently remove a session and its worktree. Replies CommandResult{Ok} with no payload.
   public var removeSession: Bossanova_V1_RemoveSessionCommand {
     get {
-      if case .removeSession(let v)? = _storage._cmd {return v}
+      if case .removeSession(let v)? = cmd {return v}
       return Bossanova_V1_RemoveSessionCommand()
     }
-    set {_uniqueStorage()._cmd = .removeSession(newValue)}
+    set {cmd = .removeSession(newValue)}
   }
 
   /// bosso → daemon: permanently delete archived sessions. Replies CommandResult{empty_trash}.
   public var emptyTrash: Bossanova_V1_EmptyTrashCommand {
     get {
-      if case .emptyTrash(let v)? = _storage._cmd {return v}
+      if case .emptyTrash(let v)? = cmd {return v}
       return Bossanova_V1_EmptyTrashCommand()
     }
-    set {_uniqueStorage()._cmd = .emptyTrash(newValue)}
+    set {cmd = .emptyTrash(newValue)}
   }
 
   /// bosso → daemon: retry a failed session. Replies CommandResult{Session}.
   public var retrySession: Bossanova_V1_RetrySessionCommand {
     get {
-      if case .retrySession(let v)? = _storage._cmd {return v}
+      if case .retrySession(let v)? = cmd {return v}
       return Bossanova_V1_RetrySessionCommand()
     }
-    set {_uniqueStorage()._cmd = .retrySession(newValue)}
+    set {cmd = .retrySession(newValue)}
   }
 
   /// bosso → daemon: update a session's title/tracker. Replies CommandResult{Session}.
   public var updateSession: Bossanova_V1_UpdateSessionCommand {
     get {
-      if case .updateSession(let v)? = _storage._cmd {return v}
+      if case .updateSession(let v)? = cmd {return v}
       return Bossanova_V1_UpdateSessionCommand()
     }
-    set {_uniqueStorage()._cmd = .updateSession(newValue)}
+    set {cmd = .updateSession(newValue)}
   }
 
   /// bosso → daemon: attach an existing PR to a session. Replies CommandResult{Session}.
   public var linkSessionPr: Bossanova_V1_LinkSessionPRCommand {
     get {
-      if case .linkSessionPr(let v)? = _storage._cmd {return v}
+      if case .linkSessionPr(let v)? = cmd {return v}
       return Bossanova_V1_LinkSessionPRCommand()
     }
-    set {_uniqueStorage()._cmd = .linkSessionPr(newValue)}
+    set {cmd = .linkSessionPr(newValue)}
   }
 
   /// bosso → daemon: update a chat's title. Replies CommandResult{Ok} with no payload.
   public var updateChatTitle: Bossanova_V1_UpdateChatTitleCommand {
     get {
-      if case .updateChatTitle(let v)? = _storage._cmd {return v}
+      if case .updateChatTitle(let v)? = cmd {return v}
       return Bossanova_V1_UpdateChatTitleCommand()
     }
-    set {_uniqueStorage()._cmd = .updateChatTitle(newValue)}
+    set {cmd = .updateChatTitle(newValue)}
   }
 
   /// bosso → daemon: report chat status heartbeats. Replies CommandResult{Ok} with no payload.
   public var reportChatStatus: Bossanova_V1_ReportChatStatusCommand {
     get {
-      if case .reportChatStatus(let v)? = _storage._cmd {return v}
+      if case .reportChatStatus(let v)? = cmd {return v}
       return Bossanova_V1_ReportChatStatusCommand()
     }
-    set {_uniqueStorage()._cmd = .reportChatStatus(newValue)}
+    set {cmd = .reportChatStatus(newValue)}
   }
 
   /// bosso → daemon: register a GitHub callback. Replies CommandResult{create_github_callback}.
   public var createGithubCallback: Bossanova_V1_CreateGitHubCallbackCommand {
     get {
-      if case .createGithubCallback(let v)? = _storage._cmd {return v}
+      if case .createGithubCallback(let v)? = cmd {return v}
       return Bossanova_V1_CreateGitHubCallbackCommand()
     }
-    set {_uniqueStorage()._cmd = .createGithubCallback(newValue)}
+    set {cmd = .createGithubCallback(newValue)}
   }
 
   /// bosso → daemon: list GitHub callbacks. Replies CommandResult{list_github_callbacks}.
   public var listGithubCallbacks: Bossanova_V1_ListGitHubCallbacksCommand {
     get {
-      if case .listGithubCallbacks(let v)? = _storage._cmd {return v}
+      if case .listGithubCallbacks(let v)? = cmd {return v}
       return Bossanova_V1_ListGitHubCallbacksCommand()
     }
-    set {_uniqueStorage()._cmd = .listGithubCallbacks(newValue)}
+    set {cmd = .listGithubCallbacks(newValue)}
   }
 
   /// bosso → daemon: delete a GitHub callback by id. Replies CommandResult{Ok} with no payload.
   public var deleteGithubCallback: Bossanova_V1_DeleteGitHubCallbackCommand {
     get {
-      if case .deleteGithubCallback(let v)? = _storage._cmd {return v}
+      if case .deleteGithubCallback(let v)? = cmd {return v}
       return Bossanova_V1_DeleteGitHubCallbackCommand()
     }
-    set {_uniqueStorage()._cmd = .deleteGithubCallback(newValue)}
+    set {cmd = .deleteGithubCallback(newValue)}
   }
 
   /// bosso → daemon: record a note against a repo. Replies CommandResult{create_note}.
   public var createNote: Bossanova_V1_CreateNoteCommand {
     get {
-      if case .createNote(let v)? = _storage._cmd {return v}
+      if case .createNote(let v)? = cmd {return v}
       return Bossanova_V1_CreateNoteCommand()
     }
-    set {_uniqueStorage()._cmd = .createNote(newValue)}
+    set {cmd = .createNote(newValue)}
   }
 
   /// bosso → daemon: read one note by id. Replies CommandResult{get_note}.
   public var getNote: Bossanova_V1_GetNoteCommand {
     get {
-      if case .getNote(let v)? = _storage._cmd {return v}
+      if case .getNote(let v)? = cmd {return v}
       return Bossanova_V1_GetNoteCommand()
     }
-    set {_uniqueStorage()._cmd = .getNote(newValue)}
+    set {cmd = .getNote(newValue)}
   }
 
   /// bosso → daemon: list notes. Replies CommandResult{list_notes}.
   public var listNotes: Bossanova_V1_ListNotesCommand {
     get {
-      if case .listNotes(let v)? = _storage._cmd {return v}
+      if case .listNotes(let v)? = cmd {return v}
       return Bossanova_V1_ListNotesCommand()
     }
-    set {_uniqueStorage()._cmd = .listNotes(newValue)}
+    set {cmd = .listNotes(newValue)}
   }
 
   /// bosso → daemon: edit a note by id. Replies CommandResult{update_note}.
   public var updateNote: Bossanova_V1_UpdateNoteCommand {
     get {
-      if case .updateNote(let v)? = _storage._cmd {return v}
+      if case .updateNote(let v)? = cmd {return v}
       return Bossanova_V1_UpdateNoteCommand()
     }
-    set {_uniqueStorage()._cmd = .updateNote(newValue)}
+    set {cmd = .updateNote(newValue)}
   }
 
   /// bosso → daemon: delete a note by id. Replies CommandResult{Ok} with no payload.
   public var deleteNote: Bossanova_V1_DeleteNoteCommand {
     get {
-      if case .deleteNote(let v)? = _storage._cmd {return v}
+      if case .deleteNote(let v)? = cmd {return v}
       return Bossanova_V1_DeleteNoteCommand()
     }
-    set {_uniqueStorage()._cmd = .deleteNote(newValue)}
+    set {cmd = .deleteNote(newValue)}
   }
 
   /// bosso → daemon: this daemon is a target for a broadcast that originated
@@ -825,29 +793,29 @@ public nonisolated struct Bossanova_V1_OrchestratorCommand: @unchecked Sendable 
   /// BroadcastCommand.
   public var broadcast: Bossanova_V1_BroadcastCommand {
     get {
-      if case .broadcast(let v)? = _storage._cmd {return v}
+      if case .broadcast(let v)? = cmd {return v}
       return Bossanova_V1_BroadcastCommand()
     }
-    set {_uniqueStorage()._cmd = .broadcast(newValue)}
+    set {cmd = .broadcast(newValue)}
   }
 
   /// bosso → daemon: per-chat status for one session. Replies CommandResult{get_chat_statuses}.
   public var getChatStatuses: Bossanova_V1_GetChatStatusesCommand {
     get {
-      if case .getChatStatuses(let v)? = _storage._cmd {return v}
+      if case .getChatStatuses(let v)? = cmd {return v}
       return Bossanova_V1_GetChatStatusesCommand()
     }
-    set {_uniqueStorage()._cmd = .getChatStatuses(newValue)}
+    set {cmd = .getChatStatuses(newValue)}
   }
 
   /// bosso → daemon: cancel a previously-sent command by command_id. No
   /// CommandResult is emitted for the cancellation command itself.
   public var commandCancel: Bossanova_V1_CommandCancel {
     get {
-      if case .commandCancel(let v)? = _storage._cmd {return v}
+      if case .commandCancel(let v)? = cmd {return v}
       return Bossanova_V1_CommandCancel()
     }
-    set {_uniqueStorage()._cmd = .commandCancel(newValue)}
+    set {cmd = .commandCancel(newValue)}
   }
 
   /// bosso → daemon: move a session up or down the rendered list. The rank
@@ -855,10 +823,10 @@ public nonisolated struct Bossanova_V1_OrchestratorCommand: @unchecked Sendable 
   /// and never computes a position. Replies CommandResult{move_session}.
   public var moveSession: Bossanova_V1_MoveSessionCommand {
     get {
-      if case .moveSession(let v)? = _storage._cmd {return v}
+      if case .moveSession(let v)? = cmd {return v}
       return Bossanova_V1_MoveSessionCommand()
     }
-    set {_uniqueStorage()._cmd = .moveSession(newValue)}
+    set {cmd = .moveSession(newValue)}
   }
 
   /// bosso → daemon: launch the session for one inbound trigger invocation
@@ -867,10 +835,10 @@ public nonisolated struct Bossanova_V1_OrchestratorCommand: @unchecked Sendable 
   /// LaunchTriggerSessionCommand.
   public var launchTriggerSession: Bossanova_V1_LaunchTriggerSessionCommand {
     get {
-      if case .launchTriggerSession(let v)? = _storage._cmd {return v}
+      if case .launchTriggerSession(let v)? = cmd {return v}
       return Bossanova_V1_LaunchTriggerSessionCommand()
     }
-    set {_uniqueStorage()._cmd = .launchTriggerSession(newValue)}
+    set {cmd = .launchTriggerSession(newValue)}
   }
 
   /// bosso → daemon: run a trigger's gate command before any
@@ -878,233 +846,233 @@ public nonisolated struct Bossanova_V1_OrchestratorCommand: @unchecked Sendable 
   /// CommandResult{run_trigger_gate}; see RunTriggerGateCommand.
   public var runTriggerGate: Bossanova_V1_RunTriggerGateCommand {
     get {
-      if case .runTriggerGate(let v)? = _storage._cmd {return v}
+      if case .runTriggerGate(let v)? = cmd {return v}
       return Bossanova_V1_RunTriggerGateCommand()
     }
-    set {_uniqueStorage()._cmd = .runTriggerGate(newValue)}
+    set {cmd = .runTriggerGate(newValue)}
   }
 
   public var dismissSessionAlert: Bossanova_V1_DismissSessionAlertCommand {
     get {
-      if case .dismissSessionAlert(let v)? = _storage._cmd {return v}
+      if case .dismissSessionAlert(let v)? = cmd {return v}
       return Bossanova_V1_DismissSessionAlertCommand()
     }
-    set {_uniqueStorage()._cmd = .dismissSessionAlert(newValue)}
+    set {cmd = .dismissSessionAlert(newValue)}
   }
 
   public var resumeSessionRun: Bossanova_V1_ResumeSessionRunCommand {
     get {
-      if case .resumeSessionRun(let v)? = _storage._cmd {return v}
+      if case .resumeSessionRun(let v)? = cmd {return v}
       return Bossanova_V1_ResumeSessionRunCommand()
     }
-    set {_uniqueStorage()._cmd = .resumeSessionRun(newValue)}
+    set {cmd = .resumeSessionRun(newValue)}
   }
 
   /// bosso → daemon: the operator's merge. Handled asynchronously. Replies
   /// CommandResult{operator_merge_session}.
   public var operatorMergeSession: Bossanova_V1_OperatorMergeSessionCommand {
     get {
-      if case .operatorMergeSession(let v)? = _storage._cmd {return v}
+      if case .operatorMergeSession(let v)? = cmd {return v}
       return Bossanova_V1_OperatorMergeSessionCommand()
     }
-    set {_uniqueStorage()._cmd = .operatorMergeSession(newValue)}
+    set {cmd = .operatorMergeSession(newValue)}
   }
 
   public var applyAgentAccountSync: Bossanova_V1_ApplyAgentAccountSyncCommand {
     get {
-      if case .applyAgentAccountSync(let v)? = _storage._cmd {return v}
+      if case .applyAgentAccountSync(let v)? = cmd {return v}
       return Bossanova_V1_ApplyAgentAccountSyncCommand()
     }
-    set {_uniqueStorage()._cmd = .applyAgentAccountSync(newValue)}
+    set {cmd = .applyAgentAccountSync(newValue)}
   }
 
   public var applyAgentAccountUsage: Bossanova_V1_ApplyAgentAccountUsageCommand {
     get {
-      if case .applyAgentAccountUsage(let v)? = _storage._cmd {return v}
+      if case .applyAgentAccountUsage(let v)? = cmd {return v}
       return Bossanova_V1_ApplyAgentAccountUsageCommand()
     }
-    set {_uniqueStorage()._cmd = .applyAgentAccountUsage(newValue)}
+    set {cmd = .applyAgentAccountUsage(newValue)}
   }
 
   public var agentCredentialAvailable: Bossanova_V1_AgentCredentialAvailableCommand {
     get {
-      if case .agentCredentialAvailable(let v)? = _storage._cmd {return v}
+      if case .agentCredentialAvailable(let v)? = cmd {return v}
       return Bossanova_V1_AgentCredentialAvailableCommand()
     }
-    set {_uniqueStorage()._cmd = .agentCredentialAvailable(newValue)}
+    set {cmd = .agentCredentialAvailable(newValue)}
   }
 
   public var agentCredentialDevicesChanged: Bossanova_V1_AgentCredentialDevicesChangedCommand {
     get {
-      if case .agentCredentialDevicesChanged(let v)? = _storage._cmd {return v}
+      if case .agentCredentialDevicesChanged(let v)? = cmd {return v}
       return Bossanova_V1_AgentCredentialDevicesChangedCommand()
     }
-    set {_uniqueStorage()._cmd = .agentCredentialDevicesChanged(newValue)}
+    set {cmd = .agentCredentialDevicesChanged(newValue)}
   }
 
   public var sendBackToRepair: Bossanova_V1_SendBackToRepairCommand {
     get {
-      if case .sendBackToRepair(let v)? = _storage._cmd {return v}
+      if case .sendBackToRepair(let v)? = cmd {return v}
       return Bossanova_V1_SendBackToRepairCommand()
     }
-    set {_uniqueStorage()._cmd = .sendBackToRepair(newValue)}
+    set {cmd = .sendBackToRepair(newValue)}
   }
 
   /// bosso → daemon: read a session's timeline. Replies CommandResult{get_session_timeline}.
   public var getSessionTimeline: Bossanova_V1_GetSessionTimelineCommand {
     get {
-      if case .getSessionTimeline(let v)? = _storage._cmd {return v}
+      if case .getSessionTimeline(let v)? = cmd {return v}
       return Bossanova_V1_GetSessionTimelineCommand()
     }
-    set {_uniqueStorage()._cmd = .getSessionTimeline(newValue)}
+    set {cmd = .getSessionTimeline(newValue)}
   }
 
   /// bosso → daemon: read the web-editable settings. Replies CommandResult{daemon_settings}.
   public var getDaemonSettings: Bossanova_V1_GetDaemonSettingsCommand {
     get {
-      if case .getDaemonSettings(let v)? = _storage._cmd {return v}
+      if case .getDaemonSettings(let v)? = cmd {return v}
       return Bossanova_V1_GetDaemonSettingsCommand()
     }
-    set {_uniqueStorage()._cmd = .getDaemonSettings(newValue)}
+    set {cmd = .getDaemonSettings(newValue)}
   }
 
   /// bosso → daemon: change allowlisted settings. Replies CommandResult{daemon_settings}.
   public var updateDaemonSettings: Bossanova_V1_UpdateDaemonSettingsCommand {
     get {
-      if case .updateDaemonSettings(let v)? = _storage._cmd {return v}
+      if case .updateDaemonSettings(let v)? = cmd {return v}
       return Bossanova_V1_UpdateDaemonSettingsCommand()
     }
-    set {_uniqueStorage()._cmd = .updateDaemonSettings(newValue)}
+    set {cmd = .updateDaemonSettings(newValue)}
   }
 
   /// bosso → daemon: list one agent's models. Replies CommandResult{agent_models}.
   public var listAgentModels: Bossanova_V1_ListAgentModelsCommand {
     get {
-      if case .listAgentModels(let v)? = _storage._cmd {return v}
+      if case .listAgentModels(let v)? = cmd {return v}
       return Bossanova_V1_ListAgentModelsCommand()
     }
-    set {_uniqueStorage()._cmd = .listAgentModels(newValue)}
+    set {cmd = .listAgentModels(newValue)}
   }
 
   /// bosso → daemon: answer the question a chat's agent waits on in its
   /// terminal menu. Replies CommandResult{answer_chat_question}.
   public var answerChatQuestion: Bossanova_V1_AnswerChatQuestionCommand {
     get {
-      if case .answerChatQuestion(let v)? = _storage._cmd {return v}
+      if case .answerChatQuestion(let v)? = cmd {return v}
       return Bossanova_V1_AnswerChatQuestionCommand()
     }
-    set {_uniqueStorage()._cmd = .answerChatQuestion(newValue)}
+    set {cmd = .answerChatQuestion(newValue)}
   }
 
   /// bosso → daemon: stop one chat's agent and leave the session's other
   /// chats running. Replies with a bare ok.
   public var stopChat: Bossanova_V1_StopChatCommand {
     get {
-      if case .stopChat(let v)? = _storage._cmd {return v}
+      if case .stopChat(let v)? = cmd {return v}
       return Bossanova_V1_StopChatCommand()
     }
-    set {_uniqueStorage()._cmd = .stopChat(newValue)}
+    set {cmd = .stopChat(newValue)}
   }
 
   /// bosso → daemon: start the session's repository serve command. Replies
   /// CommandResult{session_serve}.
   public var startSessionServe: Bossanova_V1_StartSessionServeCommand {
     get {
-      if case .startSessionServe(let v)? = _storage._cmd {return v}
+      if case .startSessionServe(let v)? = cmd {return v}
       return Bossanova_V1_StartSessionServeCommand()
     }
-    set {_uniqueStorage()._cmd = .startSessionServe(newValue)}
+    set {cmd = .startSessionServe(newValue)}
   }
 
   /// bosso → daemon: stop the session's repository serve command. Replies
   /// CommandResult{session_serve}.
   public var stopSessionServe: Bossanova_V1_StopSessionServeCommand {
     get {
-      if case .stopSessionServe(let v)? = _storage._cmd {return v}
+      if case .stopSessionServe(let v)? = cmd {return v}
       return Bossanova_V1_StopSessionServeCommand()
     }
-    set {_uniqueStorage()._cmd = .stopSessionServe(newValue)}
+    set {cmd = .stopSessionServe(newValue)}
   }
 
   /// bosso → daemon: session label CRUD and assignment.
   public var listSessionLabels: Bossanova_V1_ListSessionLabelsCommand {
     get {
-      if case .listSessionLabels(let v)? = _storage._cmd {return v}
+      if case .listSessionLabels(let v)? = cmd {return v}
       return Bossanova_V1_ListSessionLabelsCommand()
     }
-    set {_uniqueStorage()._cmd = .listSessionLabels(newValue)}
+    set {cmd = .listSessionLabels(newValue)}
   }
 
   public var createSessionLabel: Bossanova_V1_CreateSessionLabelCommand {
     get {
-      if case .createSessionLabel(let v)? = _storage._cmd {return v}
+      if case .createSessionLabel(let v)? = cmd {return v}
       return Bossanova_V1_CreateSessionLabelCommand()
     }
-    set {_uniqueStorage()._cmd = .createSessionLabel(newValue)}
+    set {cmd = .createSessionLabel(newValue)}
   }
 
   public var updateSessionLabel: Bossanova_V1_UpdateSessionLabelCommand {
     get {
-      if case .updateSessionLabel(let v)? = _storage._cmd {return v}
+      if case .updateSessionLabel(let v)? = cmd {return v}
       return Bossanova_V1_UpdateSessionLabelCommand()
     }
-    set {_uniqueStorage()._cmd = .updateSessionLabel(newValue)}
+    set {cmd = .updateSessionLabel(newValue)}
   }
 
   public var deleteSessionLabel: Bossanova_V1_DeleteSessionLabelCommand {
     get {
-      if case .deleteSessionLabel(let v)? = _storage._cmd {return v}
+      if case .deleteSessionLabel(let v)? = cmd {return v}
       return Bossanova_V1_DeleteSessionLabelCommand()
     }
-    set {_uniqueStorage()._cmd = .deleteSessionLabel(newValue)}
+    set {cmd = .deleteSessionLabel(newValue)}
   }
 
   public var setSessionLabels: Bossanova_V1_SetSessionLabelsCommand {
     get {
-      if case .setSessionLabels(let v)? = _storage._cmd {return v}
+      if case .setSessionLabels(let v)? = cmd {return v}
       return Bossanova_V1_SetSessionLabelsCommand()
     }
-    set {_uniqueStorage()._cmd = .setSessionLabels(newValue)}
+    set {cmd = .setSessionLabels(newValue)}
   }
 
   /// bosso → daemon: list a session's trashed chats. Replies
   /// CommandResult{list_trashed_chats}.
   public var listTrashedChats: Bossanova_V1_ListTrashedChatsCommand {
     get {
-      if case .listTrashedChats(let v)? = _storage._cmd {return v}
+      if case .listTrashedChats(let v)? = cmd {return v}
       return Bossanova_V1_ListTrashedChatsCommand()
     }
-    set {_uniqueStorage()._cmd = .listTrashedChats(newValue)}
+    set {cmd = .listTrashedChats(newValue)}
   }
 
   /// bosso → daemon: take a chat out of its session's trash. Replies
   /// CommandResult{restore_chat}.
   public var restoreChat: Bossanova_V1_RestoreChatCommand {
     get {
-      if case .restoreChat(let v)? = _storage._cmd {return v}
+      if case .restoreChat(let v)? = cmd {return v}
       return Bossanova_V1_RestoreChatCommand()
     }
-    set {_uniqueStorage()._cmd = .restoreChat(newValue)}
+    set {cmd = .restoreChat(newValue)}
   }
 
   /// bosso → daemon: the owning user's device roster head advanced. Carries
   /// only head coordinates; the daemon fetches and verifies entries itself.
   public var deviceRosterChanged: Bossanova_V1_DeviceRosterChangedCommand {
     get {
-      if case .deviceRosterChanged(let v)? = _storage._cmd {return v}
+      if case .deviceRosterChanged(let v)? = cmd {return v}
       return Bossanova_V1_DeviceRosterChangedCommand()
     }
-    set {_uniqueStorage()._cmd = .deviceRosterChanged(newValue)}
+    set {cmd = .deviceRosterChanged(newValue)}
   }
 
   /// bosso → daemon: a new device join request was created for the owning
   /// user. Carries only the request id; the daemon fetches and verifies it.
   public var deviceJoinRequested: Bossanova_V1_DeviceJoinRequestedCommand {
     get {
-      if case .deviceJoinRequested(let v)? = _storage._cmd {return v}
+      if case .deviceJoinRequested(let v)? = cmd {return v}
       return Bossanova_V1_DeviceJoinRequestedCommand()
     }
-    set {_uniqueStorage()._cmd = .deviceJoinRequested(newValue)}
+    set {cmd = .deviceJoinRequested(newValue)}
   }
 
   /// bosso → daemon: seal the session's hosted proof page key at one head to
@@ -1112,27 +1080,27 @@ public nonisolated struct Bossanova_V1_OrchestratorCommand: @unchecked Sendable 
   /// is required). Replies CommandResult{get_proof_page_key}.
   public var getProofPageKey: Bossanova_V1_GetProofPageKeyCommand {
     get {
-      if case .getProofPageKey(let v)? = _storage._cmd {return v}
+      if case .getProofPageKey(let v)? = cmd {return v}
       return Bossanova_V1_GetProofPageKeyCommand()
     }
-    set {_uniqueStorage()._cmd = .getProofPageKey(newValue)}
+    set {cmd = .getProofPageKey(newValue)}
   }
 
   /// bosso → daemon: read a repo setup projection. Replies CommandResult{get_repo_setup}.
   public var getRepoSetup: Bossanova_V1_GetRepoSetupCommand {
     get {
-      if case .getRepoSetup(let v)? = _storage._cmd {return v}
+      if case .getRepoSetup(let v)? = cmd {return v}
       return Bossanova_V1_GetRepoSetupCommand()
     }
-    set {_uniqueStorage()._cmd = .getRepoSetup(newValue)}
+    set {cmd = .getRepoSetup(newValue)}
   }
 
   public var organizationRosterHead: Bossanova_V1_OrganizationRosterHeadCommand {
     get {
-      if case .organizationRosterHead(let v)? = _storage._cmd {return v}
+      if case .organizationRosterHead(let v)? = cmd {return v}
       return Bossanova_V1_OrganizationRosterHeadCommand()
     }
-    set {_uniqueStorage()._cmd = .organizationRosterHead(newValue)}
+    set {cmd = .organizationRosterHead(newValue)}
   }
 
   /// bosso → daemon: the complete set of organization IDs that currently have
@@ -1145,10 +1113,10 @@ public nonisolated struct Bossanova_V1_OrchestratorCommand: @unchecked Sendable 
   /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
   public var syncSessionWebhookFullOrgs: Bossanova_V1_SyncSessionWebhookFullOrgsCommand {
     get {
-      if case .syncSessionWebhookFullOrgs(let v)? = _storage._cmd {return v}
+      if case .syncSessionWebhookFullOrgs(let v)? = cmd {return v}
       return Bossanova_V1_SyncSessionWebhookFullOrgsCommand()
     }
-    set {_uniqueStorage()._cmd = .syncSessionWebhookFullOrgs(newValue)}
+    set {cmd = .syncSessionWebhookFullOrgs(newValue)}
   }
 
   /// bosso → daemon: drop the local copy of a synced agent account that was
@@ -1158,10 +1126,10 @@ public nonisolated struct Bossanova_V1_OrchestratorCommand: @unchecked Sendable 
   /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
   public var removeSyncedAgentAccount: Bossanova_V1_RemoveSyncedAgentAccountCommand {
     get {
-      if case .removeSyncedAgentAccount(let v)? = _storage._cmd {return v}
+      if case .removeSyncedAgentAccount(let v)? = cmd {return v}
       return Bossanova_V1_RemoveSyncedAgentAccountCommand()
     }
-    set {_uniqueStorage()._cmd = .removeSyncedAgentAccount(newValue)}
+    set {cmd = .removeSyncedAgentAccount(newValue)}
   }
 
   /// bosso → daemon: take back a reply the daemon holds for a chat. Replies
@@ -1171,10 +1139,10 @@ public nonisolated struct Bossanova_V1_OrchestratorCommand: @unchecked Sendable 
   /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
   public var withdrawHeldReply: Bossanova_V1_WithdrawHeldReplyCommand {
     get {
-      if case .withdrawHeldReply(let v)? = _storage._cmd {return v}
+      if case .withdrawHeldReply(let v)? = cmd {return v}
       return Bossanova_V1_WithdrawHeldReplyCommand()
     }
-    set {_uniqueStorage()._cmd = .withdrawHeldReply(newValue)}
+    set {cmd = .withdrawHeldReply(newValue)}
   }
 
   /// bosso → daemon: the agents that can be added here, and how far each is.
@@ -1184,29 +1152,29 @@ public nonisolated struct Bossanova_V1_OrchestratorCommand: @unchecked Sendable 
   /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
   public var listAddableAgents: Bossanova_V1_ListAddableAgentsCommand {
     get {
-      if case .listAddableAgents(let v)? = _storage._cmd {return v}
+      if case .listAddableAgents(let v)? = cmd {return v}
       return Bossanova_V1_ListAddableAgentsCommand()
     }
-    set {_uniqueStorage()._cmd = .listAddableAgents(newValue)}
+    set {cmd = .listAddableAgents(newValue)}
   }
 
   /// bosso → daemon: add an agent, or save a variable for one. Replies
   /// CommandResult{save_agent}.
   public var saveAgent: Bossanova_V1_SaveAgentCommand {
     get {
-      if case .saveAgent(let v)? = _storage._cmd {return v}
+      if case .saveAgent(let v)? = cmd {return v}
       return Bossanova_V1_SaveAgentCommand()
     }
-    set {_uniqueStorage()._cmd = .saveAgent(newValue)}
+    set {cmd = .saveAgent(newValue)}
   }
 
   /// bosso → daemon: take away an added agent. Replies with a bare ok.
   public var removeAgent: Bossanova_V1_RemoveAgentCommand {
     get {
-      if case .removeAgent(let v)? = _storage._cmd {return v}
+      if case .removeAgent(let v)? = cmd {return v}
       return Bossanova_V1_RemoveAgentCommand()
     }
-    set {_uniqueStorage()._cmd = .removeAgent(newValue)}
+    set {cmd = .removeAgent(newValue)}
   }
 
   /// bosso → daemon: what Bossanova software runs here. This command and the
@@ -1216,28 +1184,28 @@ public nonisolated struct Bossanova_V1_OrchestratorCommand: @unchecked Sendable 
   /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
   public var getDaemonSoftware: Bossanova_V1_GetDaemonSoftwareCommand {
     get {
-      if case .getDaemonSoftware(let v)? = _storage._cmd {return v}
+      if case .getDaemonSoftware(let v)? = cmd {return v}
       return Bossanova_V1_GetDaemonSoftwareCommand()
     }
-    set {_uniqueStorage()._cmd = .getDaemonSoftware(newValue)}
+    set {cmd = .getDaemonSoftware(newValue)}
   }
 
   /// bosso → daemon: install the newest release and restart into it.
   public var updateDaemonSoftware: Bossanova_V1_UpdateDaemonSoftwareCommand {
     get {
-      if case .updateDaemonSoftware(let v)? = _storage._cmd {return v}
+      if case .updateDaemonSoftware(let v)? = cmd {return v}
       return Bossanova_V1_UpdateDaemonSoftwareCommand()
     }
-    set {_uniqueStorage()._cmd = .updateDaemonSoftware(newValue)}
+    set {cmd = .updateDaemonSoftware(newValue)}
   }
 
   /// bosso → daemon: restart on the version there is.
   public var restartDaemon: Bossanova_V1_RestartDaemonCommand {
     get {
-      if case .restartDaemon(let v)? = _storage._cmd {return v}
+      if case .restartDaemon(let v)? = cmd {return v}
       return Bossanova_V1_RestartDaemonCommand()
     }
-    set {_uniqueStorage()._cmd = .restartDaemon(newValue)}
+    set {cmd = .restartDaemon(newValue)}
   }
 
   /// bosso → daemon: sign in to an agent's provider. These four are additive:
@@ -1247,35 +1215,35 @@ public nonisolated struct Bossanova_V1_OrchestratorCommand: @unchecked Sendable 
   /// All but the last reply CommandResult{agent_sign_in}.
   public var startAgentSignIn: Bossanova_V1_StartAgentSignInCommand {
     get {
-      if case .startAgentSignIn(let v)? = _storage._cmd {return v}
+      if case .startAgentSignIn(let v)? = cmd {return v}
       return Bossanova_V1_StartAgentSignInCommand()
     }
-    set {_uniqueStorage()._cmd = .startAgentSignIn(newValue)}
+    set {cmd = .startAgentSignIn(newValue)}
   }
 
   public var getAgentSignIn: Bossanova_V1_GetAgentSignInCommand {
     get {
-      if case .getAgentSignIn(let v)? = _storage._cmd {return v}
+      if case .getAgentSignIn(let v)? = cmd {return v}
       return Bossanova_V1_GetAgentSignInCommand()
     }
-    set {_uniqueStorage()._cmd = .getAgentSignIn(newValue)}
+    set {cmd = .getAgentSignIn(newValue)}
   }
 
   public var submitAgentSignInCode: Bossanova_V1_SubmitAgentSignInCodeCommand {
     get {
-      if case .submitAgentSignInCode(let v)? = _storage._cmd {return v}
+      if case .submitAgentSignInCode(let v)? = cmd {return v}
       return Bossanova_V1_SubmitAgentSignInCodeCommand()
     }
-    set {_uniqueStorage()._cmd = .submitAgentSignInCode(newValue)}
+    set {cmd = .submitAgentSignInCode(newValue)}
   }
 
   /// Replies with a bare ok.
   public var cancelAgentSignIn: Bossanova_V1_CancelAgentSignInCommand {
     get {
-      if case .cancelAgentSignIn(let v)? = _storage._cmd {return v}
+      if case .cancelAgentSignIn(let v)? = cmd {return v}
       return Bossanova_V1_CancelAgentSignInCommand()
     }
-    set {_uniqueStorage()._cmd = .cancelAgentSignIn(newValue)}
+    set {cmd = .cancelAgentSignIn(newValue)}
   }
 
   /// bosso → daemon: answer a human task. Replies CommandResult{human_task}.
@@ -1284,30 +1252,30 @@ public nonisolated struct Bossanova_V1_OrchestratorCommand: @unchecked Sendable 
   /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
   public var answerHumanTask: Bossanova_V1_AnswerHumanTaskCommand {
     get {
-      if case .answerHumanTask(let v)? = _storage._cmd {return v}
+      if case .answerHumanTask(let v)? = cmd {return v}
       return Bossanova_V1_AnswerHumanTaskCommand()
     }
-    set {_uniqueStorage()._cmd = .answerHumanTask(newValue)}
+    set {cmd = .answerHumanTask(newValue)}
   }
 
   /// bosso → daemon: close a human task without an answer. Replies
   /// CommandResult{human_task}.
   public var cancelHumanTask: Bossanova_V1_CancelHumanTaskCommand {
     get {
-      if case .cancelHumanTask(let v)? = _storage._cmd {return v}
+      if case .cancelHumanTask(let v)? = cmd {return v}
       return Bossanova_V1_CancelHumanTaskCommand()
     }
-    set {_uniqueStorage()._cmd = .cancelHumanTask(newValue)}
+    set {cmd = .cancelHumanTask(newValue)}
   }
 
   /// bosso → daemon: hand an open human task to a member. Replies
   /// CommandResult{human_task}.
   public var assignHumanTask: Bossanova_V1_AssignHumanTaskCommand {
     get {
-      if case .assignHumanTask(let v)? = _storage._cmd {return v}
+      if case .assignHumanTask(let v)? = cmd {return v}
       return Bossanova_V1_AssignHumanTaskCommand()
     }
-    set {_uniqueStorage()._cmd = .assignHumanTask(newValue)}
+    set {cmd = .assignHumanTask(newValue)}
   }
 
   /// bosso → daemon: read part of a file sent with a message. Replies
@@ -1316,10 +1284,10 @@ public nonisolated struct Bossanova_V1_OrchestratorCommand: @unchecked Sendable 
   /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
   public var readChatFile: Bossanova_V1_ReadChatFileCommand {
     get {
-      if case .readChatFile(let v)? = _storage._cmd {return v}
+      if case .readChatFile(let v)? = cmd {return v}
       return Bossanova_V1_ReadChatFileCommand()
     }
-    set {_uniqueStorage()._cmd = .readChatFile(newValue)}
+    set {cmd = .readChatFile(newValue)}
   }
 
   /// bosso → daemon: the merge order of a repository, and the run that merges
@@ -1327,29 +1295,50 @@ public nonisolated struct Bossanova_V1_OrchestratorCommand: @unchecked Sendable 
   /// answer unsupported.
   public var getMergeOrder: Bossanova_V1_GetMergeOrderCommand {
     get {
-      if case .getMergeOrder(let v)? = _storage._cmd {return v}
+      if case .getMergeOrder(let v)? = cmd {return v}
       return Bossanova_V1_GetMergeOrderCommand()
     }
-    set {_uniqueStorage()._cmd = .getMergeOrder(newValue)}
+    set {cmd = .getMergeOrder(newValue)}
   }
 
   public var runMergeOrder: Bossanova_V1_RunMergeOrderCommand {
     get {
-      if case .runMergeOrder(let v)? = _storage._cmd {return v}
+      if case .runMergeOrder(let v)? = cmd {return v}
       return Bossanova_V1_RunMergeOrderCommand()
     }
-    set {_uniqueStorage()._cmd = .runMergeOrder(newValue)}
+    set {cmd = .runMergeOrder(newValue)}
+  }
+
+  /// bosso → daemon: a message from another computer of the same person, which
+  /// bosso cannot read. Replies CommandResult{peer_message}. This command and
+  /// the next are additive: older daemons answer unsupported.
+  public var peerMessage: Bossanova_V1_PeerMessage {
+    get {
+      if case .peerMessage(let v)? = cmd {return v}
+      return Bossanova_V1_PeerMessage()
+    }
+    set {cmd = .peerMessage(newValue)}
+  }
+
+  /// bosso → daemon: which sessions another computer could take. Replies
+  /// CommandResult{check_session_moves}.
+  public var checkSessionMoves: Bossanova_V1_CheckSessionMovesCommand {
+    get {
+      if case .checkSessionMoves(let v)? = cmd {return v}
+      return Bossanova_V1_CheckSessionMovesCommand()
+    }
+    set {cmd = .checkSessionMoves(newValue)}
   }
 
   /// Signed authorization from a locally approved viewer device (BOS-2511).
   public var viewerSignature: Bossanova_V1_ViewerCommandSignature {
-    get {_storage._viewerSignature ?? Bossanova_V1_ViewerCommandSignature()}
-    set {_uniqueStorage()._viewerSignature = newValue}
+    get {_viewerSignature ?? Bossanova_V1_ViewerCommandSignature()}
+    set {_viewerSignature = newValue}
   }
   /// Returns true if `viewerSignature` has been explicitly set.
-  public var hasViewerSignature: Bool {_storage._viewerSignature != nil}
+  public var hasViewerSignature: Bool {self._viewerSignature != nil}
   /// Clears the value of `viewerSignature`. Subsequent reads from it will return its default value.
-  public mutating func clearViewerSignature() {_uniqueStorage()._viewerSignature = nil}
+  public mutating func clearViewerSignature() {self._viewerSignature = nil}
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -1357,26 +1346,14 @@ public nonisolated struct Bossanova_V1_OrchestratorCommand: @unchecked Sendable 
     case stop(Bossanova_V1_StopSessionCommand)
     case pause(Bossanova_V1_PauseSessionCommand)
     case resume(Bossanova_V1_ResumeSessionCommand)
-    /// Coordinated transfer protocol (decision #14 in the design doc).
+    /// bosso → daemon: move a session to another computer of its owner. The
+    /// daemon that has the session does the whole of it, and answers once it has
+    /// started.
     case transfer(Bossanova_V1_TransferSessionCommand)
     case webhook(Bossanova_V1_WebhookEvent)
     /// bosso → daemon: start streaming stdout for a session. Replies flow as
     /// SessionAttachChunk events on the daemon→orchestrator side.
     case attach(Bossanova_V1_AttachSessionCommand)
-    /// Second half of the coordinated transfer protocol (decision #14). Sent
-    /// by bosso to the SOURCE daemon after the target's CommandResult has
-    /// confirmed a successful resume. The source DELETEs its copy and ACKs
-    /// with CommandResult{Ok:true}; this is the only place the UI's "one
-    /// copy visible" invariant transitions the visible session from source
-    /// to target.
-    case transferConfirmed(Bossanova_V1_TransferConfirmed)
-    /// Rollback leg of the coordinated transfer protocol (decision #14).
-    /// Sent by bosso to EITHER the source (clear transferring_to → session
-    /// reappears) or the target (if it already CREATEd → delete the copy)
-    /// when any earlier step fails. Idempotent: a daemon that never saw a
-    /// matching transferring_to / transferring_from ACKs Ok:true with
-    /// no-op.
-    case transferCancel(Bossanova_V1_TransferCancel)
     /// bosso → daemon: bring a chat's tmux+claude back to life. Replies
     /// with CommandResult{WakeChatResult} carrying the Outcome enum.
     case wakeChat(Bossanova_V1_WakeChatCommand)
@@ -1637,52 +1614,67 @@ public nonisolated struct Bossanova_V1_OrchestratorCommand: @unchecked Sendable 
     /// answer unsupported.
     case getMergeOrder(Bossanova_V1_GetMergeOrderCommand)
     case runMergeOrder(Bossanova_V1_RunMergeOrderCommand)
+    /// bosso → daemon: a message from another computer of the same person, which
+    /// bosso cannot read. Replies CommandResult{peer_message}. This command and
+    /// the next are additive: older daemons answer unsupported.
+    case peerMessage(Bossanova_V1_PeerMessage)
+    /// bosso → daemon: which sessions another computer could take. Replies
+    /// CommandResult{check_session_moves}.
+    case checkSessionMoves(Bossanova_V1_CheckSessionMovesCommand)
 
   }
 
   public init() {}
 
-  fileprivate var _storage = _StorageClass.defaultInstance
+  fileprivate var _viewerSignature: Bossanova_V1_ViewerCommandSignature? = nil
 }
 
 /// A control command authorized by a locally approved viewer device (BOS-2511).
-public nonisolated struct Bossanova_V1_ViewerCommandStatement: Sendable {
+public nonisolated struct Bossanova_V1_ViewerCommandStatement: @unchecked Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  public var daemonID: String = String()
+  public var daemonID: String {
+    get {_storage._daemonID}
+    set {_uniqueStorage()._daemonID = newValue}
+  }
 
-  public var viewerDeviceID: String = String()
+  public var viewerDeviceID: String {
+    get {_storage._viewerDeviceID}
+    set {_uniqueStorage()._viewerDeviceID = newValue}
+  }
 
   /// 16 random bytes
-  public var nonce: Data = Data()
+  public var nonce: Data {
+    get {_storage._nonce}
+    set {_uniqueStorage()._nonce = newValue}
+  }
 
   public var issuedAt: SwiftProtobuf.Google_Protobuf_Timestamp {
-    get {_issuedAt ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
-    set {_issuedAt = newValue}
+    get {_storage._issuedAt ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+    set {_uniqueStorage()._issuedAt = newValue}
   }
   /// Returns true if `issuedAt` has been explicitly set.
-  public var hasIssuedAt: Bool {self._issuedAt != nil}
+  public var hasIssuedAt: Bool {_storage._issuedAt != nil}
   /// Clears the value of `issuedAt`. Subsequent reads from it will return its default value.
-  public mutating func clearIssuedAt() {self._issuedAt = nil}
+  public mutating func clearIssuedAt() {_uniqueStorage()._issuedAt = nil}
 
   /// command_id and viewer_signature unset
   public var command: Bossanova_V1_OrchestratorCommand {
-    get {_command ?? Bossanova_V1_OrchestratorCommand()}
-    set {_command = newValue}
+    get {_storage._command ?? Bossanova_V1_OrchestratorCommand()}
+    set {_uniqueStorage()._command = newValue}
   }
   /// Returns true if `command` has been explicitly set.
-  public var hasCommand: Bool {self._command != nil}
+  public var hasCommand: Bool {_storage._command != nil}
   /// Clears the value of `command`. Subsequent reads from it will return its default value.
-  public mutating func clearCommand() {self._command = nil}
+  public mutating func clearCommand() {_uniqueStorage()._command = nil}
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
 
-  fileprivate var _issuedAt: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
-  fileprivate var _command: Bossanova_V1_OrchestratorCommand? = nil
+  fileprivate var _storage = _StorageClass.defaultInstance
 }
 
 public nonisolated struct Bossanova_V1_ViewerCommandSignature: Sendable {
@@ -2430,15 +2422,6 @@ public nonisolated struct Bossanova_V1_CommandResult: @unchecked Sendable {
     set {_uniqueStorage()._payload = .session(newValue)}
   }
 
-  /// Transfer target confirms RESUME with this payload (decision #14).
-  public var transferConfirmed: Bossanova_V1_TransferConfirmed {
-    get {
-      if case .transferConfirmed(let v)? = _storage._payload {return v}
-      return Bossanova_V1_TransferConfirmed()
-    }
-    set {_uniqueStorage()._payload = .transferConfirmed(newValue)}
-  }
-
   /// WakeChat returns the Outcome enum + the persisted tmux session name.
   public var wakeChat: Bossanova_V1_WakeChatResult {
     get {
@@ -2984,6 +2967,24 @@ public nonisolated struct Bossanova_V1_CommandResult: @unchecked Sendable {
     set {_uniqueStorage()._payload = .mergeOrder(newValue)}
   }
 
+  /// Reply to peer_message: the other computer's sealed answer.
+  public var peerMessage: Bossanova_V1_PeerMessage {
+    get {
+      if case .peerMessage(let v)? = _storage._payload {return v}
+      return Bossanova_V1_PeerMessage()
+    }
+    set {_uniqueStorage()._payload = .peerMessage(newValue)}
+  }
+
+  /// Reply to check_session_moves (reuses daemon.proto type).
+  public var checkSessionMoves: Bossanova_V1_CheckSessionMovesResponse {
+    get {
+      if case .checkSessionMoves(let v)? = _storage._payload {return v}
+      return Bossanova_V1_CheckSessionMovesResponse()
+    }
+    set {_uniqueStorage()._payload = .checkSessionMoves(newValue)}
+  }
+
   /// Populated when ok == false. Lets bosso map structured failures
   /// (CodeNotFound, CodeFailedPrecondition, …) without string-prefix games.
   public var errorCode: Bossanova_V1_CommandResult.ErrorCode {
@@ -3032,8 +3033,6 @@ public nonisolated struct Bossanova_V1_CommandResult: @unchecked Sendable {
   public nonisolated enum OneOf_Payload: Equatable, Sendable {
     /// Stop/Pause/Resume return the updated Session.
     case session(Bossanova_V1_Session)
-    /// Transfer target confirms RESUME with this payload (decision #14).
-    case transferConfirmed(Bossanova_V1_TransferConfirmed)
     /// WakeChat returns the Outcome enum + the persisted tmux session name.
     case wakeChat(Bossanova_V1_WakeChatResult)
     /// RecordChat returns the created/resumed chat.
@@ -3166,6 +3165,10 @@ public nonisolated struct Bossanova_V1_CommandResult: @unchecked Sendable {
     case readChatFile(Bossanova_V1_ReadChatFileResponse)
     /// Reply to get_merge_order and run_merge_order (reuses daemon.proto type).
     case mergeOrder(Bossanova_V1_GetMergeOrderResponse)
+    /// Reply to peer_message: the other computer's sealed answer.
+    case peerMessage(Bossanova_V1_PeerMessage)
+    /// Reply to check_session_moves (reuses daemon.proto type).
+    case checkSessionMoves(Bossanova_V1_CheckSessionMovesResponse)
 
   }
 
@@ -3834,6 +3837,9 @@ public nonisolated struct Bossanova_V1_SwitchAgentAccountCommand: Sendable {
 
   /// interrupt a mid-turn (WORKING) chat
   public var force: Bool = false
+
+  /// Mirrors SwitchSessionAgentAccountRequest.continue_with_agent.
+  public var continueWithAgent: String = String()
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -5996,11 +6002,7 @@ public nonisolated struct Bossanova_V1_ReadChatFileCommand: Sendable {
   public init() {}
 }
 
-/// TransferSessionCommand asks a daemon to take part in a coordinated transfer
-/// protocol (decision #14). Source daemon receives this first, pauses, emits a
-/// SessionDelta with transferring_to set. Target daemon then receives it,
-/// creates the session with transferring_from set, resumes, and replies with
-/// CommandResult{TransferConfirmed}.
+/// TransferSessionCommand mirrors daemon.proto's MoveSessionToComputerRequest.
 public nonisolated struct Bossanova_V1_TransferSessionCommand: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -6017,8 +6019,7 @@ public nonisolated struct Bossanova_V1_TransferSessionCommand: Sendable {
   public init() {}
 }
 
-/// TransferConfirmed is the payload sent by the target daemon on successful
-/// resume. Bosso uses this to tell the source daemon to DELETE its copy.
+/// No longer sent.
 public nonisolated struct Bossanova_V1_TransferConfirmed: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -6033,9 +6034,7 @@ public nonisolated struct Bossanova_V1_TransferConfirmed: Sendable {
   public init() {}
 }
 
-/// TransferCancel is emitted by the source daemon (or by bosso to the source)
-/// when any step of the coordinated transfer fails. Clears the
-/// transferring_to marker so the session becomes visible on the source again.
+/// No longer sent.
 public nonisolated struct Bossanova_V1_TransferCancel: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -6044,6 +6043,21 @@ public nonisolated struct Bossanova_V1_TransferCancel: Sendable {
   public var sessionID: String = String()
 
   public var reason: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// CheckSessionMovesCommand mirrors daemon.proto's CheckSessionMovesRequest.
+public nonisolated struct Bossanova_V1_CheckSessionMovesCommand: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var targetDaemonID: String = String()
+
+  public var sessionIds: [String] = []
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -7960,12 +7974,1947 @@ nonisolated extension Bossanova_V1_DaemonEvent: SwiftProtobuf.Message, SwiftProt
 
 nonisolated extension Bossanova_V1_OrchestratorCommand: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".OrchestratorCommand"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}command_id\0\u{1}stop\0\u{1}pause\0\u{1}resume\0\u{1}transfer\0\u{1}webhook\0\u{1}attach\0\u{3}transfer_confirmed\0\u{3}transfer_cancel\0\u{3}wake_chat\0\u{1}merge\0\u{1}archive\0\u{3}record_chat\0\u{3}delete_chat\0\u{3}create_session\0\u{3}list_repos\0\u{3}list_agents\0\u{3}list_repo_prs\0\u{3}list_tracker_issues\0\u{3}get_chat_transcript\0\u{3}send_chat_message\0\u{3}switch_account\0\u{3}list_accounts\0\u{3}get_repo\0\u{3}update_repo\0\u{3}remove_repo\0\u{3}list_cron_jobs\0\u{3}create_cron_job\0\u{3}update_cron_job\0\u{3}delete_cron_job\0\u{3}run_cron_job_now\0\u{3}add_account\0\u{3}refresh_account\0\u{3}update_account\0\u{3}remove_account\0\u{3}test_account\0\u{3}list_chats\0\u{3}get_session_statuses\0\u{3}list_check_snapshots\0\u{3}list_plugins\0\u{3}get_cron_job\0\u{3}repair_doctor\0\u{3}close_session\0\u{3}resurrect_session\0\u{3}remove_session\0\u{3}empty_trash\0\u{3}retry_session\0\u{3}update_session\0\u{3}link_session_pr\0\u{3}update_chat_title\0\u{3}report_chat_status\0\u{3}create_github_callback\0\u{3}list_github_callbacks\0\u{3}delete_github_callback\0\u{3}create_note\0\u{3}get_note\0\u{3}list_notes\0\u{3}update_note\0\u{3}delete_note\0\u{1}broadcast\0\u{3}get_chat_statuses\0\u{3}command_cancel\0\u{3}move_session\0\u{3}launch_trigger_session\0\u{3}run_trigger_gate\0\u{4}\u{3}dismiss_session_alert\0\u{3}resume_session_run\0\u{3}operator_merge_session\0\u{3}apply_agent_account_sync\0\u{3}apply_agent_account_usage\0\u{3}agent_credential_available\0\u{3}agent_credential_devices_changed\0\u{3}send_back_to_repair\0\u{3}get_session_timeline\0\u{3}get_daemon_settings\0\u{3}update_daemon_settings\0\u{3}list_agent_models\0\u{4}\u{b}answer_chat_question\0\u{3}stop_chat\0\u{3}start_session_serve\0\u{3}stop_session_serve\0\u{3}list_session_labels\0\u{3}create_session_label\0\u{3}update_session_label\0\u{3}delete_session_label\0\u{3}set_session_labels\0\u{3}list_trashed_chats\0\u{3}restore_chat\0\u{3}device_roster_changed\0\u{3}device_join_requested\0\u{3}viewer_signature\0\u{3}get_proof_page_key\0\u{3}get_repo_setup\0\u{3}organization_roster_head\0\u{3}sync_session_webhook_full_orgs\0\u{3}remove_synced_agent_account\0\u{3}withdraw_held_reply\0\u{3}list_addable_agents\0\u{3}save_agent\0\u{3}remove_agent\0\u{3}get_daemon_software\0\u{3}update_daemon_software\0\u{3}restart_daemon\0\u{3}start_agent_sign_in\0\u{3}get_agent_sign_in\0\u{3}submit_agent_sign_in_code\0\u{3}cancel_agent_sign_in\0\u{3}answer_human_task\0\u{3}cancel_human_task\0\u{3}assign_human_task\0\u{3}read_chat_file\0\u{3}get_merge_order\0\u{3}run_merge_order\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}command_id\0\u{1}stop\0\u{1}pause\0\u{1}resume\0\u{1}transfer\0\u{1}webhook\0\u{1}attach\0\u{4}\u{3}wake_chat\0\u{1}merge\0\u{1}archive\0\u{3}record_chat\0\u{3}delete_chat\0\u{3}create_session\0\u{3}list_repos\0\u{3}list_agents\0\u{3}list_repo_prs\0\u{3}list_tracker_issues\0\u{3}get_chat_transcript\0\u{3}send_chat_message\0\u{3}switch_account\0\u{3}list_accounts\0\u{3}get_repo\0\u{3}update_repo\0\u{3}remove_repo\0\u{3}list_cron_jobs\0\u{3}create_cron_job\0\u{3}update_cron_job\0\u{3}delete_cron_job\0\u{3}run_cron_job_now\0\u{3}add_account\0\u{3}refresh_account\0\u{3}update_account\0\u{3}remove_account\0\u{3}test_account\0\u{3}list_chats\0\u{3}get_session_statuses\0\u{3}list_check_snapshots\0\u{3}list_plugins\0\u{3}get_cron_job\0\u{3}repair_doctor\0\u{3}close_session\0\u{3}resurrect_session\0\u{3}remove_session\0\u{3}empty_trash\0\u{3}retry_session\0\u{3}update_session\0\u{3}link_session_pr\0\u{3}update_chat_title\0\u{3}report_chat_status\0\u{3}create_github_callback\0\u{3}list_github_callbacks\0\u{3}delete_github_callback\0\u{3}create_note\0\u{3}get_note\0\u{3}list_notes\0\u{3}update_note\0\u{3}delete_note\0\u{1}broadcast\0\u{3}get_chat_statuses\0\u{3}command_cancel\0\u{3}move_session\0\u{3}launch_trigger_session\0\u{3}run_trigger_gate\0\u{4}\u{3}dismiss_session_alert\0\u{3}resume_session_run\0\u{3}operator_merge_session\0\u{3}apply_agent_account_sync\0\u{3}apply_agent_account_usage\0\u{3}agent_credential_available\0\u{3}agent_credential_devices_changed\0\u{3}send_back_to_repair\0\u{3}get_session_timeline\0\u{3}get_daemon_settings\0\u{3}update_daemon_settings\0\u{3}list_agent_models\0\u{4}\u{b}answer_chat_question\0\u{3}stop_chat\0\u{3}start_session_serve\0\u{3}stop_session_serve\0\u{3}list_session_labels\0\u{3}create_session_label\0\u{3}update_session_label\0\u{3}delete_session_label\0\u{3}set_session_labels\0\u{3}list_trashed_chats\0\u{3}restore_chat\0\u{3}device_roster_changed\0\u{3}device_join_requested\0\u{3}viewer_signature\0\u{3}get_proof_page_key\0\u{3}get_repo_setup\0\u{3}organization_roster_head\0\u{3}sync_session_webhook_full_orgs\0\u{3}remove_synced_agent_account\0\u{3}withdraw_held_reply\0\u{3}list_addable_agents\0\u{3}save_agent\0\u{3}remove_agent\0\u{3}get_daemon_software\0\u{3}update_daemon_software\0\u{3}restart_daemon\0\u{3}start_agent_sign_in\0\u{3}get_agent_sign_in\0\u{3}submit_agent_sign_in_code\0\u{3}cancel_agent_sign_in\0\u{3}answer_human_task\0\u{3}cancel_human_task\0\u{3}assign_human_task\0\u{3}read_chat_file\0\u{3}get_merge_order\0\u{3}run_merge_order\0\u{3}peer_message\0\u{3}check_session_moves\0\u{b}transfer_confirmed\0\u{b}transfer_cancel\0\u{c}\u{8}\u{1}\u{c}\u{9}\u{1}")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.commandID) }()
+      case 2: try {
+        var v: Bossanova_V1_StopSessionCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .stop(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .stop(v)
+        }
+      }()
+      case 3: try {
+        var v: Bossanova_V1_PauseSessionCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .pause(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .pause(v)
+        }
+      }()
+      case 4: try {
+        var v: Bossanova_V1_ResumeSessionCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .resume(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .resume(v)
+        }
+      }()
+      case 5: try {
+        var v: Bossanova_V1_TransferSessionCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .transfer(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .transfer(v)
+        }
+      }()
+      case 6: try {
+        var v: Bossanova_V1_WebhookEvent?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .webhook(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .webhook(v)
+        }
+      }()
+      case 7: try {
+        var v: Bossanova_V1_AttachSessionCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .attach(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .attach(v)
+        }
+      }()
+      case 10: try {
+        var v: Bossanova_V1_WakeChatCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .wakeChat(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .wakeChat(v)
+        }
+      }()
+      case 11: try {
+        var v: Bossanova_V1_MergeSessionCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .merge(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .merge(v)
+        }
+      }()
+      case 12: try {
+        var v: Bossanova_V1_ArchiveSessionCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .archive(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .archive(v)
+        }
+      }()
+      case 13: try {
+        var v: Bossanova_V1_RecordChatCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .recordChat(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .recordChat(v)
+        }
+      }()
+      case 14: try {
+        var v: Bossanova_V1_DeleteChatCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .deleteChat(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .deleteChat(v)
+        }
+      }()
+      case 15: try {
+        var v: Bossanova_V1_CreateSessionCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .createSession(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .createSession(v)
+        }
+      }()
+      case 16: try {
+        var v: Bossanova_V1_ListReposCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .listRepos(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .listRepos(v)
+        }
+      }()
+      case 17: try {
+        var v: Bossanova_V1_ListAgentsCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .listAgents(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .listAgents(v)
+        }
+      }()
+      case 18: try {
+        var v: Bossanova_V1_ListRepoPRsCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .listRepoPrs(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .listRepoPrs(v)
+        }
+      }()
+      case 19: try {
+        var v: Bossanova_V1_ListTrackerIssuesCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .listTrackerIssues(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .listTrackerIssues(v)
+        }
+      }()
+      case 20: try {
+        var v: Bossanova_V1_GetChatTranscriptCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .getChatTranscript(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .getChatTranscript(v)
+        }
+      }()
+      case 21: try {
+        var v: Bossanova_V1_SendChatMessageCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .sendChatMessage(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .sendChatMessage(v)
+        }
+      }()
+      case 22: try {
+        var v: Bossanova_V1_SwitchAgentAccountCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .switchAccount(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .switchAccount(v)
+        }
+      }()
+      case 23: try {
+        var v: Bossanova_V1_ListAgentAccountsCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .listAccounts(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .listAccounts(v)
+        }
+      }()
+      case 24: try {
+        var v: Bossanova_V1_GetRepoCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .getRepo(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .getRepo(v)
+        }
+      }()
+      case 25: try {
+        var v: Bossanova_V1_UpdateRepoCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .updateRepo(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .updateRepo(v)
+        }
+      }()
+      case 26: try {
+        var v: Bossanova_V1_RemoveRepoCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .removeRepo(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .removeRepo(v)
+        }
+      }()
+      case 27: try {
+        var v: Bossanova_V1_ListCronJobsCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .listCronJobs(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .listCronJobs(v)
+        }
+      }()
+      case 28: try {
+        var v: Bossanova_V1_CreateCronJobCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .createCronJob(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .createCronJob(v)
+        }
+      }()
+      case 29: try {
+        var v: Bossanova_V1_UpdateCronJobCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .updateCronJob(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .updateCronJob(v)
+        }
+      }()
+      case 30: try {
+        var v: Bossanova_V1_DeleteCronJobCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .deleteCronJob(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .deleteCronJob(v)
+        }
+      }()
+      case 31: try {
+        var v: Bossanova_V1_RunCronJobNowCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .runCronJobNow(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .runCronJobNow(v)
+        }
+      }()
+      case 32: try {
+        var v: Bossanova_V1_AddAgentAccountCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .addAccount(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .addAccount(v)
+        }
+      }()
+      case 33: try {
+        var v: Bossanova_V1_RefreshAgentAccountCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .refreshAccount(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .refreshAccount(v)
+        }
+      }()
+      case 34: try {
+        var v: Bossanova_V1_UpdateAgentAccountCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .updateAccount(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .updateAccount(v)
+        }
+      }()
+      case 35: try {
+        var v: Bossanova_V1_RemoveAgentAccountCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .removeAccount(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .removeAccount(v)
+        }
+      }()
+      case 36: try {
+        var v: Bossanova_V1_TestAgentAccountCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .testAccount(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .testAccount(v)
+        }
+      }()
+      case 37: try {
+        var v: Bossanova_V1_ListChatsCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .listChats(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .listChats(v)
+        }
+      }()
+      case 38: try {
+        var v: Bossanova_V1_GetSessionStatusesCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .getSessionStatuses(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .getSessionStatuses(v)
+        }
+      }()
+      case 39: try {
+        var v: Bossanova_V1_ListCheckSnapshotsCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .listCheckSnapshots(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .listCheckSnapshots(v)
+        }
+      }()
+      case 40: try {
+        var v: Bossanova_V1_ListPluginsCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .listPlugins(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .listPlugins(v)
+        }
+      }()
+      case 41: try {
+        var v: Bossanova_V1_GetCronJobCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .getCronJob(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .getCronJob(v)
+        }
+      }()
+      case 42: try {
+        var v: Bossanova_V1_RepairDoctorCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .repairDoctor(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .repairDoctor(v)
+        }
+      }()
+      case 43: try {
+        var v: Bossanova_V1_CloseSessionCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .closeSession(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .closeSession(v)
+        }
+      }()
+      case 44: try {
+        var v: Bossanova_V1_ResurrectSessionCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .resurrectSession(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .resurrectSession(v)
+        }
+      }()
+      case 45: try {
+        var v: Bossanova_V1_RemoveSessionCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .removeSession(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .removeSession(v)
+        }
+      }()
+      case 46: try {
+        var v: Bossanova_V1_EmptyTrashCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .emptyTrash(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .emptyTrash(v)
+        }
+      }()
+      case 47: try {
+        var v: Bossanova_V1_RetrySessionCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .retrySession(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .retrySession(v)
+        }
+      }()
+      case 48: try {
+        var v: Bossanova_V1_UpdateSessionCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .updateSession(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .updateSession(v)
+        }
+      }()
+      case 49: try {
+        var v: Bossanova_V1_LinkSessionPRCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .linkSessionPr(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .linkSessionPr(v)
+        }
+      }()
+      case 50: try {
+        var v: Bossanova_V1_UpdateChatTitleCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .updateChatTitle(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .updateChatTitle(v)
+        }
+      }()
+      case 51: try {
+        var v: Bossanova_V1_ReportChatStatusCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .reportChatStatus(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .reportChatStatus(v)
+        }
+      }()
+      case 52: try {
+        var v: Bossanova_V1_CreateGitHubCallbackCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .createGithubCallback(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .createGithubCallback(v)
+        }
+      }()
+      case 53: try {
+        var v: Bossanova_V1_ListGitHubCallbacksCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .listGithubCallbacks(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .listGithubCallbacks(v)
+        }
+      }()
+      case 54: try {
+        var v: Bossanova_V1_DeleteGitHubCallbackCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .deleteGithubCallback(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .deleteGithubCallback(v)
+        }
+      }()
+      case 55: try {
+        var v: Bossanova_V1_CreateNoteCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .createNote(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .createNote(v)
+        }
+      }()
+      case 56: try {
+        var v: Bossanova_V1_GetNoteCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .getNote(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .getNote(v)
+        }
+      }()
+      case 57: try {
+        var v: Bossanova_V1_ListNotesCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .listNotes(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .listNotes(v)
+        }
+      }()
+      case 58: try {
+        var v: Bossanova_V1_UpdateNoteCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .updateNote(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .updateNote(v)
+        }
+      }()
+      case 59: try {
+        var v: Bossanova_V1_DeleteNoteCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .deleteNote(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .deleteNote(v)
+        }
+      }()
+      case 60: try {
+        var v: Bossanova_V1_BroadcastCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .broadcast(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .broadcast(v)
+        }
+      }()
+      case 61: try {
+        var v: Bossanova_V1_GetChatStatusesCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .getChatStatuses(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .getChatStatuses(v)
+        }
+      }()
+      case 62: try {
+        var v: Bossanova_V1_CommandCancel?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .commandCancel(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .commandCancel(v)
+        }
+      }()
+      case 63: try {
+        var v: Bossanova_V1_MoveSessionCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .moveSession(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .moveSession(v)
+        }
+      }()
+      case 64: try {
+        var v: Bossanova_V1_LaunchTriggerSessionCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .launchTriggerSession(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .launchTriggerSession(v)
+        }
+      }()
+      case 65: try {
+        var v: Bossanova_V1_RunTriggerGateCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .runTriggerGate(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .runTriggerGate(v)
+        }
+      }()
+      case 68: try {
+        var v: Bossanova_V1_DismissSessionAlertCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .dismissSessionAlert(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .dismissSessionAlert(v)
+        }
+      }()
+      case 69: try {
+        var v: Bossanova_V1_ResumeSessionRunCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .resumeSessionRun(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .resumeSessionRun(v)
+        }
+      }()
+      case 70: try {
+        var v: Bossanova_V1_OperatorMergeSessionCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .operatorMergeSession(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .operatorMergeSession(v)
+        }
+      }()
+      case 71: try {
+        var v: Bossanova_V1_ApplyAgentAccountSyncCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .applyAgentAccountSync(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .applyAgentAccountSync(v)
+        }
+      }()
+      case 72: try {
+        var v: Bossanova_V1_ApplyAgentAccountUsageCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .applyAgentAccountUsage(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .applyAgentAccountUsage(v)
+        }
+      }()
+      case 73: try {
+        var v: Bossanova_V1_AgentCredentialAvailableCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .agentCredentialAvailable(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .agentCredentialAvailable(v)
+        }
+      }()
+      case 74: try {
+        var v: Bossanova_V1_AgentCredentialDevicesChangedCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .agentCredentialDevicesChanged(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .agentCredentialDevicesChanged(v)
+        }
+      }()
+      case 75: try {
+        var v: Bossanova_V1_SendBackToRepairCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .sendBackToRepair(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .sendBackToRepair(v)
+        }
+      }()
+      case 76: try {
+        var v: Bossanova_V1_GetSessionTimelineCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .getSessionTimeline(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .getSessionTimeline(v)
+        }
+      }()
+      case 77: try {
+        var v: Bossanova_V1_GetDaemonSettingsCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .getDaemonSettings(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .getDaemonSettings(v)
+        }
+      }()
+      case 78: try {
+        var v: Bossanova_V1_UpdateDaemonSettingsCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .updateDaemonSettings(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .updateDaemonSettings(v)
+        }
+      }()
+      case 79: try {
+        var v: Bossanova_V1_ListAgentModelsCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .listAgentModels(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .listAgentModels(v)
+        }
+      }()
+      case 90: try {
+        var v: Bossanova_V1_AnswerChatQuestionCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .answerChatQuestion(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .answerChatQuestion(v)
+        }
+      }()
+      case 91: try {
+        var v: Bossanova_V1_StopChatCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .stopChat(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .stopChat(v)
+        }
+      }()
+      case 92: try {
+        var v: Bossanova_V1_StartSessionServeCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .startSessionServe(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .startSessionServe(v)
+        }
+      }()
+      case 93: try {
+        var v: Bossanova_V1_StopSessionServeCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .stopSessionServe(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .stopSessionServe(v)
+        }
+      }()
+      case 94: try {
+        var v: Bossanova_V1_ListSessionLabelsCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .listSessionLabels(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .listSessionLabels(v)
+        }
+      }()
+      case 95: try {
+        var v: Bossanova_V1_CreateSessionLabelCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .createSessionLabel(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .createSessionLabel(v)
+        }
+      }()
+      case 96: try {
+        var v: Bossanova_V1_UpdateSessionLabelCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .updateSessionLabel(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .updateSessionLabel(v)
+        }
+      }()
+      case 97: try {
+        var v: Bossanova_V1_DeleteSessionLabelCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .deleteSessionLabel(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .deleteSessionLabel(v)
+        }
+      }()
+      case 98: try {
+        var v: Bossanova_V1_SetSessionLabelsCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .setSessionLabels(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .setSessionLabels(v)
+        }
+      }()
+      case 99: try {
+        var v: Bossanova_V1_ListTrashedChatsCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .listTrashedChats(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .listTrashedChats(v)
+        }
+      }()
+      case 100: try {
+        var v: Bossanova_V1_RestoreChatCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .restoreChat(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .restoreChat(v)
+        }
+      }()
+      case 101: try {
+        var v: Bossanova_V1_DeviceRosterChangedCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .deviceRosterChanged(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .deviceRosterChanged(v)
+        }
+      }()
+      case 102: try {
+        var v: Bossanova_V1_DeviceJoinRequestedCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .deviceJoinRequested(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .deviceJoinRequested(v)
+        }
+      }()
+      case 103: try { try decoder.decodeSingularMessageField(value: &self._viewerSignature) }()
+      case 104: try {
+        var v: Bossanova_V1_GetProofPageKeyCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .getProofPageKey(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .getProofPageKey(v)
+        }
+      }()
+      case 105: try {
+        var v: Bossanova_V1_GetRepoSetupCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .getRepoSetup(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .getRepoSetup(v)
+        }
+      }()
+      case 106: try {
+        var v: Bossanova_V1_OrganizationRosterHeadCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .organizationRosterHead(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .organizationRosterHead(v)
+        }
+      }()
+      case 107: try {
+        var v: Bossanova_V1_SyncSessionWebhookFullOrgsCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .syncSessionWebhookFullOrgs(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .syncSessionWebhookFullOrgs(v)
+        }
+      }()
+      case 108: try {
+        var v: Bossanova_V1_RemoveSyncedAgentAccountCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .removeSyncedAgentAccount(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .removeSyncedAgentAccount(v)
+        }
+      }()
+      case 109: try {
+        var v: Bossanova_V1_WithdrawHeldReplyCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .withdrawHeldReply(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .withdrawHeldReply(v)
+        }
+      }()
+      case 110: try {
+        var v: Bossanova_V1_ListAddableAgentsCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .listAddableAgents(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .listAddableAgents(v)
+        }
+      }()
+      case 111: try {
+        var v: Bossanova_V1_SaveAgentCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .saveAgent(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .saveAgent(v)
+        }
+      }()
+      case 112: try {
+        var v: Bossanova_V1_RemoveAgentCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .removeAgent(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .removeAgent(v)
+        }
+      }()
+      case 113: try {
+        var v: Bossanova_V1_GetDaemonSoftwareCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .getDaemonSoftware(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .getDaemonSoftware(v)
+        }
+      }()
+      case 114: try {
+        var v: Bossanova_V1_UpdateDaemonSoftwareCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .updateDaemonSoftware(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .updateDaemonSoftware(v)
+        }
+      }()
+      case 115: try {
+        var v: Bossanova_V1_RestartDaemonCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .restartDaemon(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .restartDaemon(v)
+        }
+      }()
+      case 116: try {
+        var v: Bossanova_V1_StartAgentSignInCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .startAgentSignIn(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .startAgentSignIn(v)
+        }
+      }()
+      case 117: try {
+        var v: Bossanova_V1_GetAgentSignInCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .getAgentSignIn(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .getAgentSignIn(v)
+        }
+      }()
+      case 118: try {
+        var v: Bossanova_V1_SubmitAgentSignInCodeCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .submitAgentSignInCode(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .submitAgentSignInCode(v)
+        }
+      }()
+      case 119: try {
+        var v: Bossanova_V1_CancelAgentSignInCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .cancelAgentSignIn(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .cancelAgentSignIn(v)
+        }
+      }()
+      case 120: try {
+        var v: Bossanova_V1_AnswerHumanTaskCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .answerHumanTask(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .answerHumanTask(v)
+        }
+      }()
+      case 121: try {
+        var v: Bossanova_V1_CancelHumanTaskCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .cancelHumanTask(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .cancelHumanTask(v)
+        }
+      }()
+      case 122: try {
+        var v: Bossanova_V1_AssignHumanTaskCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .assignHumanTask(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .assignHumanTask(v)
+        }
+      }()
+      case 123: try {
+        var v: Bossanova_V1_ReadChatFileCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .readChatFile(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .readChatFile(v)
+        }
+      }()
+      case 124: try {
+        var v: Bossanova_V1_GetMergeOrderCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .getMergeOrder(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .getMergeOrder(v)
+        }
+      }()
+      case 125: try {
+        var v: Bossanova_V1_RunMergeOrderCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .runMergeOrder(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .runMergeOrder(v)
+        }
+      }()
+      case 126: try {
+        var v: Bossanova_V1_PeerMessage?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .peerMessage(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .peerMessage(v)
+        }
+      }()
+      case 127: try {
+        var v: Bossanova_V1_CheckSessionMovesCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .checkSessionMoves(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .checkSessionMoves(v)
+        }
+      }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if !self.commandID.isEmpty {
+      try visitor.visitSingularStringField(value: self.commandID, fieldNumber: 1)
+    }
+    switch self.cmd {
+    case .stop?: try {
+      guard case .stop(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 2)
+    }()
+    case .pause?: try {
+      guard case .pause(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 3)
+    }()
+    case .resume?: try {
+      guard case .resume(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 4)
+    }()
+    case .transfer?: try {
+      guard case .transfer(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 5)
+    }()
+    case .webhook?: try {
+      guard case .webhook(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 6)
+    }()
+    case .attach?: try {
+      guard case .attach(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 7)
+    }()
+    case .wakeChat?: try {
+      guard case .wakeChat(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 10)
+    }()
+    case .merge?: try {
+      guard case .merge(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 11)
+    }()
+    case .archive?: try {
+      guard case .archive(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 12)
+    }()
+    case .recordChat?: try {
+      guard case .recordChat(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 13)
+    }()
+    case .deleteChat?: try {
+      guard case .deleteChat(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 14)
+    }()
+    case .createSession?: try {
+      guard case .createSession(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 15)
+    }()
+    case .listRepos?: try {
+      guard case .listRepos(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 16)
+    }()
+    case .listAgents?: try {
+      guard case .listAgents(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 17)
+    }()
+    case .listRepoPrs?: try {
+      guard case .listRepoPrs(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 18)
+    }()
+    case .listTrackerIssues?: try {
+      guard case .listTrackerIssues(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 19)
+    }()
+    case .getChatTranscript?: try {
+      guard case .getChatTranscript(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 20)
+    }()
+    case .sendChatMessage?: try {
+      guard case .sendChatMessage(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 21)
+    }()
+    case .switchAccount?: try {
+      guard case .switchAccount(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 22)
+    }()
+    case .listAccounts?: try {
+      guard case .listAccounts(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 23)
+    }()
+    case .getRepo?: try {
+      guard case .getRepo(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 24)
+    }()
+    case .updateRepo?: try {
+      guard case .updateRepo(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 25)
+    }()
+    case .removeRepo?: try {
+      guard case .removeRepo(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 26)
+    }()
+    case .listCronJobs?: try {
+      guard case .listCronJobs(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 27)
+    }()
+    case .createCronJob?: try {
+      guard case .createCronJob(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 28)
+    }()
+    case .updateCronJob?: try {
+      guard case .updateCronJob(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 29)
+    }()
+    case .deleteCronJob?: try {
+      guard case .deleteCronJob(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 30)
+    }()
+    case .runCronJobNow?: try {
+      guard case .runCronJobNow(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 31)
+    }()
+    case .addAccount?: try {
+      guard case .addAccount(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 32)
+    }()
+    case .refreshAccount?: try {
+      guard case .refreshAccount(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 33)
+    }()
+    case .updateAccount?: try {
+      guard case .updateAccount(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 34)
+    }()
+    case .removeAccount?: try {
+      guard case .removeAccount(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 35)
+    }()
+    case .testAccount?: try {
+      guard case .testAccount(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 36)
+    }()
+    case .listChats?: try {
+      guard case .listChats(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 37)
+    }()
+    case .getSessionStatuses?: try {
+      guard case .getSessionStatuses(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 38)
+    }()
+    case .listCheckSnapshots?: try {
+      guard case .listCheckSnapshots(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 39)
+    }()
+    case .listPlugins?: try {
+      guard case .listPlugins(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 40)
+    }()
+    case .getCronJob?: try {
+      guard case .getCronJob(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 41)
+    }()
+    case .repairDoctor?: try {
+      guard case .repairDoctor(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 42)
+    }()
+    case .closeSession?: try {
+      guard case .closeSession(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 43)
+    }()
+    case .resurrectSession?: try {
+      guard case .resurrectSession(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 44)
+    }()
+    case .removeSession?: try {
+      guard case .removeSession(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 45)
+    }()
+    case .emptyTrash?: try {
+      guard case .emptyTrash(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 46)
+    }()
+    case .retrySession?: try {
+      guard case .retrySession(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 47)
+    }()
+    case .updateSession?: try {
+      guard case .updateSession(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 48)
+    }()
+    case .linkSessionPr?: try {
+      guard case .linkSessionPr(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 49)
+    }()
+    case .updateChatTitle?: try {
+      guard case .updateChatTitle(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 50)
+    }()
+    case .reportChatStatus?: try {
+      guard case .reportChatStatus(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 51)
+    }()
+    case .createGithubCallback?: try {
+      guard case .createGithubCallback(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 52)
+    }()
+    case .listGithubCallbacks?: try {
+      guard case .listGithubCallbacks(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 53)
+    }()
+    case .deleteGithubCallback?: try {
+      guard case .deleteGithubCallback(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 54)
+    }()
+    case .createNote?: try {
+      guard case .createNote(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 55)
+    }()
+    case .getNote?: try {
+      guard case .getNote(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 56)
+    }()
+    case .listNotes?: try {
+      guard case .listNotes(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 57)
+    }()
+    case .updateNote?: try {
+      guard case .updateNote(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 58)
+    }()
+    case .deleteNote?: try {
+      guard case .deleteNote(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 59)
+    }()
+    case .broadcast?: try {
+      guard case .broadcast(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 60)
+    }()
+    case .getChatStatuses?: try {
+      guard case .getChatStatuses(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 61)
+    }()
+    case .commandCancel?: try {
+      guard case .commandCancel(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 62)
+    }()
+    case .moveSession?: try {
+      guard case .moveSession(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 63)
+    }()
+    case .launchTriggerSession?: try {
+      guard case .launchTriggerSession(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 64)
+    }()
+    case .runTriggerGate?: try {
+      guard case .runTriggerGate(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 65)
+    }()
+    case .dismissSessionAlert?: try {
+      guard case .dismissSessionAlert(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 68)
+    }()
+    case .resumeSessionRun?: try {
+      guard case .resumeSessionRun(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 69)
+    }()
+    case .operatorMergeSession?: try {
+      guard case .operatorMergeSession(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 70)
+    }()
+    case .applyAgentAccountSync?: try {
+      guard case .applyAgentAccountSync(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 71)
+    }()
+    case .applyAgentAccountUsage?: try {
+      guard case .applyAgentAccountUsage(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 72)
+    }()
+    case .agentCredentialAvailable?: try {
+      guard case .agentCredentialAvailable(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 73)
+    }()
+    case .agentCredentialDevicesChanged?: try {
+      guard case .agentCredentialDevicesChanged(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 74)
+    }()
+    case .sendBackToRepair?: try {
+      guard case .sendBackToRepair(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 75)
+    }()
+    case .getSessionTimeline?: try {
+      guard case .getSessionTimeline(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 76)
+    }()
+    case .getDaemonSettings?: try {
+      guard case .getDaemonSettings(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 77)
+    }()
+    case .updateDaemonSettings?: try {
+      guard case .updateDaemonSettings(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 78)
+    }()
+    case .listAgentModels?: try {
+      guard case .listAgentModels(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 79)
+    }()
+    case .answerChatQuestion?: try {
+      guard case .answerChatQuestion(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 90)
+    }()
+    case .stopChat?: try {
+      guard case .stopChat(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 91)
+    }()
+    case .startSessionServe?: try {
+      guard case .startSessionServe(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 92)
+    }()
+    case .stopSessionServe?: try {
+      guard case .stopSessionServe(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 93)
+    }()
+    case .listSessionLabels?: try {
+      guard case .listSessionLabels(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 94)
+    }()
+    case .createSessionLabel?: try {
+      guard case .createSessionLabel(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 95)
+    }()
+    case .updateSessionLabel?: try {
+      guard case .updateSessionLabel(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 96)
+    }()
+    case .deleteSessionLabel?: try {
+      guard case .deleteSessionLabel(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 97)
+    }()
+    case .setSessionLabels?: try {
+      guard case .setSessionLabels(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 98)
+    }()
+    case .listTrashedChats?: try {
+      guard case .listTrashedChats(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 99)
+    }()
+    case .restoreChat?: try {
+      guard case .restoreChat(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 100)
+    }()
+    case .deviceRosterChanged?: try {
+      guard case .deviceRosterChanged(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 101)
+    }()
+    case .deviceJoinRequested?: try {
+      guard case .deviceJoinRequested(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 102)
+    }()
+    default: break
+    }
+    try { if let v = self._viewerSignature {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 103)
+    } }()
+    switch self.cmd {
+    case .getProofPageKey?: try {
+      guard case .getProofPageKey(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 104)
+    }()
+    case .getRepoSetup?: try {
+      guard case .getRepoSetup(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 105)
+    }()
+    case .organizationRosterHead?: try {
+      guard case .organizationRosterHead(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 106)
+    }()
+    case .syncSessionWebhookFullOrgs?: try {
+      guard case .syncSessionWebhookFullOrgs(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 107)
+    }()
+    case .removeSyncedAgentAccount?: try {
+      guard case .removeSyncedAgentAccount(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 108)
+    }()
+    case .withdrawHeldReply?: try {
+      guard case .withdrawHeldReply(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 109)
+    }()
+    case .listAddableAgents?: try {
+      guard case .listAddableAgents(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 110)
+    }()
+    case .saveAgent?: try {
+      guard case .saveAgent(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 111)
+    }()
+    case .removeAgent?: try {
+      guard case .removeAgent(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 112)
+    }()
+    case .getDaemonSoftware?: try {
+      guard case .getDaemonSoftware(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 113)
+    }()
+    case .updateDaemonSoftware?: try {
+      guard case .updateDaemonSoftware(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 114)
+    }()
+    case .restartDaemon?: try {
+      guard case .restartDaemon(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 115)
+    }()
+    case .startAgentSignIn?: try {
+      guard case .startAgentSignIn(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 116)
+    }()
+    case .getAgentSignIn?: try {
+      guard case .getAgentSignIn(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 117)
+    }()
+    case .submitAgentSignInCode?: try {
+      guard case .submitAgentSignInCode(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 118)
+    }()
+    case .cancelAgentSignIn?: try {
+      guard case .cancelAgentSignIn(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 119)
+    }()
+    case .answerHumanTask?: try {
+      guard case .answerHumanTask(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 120)
+    }()
+    case .cancelHumanTask?: try {
+      guard case .cancelHumanTask(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 121)
+    }()
+    case .assignHumanTask?: try {
+      guard case .assignHumanTask(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 122)
+    }()
+    case .readChatFile?: try {
+      guard case .readChatFile(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 123)
+    }()
+    case .getMergeOrder?: try {
+      guard case .getMergeOrder(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 124)
+    }()
+    case .runMergeOrder?: try {
+      guard case .runMergeOrder(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 125)
+    }()
+    case .peerMessage?: try {
+      guard case .peerMessage(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 126)
+    }()
+    case .checkSessionMoves?: try {
+      guard case .checkSessionMoves(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 127)
+    }()
+    default: break
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Bossanova_V1_OrchestratorCommand, rhs: Bossanova_V1_OrchestratorCommand) -> Bool {
+    if lhs.commandID != rhs.commandID {return false}
+    if lhs.cmd != rhs.cmd {return false}
+    if lhs._viewerSignature != rhs._viewerSignature {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Bossanova_V1_ViewerCommandStatement: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ViewerCommandStatement"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}daemon_id\0\u{3}viewer_device_id\0\u{1}nonce\0\u{3}issued_at\0\u{1}command\0")
 
   fileprivate class _StorageClass {
-    var _commandID: String = String()
-    var _cmd: Bossanova_V1_OrchestratorCommand.OneOf_Cmd?
-    var _viewerSignature: Bossanova_V1_ViewerCommandSignature? = nil
+    var _daemonID: String = String()
+    var _viewerDeviceID: String = String()
+    var _nonce: Data = Data()
+    var _issuedAt: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
+    var _command: Bossanova_V1_OrchestratorCommand? = nil
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -7976,9 +9925,11 @@ nonisolated extension Bossanova_V1_OrchestratorCommand: SwiftProtobuf.Message, S
     private init() {}
 
     init(copying source: _StorageClass) {
-      _commandID = source._commandID
-      _cmd = source._cmd
-      _viewerSignature = source._viewerSignature
+      _daemonID = source._daemonID
+      _viewerDeviceID = source._viewerDeviceID
+      _nonce = source._nonce
+      _issuedAt = source._issuedAt
+      _command = source._command
     }
   }
 
@@ -7997,1451 +9948,11 @@ nonisolated extension Bossanova_V1_OrchestratorCommand: SwiftProtobuf.Message, S
         // allocates stack space for every case branch when no optimizations are
         // enabled. https://github.com/apple/swift-protobuf/issues/1034
         switch fieldNumber {
-        case 1: try { try decoder.decodeSingularStringField(value: &_storage._commandID) }()
-        case 2: try {
-          var v: Bossanova_V1_StopSessionCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .stop(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .stop(v)
-          }
-        }()
-        case 3: try {
-          var v: Bossanova_V1_PauseSessionCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .pause(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .pause(v)
-          }
-        }()
-        case 4: try {
-          var v: Bossanova_V1_ResumeSessionCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .resume(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .resume(v)
-          }
-        }()
-        case 5: try {
-          var v: Bossanova_V1_TransferSessionCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .transfer(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .transfer(v)
-          }
-        }()
-        case 6: try {
-          var v: Bossanova_V1_WebhookEvent?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .webhook(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .webhook(v)
-          }
-        }()
-        case 7: try {
-          var v: Bossanova_V1_AttachSessionCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .attach(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .attach(v)
-          }
-        }()
-        case 8: try {
-          var v: Bossanova_V1_TransferConfirmed?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .transferConfirmed(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .transferConfirmed(v)
-          }
-        }()
-        case 9: try {
-          var v: Bossanova_V1_TransferCancel?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .transferCancel(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .transferCancel(v)
-          }
-        }()
-        case 10: try {
-          var v: Bossanova_V1_WakeChatCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .wakeChat(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .wakeChat(v)
-          }
-        }()
-        case 11: try {
-          var v: Bossanova_V1_MergeSessionCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .merge(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .merge(v)
-          }
-        }()
-        case 12: try {
-          var v: Bossanova_V1_ArchiveSessionCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .archive(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .archive(v)
-          }
-        }()
-        case 13: try {
-          var v: Bossanova_V1_RecordChatCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .recordChat(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .recordChat(v)
-          }
-        }()
-        case 14: try {
-          var v: Bossanova_V1_DeleteChatCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .deleteChat(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .deleteChat(v)
-          }
-        }()
-        case 15: try {
-          var v: Bossanova_V1_CreateSessionCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .createSession(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .createSession(v)
-          }
-        }()
-        case 16: try {
-          var v: Bossanova_V1_ListReposCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .listRepos(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .listRepos(v)
-          }
-        }()
-        case 17: try {
-          var v: Bossanova_V1_ListAgentsCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .listAgents(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .listAgents(v)
-          }
-        }()
-        case 18: try {
-          var v: Bossanova_V1_ListRepoPRsCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .listRepoPrs(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .listRepoPrs(v)
-          }
-        }()
-        case 19: try {
-          var v: Bossanova_V1_ListTrackerIssuesCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .listTrackerIssues(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .listTrackerIssues(v)
-          }
-        }()
-        case 20: try {
-          var v: Bossanova_V1_GetChatTranscriptCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .getChatTranscript(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .getChatTranscript(v)
-          }
-        }()
-        case 21: try {
-          var v: Bossanova_V1_SendChatMessageCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .sendChatMessage(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .sendChatMessage(v)
-          }
-        }()
-        case 22: try {
-          var v: Bossanova_V1_SwitchAgentAccountCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .switchAccount(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .switchAccount(v)
-          }
-        }()
-        case 23: try {
-          var v: Bossanova_V1_ListAgentAccountsCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .listAccounts(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .listAccounts(v)
-          }
-        }()
-        case 24: try {
-          var v: Bossanova_V1_GetRepoCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .getRepo(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .getRepo(v)
-          }
-        }()
-        case 25: try {
-          var v: Bossanova_V1_UpdateRepoCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .updateRepo(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .updateRepo(v)
-          }
-        }()
-        case 26: try {
-          var v: Bossanova_V1_RemoveRepoCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .removeRepo(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .removeRepo(v)
-          }
-        }()
-        case 27: try {
-          var v: Bossanova_V1_ListCronJobsCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .listCronJobs(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .listCronJobs(v)
-          }
-        }()
-        case 28: try {
-          var v: Bossanova_V1_CreateCronJobCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .createCronJob(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .createCronJob(v)
-          }
-        }()
-        case 29: try {
-          var v: Bossanova_V1_UpdateCronJobCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .updateCronJob(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .updateCronJob(v)
-          }
-        }()
-        case 30: try {
-          var v: Bossanova_V1_DeleteCronJobCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .deleteCronJob(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .deleteCronJob(v)
-          }
-        }()
-        case 31: try {
-          var v: Bossanova_V1_RunCronJobNowCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .runCronJobNow(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .runCronJobNow(v)
-          }
-        }()
-        case 32: try {
-          var v: Bossanova_V1_AddAgentAccountCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .addAccount(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .addAccount(v)
-          }
-        }()
-        case 33: try {
-          var v: Bossanova_V1_RefreshAgentAccountCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .refreshAccount(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .refreshAccount(v)
-          }
-        }()
-        case 34: try {
-          var v: Bossanova_V1_UpdateAgentAccountCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .updateAccount(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .updateAccount(v)
-          }
-        }()
-        case 35: try {
-          var v: Bossanova_V1_RemoveAgentAccountCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .removeAccount(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .removeAccount(v)
-          }
-        }()
-        case 36: try {
-          var v: Bossanova_V1_TestAgentAccountCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .testAccount(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .testAccount(v)
-          }
-        }()
-        case 37: try {
-          var v: Bossanova_V1_ListChatsCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .listChats(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .listChats(v)
-          }
-        }()
-        case 38: try {
-          var v: Bossanova_V1_GetSessionStatusesCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .getSessionStatuses(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .getSessionStatuses(v)
-          }
-        }()
-        case 39: try {
-          var v: Bossanova_V1_ListCheckSnapshotsCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .listCheckSnapshots(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .listCheckSnapshots(v)
-          }
-        }()
-        case 40: try {
-          var v: Bossanova_V1_ListPluginsCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .listPlugins(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .listPlugins(v)
-          }
-        }()
-        case 41: try {
-          var v: Bossanova_V1_GetCronJobCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .getCronJob(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .getCronJob(v)
-          }
-        }()
-        case 42: try {
-          var v: Bossanova_V1_RepairDoctorCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .repairDoctor(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .repairDoctor(v)
-          }
-        }()
-        case 43: try {
-          var v: Bossanova_V1_CloseSessionCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .closeSession(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .closeSession(v)
-          }
-        }()
-        case 44: try {
-          var v: Bossanova_V1_ResurrectSessionCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .resurrectSession(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .resurrectSession(v)
-          }
-        }()
-        case 45: try {
-          var v: Bossanova_V1_RemoveSessionCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .removeSession(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .removeSession(v)
-          }
-        }()
-        case 46: try {
-          var v: Bossanova_V1_EmptyTrashCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .emptyTrash(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .emptyTrash(v)
-          }
-        }()
-        case 47: try {
-          var v: Bossanova_V1_RetrySessionCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .retrySession(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .retrySession(v)
-          }
-        }()
-        case 48: try {
-          var v: Bossanova_V1_UpdateSessionCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .updateSession(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .updateSession(v)
-          }
-        }()
-        case 49: try {
-          var v: Bossanova_V1_LinkSessionPRCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .linkSessionPr(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .linkSessionPr(v)
-          }
-        }()
-        case 50: try {
-          var v: Bossanova_V1_UpdateChatTitleCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .updateChatTitle(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .updateChatTitle(v)
-          }
-        }()
-        case 51: try {
-          var v: Bossanova_V1_ReportChatStatusCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .reportChatStatus(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .reportChatStatus(v)
-          }
-        }()
-        case 52: try {
-          var v: Bossanova_V1_CreateGitHubCallbackCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .createGithubCallback(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .createGithubCallback(v)
-          }
-        }()
-        case 53: try {
-          var v: Bossanova_V1_ListGitHubCallbacksCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .listGithubCallbacks(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .listGithubCallbacks(v)
-          }
-        }()
-        case 54: try {
-          var v: Bossanova_V1_DeleteGitHubCallbackCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .deleteGithubCallback(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .deleteGithubCallback(v)
-          }
-        }()
-        case 55: try {
-          var v: Bossanova_V1_CreateNoteCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .createNote(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .createNote(v)
-          }
-        }()
-        case 56: try {
-          var v: Bossanova_V1_GetNoteCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .getNote(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .getNote(v)
-          }
-        }()
-        case 57: try {
-          var v: Bossanova_V1_ListNotesCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .listNotes(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .listNotes(v)
-          }
-        }()
-        case 58: try {
-          var v: Bossanova_V1_UpdateNoteCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .updateNote(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .updateNote(v)
-          }
-        }()
-        case 59: try {
-          var v: Bossanova_V1_DeleteNoteCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .deleteNote(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .deleteNote(v)
-          }
-        }()
-        case 60: try {
-          var v: Bossanova_V1_BroadcastCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .broadcast(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .broadcast(v)
-          }
-        }()
-        case 61: try {
-          var v: Bossanova_V1_GetChatStatusesCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .getChatStatuses(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .getChatStatuses(v)
-          }
-        }()
-        case 62: try {
-          var v: Bossanova_V1_CommandCancel?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .commandCancel(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .commandCancel(v)
-          }
-        }()
-        case 63: try {
-          var v: Bossanova_V1_MoveSessionCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .moveSession(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .moveSession(v)
-          }
-        }()
-        case 64: try {
-          var v: Bossanova_V1_LaunchTriggerSessionCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .launchTriggerSession(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .launchTriggerSession(v)
-          }
-        }()
-        case 65: try {
-          var v: Bossanova_V1_RunTriggerGateCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .runTriggerGate(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .runTriggerGate(v)
-          }
-        }()
-        case 68: try {
-          var v: Bossanova_V1_DismissSessionAlertCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .dismissSessionAlert(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .dismissSessionAlert(v)
-          }
-        }()
-        case 69: try {
-          var v: Bossanova_V1_ResumeSessionRunCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .resumeSessionRun(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .resumeSessionRun(v)
-          }
-        }()
-        case 70: try {
-          var v: Bossanova_V1_OperatorMergeSessionCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .operatorMergeSession(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .operatorMergeSession(v)
-          }
-        }()
-        case 71: try {
-          var v: Bossanova_V1_ApplyAgentAccountSyncCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .applyAgentAccountSync(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .applyAgentAccountSync(v)
-          }
-        }()
-        case 72: try {
-          var v: Bossanova_V1_ApplyAgentAccountUsageCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .applyAgentAccountUsage(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .applyAgentAccountUsage(v)
-          }
-        }()
-        case 73: try {
-          var v: Bossanova_V1_AgentCredentialAvailableCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .agentCredentialAvailable(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .agentCredentialAvailable(v)
-          }
-        }()
-        case 74: try {
-          var v: Bossanova_V1_AgentCredentialDevicesChangedCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .agentCredentialDevicesChanged(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .agentCredentialDevicesChanged(v)
-          }
-        }()
-        case 75: try {
-          var v: Bossanova_V1_SendBackToRepairCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .sendBackToRepair(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .sendBackToRepair(v)
-          }
-        }()
-        case 76: try {
-          var v: Bossanova_V1_GetSessionTimelineCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .getSessionTimeline(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .getSessionTimeline(v)
-          }
-        }()
-        case 77: try {
-          var v: Bossanova_V1_GetDaemonSettingsCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .getDaemonSettings(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .getDaemonSettings(v)
-          }
-        }()
-        case 78: try {
-          var v: Bossanova_V1_UpdateDaemonSettingsCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .updateDaemonSettings(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .updateDaemonSettings(v)
-          }
-        }()
-        case 79: try {
-          var v: Bossanova_V1_ListAgentModelsCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .listAgentModels(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .listAgentModels(v)
-          }
-        }()
-        case 90: try {
-          var v: Bossanova_V1_AnswerChatQuestionCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .answerChatQuestion(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .answerChatQuestion(v)
-          }
-        }()
-        case 91: try {
-          var v: Bossanova_V1_StopChatCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .stopChat(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .stopChat(v)
-          }
-        }()
-        case 92: try {
-          var v: Bossanova_V1_StartSessionServeCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .startSessionServe(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .startSessionServe(v)
-          }
-        }()
-        case 93: try {
-          var v: Bossanova_V1_StopSessionServeCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .stopSessionServe(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .stopSessionServe(v)
-          }
-        }()
-        case 94: try {
-          var v: Bossanova_V1_ListSessionLabelsCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .listSessionLabels(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .listSessionLabels(v)
-          }
-        }()
-        case 95: try {
-          var v: Bossanova_V1_CreateSessionLabelCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .createSessionLabel(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .createSessionLabel(v)
-          }
-        }()
-        case 96: try {
-          var v: Bossanova_V1_UpdateSessionLabelCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .updateSessionLabel(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .updateSessionLabel(v)
-          }
-        }()
-        case 97: try {
-          var v: Bossanova_V1_DeleteSessionLabelCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .deleteSessionLabel(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .deleteSessionLabel(v)
-          }
-        }()
-        case 98: try {
-          var v: Bossanova_V1_SetSessionLabelsCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .setSessionLabels(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .setSessionLabels(v)
-          }
-        }()
-        case 99: try {
-          var v: Bossanova_V1_ListTrashedChatsCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .listTrashedChats(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .listTrashedChats(v)
-          }
-        }()
-        case 100: try {
-          var v: Bossanova_V1_RestoreChatCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .restoreChat(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .restoreChat(v)
-          }
-        }()
-        case 101: try {
-          var v: Bossanova_V1_DeviceRosterChangedCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .deviceRosterChanged(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .deviceRosterChanged(v)
-          }
-        }()
-        case 102: try {
-          var v: Bossanova_V1_DeviceJoinRequestedCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .deviceJoinRequested(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .deviceJoinRequested(v)
-          }
-        }()
-        case 103: try { try decoder.decodeSingularMessageField(value: &_storage._viewerSignature) }()
-        case 104: try {
-          var v: Bossanova_V1_GetProofPageKeyCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .getProofPageKey(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .getProofPageKey(v)
-          }
-        }()
-        case 105: try {
-          var v: Bossanova_V1_GetRepoSetupCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .getRepoSetup(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .getRepoSetup(v)
-          }
-        }()
-        case 106: try {
-          var v: Bossanova_V1_OrganizationRosterHeadCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .organizationRosterHead(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .organizationRosterHead(v)
-          }
-        }()
-        case 107: try {
-          var v: Bossanova_V1_SyncSessionWebhookFullOrgsCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .syncSessionWebhookFullOrgs(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .syncSessionWebhookFullOrgs(v)
-          }
-        }()
-        case 108: try {
-          var v: Bossanova_V1_RemoveSyncedAgentAccountCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .removeSyncedAgentAccount(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .removeSyncedAgentAccount(v)
-          }
-        }()
-        case 109: try {
-          var v: Bossanova_V1_WithdrawHeldReplyCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .withdrawHeldReply(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .withdrawHeldReply(v)
-          }
-        }()
-        case 110: try {
-          var v: Bossanova_V1_ListAddableAgentsCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .listAddableAgents(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .listAddableAgents(v)
-          }
-        }()
-        case 111: try {
-          var v: Bossanova_V1_SaveAgentCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .saveAgent(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .saveAgent(v)
-          }
-        }()
-        case 112: try {
-          var v: Bossanova_V1_RemoveAgentCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .removeAgent(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .removeAgent(v)
-          }
-        }()
-        case 113: try {
-          var v: Bossanova_V1_GetDaemonSoftwareCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .getDaemonSoftware(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .getDaemonSoftware(v)
-          }
-        }()
-        case 114: try {
-          var v: Bossanova_V1_UpdateDaemonSoftwareCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .updateDaemonSoftware(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .updateDaemonSoftware(v)
-          }
-        }()
-        case 115: try {
-          var v: Bossanova_V1_RestartDaemonCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .restartDaemon(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .restartDaemon(v)
-          }
-        }()
-        case 116: try {
-          var v: Bossanova_V1_StartAgentSignInCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .startAgentSignIn(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .startAgentSignIn(v)
-          }
-        }()
-        case 117: try {
-          var v: Bossanova_V1_GetAgentSignInCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .getAgentSignIn(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .getAgentSignIn(v)
-          }
-        }()
-        case 118: try {
-          var v: Bossanova_V1_SubmitAgentSignInCodeCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .submitAgentSignInCode(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .submitAgentSignInCode(v)
-          }
-        }()
-        case 119: try {
-          var v: Bossanova_V1_CancelAgentSignInCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .cancelAgentSignIn(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .cancelAgentSignIn(v)
-          }
-        }()
-        case 120: try {
-          var v: Bossanova_V1_AnswerHumanTaskCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .answerHumanTask(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .answerHumanTask(v)
-          }
-        }()
-        case 121: try {
-          var v: Bossanova_V1_CancelHumanTaskCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .cancelHumanTask(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .cancelHumanTask(v)
-          }
-        }()
-        case 122: try {
-          var v: Bossanova_V1_AssignHumanTaskCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .assignHumanTask(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .assignHumanTask(v)
-          }
-        }()
-        case 123: try {
-          var v: Bossanova_V1_ReadChatFileCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .readChatFile(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .readChatFile(v)
-          }
-        }()
-        case 124: try {
-          var v: Bossanova_V1_GetMergeOrderCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .getMergeOrder(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .getMergeOrder(v)
-          }
-        }()
-        case 125: try {
-          var v: Bossanova_V1_RunMergeOrderCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .runMergeOrder(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .runMergeOrder(v)
-          }
-        }()
+        case 1: try { try decoder.decodeSingularStringField(value: &_storage._daemonID) }()
+        case 2: try { try decoder.decodeSingularStringField(value: &_storage._viewerDeviceID) }()
+        case 3: try { try decoder.decodeSingularBytesField(value: &_storage._nonce) }()
+        case 4: try { try decoder.decodeSingularMessageField(value: &_storage._issuedAt) }()
+        case 5: try { try decoder.decodeSingularMessageField(value: &_storage._command) }()
         default: break
         }
       }
@@ -9454,532 +9965,39 @@ nonisolated extension Bossanova_V1_OrchestratorCommand: SwiftProtobuf.Message, S
       // allocates stack space for every if/case branch local when no optimizations
       // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
       // https://github.com/apple/swift-protobuf/issues/1182
-      if !_storage._commandID.isEmpty {
-        try visitor.visitSingularStringField(value: _storage._commandID, fieldNumber: 1)
+      if !_storage._daemonID.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._daemonID, fieldNumber: 1)
       }
-      switch _storage._cmd {
-      case .stop?: try {
-        guard case .stop(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 2)
-      }()
-      case .pause?: try {
-        guard case .pause(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 3)
-      }()
-      case .resume?: try {
-        guard case .resume(let v)? = _storage._cmd else { preconditionFailure() }
+      if !_storage._viewerDeviceID.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._viewerDeviceID, fieldNumber: 2)
+      }
+      if !_storage._nonce.isEmpty {
+        try visitor.visitSingularBytesField(value: _storage._nonce, fieldNumber: 3)
+      }
+      try { if let v = _storage._issuedAt {
         try visitor.visitSingularMessageField(value: v, fieldNumber: 4)
-      }()
-      case .transfer?: try {
-        guard case .transfer(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 5)
-      }()
-      case .webhook?: try {
-        guard case .webhook(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 6)
-      }()
-      case .attach?: try {
-        guard case .attach(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 7)
-      }()
-      case .transferConfirmed?: try {
-        guard case .transferConfirmed(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 8)
-      }()
-      case .transferCancel?: try {
-        guard case .transferCancel(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 9)
-      }()
-      case .wakeChat?: try {
-        guard case .wakeChat(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 10)
-      }()
-      case .merge?: try {
-        guard case .merge(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 11)
-      }()
-      case .archive?: try {
-        guard case .archive(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 12)
-      }()
-      case .recordChat?: try {
-        guard case .recordChat(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 13)
-      }()
-      case .deleteChat?: try {
-        guard case .deleteChat(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 14)
-      }()
-      case .createSession?: try {
-        guard case .createSession(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 15)
-      }()
-      case .listRepos?: try {
-        guard case .listRepos(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 16)
-      }()
-      case .listAgents?: try {
-        guard case .listAgents(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 17)
-      }()
-      case .listRepoPrs?: try {
-        guard case .listRepoPrs(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 18)
-      }()
-      case .listTrackerIssues?: try {
-        guard case .listTrackerIssues(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 19)
-      }()
-      case .getChatTranscript?: try {
-        guard case .getChatTranscript(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 20)
-      }()
-      case .sendChatMessage?: try {
-        guard case .sendChatMessage(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 21)
-      }()
-      case .switchAccount?: try {
-        guard case .switchAccount(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 22)
-      }()
-      case .listAccounts?: try {
-        guard case .listAccounts(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 23)
-      }()
-      case .getRepo?: try {
-        guard case .getRepo(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 24)
-      }()
-      case .updateRepo?: try {
-        guard case .updateRepo(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 25)
-      }()
-      case .removeRepo?: try {
-        guard case .removeRepo(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 26)
-      }()
-      case .listCronJobs?: try {
-        guard case .listCronJobs(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 27)
-      }()
-      case .createCronJob?: try {
-        guard case .createCronJob(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 28)
-      }()
-      case .updateCronJob?: try {
-        guard case .updateCronJob(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 29)
-      }()
-      case .deleteCronJob?: try {
-        guard case .deleteCronJob(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 30)
-      }()
-      case .runCronJobNow?: try {
-        guard case .runCronJobNow(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 31)
-      }()
-      case .addAccount?: try {
-        guard case .addAccount(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 32)
-      }()
-      case .refreshAccount?: try {
-        guard case .refreshAccount(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 33)
-      }()
-      case .updateAccount?: try {
-        guard case .updateAccount(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 34)
-      }()
-      case .removeAccount?: try {
-        guard case .removeAccount(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 35)
-      }()
-      case .testAccount?: try {
-        guard case .testAccount(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 36)
-      }()
-      case .listChats?: try {
-        guard case .listChats(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 37)
-      }()
-      case .getSessionStatuses?: try {
-        guard case .getSessionStatuses(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 38)
-      }()
-      case .listCheckSnapshots?: try {
-        guard case .listCheckSnapshots(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 39)
-      }()
-      case .listPlugins?: try {
-        guard case .listPlugins(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 40)
-      }()
-      case .getCronJob?: try {
-        guard case .getCronJob(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 41)
-      }()
-      case .repairDoctor?: try {
-        guard case .repairDoctor(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 42)
-      }()
-      case .closeSession?: try {
-        guard case .closeSession(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 43)
-      }()
-      case .resurrectSession?: try {
-        guard case .resurrectSession(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 44)
-      }()
-      case .removeSession?: try {
-        guard case .removeSession(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 45)
-      }()
-      case .emptyTrash?: try {
-        guard case .emptyTrash(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 46)
-      }()
-      case .retrySession?: try {
-        guard case .retrySession(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 47)
-      }()
-      case .updateSession?: try {
-        guard case .updateSession(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 48)
-      }()
-      case .linkSessionPr?: try {
-        guard case .linkSessionPr(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 49)
-      }()
-      case .updateChatTitle?: try {
-        guard case .updateChatTitle(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 50)
-      }()
-      case .reportChatStatus?: try {
-        guard case .reportChatStatus(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 51)
-      }()
-      case .createGithubCallback?: try {
-        guard case .createGithubCallback(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 52)
-      }()
-      case .listGithubCallbacks?: try {
-        guard case .listGithubCallbacks(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 53)
-      }()
-      case .deleteGithubCallback?: try {
-        guard case .deleteGithubCallback(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 54)
-      }()
-      case .createNote?: try {
-        guard case .createNote(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 55)
-      }()
-      case .getNote?: try {
-        guard case .getNote(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 56)
-      }()
-      case .listNotes?: try {
-        guard case .listNotes(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 57)
-      }()
-      case .updateNote?: try {
-        guard case .updateNote(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 58)
-      }()
-      case .deleteNote?: try {
-        guard case .deleteNote(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 59)
-      }()
-      case .broadcast?: try {
-        guard case .broadcast(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 60)
-      }()
-      case .getChatStatuses?: try {
-        guard case .getChatStatuses(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 61)
-      }()
-      case .commandCancel?: try {
-        guard case .commandCancel(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 62)
-      }()
-      case .moveSession?: try {
-        guard case .moveSession(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 63)
-      }()
-      case .launchTriggerSession?: try {
-        guard case .launchTriggerSession(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 64)
-      }()
-      case .runTriggerGate?: try {
-        guard case .runTriggerGate(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 65)
-      }()
-      case .dismissSessionAlert?: try {
-        guard case .dismissSessionAlert(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 68)
-      }()
-      case .resumeSessionRun?: try {
-        guard case .resumeSessionRun(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 69)
-      }()
-      case .operatorMergeSession?: try {
-        guard case .operatorMergeSession(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 70)
-      }()
-      case .applyAgentAccountSync?: try {
-        guard case .applyAgentAccountSync(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 71)
-      }()
-      case .applyAgentAccountUsage?: try {
-        guard case .applyAgentAccountUsage(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 72)
-      }()
-      case .agentCredentialAvailable?: try {
-        guard case .agentCredentialAvailable(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 73)
-      }()
-      case .agentCredentialDevicesChanged?: try {
-        guard case .agentCredentialDevicesChanged(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 74)
-      }()
-      case .sendBackToRepair?: try {
-        guard case .sendBackToRepair(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 75)
-      }()
-      case .getSessionTimeline?: try {
-        guard case .getSessionTimeline(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 76)
-      }()
-      case .getDaemonSettings?: try {
-        guard case .getDaemonSettings(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 77)
-      }()
-      case .updateDaemonSettings?: try {
-        guard case .updateDaemonSettings(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 78)
-      }()
-      case .listAgentModels?: try {
-        guard case .listAgentModels(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 79)
-      }()
-      case .answerChatQuestion?: try {
-        guard case .answerChatQuestion(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 90)
-      }()
-      case .stopChat?: try {
-        guard case .stopChat(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 91)
-      }()
-      case .startSessionServe?: try {
-        guard case .startSessionServe(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 92)
-      }()
-      case .stopSessionServe?: try {
-        guard case .stopSessionServe(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 93)
-      }()
-      case .listSessionLabels?: try {
-        guard case .listSessionLabels(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 94)
-      }()
-      case .createSessionLabel?: try {
-        guard case .createSessionLabel(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 95)
-      }()
-      case .updateSessionLabel?: try {
-        guard case .updateSessionLabel(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 96)
-      }()
-      case .deleteSessionLabel?: try {
-        guard case .deleteSessionLabel(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 97)
-      }()
-      case .setSessionLabels?: try {
-        guard case .setSessionLabels(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 98)
-      }()
-      case .listTrashedChats?: try {
-        guard case .listTrashedChats(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 99)
-      }()
-      case .restoreChat?: try {
-        guard case .restoreChat(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 100)
-      }()
-      case .deviceRosterChanged?: try {
-        guard case .deviceRosterChanged(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 101)
-      }()
-      case .deviceJoinRequested?: try {
-        guard case .deviceJoinRequested(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 102)
-      }()
-      default: break
-      }
-      try { if let v = _storage._viewerSignature {
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 103)
       } }()
-      switch _storage._cmd {
-      case .getProofPageKey?: try {
-        guard case .getProofPageKey(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 104)
-      }()
-      case .getRepoSetup?: try {
-        guard case .getRepoSetup(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 105)
-      }()
-      case .organizationRosterHead?: try {
-        guard case .organizationRosterHead(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 106)
-      }()
-      case .syncSessionWebhookFullOrgs?: try {
-        guard case .syncSessionWebhookFullOrgs(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 107)
-      }()
-      case .removeSyncedAgentAccount?: try {
-        guard case .removeSyncedAgentAccount(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 108)
-      }()
-      case .withdrawHeldReply?: try {
-        guard case .withdrawHeldReply(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 109)
-      }()
-      case .listAddableAgents?: try {
-        guard case .listAddableAgents(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 110)
-      }()
-      case .saveAgent?: try {
-        guard case .saveAgent(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 111)
-      }()
-      case .removeAgent?: try {
-        guard case .removeAgent(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 112)
-      }()
-      case .getDaemonSoftware?: try {
-        guard case .getDaemonSoftware(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 113)
-      }()
-      case .updateDaemonSoftware?: try {
-        guard case .updateDaemonSoftware(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 114)
-      }()
-      case .restartDaemon?: try {
-        guard case .restartDaemon(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 115)
-      }()
-      case .startAgentSignIn?: try {
-        guard case .startAgentSignIn(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 116)
-      }()
-      case .getAgentSignIn?: try {
-        guard case .getAgentSignIn(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 117)
-      }()
-      case .submitAgentSignInCode?: try {
-        guard case .submitAgentSignInCode(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 118)
-      }()
-      case .cancelAgentSignIn?: try {
-        guard case .cancelAgentSignIn(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 119)
-      }()
-      case .answerHumanTask?: try {
-        guard case .answerHumanTask(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 120)
-      }()
-      case .cancelHumanTask?: try {
-        guard case .cancelHumanTask(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 121)
-      }()
-      case .assignHumanTask?: try {
-        guard case .assignHumanTask(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 122)
-      }()
-      case .readChatFile?: try {
-        guard case .readChatFile(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 123)
-      }()
-      case .getMergeOrder?: try {
-        guard case .getMergeOrder(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 124)
-      }()
-      case .runMergeOrder?: try {
-        guard case .runMergeOrder(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 125)
-      }()
-      default: break
-      }
+      try { if let v = _storage._command {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 5)
+      } }()
     }
-    try unknownFields.traverse(visitor: &visitor)
-  }
-
-  public static func ==(lhs: Bossanova_V1_OrchestratorCommand, rhs: Bossanova_V1_OrchestratorCommand) -> Bool {
-    if lhs._storage !== rhs._storage {
-      let storagesAreEqual: Bool = withExtendedLifetime((lhs._storage, rhs._storage)) { (_args: (_StorageClass, _StorageClass)) in
-        let _storage = _args.0
-        let rhs_storage = _args.1
-        if _storage._commandID != rhs_storage._commandID {return false}
-        if _storage._cmd != rhs_storage._cmd {return false}
-        if _storage._viewerSignature != rhs_storage._viewerSignature {return false}
-        return true
-      }
-      if !storagesAreEqual {return false}
-    }
-    if lhs.unknownFields != rhs.unknownFields {return false}
-    return true
-  }
-}
-
-nonisolated extension Bossanova_V1_ViewerCommandStatement: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
-  public static let protoMessageName: String = _protobuf_package + ".ViewerCommandStatement"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}daemon_id\0\u{3}viewer_device_id\0\u{1}nonce\0\u{3}issued_at\0\u{1}command\0")
-
-  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
-    while let fieldNumber = try decoder.nextFieldNumber() {
-      // The use of inline closures is to circumvent an issue where the compiler
-      // allocates stack space for every case branch when no optimizations are
-      // enabled. https://github.com/apple/swift-protobuf/issues/1034
-      switch fieldNumber {
-      case 1: try { try decoder.decodeSingularStringField(value: &self.daemonID) }()
-      case 2: try { try decoder.decodeSingularStringField(value: &self.viewerDeviceID) }()
-      case 3: try { try decoder.decodeSingularBytesField(value: &self.nonce) }()
-      case 4: try { try decoder.decodeSingularMessageField(value: &self._issuedAt) }()
-      case 5: try { try decoder.decodeSingularMessageField(value: &self._command) }()
-      default: break
-      }
-    }
-  }
-
-  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
-    // The use of inline closures is to circumvent an issue where the compiler
-    // allocates stack space for every if/case branch local when no optimizations
-    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
-    // https://github.com/apple/swift-protobuf/issues/1182
-    if !self.daemonID.isEmpty {
-      try visitor.visitSingularStringField(value: self.daemonID, fieldNumber: 1)
-    }
-    if !self.viewerDeviceID.isEmpty {
-      try visitor.visitSingularStringField(value: self.viewerDeviceID, fieldNumber: 2)
-    }
-    if !self.nonce.isEmpty {
-      try visitor.visitSingularBytesField(value: self.nonce, fieldNumber: 3)
-    }
-    try { if let v = self._issuedAt {
-      try visitor.visitSingularMessageField(value: v, fieldNumber: 4)
-    } }()
-    try { if let v = self._command {
-      try visitor.visitSingularMessageField(value: v, fieldNumber: 5)
-    } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Bossanova_V1_ViewerCommandStatement, rhs: Bossanova_V1_ViewerCommandStatement) -> Bool {
-    if lhs.daemonID != rhs.daemonID {return false}
-    if lhs.viewerDeviceID != rhs.viewerDeviceID {return false}
-    if lhs.nonce != rhs.nonce {return false}
-    if lhs._issuedAt != rhs._issuedAt {return false}
-    if lhs._command != rhs._command {return false}
+    if lhs._storage !== rhs._storage {
+      let storagesAreEqual: Bool = withExtendedLifetime((lhs._storage, rhs._storage)) { (_args: (_StorageClass, _StorageClass)) in
+        let _storage = _args.0
+        let rhs_storage = _args.1
+        if _storage._daemonID != rhs_storage._daemonID {return false}
+        if _storage._viewerDeviceID != rhs_storage._viewerDeviceID {return false}
+        if _storage._nonce != rhs_storage._nonce {return false}
+        if _storage._issuedAt != rhs_storage._issuedAt {return false}
+        if _storage._command != rhs_storage._command {return false}
+        return true
+      }
+      if !storagesAreEqual {return false}
+    }
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -10930,7 +10948,7 @@ nonisolated extension Bossanova_V1_WebhookAck: SwiftProtobuf.Message, SwiftProto
 
 nonisolated extension Bossanova_V1_CommandResult: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".CommandResult"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}command_id\0\u{1}ok\0\u{1}error\0\u{1}session\0\u{3}transfer_confirmed\0\u{3}wake_chat\0\u{3}error_code\0\u{3}record_chat\0\u{3}list_repos\0\u{3}list_agents\0\u{3}list_repo_prs\0\u{3}list_tracker_issues\0\u{3}get_chat_transcript\0\u{3}send_chat_message\0\u{3}switch_account\0\u{3}list_accounts\0\u{3}get_repo\0\u{3}update_repo\0\u{3}list_cron_jobs\0\u{3}create_cron_job\0\u{3}update_cron_job\0\u{3}run_cron_job_now\0\u{3}add_account\0\u{3}refresh_account\0\u{3}update_account\0\u{3}test_account\0\u{3}list_chats\0\u{3}get_session_statuses\0\u{3}list_check_snapshots\0\u{3}list_plugins\0\u{3}get_cron_job\0\u{3}repair_doctor\0\u{3}empty_trash\0\u{3}create_github_callback\0\u{3}list_github_callbacks\0\u{3}create_note\0\u{3}get_note\0\u{3}list_notes\0\u{3}update_note\0\u{3}get_chat_statuses\0\u{3}move_session\0\u{3}launch_trigger_session\0\u{3}run_trigger_gate\0\u{3}operator_merge_session\0\u{3}is_stream_closed\0\u{3}send_back_to_repair\0\u{3}get_session_timeline\0\u{3}daemon_settings\0\u{3}agent_models\0\u{4}\u{b}answer_chat_question\0\u{3}session_serve\0\u{3}list_session_labels\0\u{3}create_session_label\0\u{3}update_session_label\0\u{3}list_trashed_chats\0\u{3}restore_chat\0\u{3}get_proof_page_key\0\u{3}get_repo_setup\0\u{3}sealed_error\0\u{3}archive_refusal\0\u{3}withdraw_held_reply\0\u{3}list_addable_agents\0\u{3}save_agent\0\u{3}daemon_software\0\u{3}agent_sign_in\0\u{3}human_task\0\u{3}read_chat_file\0\u{3}merge_order\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}command_id\0\u{1}ok\0\u{1}error\0\u{1}session\0\u{4}\u{2}wake_chat\0\u{3}error_code\0\u{3}record_chat\0\u{3}list_repos\0\u{3}list_agents\0\u{3}list_repo_prs\0\u{3}list_tracker_issues\0\u{3}get_chat_transcript\0\u{3}send_chat_message\0\u{3}switch_account\0\u{3}list_accounts\0\u{3}get_repo\0\u{3}update_repo\0\u{3}list_cron_jobs\0\u{3}create_cron_job\0\u{3}update_cron_job\0\u{3}run_cron_job_now\0\u{3}add_account\0\u{3}refresh_account\0\u{3}update_account\0\u{3}test_account\0\u{3}list_chats\0\u{3}get_session_statuses\0\u{3}list_check_snapshots\0\u{3}list_plugins\0\u{3}get_cron_job\0\u{3}repair_doctor\0\u{3}empty_trash\0\u{3}create_github_callback\0\u{3}list_github_callbacks\0\u{3}create_note\0\u{3}get_note\0\u{3}list_notes\0\u{3}update_note\0\u{3}get_chat_statuses\0\u{3}move_session\0\u{3}launch_trigger_session\0\u{3}run_trigger_gate\0\u{3}operator_merge_session\0\u{3}is_stream_closed\0\u{3}send_back_to_repair\0\u{3}get_session_timeline\0\u{3}daemon_settings\0\u{3}agent_models\0\u{4}\u{b}answer_chat_question\0\u{3}session_serve\0\u{3}list_session_labels\0\u{3}create_session_label\0\u{3}update_session_label\0\u{3}list_trashed_chats\0\u{3}restore_chat\0\u{3}get_proof_page_key\0\u{3}get_repo_setup\0\u{3}sealed_error\0\u{3}archive_refusal\0\u{3}withdraw_held_reply\0\u{3}list_addable_agents\0\u{3}save_agent\0\u{3}daemon_software\0\u{3}agent_sign_in\0\u{3}human_task\0\u{3}read_chat_file\0\u{3}merge_order\0\u{3}peer_message\0\u{3}check_session_moves\0\u{b}transfer_confirmed\0\u{c}\u{5}\u{1}")
 
   fileprivate class _StorageClass {
     var _commandID: String = String()
@@ -10991,19 +11009,6 @@ nonisolated extension Bossanova_V1_CommandResult: SwiftProtobuf.Message, SwiftPr
           if let v = v {
             if hadOneofValue {try decoder.handleConflictingOneOf()}
             _storage._payload = .session(v)
-          }
-        }()
-        case 5: try {
-          var v: Bossanova_V1_TransferConfirmed?
-          var hadOneofValue = false
-          if let current = _storage._payload {
-            hadOneofValue = true
-            if case .transferConfirmed(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._payload = .transferConfirmed(v)
           }
         }()
         case 6: try {
@@ -11777,6 +11782,32 @@ nonisolated extension Bossanova_V1_CommandResult: SwiftProtobuf.Message, SwiftPr
             _storage._payload = .mergeOrder(v)
           }
         }()
+        case 79: try {
+          var v: Bossanova_V1_PeerMessage?
+          var hadOneofValue = false
+          if let current = _storage._payload {
+            hadOneofValue = true
+            if case .peerMessage(let m) = current {v = m}
+          }
+          try decoder.decodeSingularMessageField(value: &v)
+          if let v = v {
+            if hadOneofValue {try decoder.handleConflictingOneOf()}
+            _storage._payload = .peerMessage(v)
+          }
+        }()
+        case 80: try {
+          var v: Bossanova_V1_CheckSessionMovesResponse?
+          var hadOneofValue = false
+          if let current = _storage._payload {
+            hadOneofValue = true
+            if case .checkSessionMoves(let m) = current {v = m}
+          }
+          try decoder.decodeSingularMessageField(value: &v)
+          if let v = v {
+            if hadOneofValue {try decoder.handleConflictingOneOf()}
+            _storage._payload = .checkSessionMoves(v)
+          }
+        }()
         default: break
         }
       }
@@ -11802,10 +11833,6 @@ nonisolated extension Bossanova_V1_CommandResult: SwiftProtobuf.Message, SwiftPr
       case .session?: try {
         guard case .session(let v)? = _storage._payload else { preconditionFailure() }
         try visitor.visitSingularMessageField(value: v, fieldNumber: 4)
-      }()
-      case .transferConfirmed?: try {
-        guard case .transferConfirmed(let v)? = _storage._payload else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 5)
       }()
       case .wakeChat?: try {
         guard case .wakeChat(let v)? = _storage._payload else { preconditionFailure() }
@@ -12063,6 +12090,14 @@ nonisolated extension Bossanova_V1_CommandResult: SwiftProtobuf.Message, SwiftPr
       case .mergeOrder?: try {
         guard case .mergeOrder(let v)? = _storage._payload else { preconditionFailure() }
         try visitor.visitSingularMessageField(value: v, fieldNumber: 78)
+      }()
+      case .peerMessage?: try {
+        guard case .peerMessage(let v)? = _storage._payload else { preconditionFailure() }
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 79)
+      }()
+      case .checkSessionMoves?: try {
+        guard case .checkSessionMoves(let v)? = _storage._payload else { preconditionFailure() }
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 80)
       }()
       default: break
       }
@@ -12815,7 +12850,7 @@ nonisolated extension Bossanova_V1_WakeChatResult.Outcome: SwiftProtobuf._ProtoN
 
 nonisolated extension Bossanova_V1_SwitchAgentAccountCommand: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".SwitchAgentAccountCommand"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}session_id\0\u{3}agent_session_id\0\u{3}account_id\0\u{1}force\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}session_id\0\u{3}agent_session_id\0\u{3}account_id\0\u{1}force\0\u{3}continue_with_agent\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -12827,6 +12862,7 @@ nonisolated extension Bossanova_V1_SwitchAgentAccountCommand: SwiftProtobuf.Mess
       case 2: try { try decoder.decodeSingularStringField(value: &self.agentSessionID) }()
       case 3: try { try decoder.decodeSingularStringField(value: &self.accountID) }()
       case 4: try { try decoder.decodeSingularBoolField(value: &self.force) }()
+      case 5: try { try decoder.decodeSingularStringField(value: &self.continueWithAgent) }()
       default: break
       }
     }
@@ -12845,6 +12881,9 @@ nonisolated extension Bossanova_V1_SwitchAgentAccountCommand: SwiftProtobuf.Mess
     if self.force != false {
       try visitor.visitSingularBoolField(value: self.force, fieldNumber: 4)
     }
+    if !self.continueWithAgent.isEmpty {
+      try visitor.visitSingularStringField(value: self.continueWithAgent, fieldNumber: 5)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -12853,6 +12892,7 @@ nonisolated extension Bossanova_V1_SwitchAgentAccountCommand: SwiftProtobuf.Mess
     if lhs.agentSessionID != rhs.agentSessionID {return false}
     if lhs.accountID != rhs.accountID {return false}
     if lhs.force != rhs.force {return false}
+    if lhs.continueWithAgent != rhs.continueWithAgent {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -15964,6 +16004,41 @@ nonisolated extension Bossanova_V1_TransferCancel: SwiftProtobuf.Message, SwiftP
   public static func ==(lhs: Bossanova_V1_TransferCancel, rhs: Bossanova_V1_TransferCancel) -> Bool {
     if lhs.sessionID != rhs.sessionID {return false}
     if lhs.reason != rhs.reason {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Bossanova_V1_CheckSessionMovesCommand: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".CheckSessionMovesCommand"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}target_daemon_id\0\u{3}session_ids\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.targetDaemonID) }()
+      case 2: try { try decoder.decodeRepeatedStringField(value: &self.sessionIds) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.targetDaemonID.isEmpty {
+      try visitor.visitSingularStringField(value: self.targetDaemonID, fieldNumber: 1)
+    }
+    if !self.sessionIds.isEmpty {
+      try visitor.visitRepeatedStringField(value: self.sessionIds, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Bossanova_V1_CheckSessionMovesCommand, rhs: Bossanova_V1_CheckSessionMovesCommand) -> Bool {
+    if lhs.targetDaemonID != rhs.targetDaemonID {return false}
+    if lhs.sessionIds != rhs.sessionIds {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

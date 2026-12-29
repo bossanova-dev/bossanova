@@ -223,7 +223,7 @@ func (s *Server) AddAgentAccount(ctx context.Context, req *connect.Request[pb.Ad
 
 	s.recordAccountIdentity(ctx, account, identity)
 	s.publishAccountCredential(ctx, account)
-	s.publishAgentAccountsChanged()
+	s.PublishAgentAccountsChanged()
 	return connect.NewResponse(&pb.AddAgentAccountResponse{Account: s.accountProto(account)}), nil
 }
 
@@ -335,7 +335,7 @@ func (s *Server) RefreshAgentAccount(ctx context.Context, req *connect.Request[p
 			testResp.Msg.Account = s.accountProto(account)
 		}
 		s.publishAccountCredential(ctx, account)
-		s.publishAgentAccountsChanged()
+		s.PublishAgentAccountsChanged()
 		return connect.NewResponse(&pb.RefreshAgentAccountResponse{
 			Account:      testResp.Msg.GetAccount(),
 			LiveSmokeRan: testResp.Msg.GetLiveSmokeRan(),
@@ -348,7 +348,7 @@ func (s *Server) RefreshAgentAccount(ctx context.Context, req *connect.Request[p
 		return nil, err
 	}
 	s.publishAccountCredential(ctx, account)
-	s.publishAgentAccountsChanged()
+	s.PublishAgentAccountsChanged()
 	return connect.NewResponse(&pb.RefreshAgentAccountResponse{
 		Account: s.accountProto(account),
 		Detail:  "credential refreshed",
@@ -469,6 +469,10 @@ func (s *Server) UpdateAgentAccount(ctx context.Context, req *connect.Request[pb
 		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("id is required"))
 	}
 
+	if err := s.answerPlanLeft(ctx, msg.Id, msg.GetPlanLeftAnswer()); err != nil {
+		return nil, err
+	}
+
 	params := domain.UpdateAgentAccountParams{}
 	if msg.Label != nil {
 		v := strings.TrimSpace(*msg.Label)
@@ -516,7 +520,7 @@ func (s *Server) UpdateAgentAccount(ctx context.Context, req *connect.Request[pb
 	if params.Label != nil {
 		s.relabelAccountIdentity(ctx, account, previousLabel)
 	}
-	s.publishAgentAccountsChanged()
+	s.PublishAgentAccountsChanged()
 	return connect.NewResponse(&pb.UpdateAgentAccountResponse{Account: s.accountProto(account)}), nil
 }
 
@@ -660,7 +664,7 @@ func (s *Server) recordAndRespond(ctx context.Context, id string, liveSmokeRan b
 	if respDetail == "" {
 		respDetail = "credential test passed"
 	}
-	s.publishAgentAccountsChanged()
+	s.PublishAgentAccountsChanged()
 	return connect.NewResponse(&pb.TestAgentAccountResponse{
 		Account:      s.accountProto(account),
 		LiveSmokeRan: liveSmokeRan,

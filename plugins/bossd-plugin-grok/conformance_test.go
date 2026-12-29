@@ -18,6 +18,6 @@ func TestAgentRunnerConformance(t *testing.T) {
 	agentrunnertest.Run(t, agentrunnertest.Runner{
 		Name:        pluginName,
 		Client:      agentrunnertest.Serve(t, s),
-		Unsupported: []string{bossanovav1.AgentRunnerService_PreflightHeadlessRun_FullMethodName},
+		Unsupported: []string{bossanovav1.AgentRunnerService_ExportConversation_FullMethodName, bossanovav1.AgentRunnerService_ImportConversation_FullMethodName, bossanovav1.AgentRunnerService_PreflightHeadlessRun_FullMethodName},
 	})
 }

@@ -548,6 +548,15 @@ const (
 	// DaemonServiceRunMergeOrderProcedure is the fully-qualified name of the DaemonService's
 	// RunMergeOrder RPC.
 	DaemonServiceRunMergeOrderProcedure = "/bossanova.v1.DaemonService/RunMergeOrder"
+	// DaemonServiceCheckSessionMovesProcedure is the fully-qualified name of the DaemonService's
+	// CheckSessionMoves RPC.
+	DaemonServiceCheckSessionMovesProcedure = "/bossanova.v1.DaemonService/CheckSessionMoves"
+	// DaemonServiceMoveSessionToComputerProcedure is the fully-qualified name of the DaemonService's
+	// MoveSessionToComputer RPC.
+	DaemonServiceMoveSessionToComputerProcedure = "/bossanova.v1.DaemonService/MoveSessionToComputer"
+	// DaemonServiceReportSleepProcedure is the fully-qualified name of the DaemonService's ReportSleep
+	// RPC.
+	DaemonServiceReportSleepProcedure = "/bossanova.v1.DaemonService/ReportSleep"
 	// DaemonServiceGetDaemonSoftwareProcedure is the fully-qualified name of the DaemonService's
 	// GetDaemonSoftware RPC.
 	DaemonServiceGetDaemonSoftwareProcedure = "/bossanova.v1.DaemonService/GetDaemonSoftware"
@@ -1163,6 +1172,19 @@ type DaemonServiceClient interface {
 	// merge is skipped with whatever needs it, and the rest go on. A repository
 	// has one run at a time, which a restart of the daemon ends.
 	RunMergeOrder(context.Context, *connect.Request[v1.RunMergeOrderRequest]) (*connect.Response[v1.RunMergeOrderResponse], error)
+	// CheckSessionMoves says which sessions of this computer could go on on
+	// another one of the same person, and why the others could not.
+	CheckSessionMoves(context.Context, *connect.Request[v1.CheckSessionMovesRequest]) (*connect.Response[v1.CheckSessionMovesResponse], error)
+	// MoveSessionToComputer moves a session to another computer of the same person: its
+	// branch, uncommitted files and conversations. Its agents stop here and go on
+	// there. It answers once the other computer has agreed, with the session on
+	// its way; Session.move follows it. Until the other computer is ready to go
+	// on, nothing has changed here and any failure leaves the session as it was.
+	MoveSessionToComputer(context.Context, *connect.Request[v1.MoveSessionToComputerRequest]) (*connect.Response[v1.MoveSessionToComputerResponse], error)
+	// ReportSleep tells the daemon that its computer is about to sleep, or that it
+	// woke. Before a sleep it answers once the working sessions have gone to the
+	// computer chosen for that, or when there is no more time to wait.
+	ReportSleep(context.Context, *connect.Request[v1.ReportSleepRequest]) (*connect.Response[v1.ReportSleepResponse], error)
 	// GetDaemonSoftware reports the version this daemon runs, the newest stable
 	// release, and where an update stands.
 	GetDaemonSoftware(context.Context, *connect.Request[v1.GetDaemonSoftwareRequest]) (*connect.Response[v1.GetDaemonSoftwareResponse], error)
@@ -2256,6 +2278,24 @@ func NewDaemonServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(daemonServiceMethods.ByName("RunMergeOrder")),
 			connect.WithClientOptions(opts...),
 		),
+		checkSessionMoves: connect.NewClient[v1.CheckSessionMovesRequest, v1.CheckSessionMovesResponse](
+			httpClient,
+			baseURL+DaemonServiceCheckSessionMovesProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("CheckSessionMoves")),
+			connect.WithClientOptions(opts...),
+		),
+		moveSessionToComputer: connect.NewClient[v1.MoveSessionToComputerRequest, v1.MoveSessionToComputerResponse](
+			httpClient,
+			baseURL+DaemonServiceMoveSessionToComputerProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("MoveSessionToComputer")),
+			connect.WithClientOptions(opts...),
+		),
+		reportSleep: connect.NewClient[v1.ReportSleepRequest, v1.ReportSleepResponse](
+			httpClient,
+			baseURL+DaemonServiceReportSleepProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("ReportSleep")),
+			connect.WithClientOptions(opts...),
+		),
 		getDaemonSoftware: connect.NewClient[v1.GetDaemonSoftwareRequest, v1.GetDaemonSoftwareResponse](
 			httpClient,
 			baseURL+DaemonServiceGetDaemonSoftwareProcedure,
@@ -2489,6 +2529,9 @@ type daemonServiceClient struct {
 	removeAgent                          *connect.Client[v1.RemoveAgentRequest, v1.RemoveAgentResponse]
 	getMergeOrder                        *connect.Client[v1.GetMergeOrderRequest, v1.GetMergeOrderResponse]
 	runMergeOrder                        *connect.Client[v1.RunMergeOrderRequest, v1.RunMergeOrderResponse]
+	checkSessionMoves                    *connect.Client[v1.CheckSessionMovesRequest, v1.CheckSessionMovesResponse]
+	moveSessionToComputer                *connect.Client[v1.MoveSessionToComputerRequest, v1.MoveSessionToComputerResponse]
+	reportSleep                          *connect.Client[v1.ReportSleepRequest, v1.ReportSleepResponse]
 	getDaemonSoftware                    *connect.Client[v1.GetDaemonSoftwareRequest, v1.GetDaemonSoftwareResponse]
 	updateDaemonSoftware                 *connect.Client[v1.UpdateDaemonSoftwareRequest, v1.UpdateDaemonSoftwareResponse]
 	restartDaemon                        *connect.Client[v1.RestartDaemonRequest, v1.RestartDaemonResponse]
@@ -3371,6 +3414,21 @@ func (c *daemonServiceClient) RunMergeOrder(ctx context.Context, req *connect.Re
 	return c.runMergeOrder.CallUnary(ctx, req)
 }
 
+// CheckSessionMoves calls bossanova.v1.DaemonService.CheckSessionMoves.
+func (c *daemonServiceClient) CheckSessionMoves(ctx context.Context, req *connect.Request[v1.CheckSessionMovesRequest]) (*connect.Response[v1.CheckSessionMovesResponse], error) {
+	return c.checkSessionMoves.CallUnary(ctx, req)
+}
+
+// MoveSessionToComputer calls bossanova.v1.DaemonService.MoveSessionToComputer.
+func (c *daemonServiceClient) MoveSessionToComputer(ctx context.Context, req *connect.Request[v1.MoveSessionToComputerRequest]) (*connect.Response[v1.MoveSessionToComputerResponse], error) {
+	return c.moveSessionToComputer.CallUnary(ctx, req)
+}
+
+// ReportSleep calls bossanova.v1.DaemonService.ReportSleep.
+func (c *daemonServiceClient) ReportSleep(ctx context.Context, req *connect.Request[v1.ReportSleepRequest]) (*connect.Response[v1.ReportSleepResponse], error) {
+	return c.reportSleep.CallUnary(ctx, req)
+}
+
 // GetDaemonSoftware calls bossanova.v1.DaemonService.GetDaemonSoftware.
 func (c *daemonServiceClient) GetDaemonSoftware(ctx context.Context, req *connect.Request[v1.GetDaemonSoftwareRequest]) (*connect.Response[v1.GetDaemonSoftwareResponse], error) {
 	return c.getDaemonSoftware.CallUnary(ctx, req)
@@ -4002,6 +4060,19 @@ type DaemonServiceHandler interface {
 	// merge is skipped with whatever needs it, and the rest go on. A repository
 	// has one run at a time, which a restart of the daemon ends.
 	RunMergeOrder(context.Context, *connect.Request[v1.RunMergeOrderRequest]) (*connect.Response[v1.RunMergeOrderResponse], error)
+	// CheckSessionMoves says which sessions of this computer could go on on
+	// another one of the same person, and why the others could not.
+	CheckSessionMoves(context.Context, *connect.Request[v1.CheckSessionMovesRequest]) (*connect.Response[v1.CheckSessionMovesResponse], error)
+	// MoveSessionToComputer moves a session to another computer of the same person: its
+	// branch, uncommitted files and conversations. Its agents stop here and go on
+	// there. It answers once the other computer has agreed, with the session on
+	// its way; Session.move follows it. Until the other computer is ready to go
+	// on, nothing has changed here and any failure leaves the session as it was.
+	MoveSessionToComputer(context.Context, *connect.Request[v1.MoveSessionToComputerRequest]) (*connect.Response[v1.MoveSessionToComputerResponse], error)
+	// ReportSleep tells the daemon that its computer is about to sleep, or that it
+	// woke. Before a sleep it answers once the working sessions have gone to the
+	// computer chosen for that, or when there is no more time to wait.
+	ReportSleep(context.Context, *connect.Request[v1.ReportSleepRequest]) (*connect.Response[v1.ReportSleepResponse], error)
 	// GetDaemonSoftware reports the version this daemon runs, the newest stable
 	// release, and where an update stands.
 	GetDaemonSoftware(context.Context, *connect.Request[v1.GetDaemonSoftwareRequest]) (*connect.Response[v1.GetDaemonSoftwareResponse], error)
@@ -5091,6 +5162,24 @@ func NewDaemonServiceHandler(svc DaemonServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(daemonServiceMethods.ByName("RunMergeOrder")),
 		connect.WithHandlerOptions(opts...),
 	)
+	daemonServiceCheckSessionMovesHandler := connect.NewUnaryHandler(
+		DaemonServiceCheckSessionMovesProcedure,
+		svc.CheckSessionMoves,
+		connect.WithSchema(daemonServiceMethods.ByName("CheckSessionMoves")),
+		connect.WithHandlerOptions(opts...),
+	)
+	daemonServiceMoveSessionToComputerHandler := connect.NewUnaryHandler(
+		DaemonServiceMoveSessionToComputerProcedure,
+		svc.MoveSessionToComputer,
+		connect.WithSchema(daemonServiceMethods.ByName("MoveSessionToComputer")),
+		connect.WithHandlerOptions(opts...),
+	)
+	daemonServiceReportSleepHandler := connect.NewUnaryHandler(
+		DaemonServiceReportSleepProcedure,
+		svc.ReportSleep,
+		connect.WithSchema(daemonServiceMethods.ByName("ReportSleep")),
+		connect.WithHandlerOptions(opts...),
+	)
 	daemonServiceGetDaemonSoftwareHandler := connect.NewUnaryHandler(
 		DaemonServiceGetDaemonSoftwareProcedure,
 		svc.GetDaemonSoftware,
@@ -5495,6 +5584,12 @@ func NewDaemonServiceHandler(svc DaemonServiceHandler, opts ...connect.HandlerOp
 			daemonServiceGetMergeOrderHandler.ServeHTTP(w, r)
 		case DaemonServiceRunMergeOrderProcedure:
 			daemonServiceRunMergeOrderHandler.ServeHTTP(w, r)
+		case DaemonServiceCheckSessionMovesProcedure:
+			daemonServiceCheckSessionMovesHandler.ServeHTTP(w, r)
+		case DaemonServiceMoveSessionToComputerProcedure:
+			daemonServiceMoveSessionToComputerHandler.ServeHTTP(w, r)
+		case DaemonServiceReportSleepProcedure:
+			daemonServiceReportSleepHandler.ServeHTTP(w, r)
 		case DaemonServiceGetDaemonSoftwareProcedure:
 			daemonServiceGetDaemonSoftwareHandler.ServeHTTP(w, r)
 		case DaemonServiceUpdateDaemonSoftwareProcedure:
@@ -6216,6 +6311,18 @@ func (UnimplementedDaemonServiceHandler) GetMergeOrder(context.Context, *connect
 
 func (UnimplementedDaemonServiceHandler) RunMergeOrder(context.Context, *connect.Request[v1.RunMergeOrderRequest]) (*connect.Response[v1.RunMergeOrderResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.RunMergeOrder is not implemented"))
+}
+
+func (UnimplementedDaemonServiceHandler) CheckSessionMoves(context.Context, *connect.Request[v1.CheckSessionMovesRequest]) (*connect.Response[v1.CheckSessionMovesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.CheckSessionMoves is not implemented"))
+}
+
+func (UnimplementedDaemonServiceHandler) MoveSessionToComputer(context.Context, *connect.Request[v1.MoveSessionToComputerRequest]) (*connect.Response[v1.MoveSessionToComputerResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.MoveSessionToComputer is not implemented"))
+}
+
+func (UnimplementedDaemonServiceHandler) ReportSleep(context.Context, *connect.Request[v1.ReportSleepRequest]) (*connect.Response[v1.ReportSleepResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.ReportSleep is not implemented"))
 }
 
 func (UnimplementedDaemonServiceHandler) GetDaemonSoftware(context.Context, *connect.Request[v1.GetDaemonSoftwareRequest]) (*connect.Response[v1.GetDaemonSoftwareResponse], error) {

@@ -272,14 +272,11 @@ test('schema: verifyDefaults.merge accepts the documented rules', () => {
 })
 
 test('schema: verifyDefaults.merge rejects what it does not define with a named message', () => {
-  const expected = 'expected level, area, proof, change'
+  const expected = 'expected level, area, proof, change, paths, name, since'
   for (const [merge, message] of [
     ['x', 'verifyDefaults.merge must be an object when present'],
     [{ auto: 'x' }, 'verifyDefaults.merge.auto must be an array of rules'],
-    [
-      { auto: [{}] },
-      `verifyDefaults.merge.auto.0 must name at least one of level, area, proof, change`,
-    ],
+    [{ auto: [{}] }, `verifyDefaults.merge.auto.0 must name a level or an area`],
     [
       { auto: [{ level: 'high', path: 'x' }] },
       `verifyDefaults.merge.auto.0.path is unknown (${expected})`,

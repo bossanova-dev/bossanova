@@ -515,6 +515,17 @@ service AgentRunnerService {
   // A plugin whose CLI keeps no readable session store returns
   // codes.Unimplemented.
   rpc ListRecentWorkDirs(ListRecentWorkDirsRequest) returns (ListRecentWorkDirsResponse);
+
+  // ExportConversation names the files that hold the agent's own record of one
+  // chat, so the daemon can carry them to another computer. No files when the
+  // agent has none yet. A plugin that cannot move its record returns
+  // codes.Unimplemented, and the chat's session then stays where it is.
+  rpc ExportConversation(ExportConversationRequest) returns (ExportConversationResponse);
+
+  // ImportConversation puts files another computer's ExportConversation named
+  // where the agent finds them when it resumes the chat in work_dir, replacing
+  // an earlier copy.
+  rpc ImportConversation(ImportConversationRequest) returns (ImportConversationResponse);
 }
 
 message AgentRunnerServiceGetInfoRequest {}
@@ -1322,4 +1333,35 @@ message RecentWorkDir {
 message ListRecentWorkDirsResponse {
   repeated RecentWorkDir work_dirs = 1;
   bool is_truncated = 2;
+}
+
+message ExportConversationRequest {
+  string work_dir = 1;
+  string agent_session_id = 2;
+}
+
+message ConversationFile {
+  // name identifies the file to ImportConversation: a relative path with
+  // slashes, meaningful only to the plugin.
+  string name = 1;
+  // path is where the file is on this computer.
+  string path = 2;
+}
+
+message ExportConversationResponse {
+  repeated ConversationFile files = 1;
+}
+
+message ImportConversationRequest {
+  string work_dir = 1;
+  string agent_session_id = 2;
+  // previous_work_dir is the work_dir the files were exported from.
+  string previous_work_dir = 3;
+  // directory holds the files under their names.
+  string directory = 4;
+}
+
+message ImportConversationResponse {
+  // is_imported is false when directory holds no record of the chat.
+  bool is_imported = 1;
 }

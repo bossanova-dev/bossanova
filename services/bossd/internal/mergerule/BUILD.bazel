@@ -1,0 +1,24 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "mergerule",
+    srcs = ["keeper.go"],
+    importpath = "github.com/recurser/bossd/internal/mergerule",
+    visibility = ["//services/bossd:__subpackages__"],
+    deps = [
+        "//lib/bossalib/models",
+        "//services/bossd/internal/domain",
+        "@com_github_rs_zerolog//:zerolog",
+    ],
+)
+
+go_test(
+    name = "mergerule_test",
+    srcs = ["keeper_test.go"],
+    embed = [":mergerule"],
+    deps = [
+        "//lib/bossalib/models",
+        "//services/bossd/internal/domain",
+        "@com_github_rs_zerolog//:zerolog",
+    ],
+)

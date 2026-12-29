@@ -15,6 +15,7 @@ struct BossanovaApp: App {
   @State private var deviceJoinNotifier: DeviceJoinNotifier
   @State private var letInNotifier: LetInNotifier
   @State private var supervisor = DaemonSupervisor()
+  @State private var sleepReporter = SleepReporter()
   /// Keeps the downloaded app current. TestFlight updates its own copy, and the preview world has
   /// nothing to update.
   @State private var updater: AppUpdater?
@@ -86,6 +87,7 @@ struct BossanovaApp: App {
           if !isFake, !Self.isSandboxed {
             deviceJoinNotifier.start()
             supervisor.start()
+            sleepReporter.start()
             startUpdates()
             model.startPollingDeviceJoins()
             model.startRecoveryPhraseCheck()

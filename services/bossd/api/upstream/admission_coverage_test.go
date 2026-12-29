@@ -23,7 +23,6 @@ import (
 type (
 	tripwireCommandHandler struct{ SessionCommandHandler }
 	tripwireDaemonSettings struct{ DaemonSettingsHandler }
-	tripwireTransfer       struct{ TransferHandler }
 	tripwireWebhooks       struct{ WebhookCommandDispatcher }
 	tripwireAttacher       struct{ SessionAttacher }
 	tripwireCreator        struct{ SessionCreator }
@@ -35,18 +34,17 @@ var admissionCoverageNow = time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC)
 func admissionCoverageClient() (*StreamClient, ed25519.PrivateKey) {
 	pub, priv := viewerCommandTestKeyPair(0x71)
 	c := NewStreamClient(StreamClientConfig{
-		Logger:          zerolog.Nop(),
-		Hostname:        "mac-mini",
-		CloudControl:    targetPolicy{machine: config.CloudControlFull, encryptionRequired: true},
-		DeviceRoster:    stubEnrolledRoster{hasOther: true},
-		TargetObjects:   &targetFixture{objects: map[targetKey]CommandTargetObject{{"repo", "a"}: {RepoID: "a"}}},
-		CommandHandler:  tripwireCommandHandler{},
-		DaemonSettings:  tripwireDaemonSettings{},
-		TransferHandler: tripwireTransfer{},
-		Webhooks:        tripwireWebhooks{},
-		Attacher:        tripwireAttacher{},
-		Creator:         tripwireCreator{},
-		UsageRecorder:   tripwireUsageRecorder{},
+		Logger:         zerolog.Nop(),
+		Hostname:       "mac-mini",
+		CloudControl:   targetPolicy{machine: config.CloudControlFull, encryptionRequired: true},
+		DeviceRoster:   stubEnrolledRoster{hasOther: true},
+		TargetObjects:  &targetFixture{objects: map[targetKey]CommandTargetObject{{"repo", "a"}: {RepoID: "a"}}},
+		CommandHandler: tripwireCommandHandler{},
+		DaemonSettings: tripwireDaemonSettings{},
+		Webhooks:       tripwireWebhooks{},
+		Attacher:       tripwireAttacher{},
+		Creator:        tripwireCreator{},
+		UsageRecorder:  tripwireUsageRecorder{},
 		ViewerCommands: NewViewerCommandVerifier(&viewerCommandApprovalStub{approvals: map[string]*domain.ViewerDeviceApproval{
 			"owner": {ViewerDeviceID: "owner", SigningPublicKey: pub},
 		}}, newViewerCommandNonceStub(), "daemon", clocktest.New(admissionCoverageNow)),

@@ -1190,6 +1190,9 @@ public final class AppModel {
     return quick.isEmpty ? (view == .all ? nil : view.target) : quick.target
   }
 
+  /// The view whose tab is lit, or nil while picks or a favorite show.
+  public var currentViewTab: String? { quick.isEmpty ? savedViewID.map { "view:\($0)" } ?? view.target : nil }
+
   /// Goes to a sidebar item, closing the open session, as following a sidebar link does on the web.
   /// Code that opens a session itself sets `sidebarSelection` and then the session.
   public func show(_ item: SidebarItem) {

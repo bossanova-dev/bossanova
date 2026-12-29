@@ -31,6 +31,10 @@ func (k egressKeys) SessionScope(org, origin string) (contentkeys.SessionScope, 
 	}
 	return contentkeys.SessionScope{OrganizationID: org, OwnerUserID: "owner", Scope: contentkeys.Scope{Kind: contentkey.ScopeOrganization, ID: org}}, true
 }
+func (k egressKeys) PersonalScope() (contentkeys.SessionScope, bool) {
+	scope, ok := k.UserScope()
+	return contentkeys.SessionScope{OrganizationID: "personal", OwnerUserID: k.userID, Scope: scope}, ok
+}
 func (k egressKeys) UserScope() (contentkeys.Scope, bool) {
 	if k.userID == "" {
 		return contentkeys.Scope{}, false
@@ -109,6 +113,32 @@ func TestSealsSessionBodyWithOrgKey(t *testing.T) {
 	snap, err = BuildCloudSnapshot(t.Context(), c.stores, c.cloudControl, c.targetObjects, c.contentKeys)
 	if err != nil || snap.Sessions[0].SealedBody == nil {
 		t.Fatalf("reconciliation not sealed: %v", err)
+	}
+}
+func TestSealsSessionWithoutOriginUnderTheOwnersKey(t *testing.T) {
+	key := bytes.Repeat([]byte{7}, 32)
+	c := sealedClient(egressKeys{key: key, userID: "user", held: true})
+	c.targetObjects = &targetFixture{objects: map[targetKey]CommandTargetObject{{"repo", "local"}: {RepoID: "local"}}}
+	redactor := c.newCloudRedactor()
+	redactor.registerRepos([]string{"local", "gone"})
+
+	got := &pb.Session{Id: "local-session", RepoId: "local", Title: "marker-title"}
+	redactor.redactForCloud(t.Context(), got)
+	if got.Title != "" || got.OrganizationId != "personal" {
+		t.Fatalf("session left as %+v", got)
+	}
+	if ref := got.SealedBody.GetKeyRef(); ref.GetScopeKind() != pb.ContentKeyScope_CONTENT_KEY_SCOPE_USER || ref.GetScopeId() != "user" {
+		t.Fatalf("sealed under %+v, want the owner's key", ref)
+	}
+	openEgress(t, got, got.SealedBody, sessionIdentityFields, key)
+	if got.Title != "marker-title" {
+		t.Fatalf("opened title %q", got.Title)
+	}
+
+	unknown := &pb.Session{Id: "gone-session", RepoId: "gone", Title: "marker-title"}
+	redactor.redactForCloud(t.Context(), unknown)
+	if unknown.Title != "" || unknown.SealedBody != nil {
+		t.Fatalf("a repository that cannot be looked up was given a key: %+v", unknown)
 	}
 }
 func TestSealsChatMetadataBody(t *testing.T) {

@@ -24,6 +24,7 @@ var commandContent = contentTable(commandOneof, map[protoreflect.Name]bool{
 	"get_repo":              false,
 	"get_repo_setup":        false,
 	"get_merge_order":       false,
+	"check_session_moves":   false,
 	"get_daemon_settings":   false,
 	"list_cron_jobs":        true,
 	"list_chats":            false,

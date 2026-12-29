@@ -33,12 +33,23 @@ const (
 	reasonRepoAddr = "repository coordinates bosso routes by (threat model: repo_origin_url header)"
 	reasonComputed = "label computed from session state (threat model: review queue header)"
 	reasonRepoName = "repository name bosso lists and deduplicates repositories by, beside origin_url"
+	reasonMove     = "sentence from a closed, daemon-defined set that names no file, branch or repository"
+	reasonComputer = "computer name bosso lists the person's computers by"
 	reasonPool     = "name of a vendor pool the operator chose, listed in the pool settings; account coordinates, not user content"
 	reasonSentry   = "Sentry organization slug bosso reads to report has_sentry_key; account coordinates, not user content"
 )
 
 var statedResultHeaders = map[string]string{
 	"GetChatTranscriptResponse.revision":          "hash under a key this process never shares; the content cannot be checked against it",
+	"CheckSessionMovesResponse.computer_name":     reasonComputer,
+	"PeerMessage.from_daemon_id":                  reasonID,
+	"PeerMessage.message_id":                      reasonID,
+	"PeerMessage.to_daemon_id":                    reasonID,
+	"SessionMove.computer_name":                   reasonComputer,
+	"SessionMove.daemon_id":                       reasonID,
+	"SessionMove.error":                           reasonMove,
+	"SessionMoveCheck.refusal":                    reasonMove,
+	"SessionMoveCheck.session_id":                 reasonID,
 	"AgentAccount.allowed_models":                 reasonRunner,
 	"AgentAccount.credential_sync_block_reason":   reasonToken,
 	"AgentAccount.health":                         reasonToken,
@@ -99,6 +110,7 @@ var statedResultHeaders = map[string]string{
 	"DaemonAgentSettings.sandbox":                 reasonToken,
 	"DaemonSettings.daemon_name":                  "machine name the daemon already registers with bosso",
 	"DaemonSettings.default_agent":                reasonRunner,
+	"DaemonSettings.sleep_target_daemon_id":       "daemon id, which bosso itself gives out",
 	"GetProofPageKeyResult.box":                   "HPKE ciphertext for the requesting device",
 	"GetProofPageKeyResult.daemon_id":             reasonID,
 	"GetProofPageKeyResult.head_sha":              reasonSHA,
@@ -172,8 +184,6 @@ var statedResultHeaders = map[string]string{
 	"SessionStatusEntry.session_id":               reasonID,
 	"TrackerIssue.parent_external_id":             "tracker issue key, the same class as the issue's own external_id header",
 	"TrackerRank.deadline_on":                     "calendar date (threat model: review queue header)",
-	"TransferConfirmed.session_id":                reasonID,
-	"TransferConfirmed.target_daemon_id":          reasonID,
 	"UserSetting.allowed_values":                  reasonSchema,
 	"UserSetting.default_value":                   reasonSchema,
 	"UserSetting.description":                     reasonSchema,

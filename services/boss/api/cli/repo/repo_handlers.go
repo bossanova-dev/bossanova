@@ -113,6 +113,11 @@ func (g *Group) runRepoUpdate(cmd *cobra.Command, repoID string) error {
 	}
 
 	ctx := context.Background()
+	if req != nil && lookAfterChanged(cmd) {
+		if err := setLookAfter(ctx, cmd, c, req); err != nil {
+			return err
+		}
+	}
 	if cmd.Flags().Changed(movePathFlag) {
 		path, err := resolveMovePath(cmd)
 		if err != nil {
@@ -240,6 +245,7 @@ func printRepoSettings(w io.Writer, c Client, repo *pb.Repo) {
 	_, _ = fmt.Fprintf(w, "  Mark ready on green:    %v\n", repo.CanAutoMerge)
 	_, _ = fmt.Fprintf(w, "  Auto-merge Dependabot:  %v\n", repo.CanAutoMergeDependabot)
 	_, _ = fmt.Fprintf(w, "  Automatic repair:       %v\n", repo.CanAutoRepair)
+	_, _ = fmt.Fprintf(w, "  Look after my PRs:      %s\n", lookAfterText(repo.LookAfterPrs))
 	_, _ = fmt.Fprintf(w, "  Delete branches:        %v\n", repo.CanAutoDeleteBranches)
 	_, _ = fmt.Fprintf(w, "  Archive after merge:   %v\n", repo.ShouldArchiveSessionsAfterMerge)
 	_, _ = fmt.Fprintf(w, "  Archive closed PRs:     %v\n  Archive idle sessions:  %v\n", repo.ShouldArchiveSessionsAfterPrClose, repo.ShouldArchiveIdleSessions)
@@ -337,11 +343,11 @@ func buildRepoUpdateRequest(cmd *cobra.Command, repoID string) (*pb.UpdateRepoRe
 	if err != nil {
 		return nil, err
 	}
-	if !anyChanged && !trackerKeysChanged {
+	if !anyChanged && !trackerKeysChanged && !lookAfterChanged(cmd) {
 		if refresh, _ := cmd.Flags().GetBool(refreshOriginFlag); refresh || cmd.Flags().Changed(movePathFlag) {
 			return nil, nil
 		}
-		return nil, fmt.Errorf("no flags provided — use --name, --setup-script, --serve-script, --merge-strategy, --worktree-base-dir, --subagent-pool, --tracker-key-stdin, --clear-tracker-key, --trusted, --path, --refresh-origin, or boolean flags; run \"boss repo show %s\" to see the current settings", repoID)
+		return nil, fmt.Errorf("no flags provided — use --name, --setup-script, --serve-script, --merge-strategy, --worktree-base-dir, --subagent-pool, --tracker-key-stdin, --clear-tracker-key, --look-after-prs, --look-after-steps, --trusted, --path, --refresh-origin, or boolean flags; run \"boss repo show %s\" to see the current settings", repoID)
 	}
 	return req, nil
 }

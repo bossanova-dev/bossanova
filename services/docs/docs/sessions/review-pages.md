@@ -69,6 +69,24 @@ A checked pull request waits for a person unless you add a rule. This one merges
 
 Anything that touches a path under `alwaysReview` still waits for you. The rules are read from your main branch, so a pull request can't change its own.
 
+### Let Bossanova suggest a rule {#suggested-rules}
+
+You merge every docs change without touching it? After 20 in a row, the last card of [Catch up](/sessions/catch-up) asks whether to merge them from now on, and shows the 20. It suggests one rule a week at most.
+
+A row counts only if every pull request in it was rated High, stayed in one folder, was merged as it was, and wasn't reverted later. Folders under `alwaysReview` are never suggested. If you already have a rule for everything rated High, there is nothing to suggest.
+
+When you say yes, a session opens a pull request that adds the rule. It counts once you merge that.
+
+In **Settings**, **Repositories**, your project, **Merges without you** shows what each rule merged, and which files always wait for you. Every change you make there opens a pull request too.
+
+A rule for a folder **pauses itself** as soon as one change in that folder is reverted. Press **Resume** when you trust it again.
+
+:::note
+
+A rule for a folder needs an up-to-date Bossanova on every computer that checks pull requests. An older one doesn't know such rules, and merges nothing until it is updated.
+
+:::
+
 ## Who can see a page {#who}
 
 Bossanova hosts the pages for you. They are stored encrypted, and deleted soon after the pull request closes or after 90 days.

@@ -134,6 +134,17 @@ Settings for [several accounts](/guides/account-rotation), under `managed_accoun
 | `auto_resume_dropped_runs`         | `true`  | Try a scheduled run again if it broke off                                                                                     |
 | `auto_resume_orphans`              | `false` | Go on with runs that a restart interrupted                                                                                    |
 
+## What's left of a week {#plan_left}
+
+When to ask whether [planned tickets should use up a weekly limit](/guides/account-rotation#left), under `plan_left`.
+
+| Field             | Default | What it does                                                  |
+| ----------------- | ------- | ------------------------------------------------------------- |
+| `offer`           | `true`  | Ask at all                                                    |
+| `keep_percent`    | `15`    | How much of the week stays for you                            |
+| `start_hours`     | `12`    | How long before the limit starts again to ask                 |
+| `max_waiting_prs` | `10`    | Start nothing while more pull requests than this wait for you |
+
 ## Notes {#notes}
 
 Under `notes`. Old [notes](/guides/notes) are removed when a new one is written.

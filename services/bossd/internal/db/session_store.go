@@ -344,7 +344,7 @@ func (s *SQLiteSessionStore) Create(ctx context.Context, params CreateSessionPar
 		TrackerID: params.TrackerID, TrackerUrl: params.TrackerURL, CreatedAt: now, UpdatedAt: now,
 		IsVerifyOnly: params.IsVerifyOnly, PolicyRef: params.PolicyRef,
 		SubagentPoolName: params.Subagent.Pool, SubagentAccountID: nullableAccountID(params.Subagent.AccountID), SubagentModel: params.Subagent.Model,
-		ParentSessionID: params.ParentSessionID, EpicTrackerID: params.EpicTrackerID,
+		ParentSessionID: params.ParentSessionID, EpicTrackerID: params.EpicTrackerID, IsOpenedOutside: params.IsOpenedOutside,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("insert session: %w", err)
@@ -512,6 +512,7 @@ func (s *SQLiteSessionStore) Update(ctx context.Context, id string, params Updat
 		arg.TrackerID = *params.TrackerID
 	}
 	arg.EpicTrackerID = params.EpicTrackerID
+	arg.HasOwnClone, arg.ReviewedHeadSha = params.HasOwnClone, params.ReviewedHeadSHA
 	arg.SetSplitFromSessionID = params.SplitFromSessionID != nil
 	if params.SplitFromSessionID != nil {
 		arg.SplitFromSessionID = *params.SplitFromSessionID
@@ -845,31 +846,32 @@ func sessionFromRow(row sqlcgen.Session) *domain.Session {
 		IsAutomationEnabled:         row.IsAutomationEnabled,
 		IsVerifyOnly:                row.IsVerifyOnly,
 		PolicyRef:                   row.PolicyRef,
-		IsTmuxUnattended:            row.IsTmuxUnattended,
-		IsQuickChat:                 row.IsQuickChat,
-		IsOrchestrator:              row.IsOrchestrator,
-		ParentSessionID:             row.ParentSessionID,
-		EpicTrackerID:               row.EpicTrackerID,
-		SplitFromSessionID:          row.SplitFromSessionID,
-		ParentTrackerID:             row.ParentTrackerID,
-		Detach:                      row.IsDetached,
-		DisplayIntent:               clampInt32(int(row.DisplayIntent)),
-		DisplaySpinner:              row.HasDisplaySpinner,
-		WorktreeCreatedAt:           optionalTextTime(row.WorktreeCreatedAt),
-		RotationResumeAt:            optionalTextTime(row.RotationResumeAt),
-		LastCheckStateAt:            optionalTextTime(row.LastCheckStateAt),
-		StateEnteredAt:              optionalTextTime(row.StateEnteredAt),
-		CreatedAt:                   textTime(row.CreatedAt),
-		UpdatedAt:                   textTime(row.UpdatedAt),
-		LastRepairStartedAt:         optionalTextTime(row.LastRepairStartedAt),
-		LastRepairBlockedAt:         optionalTextTime(row.LastRepairBlockedAt),
-		DismissedAlertAt:            optionalTextTime(row.DismissedAlertAt),
-		ResurrectedAt:               optionalTextTime(row.ResurrectedAt),
-		LastActiveAt:                optionalTextTime(row.LastActiveAt),
-		PersonRepliedAt:             optionalTextTime(row.PersonRepliedAt),
-		ReplyTrackingStartedAt:      optionalTextTime(row.ReplyTrackingStartedAt),
-		IsAwaitingAnswer:            row.IsAwaitingAnswer,
-		IsRemovalHeld:               row.IsRemovalHeld,
+		IsOpenedOutside:             row.IsOpenedOutside, HasOwnClone: row.HasOwnClone, ReviewedHeadSHA: row.ReviewedHeadSha,
+		IsTmuxUnattended:       row.IsTmuxUnattended,
+		IsQuickChat:            row.IsQuickChat,
+		IsOrchestrator:         row.IsOrchestrator,
+		ParentSessionID:        row.ParentSessionID,
+		EpicTrackerID:          row.EpicTrackerID,
+		SplitFromSessionID:     row.SplitFromSessionID,
+		ParentTrackerID:        row.ParentTrackerID,
+		Detach:                 row.IsDetached,
+		DisplayIntent:          clampInt32(int(row.DisplayIntent)),
+		DisplaySpinner:         row.HasDisplaySpinner,
+		WorktreeCreatedAt:      optionalTextTime(row.WorktreeCreatedAt),
+		RotationResumeAt:       optionalTextTime(row.RotationResumeAt),
+		LastCheckStateAt:       optionalTextTime(row.LastCheckStateAt),
+		StateEnteredAt:         optionalTextTime(row.StateEnteredAt),
+		CreatedAt:              textTime(row.CreatedAt),
+		UpdatedAt:              textTime(row.UpdatedAt),
+		LastRepairStartedAt:    optionalTextTime(row.LastRepairStartedAt),
+		LastRepairBlockedAt:    optionalTextTime(row.LastRepairBlockedAt),
+		DismissedAlertAt:       optionalTextTime(row.DismissedAlertAt),
+		ResurrectedAt:          optionalTextTime(row.ResurrectedAt),
+		LastActiveAt:           optionalTextTime(row.LastActiveAt),
+		PersonRepliedAt:        optionalTextTime(row.PersonRepliedAt),
+		ReplyTrackingStartedAt: optionalTextTime(row.ReplyTrackingStartedAt),
+		IsAwaitingAnswer:       row.IsAwaitingAnswer,
+		IsRemovalHeld:          row.IsRemovalHeld,
 	}
 	if row.AutoArchiveReason != nil {
 		sess.AutoArchiveReason = models.AutoArchiveReason(*row.AutoArchiveReason)

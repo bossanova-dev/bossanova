@@ -48,6 +48,19 @@ func (m *Manager) SessionScope(organizationID, origin string) (SessionScope, boo
 	return SessionScope{OrganizationID: organizationID, OwnerUserID: s.UserID, Scope: scope}, true
 }
 
+// PersonalScope is where a session goes whose repository has no origin. An
+// organization claims a repository by its origin, so such a session can only be
+// the owner's own, whether or not every organization's repositories are known.
+func (m *Manager) PersonalScope() (SessionScope, bool) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	s := m.sessions
+	if s.UserID == "" || s.PersonalOrganizationID == "" {
+		return SessionScope{}, false
+	}
+	return SessionScope{OrganizationID: s.PersonalOrganizationID, OwnerUserID: s.UserID, Scope: Scope{Kind: contentkey.ScopeUser, ID: s.UserID}}, true
+}
+
 // UserScope returns the owning account's user key scope once synchronized.
 func (m *Manager) UserScope() (Scope, bool) {
 	m.mu.RLock()

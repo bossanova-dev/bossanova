@@ -34,7 +34,8 @@ import { readUiTestCoverage } from './verify-ui-proof.mjs'
 import { judgeCarry as approvalCarry, readChangePatchId } from './verify-approval-carry.mjs'
 export { readChangePatchId }
 import * as secondJudge from './verify-second-judge-gate.mjs'
-import { policyCodes } from './verify-merge-policy.mjs'
+import { mergeRules, policyCodes } from './verify-merge-policy.mjs'
+import { historyNeeded, readReverts } from './verify-merge-scope.mjs'
 import {
   readMergePolicy,
   fingerprintBlock,
@@ -217,6 +218,7 @@ import {
   classifyAdmission,
   isCronFireBranch,
   judgeTier,
+  outsideTier,
   parseTicketLine,
   relationIds,
   ticketDescription,
@@ -1515,7 +1517,7 @@ export async function judge(options, deps = {}) {
   facts.mergePolicy = verifyPolicy.merge ?? null
   facts.baseTipUnreadable = !baseState.sha
   facts.requireGreenBase = verifyPolicy.requireGreenBase === true
-  facts.tier = judgeTier(p, verifyPolicy.admission ?? null)
+  facts.tier = outsideTier(read, p.url) ?? judgeTier(p, verifyPolicy.admission ?? null)
   facts.configUnreadable =
     loaded.error !== undefined || (basePolicy !== null && basePolicy.policy === null)
   // Extensions are discovered from a snapshot of the base revision (its config's extension roots,
@@ -1550,6 +1552,9 @@ export async function judge(options, deps = {}) {
   facts.changedPaths = changedPaths
   facts.range = selected.range
   facts.review = verifyPolicy.review
+  const since = historyNeeded(mergeRules(facts.mergePolicy))
+  if (since)
+    facts.reverts = readReverts({ sha: policySha, since, cwd: deps.cwd, run: deps.spawn })
   Object.assign(
     facts,
     (deps.treeAreaFacts ?? treeAreaFacts)(selected.files ?? [], verifyPolicy, {

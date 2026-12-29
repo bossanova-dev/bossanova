@@ -136,7 +136,7 @@ func (l *Lifecycle) reconcileUnrecordedCandidate(ctx context.Context, repo *mode
 		l.holdUnrecorded(report, path, "session-inventory-error")
 		return
 	}
-	if worktreeRecorded(rows, path) {
+	if worktreeRecorded(rows, path) || l.isMovedWorktree(ctx, path) {
 		return
 	}
 	if reason := l.freshWorktreeLiveHold(ctx, path); reason != "" {

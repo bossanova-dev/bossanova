@@ -39,6 +39,9 @@ func TestSessionScopeRoutingAndHeldKey(t *testing.T) {
 			t.Fatalf("scope=%+v ok=%v", got, ok)
 		}
 	}
+	if got, ok := m.PersonalScope(); !ok || got != (SessionScope{OrganizationID: "personal", OwnerUserID: "user", Scope: Scope{contentkey.ScopeUser, "user"}}) {
+		t.Fatalf("PersonalScope() = (%+v, %v)", got, ok)
+	}
 	user := r.snapshot.Scopes[0].Scope
 	if !m.HasKey(user) || !m.HasKeys() {
 		t.Fatal("held key not remembered")

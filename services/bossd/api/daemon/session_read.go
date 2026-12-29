@@ -33,7 +33,7 @@ func (s *Server) GetSession(ctx context.Context, req *connect.Request[pb.GetSess
 		p.RepoDisplayName = repo.DisplayName
 		p.RepoOriginUrl = CanonicalRepoOriginURL(repo.OriginURL)
 		p.RepoShouldArchiveSessionsAfterMerge = repo.ShouldArchiveSessionsAfterMerge
-		p.RepoCanAutoRepair = repo.CanAutoRepair
+		p.RepoCanAutoRepair = repo.CanRepair(session)
 		HydrateRepoServe(p, repo)
 	}
 

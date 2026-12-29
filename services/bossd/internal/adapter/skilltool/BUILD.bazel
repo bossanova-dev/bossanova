@@ -1,0 +1,12 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "skilltool",
+    srcs = ["skilltool.go"],
+    importpath = "github.com/recurser/bossd/internal/adapter/skilltool",
+    visibility = ["//services/bossd:__subpackages__"],
+    deps = [
+        "//lib/bossalib/kit/gatecmd",
+        "//lib/bossalib/models",
+    ],
+)

@@ -248,6 +248,7 @@
       "scripts/guards/check-ellipsis-consistency.mjs": 1021,
       "scripts/guards/check-price-parity.mjs": 1055,
       "scripts/guards/check-skill-shell.mjs": 6463,
+      "scripts/skills/skill-config-schema/schema.mjs": 1013,
       "scripts/sweeps/bs-security-findings.mjs": 1113,
       "skills-toolbox/bs-dispatch-await.mjs": 1077,
       "skills-toolbox/epic/epic-driver.mjs": 1666,

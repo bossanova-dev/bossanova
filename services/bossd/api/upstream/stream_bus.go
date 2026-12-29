@@ -40,7 +40,11 @@ type StreamBus struct {
 	// has been called.
 	stop      chan struct{}
 	closeOnce sync.Once
+	filter    func(StreamEvent) bool
 }
+
+// SetFilter drops every event keep refuses. Call it before the first Publish.
+func (b *StreamBus) SetFilter(keep func(StreamEvent) bool) { b.filter = keep }
 
 // NewStreamBus constructs a bus. The logger is tagged with
 // component="stream-bus" and used by the OnDrop hook to surface a warning
@@ -63,6 +67,9 @@ func NewStreamBus(logger zerolog.Logger) *StreamBus {
 // never blocked — the snapshot pipeline restores truth on the next
 // reconnect, which makes drop-oldest safer than blocking a lifecycle hook.
 func (b *StreamBus) Publish(ev StreamEvent) {
+	if b.filter != nil && !b.filter(ev) {
+		return
+	}
 	b.bus.Publish(ev)
 }
 

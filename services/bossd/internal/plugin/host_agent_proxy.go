@@ -317,6 +317,30 @@ func (p *agentRunnerProxy) ListRecentWorkDirs(ctx context.Context, req *bossanov
 	return lister.ListRecentWorkDirs(ctx, req)
 }
 
+func (p *agentRunnerProxy) ExportConversation(ctx context.Context, req *bossanovav1.ExportConversationRequest) (*bossanovav1.ExportConversationResponse, error) {
+	r, err := p.resolve()
+	if err != nil {
+		return nil, err
+	}
+	mover, ok := r.(ConversationMover)
+	if !ok {
+		return nil, grpcstatus.Errorf(codes.Unimplemented, "agent %q cannot move a conversation", p.name)
+	}
+	return mover.ExportConversation(ctx, req)
+}
+
+func (p *agentRunnerProxy) ImportConversation(ctx context.Context, req *bossanovav1.ImportConversationRequest) (*bossanovav1.ImportConversationResponse, error) {
+	r, err := p.resolve()
+	if err != nil {
+		return nil, err
+	}
+	mover, ok := r.(ConversationMover)
+	if !ok {
+		return nil, grpcstatus.Errorf(codes.Unimplemented, "agent %q cannot move a conversation", p.name)
+	}
+	return mover.ImportConversation(ctx, req)
+}
+
 func (p *agentRunnerProxy) TallyAgentRunUsage(ctx context.Context, req *bossanovav1.TallyAgentRunUsageRequest) (*bossanovav1.TallyAgentRunUsageResponse, error) {
 	r, err := p.resolve()
 	if err != nil {

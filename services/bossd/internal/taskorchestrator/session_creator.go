@@ -57,6 +57,15 @@ type CreateSessionOpts struct {
 	// one active PR/branch session covers repeated plugin emissions.
 	PreventDuplicateActiveSession bool
 
+	// IsOpenedOutside marks a pull request another tool opened; its session
+	// works in a clone of its own and starts without an agent.
+	IsOpenedOutside bool
+	IsVerifyOnly    bool
+
+	// AccountID runs it on that account; empty takes the default one.
+	AccountID             string
+	TrackerID, TrackerURL *string
+
 	// Cron-session fields. Populated when the scheduler spawns a session.
 	// DeferPR and HookToken are persisted through to StartSession; they take
 	// effect once the StartSessionOpts refactor lands (flight leg 3).
@@ -325,8 +334,14 @@ func (c *lifecycleSessionCreator) CreateSession(ctx context.Context, opts Create
 			EffectiveModel:  effectiveAgentSetting(agentName, "model", session.FirstRunModel(agentName, opts.Plan, opts.Model, opts.CronJobID != "" || opts.Detach)),
 			EffectiveEffort: effectiveAgentSetting(agentName, "effort", opts.Effort),
 			BranchName:      branchName,
+			IsOpenedOutside: opts.IsOpenedOutside,
+			IsVerifyOnly:    opts.IsVerifyOnly,
+			TrackerID:       opts.TrackerID,
+			TrackerURL:      opts.TrackerURL,
 		}
-		params.AccountID = c.resolveDefaultAccountID(ctx, agentName, opts.Model)
+		if params.AccountID = &opts.AccountID; opts.AccountID == "" {
+			params.AccountID = c.resolveDefaultAccountID(ctx, agentName, opts.Model)
+		}
 		// After the account: the pool check may depend on the main account.
 		params.Subagent = c.defaultSubagentBinding(ctx, opts.RepoID, agentName, params.AccountID, opts.Model)
 		sess, err = c.sessions.Create(ctx, params)

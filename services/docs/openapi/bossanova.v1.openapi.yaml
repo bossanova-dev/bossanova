@@ -3762,6 +3762,44 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/bossanova.v1.ProxyCancelHumanTaskResponse'
+  /bossanova.v1.OrchestratorService/ProxyCheckSessionMoves:
+    post:
+      tags:
+        - bossanova.v1.OrchestratorService
+      summary: ProxyCheckSessionMoves
+      description: |-
+        Which of a daemon's sessions another computer of the caller could take; see
+         DaemonService.CheckSessionMoves.
+      operationId: bossanova.v1.OrchestratorService.ProxyCheckSessionMoves
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/bossanova.v1.ProxyCheckSessionMovesRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/bossanova.v1.ProxyCheckSessionMovesResponse'
   /bossanova.v1.OrchestratorService/ProxyCloseSession:
     post:
       tags:
@@ -7440,6 +7478,47 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/bossanova.v1.RegisterViewerDeviceResponse'
+  /bossanova.v1.OrchestratorService/RelayPeerMessage:
+    post:
+      tags:
+        - bossanova.v1.OrchestratorService
+      summary: RelayPeerMessage
+      description: |-
+        RelayPeerMessage carries a sealed message from the calling daemon to
+         another daemon of the same person and returns its sealed answer. It
+         authenticates the daemon session; a user token is Unauthenticated. The
+         other daemon is NotFound when it belongs to someone else, and Unavailable
+         when it is not connected. The person needs a paid plan.
+      operationId: bossanova.v1.OrchestratorService.RelayPeerMessage
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/bossanova.v1.RelayPeerMessageRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/bossanova.v1.RelayPeerMessageResponse'
   /bossanova.v1.OrchestratorService/ReleaseAgentCredentialRefreshLease:
     post:
       tags:
@@ -8711,7 +8790,10 @@ paths:
       tags:
         - bossanova.v1.OrchestratorService
       summary: TransferSession
-      description: Session transfer between daemons
+      description: |-
+        TransferSession moves a session to another computer of the caller; see
+         DaemonService.MoveSessionToComputer. It returns the session as it leaves, and
+         Session.move follows it.
       operationId: bossanova.v1.OrchestratorService.TransferSession
       parameters:
         - name: Connect-Protocol-Version
@@ -9589,6 +9671,14 @@ components:
              the roster, so clients render it as plain text. Additive field: older
              clients ignore it; no dated API bump. See
              docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+        planLeft:
+          title: plan_left
+          description: |-
+            What the weekly limit would lose at its reset, and the planned tickets it
+             could build instead. Absent outside the last hours before a reset. Additive field: older
+             clients ignore it; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+          $ref: '#/components/schemas/bossanova.v1.PlanLeft'
       title: AgentAccount
       additionalProperties: false
       description: |-
@@ -12587,6 +12677,48 @@ components:
       title: CheckResult
       additionalProperties: false
       description: CheckResult represents the result of a single CI check.
+    bossanova.v1.CheckSessionMovesCommand:
+      type: object
+      properties:
+        targetDaemonId:
+          type: string
+          title: target_daemon_id
+        sessionIds:
+          type: array
+          items:
+            type: string
+          title: session_ids
+      title: CheckSessionMovesCommand
+      additionalProperties: false
+      description: CheckSessionMovesCommand mirrors daemon.proto's CheckSessionMovesRequest.
+    bossanova.v1.CheckSessionMovesRequest:
+      type: object
+      properties:
+        targetDaemonId:
+          type: string
+          title: target_daemon_id
+        sessionIds:
+          type: array
+          items:
+            type: string
+          title: session_ids
+          description: Empty asks about every session that is not archived.
+      title: CheckSessionMovesRequest
+      additionalProperties: false
+    bossanova.v1.CheckSessionMovesResponse:
+      type: object
+      properties:
+        computerName:
+          type: string
+          title: computer_name
+          description: What the other computer is called.
+        checks:
+          type: array
+          items:
+            $ref: '#/components/schemas/bossanova.v1.SessionMoveCheck'
+          title: checks
+      title: CheckSessionMovesResponse
+      additionalProperties: false
     bossanova.v1.CheckSnapshot:
       type: object
       properties:
@@ -12866,6 +12998,16 @@ components:
          either. Only an explicit ELIGIBLE may be shown as one, because
          CreateCheckoutSession re-decides eligibility independently and fails closed
          the same way, so a trial promised on anything weaker can be a charge today.
+    bossanova.v1.ComeBack:
+      type: object
+      properties:
+        sessionIds:
+          type: array
+          items:
+            type: string
+          title: session_ids
+      title: ComeBack
+      additionalProperties: false
     bossanova.v1.CommandCancel:
       type: object
       properties:
@@ -12966,6 +13108,15 @@ components:
               title: answer_chat_question
               required:
                 - answerChatQuestion
+            - type: object
+              properties:
+                checkSessionMoves:
+                  title: check_session_moves
+                  description: Reply to check_session_moves (reuses daemon.proto type).
+                  $ref: '#/components/schemas/bossanova.v1.CheckSessionMovesResponse'
+              title: check_session_moves
+              required:
+                - checkSessionMoves
             - type: object
               properties:
                 createCronJob:
@@ -13298,6 +13449,15 @@ components:
                 - operatorMergeSession
             - type: object
               properties:
+                peerMessage:
+                  title: peer_message
+                  description: 'Reply to peer_message: the other computer''s sealed answer.'
+                  $ref: '#/components/schemas/bossanova.v1.PeerMessage'
+              title: peer_message
+              required:
+                - peerMessage
+            - type: object
+              properties:
                 readChatFile:
                   title: read_chat_file
                   description: Reply to read_chat_file (reuses daemon.proto type).
@@ -13425,15 +13585,6 @@ components:
               title: test_account
               required:
                 - testAccount
-            - type: object
-              properties:
-                transferConfirmed:
-                  title: transfer_confirmed
-                  description: 'Transfer target confirms RESUME with this payload (decision #14).'
-                  $ref: '#/components/schemas/bossanova.v1.TransferConfirmed'
-              title: transfer_confirmed
-              required:
-                - transferConfirmed
             - type: object
               properties:
                 updateAccount:
@@ -13717,6 +13868,21 @@ components:
       description: |-
         ContentKeyWrap is one opaque HPKE-wrapped content key addressed to a single
          recipient device, signed by the wrapping device's roster key.
+    bossanova.v1.ConversationFile:
+      type: object
+      properties:
+        name:
+          type: string
+          title: name
+          description: |-
+            name identifies the file to ImportConversation: a relative path with
+             slashes, meaningful only to the plugin.
+        path:
+          type: string
+          title: path
+          description: path is where the file is on this computer.
+      title: ConversationFile
+      additionalProperties: false
     bossanova.v1.CreateAPITokenRequest:
       type: object
       properties:
@@ -15881,6 +16047,14 @@ components:
           description: |-
             Non-secret, user-facing hostname of the serving daemon, for display only.
              May be empty, in which case callers fall back to daemon_id.
+        lookAfterPrs:
+          title: look_after_prs
+          description: 'See Repo.look_after_prs. Additive output field: older clients ignore it.'
+          $ref: '#/components/schemas/bossanova.v1.LookAfterPRs'
+        hasMergeRuleSuggestion:
+          type: boolean
+          title: has_merge_rule_suggestion
+          description: 'See Repo.has_merge_rule_suggestion. Additive output field: older clients ignore it.'
       title: DaemonRepoRef
       additionalProperties: false
       description: |-
@@ -15946,6 +16120,49 @@ components:
              from the web: turning it off requires a local surface on that computer.
              Additive field: older clients ignore it; no dated API bump. See
              docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+        sleepTargetDaemonId:
+          type: string
+          title: sleep_target_daemon_id
+          description: |-
+            Where working sessions go on when this computer sleeps: one of the person's
+             other computers. Empty means they stop until it wakes. Additive fields, as
+             are the next three: older clients ignore them; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+        shouldKeepCopyReady:
+          type: boolean
+          title: should_keep_copy_ready
+          description: Send working sessions there as they go, so that a short time is enough.
+        shouldComeBack:
+          type: boolean
+          title: should_come_back
+          description: Take them back once this computer is awake and their agents pause.
+        isSleepSupported:
+          type: boolean
+          title: is_sleep_supported
+          description: |-
+            Read-only: whether anything tells this daemon that its computer goes to
+             sleep. Only the Mac app does.
+        shouldOfferPlanLeft:
+          type: boolean
+          title: should_offer_plan_left
+          description: |-
+            Whether to offer planned tickets before a weekly limit starts again, how
+             much of the limit stays for the person, how long before the reset the
+             offer comes, and with how many pull requests waiting for the person it does
+             not. Additive fields: older clients ignore them; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+        planLeftKeepPercent:
+          type: integer
+          title: plan_left_keep_percent
+          format: int32
+        planLeftStartSeconds:
+          type: integer
+          title: plan_left_start_seconds
+          format: int32
+        planLeftMaxWaitingPrCount:
+          type: integer
+          title: plan_left_max_waiting_pr_count
+          format: int32
       title: DaemonSettings
       additionalProperties: false
       description: |-
@@ -16048,6 +16265,52 @@ components:
              teammate, and anchors its organization roster there. Additive field: older
              daemons ignore it; no dated API bump. See
              docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+        sleepTargetDaemonId:
+          type:
+            - string
+            - "null"
+          title: sleep_target_daemon_id
+          description: |-
+            As in DaemonSettings; an empty target turns moving off. Additive fields:
+             older daemons ignore them; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+        shouldKeepCopyReady:
+          type:
+            - boolean
+            - "null"
+          title: should_keep_copy_ready
+        shouldComeBack:
+          type:
+            - boolean
+            - "null"
+          title: should_come_back
+        shouldOfferPlanLeft:
+          type:
+            - boolean
+            - "null"
+          title: should_offer_plan_left
+          description: |-
+            As in DaemonSettings. Additive fields: older daemons ignore them; no dated
+             API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+        planLeftKeepPercent:
+          type:
+            - integer
+            - "null"
+          title: plan_left_keep_percent
+          format: int32
+        planLeftStartSeconds:
+          type:
+            - integer
+            - "null"
+          title: plan_left_start_seconds
+          format: int32
+        planLeftMaxWaitingPrCount:
+          type:
+            - integer
+            - "null"
+          title: plan_left_max_waiting_pr_count
+          format: int32
       title: DaemonSettingsUpdate
       additionalProperties: false
       description: DaemonSettingsUpdate changes only the fields that are present.
@@ -17341,6 +17604,27 @@ components:
       title: EvidenceObject
       additionalProperties: false
       description: EvidenceObject names one published object and its path relative to evidence_dir.
+    bossanova.v1.ExportConversationRequest:
+      type: object
+      properties:
+        workDir:
+          type: string
+          title: work_dir
+        agentSessionId:
+          type: string
+          title: agent_session_id
+      title: ExportConversationRequest
+      additionalProperties: false
+    bossanova.v1.ExportConversationResponse:
+      type: object
+      properties:
+        files:
+          type: array
+          items:
+            $ref: '#/components/schemas/bossanova.v1.ConversationFile'
+          title: files
+      title: ExportConversationResponse
+      additionalProperties: false
     bossanova.v1.ExternalCheckEvent:
       type: object
       properties:
@@ -20018,6 +20302,34 @@ components:
         - HUMAN_TASK_STATE_ANSWERED
         - HUMAN_TASK_STATE_CANCELED
       description: HumanTaskState says whether a human task still waits for an answer.
+    bossanova.v1.ImportConversationRequest:
+      type: object
+      properties:
+        workDir:
+          type: string
+          title: work_dir
+        agentSessionId:
+          type: string
+          title: agent_session_id
+        previousWorkDir:
+          type: string
+          title: previous_work_dir
+          description: previous_work_dir is the work_dir the files were exported from.
+        directory:
+          type: string
+          title: directory
+          description: directory holds the files under their names.
+      title: ImportConversationRequest
+      additionalProperties: false
+    bossanova.v1.ImportConversationResponse:
+      type: object
+      properties:
+        isImported:
+          type: boolean
+          title: is_imported
+          description: is_imported is false when directory holds no record of the chat.
+      title: ImportConversationResponse
+      additionalProperties: false
     bossanova.v1.InstalledPlugin:
       type: object
       properties:
@@ -22325,6 +22637,58 @@ components:
              versioned OrchestratorService is unchanged.
       title: LocalViewerDevice
       additionalProperties: false
+    bossanova.v1.LookAfterChoice:
+      type: string
+      title: LookAfterChoice
+      enum:
+        - LOOK_AFTER_CHOICE_UNSPECIFIED
+        - LOOK_AFTER_CHOICE_NONE
+        - LOOK_AFTER_CHOICE_ALL
+        - LOOK_AFTER_CHOICE_CHOSEN
+      description: |-
+        LookAfterChoice is the person's answer to the offer to look after the pull
+         requests they opened with another tool.
+    bossanova.v1.LookAfterPRs:
+      type: object
+      properties:
+        choice:
+          title: choice
+          $ref: '#/components/schemas/bossanova.v1.LookAfterChoice'
+        chosenPrNumbers:
+          type: array
+          items:
+            type: integer
+            format: int32
+          title: chosen_pr_numbers
+          description: At most 100.
+        shouldFix:
+          type: boolean
+          title: should_fix
+          description: Fix failing checks and conflicts, which pushes to the pull request's branch.
+        shouldReview:
+          type: boolean
+          title: should_review
+          description: Have an agent that did not write the change check it and write its page.
+        shouldIncludeDrafts:
+          type: boolean
+          title: should_include_drafts
+        shouldReviewTeammates:
+          type: boolean
+          title: should_review_teammates
+          description: Review the pull requests of other people too. Never pushes to them.
+        waitingCount:
+          type: integer
+          title: waiting_count
+          format: int32
+          description: |-
+            How many open pull requests of the person nothing looks after yet. Only the
+             daemon sets it, on what it returns.
+      title: LookAfterPRs
+      additionalProperties: false
+      description: |-
+        LookAfterPRs is how the daemon looks after the open pull requests of a
+         repository that no session made. An update replaces all of it, apart from the
+         fields that only the daemon sets.
     bossanova.v1.MCPServerReport:
       type: object
       properties:
@@ -22659,6 +23023,136 @@ components:
       title: MergePick
       additionalProperties: false
       description: MergePick is a pull request to merge at the commit the person was shown.
+    bossanova.v1.MergeRule:
+      type: object
+      properties:
+        id:
+          type: string
+          title: id
+          description: Names the rule in a MergeRuleChange. Another rule, or a changed one, has another id.
+        name:
+          type: string
+          title: name
+          description: Empty for one nobody named.
+        level:
+          type: string
+          title: level
+          description: '"high", "moderate" or "low"; empty for a rule for any level.'
+        area:
+          type: string
+          title: area
+          description: The area it is for, as in "ui"; empty for any.
+        paths:
+          type: array
+          items:
+            type: string
+          title: paths
+          description: Globs that hold every file of a pull request it merges. Empty for any file.
+        sinceDate:
+          type: string
+          title: since_date
+          description: The first day it counts from, as in "2026-12-02"; empty when it has none.
+        mergedCount:
+          type:
+            - integer
+            - "null"
+          title: merged_count
+          format: int32
+          description: How many pull requests it merged since then. Absent for a rule without paths.
+        pausedAt:
+          title: paused_at
+          description: Set once a change under its paths was reverted. The rule merges nothing until it is resumed.
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+        revertedPrNumber:
+          type: integer
+          title: reverted_pr_number
+          format: int32
+          description: The pull request that was reverted, when it is known.
+      title: MergeRule
+      additionalProperties: false
+    bossanova.v1.MergeRuleChange:
+      type: object
+      properties:
+        kind:
+          title: kind
+          $ref: '#/components/schemas/bossanova.v1.MergeRuleChangeKind'
+        id:
+          type: string
+          title: id
+          description: The rule or the suggestion it is about.
+        alwaysAskPaths:
+          type: array
+          items:
+            type: string
+          title: always_ask_paths
+          description: For ALWAYS_ASK, all of them.
+      title: MergeRuleChange
+      additionalProperties: false
+      description: |-
+        MergeRuleChange is one change to a repository's merge rules. All but a
+         dismissal start a session that opens a pull request with it, because the
+         rules are read from the base branch.
+    bossanova.v1.MergeRuleChangeKind:
+      type: string
+      title: MergeRuleChangeKind
+      enum:
+        - MERGE_RULE_CHANGE_KIND_UNSPECIFIED
+        - MERGE_RULE_CHANGE_KIND_ACCEPT
+        - MERGE_RULE_CHANGE_KIND_DISMISS
+        - MERGE_RULE_CHANGE_KIND_REMOVE
+        - MERGE_RULE_CHANGE_KIND_RESUME
+        - MERGE_RULE_CHANGE_KIND_ALWAYS_ASK
+    bossanova.v1.MergeRuleSuggestion:
+      type: object
+      properties:
+        id:
+          type: string
+          title: id
+          description: Names the suggestion in a MergeRuleChange.
+        name:
+          type: string
+          title: name
+          description: As in "Docs changes".
+        paths:
+          type: array
+          items:
+            type: string
+          title: paths
+        mergedPrs:
+          type: array
+          items:
+            $ref: '#/components/schemas/bossanova.v1.MergedPR'
+          title: merged_prs
+          description: The person's merges it rests on, the newest first.
+      title: MergeRuleSuggestion
+      additionalProperties: false
+    bossanova.v1.MergeRules:
+      type: object
+      properties:
+        rules:
+          type: array
+          items:
+            $ref: '#/components/schemas/bossanova.v1.MergeRule'
+          title: rules
+        alwaysAskPaths:
+          type: array
+          items:
+            type: string
+          title: always_ask_paths
+          description: Globs of the files a person always reviews, whatever the rules say.
+        suggestion:
+          title: suggestion
+          description: A rule the person's own merges suggest.
+          $ref: '#/components/schemas/bossanova.v1.MergeRuleSuggestion'
+        changeSessionId:
+          type: string
+          title: change_session_id
+          description: The session whose pull request changes the rules, until it is merged.
+      title: MergeRules
+      additionalProperties: false
+      description: |-
+        MergeRules are what may merge without a person, as the base branch's
+         .boss-skills.json says.
     bossanova.v1.MergeSessionCommand:
       type: object
       properties:
@@ -22727,6 +23221,24 @@ components:
       description: |-
         MergeStrategy is the merge method used when auto-merging PRs. Mirrors the
          domain values in lib/bossalib/models (merge / rebase / squash).
+    bossanova.v1.MergedPR:
+      type: object
+      properties:
+        number:
+          type: integer
+          title: number
+          format: int32
+        title:
+          type: string
+          title: title
+        url:
+          type: string
+          title: url
+        mergedAt:
+          title: merged_at
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+      title: MergedPR
+      additionalProperties: false
     bossanova.v1.MintHostedProofViewLinkRequest:
       type: object
       properties:
@@ -22823,6 +23335,54 @@ components:
           $ref: '#/components/schemas/google.protobuf.Timestamp'
       title: MintPublicProofViewLinkResponse
       additionalProperties: false
+    bossanova.v1.MoveCandidate:
+      type: object
+      properties:
+        sessionId:
+          type: string
+          title: session_id
+        repoOriginUrl:
+          type: string
+          title: repo_origin_url
+        branchName:
+          type: string
+          title: branch_name
+        agentNames:
+          type: array
+          items:
+            type: string
+          title: agent_names
+        isXcodeNeeded:
+          type: boolean
+          title: is_xcode_needed
+          description: Its work includes files that only Xcode builds.
+      title: MoveCandidate
+      additionalProperties: false
+      description: |-
+        MoveCandidate is what a computer has to know to say whether it could take a
+         session.
+    bossanova.v1.MoveCandidateAnswer:
+      type: object
+      properties:
+        sessionId:
+          type: string
+          title: session_id
+        refusal:
+          type: string
+          title: refusal
+          description: Empty when it can take the session.
+      title: MoveCandidateAnswer
+      additionalProperties: false
+    bossanova.v1.MoveCheck:
+      type: object
+      properties:
+        candidates:
+          type: array
+          items:
+            $ref: '#/components/schemas/bossanova.v1.MoveCandidate'
+          title: candidates
+      title: MoveCheck
+      additionalProperties: false
     bossanova.v1.MoveDirection:
       type: string
       title: MoveDirection
@@ -22834,6 +23394,40 @@ components:
         MoveDirection is the direction a MoveSession request moves a session in the
          rendered list. UNSPECIFIED is rejected rather than defaulted, so a client
          that forgets to set it gets an error instead of an arbitrary move.
+    bossanova.v1.MoveGo:
+      type: object
+      properties:
+        sessionId:
+          type: string
+          title: session_id
+        workingChatIds:
+          type: array
+          items:
+            type: string
+          title: working_chat_ids
+          description: The chats whose agents were at work, to be told to go on.
+        isBySleep:
+          type: boolean
+          title: is_by_sleep
+          description: The computer it left is going to sleep.
+      title: MoveGo
+      additionalProperties: false
+    bossanova.v1.MovePiece:
+      type: object
+      properties:
+        sessionId:
+          type: string
+          title: session_id
+        digest:
+          type: string
+          title: digest
+          description: SHA-256 of data, in hex.
+        data:
+          type: string
+          title: data
+          format: byte
+      title: MovePiece
+      additionalProperties: false
     bossanova.v1.MoveRepoRequest:
       type: object
       properties:
@@ -22962,6 +23556,117 @@ components:
              re-render.
       title: MoveSessionResponse
       additionalProperties: false
+    bossanova.v1.MoveSessionToComputerRequest:
+      type: object
+      properties:
+        sessionId:
+          type: string
+          title: session_id
+        targetDaemonId:
+          type: string
+          title: target_daemon_id
+      title: MoveSessionToComputerRequest
+      additionalProperties: false
+    bossanova.v1.MoveSessionToComputerResponse:
+      type: object
+      properties:
+        session:
+          title: session
+          $ref: '#/components/schemas/bossanova.v1.Session'
+      title: MoveSessionToComputerResponse
+      additionalProperties: false
+    bossanova.v1.MoveStage:
+      type: string
+      title: MoveStage
+      enum:
+        - MOVE_STAGE_UNSPECIFIED
+        - MOVE_STAGE_NONE
+        - MOVE_STAGE_RECEIVING
+        - MOVE_STAGE_PREPARING
+        - MOVE_STAGE_READY
+        - MOVE_STAGE_FAILED
+        - MOVE_STAGE_LIVE
+    bossanova.v1.MovedConversation:
+      type: object
+      properties:
+        agentName:
+          type: string
+          title: agent_name
+        agentSessionId:
+          type: string
+          title: agent_session_id
+          description: The id the agent knows the conversation by.
+        files:
+          type: array
+          items:
+            $ref: '#/components/schemas/bossanova.v1.MovedFile'
+          title: files
+      title: MovedConversation
+      additionalProperties: false
+    bossanova.v1.MovedFile:
+      type: object
+      properties:
+        name:
+          type: string
+          title: name
+        digests:
+          type: array
+          items:
+            type: string
+          title: digests
+          description: The file is these pieces, in this order.
+      title: MovedFile
+      additionalProperties: false
+    bossanova.v1.MovedSession:
+      type: object
+      properties:
+        candidate:
+          title: candidate
+          $ref: '#/components/schemas/bossanova.v1.MoveCandidate'
+        computerName:
+          type: string
+          title: computer_name
+          description: What the sending computer is called, and where the session was in it.
+        worktreePath:
+          type: string
+          title: worktree_path
+        headSha:
+          type: string
+          title: head_sha
+          description: |-
+            The branch: its tip, the commit that holds uncommitted files, where a
+             stacked branch starts, and the bundle the commits are in.
+        uncommittedSha:
+          type: string
+          title: uncommitted_sha
+        stackStartSha:
+          type: string
+          title: stack_start_sha
+        bundle:
+          title: bundle
+          $ref: '#/components/schemas/bossanova.v1.MovedFile'
+        rowsJson:
+          type: string
+          title: rows_json
+          format: byte
+          description: |-
+            The session's rows and those of its chats as JSON, by the names of the
+             daemon's own columns. A column one version does not know is left out.
+        conversations:
+          type: array
+          items:
+            $ref: '#/components/schemas/bossanova.v1.MovedConversation'
+          title: conversations
+          description: Each agent's own record of a chat, also that of one the chat had before.
+        copyId:
+          type: string
+          title: copy_id
+          description: Names this state of the session. Another one with the same id is the same.
+      title: MovedSession
+      additionalProperties: false
+      description: |-
+        MovedSession is a session as its files and rows were at one moment. The one a
+         session goes on from was taken after it was stopped.
     bossanova.v1.NewDevicePolicy:
       type: object
       properties:
@@ -23641,6 +24346,17 @@ components:
                 - cancelHumanTask
             - type: object
               properties:
+                checkSessionMoves:
+                  title: check_session_moves
+                  description: |-
+                    bosso → daemon: which sessions another computer could take. Replies
+                     CommandResult{check_session_moves}.
+                  $ref: '#/components/schemas/bossanova.v1.CheckSessionMovesCommand'
+              title: check_session_moves
+              required:
+                - checkSessionMoves
+            - type: object
+              properties:
                 closeSession:
                   title: close_session
                   description: 'bosso → daemon: close (abandon) a session. Replies CommandResult{session}.'
@@ -24134,6 +24850,18 @@ components:
                 - pause
             - type: object
               properties:
+                peerMessage:
+                  title: peer_message
+                  description: |-
+                    bosso → daemon: a message from another computer of the same person, which
+                     bosso cannot read. Replies CommandResult{peer_message}. This command and
+                     the next are additive: older daemons answer unsupported.
+                  $ref: '#/components/schemas/bossanova.v1.PeerMessage'
+              title: peer_message
+              required:
+                - peerMessage
+            - type: object
+              properties:
                 readChatFile:
                   title: read_chat_file
                   description: |-
@@ -24456,41 +25184,14 @@ components:
               properties:
                 transfer:
                   title: transfer
-                  description: 'Coordinated transfer protocol (decision #14 in the design doc).'
+                  description: |-
+                    bosso → daemon: move a session to another computer of its owner. The
+                     daemon that has the session does the whole of it, and answers once it has
+                     started.
                   $ref: '#/components/schemas/bossanova.v1.TransferSessionCommand'
               title: transfer
               required:
                 - transfer
-            - type: object
-              properties:
-                transferCancel:
-                  title: transfer_cancel
-                  description: |-
-                    Rollback leg of the coordinated transfer protocol (decision #14).
-                     Sent by bosso to EITHER the source (clear transferring_to → session
-                     reappears) or the target (if it already CREATEd → delete the copy)
-                     when any earlier step fails. Idempotent: a daemon that never saw a
-                     matching transferring_to / transferring_from ACKs Ok:true with
-                     no-op.
-                  $ref: '#/components/schemas/bossanova.v1.TransferCancel'
-              title: transfer_cancel
-              required:
-                - transferCancel
-            - type: object
-              properties:
-                transferConfirmed:
-                  title: transfer_confirmed
-                  description: |-
-                    Second half of the coordinated transfer protocol (decision #14). Sent
-                     by bosso to the SOURCE daemon after the target's CommandResult has
-                     confirmed a successful resume. The source DELETEs its copy and ACKs
-                     with CommandResult{Ok:true}; this is the only place the UI's "one
-                     copy visible" invariant transitions the visible session from source
-                     to target.
-                  $ref: '#/components/schemas/bossanova.v1.TransferConfirmed'
-              title: transfer_confirmed
-              required:
-                - transferConfirmed
             - type: object
               properties:
                 updateAccount:
@@ -25344,6 +26045,7 @@ components:
         - PR_LIST_OWNER_FILTER_UNSPECIFIED
         - PR_LIST_OWNER_FILTER_ALL
         - PR_LIST_OWNER_FILTER_UNOWNED
+        - PR_LIST_OWNER_FILTER_WAITING
       description: |-
         PRListOwnerFilter chooses which PRs ListRepoPRs returns by session ownership.
          A session owns a PR when it matches the PR's number or head branch.
@@ -25633,6 +26335,139 @@ components:
           $ref: '#/components/schemas/bossanova.v1.WorkflowStatusInfo'
       title: PauseWorkflowResponse
       additionalProperties: false
+    bossanova.v1.PeerAnswer:
+      type: object
+      properties:
+        refusal:
+          type: string
+          title: refusal
+          description: Why not, in words for a person. Empty when nothing is wrong.
+        computerName:
+          type: string
+          title: computer_name
+          description: What this computer is called.
+        stage:
+          title: stage
+          $ref: '#/components/schemas/bossanova.v1.MoveStage'
+        missingDigests:
+          type: array
+          items:
+            type: string
+          title: missing_digests
+        candidates:
+          type: array
+          items:
+            $ref: '#/components/schemas/bossanova.v1.MoveCandidateAnswer'
+          title: candidates
+          description: One for each session of a check.
+        copyId:
+          type: string
+          title: copy_id
+          description: 'Which copy is ready: the copy_id of the MovedSession it was made from.'
+      title: PeerAnswer
+      additionalProperties: false
+    bossanova.v1.PeerMessage:
+      type: object
+      properties:
+        fromDaemonId:
+          type: string
+          title: from_daemon_id
+        toDaemonId:
+          type: string
+          title: to_daemon_id
+        messageId:
+          type: string
+          title: message_id
+          description: An answer repeats the message_id of what it answers.
+        sealedBody:
+          title: sealed_body
+          $ref: '#/components/schemas/bossanova.v1.SealedBody'
+        sentAt:
+          title: sent_at
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+        request:
+          title: request
+          $ref: '#/components/schemas/bossanova.v1.PeerRequest'
+        answer:
+          title: answer
+          $ref: '#/components/schemas/bossanova.v1.PeerAnswer'
+      title: PeerMessage
+      additionalProperties: false
+      description: PeerMessage is one message between two daemons, or its answer.
+    bossanova.v1.PeerRequest:
+      type: object
+      oneOf:
+        - type: object
+          properties:
+            check:
+              title: check
+              description: Which of these sessions could go on on this computer?
+              $ref: '#/components/schemas/bossanova.v1.MoveCheck'
+          title: check
+          required:
+            - check
+        - type: object
+          properties:
+            comeBack:
+              title: come_back
+              description: |-
+                The computer these sessions left because it went to sleep is awake: send
+                 them back, each once its agent pauses.
+              $ref: '#/components/schemas/bossanova.v1.ComeBack'
+          title: come_back
+          required:
+            - comeBack
+        - type: object
+          properties:
+            dropSessionId:
+              type: string
+              title: drop_session_id
+              description: Forget what was prepared.
+          title: drop_session_id
+          required:
+            - dropSessionId
+        - type: object
+          properties:
+            go:
+              title: go
+              description: |-
+                The other copy is stopped for good: this one is the session from now on.
+                 Answered the same way when repeated.
+              $ref: '#/components/schemas/bossanova.v1.MoveGo'
+          title: go
+          required:
+            - go
+        - type: object
+          properties:
+            piece:
+              title: piece
+              description: A piece of a file of a session that is being moved here.
+              $ref: '#/components/schemas/bossanova.v1.MovePiece'
+          title: piece
+          required:
+            - piece
+        - type: object
+          properties:
+            prepare:
+              title: prepare
+              description: |-
+                Get this session ready, without starting it. Answered with the pieces
+                 that are missing, or with how far it is.
+              $ref: '#/components/schemas/bossanova.v1.MovedSession'
+          title: prepare
+          required:
+            - prepare
+        - type: object
+          properties:
+            statusSessionId:
+              type: string
+              title: status_session_id
+              description: How far is it? By session id.
+          title: status_session_id
+          required:
+            - statusSessionId
+      title: PeerRequest
+      additionalProperties: false
     bossanova.v1.Permission:
       type: object
       properties:
@@ -25670,6 +26505,104 @@ components:
       description: |-
         PinnedSessionActions wraps the pinned list so an update can tell "leave
          unchanged" (absent) from "unpin everything" (present and empty).
+    bossanova.v1.PlanLeft:
+      type: object
+      properties:
+        resetsAt:
+          title: resets_at
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+        usedShare:
+          type: number
+          title: used_share
+          format: double
+        keptShare:
+          type: number
+          title: kept_share
+          format: double
+          description: What stays for the person.
+        tickets:
+          type: array
+          items:
+            $ref: '#/components/schemas/bossanova.v1.PlanLeftTicket'
+          title: tickets
+          description: The highest priority first.
+        isAccepted:
+          type: boolean
+          title: is_accepted
+          description: 'The person said yes: the tickets are the ones they chose.'
+      title: PlanLeft
+      additionalProperties: false
+      description: |-
+        PlanLeft is the offer to build planned tickets with the part of a weekly
+         limit that would otherwise expire. Shares are fractions of the weekly limit.
+    bossanova.v1.PlanLeftAnswer:
+      type: object
+      properties:
+        tickets:
+          type: array
+          items:
+            $ref: '#/components/schemas/bossanova.v1.PlanLeftTicketRef'
+          title: tickets
+      title: PlanLeftAnswer
+      additionalProperties: false
+      description: |-
+        PlanLeftAnswer answers the offer. Without tickets it means not this week, or
+         after a yes, that no more tickets start.
+    bossanova.v1.PlanLeftTicket:
+      type: object
+      properties:
+        ticketId:
+          type: string
+          title: ticket_id
+        repoId:
+          type: string
+          title: repo_id
+        repoName:
+          type: string
+          title: repo_name
+        title:
+          type: string
+          title: title
+        url:
+          type: string
+          title: url
+        share:
+          type: number
+          title: share
+          format: double
+          description: A guess from what similar tickets used before.
+        state:
+          title: state
+          $ref: '#/components/schemas/bossanova.v1.PlanLeftTicketState'
+        sessionId:
+          type: string
+          title: session_id
+          description: Its session, once it has one.
+      title: PlanLeftTicket
+      additionalProperties: false
+    bossanova.v1.PlanLeftTicketRef:
+      type: object
+      properties:
+        ticketId:
+          type: string
+          title: ticket_id
+        repoId:
+          type: string
+          title: repo_id
+      title: PlanLeftTicketRef
+      additionalProperties: false
+    bossanova.v1.PlanLeftTicketState:
+      type: string
+      title: PlanLeftTicketState
+      enum:
+        - PLAN_LEFT_TICKET_STATE_UNSPECIFIED
+        - PLAN_LEFT_TICKET_STATE_FITS
+        - PLAN_LEFT_TICKET_STATE_TOO_BIG
+        - PLAN_LEFT_TICKET_STATE_WAITING
+        - PLAN_LEFT_TICKET_STATE_BUILDING
+        - PLAN_LEFT_TICKET_STATE_PAUSED
+        - PLAN_LEFT_TICKET_STATE_BUILT
+        - PLAN_LEFT_TICKET_STATE_FAILED
     bossanova.v1.PlanQuestionAnswerRequest:
       type: object
       allOf:
@@ -26585,6 +27518,38 @@ components:
         ProxyChatListSnapshot is the required first event on every
          ProxyStreamChats connection. It carries the current chat list and live
          per-chat statuses for the requested session.
+    bossanova.v1.ProxyCheckSessionMovesRequest:
+      type: object
+      properties:
+        daemonId:
+          type: string
+          title: daemon_id
+          description: The computer that has the sessions, and the one that might take them.
+        targetDaemonId:
+          type: string
+          title: target_daemon_id
+        sessionIds:
+          type: array
+          items:
+            type: string
+          title: session_ids
+          description: Empty asks about every session that is not archived.
+      title: ProxyCheckSessionMovesRequest
+      additionalProperties: false
+    bossanova.v1.ProxyCheckSessionMovesResponse:
+      type: object
+      properties:
+        computerName:
+          type: string
+          title: computer_name
+          description: As CheckSessionMovesResponse.
+        checks:
+          type: array
+          items:
+            $ref: '#/components/schemas/bossanova.v1.SessionMoveCheck'
+          title: checks
+      title: ProxyCheckSessionMovesResponse
+      additionalProperties: false
     bossanova.v1.ProxyCloseSessionRequest:
       type: object
       properties:
@@ -29473,6 +30438,13 @@ components:
             Additive field: older clients ignore it; no dated API bump. See
              docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
           $ref: '#/components/schemas/bossanova.v1.SealedBody'
+        planLeftAnswer:
+          title: plan_left_answer
+          description: |-
+            The answer to AgentAccount.plan_left. Additive field: older daemons ignore
+             it; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+          $ref: '#/components/schemas/bossanova.v1.PlanLeftAnswer'
       title: ProxyUpdateAgentAccountRequest
       additionalProperties: false
       description: |-
@@ -29828,6 +30800,12 @@ components:
             - boolean
             - "null"
           title: should_copy_env_files
+        lookAfterPrs:
+          title: look_after_prs
+          $ref: '#/components/schemas/bossanova.v1.LookAfterPRs'
+        mergeRuleChange:
+          title: merge_rule_change
+          $ref: '#/components/schemas/bossanova.v1.MergeRuleChange'
       title: ProxyUpdateRepoRequest
       additionalProperties: false
       description: |-
@@ -30956,6 +31934,22 @@ components:
           $ref: '#/components/schemas/bossanova.v1.ViewerDevice'
       title: RegisterViewerDeviceResponse
       additionalProperties: false
+    bossanova.v1.RelayPeerMessageRequest:
+      type: object
+      properties:
+        message:
+          title: message
+          $ref: '#/components/schemas/bossanova.v1.PeerMessage'
+      title: RelayPeerMessageRequest
+      additionalProperties: false
+    bossanova.v1.RelayPeerMessageResponse:
+      type: object
+      properties:
+        answer:
+          title: answer
+          $ref: '#/components/schemas/bossanova.v1.PeerMessage'
+      title: RelayPeerMessageResponse
+      additionalProperties: false
     bossanova.v1.ReleaseAgentCredentialRefreshLeaseRequest:
       type: object
       properties:
@@ -31585,6 +32579,28 @@ components:
              into each new session's worktree. Off by default. Additive: older clients
              ignore it; no dated API bump. See
              docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff
+        lookAfterPrs:
+          title: look_after_prs
+          description: |-
+            What the daemon does with pull requests that were opened without it.
+             Additive: older clients ignore it; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff
+          $ref: '#/components/schemas/bossanova.v1.LookAfterPRs'
+        mergeRules:
+          title: merge_rules
+          description: |-
+            The rules by which pull requests merge without a person. Only GetRepoSettings
+             and UpdateRepo fill it, for a repository whose pull requests are verified.
+             Additive: older clients ignore it; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff
+          $ref: '#/components/schemas/bossanova.v1.MergeRules'
+        hasMergeRuleSuggestion:
+          type: boolean
+          title: has_merge_rule_suggestion
+          description: |-
+            Whether merge_rules has a suggestion the person has not answered.
+             Additive: older clients ignore it; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff
       title: Repo
       additionalProperties: false
       description: Repo represents a registered Git repository.
@@ -31806,6 +32822,12 @@ components:
         shouldCopyEnvFiles:
           type: boolean
           title: should_copy_env_files
+        lookAfterPrs:
+          title: look_after_prs
+          $ref: '#/components/schemas/bossanova.v1.LookAfterPRs'
+        mergeRules:
+          title: merge_rules
+          $ref: '#/components/schemas/bossanova.v1.MergeRules'
         sentryOrg:
           type: string
           title: sentry_org
@@ -32013,6 +33035,25 @@ components:
           type: string
           title: value
       title: DaemonStatusesEntry
+      additionalProperties: false
+    bossanova.v1.ReportSleepRequest:
+      type: object
+      properties:
+        isGoingToSleep:
+          type: boolean
+          title: is_going_to_sleep
+          description: False means it is awake again.
+      title: ReportSleepRequest
+      additionalProperties: false
+    bossanova.v1.ReportSleepResponse:
+      type: object
+      properties:
+        movedCount:
+          type: integer
+          title: moved_count
+          format: int32
+          description: How many sessions went on on the other computer.
+      title: ReportSleepResponse
       additionalProperties: false
     bossanova.v1.RequestAgentCredentialDeviceEnrollmentRequest:
       type: object
@@ -34150,13 +35191,11 @@ components:
           type: string
           title: transferring_to
           description: |-
-            Transfer coordination markers used by the coordinated TransferSession
-             protocol. When set, the session is hidden from ListForUser on the
-             orchestrator until the transfer protocol completes. empty if not transferring out
+            The daemon this session moved to. The copy that stayed behind is hidden
+             for good. No daemon sets either one any more; Session.move says it.
         transferringFrom:
           type: string
           title: transferring_from
-          description: empty if not transferring in
         agentName:
           type: string
           title: agent_name
@@ -34883,6 +35922,22 @@ components:
              field older clients ignore. See
              docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
           $ref: '#/components/schemas/bossanova.v1.SameCode'
+        move:
+          title: move
+          description: |-
+            Set while it moves to another computer, when it could not, and once it came
+             from one. It names computers only, so a plaintext header. No dated API
+             bump: additive output field older clients ignore. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+          $ref: '#/components/schemas/bossanova.v1.SessionMove'
+        isOpenedOutside:
+          type: boolean
+          title: is_opened_outside
+          description: |-
+            Its pull request was opened without Bossanova, and the daemon picked it up
+             by itself. Set at creation. No dated API bump: additive output field older
+             clients ignore. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
       title: Session
       additionalProperties: false
       description: Session represents a coding-agent session.
@@ -35277,6 +36332,58 @@ components:
       description: |-
         SessionListOrdering orders a session list by one timestamp. Ties go by id,
          ascending. Unspecified keeps the list's default order.
+    bossanova.v1.SessionMove:
+      type: object
+      properties:
+        state:
+          title: state
+          $ref: '#/components/schemas/bossanova.v1.SessionMoveState'
+        daemonId:
+          type: string
+          title: daemon_id
+          description: The other computer.
+        computerName:
+          type: string
+          title: computer_name
+        changedAt:
+          title: changed_at
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+        error:
+          type: string
+          title: error
+          description: Why it could not be moved, for a person.
+        isBySleep:
+          type: boolean
+          title: is_by_sleep
+          description: The computer it left went to sleep, so nobody asked for this move.
+      title: SessionMove
+      additionalProperties: false
+      description: |-
+        SessionMove says that a session is on its way to another computer, or that it
+         came from one.
+    bossanova.v1.SessionMoveCheck:
+      type: object
+      properties:
+        sessionId:
+          type: string
+          title: session_id
+        refusal:
+          type: string
+          title: refusal
+          description: |-
+            Why it has to stay, for a person. Empty when it can move. It never names a
+             file, a branch or a repository, as bosso can read it.
+      title: SessionMoveCheck
+      additionalProperties: false
+    bossanova.v1.SessionMoveState:
+      type: string
+      title: SessionMoveState
+      enum:
+        - SESSION_MOVE_STATE_UNSPECIFIED
+        - SESSION_MOVE_STATE_MOVING
+        - SESSION_MOVE_STATE_FAILED
+        - SESSION_MOVE_STATE_ARRIVED
+        - SESSION_MOVE_STATE_GONE
     bossanova.v1.SessionOpenTarget:
       type: string
       title: SessionOpenTarget
@@ -38349,10 +39456,7 @@ components:
           title: reason
       title: TransferCancel
       additionalProperties: false
-      description: |-
-        TransferCancel is emitted by the source daemon (or by bosso to the source)
-         when any step of the coordinated transfer fails. Clears the
-         transferring_to marker so the session becomes visible on the source again.
+      description: No longer sent.
     bossanova.v1.TransferConfirmed:
       type: object
       properties:
@@ -38364,9 +39468,7 @@ components:
           title: target_daemon_id
       title: TransferConfirmed
       additionalProperties: false
-      description: |-
-        TransferConfirmed is the payload sent by the target daemon on successful
-         resume. Bosso uses this to tell the source daemon to DELETE its copy.
+      description: No longer sent.
     bossanova.v1.TransferSessionCommand:
       type: object
       properties:
@@ -38381,12 +39483,7 @@ components:
           title: target_daemon_id
       title: TransferSessionCommand
       additionalProperties: false
-      description: |-
-        TransferSessionCommand asks a daemon to take part in a coordinated transfer
-         protocol (decision #14). Source daemon receives this first, pauses, emits a
-         SessionDelta with transferring_to set. Target daemon then receives it,
-         creates the session with transferring_from set, resumes, and replies with
-         CommandResult{TransferConfirmed}.
+      description: TransferSessionCommand mirrors daemon.proto's MoveSessionToComputerRequest.
     bossanova.v1.TransferSessionRequest:
       type: object
       properties:
@@ -39068,6 +40165,13 @@ components:
             Additive field: older clients ignore it; no dated API bump. See
              docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
           $ref: '#/components/schemas/bossanova.v1.SealedBody'
+        planLeftAnswer:
+          title: plan_left_answer
+          description: |-
+            The answer to AgentAccount.plan_left. Additive field: older daemons ignore
+             it; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+          $ref: '#/components/schemas/bossanova.v1.PlanLeftAnswer'
       title: UpdateAgentAccountCommand
       additionalProperties: false
       description: |-
@@ -39103,6 +40207,13 @@ components:
             type: string
           title: allowed_models
           description: replaces the set when present
+        planLeftAnswer:
+          title: plan_left_answer
+          description: |-
+            The answer to AgentAccount.plan_left. Additive field: older daemons ignore
+             it; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+          $ref: '#/components/schemas/bossanova.v1.PlanLeftAnswer'
       title: UpdateAgentAccountRequest
       additionalProperties: false
     bossanova.v1.UpdateAgentAccountResponse:
@@ -39607,6 +40718,12 @@ components:
             - boolean
             - "null"
           title: should_copy_env_files
+        lookAfterPrs:
+          title: look_after_prs
+          $ref: '#/components/schemas/bossanova.v1.LookAfterPRs'
+        mergeRuleChange:
+          title: merge_rule_change
+          $ref: '#/components/schemas/bossanova.v1.MergeRuleChange'
       title: UpdateRepoCommand
       additionalProperties: false
       description: |-
@@ -39761,6 +40878,14 @@ components:
             - "null"
           title: should_copy_env_files
           description: See Repo.should_copy_env_files. Absent leaves it unchanged.
+        lookAfterPrs:
+          title: look_after_prs
+          description: See Repo.look_after_prs. Absent leaves it unchanged.
+          $ref: '#/components/schemas/bossanova.v1.LookAfterPRs'
+        mergeRuleChange:
+          title: merge_rule_change
+          description: Changes Repo.merge_rules. Absent leaves them unchanged.
+          $ref: '#/components/schemas/bossanova.v1.MergeRuleChange'
       title: UpdateRepoRequest
       additionalProperties: false
     bossanova.v1.UpdateRepoResponse:

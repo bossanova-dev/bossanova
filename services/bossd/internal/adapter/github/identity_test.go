@@ -170,6 +170,7 @@ var routedInvocations = map[string]func(context.Context, *Provider){
 	"SetPRBase":          func(ctx context.Context, p *Provider) { _ = p.SetPRBase(ctx, testOrigin, 7, "main") },
 	"JoinStack":          func(ctx context.Context, p *Provider) { _ = p.JoinStack(ctx, testOrigin, 6, 7) },
 	"UpdatePRBody":       func(ctx context.Context, p *Provider) { _ = p.UpdatePRBody(ctx, testOrigin, 7, "b") },
+	"MyLogin":            func(ctx context.Context, p *Provider) { _, _ = p.MyLogin(ctx, testOrigin) },
 	"QuotaStatus":        func(ctx context.Context, p *Provider) { _, _ = p.QuotaStatus(ctx) },
 }
 

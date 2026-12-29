@@ -125,6 +125,7 @@ type ChatLifecycle interface {
 type HostServiceServer struct {
 	bossanovav1.UnimplementedHostServiceServer
 	provider       vcs.Provider
+	mayFix         repairHold
 	envOverlay     func(map[string]string, string, *models.Repo) map[string]string
 	sessionStore   SessionStore
 	agentChats     AgentChatStore
@@ -906,7 +907,7 @@ func (s *HostServiceServer) ListSessions(ctx context.Context, req *bossanovav1.H
 				RepoId:                      sess.RepoID,
 				RepoDisplayName:             repo.DisplayName,
 				RepoOriginUrl:               repo.OriginURL,
-				RepoCanAutoRepair:           repo.CanAutoRepair,
+				RepoCanAutoRepair:           s.canRepairNow(repo, sess, headSHA),
 				IsAutomationEnabled:         sess.IsAutomationEnabled,
 				IsVerifyOnly:                sess.IsVerifyOnly,
 				Title:                       sess.Title,

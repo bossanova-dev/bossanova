@@ -195,6 +195,8 @@ type spawnDeps struct {
 	// usable zerolog.Logger, so a caller that reports nothing (DescribeChatLaunch,
 	// which builds no instructions) can leave it unset.
 	Logger zerolog.Logger
+	// MayStart refuses an agent in a session that must not run here now.
+	MayStart func(ctx context.Context, sessionID string) error
 }
 
 // spawnInput captures the per-chat parameters for a spawn attempt.
@@ -392,11 +394,8 @@ func spawnChatTmux(ctx context.Context, deps spawnDeps, in spawnInput) (res spaw
 		return spawnResult{Outcome: OutcomeAlreadyLive}, nil
 	}
 
-	if _, err := os.Stat(in.WorktreePath); err != nil {
-		if os.IsNotExist(err) {
-			return spawnResult{}, ErrWorktreeMissing
-		}
-		return spawnResult{}, fmt.Errorf("stat worktree: %w", err)
+	if err := checkSpawnPlace(ctx, deps, in); err != nil {
+		return spawnResult{}, err
 	}
 
 	resumeID, hasProviderSessionID := chatResumeSessionID(in.Chat)
@@ -551,6 +550,7 @@ func (s *Server) chatSpawnDeps() spawnDeps {
 		Transcripts: liveTranscriptOracle{clients: s.agentClients},
 		Argv:        liveArgvBuilder{clients: s.agentClients},
 		Logger:      s.logger,
+		MayStart:    s.refuseWhileMoving,
 	}
 	deps.Tmux = s.chatTmux
 	if s.agentClients != nil {
@@ -747,4 +747,20 @@ func (in spawnInput) launchModelAndEffort() (model, effort string) {
 		effort = session.EffectiveEffortForAgent(in.SessionAgentName, in.SessionEffectiveEffort, in.Chat.AgentName)
 	}
 	return model, effort
+}
+
+// checkSpawnPlace refuses a chat whose session may not run here now.
+func checkSpawnPlace(ctx context.Context, deps spawnDeps, in spawnInput) error {
+	if deps.MayStart != nil {
+		if err := deps.MayStart(ctx, in.Chat.SessionID); err != nil {
+			return err
+		}
+	}
+	if _, err := os.Stat(in.WorktreePath); err != nil {
+		if os.IsNotExist(err) {
+			return ErrWorktreeMissing
+		}
+		return fmt.Errorf("stat worktree: %w", err)
+	}
+	return nil
 }

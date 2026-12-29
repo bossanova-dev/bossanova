@@ -73,6 +73,7 @@ go_library(
         "session_attach_policy.go",
         "session_creator.go",
         "session_labels.go",
+        "session_move_commands.go",
         "session_serve.go",
         "session_timeline.go",
         "sign_out.go",

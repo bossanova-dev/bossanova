@@ -204,6 +204,8 @@ func buildUpdateRepoCommand(req *pb.ProxyUpdateRepoRequest) *pb.OrchestratorComm
 		ShouldArchiveSessionsAfterPrClose: req.ShouldArchiveSessionsAfterPrClose,
 		ShouldArchiveIdleSessions:         req.ShouldArchiveIdleSessions,
 		ShouldCopyEnvFiles:                req.ShouldCopyEnvFiles,
+		LookAfterPrs:                      req.LookAfterPrs,
+		MergeRuleChange:                   req.MergeRuleChange,
 	}}}
 }
 

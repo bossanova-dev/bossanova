@@ -337,14 +337,17 @@ func TestAccountArgStructsMatchProto(t *testing.T) {
 		// assembled are arg fields that build the credential instead of
 		// mapping onto a proto field.
 		assembled []string
+		// personal are proto fields that only a person may set.
+		personal []string
 	}{
-		{"add_account", reflect.TypeOf(AddAgentAccountArgs{}), reflect.TypeOf(pb.AddAgentAccountRequest{}), []string{"auth_scheme", "base_url", "model", "model_map", "new_pool", "preset", "upstream"}},
-		{"refresh_account", reflect.TypeOf(RefreshAgentAccountArgs{}), reflect.TypeOf(pb.RefreshAgentAccountRequest{}), nil},
-		{"update_account", reflect.TypeOf(UpdateAgentAccountArgs{}), reflect.TypeOf(pb.UpdateAgentAccountRequest{}), nil},
+		{"add_account", reflect.TypeOf(AddAgentAccountArgs{}), reflect.TypeOf(pb.AddAgentAccountRequest{}), []string{"auth_scheme", "base_url", "model", "model_map", "new_pool", "preset", "upstream"}, nil},
+		{"refresh_account", reflect.TypeOf(RefreshAgentAccountArgs{}), reflect.TypeOf(pb.RefreshAgentAccountRequest{}), nil, nil},
+		{"update_account", reflect.TypeOf(UpdateAgentAccountArgs{}), reflect.TypeOf(pb.UpdateAgentAccountRequest{}), nil, []string{"plan_left_answer"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			argFields := jsonFieldNames(tc.args)
+			argFields := append(jsonFieldNames(tc.args), tc.personal...)
+			sort.Strings(argFields)
 			reqFields := append(jsonFieldNames(tc.req), tc.assembled...)
 			sort.Strings(reqFields)
 			if !reflect.DeepEqual(argFields, reqFields) {

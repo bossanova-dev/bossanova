@@ -2,6 +2,6 @@
      Rewrite them in the PR that changes something a person would notice. make macos-release sends them
      to installed apps, once, with the first version after they change. -->
 
-- Long conversations no longer freeze the app
-- Signing in on a new Mac or iPhone is enough to let it in. You can turn this off in Settings
-- The next question opens by itself once you answer one
+- The tab of the view you are in scrolls into sight
+- The app keeps the Bossanova service on this Mac up to date by itself
+- Your sessions can go on on another computer when this Mac sleeps. Turn it on in the web app, under Settings, Computers

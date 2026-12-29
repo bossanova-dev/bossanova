@@ -76,6 +76,8 @@ type Repo struct {
 	// ShouldCopyEnvFiles copies the checkout's .env files that are not in git
 	// into each new session's worktree. Defaults false.
 	ShouldCopyEnvFiles bool
+	// LookAfterPRs is how pull requests that no session made are looked after.
+	LookAfterPRs LookAfterPRs
 	// CanAutoDeleteBranches controls whether the daemon deletes a session's git
 	// branch once its session is archived. Defaults true.
 	CanAutoDeleteBranches bool
@@ -160,9 +162,17 @@ type Session struct {
 	IsVerifyOnly            bool
 	// PolicyRef is the origin branch a verify-only session judges with as
 	// trial verify policy; empty for every other session.
-	PolicyRef     string
-	AttemptCount  int
-	BlockedReason *string
+	PolicyRef string
+	// IsOpenedOutside says the daemon picked up this session's pull request by
+	// itself: it was opened without a session.
+	IsOpenedOutside bool
+	// HasOwnClone says WorktreePath is a clone of its own, not a worktree of the
+	// repository's checkout, whose branches belong to the person.
+	HasOwnClone bool
+	// ReviewedHeadSHA is the commit the last automatic review was started for.
+	ReviewedHeadSHA string
+	AttemptCount    int
+	BlockedReason   *string
 
 	// LastAttemptHeadSHA is the PR head commit SHA at which the last fix-loop
 	// attempt was counted. The dispatcher only consumes a new attempt when the

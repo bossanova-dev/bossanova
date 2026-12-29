@@ -40,6 +40,8 @@ export const MODEL_ROLES = [
 ]
 
 const nonEmptyString = { type: 'string', minLength: 1 }
+const textOf = (maxLength) => ({ ...nonEmptyString, maxLength })
+const has = (key) => ({ properties: { [key]: true }, required: [key] })
 // A string with at least one non-whitespace character (JS `s.trim() !== ''`).
 const nonBlankString = { type: 'string', pattern: '\\S' }
 // One line with at least one non-whitespace character. The leading class excludes \S so the
@@ -174,7 +176,7 @@ export const VERIFY_MERGE_AREAS = [
   'database',
   'security',
 ]
-const MERGE_RULE_KEYS = ['level', 'area', 'proof', 'change']
+const MERGE_RULE_KEYS = ['level', 'area', 'proof', 'change', 'paths', 'name', 'since']
 const merge = object({
   'x-msg': {
     type: 'verifyDefaults.merge must be an object when present',
@@ -197,10 +199,8 @@ const merge = object({
         maxItems: 'verifyDefaults.merge.auto holds at most 32 rules',
       },
       items: object({
-        minProperties: 1,
         'x-msg': {
           type: 'verifyDefaults.merge.auto.{3} must be an object',
-          minProperties: `verifyDefaults.merge.auto.{3} must name at least one of ${MERGE_RULE_KEYS.join(', ')}`,
           additionalProperties: `verifyDefaults.merge.auto.{3}.{extra} is unknown (expected ${MERGE_RULE_KEYS.join(', ')})`,
         },
         properties: {
@@ -220,18 +220,38 @@ const merge = object({
             enum: ['additive'],
             'x-msg': 'verifyDefaults.merge.auto.{3}.change must be "additive"',
           },
+          paths: {
+            type: 'array',
+            minItems: 1,
+            maxItems: 32,
+            items: textOf(200),
+            'x-msg': 'verifyDefaults.merge.auto.{3}.paths must be a list of 1 to 32 path globs',
+          },
+          name: {
+            ...textOf(80),
+            'x-msg': 'verifyDefaults.merge.auto.{3}.name must be a text of at most 80 characters',
+          },
+          since: {
+            type: 'string',
+            pattern: '^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$',
+            'x-msg': 'verifyDefaults.merge.auto.{3}.since must be a day like 2026-12-29',
+          },
         },
         additionalProperties: false,
         allOf: [
           {
-            if: { properties: { proof: true }, required: ['proof'] },
+            if: has('proof'),
             then: { required: ['area'], properties: { area: { const: 'ui' } } },
             'x-msg': 'verifyDefaults.merge.auto.{3}.proof needs area "ui"',
           },
           {
-            if: { properties: { change: true }, required: ['change'] },
-            then: { properties: { area: true }, required: ['area'] },
+            if: has('change'),
+            then: has('area'),
             'x-msg': 'verifyDefaults.merge.auto.{3}.change needs an area',
+          },
+          {
+            anyOf: [has('level'), has('area')],
+            'x-msg': 'verifyDefaults.merge.auto.{3} must name a level or an area',
           },
         ],
       }),

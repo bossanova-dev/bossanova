@@ -122,6 +122,14 @@ func (*referenceCore) ListRecentWorkDirs(context.Context, *v1.ListRecentWorkDirs
 	return &v1.ListRecentWorkDirsResponse{}, nil
 }
 
+func (*referenceCore) ExportConversation(context.Context, *v1.ExportConversationRequest) (*v1.ExportConversationResponse, error) {
+	return &v1.ExportConversationResponse{}, nil
+}
+
+func (*referenceCore) ImportConversation(context.Context, *v1.ImportConversationRequest) (*v1.ImportConversationResponse, error) {
+	return &v1.ImportConversationResponse{}, nil
+}
+
 type referenceRunner struct{ referenceCore }
 
 type staleAnswerRunner struct{ referenceRunner }

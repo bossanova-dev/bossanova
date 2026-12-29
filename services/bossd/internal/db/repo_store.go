@@ -3,6 +3,7 @@ package db
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"sync"
@@ -408,6 +409,14 @@ func (s *SQLiteRepoStore) update(ctx context.Context, q sqlcgen.DBTX, id string,
 		SentryOrg:          params.SentryOrg, DefaultSubagentPool: params.DefaultSubagentPool, IsTrusted: params.IsTrusted,
 		SetKeys: keys.setKeys, LinearApiKey: keys.linearAPIKey, SentryApiKey: keys.sentryAPIKey, HasKeyringSecrets: keys.hasKeyringSecrets,
 	}
+	if params.LookAfterPRs != nil {
+		value, err := json.Marshal(params.LookAfterPRs)
+		if err != nil {
+			return nil, false, fmt.Errorf("encode look-after settings: %w", err)
+		}
+		text := string(value)
+		arg.LookAfterPrs = &text
+	}
 	if params.SetupScript != nil {
 		arg.SetupScript = *params.SetupScript
 	}
@@ -512,6 +521,7 @@ func repoFromRow(row sqlcgen.Repo) *domain.Repo {
 		ShouldArchiveSessionsAfterMerge: row.ShouldArchiveSessionsAfterMerge, CanAutoDeleteBranches: row.CanAutoDeleteBranches,
 		ShouldArchiveSessionsAfterPRClose: row.ShouldArchiveSessionsAfterPrClose, ShouldArchiveIdleSessions: row.ShouldArchiveIdleSessions,
 		ShouldCopyEnvFiles:        row.ShouldCopyEnvFiles,
+		LookAfterPRs:              models.ParseLookAfterPRs(row.LookAfterPrs),
 		ShouldKeepBranchesCurrent: row.ShouldKeepBranchesCurrent, MergeStrategy: models.ParseMergeStrategy(row.MergeStrategy),
 		LinearAPIKey: row.LinearApiKey, SentryAPIKey: row.SentryApiKey, SentryOrg: row.SentryOrg, DefaultSubagentPool: row.DefaultSubagentPool, IsTrusted: row.IsTrusted,
 		CreatedAt: textTime(row.CreatedAt), UpdatedAt: textTime(row.UpdatedAt),

@@ -1,0 +1,24 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "outsidepr",
+    srcs = ["keeper.go"],
+    importpath = "github.com/recurser/bossd/internal/outsidepr",
+    visibility = ["//services/bossd:__subpackages__"],
+    deps = [
+        "//lib/bossalib/kit/vcs",
+        "//lib/bossalib/models",
+        "@com_github_rs_zerolog//:zerolog",
+    ],
+)
+
+go_test(
+    name = "outsidepr_test",
+    srcs = ["keeper_test.go"],
+    embed = [":outsidepr"],
+    deps = [
+        "//lib/bossalib/kit/vcs",
+        "//lib/bossalib/models",
+        "@com_github_rs_zerolog//:zerolog",
+    ],
+)

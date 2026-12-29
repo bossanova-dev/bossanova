@@ -86,10 +86,21 @@ func newRemoval(ctx context.Context, q domain.UnsavedWorkQuery) *removal {
 // would lose nothing. A directory path ends in a slash. ignored is whether git
 // ignores path, which is what lets output inside it count as recreatable.
 func (r *removal) firstLost(path string, ignored bool) (string, error) {
+	lost := ""
+	err := r.eachLost(path, ignored, func(file string, _ fs.DirEntry) error {
+		lost = file
+		return fs.SkipAll
+	})
+	return lost, err
+}
+
+// eachLost calls found for every file under path that removing path would lose.
+// A nested repository is reported once, by its .git.
+func (r *removal) eachLost(path string, ignored bool, found func(file string, d fs.DirEntry) error) error {
 	if ok, err := r.mayDelete(path, ignored); ok || err != nil {
-		return "", err
+		return err
 	}
-	compared, lost := 0, ""
+	compared := 0
 	root := filepath.Join(r.q.WorktreePath, strings.TrimSuffix(path, "/"))
 	err := filepath.WalkDir(root, func(file string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -104,8 +115,10 @@ func (r *removal) firstLost(path string, ignored bool) (string, error) {
 			// A repository nested in the worktree (another worktree, a clone)
 			// has history this comparison cannot see.
 			if d.Name() == ".git" {
-				lost = slashed
-				return fs.SkipAll
+				if err := found(slashed, d); err != nil {
+					return err
+				}
+				return fs.SkipDir
 			}
 			return r.skipDeletable(slashed, ignored)
 		}
@@ -113,13 +126,12 @@ func (r *removal) firstLost(path string, ignored bool) (string, error) {
 		if err != nil || survives {
 			return err
 		}
-		lost = slashed
-		return fs.SkipAll
+		return found(slashed, d)
 	})
 	if err != nil {
-		return "", fmt.Errorf("inspect %s: %w", path, err)
+		return fmt.Errorf("inspect %s: %w", path, err)
 	}
-	return lost, nil
+	return nil
 }
 
 // skipDeletable tells the walk to pass over the directory dir when everything

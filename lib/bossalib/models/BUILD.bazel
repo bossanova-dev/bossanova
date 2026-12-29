@@ -8,6 +8,7 @@ go_library(
         "convert.go",
         "cron_job.go",
         "github_callback.go",
+        "look_after.go",
         "models.go",
         "note.go",
         "session_label.go",

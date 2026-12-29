@@ -159,7 +159,7 @@ func (w *daemonWiring) wireDaemon() {
 		Resolver:                w.accountResolver,
 		AccountCredentials:      w.accountCreds,
 		ClaudeOrganizations:     w.claudeOrganizations,
-		AgentAccountsChanged:    w.publishAgentAccountsChanged,
+		AgentAccountsChanged:    w.PublishAgentAccountsChanged,
 		AccountSmokeRunner:      w.accountSmokeHook,
 		UsageProbe:              w.accountUsageProbe,
 		AccountMaterializations: w.accountMaterializations,
@@ -323,6 +323,10 @@ func (w *daemonWiring) wireDaemon() {
 	w.srv.SetTrialMerger(w.worktrees)
 	w.srv.SetSameCode(w.worktrees, w.sameCode)
 	w.srv.SetChatHandovers(w.chatHandovers, w.worktrees, w.chatLimitWaits)
+	w.wireSessionMoves()
+	w.wireOutsidePRs()
+	w.wirePlanLeft()
+	w.wireMergeRules()
 	w.displayPoller.SetBaseAdvanceNotifier(session.BaseAdvanceNotifierFunc(w.srv.NotifyBaseAdvanced))
 
 	// Wire the chat-waker on the existing CommandHandlerAdapter now that
@@ -366,9 +370,9 @@ func (w *daemonWiring) wireDaemon() {
 
 }
 
-// publishAgentAccountsChanged invalidates the upstream account inventory so
+// PublishAgentAccountsChanged invalidates the upstream account inventory so
 // bosso sees local account changes, including newly derived identities.
-func (w *daemonWiring) publishAgentAccountsChanged() {
+func (w *daemonWiring) PublishAgentAccountsChanged() {
 	w.streamBus.Publish(upstream.StreamEvent{AgentAccounts: &upstream.AgentAccountsEvent{}})
 }
 

@@ -350,31 +350,26 @@ struct ViewTabs: View {
   @SharedReader(.savedViews) var savedViews
 
   var body: some View {
-    ScrollViewReader { proxy in
-      ScrollView(.horizontal, showsIndicators: false) {
-        GlassEffectContainer(spacing: Scale.sp4) {
-          HStack(spacing: Scale.sp8) {
-            ForEach(model.viewTabs(savedViews), id: \.self) { item in
-              let target = item.viewTarget ?? ""
-              tab(item)
-                .id(target)
-                .slides(target, in: drag)
-                // Under the finger the system draws the tab itself; its place in the row stays open.
-                .opacity(drag.dragged == target ? 0.25 : 1)
-                .accessibilityAction(named: "Move left") { model.moveViewTab(target, by: -1, saved: savedViews) }
-                .accessibilityAction(named: "Move right") { model.moveViewTab(target, by: 1, saved: savedViews) }
-            }
+    ScrollView(.horizontal, showsIndicators: false) {
+      GlassEffectContainer(spacing: Scale.sp4) {
+        HStack(spacing: Scale.sp8) {
+          ForEach(model.viewTabs(savedViews), id: \.self) { item in
+            let target = item.viewTarget ?? ""
+            tab(item)
+              .slides(target, in: drag)
+              // Under the finger the system draws the tab itself; its place in the row stays open.
+              .opacity(drag.dragged == target ? 0.25 : 1)
+              .accessibilityAction(named: "Move left") { model.moveViewTab(target, by: -1, saved: savedViews) }
+              .accessibilityAction(named: "Move right") { model.moveViewTab(target, by: 1, saved: savedViews) }
           }
-          .padding(.horizontal, Phone.gutter)
-          .coordinateSpace(.named(ViewTabDrag.content))
         }
+        .padding(.horizontal, Phone.gutter)
+        .coordinateSpace(.named(ViewTabDrag.content))
       }
-      .scrollsUnder(drag)
-      .keepsShadows()
-      .sensoryFeedback(.selection, trigger: drag.passed) { _, now in drag.dragged != nil }
-      .onChange(of: model.savedViewID) { moving { proxy.scrollTo(model.savedViewID.map { "view:\($0)" } ?? model.view.target, anchor: .center) } }
-      .onChange(of: model.view) { moving { proxy.scrollTo(model.view.target, anchor: .center) } }
     }
+    .scrollsUnder(drag, current: model.currentViewTab)
+    .keepsShadows()
+    .sensoryFeedback(.selection, trigger: drag.passed) { _, now in drag.dragged != nil }
   }
 
   @ViewBuilder func tab(_ item: SidebarItem) -> some View {

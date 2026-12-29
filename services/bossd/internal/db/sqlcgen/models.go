@@ -302,6 +302,14 @@ type HumanTask struct {
 	AssigneeName             string
 }
 
+type MergeRule struct {
+	RepoID          string
+	SuggestedPath   string
+	SuggestedAt     string
+	DismissedPaths  string
+	ChangeSessionID string
+}
+
 type NewDevicePolicy struct {
 	UserScope       string
 	SignedUserScope string
@@ -372,6 +380,13 @@ type PendingTrackerMerge struct {
 	UpdatedAt     string
 }
 
+type PlanLeft struct {
+	AccountID       string
+	WeeklyWork      float64
+	AnsweredResetAt string
+	Tickets         string
+}
+
 type ProofPageLink struct {
 	RepoID      string
 	PrNumber    int64
@@ -388,6 +403,11 @@ type ProxyToken struct {
 	IsChatShaped      bool
 	CreatedAt         string
 	IsCompanionShaped bool
+}
+
+type PrsElsewhere struct {
+	RepoID   string
+	PrNumber int64
 }
 
 type Repo struct {
@@ -418,6 +438,7 @@ type Repo struct {
 	ShouldArchiveSessionsAfterPrClose bool
 	ShouldArchiveIdleSessions         bool
 	ShouldCopyEnvFiles                bool
+	LookAfterPrs                      string
 }
 
 type RotationEvent struct {
@@ -537,6 +558,9 @@ type Session struct {
 	IsAwaitingAnswer                bool
 	IsRemovalHeld                   bool
 	SplitFromSessionID              *string
+	IsOpenedOutside                 bool
+	HasOwnClone                     bool
+	ReviewedHeadSha                 string
 }
 
 type SessionCheckSnapshot struct {
@@ -563,6 +587,21 @@ type SessionLabelAssignment struct {
 	SessionID string
 	LabelID   string
 	CreatedAt string
+}
+
+type SessionMove struct {
+	SessionID        string
+	State            string
+	PeerDaemonID     string
+	PeerName         string
+	Error            string
+	WorkingChatsJson string
+	Manifest         []byte
+	WorktreePath     string
+	CreatedAt        string
+	UpdatedAt        string
+	IsBySleep        bool
+	ShouldReturn     bool
 }
 
 type SessionResumeAttempt struct {

@@ -160,6 +160,7 @@ func repoToProto(r *models.Repo) *pb.Repo {
 		ShouldArchiveSessionsAfterPrClose: r.ShouldArchiveSessionsAfterPRClose,
 		ShouldArchiveIdleSessions:         r.ShouldArchiveIdleSessions,
 		ShouldCopyEnvFiles:                r.ShouldCopyEnvFiles,
+		LookAfterPrs:                      lookAfterToProto(r.LookAfterPRs),
 	}
 	if r.SetupScript != nil {
 		p.SetupScript = protoStringPtr(r.SetupScript)
@@ -220,6 +221,7 @@ func repoToRepoSettings(r *models.Repo) *pb.RepoSettings {
 		ShouldArchiveSessionsAfterPrClose: r.ShouldArchiveSessionsAfterPRClose,
 		ShouldArchiveIdleSessions:         r.ShouldArchiveIdleSessions,
 		ShouldCopyEnvFiles:                r.ShouldCopyEnvFiles,
+		LookAfterPrs:                      lookAfterToProto(r.LookAfterPRs),
 		HasLinearKey:                      r.LinearAPIKey != "",
 		HasSentryKey:                      r.SentryAPIKey != "",
 		UpdatedAt:                         timestamppb.New(r.UpdatedAt),
@@ -298,6 +300,7 @@ func SessionToProto(s *models.Session) *pb.Session {
 		EffectiveEffort:        s.EffectiveEffort,
 		IsAutomationEnabled:    s.IsAutomationEnabled,
 		IsVerifyOnly:           s.IsVerifyOnly,
+		IsOpenedOutside:        s.IsOpenedOutside,
 		PolicyRef:              s.PolicyRef,
 		AttemptCount:           clampInt32(s.AttemptCount),
 		CreatedAt:              timestamppb.New(s.CreatedAt),

@@ -80,6 +80,7 @@ func TestAdmissionOfSystemArms(t *testing.T) {
 		"device_roster_changed",
 		"launch_trigger_session",
 		"organization_roster_head",
+		"peer_message",
 		"remove_synced_agent_account",
 		"run_trigger_gate",
 		"sync_session_webhook_full_orgs",

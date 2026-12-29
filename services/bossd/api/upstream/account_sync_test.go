@@ -66,6 +66,10 @@ func (k *versionedUserContentKeys) SessionScope(string, string) (contentkeys.Ses
 	return contentkeys.SessionScope{}, false
 }
 
+func (k *versionedUserContentKeys) PersonalScope() (contentkeys.SessionScope, bool) {
+	return contentkeys.SessionScope{}, false
+}
+
 func (k *versionedUserContentKeys) UserScope() (contentkeys.Scope, bool) {
 	if k.userID == "" {
 		return contentkeys.Scope{}, false

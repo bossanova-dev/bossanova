@@ -93,4 +93,12 @@ import Testing
     _ = await new.supervisor.updateDaemon()
     #expect(new.calls == "brew daemon restart\n")
   }
+
+  @Test("A boss built from source leaves the app its own bossd to update", arguments: [("/Users/me/Downloads/Bossanova.app/Contents/Helpers/bossd", "app daemon restart\n"), ("/Users/me/bossanova/bin/bossd", "")])
+  func aSourceBuildLeavesTheAppItsOwnBossd(source: String, calls: String) async throws {
+    let mac = try Mac(bundled: "v1.237.0", staged: "v1.236.0", homebrew: "v1.0.0-staging.19-21334-g95dd9fd349-dirty")
+    try Data(#"{"source_path":"\#(source)"}"#.utf8).write(to: mac.supervisor.stagedDaemon.appendingPathExtension("stamp"))
+    _ = await mac.supervisor.updateDaemon()
+    #expect(mac.calls == calls)
+  }
 }

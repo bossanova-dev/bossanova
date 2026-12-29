@@ -203,7 +203,7 @@ func (w *daemonWiring) wireUpstream() {
 				for _, s := range pbSessions {
 					w.hydrateSessionForStream(wedgeCtx, s)
 				}
-				return pbSessions, nil
+				return withoutLeft(ctx, w, pbSessions, (*bossanovav1.Session).GetId), nil
 			},
 		))
 		// Snapshot the canonical https://<host>/<owner>/<repo> form of each
@@ -252,7 +252,7 @@ func (w *daemonWiring) wireUpstream() {
 			for _, c := range chats {
 				out = append(out, chatMetadata(c))
 			}
-			return out, nil
+			return withoutLeft(ctx, w, out, (*bossanovav1.AgentChatMetadata).GetSessionId), nil
 		})
 		snapshotStatuses := upstream.NewStatusSnapshotReader(func(ctx context.Context) ([]*bossanovav1.ChatStatusEntry, error) {
 			// Walk the tracker's current (non-stale) entries so a
@@ -443,6 +443,7 @@ func (w *daemonWiring) wireUpstream() {
 		rosterApprovals := w.wireDeviceRoster(cfg, client, sessionTokenHolder.Get, tokens.userToken, identityKey, rosterOwner.Get)
 		w.wireOrganizationRoster(cfg, client, sessionTokenHolder.Get, tokens.provider, authToken, rosterOwner.Get)
 		w.wireContentKeys(client, sessionTokenHolder.Get, tokens.userToken, rosterOwner.Get, identityKey, cfg.DaemonID, cfg.OrchestratorURL)
+		w.peerRelay = peerRelay{client: client, token: sessionTokenHolder.Get}
 		if w.credentialSync != nil && w.contentKeys != nil {
 			w.credentialSync.remote.ContentKeys = w.contentKeys
 		}

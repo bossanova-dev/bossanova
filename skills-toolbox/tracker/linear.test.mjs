@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import '../../scripts/test-infra/undeclared-api-url.mjs'
 
 import {
   APPLY_ISSUE_WRITES_LABELS_QUERY,

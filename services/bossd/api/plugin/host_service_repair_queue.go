@@ -5,6 +5,7 @@ import (
 	"time"
 
 	bossanovav1 "github.com/recurser/bossalib/gen/bossanova/v1"
+	"github.com/recurser/bossalib/models"
 	"github.com/recurser/bossd/internal/domain"
 	lifecycleplugin "github.com/recurser/bossd/internal/plugin"
 	"github.com/rs/zerolog/log"
@@ -78,4 +79,16 @@ func (s *HostServiceServer) sessionActiveChats(ctx context.Context, sessionID st
 		}
 	}
 	return hasActiveChat, latestChatActivity, isRepairing
+}
+
+// repairHold reports whether repair may push to the session's branch now, whose
+// newest commit is headSHA.
+type repairHold func(repo *models.Repo, sess *models.Session, headSHA string) bool
+
+// SetRepairHold sets what may hold repair back for now, such as somebody else
+// who is pushing to the same branch.
+func (s *HostServiceServer) SetRepairHold(mayFix repairHold) { s.mayFix = mayFix }
+
+func (s *HostServiceServer) canRepairNow(repo *models.Repo, sess *models.Session, headSHA string) bool {
+	return repo.CanRepair(sess) && (s.mayFix == nil || s.mayFix(repo, sess, headSHA))
 }

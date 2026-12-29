@@ -7,7 +7,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import Anthropic from '@anthropic-ai/sdk'
-import { LINEAR_ENDPOINT } from '../../skills-toolbox/linear-gate-lib.mjs'
+import { defaultLinearEndpoint } from '../../skills-toolbox/tracker/linear-endpoint.mjs'
 import {
   buildPrompt,
   dedupeTicketIds,
@@ -79,7 +79,7 @@ async function fetchTickets(prs) {
   const tickets = []
   for (const id of ids) {
     try {
-      const res = await fetch(LINEAR_ENDPOINT, {
+      const res = await fetch(defaultLinearEndpoint(), {
         method: 'POST',
         headers: { 'content-type': 'application/json', authorization: process.env.LINEAR_API_KEY },
         body: JSON.stringify({

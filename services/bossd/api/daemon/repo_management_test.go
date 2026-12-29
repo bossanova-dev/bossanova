@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -16,6 +17,7 @@ import (
 	"connectrpc.com/connect"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/kit/config"
+	"github.com/recurser/bossalib/kit/vcs"
 	"github.com/recurser/bossalib/models"
 	"github.com/recurser/bossd/internal/db"
 )
@@ -611,6 +613,35 @@ func TestUpdateRepoKeepsMissingWebhooks(t *testing.T) {
 	}
 	if !resp.Msg.GetRepo().GetIsMissingWebhooks() {
 		t.Fatal("UpdateRepo dropped IsMissingWebhooks, so a settings toggle hides the hint")
+	}
+}
+
+type stubOutsidePRs struct {
+	waiting []vcs.PRSummary
+	wakes   int
+}
+
+func (s *stubOutsidePRs) Waiting(string) []vcs.PRSummary { return s.waiting }
+func (s *stubOutsidePRs) Wake()                          { s.wakes++ }
+
+func TestUpdateRepoLookAfterPRs_Sessions_AC561905(t *testing.T) {
+	repos := &repoMgmtRepoStore{updated: &models.Repo{ID: "web", OriginURL: "https://github.com/acme/web.git"}}
+	outside := &stubOutsidePRs{waiting: []vcs.PRSummary{{Number: 9, Title: "Round the cart total"}}}
+	s := New(Config{Repos: repos})
+	s.SetOutsidePRs(outside)
+
+	resp, err := s.UpdateRepo(context.Background(), connect.NewRequest(&pb.UpdateRepoRequest{Id: "web", LookAfterPrs: &pb.LookAfterPRs{
+		Choice: pb.LookAfterChoice_LOOK_AFTER_CHOICE_CHOSEN, ChosenPrNumbers: []int32{9, 4}, ShouldFix: true,
+	}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := &models.LookAfterPRs{Choice: models.LookAfterChosen, Chosen: []int{4, 9}, ShouldFix: true}
+	if !reflect.DeepEqual(repos.updateParams.LookAfterPRs, want) || outside.wakes != 1 {
+		t.Errorf("stored %+v and woke %d times, want %+v and once", repos.updateParams.LookAfterPRs, outside.wakes, want)
+	}
+	if got := resp.Msg.GetRepo().GetLookAfterPrs().GetWaitingCount(); got != 1 {
+		t.Errorf("waiting count = %d, want 1", got)
 	}
 }
 

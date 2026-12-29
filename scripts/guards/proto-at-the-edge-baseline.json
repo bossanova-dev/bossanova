@@ -53,7 +53,6 @@
   "services/bosso/internal/daemonproxy/machine_owner.go — feature protobuf dependency pending owned type extraction",
   "services/bosso/internal/daemonproxy/repo_owners.go — feature protobuf dependency pending owned type extraction",
   "services/bosso/internal/daemonproxy/stream_routing.go — feature protobuf dependency pending owned type extraction",
-  "services/bosso/internal/daemonproxy/transfer.go — feature protobuf dependency pending owned type extraction",
   "services/bosso/internal/domain/authzlevel/authzlevel.go — authzlevel descriptor reads pending extraction",
   "services/bosso/internal/domain/trigger/github_type.go — trigger descriptor reads pending domain type extraction",
   "services/bosso/internal/domain/trigger/http_type.go — trigger descriptor reads pending domain type extraction",

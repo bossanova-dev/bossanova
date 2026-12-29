@@ -3,8 +3,12 @@
 
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { test } from 'node:test'
+import '../scripts/test-infra/undeclared-api-url.mjs'
 
+import { tempDir } from '../scripts/test-infra/test-tmpdir.mjs'
 import {
   ISSUES_CANNOT_EVALUATE,
   buildIssueCountFilter,
@@ -892,15 +896,55 @@ test('gateFail: reports one reason line and exits 69', () => {
   assert.deepEqual(codes, [69])
 })
 
-test('LINEAR_ENDPOINT follows LINEAR_API_ENDPOINT, which is read at import', () => {
+function requestsFrom(t, { config, endpoint }) {
+  const cwd = tempDir('linear-gate-endpoint-', t)
+  writeFileSync(join(cwd, '.boss-skills.json'), JSON.stringify(config))
   const lib = JSON.stringify(new URL('./linear-gate-lib.mjs', import.meta.url).href)
-  const script = `import { LINEAR_ENDPOINT } from ${lib}; process.stdout.write(LINEAR_ENDPOINT)`
-  const endpointWith = (value) =>
+  const script = `
+    import { linearRequest, resolveLinearSelectionRefs, runLinearGate } from ${lib}
+    const urls = []
+    const errors = []
+    const fetchImpl = async (url) => {
+      urls.push(url)
+      const data = {
+        issues: { nodes: [], pageInfo: { hasNextPage: false } },
+        issueLabels: { nodes: [{ name: 'infra' }], pageInfo: { hasNextPage: false } },
+      }
+      return { ok: true, json: async () => ({ data }) }
+    }
+    const transport = { apiKey: 'k', fetchImpl }
+    for (const send of [
+      () => linearRequest({ ...transport, query: '{ viewer { id } }' }),
+      () => linearRequest({ ...transport, query: 'mutation { x }', operation: 'write' }),
+      () => runLinearGate({ ...transport, state: 'Unplanned' }),
+      () => resolveLinearSelectionRefs({ ...transport, refs: { labels: ['infra'] } }),
+    ]) await send().catch((error) => errors.push(error.message))
+    process.stdout.write(JSON.stringify({ urls, errors }))
+  `
+  return JSON.parse(
     execFileSync(process.execPath, ['--input-type=module', '-e', script], {
+      cwd,
       encoding: 'utf8',
-      env: { ...process.env, LINEAR_API_ENDPOINT: value },
-    })
-  const configured = 'https://tracker.example.invalid/graphql'
-  assert.equal(endpointWith(configured), configured)
-  assert.equal(endpointWith(''), 'https://api.linear.app/graphql')
+      env: { ...process.env, LINEAR_API_ENDPOINT: endpoint },
+    }),
+  )
+}
+
+test('requests go to Linear, to LINEAR_API_ENDPOINT, or nowhere when apiUrl is declared alone', (t) => {
+  const undeclared = { trackerConfig: { linear: { team: 'Team' } } }
+  const declared = { trackerConfig: { linear: { apiUrl: 'https://declared.example.invalid/' } } }
+  const endpoint = 'https://tracker.example.invalid/graphql'
+  const all = (url) => ({ urls: Array(4).fill(url), errors: [] })
+
+  assert.deepEqual(
+    requestsFrom(t, { config: undeclared, endpoint: '' }),
+    all('https://api.linear.app/graphql'),
+  )
+  assert.deepEqual(requestsFrom(t, { config: undeclared, endpoint }), all(endpoint))
+  assert.deepEqual(requestsFrom(t, { config: declared, endpoint }), all(endpoint))
+
+  const refused = requestsFrom(t, { config: declared, endpoint: '' })
+  assert.deepEqual(refused.urls, [])
+  assert.equal(refused.errors.length, 4)
+  for (const error of refused.errors) assert.match(error, /apiUrl.*LINEAR_API_ENDPOINT/)
 })

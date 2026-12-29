@@ -446,9 +446,8 @@ func (l *Lifecycle) StartTmuxChat(ctx context.Context, sessionID string, input C
 	if err != nil {
 		return "", fmt.Errorf("get session %s: %w", sessionID, err)
 	}
-	if sess.WorktreePath == "" {
-		return "", grpcstatus.Errorf(codes.FailedPrecondition,
-			"session %s has no worktree path", sessionID)
+	if err := l.checkStartable(ctx, sess); err != nil {
+		return "", err
 	}
 
 	// Step 1b: agent runner client for sess.AgentName must be loaded.

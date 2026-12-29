@@ -1,9 +1,13 @@
 package main
 
 import (
+	"errors"
+
 	sessioncli "github.com/recurser/boss/api/cli/session"
+	settingscli "github.com/recurser/boss/api/cli/settings"
 	"github.com/recurser/boss/api/tui"
 	"github.com/recurser/boss/api/tui/ui"
+	"github.com/recurser/bossalib/contract/cloud/freetier"
 	"github.com/spf13/cobra"
 )
 
@@ -15,6 +19,7 @@ func sessionGroup() *sessioncli.Group {
 		return newDaemonClient(cmd)
 	}, sessioncli.Options{
 		NewRemoteClient: func(cmd *cobra.Command, url string) (sessioncli.Client, error) { return newRemoteClient(cmd, url) },
+		ListComputers:   listComputers,
 		LaunchTUI: func(cmd *cobra.Command, opts sessioncli.LaunchOptions) error {
 			return launchTUIWithOptions(cmd, launchTUIOptions{attachSessionID: opts.AttachSessionID, configure: func(app *tui.App) {
 				if opts.NewSession {
@@ -33,6 +38,18 @@ func sessionGroup() *sessioncli.Group {
 		},
 	})
 }
+
+// listComputers reads the person's computers from the cloud.
+func listComputers(cmd *cobra.Command) (freetier.MachineList, error) {
+	cloud, err := settingscli.NewCloudRemote(cmd, errors.New("moving a session needs a cloud login: run 'boss login' first"))
+	if err != nil {
+		return freetier.MachineList{}, err
+	}
+	status, statusErr := cloud.GetCloudAccessStatus(cmd.Context())
+	connected, connectedErr := cloud.ListDaemons(cmd.Context(), "")
+	return freetier.ReadMachines(status.GetDaemons(), statusErr, connected, connectedErr)
+}
+
 func sessionCmd() *cobra.Command { return sessionGroup().SessionCmd() }
 func lsCmd() *cobra.Command      { return sessionGroup().LSCmd() }
 func showCmd() *cobra.Command    { return sessionGroup().ShowCmd() }

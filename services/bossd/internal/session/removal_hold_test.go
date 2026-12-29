@@ -619,3 +619,36 @@ func TestReconcileLeavesADirectoryMovedAside_Sessions_AC309106(t *testing.T) {
 		t.Fatalf("file in the moved directory is gone: %v", err)
 	}
 }
+
+// The person's own checkout has the branch out, so the session gets a clone of
+// its own, and no agent starts until there is something to do.
+func TestStartOnAPullRequestOpenedOutside_Sessions_AC561904(t *testing.T) {
+	w := newRemovalWorld(t, agent.NoopRunner{})
+	ctx := context.Background()
+	gitIn(t, w.repo.LocalPath, "switch", "-c", "cart-total")
+	gitIn(t, w.repo.LocalPath, "push", "-u", "origin", "cart-total")
+	number := 9
+	sess, err := w.sessions.Create(ctx, db.CreateSessionParams{
+		RepoID: w.repo.ID, Title: "Round the cart total", BaseBranch: "main", AgentName: "claude",
+		PRNumber: &number, IsOpenedOutside: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := w.l.StartSession(ctx, sess.ID, StartSessionOpts{ExistingBranch: "cart-total"}); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := w.sessions.Get(ctx, sess.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.HasOwnClone || got.State != machine.AwaitingChecks || got.AgentSessionID != nil {
+		t.Errorf("session has own clone %v, state %v, agent %v; want a clone waiting for checks without an agent",
+			got.HasOwnClone, got.State, got.AgentSessionID)
+	}
+	if info, err := os.Stat(filepath.Join(got.WorktreePath, ".git")); err != nil || !info.IsDir() {
+		t.Errorf("the session's directory is no clone: %v, %v", info, err)
+	}
+}

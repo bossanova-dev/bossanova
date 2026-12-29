@@ -11,6 +11,10 @@ inputs:
   linear-api-key:
     description: 'Linear API key with permission to create issues, labels and comments.'
     required: true
+  linear-api-endpoint:
+    description: 'GraphQL URL of a Linear compatible API. Empty means Linear, or a refusal when .boss-skills.json declares apiUrl.'
+    required: false
+    default: ''
   linear-team-key:
     description: 'Linear team key receiving workflow failure issues.'
     required: true
@@ -29,6 +33,7 @@ runs:
     - name: Open or update workflow failure issue
       uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
       env:
+        LINEAR_API_ENDPOINT: ${{ inputs.linear-api-endpoint }}
         NOTIFY_LINEAR_API_KEY: ${{ inputs.linear-api-key }}
         NOTIFY_LINEAR_TEAM_KEY: ${{ inputs.linear-team-key }}
         NOTIFY_LABEL: ${{ inputs.label }}

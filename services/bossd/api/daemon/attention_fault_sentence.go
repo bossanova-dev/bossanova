@@ -48,7 +48,7 @@ func pausedRepairSentence(p *pb.Session, d attentionDeps) string {
 	}
 	why := "auto-repair is paused"
 	switch {
-	case d.repo != nil && !d.repo.CanAutoRepair:
+	case d.repo != nil && !d.repo.CanRepair(row):
 		why = "auto-repair is off for this repo"
 	case !d.repairLoaded:
 		why = "no repair plugin is loaded"

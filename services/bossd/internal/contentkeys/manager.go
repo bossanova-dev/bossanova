@@ -403,34 +403,32 @@ func (m *Manager) syncScope(ctx context.Context, id Identity, roster ScopeRoster
 	return keys, err
 }
 func (m *Manager) syncScopeKeys(ctx context.Context, id Identity, roster ScopeRoster, remote *Rotation) (scopeKeys, error) {
-	state := Rotation{}
-	var err error
-	minted := uint32(0)
+	rotation := m.userRotation
 	if roster.Scope.Kind == contentkey.ScopeOrganization {
-		state, err = m.cfg.Remote.Rotation(ctx, roster.Scope.ID)
-		*remote = state
+		rotation = func(ctx context.Context, roster ScopeRoster) (Rotation, error) {
+			return m.cfg.Remote.Rotation(ctx, roster.Scope.ID)
+		}
+	}
+	state, err := rotation(ctx, roster)
+	*remote = state
+	if err != nil {
+		return scopeKeys{}, err
+	}
+	minted := uint32(0)
+	if roster.CanMint && (state.Latest == 0 || state.Due) {
+		minted, err = m.mint(ctx, id, roster, state.Latest)
 		if err != nil {
 			return scopeKeys{}, err
 		}
-		if roster.CanMint && (state.Latest == 0 || state.Due) {
-			minted, err = m.mint(ctx, id, roster, state.Latest)
-			if err != nil {
-				return scopeKeys{}, err
-			}
-			state.Latest = minted
-		}
+		state = Rotation{Latest: minted}
+		*remote = state
 	}
 	keys, err := m.load(ctx, id, roster, state.Latest)
 	if err != nil {
 		return keys, err
 	}
-	if roster.Scope.Kind == contentkey.ScopeUser && keys.latest == 0 {
-		keys, state.Latest, err = m.firstUserKey(ctx, id, roster, keys)
-		if err != nil {
-			return keys, err
-		}
-	}
-	if minted > 0 && keys.keys[minted] == nil {
+	// Another minter of the user key can win without knowing this device yet, which then waits.
+	if minted > 0 && keys.keys[minted] == nil && roster.Scope.Kind == contentkey.ScopeOrganization {
 		return keys, errors.New("published content key not readable by minter")
 	}
 	if err = m.wrapMissing(ctx, id, roster, keys); err != nil {
@@ -452,46 +450,45 @@ func (m *Manager) syncScopeKeys(ctx context.Context, id Identity, roster ScopeRo
 	return keys, err
 }
 
-// firstUserKey mints the user scope's first key when no device that is or was on
-// the roster holds any version of it. The roster marks every active daemon whose
-// roster sealing key is its own as a minter, so no single machine has to survive
-// to mint. Concurrent first mints each wrap to every sealing device on an
+// userRotation is the newest version of the user scope's key that bosso holds for
+// any device that is or was on the roster, and whether a removed device can open
+// it. The roster is append-only, so these are every device a version could ever
+// have been wrapped to.
+//
+// The roster marks every active daemon whose roster sealing key is its own as a
+// minter, so no single machine has to survive to mint the first key or the one
+// after a removal. Concurrent mints each wrap to every sealing device on an
 // append-only roster prefix, so their atomic batches share a recipient: bosso
 // stores one, the others get ErrAlreadyExists and read the winner's wrap or wait
-// for a holder to wrap the key to them.
-func (m *Manager) firstUserKey(ctx context.Context, id Identity, roster ScopeRoster, keys scopeKeys) (scopeKeys, uint32, error) {
-	published, err := m.publishedLatest(ctx, roster)
-	if err != nil || published > 0 || !roster.CanMint {
-		return keys, published, err
+// for a holder to wrap the key to them. A minter that has not heard of a removal
+// yet wraps to the removed device, which makes the next version due.
+func (m *Manager) userRotation(ctx context.Context, roster ScopeRoster) (Rotation, error) {
+	newest := func(devices []string) (uint32, error) {
+		latest := uint32(0)
+		for _, device := range devices {
+			wraps, err := m.cfg.Remote.List(ctx, roster.Scope, device)
+			if err != nil {
+				return 0, err
+			}
+			for _, w := range wraps {
+				latest = max(latest, w.Ref.Version)
+			}
+		}
+		return latest, nil
 	}
-	version, err := m.mint(ctx, id, roster, 0)
-	if err != nil {
-		return keys, 0, err
-	}
-	keys, err = m.load(ctx, id, roster, version)
-	return keys, version, err
-}
-
-// publishedLatest is the newest version bosso holds for any device on the scope's
-// roster, active or revoked. The roster is append-only, so these are every device
-// a version could ever have been wrapped to.
-func (m *Manager) publishedLatest(ctx context.Context, roster ScopeRoster) (uint32, error) {
-	latest := uint32(0)
-	ids := make([]string, 0, len(roster.Devices)+len(roster.Revoked))
+	ids := make([]string, 0, len(roster.Devices))
 	for _, d := range roster.Devices {
 		ids = append(ids, d.ID)
 	}
-	ids = append(ids, roster.Revoked...)
-	for _, device := range ids {
-		wraps, err := m.cfg.Remote.List(ctx, roster.Scope, device)
-		if err != nil {
-			return 0, err
-		}
-		for _, w := range wraps {
-			latest = max(latest, w.Ref.Version)
-		}
+	active, err := newest(ids)
+	if err != nil {
+		return Rotation{}, err
 	}
-	return latest, nil
+	removed, err := newest(roster.Revoked)
+	if err != nil {
+		return Rotation{}, err
+	}
+	return Rotation{Latest: max(active, removed), Due: removed > 0 && removed >= active}, nil
 }
 
 func (m *Manager) publishVersion(ctx context.Context, id Identity, roster ScopeRoster, version uint32, key []byte) error {

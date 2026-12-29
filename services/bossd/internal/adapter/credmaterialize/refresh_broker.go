@@ -269,7 +269,7 @@ func (b *RefreshBroker) serve(w http.ResponseWriter, r *http.Request) {
 		RefreshToken string `json:"refresh_token"`
 	}
 	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192))
-	decoder.DisallowUnknownFields()
+	// Codex adds fields between versions, and refusing one ends its login: only these three matter.
 	if decoder.Decode(&q) != nil || decoder.Decode(new(any)) != io.EOF || q.ClientID != codexOAuthClientID || q.GrantType != "refresh_token" {
 		b.respondFailure(w, refreshRejection{status: http.StatusBadRequest, class: RefreshFailureRequestInvalid, claimedID: claimedAccountID(q.RefreshToken), body: "invalid refresh request"})
 		return

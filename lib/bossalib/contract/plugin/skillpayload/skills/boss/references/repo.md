@@ -135,6 +135,8 @@ Update repository settings
 - `--copy-env-files` — Copy .env files that are not in git into each new session
 - `--delete-branches` — Enable deleting safe local branches after archiving
 - `--keep-branches-current` — Enable proactively rebasing in-flight session branches when the base advances
+- `--look-after-prs` — Look after your open pull requests that no session made: all, none, or the numbers of some, comma separated (this computer only)
+- `--look-after-steps` — What is done for them, comma separated: fix (failing checks and conflicts, pushed to their branches), review, drafts (drafts too), teammates (review other people's, never push); replaces the current list
 - `--merge-strategy` — Set merge strategy (merge, rebase, squash)
 - `--name` — Set display name
 - `--no-archive-closed-pr` — Keep sessions whose PR closed unmerged

@@ -48,6 +48,13 @@ var daemonSettingKeys = []daemonSettingKey{
 	// The telemetry client takes the new value through Update.
 	{[]string{"event_tracing_enabled"}, func(s config.Settings) any { return nonZero(s.EventTracingEnabled) }, appliesLive},
 	{[]string{"encryption_required"}, func(s config.Settings) any { return deref(s.EncryptionRequired) }, appliesLive},
+	{[]string{"sleep_move", "daemon_id"}, func(s config.Settings) any { return nonZero(s.SleepMove.DaemonID) }, appliesLive},
+	{[]string{"sleep_move", "keep_copy_ready"}, func(s config.Settings) any { return deref(s.SleepMove.KeepCopyReady) }, appliesLive},
+	{[]string{"sleep_move", "come_back"}, func(s config.Settings) any { return nonZero(s.SleepMove.ComeBack) }, appliesLive},
+	{[]string{"plan_left", "offer"}, func(s config.Settings) any { return deref(s.PlanLeft.Offer) }, appliesLive},
+	{[]string{"plan_left", "keep_percent"}, func(s config.Settings) any { return deref(s.PlanLeft.KeepPercent) }, appliesLive},
+	{[]string{"plan_left", "start_hours"}, func(s config.Settings) any { return deref(s.PlanLeft.StartHours) }, appliesLive},
+	{[]string{"plan_left", "max_waiting_prs"}, func(s config.Settings) any { return deref(s.PlanLeft.MaxWaitingPRs) }, appliesLive},
 }
 
 // agentSettingKeys names the plugin config keys the web may edit for one
@@ -119,7 +126,7 @@ func nonZero[T comparable](v T) any {
 	return v
 }
 
-func deref(p *bool) any {
+func deref[T any](p *T) any {
 	if p == nil {
 		return nil
 	}

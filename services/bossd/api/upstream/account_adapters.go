@@ -84,11 +84,12 @@ func (a *CommandHandlerAdapter) UpdateAgentAccount(ctx context.Context, cmd *pb.
 		return nil, errors.New("update_account: command server not wired")
 	}
 	resp, err := a.Commands.UpdateAgentAccount(ctx, connect.NewRequest(&pb.UpdateAgentAccountRequest{
-		Id:            cmd.GetId(),
-		Label:         cmd.Label,
-		Priority:      cmd.Priority,
-		Status:        cmd.Status,
-		AllowedModels: cmd.GetAllowedModels(),
+		Id:             cmd.GetId(),
+		Label:          cmd.Label,
+		Priority:       cmd.Priority,
+		Status:         cmd.Status,
+		AllowedModels:  cmd.GetAllowedModels(),
+		PlanLeftAnswer: cmd.GetPlanLeftAnswer(),
 	}))
 	if err != nil {
 		return nil, fmt.Errorf("update account: %w", err)

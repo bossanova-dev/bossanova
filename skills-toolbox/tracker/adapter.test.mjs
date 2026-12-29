@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import '../../scripts/test-infra/undeclared-api-url.mjs'
 import { tempDir } from '../../scripts/test-infra/test-tmpdir.mjs'
 
 import * as core from './adapter-core.mjs'

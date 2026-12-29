@@ -137,6 +137,7 @@ type questionSignalReader interface {
 // and state machine transitions for coding sessions.
 type Lifecycle struct {
 	serveStopper   ServeStopper
+	sessionMoves   Moves
 	runResumeGates keyedgate.Registry
 	chatPanes      ChatPanes
 	heldReplies    heldReplyQueue
@@ -2389,10 +2390,11 @@ func (l *Lifecycle) StartSession(ctx context.Context, sessionID string, opts Sta
 			ShouldCopyEnvFiles: repo.ShouldCopyEnvFiles,
 			SetupScriptOutput:  setupOutput,
 			OnWorktreeAdded:    l.recordAddedWorktree(ctx, sessionID),
+			ShouldOwnClone:     session.IsOpenedOutside,
 			MayClear:           l.mayClearForCreate(repo, existingBranch, false),
 			IsTaken:            l.takenByOther(ctx, sessionID, repo, existingBranch),
 		})
-		if retriesAsFreshCreate(err) {
+		if retriesAsFreshCreate(err, session) {
 			// Preserve the existing fallback for any checkout failure. The
 			// worktree manager does not expose a typed missing-remote error, so
 			// report the failure neutrally instead of guessing its cause.
@@ -2569,6 +2571,7 @@ func (l *Lifecycle) StartSession(ctx context.Context, sessionID string, opts Sta
 	if _, err := l.sessions.Update(ctx, sessionID, db.UpdateSessionParams{
 		WorktreePath: &result.WorktreePath,
 		BranchName:   &result.BranchName,
+		HasOwnClone:  &result.IsOwnClone,
 		SetupError:   &setupErrStr,
 	}); err != nil {
 		return fmt.Errorf("update worktree path: %w", err)
@@ -2861,16 +2864,8 @@ func (l *Lifecycle) StartSession(ctx context.Context, sessionID string, opts Sta
 		}
 	}
 
-	// Fire AgentStarted → ImplementingPlan.
-	if err := sm.FireCtx(ctx, machine.AgentStarted); err != nil {
-		return fmt.Errorf("fire agent_started: %w", err)
-	}
-
-	implementingState := int(machine.ImplementingPlan)
-	if _, err := l.sessions.Update(ctx, sessionID, db.UpdateSessionParams{
-		State: &implementingState,
-	}); err != nil {
-		return fmt.Errorf("set implementing_plan state: %w", err)
+	if err := l.recordStarted(ctx, sm, session, claudeSessionID); err != nil {
+		return err
 	}
 
 	// For sessions without an existing PR, push the branch and create a
@@ -4164,6 +4159,9 @@ func (l *Lifecycle) StopSession(ctx context.Context, sessionID string) error {
 // ArchiveSession stops the Claude process and removes the worktree,
 // but keeps the branch alive for later resurrection.
 func (l *Lifecycle) ArchiveSession(ctx context.Context, sessionID string) error {
+	if l.isMoving(ctx, sessionID) {
+		return ErrSessionMoving
+	}
 	// Surface an explicit "archive in flight" signal on the session
 	// (Session.archive_pending, hydrated from the DisplayTracker) so the TUI
 	// renders "Archiving…" only while an archive is actually running here —
@@ -4301,7 +4299,7 @@ func (l *Lifecycle) finalizeZeroOutputOnArchive(ctx context.Context, sessionID s
 // protected by the BranchSafeToDelete guard (unmerged commits ⇒ not safe ⇒
 // kept).
 func (l *Lifecycle) reapSafeLocalBranch(ctx context.Context, sessionID string, repo *models.Repo, session *models.Session) {
-	if session.BranchName == "" {
+	if session.BranchName == "" || session.HasOwnClone {
 		return
 	}
 	// Defensive guard: never force-delete the base branch. A ref is trivially
@@ -4432,6 +4430,7 @@ func (l *Lifecycle) ResurrectSession(ctx context.Context, sessionID string, opts
 			SetupScript:        repo.SetupScript,
 			ShouldCopyEnvFiles: repo.ShouldCopyEnvFiles,
 			SetupScriptOutput:  setupOutput,
+			IsOwnClone:         session.HasOwnClone,
 		})
 		if err != nil {
 			return nil, fmt.Errorf("resurrect worktree: %w", err)
@@ -4461,7 +4460,7 @@ func (l *Lifecycle) ResurrectSession(ctx context.Context, sessionID string, opts
 	// than resetting its trash age.
 	preResurrectState := int(session.State)
 	preResurrectArchivedAt := *session.ArchivedAt
-	implementingState := int(machine.ImplementingPlan)
+	implementingState := stateAfterResurrect(session)
 	resurrected, err := l.sessions.SetResurrectedState(ctx, sessionID, implementingState)
 	if err != nil {
 		return nil, fmt.Errorf("resurrect session: %w", err)
@@ -4471,6 +4470,9 @@ func (l *Lifecycle) ResurrectSession(ctx context.Context, sessionID string, opts
 		// Another writer owns it now; proceeding would start an agent against a
 		// session this call does not control.
 		return nil, fmt.Errorf("resurrect session: %s was no longer archived", sessionID)
+	}
+	if implementingState == int(machine.AwaitingChecks) {
+		return result, nil
 	}
 
 	writeSetupProgress(setupOutput, "restarting agent")

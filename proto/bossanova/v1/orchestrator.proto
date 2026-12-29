@@ -8,6 +8,7 @@ import "bossanova/v1/authz.proto";
 import "bossanova/v1/daemon.proto";
 import "bossanova/v1/models.proto";
 import "bossanova/v1/seal.proto";
+import "bossanova/v1/session_move.proto";
 import "bossanova/v1/stream.proto";
 import "google/protobuf/timestamp.proto";
 
@@ -83,7 +84,9 @@ service OrchestratorService {
     option (bossanova.v1.permission) = "none";
   }
 
-  // Session transfer between daemons
+  // TransferSession moves a session to another computer of the caller; see
+  // DaemonService.MoveSessionToComputer. It returns the session as it leaves, and
+  // Session.move follows it.
   rpc TransferSession(TransferSessionRequest) returns (TransferSessionResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_ORG_MEMBER;
     option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
@@ -369,6 +372,13 @@ service OrchestratorService {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_USER;
     option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "repos:read";
+  }
+  // Which of a daemon's sessions another computer of the caller could take; see
+  // DaemonService.CheckSessionMoves.
+  rpc ProxyCheckSessionMoves(ProxyCheckSessionMovesRequest) returns (ProxyCheckSessionMovesResponse) {
+    option (bossanova.v1.authz_level) = AUTHZ_LEVEL_USER;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
+    option (bossanova.v1.permission) = "sessions:read";
   }
   // The order in which a repository's pull requests that are ready should
   // merge, and the run that merges them; see DaemonService.GetMergeOrder.
@@ -1117,6 +1127,16 @@ service OrchestratorService {
   // SyncDaemonNotesRequest for the batch bounds and NoteSyncOutcome for the
   // per-item results.
   rpc SyncDaemonNotes(SyncDaemonNotesRequest) returns (SyncDaemonNotesResponse) {
+    option (bossanova.v1.authz_level) = AUTHZ_LEVEL_DAEMON;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_NONE;
+    option (bossanova.v1.permission) = "none";
+  }
+  // RelayPeerMessage carries a sealed message from the calling daemon to
+  // another daemon of the same person and returns its sealed answer. It
+  // authenticates the daemon session; a user token is Unauthenticated. The
+  // other daemon is NotFound when it belongs to someone else, and Unavailable
+  // when it is not connected. The person needs a paid plan.
+  rpc RelayPeerMessage(RelayPeerMessageRequest) returns (RelayPeerMessageResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_DAEMON;
     option (bossanova.v1.entitlement) = ENTITLEMENT_NONE;
     option (bossanova.v1.permission) = "none";
@@ -2669,6 +2689,10 @@ message DaemonRepoRef {
   // Non-secret, user-facing hostname of the serving daemon, for display only.
   // May be empty, in which case callers fall back to daemon_id.
   string daemon_hostname = 5;
+  // See Repo.look_after_prs. Additive output field: older clients ignore it.
+  LookAfterPRs look_after_prs = 6;
+  // See Repo.has_merge_rule_suggestion. Additive output field: older clients ignore it.
+  bool has_merge_rule_suggestion = 7;
 }
 
 message ProxyListReposAggregatedRequest {
@@ -2988,6 +3012,10 @@ message ProxyUpdateAgentAccountRequest {
   // Additive field: older clients ignore it; no dated API bump. See
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
   SealedBody sealed_body = 7 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // The answer to AgentAccount.plan_left. Additive field: older daemons ignore
+  // it; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  PlanLeftAnswer plan_left_answer = 8 [(bossanova.v1.seal) = SEAL_PART_BODY];
 }
 message ProxyUpdateAgentAccountResponse {
   AgentAccount account = 1;
@@ -3041,6 +3069,22 @@ message ProxyGetRepoRequest { string daemon_id = 1; string repo_id = 2; }
 message ProxyGetRepoResponse { RepoSettings settings = 1; }
 message ProxyGetRepoSetupRequest { string daemon_id = 1; string repo_id = 2; }
 message ProxyGetRepoSetupResponse { repeated RepoSetupField fields = 1; }
+
+message ProxyCheckSessionMovesRequest {
+  // The computer that has the sessions, and the one that might take them.
+  string daemon_id = 1;
+  string target_daemon_id = 2;
+  // Empty asks about every session that is not archived.
+  repeated string session_ids = 3;
+}
+message ProxyCheckSessionMovesResponse {
+  // As CheckSessionMovesResponse.
+  string computer_name = 1;
+  repeated SessionMoveCheck checks = 2;
+}
+
+message RelayPeerMessageRequest { PeerMessage message = 1; }
+message RelayPeerMessageResponse { PeerMessage answer = 1; }
 
 message ProxyGetMergeOrderRequest { string daemon_id = 1; string repo_id = 2; }
 message ProxyGetMergeOrderResponse {
@@ -3103,6 +3147,8 @@ message ProxyUpdateRepoRequest {
   optional bool should_archive_sessions_after_pr_close = 21;
   optional bool should_archive_idle_sessions = 22;
   optional bool should_copy_env_files = 23;
+  LookAfterPRs look_after_prs = 24;
+  MergeRuleChange merge_rule_change = 25;
 }
 message ProxyUpdateRepoResponse { RepoSettings settings = 1; }
 

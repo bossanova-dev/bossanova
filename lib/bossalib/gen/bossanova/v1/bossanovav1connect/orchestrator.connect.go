@@ -178,6 +178,9 @@ const (
 	// OrchestratorServiceProxyGetRepoSetupProcedure is the fully-qualified name of the
 	// OrchestratorService's ProxyGetRepoSetup RPC.
 	OrchestratorServiceProxyGetRepoSetupProcedure = "/bossanova.v1.OrchestratorService/ProxyGetRepoSetup"
+	// OrchestratorServiceProxyCheckSessionMovesProcedure is the fully-qualified name of the
+	// OrchestratorService's ProxyCheckSessionMoves RPC.
+	OrchestratorServiceProxyCheckSessionMovesProcedure = "/bossanova.v1.OrchestratorService/ProxyCheckSessionMoves"
 	// OrchestratorServiceProxyGetMergeOrderProcedure is the fully-qualified name of the
 	// OrchestratorService's ProxyGetMergeOrder RPC.
 	OrchestratorServiceProxyGetMergeOrderProcedure = "/bossanova.v1.OrchestratorService/ProxyGetMergeOrder"
@@ -520,6 +523,9 @@ const (
 	// OrchestratorServiceSyncDaemonNotesProcedure is the fully-qualified name of the
 	// OrchestratorService's SyncDaemonNotes RPC.
 	OrchestratorServiceSyncDaemonNotesProcedure = "/bossanova.v1.OrchestratorService/SyncDaemonNotes"
+	// OrchestratorServiceRelayPeerMessageProcedure is the fully-qualified name of the
+	// OrchestratorService's RelayPeerMessage RPC.
+	OrchestratorServiceRelayPeerMessageProcedure = "/bossanova.v1.OrchestratorService/RelayPeerMessage"
 	// OrchestratorServiceIssueGitHubInstallationTokenProcedure is the fully-qualified name of the
 	// OrchestratorService's IssueGitHubInstallationToken RPC.
 	OrchestratorServiceIssueGitHubInstallationTokenProcedure = "/bossanova.v1.OrchestratorService/IssueGitHubInstallationToken"
@@ -816,7 +822,9 @@ type OrchestratorServiceClient interface {
 	// and its next login registers it again. A stream opened with the token ends
 	// at the stream's next token re-check.
 	RevokeDaemonToken(context.Context, *connect.Request[v1.RevokeDaemonTokenRequest]) (*connect.Response[v1.RevokeDaemonTokenResponse], error)
-	// Session transfer between daemons
+	// TransferSession moves a session to another computer of the caller; see
+	// DaemonService.MoveSessionToComputer. It returns the session as it leaves, and
+	// Session.move follows it.
 	TransferSession(context.Context, *connect.Request[v1.TransferSessionRequest]) (*connect.Response[v1.TransferSessionResponse], error)
 	// Proxied daemon RPCs (remote CLI → orchestrator → daemon)
 	ProxyListSessions(context.Context, *connect.Request[v1.ProxyListSessionsRequest]) (*connect.Response[v1.ProxyListSessionsResponse], error)
@@ -935,6 +943,9 @@ type OrchestratorServiceClient interface {
 	// (RepoSettings); writes carry tri-state SecretUpdate + expected_updated_at.
 	ProxyGetRepo(context.Context, *connect.Request[v1.ProxyGetRepoRequest]) (*connect.Response[v1.ProxyGetRepoResponse], error)
 	ProxyGetRepoSetup(context.Context, *connect.Request[v1.ProxyGetRepoSetupRequest]) (*connect.Response[v1.ProxyGetRepoSetupResponse], error)
+	// Which of a daemon's sessions another computer of the caller could take; see
+	// DaemonService.CheckSessionMoves.
+	ProxyCheckSessionMoves(context.Context, *connect.Request[v1.ProxyCheckSessionMovesRequest]) (*connect.Response[v1.ProxyCheckSessionMovesResponse], error)
 	// The order in which a repository's pull requests that are ready should
 	// merge, and the run that merges them; see DaemonService.GetMergeOrder.
 	ProxyGetMergeOrder(context.Context, *connect.Request[v1.ProxyGetMergeOrderRequest]) (*connect.Response[v1.ProxyGetMergeOrderResponse], error)
@@ -1230,6 +1241,12 @@ type OrchestratorServiceClient interface {
 	// SyncDaemonNotesRequest for the batch bounds and NoteSyncOutcome for the
 	// per-item results.
 	SyncDaemonNotes(context.Context, *connect.Request[v1.SyncDaemonNotesRequest]) (*connect.Response[v1.SyncDaemonNotesResponse], error)
+	// RelayPeerMessage carries a sealed message from the calling daemon to
+	// another daemon of the same person and returns its sealed answer. It
+	// authenticates the daemon session; a user token is Unauthenticated. The
+	// other daemon is NotFound when it belongs to someone else, and Unavailable
+	// when it is not connected. The person needs a paid plan.
+	RelayPeerMessage(context.Context, *connect.Request[v1.RelayPeerMessageRequest]) (*connect.Response[v1.RelayPeerMessageResponse], error)
 	// IssueGitHubInstallationToken returns a short-lived, read-only GitHub App
 	// installation access token scoped to the one repository named by
 	// repo_origin_url. Every permission it asks for is read; it can never post a
@@ -1948,6 +1965,12 @@ func NewOrchestratorServiceClient(httpClient connect.HTTPClient, baseURL string,
 			connect.WithSchema(orchestratorServiceMethods.ByName("ProxyGetRepoSetup")),
 			connect.WithClientOptions(opts...),
 		),
+		proxyCheckSessionMoves: connect.NewClient[v1.ProxyCheckSessionMovesRequest, v1.ProxyCheckSessionMovesResponse](
+			httpClient,
+			baseURL+OrchestratorServiceProxyCheckSessionMovesProcedure,
+			connect.WithSchema(orchestratorServiceMethods.ByName("ProxyCheckSessionMoves")),
+			connect.WithClientOptions(opts...),
+		),
 		proxyGetMergeOrder: connect.NewClient[v1.ProxyGetMergeOrderRequest, v1.ProxyGetMergeOrderResponse](
 			httpClient,
 			baseURL+OrchestratorServiceProxyGetMergeOrderProcedure,
@@ -2632,6 +2655,12 @@ func NewOrchestratorServiceClient(httpClient connect.HTTPClient, baseURL string,
 			connect.WithSchema(orchestratorServiceMethods.ByName("SyncDaemonNotes")),
 			connect.WithClientOptions(opts...),
 		),
+		relayPeerMessage: connect.NewClient[v1.RelayPeerMessageRequest, v1.RelayPeerMessageResponse](
+			httpClient,
+			baseURL+OrchestratorServiceRelayPeerMessageProcedure,
+			connect.WithSchema(orchestratorServiceMethods.ByName("RelayPeerMessage")),
+			connect.WithClientOptions(opts...),
+		),
 		issueGitHubInstallationToken: connect.NewClient[v1.IssueGitHubInstallationTokenRequest, v1.IssueGitHubInstallationTokenResponse](
 			httpClient,
 			baseURL+OrchestratorServiceIssueGitHubInstallationTokenProcedure,
@@ -3201,6 +3230,7 @@ type orchestratorServiceClient struct {
 	proxyListTrackerIssues                 *connect.Client[v1.ProxyListTrackerIssuesRequest, v1.ProxyListTrackerIssuesResponse]
 	proxyGetRepo                           *connect.Client[v1.ProxyGetRepoRequest, v1.ProxyGetRepoResponse]
 	proxyGetRepoSetup                      *connect.Client[v1.ProxyGetRepoSetupRequest, v1.ProxyGetRepoSetupResponse]
+	proxyCheckSessionMoves                 *connect.Client[v1.ProxyCheckSessionMovesRequest, v1.ProxyCheckSessionMovesResponse]
 	proxyGetMergeOrder                     *connect.Client[v1.ProxyGetMergeOrderRequest, v1.ProxyGetMergeOrderResponse]
 	proxyRunMergeOrder                     *connect.Client[v1.ProxyRunMergeOrderRequest, v1.ProxyRunMergeOrderResponse]
 	proxyUpdateRepo                        *connect.Client[v1.ProxyUpdateRepoRequest, v1.ProxyUpdateRepoResponse]
@@ -3315,6 +3345,7 @@ type orchestratorServiceClient struct {
 	listCredentialAgentAccounts            *connect.Client[v1.ListCredentialAgentAccountsRequest, v1.ListCredentialAgentAccountsResponse]
 	removeDaemonSyncedAgentAccount         *connect.Client[v1.RemoveDaemonSyncedAgentAccountRequest, v1.RemoveDaemonSyncedAgentAccountResponse]
 	syncDaemonNotes                        *connect.Client[v1.SyncDaemonNotesRequest, v1.SyncDaemonNotesResponse]
+	relayPeerMessage                       *connect.Client[v1.RelayPeerMessageRequest, v1.RelayPeerMessageResponse]
 	issueGitHubInstallationToken           *connect.Client[v1.IssueGitHubInstallationTokenRequest, v1.IssueGitHubInstallationTokenResponse]
 	upsertProofCheckRun                    *connect.Client[v1.UpsertProofCheckRunRequest, v1.UpsertProofCheckRunResponse]
 	startProofUpload                       *connect.Client[v1.StartProofUploadRequest, v1.StartProofUploadResponse]
@@ -3645,6 +3676,11 @@ func (c *orchestratorServiceClient) ProxyGetRepo(ctx context.Context, req *conne
 // ProxyGetRepoSetup calls bossanova.v1.OrchestratorService.ProxyGetRepoSetup.
 func (c *orchestratorServiceClient) ProxyGetRepoSetup(ctx context.Context, req *connect.Request[v1.ProxyGetRepoSetupRequest]) (*connect.Response[v1.ProxyGetRepoSetupResponse], error) {
 	return c.proxyGetRepoSetup.CallUnary(ctx, req)
+}
+
+// ProxyCheckSessionMoves calls bossanova.v1.OrchestratorService.ProxyCheckSessionMoves.
+func (c *orchestratorServiceClient) ProxyCheckSessionMoves(ctx context.Context, req *connect.Request[v1.ProxyCheckSessionMovesRequest]) (*connect.Response[v1.ProxyCheckSessionMovesResponse], error) {
+	return c.proxyCheckSessionMoves.CallUnary(ctx, req)
 }
 
 // ProxyGetMergeOrder calls bossanova.v1.OrchestratorService.ProxyGetMergeOrder.
@@ -4228,6 +4264,11 @@ func (c *orchestratorServiceClient) SyncDaemonNotes(ctx context.Context, req *co
 	return c.syncDaemonNotes.CallUnary(ctx, req)
 }
 
+// RelayPeerMessage calls bossanova.v1.OrchestratorService.RelayPeerMessage.
+func (c *orchestratorServiceClient) RelayPeerMessage(ctx context.Context, req *connect.Request[v1.RelayPeerMessageRequest]) (*connect.Response[v1.RelayPeerMessageResponse], error) {
+	return c.relayPeerMessage.CallUnary(ctx, req)
+}
+
 // IssueGitHubInstallationToken calls bossanova.v1.OrchestratorService.IssueGitHubInstallationToken.
 func (c *orchestratorServiceClient) IssueGitHubInstallationToken(ctx context.Context, req *connect.Request[v1.IssueGitHubInstallationTokenRequest]) (*connect.Response[v1.IssueGitHubInstallationTokenResponse], error) {
 	return c.issueGitHubInstallationToken.CallUnary(ctx, req)
@@ -4696,7 +4737,9 @@ type OrchestratorServiceHandler interface {
 	// and its next login registers it again. A stream opened with the token ends
 	// at the stream's next token re-check.
 	RevokeDaemonToken(context.Context, *connect.Request[v1.RevokeDaemonTokenRequest]) (*connect.Response[v1.RevokeDaemonTokenResponse], error)
-	// Session transfer between daemons
+	// TransferSession moves a session to another computer of the caller; see
+	// DaemonService.MoveSessionToComputer. It returns the session as it leaves, and
+	// Session.move follows it.
 	TransferSession(context.Context, *connect.Request[v1.TransferSessionRequest]) (*connect.Response[v1.TransferSessionResponse], error)
 	// Proxied daemon RPCs (remote CLI → orchestrator → daemon)
 	ProxyListSessions(context.Context, *connect.Request[v1.ProxyListSessionsRequest]) (*connect.Response[v1.ProxyListSessionsResponse], error)
@@ -4815,6 +4858,9 @@ type OrchestratorServiceHandler interface {
 	// (RepoSettings); writes carry tri-state SecretUpdate + expected_updated_at.
 	ProxyGetRepo(context.Context, *connect.Request[v1.ProxyGetRepoRequest]) (*connect.Response[v1.ProxyGetRepoResponse], error)
 	ProxyGetRepoSetup(context.Context, *connect.Request[v1.ProxyGetRepoSetupRequest]) (*connect.Response[v1.ProxyGetRepoSetupResponse], error)
+	// Which of a daemon's sessions another computer of the caller could take; see
+	// DaemonService.CheckSessionMoves.
+	ProxyCheckSessionMoves(context.Context, *connect.Request[v1.ProxyCheckSessionMovesRequest]) (*connect.Response[v1.ProxyCheckSessionMovesResponse], error)
 	// The order in which a repository's pull requests that are ready should
 	// merge, and the run that merges them; see DaemonService.GetMergeOrder.
 	ProxyGetMergeOrder(context.Context, *connect.Request[v1.ProxyGetMergeOrderRequest]) (*connect.Response[v1.ProxyGetMergeOrderResponse], error)
@@ -5110,6 +5156,12 @@ type OrchestratorServiceHandler interface {
 	// SyncDaemonNotesRequest for the batch bounds and NoteSyncOutcome for the
 	// per-item results.
 	SyncDaemonNotes(context.Context, *connect.Request[v1.SyncDaemonNotesRequest]) (*connect.Response[v1.SyncDaemonNotesResponse], error)
+	// RelayPeerMessage carries a sealed message from the calling daemon to
+	// another daemon of the same person and returns its sealed answer. It
+	// authenticates the daemon session; a user token is Unauthenticated. The
+	// other daemon is NotFound when it belongs to someone else, and Unavailable
+	// when it is not connected. The person needs a paid plan.
+	RelayPeerMessage(context.Context, *connect.Request[v1.RelayPeerMessageRequest]) (*connect.Response[v1.RelayPeerMessageResponse], error)
 	// IssueGitHubInstallationToken returns a short-lived, read-only GitHub App
 	// installation access token scoped to the one repository named by
 	// repo_origin_url. Every permission it asks for is read; it can never post a
@@ -5824,6 +5876,12 @@ func NewOrchestratorServiceHandler(svc OrchestratorServiceHandler, opts ...conne
 		connect.WithSchema(orchestratorServiceMethods.ByName("ProxyGetRepoSetup")),
 		connect.WithHandlerOptions(opts...),
 	)
+	orchestratorServiceProxyCheckSessionMovesHandler := connect.NewUnaryHandler(
+		OrchestratorServiceProxyCheckSessionMovesProcedure,
+		svc.ProxyCheckSessionMoves,
+		connect.WithSchema(orchestratorServiceMethods.ByName("ProxyCheckSessionMoves")),
+		connect.WithHandlerOptions(opts...),
+	)
 	orchestratorServiceProxyGetMergeOrderHandler := connect.NewUnaryHandler(
 		OrchestratorServiceProxyGetMergeOrderProcedure,
 		svc.ProxyGetMergeOrder,
@@ -6508,6 +6566,12 @@ func NewOrchestratorServiceHandler(svc OrchestratorServiceHandler, opts ...conne
 		connect.WithSchema(orchestratorServiceMethods.ByName("SyncDaemonNotes")),
 		connect.WithHandlerOptions(opts...),
 	)
+	orchestratorServiceRelayPeerMessageHandler := connect.NewUnaryHandler(
+		OrchestratorServiceRelayPeerMessageProcedure,
+		svc.RelayPeerMessage,
+		connect.WithSchema(orchestratorServiceMethods.ByName("RelayPeerMessage")),
+		connect.WithHandlerOptions(opts...),
+	)
 	orchestratorServiceIssueGitHubInstallationTokenHandler := connect.NewUnaryHandler(
 		OrchestratorServiceIssueGitHubInstallationTokenProcedure,
 		svc.IssueGitHubInstallationToken,
@@ -7122,6 +7186,8 @@ func NewOrchestratorServiceHandler(svc OrchestratorServiceHandler, opts ...conne
 			orchestratorServiceProxyGetRepoHandler.ServeHTTP(w, r)
 		case OrchestratorServiceProxyGetRepoSetupProcedure:
 			orchestratorServiceProxyGetRepoSetupHandler.ServeHTTP(w, r)
+		case OrchestratorServiceProxyCheckSessionMovesProcedure:
+			orchestratorServiceProxyCheckSessionMovesHandler.ServeHTTP(w, r)
 		case OrchestratorServiceProxyGetMergeOrderProcedure:
 			orchestratorServiceProxyGetMergeOrderHandler.ServeHTTP(w, r)
 		case OrchestratorServiceProxyRunMergeOrderProcedure:
@@ -7350,6 +7416,8 @@ func NewOrchestratorServiceHandler(svc OrchestratorServiceHandler, opts ...conne
 			orchestratorServiceRemoveDaemonSyncedAgentAccountHandler.ServeHTTP(w, r)
 		case OrchestratorServiceSyncDaemonNotesProcedure:
 			orchestratorServiceSyncDaemonNotesHandler.ServeHTTP(w, r)
+		case OrchestratorServiceRelayPeerMessageProcedure:
+			orchestratorServiceRelayPeerMessageHandler.ServeHTTP(w, r)
 		case OrchestratorServiceIssueGitHubInstallationTokenProcedure:
 			orchestratorServiceIssueGitHubInstallationTokenHandler.ServeHTTP(w, r)
 		case OrchestratorServiceUpsertProofCheckRunProcedure:
@@ -7721,6 +7789,10 @@ func (UnimplementedOrchestratorServiceHandler) ProxyGetRepo(context.Context, *co
 
 func (UnimplementedOrchestratorServiceHandler) ProxyGetRepoSetup(context.Context, *connect.Request[v1.ProxyGetRepoSetupRequest]) (*connect.Response[v1.ProxyGetRepoSetupResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.ProxyGetRepoSetup is not implemented"))
+}
+
+func (UnimplementedOrchestratorServiceHandler) ProxyCheckSessionMoves(context.Context, *connect.Request[v1.ProxyCheckSessionMovesRequest]) (*connect.Response[v1.ProxyCheckSessionMovesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.ProxyCheckSessionMoves is not implemented"))
 }
 
 func (UnimplementedOrchestratorServiceHandler) ProxyGetMergeOrder(context.Context, *connect.Request[v1.ProxyGetMergeOrderRequest]) (*connect.Response[v1.ProxyGetMergeOrderResponse], error) {
@@ -8177,6 +8249,10 @@ func (UnimplementedOrchestratorServiceHandler) RemoveDaemonSyncedAgentAccount(co
 
 func (UnimplementedOrchestratorServiceHandler) SyncDaemonNotes(context.Context, *connect.Request[v1.SyncDaemonNotesRequest]) (*connect.Response[v1.SyncDaemonNotesResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.SyncDaemonNotes is not implemented"))
+}
+
+func (UnimplementedOrchestratorServiceHandler) RelayPeerMessage(context.Context, *connect.Request[v1.RelayPeerMessageRequest]) (*connect.Response[v1.RelayPeerMessageResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.RelayPeerMessage is not implemented"))
 }
 
 func (UnimplementedOrchestratorServiceHandler) IssueGitHubInstallationToken(context.Context, *connect.Request[v1.IssueGitHubInstallationTokenRequest]) (*connect.Response[v1.IssueGitHubInstallationTokenResponse], error) {

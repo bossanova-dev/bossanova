@@ -105,7 +105,7 @@ func (s *Server) keepSameCode(ctx context.Context, repo *models.Repo) {
 		return
 	}
 	sessions = slices.DeleteFunc(slices.Clone(sessions), func(sess *models.Session) bool {
-		return sess.PRNumber == nil || sess.WorktreePath == "" || sess.BranchName == "" ||
+		return sess.PRNumber == nil || sess.IsOpenedOutside || sess.WorktreePath == "" || sess.BranchName == "" ||
 			sess.State == machine.Merged || sess.State == machine.Closed || sess.State == machine.Orphaned
 	})
 	slices.SortFunc(sessions, func(a, b *models.Session) int {

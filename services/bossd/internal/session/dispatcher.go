@@ -388,6 +388,10 @@ func (d *Dispatcher) handleChecksPassed(ctx context.Context, sm *machine.Machine
 			d.logger.Warn().Err(err).Str("session", sess.ID).Msg("failed to get repo for mark ready")
 			return nil
 		}
+		if sess.IsOpenedOutside {
+			// Whoever opened it says when it is ready.
+			return nil
+		}
 		if !repo.CanAutoMerge {
 			d.logger.Info().Str("session", sess.ID).Msg("auto-merge disabled, skipping mark ready for review")
 			return nil

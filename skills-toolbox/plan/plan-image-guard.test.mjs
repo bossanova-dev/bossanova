@@ -182,6 +182,44 @@ test('findDroppedImages: reports a dropped bare upload URL on the derived host',
   assert.deepEqual(findDroppedImages(original, 'See the screenshots.'), [url, UPLOAD_B])
 })
 
+function runGuardAt(endpoint, original, rewritten, ...flags) {
+  const dir = tempDir('image-guard-host-')
+  const files = [path.join(dir, 'original.md'), path.join(dir, 'rewritten.md')]
+  writeFileSync(files[0], original)
+  writeFileSync(files[1], rewritten)
+  return spawnSync(
+    process.execPath,
+    [GUARD, '--original', files[0], '--rewritten', files[1], ...flags],
+    { encoding: 'utf8', env: { ...process.env, LINEAR_API_ENDPOINT: endpoint } },
+  )
+}
+
+test('CLI: the derived upload host gets the same treatment as Linear, only once it is set', () => {
+  const derived = 'https://uploads.issues.so/abc-123/screenshot.png'
+  const endpoint = 'https://api.issues.so/graphql'
+  const signed = (url) => `![a](${url}?signature=LIVESECRET)\n`
+  const bare = (url) => `![a](${url})\n`
+
+  for (const [url, value] of [
+    [UPLOAD, ''],
+    [UPLOAD, endpoint],
+    [derived, endpoint],
+  ]) {
+    // Dropping the signature keeps the same image.
+    const kept = runGuardAt(value, signed(url), bare(url), '--require-unsigned-uploads')
+    assert.equal(kept.status, 0, kept.stderr)
+    const leaked = runGuardAt(value, signed(url), signed(url), '--require-unsigned-uploads')
+    assert.equal(leaked.status, 1)
+    assert.match(leaked.stderr, /1 signed upload URL/)
+  }
+
+  // Unset, the other host is any external image: its signature is a credential, not an upload's.
+  const external = runGuardAt('', signed(derived), signed(derived), '--require-unsigned-uploads')
+  assert.doesNotMatch(external.stderr, /signed upload URL/)
+  const dropped = runGuardAt('', signed(derived), bare(derived))
+  assert.equal(dropped.status, 1)
+})
+
 test('extractImageRefs: resolves a reference definition in an indented list continuation', () => {
   assert.deepEqual(
     [

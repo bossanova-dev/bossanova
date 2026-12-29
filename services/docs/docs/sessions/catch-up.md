@@ -18,13 +18,14 @@ In the terminal app, press **w** for a list of what is waiting.
 
 ## The cards {#cards}
 
-| Card         | What you do                                                                                          |
-| ------------ | ---------------------------------------------------------------------------------------------------- |
-| **Question** | Pick an answer or write one                                                                          |
-| **Task**     | An agent [handed you something](/guides/human-tasks) to decide or do. Answer it, or dismiss it       |
-| **Fix**      | Something is stuck, like a conflict that repair couldn't solve. Send it back with a note, or open it |
-| **Review**   | A pull request to look at. Open its [review page](/sessions/review-pages)                            |
-| **Merge**    | A pull request that is ready. Merge it, or send it back                                              |
+| Card           | What you do                                                                                                          |
+| -------------- | -------------------------------------------------------------------------------------------------------------------- |
+| **Question**   | Pick an answer or write one                                                                                          |
+| **Task**       | An agent [handed you something](/guides/human-tasks) to decide or do. Answer it, or dismiss it                       |
+| **Fix**        | Something is stuck, like a conflict that repair couldn't solve. Send it back with a note, or open it                 |
+| **Review**     | A pull request to look at. Open its [review page](/sessions/review-pages)                                            |
+| **Merge**      | A pull request that is ready. Merge it, or send it back                                                              |
+| **Suggestion** | Always the last card. A [merge rule](/sessions/review-pages#suggested-rules) for something you always merge as it is |
 
 After each answer the next card comes up. On the iPhone, swipe left to skip a card and right to go back.
 

@@ -731,6 +731,9 @@ type CreateResult struct {
 	// may proceed (in a degraded/flagged state) rather than abort. nil means
 	// the setup script ran cleanly or none was configured.
 	SetupErr error
+	// IsOwnClone is true when the worktree is a clone of its own, because the
+	// branch is checked out somewhere else; see own_clone.go.
+	IsOwnClone bool
 
 	// FetchDuration is the time spent fetching the base (Create) or existing
 	// (CreateFromExistingBranch) branch from origin. Always populated on
@@ -764,6 +767,9 @@ type CreateFromExistingBranchOpts struct {
 	SetupScript        *string   // Optional setup script to run after creation.
 	SetupScriptOutput  io.Writer // If non-nil, setup script output is written here.
 	OnWorktreeAdded    func(path string) error
+	// ShouldOwnClone makes it a clone of its own even when the branch is free now,
+	// because another tool may check it out again.
+	ShouldOwnClone bool
 	// MayClear is CreateOpts.MayClear.
 	MayClear func(ctx context.Context, path string) error
 	// IsTaken is CreateOpts.IsTaken.
@@ -785,6 +791,11 @@ type ResurrectOpts struct {
 	ShouldCopyEnvFiles bool
 	SetupScript        *string   // Optional setup script to run after creation.
 	SetupScriptOutput  io.Writer // If non-nil, setup script output is written here.
+	// Uncommitted is a commit on top of BranchName whose files are put into the
+	// worktree as uncommitted changes, before the setup script runs. See PackWork.
+	Uncommitted string
+	// IsOwnClone is CreateResult.IsOwnClone.
+	IsOwnClone bool
 }
 
 // ResurrectResult reports what a successful Resurrect did.
@@ -2353,6 +2364,13 @@ func (m *Manager) Archive(ctx context.Context, repoName, worktreeBaseDir, worktr
 		return nil
 	}
 
+	if isOwnClone(worktreePath) {
+		if err := keepOwnCloneCommits(ctx, worktreePath); err != nil {
+			return fmt.Errorf("archive worktree: %w", err)
+		}
+		return removeAndReap()
+	}
+
 	// Use the worktree path itself to find its parent repo.
 	// git worktree remove needs to be run from the main repo, but we can
 	// find it via the .git file in the worktree.
@@ -2566,7 +2584,12 @@ func (m *Manager) Resurrect(ctx context.Context, opts ResurrectOpts) (*Resurrect
 	// what this must NOT do: clearStaleWorktree would "fix" the same symptom by
 	// removing the directory, which here would destroy a healthy worktree.
 	isPresent := m.worktreeReadyAt(ctx, opts.RepoPath, opts.WorktreePath, opts.BranchName)
-	if isPresent {
+	if opts.IsOwnClone {
+		isPresent = isOwnClone(opts.WorktreePath)
+		if err := m.resurrectOwnClone(ctx, opts); err != nil {
+			return nil, fmt.Errorf("restore the clone at %s: %w", opts.WorktreePath, err)
+		}
+	} else if isPresent {
 		m.logger.Info().
 			Str("branch", opts.BranchName).
 			Str("path", opts.WorktreePath).
@@ -2590,6 +2613,12 @@ func (m *Manager) Resurrect(ctx context.Context, opts ResurrectOpts) (*Resurrect
 		}
 
 		if err := m.addResurrectedWorktree(ctx, opts); err != nil {
+			return nil, err
+		}
+	}
+
+	if opts.Uncommitted != "" {
+		if err := restoreUncommitted(ctx, opts.WorktreePath, opts.Uncommitted); err != nil {
 			return nil, err
 		}
 	}
@@ -4582,31 +4611,18 @@ func (m *Manager) CreateFromExistingBranch(ctx context.Context, opts CreateFromE
 		return nil, err
 	}
 
-	// The reset below would leave unpushed commits on no branch (BOS-3093).
-	if mayHoldUnpushed || checkErr != nil {
-		if err := m.saveUnpushedCommits(ctx, opts.RepoPath, opts.BranchName, opts.SetupScriptOutput); err != nil {
-			return nil, err
-		}
+	isCheckedOut, err := isCheckedOut(ctx, opts.RepoPath, opts.BranchName)
+	if err != nil {
+		return nil, fmt.Errorf("look where %s is checked out: %w", opts.BranchName, err)
 	}
-
-	if _, err := runGit(ctx, opts.RepoPath,
-		"branch", "-f", opts.BranchName, "refs/remotes/origin/"+opts.BranchName,
-	); err != nil {
-		return nil, fmt.Errorf("update existing branch: %w", err)
-	}
-
-	if _, err := runGit(ctx, opts.RepoPath,
-		"branch", "--set-upstream-to=origin/"+opts.BranchName, opts.BranchName,
-	); err != nil {
-		return nil, fmt.Errorf("set existing branch upstream: %w", err)
-	}
-
-	// Create worktree from the fetched branch.
-	// git worktree add <path> <branch> — checks out existing branch.
+	isOwn := opts.ShouldOwnClone || isCheckedOut
 	worktreeAddStarted := time.Now()
-	if _, err := runGit(ctx, opts.RepoPath,
-		"worktree", "add", wtPath, opts.BranchName,
-	); err != nil {
+	if isOwn {
+		err = m.addOwnClone(ctx, opts.RepoPath, wtPath, opts.BranchName, []string{"refs/remotes/origin/" + opts.BranchName})
+	} else {
+		err = m.addExistingBranch(ctx, opts, wtPath, mayHoldUnpushed || checkErr != nil)
+	}
+	if err != nil {
 		return nil, fmt.Errorf("create worktree from existing branch: %w", err)
 	}
 	worktreeAddDuration := time.Since(worktreeAddStarted)
@@ -4656,10 +4672,33 @@ func (m *Manager) CreateFromExistingBranch(ctx context.Context, opts CreateFromE
 		WorktreePath:        wtPath,
 		BranchName:          opts.BranchName,
 		SetupErr:            setupErr,
+		IsOwnClone:          isOwn,
 		FetchDuration:       fetchDuration,
 		WorktreeAddDuration: worktreeAddDuration,
 		SetupScriptDuration: setupScriptDuration,
 	}, nil
+}
+
+// addExistingBranch points the local branch at the fetched one and adds a
+// worktree for it. mayHoldUnpushed says that the local one can have commits of
+// its own, which are kept under another name.
+func (m *Manager) addExistingBranch(ctx context.Context, opts CreateFromExistingBranchOpts, wtPath string, mayHoldUnpushed bool) error {
+	// The reset below would leave unpushed commits on no branch (BOS-3093).
+	if mayHoldUnpushed {
+		if err := m.saveUnpushedCommits(ctx, opts.RepoPath, opts.BranchName, opts.SetupScriptOutput); err != nil {
+			return err
+		}
+	}
+	for _, args := range [][]string{
+		{"branch", "-f", opts.BranchName, "refs/remotes/origin/" + opts.BranchName},
+		{"branch", "--set-upstream-to=origin/" + opts.BranchName, opts.BranchName},
+		{"worktree", "add", wtPath, opts.BranchName},
+	} {
+		if _, err := runGit(ctx, opts.RepoPath, args...); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // runSetupScript parses the stored setup_script value into a structured

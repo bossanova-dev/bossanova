@@ -24,9 +24,11 @@ type CreateSessionParams struct {
 	PRNumber     *int
 	IsVerifyOnly bool
 	PolicyRef    string
-	PRURL        *string
-	TrackerID    *string
-	TrackerURL   *string
+	// IsOpenedOutside: see models.Session.
+	IsOpenedOutside bool
+	PRURL           *string
+	TrackerID       *string
+	TrackerURL      *string
 	// ParentSessionID and EpicTrackerID are the nesting sources known at
 	// creation; see models.Session.
 	ParentSessionID *string

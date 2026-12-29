@@ -120,7 +120,8 @@ func brokerFixture(t *testing.T) (*RefreshBroker, *brokerMemory, *brokerLease, *
 }
 func brokerPost(t *testing.T, url, capability string) (int, []byte) {
 	t.Helper()
-	body, _ := json.Marshal(map[string]string{"client_id": codexOAuthClientID, "grant_type": "refresh_token", "refresh_token": capability})
+	// What Codex 0.179 posts; refresh_reason is newer than the broker.
+	body, _ := json.Marshal(map[string]string{"client_id": codexOAuthClientID, "grant_type": "refresh_token", "refresh_reason": "proactive_expiry", "refresh_token": capability})
 	req, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(body))
 	if err != nil {
 		t.Fatal(err)

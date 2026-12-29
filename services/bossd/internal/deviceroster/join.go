@@ -26,11 +26,13 @@ type ApproximateLocation struct {
 }
 
 type JoinRequest struct {
-	ID, Payload, DaemonID, State                              string
-	RequesterUserID, RequesterDisplayName, RequesterEmail     string
-	RequesterDeviceLabel, RequesterDeviceKind                 string
-	RequesterLocation                                         *ApproximateLocation
-	IsOtherUser                                               bool
+	ID, Payload, DaemonID, State                          string
+	RequesterUserID, RequesterDisplayName, RequesterEmail string
+	RequesterDeviceLabel, RequesterDeviceKind             string
+	RequesterLocation                                     *ApproximateLocation
+	IsOtherUser                                           bool
+	// IsSignedIn means a person signed in on the device that asks.
+	IsSignedIn                                                bool
 	OrganizationID, OrganizationName                          string
 	OwnerApprovalSignature                                    []byte
 	OwnerApproverDeviceID, OwnerApproverUserID                string
@@ -48,7 +50,8 @@ type JoinRemote interface {
 	List(context.Context) ([]JoinRequest, error)
 	Get(context.Context, string) (JoinRequest, error)
 	Respond(context.Context, string, JoinStep) (JoinRequest, error)
-	Complete(context.Context, string) (JoinRequest, error)
+	// Complete says whether this computer let the device in by itself.
+	Complete(ctx context.Context, id string, isLetInBySignIn bool) (JoinRequest, error)
 }
 type joinExchange struct {
 	commit, approverPub, requesterNonce []byte
@@ -156,8 +159,9 @@ func (s *Service) ListJoins(ctx context.Context) ([]JoinRequest, error) {
 	}
 	// This daemon's own request is for another device to approve, never itself.
 	joins := all[:0]
+	beingLetIn := s.beingLetIn(all)
 	for _, req := range all {
-		if !s.isOwnJoin(req) {
+		if !s.isOwnJoin(req) && !beingLetIn[req.ID] {
 			joins = append(joins, req)
 		}
 	}
@@ -344,16 +348,39 @@ func (s *Service) ConfirmJoin(ctx context.Context, id, scanned string) error {
 	if req.IsOtherUser {
 		return s.confirmOwnerApprovalJoin(ctx, remote, id, req)
 	}
-	return s.admitOwnJoin(ctx, remote, id, req, p, scope)
+	return s.admitOwnJoin(ctx, req, p, scope, false)
 }
 
 // admitOwnJoin signs the verified requester onto this account's roster and
 // completes its request. Callers have already verified the requester payload.
-func (s *Service) admitOwnJoin(ctx context.Context, remote JoinRemote, id string, req JoinRequest, p core.JoinPayload, scope Scope) error {
+// Another device may have added the same one first, which is as good.
+func (s *Service) admitOwnJoin(ctx context.Context, req JoinRequest, p core.JoinPayload, scope Scope, isLetInBySignIn bool) error {
 	deviceID, err := core.DeviceID(p.SigningPub)
 	if err != nil {
 		return err
 	}
+	if err := s.addOwnDevice(ctx, deviceID, req, p, scope); err != nil && !s.isActiveDevice(deviceID) {
+		return err
+	}
+	_, err = s.cfg.JoinRemote.Complete(ctx, req.ID, isLetInBySignIn)
+	return err
+}
+
+func (s *Service) isActiveDevice(id string) bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.roster == nil || s.rosterScope != s.currentScope() {
+		return false
+	}
+	_, isActive := s.roster.Active(id)
+	return isActive
+}
+
+func (s *Service) addOwnDevice(ctx context.Context, deviceID string, req JoinRequest, p core.JoinPayload, scope Scope) error {
+	if s.isActiveDevice(deviceID) {
+		return nil
+	}
+	var err error
 	cloudID := req.DaemonID
 	if p.DeviceKind == core.DeviceKindBrowser {
 		cloudID, err = s.registerJoinBrowser(ctx, p, scope)
@@ -361,11 +388,7 @@ func (s *Service) admitOwnJoin(ctx context.Context, remote JoinRemote, id string
 			return err
 		}
 	}
-	if err = s.sign(ctx, addEntry(core.Device{ID: deviceID, Kind: p.DeviceKind, SigningPub: p.SigningPub, SealingPub: p.SealingPub, Label: p.Label, CloudID: cloudID}), scope); err != nil {
-		return err
-	}
-	_, err = remote.Complete(ctx, id)
-	return err
+	return s.sign(ctx, addEntry(core.Device{ID: deviceID, Kind: p.DeviceKind, SigningPub: p.SigningPub, SealingPub: p.SealingPub, Label: p.Label, CloudID: cloudID}), scope)
 }
 
 func (s *Service) verifyConfirmJoin(id, scanned string, req JoinRequest, p core.JoinPayload) error {

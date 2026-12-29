@@ -27,6 +27,7 @@ struct SecurityPage: View {
         if let pending = account.pendingReset { reset(pending, account) }
         if let enrol { EnrolCard(enrol: enrol, model: model) }
       }
+      if let list = model.devices, model.account?.pendingReset == nil { NewDevicesCard(list: list) }
       Section(titled: "API tokens") {
         if let created {
           SecretRow(title: "Your new token \(created.name)", detail: "Copy it now: it is not shown again.", value: created.plaintext, model: model) { self.created = nil }
@@ -86,11 +87,49 @@ struct SecurityPage: View {
   }
 }
 
+/// The switch for letting a device in because its owner signed in on it.
+struct NewDevicesCard: View {
+  let list: DeviceList
+  @SharedReader(.machines) private var machines
+  @State private var isAsking = false
+  @State private var isWorking = false
+  @State private var error: String?
+
+  var body: some View {
+    Section(titled: "New devices") {
+      if let setting = list.newDevices {
+        SetToggle(
+          NewDevices.title, setting.note(machines), isOn: Binding(get: { setting.letsIn }, set: { $0 ? isAsking = true : change(false) }))
+          .disabled(isWorking)
+        if let error { ErrorNote(error) }
+      } else {
+        RowWords(title: NewDevices.title, detail: list.error ?? "Loading…")
+      }
+    }
+    .task { await list.reload() }
+    .alert(NewDevices.question, isPresented: $isAsking) {
+      Button("Cancel", role: .cancel) {}
+      Button("Turn on") { change(true) }
+    } message: {
+      Text(NewDevices.cost)
+    }
+  }
+
+  func change(_ letsIn: Bool) {
+    (isWorking, error) = (true, nil)
+    Task {
+      do { try await list.letNewDevicesIn(letsIn) } catch { self.error = NewDevices.failure }
+      isWorking = false
+    }
+  }
+}
+
 /// Enrolling this iPhone, step by step: ask, approve it on a device already trusted, compare six
 /// digits, done.
 struct EnrolCard: View {
   let enrol: DeviceEnrolModel
   let model: AppModel
+  @SharedReader(.machines) private var machines
 
   var body: some View {
     Section {
@@ -100,8 +139,10 @@ struct EnrolCard: View {
         Button("Approve this iPhone…") { enrol.start() }.enrolAction()
       case .starting: busy("Preparing this iPhone…", "Creating a join request with this iPhone’s device keys.")
       case .approvingLocally: busy("Approving this iPhone…", "")
+      case .lettingIn: busy("Letting this iPhone in…", enrol.lettingInNote(machines))
       case .waiting(_, let approvalURL):
         SetRow("Waiting for approval", enrol.waitingNote) { expiry }
+        if enrol.isNoComputerRunning { RowWords(title: DeviceEnrolModel.noComputerTitle, detail: DeviceEnrolModel.noComputerNote) }
         RowWords(title: "On a computer that runs Bossanova", detail: "Open Bossanova there. It asks you to approve this iPhone.")
         VStack(alignment: .leading, spacing: Scale.sp12) {
           RowWords(title: "With a phone or browser you already approved", detail: "Scan the code with its camera, or open the link in that browser.")
@@ -109,25 +150,20 @@ struct EnrolCard: View {
           ShareLink("Share link", item: approvalURL).buttonStyle(.pill).frame(maxWidth: .infinity)
         }
         .padding(.vertical, Scale.sp6)
-      case .comparing(_, _, let code, let confirmedMatches):
+      case .comparing(_, _, let code):
         SetRow("Check the code on your other device", "Approve it there only if it shows the same six digits.") { expiry }
         Text(DeviceEnrolModel.formattedCode(code))
           .font(.system(.largeTitle, design: .monospaced).weight(.semibold))
           .frame(maxWidth: .infinity)
           .padding(.vertical, Scale.sp10)
           .accessibilityLabel("Comparison code \(DeviceEnrolModel.formattedCode(code))")
-        if confirmedMatches {
-          busy("Waiting for approval on the other device…", "")
-        } else {
-          Text("Does the other device show these six digits?").foregroundStyle(Palette.secondary)
-          Button("Matches") { enrol.confirmMatches() }.enrolAction()
-          Button("Doesn’t match") { enrol.confirmMismatch() }.buttonStyle(.wide).listRowSeparator(.hidden)
-        }
+        Text("Different digits, or no code there? Decline it there and start again. Someone else may have sent this request.")
+          .foregroundStyle(Palette.secondary)
+        Button("Start again") { enrol.startAgain() }.buttonStyle(.wide).listRowSeparator(.hidden)
       case .enrolled(let enrolment):
         SetRow("This iPhone is approved", enrol.fingerprint.map { "Fingerprint \($0)" } ?? "Device \(enrolment.deviceID)") {
           StatusDot(text: "Approved", intent: .success)
         }
-      case .mismatch: again("The codes didn’t match", DeviceEnrolModel.mismatchMessage)
       case .expired: again("This request expired", "Requests last 10 minutes. Start a new one to try again.")
       case .upgradeRequired: again(DeviceEnrolModel.upgradeTitle, DeviceEnrolModel.upgradeMessage)
       case .securityError:

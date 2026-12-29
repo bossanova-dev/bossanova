@@ -399,6 +399,9 @@ type ChatRotatorDeps struct {
 	// idler than the bound account even though what this returns may not be. Kind ==
 	// ProactiveNone when no candidate qualifies. (BOS-318)
 	ProactiveCandidate func(ctx context.Context, req ProactiveDecideRequest) (ProactiveDecision, error)
+	// ContinueElsewhere hands a run whose agent has no account left to another
+	// agent, and reports whether one took it. Optional.
+	ContinueElsewhere func(ctx context.Context, sessionID, agentSessionID string) bool
 	// CaptureProactiveRotation records a successful pre-cap account switch. It
 	// is optional so rotation policy tests stay independent of telemetry wiring.
 	CaptureProactiveRotation func(ctx context.Context, provider string)
@@ -1157,18 +1160,21 @@ func (r *ChatRotator) rotate(agentSessionID string, resetAt time.Time) {
 		exhausted.Outcome = "ROTATION_OUTCOME_EXHAUSTED"
 		exhausted.Detail = "all accounts cooling until " + decision.ResumeAt.Format("15:04")
 		r.deps.Recorder.RecordExhausted(ctx, exhausted)
+		r.continueElsewhere(cc.SessionID, agentSessionID)
 	case DecisionStatusOnly:
 		log.Debug().Msg("auto-rotate: agent has no rotation capability; status only")
 		statusOnly := auditBase
 		statusOnly.Outcome = "ROTATION_OUTCOME_STATUS_ONLY_NO_CAPABILITY"
 		statusOnly.Detail = "agent cannot rotate"
 		r.deps.Recorder.Record(ctx, statusOnly)
+		r.continueElsewhere(cc.SessionID, agentSessionID)
 	case DecisionNoEligibleAgentAccount:
 		log.Debug().Msg("auto-rotate: no eligible account to rotate to; status only")
 		noEligible := auditBase
 		noEligible.Outcome = "ROTATION_OUTCOME_STATUS_ONLY_NO_ELIGIBLE_ACCOUNT"
 		noEligible.Detail = NoEligibleAgentAccountDetail
 		r.deps.Recorder.Record(ctx, noEligible)
+		r.continueElsewhere(cc.SessionID, agentSessionID)
 	default:
 		log.Warn().Int("kind", int(decision.Kind)).
 			Msg("auto-rotate: unknown decision kind; leaving chat limited")

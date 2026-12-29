@@ -102,6 +102,7 @@ other flags.`,
 		g.removeCommand(),
 		show,
 		factory,
+		g.mergeOrderCommand(),
 		update,
 	)
 

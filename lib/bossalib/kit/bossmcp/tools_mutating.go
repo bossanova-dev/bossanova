@@ -290,6 +290,9 @@ func registerMutatingTools(server *mcp.Server, backend Backend, opts Options) {
 			TrackerId:     args.TrackerID,
 			EpicTrackerId: optionalString(args.ParentTicket),
 		}
+		if args.StackOnPR != nil {
+			req.StackOn = &pb.StackOnRequest{PrNumber: *args.StackOnPR, CallerSessionId: opts.CreatorSessionID}
+		}
 		out, err := backend.UpdateSession(ctx, req)
 		if err != nil {
 			return errorResult(err), nil, nil
@@ -572,13 +575,14 @@ func registerMutatingTools(server *mcp.Server, backend Backend, opts Options) {
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, args SwitchAgentAccountArgs) (*mcp.CallToolResult, any, error) {
 		// A bare call would otherwise be an explicit switch to the system
 		// default, so the account is required unless only a pool is moving.
-		if args.AccountID == nil && args.SubagentPool == nil {
-			return errorResult(fmt.Errorf("account_id is required unless subagent_pool is given")), nil, nil
+		if args.AccountID == nil && args.SubagentPool == nil && args.Agent == "" {
+			return errorResult(fmt.Errorf("account_id is required unless agent or subagent_pool is given")), nil, nil
 		}
 		req := &pb.SwitchSessionAgentAccountRequest{
-			SessionId:    args.SessionID,
-			Force:        args.Force,
-			SubagentPool: args.SubagentPool,
+			SessionId:         args.SessionID,
+			Force:             args.Force,
+			SubagentPool:      args.SubagentPool,
+			ContinueWithAgent: args.Agent,
 		}
 		if args.AccountID != nil {
 			req.AccountId = *args.AccountID

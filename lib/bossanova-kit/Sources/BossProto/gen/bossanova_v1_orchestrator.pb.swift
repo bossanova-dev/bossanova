@@ -4173,6 +4173,92 @@ public nonisolated struct Bossanova_V1_ProxyGetRepoSetupResponse: Sendable {
   public init() {}
 }
 
+public nonisolated struct Bossanova_V1_ProxyGetMergeOrderRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var daemonID: String = String()
+
+  public var repoID: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Bossanova_V1_ProxyGetMergeOrderResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// As GetMergeOrderResponse.
+  public var order: Bossanova_V1_MergeOrder {
+    get {_order ?? Bossanova_V1_MergeOrder()}
+    set {_order = newValue}
+  }
+  /// Returns true if `order` has been explicitly set.
+  public var hasOrder: Bool {self._order != nil}
+  /// Clears the value of `order`. Subsequent reads from it will return its default value.
+  public mutating func clearOrder() {self._order = nil}
+
+  public var lastRun: Bossanova_V1_MergeOrder {
+    get {_lastRun ?? Bossanova_V1_MergeOrder()}
+    set {_lastRun = newValue}
+  }
+  /// Returns true if `lastRun` has been explicitly set.
+  public var hasLastRun: Bool {self._lastRun != nil}
+  /// Clears the value of `lastRun`. Subsequent reads from it will return its default value.
+  public mutating func clearLastRun() {self._lastRun = nil}
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _order: Bossanova_V1_MergeOrder? = nil
+  fileprivate var _lastRun: Bossanova_V1_MergeOrder? = nil
+}
+
+public nonisolated struct Bossanova_V1_ProxyRunMergeOrderRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var daemonID: String = String()
+
+  public var repoID: String = String()
+
+  /// As RunMergeOrderRequest.
+  public var picks: [Bossanova_V1_MergePick] = []
+
+  public var shouldStop: Bool = false
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Bossanova_V1_ProxyRunMergeOrderResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var order: Bossanova_V1_MergeOrder {
+    get {_order ?? Bossanova_V1_MergeOrder()}
+    set {_order = newValue}
+  }
+  /// Returns true if `order` has been explicitly set.
+  public var hasOrder: Bool {self._order != nil}
+  /// Clears the value of `order`. Subsequent reads from it will return its default value.
+  public mutating func clearOrder() {self._order = nil}
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _order: Bossanova_V1_MergeOrder? = nil
+}
+
 /// ProxyUpdateRepoRequest mirrors the field-mask shape of daemon UpdateRepoRequest,
 /// but uses the MergeStrategy enum and replaces the two plaintext secret string
 /// fields with tri-state SecretUpdate messages. expected_updated_at drives
@@ -4510,6 +4596,30 @@ public nonisolated struct Bossanova_V1_ProxyUpdateSessionRequest: Sendable {
   /// Clears the value of `isOrchestrator`. Subsequent reads from it will return its default value.
   public mutating func clearIsOrchestrator() {self._isOrchestrator = nil}
 
+  /// Stacks the session's pull request on this open one; 0 is the repository's
+  /// default branch. No dated API bump: an additive optional request field.
+  public var stackOnPrNumber: Int32 {
+    get {_stackOnPrNumber ?? 0}
+    set {_stackOnPrNumber = newValue}
+  }
+  /// Returns true if `stackOnPrNumber` has been explicitly set.
+  public var hasStackOnPrNumber: Bool {self._stackOnPrNumber != nil}
+  /// Clears the value of `stackOnPrNumber`. Subsequent reads from it will return its default value.
+  public mutating func clearStackOnPrNumber() {self._stackOnPrNumber = nil}
+
+  /// As UpdateSessionRequest.fold. No dated API bump: an additive request field.
+  public var shouldFold: Bool = false
+
+  /// As UpdateSessionRequest.same_code. No dated API bump: an additive request field.
+  public var sameCode: Bossanova_V1_SameCodeRequest {
+    get {_sameCode ?? Bossanova_V1_SameCodeRequest()}
+    set {_sameCode = newValue}
+  }
+  /// Returns true if `sameCode` has been explicitly set.
+  public var hasSameCode: Bool {self._sameCode != nil}
+  /// Clears the value of `sameCode`. Subsequent reads from it will return its default value.
+  public mutating func clearSameCode() {self._sameCode = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -4518,6 +4628,8 @@ public nonisolated struct Bossanova_V1_ProxyUpdateSessionRequest: Sendable {
   fileprivate var _trackerURL: String? = nil
   fileprivate var _trackerID: String? = nil
   fileprivate var _isOrchestrator: Bool? = nil
+  fileprivate var _stackOnPrNumber: Int32? = nil
+  fileprivate var _sameCode: Bossanova_V1_SameCodeRequest? = nil
 }
 
 public nonisolated struct Bossanova_V1_ProxyUpdateSessionResponse: Sendable {
@@ -12847,6 +12959,14 @@ public nonisolated struct Bossanova_V1_ListSavedViewsResponse: Sendable {
   /// In position order.
   public var views: [Bossanova_V1_SavedView] = []
 
+  /// Every tab in the person's own order, built-in views included, spelt as
+  /// favorites are: view:<id> or builtin:<all|needs|working>. Empty until a
+  /// built-in view is moved. A tab it does not name goes after those it does:
+  /// built-in views first, then saved ones as is_placed says.
+  /// Additive field: older clients ignore it; no dated API bump. See
+  /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  public var tabTargets: [String] = []
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -13041,6 +13161,14 @@ public nonisolated struct Bossanova_V1_ReorderSavedViewsRequest: Sendable {
 
   public var viewIds: [String] = []
 
+  /// The order of every tab, built-in views included, spelt as in
+  /// ListSavedViewsResponse. When set, bosso takes the order from it and
+  /// ignores view_ids, which a client still sends for an older bosso. It names
+  /// every saved view exactly once, and each built-in view at most once.
+  /// Additive field: older clients ignore it; no dated API bump. See
+  /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  public var tabTargets: [String] = []
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -13052,6 +13180,11 @@ public nonisolated struct Bossanova_V1_ReorderSavedViewsResponse: Sendable {
   // methods supported on all messages.
 
   public var views: [Bossanova_V1_SavedView] = []
+
+  /// As in ListSavedViewsResponse.
+  /// Additive field: older clients ignore it; no dated API bump. See
+  /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  public var tabTargets: [String] = []
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -13717,6 +13850,13 @@ public nonisolated struct Bossanova_V1_DeviceJoinRequest: @unchecked Sendable {
     set {_uniqueStorage()._organizationName = newValue}
   }
 
+  /// Whether a person signed in on the device that asks, rather than something
+  /// holding an API token. Only such a request may be let in without approval.
+  public var isSignedIn: Bool {
+    get {_storage._isSignedIn}
+    set {_uniqueStorage()._isSignedIn = newValue}
+  }
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -13814,11 +13954,95 @@ public nonisolated struct Bossanova_V1_ListDeviceRosterResponse: Sendable {
   /// Clears the value of `head`. Subsequent reads from it will return its default value.
   public mutating func clearHead() {self._head = nil}
 
+  /// Additive fields, so no dated bump
+  /// (docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff).
+  /// Unset means nobody changed it, so new devices are let in.
+  public var newDevicePolicy: Bossanova_V1_NewDevicePolicy {
+    get {_newDevicePolicy ?? Bossanova_V1_NewDevicePolicy()}
+    set {_newDevicePolicy = newValue}
+  }
+  /// Returns true if `newDevicePolicy` has been explicitly set.
+  public var hasNewDevicePolicy: Bool {self._newDevicePolicy != nil}
+  /// Clears the value of `newDevicePolicy`. Subsequent reads from it will return its default value.
+  public mutating func clearNewDevicePolicy() {self._newDevicePolicy = nil}
+
+  /// Devices a computer let in because their owner had signed in. bosso's own
+  /// record, for display only.
+  public var letInDeviceIds: [String] = []
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
 
   fileprivate var _head: Bossanova_V1_DeviceRosterHead? = nil
+  fileprivate var _newDevicePolicy: Bossanova_V1_NewDevicePolicy? = nil
+}
+
+/// NewDevicePolicy says whether signing in is enough for a new device to join
+/// the roster. A device signs it, and bosso only relays it: the signed bytes
+/// are lib/bossalib/contract/cloud/deviceroster.EncodeNewDevicePolicy.
+public nonisolated struct Bossanova_V1_NewDevicePolicy: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// One more than the policy it replaces, starting at 1.
+  public var revision: UInt64 = 0
+
+  public var isLettingIn: Bool = false
+
+  /// In Unix seconds, as signed.
+  public var setAtUnix: UInt64 = 0
+
+  public var signerDeviceID: String = String()
+
+  public var signature: Data = Data()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Bossanova_V1_SetNewDevicePolicyRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var policy: Bossanova_V1_NewDevicePolicy {
+    get {_policy ?? Bossanova_V1_NewDevicePolicy()}
+    set {_policy = newValue}
+  }
+  /// Returns true if `policy` has been explicitly set.
+  public var hasPolicy: Bool {self._policy != nil}
+  /// Clears the value of `policy`. Subsequent reads from it will return its default value.
+  public mutating func clearPolicy() {self._policy = nil}
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _policy: Bossanova_V1_NewDevicePolicy? = nil
+}
+
+public nonisolated struct Bossanova_V1_SetNewDevicePolicyResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var policy: Bossanova_V1_NewDevicePolicy {
+    get {_policy ?? Bossanova_V1_NewDevicePolicy()}
+    set {_policy = newValue}
+  }
+  /// Returns true if `policy` has been explicitly set.
+  public var hasPolicy: Bool {self._policy != nil}
+  /// Clears the value of `policy`. Subsequent reads from it will return its default value.
+  public mutating func clearPolicy() {self._policy = nil}
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _policy: Bossanova_V1_NewDevicePolicy? = nil
 }
 
 public nonisolated struct Bossanova_V1_ListDaemonDeviceRosterRequest: Sendable {
@@ -13849,11 +14073,22 @@ public nonisolated struct Bossanova_V1_ListDaemonDeviceRosterResponse: Sendable 
   /// Clears the value of `head`. Subsequent reads from it will return its default value.
   public mutating func clearHead() {self._head = nil}
 
+  /// Additive; no dated bump, as in ListDeviceRosterResponse.
+  public var newDevicePolicy: Bossanova_V1_NewDevicePolicy {
+    get {_newDevicePolicy ?? Bossanova_V1_NewDevicePolicy()}
+    set {_newDevicePolicy = newValue}
+  }
+  /// Returns true if `newDevicePolicy` has been explicitly set.
+  public var hasNewDevicePolicy: Bool {self._newDevicePolicy != nil}
+  /// Clears the value of `newDevicePolicy`. Subsequent reads from it will return its default value.
+  public mutating func clearNewDevicePolicy() {self._newDevicePolicy = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
 
   fileprivate var _head: Bossanova_V1_DeviceRosterHead? = nil
+  fileprivate var _newDevicePolicy: Bossanova_V1_NewDevicePolicy? = nil
 }
 
 public nonisolated struct Bossanova_V1_AppendDeviceRosterEntryRequest: Sendable {
@@ -14150,6 +14385,11 @@ public nonisolated struct Bossanova_V1_CreateDeviceJoinRequestResponse: Sendable
   public var hasJoinRequest: Bool {self._joinRequest != nil}
   /// Clears the value of `joinRequest`. Subsequent reads from it will return its default value.
   public mutating func clearJoinRequest() {self._joinRequest = nil}
+
+  /// The caller's computers that are connected now and could let the device in.
+  /// Additive, so no dated bump
+  /// (docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff).
+  public var connectedDaemonIds: [String] = []
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -14508,6 +14748,11 @@ public nonisolated struct Bossanova_V1_CompleteDaemonDeviceJoinRequestRequest: S
   // methods supported on all messages.
 
   public var id: String = String()
+
+  /// Whether the computer let the device in by itself, because its owner had
+  /// signed in. Additive, so no dated bump
+  /// (docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff).
+  public var isLetInBySignIn: Bool = false
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -20121,6 +20366,159 @@ nonisolated extension Bossanova_V1_ProxyGetRepoSetupResponse: SwiftProtobuf.Mess
   }
 }
 
+nonisolated extension Bossanova_V1_ProxyGetMergeOrderRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ProxyGetMergeOrderRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}daemon_id\0\u{3}repo_id\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.daemonID) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.repoID) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.daemonID.isEmpty {
+      try visitor.visitSingularStringField(value: self.daemonID, fieldNumber: 1)
+    }
+    if !self.repoID.isEmpty {
+      try visitor.visitSingularStringField(value: self.repoID, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Bossanova_V1_ProxyGetMergeOrderRequest, rhs: Bossanova_V1_ProxyGetMergeOrderRequest) -> Bool {
+    if lhs.daemonID != rhs.daemonID {return false}
+    if lhs.repoID != rhs.repoID {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Bossanova_V1_ProxyGetMergeOrderResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ProxyGetMergeOrderResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}order\0\u{3}last_run\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularMessageField(value: &self._order) }()
+      case 2: try { try decoder.decodeSingularMessageField(value: &self._lastRun) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    try { if let v = self._order {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 1)
+    } }()
+    try { if let v = self._lastRun {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 2)
+    } }()
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Bossanova_V1_ProxyGetMergeOrderResponse, rhs: Bossanova_V1_ProxyGetMergeOrderResponse) -> Bool {
+    if lhs._order != rhs._order {return false}
+    if lhs._lastRun != rhs._lastRun {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Bossanova_V1_ProxyRunMergeOrderRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ProxyRunMergeOrderRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}daemon_id\0\u{3}repo_id\0\u{1}picks\0\u{3}should_stop\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.daemonID) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.repoID) }()
+      case 3: try { try decoder.decodeRepeatedMessageField(value: &self.picks) }()
+      case 4: try { try decoder.decodeSingularBoolField(value: &self.shouldStop) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.daemonID.isEmpty {
+      try visitor.visitSingularStringField(value: self.daemonID, fieldNumber: 1)
+    }
+    if !self.repoID.isEmpty {
+      try visitor.visitSingularStringField(value: self.repoID, fieldNumber: 2)
+    }
+    if !self.picks.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.picks, fieldNumber: 3)
+    }
+    if self.shouldStop != false {
+      try visitor.visitSingularBoolField(value: self.shouldStop, fieldNumber: 4)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Bossanova_V1_ProxyRunMergeOrderRequest, rhs: Bossanova_V1_ProxyRunMergeOrderRequest) -> Bool {
+    if lhs.daemonID != rhs.daemonID {return false}
+    if lhs.repoID != rhs.repoID {return false}
+    if lhs.picks != rhs.picks {return false}
+    if lhs.shouldStop != rhs.shouldStop {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Bossanova_V1_ProxyRunMergeOrderResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ProxyRunMergeOrderResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}order\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularMessageField(value: &self._order) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    try { if let v = self._order {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 1)
+    } }()
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Bossanova_V1_ProxyRunMergeOrderResponse, rhs: Bossanova_V1_ProxyRunMergeOrderResponse) -> Bool {
+    if lhs._order != rhs._order {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
 nonisolated extension Bossanova_V1_ProxyUpdateRepoRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".ProxyUpdateRepoRequest"
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}daemon_id\0\u{3}repo_id\0\u{3}display_name\0\u{3}setup_script\0\u{3}merge_strategy\0\u{3}can_auto_merge\0\u{3}can_auto_merge_dependabot\0\u{3}can_auto_repair\0\u{3}sentry_org\0\u{3}linear_key\0\u{3}sentry_key\0\u{3}expected_updated_at\0\u{3}should_archive_sessions_after_merge\0\u{3}serve_script\0\u{3}should_keep_branches_current\0\u{3}can_auto_delete_branches\0\u{3}can_auto_rotate\0\u{3}default_subagent_pool\0\u{4}\u{3}should_archive_sessions_after_pr_close\0\u{3}should_archive_idle_sessions\0\u{3}should_copy_env_files\0\u{b}mark_color\0\u{b}mark_icon\0\u{c}\u{13}\u{1}\u{c}\u{14}\u{1}")
@@ -20490,7 +20888,7 @@ nonisolated extension Bossanova_V1_ProxyRetrySessionResponse: SwiftProtobuf.Mess
 
 nonisolated extension Bossanova_V1_ProxyUpdateSessionRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".ProxyUpdateSessionRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{1}title\0\u{3}tracker_url\0\u{3}tracker_id\0\u{3}is_orchestrator\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{1}title\0\u{3}tracker_url\0\u{3}tracker_id\0\u{3}is_orchestrator\0\u{3}stack_on_pr_number\0\u{3}should_fold\0\u{3}same_code\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -20503,6 +20901,9 @@ nonisolated extension Bossanova_V1_ProxyUpdateSessionRequest: SwiftProtobuf.Mess
       case 3: try { try decoder.decodeSingularStringField(value: &self._trackerURL) }()
       case 4: try { try decoder.decodeSingularStringField(value: &self._trackerID) }()
       case 5: try { try decoder.decodeSingularBoolField(value: &self._isOrchestrator) }()
+      case 6: try { try decoder.decodeSingularInt32Field(value: &self._stackOnPrNumber) }()
+      case 7: try { try decoder.decodeSingularBoolField(value: &self.shouldFold) }()
+      case 8: try { try decoder.decodeSingularMessageField(value: &self._sameCode) }()
       default: break
       }
     }
@@ -20528,6 +20929,15 @@ nonisolated extension Bossanova_V1_ProxyUpdateSessionRequest: SwiftProtobuf.Mess
     try { if let v = self._isOrchestrator {
       try visitor.visitSingularBoolField(value: v, fieldNumber: 5)
     } }()
+    try { if let v = self._stackOnPrNumber {
+      try visitor.visitSingularInt32Field(value: v, fieldNumber: 6)
+    } }()
+    if self.shouldFold != false {
+      try visitor.visitSingularBoolField(value: self.shouldFold, fieldNumber: 7)
+    }
+    try { if let v = self._sameCode {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 8)
+    } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -20537,6 +20947,9 @@ nonisolated extension Bossanova_V1_ProxyUpdateSessionRequest: SwiftProtobuf.Mess
     if lhs._trackerURL != rhs._trackerURL {return false}
     if lhs._trackerID != rhs._trackerID {return false}
     if lhs._isOrchestrator != rhs._isOrchestrator {return false}
+    if lhs._stackOnPrNumber != rhs._stackOnPrNumber {return false}
+    if lhs.shouldFold != rhs.shouldFold {return false}
+    if lhs._sameCode != rhs._sameCode {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -34366,7 +34779,7 @@ nonisolated extension Bossanova_V1_ListSavedViewsRequest: SwiftProtobuf.Message,
 
 nonisolated extension Bossanova_V1_ListSavedViewsResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".ListSavedViewsResponse"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}views\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}views\0\u{3}tab_targets\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -34375,6 +34788,7 @@ nonisolated extension Bossanova_V1_ListSavedViewsResponse: SwiftProtobuf.Message
       // enabled. https://github.com/apple/swift-protobuf/issues/1034
       switch fieldNumber {
       case 1: try { try decoder.decodeRepeatedMessageField(value: &self.views) }()
+      case 2: try { try decoder.decodeRepeatedStringField(value: &self.tabTargets) }()
       default: break
       }
     }
@@ -34384,11 +34798,15 @@ nonisolated extension Bossanova_V1_ListSavedViewsResponse: SwiftProtobuf.Message
     if !self.views.isEmpty {
       try visitor.visitRepeatedMessageField(value: self.views, fieldNumber: 1)
     }
+    if !self.tabTargets.isEmpty {
+      try visitor.visitRepeatedStringField(value: self.tabTargets, fieldNumber: 2)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Bossanova_V1_ListSavedViewsResponse, rhs: Bossanova_V1_ListSavedViewsResponse) -> Bool {
     if lhs.views != rhs.views {return false}
+    if lhs.tabTargets != rhs.tabTargets {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -34626,7 +35044,7 @@ nonisolated extension Bossanova_V1_DeleteSavedViewResponse: SwiftProtobuf.Messag
 
 nonisolated extension Bossanova_V1_ReorderSavedViewsRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".ReorderSavedViewsRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}view_ids\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}view_ids\0\u{3}tab_targets\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -34635,6 +35053,7 @@ nonisolated extension Bossanova_V1_ReorderSavedViewsRequest: SwiftProtobuf.Messa
       // enabled. https://github.com/apple/swift-protobuf/issues/1034
       switch fieldNumber {
       case 1: try { try decoder.decodeRepeatedStringField(value: &self.viewIds) }()
+      case 2: try { try decoder.decodeRepeatedStringField(value: &self.tabTargets) }()
       default: break
       }
     }
@@ -34644,11 +35063,15 @@ nonisolated extension Bossanova_V1_ReorderSavedViewsRequest: SwiftProtobuf.Messa
     if !self.viewIds.isEmpty {
       try visitor.visitRepeatedStringField(value: self.viewIds, fieldNumber: 1)
     }
+    if !self.tabTargets.isEmpty {
+      try visitor.visitRepeatedStringField(value: self.tabTargets, fieldNumber: 2)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Bossanova_V1_ReorderSavedViewsRequest, rhs: Bossanova_V1_ReorderSavedViewsRequest) -> Bool {
     if lhs.viewIds != rhs.viewIds {return false}
+    if lhs.tabTargets != rhs.tabTargets {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -34656,7 +35079,7 @@ nonisolated extension Bossanova_V1_ReorderSavedViewsRequest: SwiftProtobuf.Messa
 
 nonisolated extension Bossanova_V1_ReorderSavedViewsResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".ReorderSavedViewsResponse"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}views\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}views\0\u{3}tab_targets\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -34665,6 +35088,7 @@ nonisolated extension Bossanova_V1_ReorderSavedViewsResponse: SwiftProtobuf.Mess
       // enabled. https://github.com/apple/swift-protobuf/issues/1034
       switch fieldNumber {
       case 1: try { try decoder.decodeRepeatedMessageField(value: &self.views) }()
+      case 2: try { try decoder.decodeRepeatedStringField(value: &self.tabTargets) }()
       default: break
       }
     }
@@ -34674,11 +35098,15 @@ nonisolated extension Bossanova_V1_ReorderSavedViewsResponse: SwiftProtobuf.Mess
     if !self.views.isEmpty {
       try visitor.visitRepeatedMessageField(value: self.views, fieldNumber: 1)
     }
+    if !self.tabTargets.isEmpty {
+      try visitor.visitRepeatedStringField(value: self.tabTargets, fieldNumber: 2)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Bossanova_V1_ReorderSavedViewsResponse, rhs: Bossanova_V1_ReorderSavedViewsResponse) -> Bool {
     if lhs.views != rhs.views {return false}
+    if lhs.tabTargets != rhs.tabTargets {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -35629,7 +36057,7 @@ nonisolated extension Bossanova_V1_DeviceRosterHeadConflict: SwiftProtobuf.Messa
 
 nonisolated extension Bossanova_V1_DeviceJoinRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".DeviceJoinRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}requester_payload\0\u{3}requester_daemon_id\0\u{3}approver_commit\0\u{3}approver_signing_public_key\0\u{3}requester_nonce\0\u{3}approver_nonce\0\u{1}state\0\u{3}created_at\0\u{3}expires_at\0\u{3}completed_at\0\u{3}requester_user_id\0\u{3}requester_display_name\0\u{3}requester_email\0\u{3}requester_device_label\0\u{3}requester_device_kind\0\u{3}requester_location\0\u{3}is_other_user\0\u{3}organization_id\0\u{3}owner_approval_signature\0\u{3}owner_approver_device_id\0\u{3}owner_approver_user_id\0\u{3}organization_name\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}requester_payload\0\u{3}requester_daemon_id\0\u{3}approver_commit\0\u{3}approver_signing_public_key\0\u{3}requester_nonce\0\u{3}approver_nonce\0\u{1}state\0\u{3}created_at\0\u{3}expires_at\0\u{3}completed_at\0\u{3}requester_user_id\0\u{3}requester_display_name\0\u{3}requester_email\0\u{3}requester_device_label\0\u{3}requester_device_kind\0\u{3}requester_location\0\u{3}is_other_user\0\u{3}organization_id\0\u{3}owner_approval_signature\0\u{3}owner_approver_device_id\0\u{3}owner_approver_user_id\0\u{3}organization_name\0\u{3}is_signed_in\0")
 
   fileprivate class _StorageClass {
     var _id: String = String()
@@ -35655,6 +36083,7 @@ nonisolated extension Bossanova_V1_DeviceJoinRequest: SwiftProtobuf.Message, Swi
     var _ownerApproverDeviceID: String = String()
     var _ownerApproverUserID: String = String()
     var _organizationName: String = String()
+    var _isSignedIn: Bool = false
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -35688,6 +36117,7 @@ nonisolated extension Bossanova_V1_DeviceJoinRequest: SwiftProtobuf.Message, Swi
       _ownerApproverDeviceID = source._ownerApproverDeviceID
       _ownerApproverUserID = source._ownerApproverUserID
       _organizationName = source._organizationName
+      _isSignedIn = source._isSignedIn
     }
   }
 
@@ -35729,6 +36159,7 @@ nonisolated extension Bossanova_V1_DeviceJoinRequest: SwiftProtobuf.Message, Swi
         case 21: try { try decoder.decodeSingularStringField(value: &_storage._ownerApproverDeviceID) }()
         case 22: try { try decoder.decodeSingularStringField(value: &_storage._ownerApproverUserID) }()
         case 23: try { try decoder.decodeSingularStringField(value: &_storage._organizationName) }()
+        case 24: try { try decoder.decodeSingularBoolField(value: &_storage._isSignedIn) }()
         default: break
         }
       }
@@ -35810,6 +36241,9 @@ nonisolated extension Bossanova_V1_DeviceJoinRequest: SwiftProtobuf.Message, Swi
       if !_storage._organizationName.isEmpty {
         try visitor.visitSingularStringField(value: _storage._organizationName, fieldNumber: 23)
       }
+      if _storage._isSignedIn != false {
+        try visitor.visitSingularBoolField(value: _storage._isSignedIn, fieldNumber: 24)
+      }
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -35842,6 +36276,7 @@ nonisolated extension Bossanova_V1_DeviceJoinRequest: SwiftProtobuf.Message, Swi
         if _storage._ownerApproverDeviceID != rhs_storage._ownerApproverDeviceID {return false}
         if _storage._ownerApproverUserID != rhs_storage._ownerApproverUserID {return false}
         if _storage._organizationName != rhs_storage._organizationName {return false}
+        if _storage._isSignedIn != rhs_storage._isSignedIn {return false}
         return true
       }
       if !storagesAreEqual {return false}
@@ -36032,7 +36467,7 @@ nonisolated extension Bossanova_V1_ListDeviceRosterRequest: SwiftProtobuf.Messag
 
 nonisolated extension Bossanova_V1_ListDeviceRosterResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".ListDeviceRosterResponse"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}entries\0\u{1}head\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}entries\0\u{1}head\0\u{3}new_device_policy\0\u{3}let_in_device_ids\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -36042,6 +36477,8 @@ nonisolated extension Bossanova_V1_ListDeviceRosterResponse: SwiftProtobuf.Messa
       switch fieldNumber {
       case 1: try { try decoder.decodeRepeatedMessageField(value: &self.entries) }()
       case 2: try { try decoder.decodeSingularMessageField(value: &self._head) }()
+      case 3: try { try decoder.decodeSingularMessageField(value: &self._newDevicePolicy) }()
+      case 4: try { try decoder.decodeRepeatedStringField(value: &self.letInDeviceIds) }()
       default: break
       }
     }
@@ -36058,12 +36495,138 @@ nonisolated extension Bossanova_V1_ListDeviceRosterResponse: SwiftProtobuf.Messa
     try { if let v = self._head {
       try visitor.visitSingularMessageField(value: v, fieldNumber: 2)
     } }()
+    try { if let v = self._newDevicePolicy {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 3)
+    } }()
+    if !self.letInDeviceIds.isEmpty {
+      try visitor.visitRepeatedStringField(value: self.letInDeviceIds, fieldNumber: 4)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Bossanova_V1_ListDeviceRosterResponse, rhs: Bossanova_V1_ListDeviceRosterResponse) -> Bool {
     if lhs.entries != rhs.entries {return false}
     if lhs._head != rhs._head {return false}
+    if lhs._newDevicePolicy != rhs._newDevicePolicy {return false}
+    if lhs.letInDeviceIds != rhs.letInDeviceIds {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Bossanova_V1_NewDevicePolicy: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".NewDevicePolicy"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}revision\0\u{3}is_letting_in\0\u{3}set_at_unix\0\u{3}signer_device_id\0\u{1}signature\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularUInt64Field(value: &self.revision) }()
+      case 2: try { try decoder.decodeSingularBoolField(value: &self.isLettingIn) }()
+      case 3: try { try decoder.decodeSingularUInt64Field(value: &self.setAtUnix) }()
+      case 4: try { try decoder.decodeSingularStringField(value: &self.signerDeviceID) }()
+      case 5: try { try decoder.decodeSingularBytesField(value: &self.signature) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.revision != 0 {
+      try visitor.visitSingularUInt64Field(value: self.revision, fieldNumber: 1)
+    }
+    if self.isLettingIn != false {
+      try visitor.visitSingularBoolField(value: self.isLettingIn, fieldNumber: 2)
+    }
+    if self.setAtUnix != 0 {
+      try visitor.visitSingularUInt64Field(value: self.setAtUnix, fieldNumber: 3)
+    }
+    if !self.signerDeviceID.isEmpty {
+      try visitor.visitSingularStringField(value: self.signerDeviceID, fieldNumber: 4)
+    }
+    if !self.signature.isEmpty {
+      try visitor.visitSingularBytesField(value: self.signature, fieldNumber: 5)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Bossanova_V1_NewDevicePolicy, rhs: Bossanova_V1_NewDevicePolicy) -> Bool {
+    if lhs.revision != rhs.revision {return false}
+    if lhs.isLettingIn != rhs.isLettingIn {return false}
+    if lhs.setAtUnix != rhs.setAtUnix {return false}
+    if lhs.signerDeviceID != rhs.signerDeviceID {return false}
+    if lhs.signature != rhs.signature {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Bossanova_V1_SetNewDevicePolicyRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".SetNewDevicePolicyRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}policy\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularMessageField(value: &self._policy) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    try { if let v = self._policy {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 1)
+    } }()
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Bossanova_V1_SetNewDevicePolicyRequest, rhs: Bossanova_V1_SetNewDevicePolicyRequest) -> Bool {
+    if lhs._policy != rhs._policy {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Bossanova_V1_SetNewDevicePolicyResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".SetNewDevicePolicyResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}policy\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularMessageField(value: &self._policy) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    try { if let v = self._policy {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 1)
+    } }()
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Bossanova_V1_SetNewDevicePolicyResponse, rhs: Bossanova_V1_SetNewDevicePolicyResponse) -> Bool {
+    if lhs._policy != rhs._policy {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -36101,7 +36664,7 @@ nonisolated extension Bossanova_V1_ListDaemonDeviceRosterRequest: SwiftProtobuf.
 
 nonisolated extension Bossanova_V1_ListDaemonDeviceRosterResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".ListDaemonDeviceRosterResponse"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}entries\0\u{1}head\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}entries\0\u{1}head\0\u{3}new_device_policy\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -36111,6 +36674,7 @@ nonisolated extension Bossanova_V1_ListDaemonDeviceRosterResponse: SwiftProtobuf
       switch fieldNumber {
       case 1: try { try decoder.decodeRepeatedMessageField(value: &self.entries) }()
       case 2: try { try decoder.decodeSingularMessageField(value: &self._head) }()
+      case 3: try { try decoder.decodeSingularMessageField(value: &self._newDevicePolicy) }()
       default: break
       }
     }
@@ -36127,12 +36691,16 @@ nonisolated extension Bossanova_V1_ListDaemonDeviceRosterResponse: SwiftProtobuf
     try { if let v = self._head {
       try visitor.visitSingularMessageField(value: v, fieldNumber: 2)
     } }()
+    try { if let v = self._newDevicePolicy {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 3)
+    } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Bossanova_V1_ListDaemonDeviceRosterResponse, rhs: Bossanova_V1_ListDaemonDeviceRosterResponse) -> Bool {
     if lhs.entries != rhs.entries {return false}
     if lhs._head != rhs._head {return false}
+    if lhs._newDevicePolicy != rhs._newDevicePolicy {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -36654,7 +37222,7 @@ nonisolated extension Bossanova_V1_CreateDeviceJoinRequestRequest: SwiftProtobuf
 
 nonisolated extension Bossanova_V1_CreateDeviceJoinRequestResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".CreateDeviceJoinRequestResponse"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}join_request\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}join_request\0\u{3}connected_daemon_ids\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -36663,6 +37231,7 @@ nonisolated extension Bossanova_V1_CreateDeviceJoinRequestResponse: SwiftProtobu
       // enabled. https://github.com/apple/swift-protobuf/issues/1034
       switch fieldNumber {
       case 1: try { try decoder.decodeSingularMessageField(value: &self._joinRequest) }()
+      case 2: try { try decoder.decodeRepeatedStringField(value: &self.connectedDaemonIds) }()
       default: break
       }
     }
@@ -36676,11 +37245,15 @@ nonisolated extension Bossanova_V1_CreateDeviceJoinRequestResponse: SwiftProtobu
     try { if let v = self._joinRequest {
       try visitor.visitSingularMessageField(value: v, fieldNumber: 1)
     } }()
+    if !self.connectedDaemonIds.isEmpty {
+      try visitor.visitRepeatedStringField(value: self.connectedDaemonIds, fieldNumber: 2)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Bossanova_V1_CreateDeviceJoinRequestResponse, rhs: Bossanova_V1_CreateDeviceJoinRequestResponse) -> Bool {
     if lhs._joinRequest != rhs._joinRequest {return false}
+    if lhs.connectedDaemonIds != rhs.connectedDaemonIds {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -37356,7 +37929,7 @@ nonisolated extension Bossanova_V1_CompleteDeviceJoinRequestResponse: SwiftProto
 
 nonisolated extension Bossanova_V1_CompleteDaemonDeviceJoinRequestRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".CompleteDaemonDeviceJoinRequestRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}is_let_in_by_sign_in\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -37365,6 +37938,7 @@ nonisolated extension Bossanova_V1_CompleteDaemonDeviceJoinRequestRequest: Swift
       // enabled. https://github.com/apple/swift-protobuf/issues/1034
       switch fieldNumber {
       case 1: try { try decoder.decodeSingularStringField(value: &self.id) }()
+      case 2: try { try decoder.decodeSingularBoolField(value: &self.isLetInBySignIn) }()
       default: break
       }
     }
@@ -37374,11 +37948,15 @@ nonisolated extension Bossanova_V1_CompleteDaemonDeviceJoinRequestRequest: Swift
     if !self.id.isEmpty {
       try visitor.visitSingularStringField(value: self.id, fieldNumber: 1)
     }
+    if self.isLetInBySignIn != false {
+      try visitor.visitSingularBoolField(value: self.isLetInBySignIn, fieldNumber: 2)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Bossanova_V1_CompleteDaemonDeviceJoinRequestRequest, rhs: Bossanova_V1_CompleteDaemonDeviceJoinRequestRequest) -> Bool {
     if lhs.id != rhs.id {return false}
+    if lhs.isLetInBySignIn != rhs.isLetInBySignIn {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

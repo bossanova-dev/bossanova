@@ -30,8 +30,17 @@ const (
 	ResetPending = "reset_pending"
 )
 
+// Listing is what the cloud holds of a roster.
+type Listing struct {
+	// Records are the entries from the sequence number asked for.
+	Records []core.Record
+	Head    *core.Head
+	// NewDevicePolicy is unverified, and nil when nobody changed it.
+	NewDevicePolicy *core.SignedNewDevicePolicy
+}
+
 type Remote interface {
-	List(context.Context, uint64) ([]core.Record, *core.Head, error)
+	List(context.Context, uint64) (Listing, error)
 	Append(context.Context, core.Record, *core.Head) error
 }
 
@@ -84,21 +93,25 @@ type Status struct {
 }
 
 type Service struct {
-	cfg            Config
-	joins          joinState
-	id             string
-	syncMu         sync.Mutex
-	loaded         bool
-	scope          Scope
-	snapshot       domain.DeviceRosterSnapshot
-	mu             sync.RWMutex
-	roster         *core.Roster
-	rosterScope    Scope
-	status         Status
-	subscribers    map[string]map[chan struct{}]struct{}
-	pending        map[string]struct{}
-	refresh        chan struct{}
-	ownerJoinCheck chan struct{}
+	cfg      Config
+	joins    joinState
+	id       string
+	syncMu   sync.Mutex
+	loaded   bool
+	scope    Scope
+	snapshot domain.DeviceRosterSnapshot
+	mu       sync.RWMutex
+	roster   *core.Roster
+	letsIn   bool
+	// firstListed says when this computer first listed each request it may be
+	// letting in, so that a person is asked only once that took too long.
+	firstListed map[string]time.Time
+	rosterScope Scope
+	status      Status
+	subscribers map[string]map[chan struct{}]struct{}
+	pending     map[string]struct{}
+	refresh     chan struct{}
+	joinCheck   chan struct{}
 	// syncErr is the last periodic sync's error, nil after a clean sync.
 	syncErr error
 }
@@ -112,7 +125,7 @@ func New(cfg Config) (*Service, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Service{joins: joinState{requester: make(map[string]joinExchange), approver: make(map[string]joinExchange)}, cfg: cfg, id: id, status: Status{State: Unverified}, subscribers: make(map[string]map[chan struct{}]struct{}), pending: make(map[string]struct{}), refresh: make(chan struct{}, 1), ownerJoinCheck: make(chan struct{}, 1)}, nil
+	return &Service{joins: joinState{requester: make(map[string]joinExchange), approver: make(map[string]joinExchange)}, cfg: cfg, id: id, status: Status{State: Unverified}, subscribers: make(map[string]map[chan struct{}]struct{}), pending: make(map[string]struct{}), refresh: make(chan struct{}, 1), joinCheck: make(chan struct{}, 1)}, nil
 }
 
 func (s *Service) Status() Status { s.mu.RLock(); defer s.mu.RUnlock(); return s.status }
@@ -164,7 +177,7 @@ func (s *Service) RecordJoinRequest(id string) {
 	s.pending[id] = struct{}{}
 	s.mu.Unlock()
 	select {
-	case s.ownerJoinCheck <- struct{}{}:
+	case s.joinCheck <- struct{}{}:
 	default:
 	}
 }
@@ -195,7 +208,7 @@ func (s *Service) Run(ctx context.Context) {
 			s.mu.Unlock()
 		}
 		if s.Status().State == Member {
-			s.processOwnerApprovedJoins(callCtx)
+			s.processJoins(callCtx)
 		}
 		s.ensureJoinRequest(callCtx)
 		s.logApprovalWait()
@@ -209,10 +222,10 @@ func (s *Service) Run(ctx context.Context) {
 			syncRoster()
 		case <-s.refresh:
 			syncRoster()
-		case <-s.ownerJoinCheck:
+		case <-s.joinCheck:
 			if s.Status().State == Member {
 				callCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
-				s.processOwnerApprovedJoins(callCtx)
+				s.processJoins(callCtx)
 				cancel()
 			}
 		case <-joinTicker.C:

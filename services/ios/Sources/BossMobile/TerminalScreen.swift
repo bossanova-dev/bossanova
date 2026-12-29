@@ -76,8 +76,8 @@ private struct LiveTerminal: View {
     .overlay {
       if let d = untrusted {
         let name = d.quotedName(machines)
-        EmptyNote(title: "Confirm \(name)", message: "This iPhone is approved, but hasn’t confirmed \(name) yet. Confirm it once to open its terminals.", icon: .key) {
-          Button("Confirm \(name)…") { model.confirmingComputer = d }.buttonStyle(.pillPrimary)
+        EmptyNote(title: "Check \(name)", message: "Its key changed since this iPhone confirmed it. Check it once to open its terminals.", icon: .key) {
+          Button("Check \(name)…") { model.confirmingComputer = d }.buttonStyle(.pillPrimary)
         }
         .background(Token.bg)
       }

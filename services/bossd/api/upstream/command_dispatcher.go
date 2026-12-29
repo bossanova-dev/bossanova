@@ -127,6 +127,8 @@ func (c *StreamClient) dispatchCommand(
 		return c.dispatchListAccounts(ctx, cmdID, cmd.GetListAccounts(), outbound)
 	case *pb.OrchestratorCommand_GetRepoSetup:
 		return c.dispatchGetRepoSetup(ctx, cmdID, cmd.GetGetRepoSetup(), outbound)
+	case *pb.OrchestratorCommand_GetMergeOrder, *pb.OrchestratorCommand_RunMergeOrder:
+		return c.dispatchMergeOrder(ctx, cmdID, cmd, outbound)
 	case *pb.OrchestratorCommand_GetRepo:
 		return c.dispatchGetRepo(ctx, cmdID, cmd.GetGetRepo(), outbound)
 	case *pb.OrchestratorCommand_UpdateRepo:

@@ -142,6 +142,7 @@ func (r *cloudRedactor) redactContent(ctx context.Context, obj proto.Message) bo
 			value.Reason = ""
 			value.HeldReplies = nil
 			value.CanHoldReplies = false
+			value.AgentOptions, value.AgentLimit = nil, nil
 			value.SealedBody = nil
 			withoutRevision(value)
 			return true

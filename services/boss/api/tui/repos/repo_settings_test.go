@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
-	"slices"
 	"strings"
 	"testing"
 
@@ -234,7 +233,7 @@ func TestRepoSettings_GitHubActionLabels(t *testing.T) {
 	if !strings.Contains(view, "[g]ithub app") {
 		t.Fatalf("expected github app action; view:\n%s", view)
 	}
-	if strings.Contains(view, "[g] connect Github") {
+	if strings.Contains(view, githubMakeInstant) {
 		t.Fatalf("did not expect connect action for installed repo; view:\n%s", view)
 	}
 }
@@ -273,7 +272,7 @@ func TestRepoSettings_GitHubConnectPromptOpensInstallURL(t *testing.T) {
 	if cmd != nil {
 		t.Fatal("expected prompt before opening GitHub App URL")
 	}
-	if !strings.Contains(m.View().Content, "Install the Bossanova Github App on freshclaim/widgets?") {
+	if !strings.Contains(m.View().Content, "Install the Bossanova GitHub App on freshclaim/widgets?") {
 		t.Fatalf("expected GitHub App prompt; view:\n%s", m.View().Content)
 	}
 
@@ -550,39 +549,6 @@ func TestRepoSettings_ArchiveSessionsAfterMergeToggle(t *testing.T) {
 	}
 }
 
-// TestRepoSettings_MissingWebhooksHint pins where an operator wondering why a
-// merge did not archive finds the answer: directly under the archive toggle,
-// and only for a repo the daemon flags.
-func TestRepoSettings_MissingWebhooksHint(t *testing.T) {
-	render := func(missing bool) []string {
-		t.Helper()
-		stub := &stubRepoClient{repos: []*pb.Repo{{
-			Id:                              "repo-1",
-			DisplayName:                     "gigantic",
-			ShouldArchiveSessionsAfterMerge: true,
-			IsMissingWebhooks:               missing,
-		}}}
-		m := initSettings(t, stub)
-		updated, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
-		return strings.Split(stripANSI(updated.(RepoSettingsModel).View().Content), "\n")
-	}
-
-	lines := render(true)
-	archive := slices.IndexFunc(lines, func(l string) bool { return strings.Contains(l, "Archive sessions after merging PRs") })
-	if archive < 0 || archive+1 >= len(lines) {
-		t.Fatalf("archive toggle not rendered:\n%s", strings.Join(lines, "\n"))
-	}
-	if got := strings.TrimSpace(lines[archive+1]); got != missingWebhooksHint {
-		t.Fatalf("line under the archive toggle = %q, want the missing-webhooks hint:\n%s", got, strings.Join(lines, "\n"))
-	}
-
-	for _, l := range render(false) {
-		if strings.Contains(l, "webhooks") {
-			t.Fatalf("hint rendered for a repo the daemon did not flag: %q", l)
-		}
-	}
-}
-
 func TestRepoSettings_UnverifiedInstallationHint(t *testing.T) {
 	for _, tc := range []struct {
 		name         string
@@ -611,12 +577,12 @@ func TestRepoSettings_UnverifiedInstallationHint(t *testing.T) {
 			updated, _ := m.Update(tea.WindowSizeMsg{Width: 160, Height: 40})
 			m = updated.(RepoSettingsModel)
 			out := stripANSI(m.View().Content)
-			hint := fmt.Sprintf(unverifiedInstallationHint, tc.account)
+			hint := fmt.Sprintf("Instant updates are paused until an admin of %s confirms them on GitHub", tc.account)
 			if tc.wantReverify {
-				if !strings.Contains(out, hint) || strings.Contains(out, missingWebhooksHint) {
+				if !strings.Contains(out, hint) || strings.Contains(out, githubUpdatesAskedHint) {
 					t.Fatalf("expected matching installation hint instead of generic hint:\n%s", out)
 				}
-				if m.githubAppActionLabel() != reverifyGitHubAppAction || !strings.Contains(out, reverifyGitHubAppAction) {
+				if m.githubAppActionLabel() != githubConfirm || !strings.Contains(out, githubConfirm) {
 					t.Fatalf("expected re-verification action:\n%s", out)
 				}
 				updated, cmd := m.Update(tea.KeyPressMsg{Code: 'g', Text: "g"})
@@ -631,39 +597,13 @@ func TestRepoSettings_UnverifiedInstallationHint(t *testing.T) {
 				}
 				updated, _ = m.Update(repoSettingsGitHubStatusMsg{})
 				m = updated.(RepoSettingsModel)
-				if m.githubAppActionLabel() == reverifyGitHubAppAction {
+				if m.githubAppActionLabel() == githubConfirm {
 					t.Fatal("installation no longer in response should clear re-verification state")
 				}
-			} else if !strings.Contains(out, missingWebhooksHint) || strings.Contains(out, hint) || m.githubAppActionLabel() == reverifyGitHubAppAction {
+			} else if strings.Contains(out, githubUpdatesAskedHint) != (tc.name != "other host") || strings.Contains(out, hint) || m.githubAppActionLabel() == githubConfirm {
 				t.Fatalf("nonmatching installation should keep the generic hint and action:\n%s", out)
 			}
 		})
-	}
-}
-
-// TestRepoSettings_MissingWebhooksHintSurvivesAToggle pins that flipping the
-// archive toggle, the first thing an operator tries, keeps the hint: the view
-// adopts the saved repo the daemon returns, which carries the live flag.
-func TestRepoSettings_MissingWebhooksHintSurvivesAToggle(t *testing.T) {
-	flagged := func(archive bool) *pb.Repo {
-		return &pb.Repo{Id: "repo-1", DisplayName: "gigantic", ShouldArchiveSessionsAfterMerge: archive, IsMissingWebhooks: true}
-	}
-	stub := &stubRepoClient{repos: []*pb.Repo{flagged(true)}, updated: flagged(false)}
-	m := initSettings(t, stub)
-	updated, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
-	m = updated.(RepoSettingsModel)
-
-	cursorToRow(t, &m, repoSettingsRowShouldArchiveSessionsAfterMerge)
-	updated, cmd := m.activateRow()
-	m = updated.(RepoSettingsModel)
-	if cmd == nil {
-		t.Fatal("activateRow returned a nil cmd; expected an UpdateRepo save")
-	}
-	updated, _ = m.Update(cmd())
-	m = updated.(RepoSettingsModel)
-
-	if out := stripANSI(m.View().Content); !strings.Contains(out, missingWebhooksHint) {
-		t.Fatalf("hint gone after toggling archive-after-merge:\n%s", out)
 	}
 }
 

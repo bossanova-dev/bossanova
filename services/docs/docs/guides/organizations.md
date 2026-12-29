@@ -70,12 +70,12 @@ Notes have a switch of their own. See [Notes](/guides/notes).
 
 ## Connect GitHub {#github}
 
-With the Bossanova app for GitHub, changes on a pull request arrive right away instead of after a few minutes. [Triggers](/guides/inbound-triggers#github) need it.
+With the Bossanova app for GitHub, changes on a pull request show right away instead of within a minute. [Triggers](/guides/inbound-triggers#github) need it.
 
 1. In [the web app](https://app.bossanova.dev), open **Settings**, **Repositories** and choose the project.
-2. Choose **Link to GitHub** and pick the repositories it may see.
+2. Next to **GitHub updates**, choose **Make it instant** and pick the repositories it may see.
 
-<Screenshot src="connect-github" alt="The button that links a project to GitHub" />
+<Screenshot src="github-updates" alt="The settings of a project. GitHub updates show within a minute, and a button makes them instant" />
 
 If your GitHub organization doesn't let you install apps, GitHub asks an administrator for you.
 

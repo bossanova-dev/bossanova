@@ -494,6 +494,7 @@ func (s *SQLiteSessionStore) Update(ctx context.Context, id string, params Updat
 	}
 	arg.WorktreePath = params.WorktreePath
 	arg.BranchName = params.BranchName
+	arg.BaseBranch = params.BaseBranch
 	arg.SetAgentSessionID = params.AgentSessionID != nil
 	if params.AgentSessionID != nil {
 		arg.AgentSessionID = *params.AgentSessionID
@@ -511,6 +512,10 @@ func (s *SQLiteSessionStore) Update(ctx context.Context, id string, params Updat
 		arg.TrackerID = *params.TrackerID
 	}
 	arg.EpicTrackerID = params.EpicTrackerID
+	arg.SetSplitFromSessionID = params.SplitFromSessionID != nil
+	if params.SplitFromSessionID != nil {
+		arg.SplitFromSessionID = *params.SplitFromSessionID
+	}
 	arg.SetTrackerUrl = params.TrackerURL != nil
 	if params.TrackerURL != nil {
 		arg.TrackerUrl = *params.TrackerURL
@@ -845,6 +850,7 @@ func sessionFromRow(row sqlcgen.Session) *domain.Session {
 		IsOrchestrator:              row.IsOrchestrator,
 		ParentSessionID:             row.ParentSessionID,
 		EpicTrackerID:               row.EpicTrackerID,
+		SplitFromSessionID:          row.SplitFromSessionID,
 		ParentTrackerID:             row.ParentTrackerID,
 		Detach:                      row.IsDetached,
 		DisplayIntent:               clampInt32(int(row.DisplayIntent)),

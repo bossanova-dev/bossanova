@@ -39,6 +39,7 @@ struct NewChatSheet: View {
         .padding(.horizontal, Phone.gutter)
         .padding(.bottom, Scale.sp10)
       }
+      .closesKeyboard()
     }
     .task {
       isFocused = true
@@ -194,6 +195,7 @@ private struct NewSessionComposer: View {
       .padding(.horizontal, Phone.gutter)
       .padding(.vertical, Scale.sp10)
     }
+    .closesKeyboard()
     .interactiveDismissDisabled(isCreating)
     .task(id: "\(kind.rawValue)|\(repo?.id ?? "")|\(machine ?? "")|\(issueQuery)") { await loadOptions() }
     .task(id: machine) {

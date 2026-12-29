@@ -82,13 +82,15 @@ Tickets, comments and web pages can hold instructions for your agent. An agent m
 
 ## From other devices {#devices}
 
-Chats and terminals are encrypted between your devices. Our server passes them on and can't read them. A new device can do nothing before [you approve it](/computers/devices), even if somebody has your password.
+Chats and terminals are encrypted between your devices. Our server passes them on and doesn't have the key.
+
+A new device gets in as soon as you sign in on it, and you get an email about it. So whoever can sign in as you can read your sessions and type in them. To prevent that, [turn it off](/computers/devices#ask-first). Then a new device can do nothing before you approve it, even if somebody has your password.
 
 On the computer itself you decide [what the cloud may do](/reference/settings#cloud-control): everything, only look, or almost nothing. That can't be changed from afar.
 
 ### API tokens {#tokens}
 
-A token can do what you chose when you made it. Give it only what it needs, and an end date. If one gets out, delete it under **Settings**, **Security & access**. A token alone can't read your chats. That takes an approved device too.
+A token can do what you chose when you made it. Give it only what it needs, and an end date. If one gets out, delete it under **Settings**, **Security & access**. A token alone can't read your chats, and it can't add a device by itself. That takes an approved device too.
 
 ## Logins and keys {#secrets}
 

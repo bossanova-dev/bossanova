@@ -55,13 +55,13 @@ public struct SidebarView: View {
           SidebarSection(title: "Orchestrators", isOpen: $orchestratorsOpen) {
             ForEach(orchestrators) { row in
               SidebarRow(
-                title: row.session.displayTitle, count: row.askCount > 0 ? row.askCount : nil,
+                title: row.session.displayTitle, isLoading: row.session.isNameLoading, count: row.askCount > 0 ? row.askCount : nil,
                 isBusy: row.askCount == 0 && row.isWorking,
                 isSelected: model.selectedSessionID == row.id && !model.isTrashShown
               ) {
                 model.openCoordinator(of: row.session)
               }
-              .help(row.session.displayTitle)
+              .help(row.session.isNameLoading ? "" : row.session.displayTitle)
               .accessibilityValue(row.askCount > 0 ? "Needs you" : row.isWorking ? "Working" : "")
             }
           }
@@ -253,6 +253,8 @@ struct SidebarSection<Rows: View>: View {
 /// first where it has one, its count at the trailing edge, on `--active` while it is the one picked.
 struct SidebarRow: View {
   let title: String
+  /// Its name is on its way, and a bar stands in for it.
+  var isLoading = false
   var icon: WebIconName?
   let count: Int?
   /// Spins at the trailing edge while the row's session works.
@@ -267,10 +269,14 @@ struct SidebarRow: View {
         if let icon {
           Image(web: icon, size: Scale.iconMd).foregroundStyle(isSelected ? Palette.title : Palette.secondary)
         }
-        Text(title)
-          .font(.system(size: Scale.fsSmall, weight: .medium))
-          .foregroundStyle(isSelected || isHovered ? Palette.title : Palette.secondary)
-          .lineLimit(1)
+        if isLoading {
+          LoadingName(seed: title)
+        } else {
+          Text(title)
+            .font(.system(size: Scale.fsSmall, weight: .medium))
+            .foregroundStyle(isSelected || isHovered ? Palette.title : Palette.secondary)
+            .lineLimit(1)
+        }
         Spacer(minLength: Scale.sp4)
         if isBusy {
           SpinningIcon(name: .spin, size: Scale.iconXs, color: Palette.secondary)

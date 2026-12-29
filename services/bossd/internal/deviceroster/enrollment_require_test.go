@@ -45,11 +45,11 @@ func (r *enrollmentOnlyJoinRelay) Respond(ctx context.Context, id string, step J
 	return r.base.Respond(ctx, id, step)
 }
 
-func (r *enrollmentOnlyJoinRelay) Complete(ctx context.Context, id string) (JoinRequest, error) {
+func (r *enrollmentOnlyJoinRelay) Complete(ctx context.Context, id string, isLetInBySignIn bool) (JoinRequest, error) {
 	if !r.approved() {
 		return JoinRequest{}, errDeviceNotApproved
 	}
-	return r.base.Complete(ctx, id)
+	return r.base.Complete(ctx, id, isLetInBySignIn)
 }
 
 func isActiveOnRosterRelay(relay *rosterRelay, deviceID string) bool {
@@ -79,7 +79,7 @@ func TestBossdEnrollmentUnderRequire_DeviceRoster_AC300701(t *testing.T) {
 		}
 		svc.cfg.JoinRemote = restricted
 
-		svc.processOwnerApprovedJoins(ctx)
+		svc.processJoins(ctx)
 		if restricted.listRefusals.Load() != 1 {
 			t.Fatalf("listRefusals = %d, want 1", restricted.listRefusals.Load())
 		}
@@ -122,7 +122,7 @@ func TestBossdEnrollmentUnderRequire_DeviceRoster_AC300701(t *testing.T) {
 			if err != nil {
 				t.Fatalf("peer RequestJoin under require: %v", err)
 			}
-			peer.processOwnerApprovedJoins(ctx)
+			peer.processJoins(ctx)
 			if restricted.listRefusals.Load() != 1 {
 				t.Fatalf("listRefusals = %d, want 1", restricted.listRefusals.Load())
 			}
@@ -175,7 +175,7 @@ func TestBossdEnrollmentUnderRequire_DeviceRoster_AC300701(t *testing.T) {
 		}
 		fresh.cfg.JoinRemote = restricted
 
-		fresh.processOwnerApprovedJoins(ctx)
+		fresh.processJoins(ctx)
 		if restricted.listRefusals.Load() != 1 {
 			t.Fatalf("listRefusals = %d, want 1", restricted.listRefusals.Load())
 		}

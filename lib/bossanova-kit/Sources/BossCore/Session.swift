@@ -201,6 +201,20 @@ public struct Session: Sendable, Equatable, Identifiable, Codable {
   public var callerUserID: String = ""
   /// The account its machine is signed in to.
   public var ownerUserID: String = ""
+  /// Its names are encrypted, and the key to them is on its way to this device. Not stored: a list
+  /// read from disk is replaced by one that knows.
+  public var isNameLoading = false
+
+  private enum CodingKeys: String, CodingKey {
+    case id, title, repoID, repoDisplayName, repoOriginURL, organizationID, daemonID, branchName, baseBranch, prNumber
+    case prURL, prAuthorLogin, prTargetBranch, prHeadSHA, prProofDigest, prProofURL, prProofHeadSHA, verifyParkKind
+    case verifyParkCodes, prAddedLines, prDeletedLines, prChangedFiles, checks, mergedConfidence, trackerID
+    case trackerURL, agentName, model, hasActiveChat, chatCount, workingChatCount, displayLabel, displayIntent
+    case displaySpinner, attention, labels, serviceLinks, hasServeCommand, isServeRunning, serveError, archivePending
+    case isMerging, snoozedUntilChange, snooze, createdAt, updatedAt, agentActiveAt, archivedAt, accountID
+    case isOrchestrator, isRepairPaused, prState, autoArchiveReason, autoArchiveHold, parentSessionID, parentTrackerID
+    case parentArchivedMergedCount, isStateMerged, humanTasks, callerUserID, ownerUserID
+  }
 
   public init(
     id: String, title: String, repoID: String = "", repoDisplayName: String = "",

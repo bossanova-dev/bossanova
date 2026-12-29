@@ -109,6 +109,22 @@ func (l *Lifecycle) startBackgroundDraftPR(ctx context.Context, sessionID, workt
 	return done
 }
 
+// OpenDraftPR opens a draft pull request for the branch a started session has
+// moved to, and returns once it exists. A failure is recorded on the session
+// and retried like that of its first one.
+func (l *Lifecycle) OpenDraftPR(ctx context.Context, sessionID string) error {
+	sess, err := l.sessions.Get(ctx, sessionID)
+	if err != nil {
+		return fmt.Errorf("get session: %w", err)
+	}
+	select {
+	case <-l.startBackgroundDraftPR(ctx, sessionID, sess.WorktreePath, sess.BranchName):
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
 // runBackgroundDraftPR is the body of the tracked background step. It re-reads
 // the session and repo rather than reusing StartSession's copies: the row is the
 // source of truth, it may have changed while the agent was starting (a rename

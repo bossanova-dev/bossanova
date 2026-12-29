@@ -227,7 +227,8 @@ func (s *Server) BuildInteractiveCommand(_ context.Context, req *bossanovav1.Bui
 		return nil, err
 	}
 	args := []string{"opencode"}
-	if req.GetResume() && req.GetSessionId() != "" {
+	isResumed := req.GetResume() && req.GetSessionId() != ""
+	if isResumed {
 		args = append(args, "--session", req.GetSessionId())
 	}
 	if s.runner == nil || s.runner.dangerouslySkipPermissions || !autoPermissionSupported(s.runner.cliVersion) {
@@ -245,7 +246,11 @@ func (s *Server) BuildInteractiveCommand(_ context.Context, req *bossanovav1.Bui
 		args = append(args, "--model", model)
 	}
 
-	initialInput := opencodeInitialInput(req)
+	initialInput := ""
+	// With --session, OpenCode 1.19.6 ignores --prompt: bossd types the input.
+	if !isResumed {
+		initialInput = opencodeInitialInput(req)
+	}
 	appendSystemPromptSupport := bossanovav1.AppendSystemPromptSupport_APPEND_SYSTEM_PROMPT_SUPPORT_NONE
 	if req.GetAppendSystemPrompt() != "" && initialInput != "" {
 		appendSystemPromptSupport = bossanovav1.AppendSystemPromptSupport_APPEND_SYSTEM_PROMPT_SUPPORT_IN_ARGV
@@ -290,6 +295,8 @@ func opencodeInitialInput(req *bossanovav1.BuildInteractiveCommandRequest) strin
 		return ""
 	}
 	if context := req.GetAppendSystemPrompt(); context != "" {
+		// The tag keeps it out of the conversation people read.
+		context = "<system-reminder>\n" + context + "\n</system-reminder>"
 		// OpenCode recognizes a custom command only when the prompt starts with
 		// its slash prefix. Keep the command first while still carrying the
 		// daemon context in the same argv prompt.
@@ -317,14 +324,26 @@ func (s *Server) ResolveInteractiveSessionID(_ context.Context, req *bossanovav1
 	}, nil
 }
 
-// ReadTranscript reports no readable transcript file: opencode keeps conversation
-// state in its shared SQLite store, not a per-session transcript FILE the daemon
-// can tail (the codex/claude twins read JSONL rollout files; opencode has none).
-// TranscriptExists/LastTurnIsUser answer the daemon's liveness questions off the
-// SQLite store instead. Returns an empty-but-valid response (Exists=false) rather
-// than a gRPC error so the daemon's transcript reads degrade gracefully.
-func (s *Server) ReadTranscript(_ context.Context, _ *bossanovav1.ReadTranscriptRequest) (*bossanovav1.ReadTranscriptResponse, error) {
-	return &bossanovav1.ReadTranscriptResponse{Exists: false}, nil
+// ReadTranscript reads a session's conversation from opencode's database.
+func (s *Server) ReadTranscript(ctx context.Context, req *bossanovav1.ReadTranscriptRequest) (*bossanovav1.ReadTranscriptResponse, error) {
+	id := req.GetAgentSessionId()
+	if !s.store.TranscriptExists(id) {
+		return &bossanovav1.ReadTranscriptResponse{}, nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, transcriptTimeout)
+	defer cancel()
+	// Read before the messages, so one written in between is read again.
+	revision := s.store.revision(ctx, id)
+	if revision != "" && revision == req.GetKnownRevision() {
+		return &bossanovav1.ReadTranscriptResponse{Revision: revision}, nil
+	}
+	c, err := s.store.readConversation(ctx, id, req.GetWorkDir(), req.GetShouldIncludeActivity(), int(req.GetMaxMessages()))
+	if err != nil {
+		return nil, status.Errorf(codes.Internal, "read transcript: %v", err)
+	}
+	return &bossanovav1.ReadTranscriptResponse{
+		Messages: c.messages, FinalAssistantText: c.finalAssistant, Exists: true, Revision: revision, LastTurnErrorMessage: c.turnError,
+	}, nil
 }
 
 // --- Hook config: empty-but-valid, unsupported ---

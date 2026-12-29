@@ -21,12 +21,9 @@ import (
 
 // --- Repo List View ---
 
-// missingWebhooksHint explains Repo.is_missing_webhooks in repo settings; the
-// list marks the same repos with missingWebhooksLabel.
-const (
-	missingWebhooksHint  = "Polling only — no GitHub webhooks received (is the Bossanova app installed on this repo?)"
-	missingWebhooksLabel = "no webhooks"
-)
+// missingWebhooksLabel marks a repo whose webhooks do not reach this machine
+// (Repo.is_missing_webhooks); its settings say why.
+const missingWebhooksLabel = "updates within a minute"
 
 // RepoListLoadedMsg carries repos for the list view.
 type RepoListLoadedMsg struct {
@@ -120,7 +117,7 @@ func (m *RepoListModel) buildTable() {
 		{Col: table.Column{Title: "NAME", Width: display.MaxColWidth("NAME", names, 30) + ui.TableColumnSep}, Priority: 0, MinWidth: 1},
 		{Col: table.Column{Title: "PATH", Width: display.MaxColWidth("PATH", paths, 60) + ui.TableColumnSep}, Priority: 2, MinWidth: 1},
 		// The status column is unlabelled: it holds only the transient
-		// "deleting" spinner and the rare "no webhooks" marker, so a permanent
+		// "deleting" spinner and the rare missing-webhooks marker, so a permanent
 		// STATUS heading advertises a column that is blank in the steady state.
 		// Width still sizes against the header text so the reserved space (and
 		// the fit priority) is unchanged.

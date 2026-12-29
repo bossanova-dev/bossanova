@@ -367,6 +367,32 @@ func PluginEnabledForSettings(s Settings, name string) bool {
 	return false
 }
 
+// builtInAgents are the agents every install carries a plugin for, as fresh settings switch on.
+var builtInAgents = []string{"claude", "codex", "antigravity", "grok"}
+
+// IsBuiltInAgent reports whether name is one of the agents every install carries.
+func IsBuiltInAgent(name string) bool { return slices.Contains(builtInAgents, name) }
+
+// TurnOnAgentsWhenAllOff returns cfgs with the built-in agents switched on when no agent of any
+// kind is, and the names it switched on. With one agent on, the others stay as the person left them.
+func TurnOnAgentsWhenAllOff(cfgs []PluginConfig, s Settings) ([]PluginConfig, []string) {
+	gated, _ := ApplyExperimentalPluginGate(cfgs, s.ExperimentalPlugins)
+	for _, c := range gated {
+		if c.Enabled && (IsBuiltInAgent(c.Name) || IsACPAgent(c) || IsExperimentalPlugin(c.Name)) {
+			return cfgs, nil
+		}
+	}
+	next := slices.Clone(cfgs)
+	var on []string
+	for i := range next {
+		if IsBuiltInAgent(next[i].Name) {
+			next[i].Enabled = true
+			on = append(on, next[i].Name)
+		}
+	}
+	return next, on
+}
+
 // FilterNonDiscoverablePlugins drops any entry that names a non-discoverable
 // plugin (see nonDiscoverablePlugins), returning the filtered slice and the
 // names that were removed. PluginConfig.Name holds the binary name without the

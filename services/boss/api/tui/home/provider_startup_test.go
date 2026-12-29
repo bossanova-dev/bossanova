@@ -44,9 +44,9 @@ func TestPlanProviderStartupBlocksWhenNoProviderCommandsAreInstalled(t *testing.
 	if plan.Kind != ProviderStartupBlock {
 		t.Fatalf("Kind = %v, want ProviderStartupBlock", plan.Kind)
 	}
-	assertPluginEnabled(t, plan.Settings, "claude", false)
-	assertPluginEnabled(t, plan.Settings, "codex", false)
-	assertPluginEnabled(t, plan.Settings, "linear", true)
+	// An agent installed later has to be able to start.
+	assertPluginEnabled(t, plan.Settings, "claude", true)
+	assertPluginEnabled(t, plan.Settings, "codex", true)
 }
 
 func TestPlanProviderStartupAutoEnablesSingleInstalledProvider(t *testing.T) {

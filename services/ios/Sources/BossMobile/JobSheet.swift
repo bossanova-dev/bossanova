@@ -84,6 +84,7 @@ struct JobSheet: View {
       if !isNew, !readOnly { RowButton("Delete schedule…", isDanger: true) { isDeleteShown = true } }
     }
     .toolbar { SaveButton(title: isNew ? "Add" : "Save", isShown: !readOnly, isOff: !canSave, isBusy: isWorking, action: save) }
+    .closesKeyboard()
     .onChange(of: job.machineID) {
       if isNew, !machineRepos.contains(where: { $0.id == job.repoID }) { job.repoID = machineRepos.first?.id ?? "" }
       job.machineName = machines.first { $0.id == job.machineID }?.hostname ?? job.machineName

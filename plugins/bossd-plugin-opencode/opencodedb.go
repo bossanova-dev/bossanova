@@ -53,6 +53,9 @@ import (
 	_ "modernc.org/sqlite"
 )
 
+// transcriptTimeout bounds reading a whole conversation, which may be long.
+const transcriptTimeout = 10 * time.Second
+
 // dbPathTimeout bounds the one-shot `opencode db path` subprocess. A status RPC
 // must never block, so the resolver gives the binary a short window and
 // degrades to env/XDG resolution if it does not answer.

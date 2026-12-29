@@ -362,3 +362,34 @@ for (const [name, tracker, pattern] of [
     )
   })
 }
+
+test('--stack starts on the open pull request the ticket needs, not beside it @boss-skills.AC559303', async () => {
+  const open = {
+    state: 'OPEN',
+    isDraft: false,
+    green: true,
+    files: ['src/other.mjs'],
+    headRefName: 'root',
+    baseRefName: 'main',
+  }
+  const tracker = {
+    readBlockers: async () => [
+      { id: 'TASK-1', description: '', blockers: [blocker('ROOT', [url])] },
+    ],
+  }
+  const run = async (repo) => {
+    let output = ''
+    await main(['--id', 'TASK-1', '--mode', 'selection', '--stack'], {
+      tracker,
+      prLookup: async () => open,
+      stdout: { write: (text) => (output += text) },
+      stack: { repo, prByHead: () => null },
+    })
+    return JSON.parse(output)
+  }
+  const row = await run('example/project')
+  assert.equal(row.verdict, 'unblocked')
+  assert.deepEqual(row.stackOn, { id: 'ROOT', pr: url, number: 12, also: [] })
+  assert.deepEqual(row.softCleared, [])
+  assert.equal((await run('example/other')).verdict, 'blocked')
+})

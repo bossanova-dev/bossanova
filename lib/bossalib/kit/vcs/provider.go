@@ -5,6 +5,8 @@ package vcs
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strings"
 	"time"
 
 	"github.com/rs/zerolog"
@@ -55,7 +57,8 @@ type Provider interface {
 	// MergePR merges a pull/merge request. opts.Strategy is "merge",
 	// "rebase", or "squash" (empty defaults to "merge"). When
 	// opts.ExpectedHeadSHA is set the remote refuses the merge unless the PR
-	// head is exactly that commit, and the refusal wraps ErrHeadMismatch.
+	// head is exactly that commit, and the refusal wraps ErrHeadMismatch. A PR
+	// stacked on open ones is refused with a *StackedBelowError.
 	MergePR(ctx context.Context, repoPath string, prID int, opts MergePROpts) error
 
 	// UpdatePRTitle updates the title of an existing pull/merge request.
@@ -288,6 +291,38 @@ var ErrHeadMismatch = errors.New("HEAD_MISMATCH")
 
 // ErrNoVerdict means the pinned head has neither a verify pass nor an approval recorded in this merge.
 var ErrNoVerdict = errors.New("NO_VERDICT")
+
+// ErrStacksUnsupported means the repository's host has no stacked pull requests.
+var ErrStacksUnsupported = errors.New("stacked pull requests are not available for this repository")
+
+// PRStacker is an optional Provider capability: arrange open pull requests
+// into stacks. Callers type-assert and skip when it is absent.
+type PRStacker interface {
+	// SetPRBase changes the branch a pull request merges into, taking it out
+	// of the stack it was in together with everything above it.
+	SetPRBase(ctx context.Context, repoPath string, prID int, base string) error
+	// JoinStack puts prID, with whatever is stacked on it, directly above
+	// below. It does nothing when both are already in one stack or another
+	// pull request already continues below, and returns ErrStacksUnsupported
+	// where there are no stacks.
+	JoinStack(ctx context.Context, repoPath string, below, prID int) error
+}
+
+// StackedBelowError refuses to merge a pull request that sits above open ones
+// in its stack: the provider would merge those too, and nobody checked them in
+// this merge.
+type StackedBelowError struct {
+	PR    int
+	Below []int // bottom first
+}
+
+func (e *StackedBelowError) Error() string {
+	names := make([]string, len(e.Below))
+	for i, n := range e.Below {
+		names[i] = fmt.Sprintf("#%d", n)
+	}
+	return fmt.Sprintf("STACKED_BELOW: PR #%d is stacked on %s; merge that first", e.PR, strings.Join(names, ", "))
+}
 
 // ErrPRNotMerged is returned by GetPRMergeCommit when the PR is not in a
 // merged state (still open, closed without merge, etc.).

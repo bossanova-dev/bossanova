@@ -15,7 +15,7 @@ import Testing
       let account = AccountModel(
         auth: CloudAuth(store: MemoryTokenStore(CloudTokens(accessToken: "a", refreshToken: "r", email: "dave@example.com", environment: .production))),
         local: { backend }, enrolmentStore: MemoryDeviceEnrolmentStore(), deviceKeyStore: { _ in MemoryDeviceKeyStore() },
-        joinAnchorStore: MemoryDeviceJoinAnchorStore(), enrolmentRefresher: { _, _ in .empty })
+        enrolmentRefresher: { _, _ in .empty })
       _ = account.initialBackend()
       var opened: [SettingsView.Page] = []
       var isShown = false

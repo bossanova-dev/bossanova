@@ -29,7 +29,7 @@ final class TabDragItem: NSItemProvider, @unchecked Sendable {
 struct TabDrop: DropDelegate {
   let model: AppModel
   let drag: ViewTabDrag
-  /// The saved views' ids, in the order shown.
+  /// The tabs' targets, in the order shown.
   let ids: [String]
 
   func validateDrop(info: DropInfo) -> Bool { drag.held != nil }
@@ -54,6 +54,6 @@ extension AppModel {
   /// Lets the held tab go where it is.
   func drop(_ drag: ViewTabDrag) {
     drag.held = nil
-    if let ids = drag.end() { reorderViews(ids) }
+    if let targets = drag.end() { reorderViewTabs(targets) }
   }
 }

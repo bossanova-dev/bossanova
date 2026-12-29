@@ -19,9 +19,11 @@ The phone reaches your computers through Bossanova Cloud, so at least one of the
 
 Open the app and sign in with the same account. Your computers appear under **Settings**, **Computers**.
 
-## 3. Approve the phone {#approve}
+## 3. Wait for your computer to let the phone in {#approve}
 
-Your chats are encrypted, so a new device can't read them until a device you already trust lets it in.
+Your chats are encrypted, so the phone needs a key from one of your computers. If one is on, this takes a few seconds and you do nothing.
+
+If none is on, or you [turned this off](/computers/devices#ask-first), approve the phone yourself:
 
 1. The phone shows a six-digit code.
 2. Your Mac shows **Approve a new device?** with a code of its own. In the terminal app it opens over the home screen.

@@ -33,7 +33,7 @@ boss trigger add --type github --name "Fix failing checks" \
 
 ## GitHub events {#github}
 
-The project needs [the GitHub App](/guides/organizations#github). Open **Settings**, **Repositories**, choose the project and connect it.
+The project needs [the GitHub App](/guides/organizations#github). Open **Settings**, **Repositories**, choose the project and then **Make it instant**.
 
 | Event                                                  | When                                                                |
 | ------------------------------------------------------ | ------------------------------------------------------------------- |

@@ -100,6 +100,8 @@ func (w *daemonWiring) wireDeliveryWorkers() {
 	// Start display status poller.
 	w.displayPoller.Run(w.pollerCtx)
 	w.trackDone("display-poller", w.displayPoller.Done())
+	w.changeProbe.Run(w.pollerCtx)
+	w.trackDone("change-probe", w.changeProbe.Done())
 
 	// The archive deferrer (BOS-1380) fires archives deferred until every chat
 	// is idle. It is an archive PRODUCER, so it is joined on shutdownWG like the

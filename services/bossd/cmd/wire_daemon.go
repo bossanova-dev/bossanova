@@ -223,6 +223,7 @@ func (w *daemonWiring) wireDaemon() {
 		},
 		OnSessionUpdated:   func(ctx context.Context, sess *bossanovav1.Session) { w.publishSessionUpdate(ctx, sess, nil) },
 		OnHumanTaskAsked:   w.publishSessionUpdate,
+		SessionChanges:     w.sessionChanges,
 		Logger:             log.Logger,
 		FileLimitSoft:      achievedFileLimitSoft,
 		EndpointReader:     sessionPortsTracker,
@@ -318,6 +319,10 @@ func (w *daemonWiring) wireDaemon() {
 	// advanced, when the repo opted in (BOS-521). Wired on both paths that can
 	// see a merge first, so it also covers PRs merged outside boss.
 	w.dispatcher.SetBaseAdvanceNotifier(session.BaseAdvanceNotifierFunc(w.srv.NotifyBaseAdvanced))
+	w.displayPoller.SetStackRefresher(w.srv.StackKeeper(w.prStacks, w.worktrees))
+	w.srv.SetTrialMerger(w.worktrees)
+	w.srv.SetSameCode(w.worktrees, w.sameCode)
+	w.srv.SetChatHandovers(w.chatHandovers, w.worktrees, w.chatLimitWaits)
 	w.displayPoller.SetBaseAdvanceNotifier(session.BaseAdvanceNotifierFunc(w.srv.NotifyBaseAdvanced))
 
 	// Wire the chat-waker on the existing CommandHandlerAdapter now that

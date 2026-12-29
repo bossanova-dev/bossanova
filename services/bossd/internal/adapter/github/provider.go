@@ -55,6 +55,8 @@ type Provider struct {
 	// cache serves and coalesces background reads; see cachedRead.
 	cache *readCache
 	etags etagStore
+	// changeMarks is what PRChanged last saw at each path.
+	changeMarks etagStore
 	// quotas caches and coalesces `gh api rate_limit` readings; see readQuotas.
 	quotas quotaCache
 	// floors holds background reads back below a share of their quota; see

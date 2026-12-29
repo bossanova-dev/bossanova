@@ -37,6 +37,14 @@ func (c *RemoteClient) GetRepoSetup(context.Context, string) (*pb.GetRepoSetupRe
 	return nil, errLocalOnly("repository setup")
 }
 
+func (c *RemoteClient) GetMergeOrder(context.Context, string) (*pb.GetMergeOrderResponse, error) {
+	return nil, errLocalOnly("merge-order")
+}
+
+func (c *RemoteClient) RunMergeOrder(context.Context, *pb.RunMergeOrderRequest) (*pb.MergeOrder, error) {
+	return nil, errLocalOnly("merge-order")
+}
+
 // GetGitHubUsage reads one daemon's own usage ledger, so it has no remote form.
 func (c *RemoteClient) GetGitHubUsage(context.Context, *pb.GetGitHubUsageRequest) (*pb.GetGitHubUsageResponse, error) {
 	return nil, errLocalOnly("GitHub usage")

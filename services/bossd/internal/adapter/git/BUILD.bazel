@@ -3,6 +3,8 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 go_library(
     name = "git",
     srcs = [
+        "changed_files.go",
+        "changed_functions.go",
         "env_files.go",
         "kept_marker.go",
         "patch_ids.go",
@@ -15,6 +17,9 @@ go_library(
         "setup_branch.go",
         "setup_left.go",
         "setup_run.go",
+        "split_branch.go",
+        "stack_branch.go",
+        "trial_merge.go",
         "unpushed_branch.go",
         "unrecorded_worktree.go",
         "unsaved_work.go",
@@ -34,6 +39,7 @@ go_library(
         "//services/bossd/internal/adapter/setupscript",
         "//services/bossd/internal/domain",
         "//services/bossd/internal/domain/keyedgate",
+        "//services/bossd/internal/samecode",
         "//services/bossd/internal/setuppr",
         "@com_github_rs_zerolog//:zerolog",
         "@com_github_rs_zerolog//log",
@@ -43,6 +49,8 @@ go_library(
 go_test(
     name = "git_test",
     srcs = [
+        "changed_files_test.go",
+        "changed_functions_test.go",
         "env_files_test.go",
         "keepcurrent_test.go",
         "kept_marker_test.go",
@@ -56,6 +64,9 @@ go_test(
         "setup_branch_test.go",
         "setup_left_test.go",
         "setup_run_test.go",
+        "split_branch_test.go",
+        "stack_branch_test.go",
+        "trial_merge_test.go",
         "unpushed_branch_test.go",
         "unrecorded_worktree_test.go",
         "unsaved_work_rules_test.go",
@@ -79,6 +90,7 @@ go_test(
         "//lib/bossalib/gitremote",
         "//services/bossd/internal/adapter/setupscript",
         "//services/bossd/internal/domain",
+        "//services/bossd/internal/samecode",
         "//services/bossd/internal/setuppr",
         "@com_github_rs_zerolog//:zerolog",
         "@com_github_rs_zerolog//log",

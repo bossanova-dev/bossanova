@@ -35,7 +35,10 @@ extension CloudBackend: DeviceJoinTransport {
     var req = Bossanova_V1_CreateDeviceJoinRequestRequest()
     req.requesterPayload = requesterPayload
     let response = try call(await client.createDeviceJoinRequest(request: req, headers: [:]))
-    return response.hasJoinRequest ? DeviceJoinRequestRecord(response.joinRequest) : nil
+    guard response.hasJoinRequest else { return nil }
+    var record = DeviceJoinRequestRecord(response.joinRequest)
+    record.connectedDaemonIDs = response.connectedDaemonIds
+    return record
   }
 
   public func getDeviceJoinRequest(id: String) async throws -> DeviceJoinRequestRecord? {

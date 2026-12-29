@@ -188,8 +188,8 @@ type Server struct {
 	prWaits                 PRWaiter
 	rotationEvents          rotationEventReader
 	evidence                EvidenceSource
-	stacks                  StackSource
-	cronScheduler           *cron.Scheduler
+	stackState
+	cronScheduler *cron.Scheduler
 	// cronActivity is the agent-liveness seam used to derive cron STATUS
 	// (RUNNING only when the last-run agent is actively working). Shares the
 	// same instance as the scheduler's overlap check (cmd/main.go). Optional,
@@ -315,6 +315,7 @@ type Server struct {
 	logger                zerolog.Logger
 	fileLimitSoft         uint64
 	sessionServeRunner    SessionServeRunner
+	sessionWatch          sessionWatch
 	// endpointReader and endpointNamespaceGate back the BOS-473 opt-in local
 	// endpoint hydration. endpointReader is nil-safe (no hydration when unset);
 	// endpointNamespaceGate is always non-nil after New (platform default).
@@ -663,6 +664,8 @@ type Config struct {
 	// below the safe floor (BOS-465).
 	FileLimitSoft      uint64
 	SessionServeRunner SessionServeRunner
+	// SessionChanges yields the ID of each changed session until ctx ends. Optional.
+	SessionChanges func(context.Context) <-chan string
 	// EndpointReader supplies verified machine-local HTTP endpoints for opted-in
 	// local session reads (BOS-473), backed by the sessionports tracker in
 	// cmd/main.go. Optional/nil-safe: when nil, GetSession/ListSessions never
@@ -795,7 +798,7 @@ func New(cfg Config) *Server {
 		prWaits:              cfg.PRWaits,
 		rotationEvents:       cfg.RotationEvents,
 		evidence:             cfg.Evidence,
-		stacks:               cfg.PRStacks,
+		stackState:           stackState{stacks: cfg.PRStacks},
 		parents:              cfg.SessionParents,
 		webhookEvidence:      cfg.WebhookEvidence,
 		wedgeCache:           cfg.WedgeActivityCache,
@@ -838,6 +841,7 @@ func New(cfg Config) *Server {
 		logger:                cfg.Logger,
 		fileLimitSoft:         cfg.FileLimitSoft,
 		sessionServeRunner:    cfg.SessionServeRunner,
+		sessionWatch:          newSessionWatch(cfg.SessionChanges),
 		serveTmuxName:         cfg.ServeTmuxName,
 		endpointReader:        cfg.EndpointReader,
 		agentLogsDir:          cfg.AgentLogsDir,
@@ -1021,7 +1025,8 @@ func (s *Server) Listen(socketPath string) error {
 // can backfill transcript archives inside one long unary response. The 120s
 // WriteTimeout would otherwise cut each healthy response off before its
 // operation-level deadline.
-// UploadEvidence owns its ten-minute operation ceiling.
+// UploadEvidence owns its ten-minute operation ceiling. WatchSessions stays open
+// until its client leaves.
 //
 // Keying on the generated constants makes a rename a build failure. Adding a
 // long-running response RPC without adding it here reproduces the same defect:
@@ -1030,6 +1035,7 @@ func (s *Server) Listen(socketPath string) error {
 var writeDeadlineExemptProcedures = map[string]struct{}{
 	bossanovav1connect.DaemonServiceUploadEvidenceProcedure:    {},
 	bossanovav1connect.DaemonServiceWatchSessionSetupProcedure: {},
+	bossanovav1connect.DaemonServiceWatchSessionsProcedure:     {},
 	bossanovav1connect.DaemonServiceCreateSessionProcedure:     {},
 	bossanovav1connect.DaemonServiceResurrectSessionProcedure:  {},
 	bossanovav1connect.DaemonServiceGetRunCostProcedure:        {},
@@ -1069,6 +1075,7 @@ func (s *Server) ListenAndServe(socketPath string) error {
 // Serve, but the caller must ensure Listen has returned first.
 func (s *Server) Shutdown(ctx context.Context) error {
 	s.signIns.Close()
+	s.sessionWatch.end()
 	if s.srv != nil {
 		return s.srv.Shutdown(ctx)
 	}

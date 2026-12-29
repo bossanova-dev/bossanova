@@ -22,20 +22,21 @@ import (
 // longer fails open on those same uncertainties: an unreadable provider now
 // blocks with gate=pending further down the path rather than merging blind.
 //
-// It also returns the merged PR's head SHA ("" when unknown) so a head-pinned
-// caller can refuse a merge that landed at another head.
-func (s *Server) prAlreadyMerged(ctx context.Context, originURL string, prNumber int) (bool, string) {
+// It also returns the live PR, zero when unread: its head so a head-pinned
+// caller can refuse a merge that landed at another head, and its base, which a
+// stacked PR changes when the one below it merges.
+func (s *Server) prAlreadyMerged(ctx context.Context, originURL string, prNumber int) (bool, vcs.PRStatus) {
 	if s.provider == nil || originURL == "" {
-		return false, ""
+		return false, vcs.PRStatus{}
 	}
 	prStatus, err := s.provider.GetPRStatus(ctx, originURL, prNumber)
-	if err != nil || prStatus == nil || prStatus.State != vcs.PRStateMerged {
-		return false, ""
+	if err != nil || prStatus == nil {
+		return false, vcs.PRStatus{}
 	}
-	return true, prStatus.HeadSHA
+	return prStatus.State == vcs.PRStateMerged, *prStatus
 }
 
-// prMergedUpstream is prAlreadyMerged without the head, for boolean contexts.
+// prMergedUpstream is prAlreadyMerged without the PR, for boolean contexts.
 func (s *Server) prMergedUpstream(ctx context.Context, originURL string, prNumber int) bool {
 	merged, _ := s.prAlreadyMerged(ctx, originURL, prNumber)
 	return merged

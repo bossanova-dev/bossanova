@@ -136,9 +136,10 @@ public final class PushRegistration: NSObject {
     system.warn(SessionTitles.shared?.title(of: sessionID) ?? "Bossanova", why, sessionID, chatID)
   }
 
-  /// Opens what a notification is about: a question on the chat that asked it, anything else where
+  /// Opens what a notification is about: the devices for one that was let in, a question on the chat that asked it, anything else where
   /// its session opens.
   func open(_ userInfo: [AnyHashable: Any]) {
+    if userInfo["screen"] as? String == "devices" { return model.requestedSettingsPage = .devices }
     guard let id = userInfo["session_id"] as? String, !id.isEmpty else { return }
     guard userInfo["need"] as? String == SessionNeed.answer.rawValue else { return model.open(sessionID: id) }
     model.openQuestion(in: id, chatID: userInfo["chat_id"] as? String ?? "")

@@ -453,7 +453,7 @@ type SessionCommandHandler interface {
 	// errorCode classifies any failure so the dispatcher can attach a typed
 	// CommandResult.error_code (the proxy maps it back to the right ConnectRPC
 	// code without parsing the human-readable error string).
-	SwitchAgentAccount(ctx context.Context, sessionID, agentSessionID, accountID string, force bool) (resumed bool, targetLabel, noticeText string, errorCode pb.CommandResult_ErrorCode, err error)
+	SwitchAgentAccount(ctx context.Context, cmd *pb.SwitchAgentAccountCommand) (resumed bool, targetLabel, noticeText string, errorCode pb.CommandResult_ErrorCode, err error)
 	MergeSession(ctx context.Context, sessionID, expectedHead string) (*pb.Session, error)
 	ArchiveSession(ctx context.Context, sessionID string, shouldDiscardFiles bool) (*pb.Session, error)
 	// RetrySession retries a failed session and returns the updated row.

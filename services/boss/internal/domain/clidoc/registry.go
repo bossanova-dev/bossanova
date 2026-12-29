@@ -204,7 +204,7 @@ func newRegistry() map[string]Prose {
 				"can branch on the outcome without matching message text. Every failure still " +
 				"exits 1; the code, not the exit status, is the discriminator. " +
 				"Local PR merges pin the session's displayed head automatically and require boss/verify to have passed that head. --match-head <sha> overrides the pin with a 40-hex commit; HEAD_MISMATCH refuses a moved head. A PR whose latest " +
-				"commit is not known yet cannot merge without --match-head. NO_VERDICT means run verify or use --approve to record a head-pinned operator approval and merge. Plain --remote merges remain unpinned until the stream supports head pins; --remote --approve uses the pinned operator merge path.",
+				"commit is not known yet cannot merge without --match-head. NO_VERDICT means run verify or use --approve to record a head-pinned operator approval and merge. STACKED_BELOW names the open pull requests under this one in its GitHub stack; merge those first. Plain --remote merges remain unpinned until the stream supports head pins; --remote --approve uses the pinned operator merge path.",
 			Examples: []Example{
 				{Command: "boss merge abc123"},
 				{
@@ -942,6 +942,8 @@ func newRegistry() map[string]Prose {
 				{Command: "boss session set-parent abc123 ENG-40"},
 			},
 		},
+		"boss session stack-on": stackOnDoc,
+		"boss repo merge-order": mergeOrderDoc,
 		"boss session set-tracker": {
 			Long: "Link a session to a tracker issue, or correct a wrong link. The id " +
 				"must name an open issue the repo's tracker returns; the URL is the tracker's. bossd also links " +

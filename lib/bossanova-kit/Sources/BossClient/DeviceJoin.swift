@@ -44,6 +44,9 @@ public struct DeviceJoinRequestRecord: Sendable, Equatable {
   public var approverNonce: Data
   public var state: DeviceJoinRequestState
   public var expiresAt: Date?
+  /// The account's computers that were running when the request was made, one of which may let this
+  /// device in by itself. Only the answer to creating a request says.
+  public var connectedDaemonIDs: [String]
 
   public init(
     id: String,
@@ -53,7 +56,8 @@ public struct DeviceJoinRequestRecord: Sendable, Equatable {
     requesterNonce: Data = Data(),
     approverNonce: Data = Data(),
     state: DeviceJoinRequestState,
-    expiresAt: Date?
+    expiresAt: Date?,
+    connectedDaemonIDs: [String] = []
   ) {
     self.id = id
     self.requesterPayload = requesterPayload
@@ -63,6 +67,7 @@ public struct DeviceJoinRequestRecord: Sendable, Equatable {
     self.approverNonce = approverNonce
     self.state = state
     self.expiresAt = expiresAt
+    self.connectedDaemonIDs = connectedDaemonIDs
   }
 }
 
@@ -102,6 +107,7 @@ public final class DeviceJoinRequester: Sendable {
     var nonce: Data?
     var code: String?
     var isCompleted = false
+    var connectedDaemonIDs: [String] = []
 
     var outcome: Outcome {
       if isCompleted { return .completed }
@@ -166,6 +172,11 @@ public final class DeviceJoinRequester: Sendable {
     state.withLock { $0.code }
   }
 
+  /// The account's computers that were running when this request was made.
+  public var connectedDaemonIDs: [String] {
+    state.withLock { $0.connectedDaemonIDs }
+  }
+
   /// Whether the relay reported the request as completed.
   public var isCompleted: Bool {
     state.withLock { $0.isCompleted }
@@ -189,8 +200,11 @@ public final class DeviceJoinRequester: Sendable {
     try checkNotExpired()
     let raw = try await transport.createDeviceJoinRequest(requesterPayload: encodedPayloadData)
     try Task.checkCancellation()
-    _ = try validate(raw)
-    return state.withLock { $0.outcome }
+    let record = try validate(raw)
+    return state.withLock {
+      $0.connectedDaemonIDs = record.connectedDaemonIDs
+      return $0.outcome
+    }
   }
 
   public func poll(using transport: any DeviceJoinTransport) async throws -> Outcome {
@@ -384,15 +398,12 @@ public final class DeviceJoinRequester: Sendable {
 
 public enum DeviceEnrolmentError: Error, Sendable, Equatable, LocalizedError {
   case keyMismatch
-  case invalidAnchorKey
   case keychainError(Int32)
 
   public var errorDescription: String? {
     switch self {
     case .keyMismatch:
       "\(ThisDevice.subject)’s keys don’t match the ones on your device list."
-    case .invalidAnchorKey:
-      "The join anchor must be a 32-byte signing public key."
     case .keychainError(let status):
       "Keychain operation failed (\(status))."
     }
@@ -436,75 +447,11 @@ public struct DeviceEnrolment: Sendable, Equatable, Codable {
     }
     return DeviceEnrolment(deviceID: match.id, registryID: match.cloudID)
   }
-
-  /// Whether the active roster entry for `deviceID` was signed by `approverSigningPublicKey`.
-  public static func admittedByApprover(
-    roster: VerifiedRoster,
-    deviceID: String,
-    approverSigningPublicKey: Data
-  ) -> Bool {
-    guard approverSigningPublicKey.count == 32,
-      let device = roster.devices.first(where: { $0.id == deviceID && $0.isActive }),
-      let admitter = roster.admittingDevice(for: device)
-    else {
-      return false
-    }
-    return admitter.signingPub == approverSigningPublicKey
-  }
-
-  /// The signing key of the device that admitted the active roster entry for `deviceID`, when that
-  /// device is `admitterDeviceID`.
-  ///
-  /// A verified roster binds every device id to its signing key (`DeviceRoster.deviceID`), so an id
-  /// learned over an authenticated channel authenticates the key this returns.
-  public static func admitterSigningPublicKey(
-    roster: VerifiedRoster,
-    deviceID: String,
-    admitterDeviceID: String
-  ) -> Data? {
-    guard !admitterDeviceID.isEmpty,
-      let device = roster.devices.first(where: { $0.id == deviceID && $0.isActive }),
-      let admitter = roster.admittingDevice(for: device),
-      admitter.id == admitterDeviceID
-    else {
-      return nil
-    }
-    return admitter.signingPub
-  }
-
-  /// Pins this machine's own daemon as the join anchor for `deviceID` when `roster` shows that
-  /// daemon admitted it. The daemon names itself over its local socket, the same local-user
-  /// boundary that let it approve the join, so its key is trusted for the reason a compared code
-  /// would establish. A daemon that reports no id, or one that did not sign the admission, pins
-  /// nothing.
-  public static func anchorToLocalDaemon(
-    roster: VerifiedRoster,
-    deviceID: String,
-    daemon: any LocalDeviceApprover,
-    store: any DeviceJoinAnchorStore,
-    environment: CloudEnvironment,
-    accountScope: String
-  ) async {
-    guard !accountScope.isEmpty,
-      let daemonID = try? await daemon.ownRosterDeviceID(),
-      let key = admitterSigningPublicKey(roster: roster, deviceID: deviceID, admitterDeviceID: daemonID)
-    else {
-      return
-    }
-    try? store.save(key, environment: environment, accountScope: accountScope)
-  }
 }
 
 public protocol DeviceEnrolmentStore: Sendable {
   func load(environment: CloudEnvironment, accountScope: String) -> DeviceEnrolment?
   func save(_ enrolment: DeviceEnrolment, environment: CloudEnvironment, accountScope: String) throws
-  func clear(environment: CloudEnvironment, accountScope: String) throws
-}
-
-/// Scoped store for the approver signing public key confirmed out-of-band via the SAS code.
-public protocol DeviceJoinAnchorStore: Sendable {
-  func load(environment: CloudEnvironment, accountScope: String) -> Data?
-  func save(_ approverSigningPublicKey: Data, environment: CloudEnvironment, accountScope: String) throws
   func clear(environment: CloudEnvironment, accountScope: String) throws
 }
 
@@ -607,69 +554,6 @@ public struct KeychainDeviceEnrolmentStore: DeviceEnrolmentStore {
     }
   }
 }
-
-public struct KeychainDeviceJoinAnchorStore: DeviceJoinAnchorStore {
-  public static let defaultService = KeychainScope.service("dev.bossanova.app.device-join-anchor")
-
-  public let service: String
-
-  public init(service: String = defaultService) {
-    self.service = service
-  }
-
-  private func baseQuery(environment: CloudEnvironment, accountScope: String) -> [String: Any] {
-    [
-      kSecClass as String: kSecClassGenericPassword,
-      kSecAttrService as String: service,
-      kSecAttrAccount as String: scopedKeychainAccount(environment: environment, accountScope: accountScope),
-      kSecAttrSynchronizable as String: false,
-    ]
-  }
-
-  public func load(environment: CloudEnvironment, accountScope: String) -> Data? {
-    guard !accountScope.isEmpty else { return nil }
-    var query = baseQuery(environment: environment, accountScope: accountScope)
-    query[kSecReturnData as String] = true
-    query[kSecMatchLimit as String] = kSecMatchLimitOne
-    var output: CFTypeRef?
-    guard SecItemCopyMatching(query as CFDictionary, &output) == errSecSuccess,
-      let data = output as? Data,
-      data.count == 32
-    else {
-      return nil
-    }
-    return data
-  }
-
-  public func save(
-    _ approverSigningPublicKey: Data,
-    environment: CloudEnvironment,
-    accountScope: String
-  ) throws {
-    guard approverSigningPublicKey.count == 32 else {
-      throw DeviceEnrolmentError.invalidAnchorKey
-    }
-    let base = baseQuery(environment: environment, accountScope: accountScope)
-    let deleteStatus = SecItemDelete(base as CFDictionary)
-    guard deleteStatus == errSecSuccess || deleteStatus == errSecItemNotFound else {
-      throw DeviceEnrolmentError.keychainError(deleteStatus)
-    }
-    var addQuery = base
-    addQuery[kSecValueData as String] = approverSigningPublicKey
-    addQuery[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-    let addStatus = SecItemAdd(addQuery as CFDictionary, nil)
-    guard addStatus == errSecSuccess else {
-      throw DeviceEnrolmentError.keychainError(addStatus)
-    }
-  }
-
-  public func clear(environment: CloudEnvironment, accountScope: String) throws {
-    let status = SecItemDelete(baseQuery(environment: environment, accountScope: accountScope) as CFDictionary)
-    guard status == errSecSuccess || status == errSecItemNotFound else {
-      throw DeviceEnrolmentError.keychainError(status)
-    }
-  }
-}
 #endif
 
 public final class MemoryDeviceEnrolmentStore: DeviceEnrolmentStore, Sendable {
@@ -698,34 +582,6 @@ public final class MemoryDeviceEnrolmentStore: DeviceEnrolmentStore, Sendable {
 
   public func save(_ enrolment: DeviceEnrolment, environment: CloudEnvironment, accountScope: String) throws {
     stored.withLock { $0[ScopeKey(environment: environment.name, accountScope: accountScope)] = enrolment }
-  }
-
-  public func clear(environment: CloudEnvironment, accountScope: String) throws {
-    _ = stored.withLock { $0.removeValue(forKey: ScopeKey(environment: environment.name, accountScope: accountScope)) }
-  }
-}
-
-public final class MemoryDeviceJoinAnchorStore: DeviceJoinAnchorStore, Sendable {
-  private struct ScopeKey: Hashable, Sendable {
-    var environment: String
-    var accountScope: String
-  }
-
-  private let stored: Mutex<[ScopeKey: Data]>
-
-  public init() {
-    self.stored = Mutex([:])
-  }
-
-  public func load(environment: CloudEnvironment, accountScope: String) -> Data? {
-    stored.withLock { $0[ScopeKey(environment: environment.name, accountScope: accountScope)] }
-  }
-
-  public func save(_ approverSigningPublicKey: Data, environment: CloudEnvironment, accountScope: String) throws {
-    guard approverSigningPublicKey.count == 32 else {
-      throw DeviceEnrolmentError.invalidAnchorKey
-    }
-    stored.withLock { $0[ScopeKey(environment: environment.name, accountScope: accountScope)] = approverSigningPublicKey }
   }
 
   public func clear(environment: CloudEnvironment, accountScope: String) throws {

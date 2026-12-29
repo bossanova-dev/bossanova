@@ -30,14 +30,14 @@ type ownerJoinMemRemote struct {
 	head    *core.Head
 }
 
-func (r *ownerJoinMemRemote) List(_ context.Context, since uint64) ([]core.Record, *core.Head, error) {
+func (r *ownerJoinMemRemote) List(_ context.Context, since uint64) (Listing, error) {
 	if r.head == nil {
-		return nil, nil, nil
+		return Listing{}, nil
 	}
 	if since > uint64(len(r.records)) {
-		return nil, r.head, nil
+		return Listing{Head: r.head}, nil
 	}
-	return append([]core.Record(nil), r.records[since:]...), r.head, nil
+	return Listing{Records: append([]core.Record(nil), r.records[since:]...), Head: r.head}, nil
 }
 
 func (r *ownerJoinMemRemote) Append(_ context.Context, rec core.Record, expected *core.Head) error {
@@ -94,7 +94,7 @@ func (f *ownerJoinFakeJoinRemote) Respond(_ context.Context, _ string, step Join
 	}
 	return f.req, nil
 }
-func (f *ownerJoinFakeJoinRemote) Complete(_ context.Context, id string) (JoinRequest, error) {
+func (f *ownerJoinFakeJoinRemote) Complete(_ context.Context, id string, _ bool) (JoinRequest, error) {
 	f.completed = append(f.completed, id)
 	f.req.State = "completed"
 	return f.req, nil
@@ -421,9 +421,9 @@ func TestOwnerApprovedJoin(t *testing.T) {
 		}
 		svc.RecordJoinRequest("jr-owner-1")
 		select {
-		case <-svc.ownerJoinCheck:
+		case <-svc.joinCheck:
 		default:
-			t.Fatal("RecordJoinRequest did not signal ownerJoinCheck")
+			t.Fatal("RecordJoinRequest did not signal joinCheck")
 		}
 	})
 }

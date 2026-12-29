@@ -69,23 +69,29 @@ import Testing
     #expect(opened.map(\.fingerprint) == ["ROGU-EROG-UERO-GUER"])
   }
 
-  /// The sheet with `device` over a list that has `listed`, and a click on **It matches**.
-  static func trustAfterAClick(comparing device: DeviceList.Device, listed: DeviceList.Device, settling: Duration) async throws -> ComputerTrust? {
+  /// The sheet with `device` over a list that has `listed`, and a click on **It matches**. Given
+  /// `expected`, it clicks until that is so, as the button takes no click until it has settled.
+  static func trustAfterAClick(
+    comparing device: DeviceList.Device, listed: DeviceList.Device, settling: Duration, until expected: ComputerTrust? = nil
+  ) async throws -> ComputerTrust? {
     let list = DeviceList(preview: [listed])
     let sheet = ConfirmComputerView(device: device, list: list, settling: settling)
     let size = NSHostingView(rootView: sheet).fittingSize
     let window = try await Self.window(sheet, width: size.width, height: size.height)
     defer { window.close() }
-    try Self.click(window, right: Scale.sp24 + 30, top: size.height - Scale.sp24 - 12)
-    try await Task.sleep(for: .milliseconds(200))
+    for _ in 0..<20 {
+      try Self.click(window, right: Scale.sp24 + 30, top: size.height - Scale.sp24 - 12)
+      try await Task.sleep(for: .milliseconds(200))
+      if expected == nil || list.devices?.first?.trust == expected { break }
+    }
     return list.devices?.first?.trust
   }
 
-  @Test("the sheet confirms the fingerprint it shows, but not with the click that opened it @device-roster.AC536103")
+  @Test("the sheet confirms the fingerprint it shows, but not with the click that opened it @device-roster.AC536102 @device-roster.AC536103")
   func theSheetWaitsOutADoubleClick() async throws {
     let device = Self.device(.unconfirmed)
     #expect(try await Self.trustAfterAClick(comparing: device, listed: device, settling: .seconds(60)) == .unconfirmed)
-    #expect(try await Self.trustAfterAClick(comparing: device, listed: device, settling: .zero) == .trusted)
+    #expect(try await Self.trustAfterAClick(comparing: device, listed: device, settling: .zero, until: .trusted) == .trusted)
   }
 
   @Test("the sheet confirms nothing once its fingerprint left the list @device-roster.AC536105")

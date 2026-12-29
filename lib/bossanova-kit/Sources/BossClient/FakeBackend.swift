@@ -26,6 +26,7 @@ public final class FakeBackend: BossBackend, Sendable {
     public var labels: [SessionLabel] = []
     public var timelines: [String: [TimelineStep]] = [:]
     public var savedViews: [SavedView] = []
+    public var viewTabs: [String] = []
     public var jobs: [ScheduledJob] = []
     public var notes: [String: [OrganizationNote]] = [:]
     public var members: [String: [OrganizationMember]] = [:]
@@ -74,6 +75,8 @@ public final class FakeBackend: BossBackend, Sendable {
     public var proofHosting: [String: ProofHosting] = [:]
     public var billing: [String: OrgBilling] = [:]
     public var webhooks: [OrgWebhook] = []
+    /// By repository id; one with no entry has no GitHub App.
+    public var gitHubUpdates: [String: GitHubUpdates] = [:]
     public var webhookDeliveries: [String: [WebhookDelivery]] = [:]
     /// Where every review page loads in place of the session's own: the snapshots' blank page for a
     /// fixture host they cannot reach, as the web's frame stays blank for it.
@@ -542,6 +545,20 @@ public final class FakeBackend: BossBackend, Sendable {
 
   public func webhooks(organizationID: String) async throws -> [OrgWebhook] { try read(\.webhooks) }
 
+  public func gitHubUpdates(_ repo: Repository) async throws -> GitHubUpdates {
+    try read { $0.gitHubUpdates[repo.id] ?? GitHubUpdates(speed: .withinAMinute) }
+  }
+
+  public func gitHubInstallURL() async throws -> URL {
+    record("github install")
+    return URL(string: "https://github.com/apps/bossanova-dev/installations/new")!
+  }
+
+  public func turnOffInstantUpdates(origin: String) async throws {
+    record("github off \(origin)")
+    update { $0.gitHubUpdates = $0.gitHubUpdates.filter { $0.value.speed != .instant(origin: origin) } }
+  }
+
   public func apiTokens() async throws -> [APIToken] { try read(\.apiTokens) }
 
   public func agents(machineID: String) async throws -> [String] {
@@ -744,7 +761,7 @@ public final class FakeBackend: BossBackend, Sendable {
     return l
   }
 
-  public func savedViews() async throws -> [SavedView] { try read(\.savedViews) }
+  public func savedViews() async throws -> SavedViews { try read { SavedViews($0.savedViews, tabs: $0.viewTabs) } }
 
   public func scheduledJobs() async throws -> [ScheduledJob] { try read(\.jobs) }
 
@@ -914,9 +931,9 @@ public final class FakeBackend: BossBackend, Sendable {
     update { $0.savedViews.removeAll { $0.id == id } }
   }
 
-  public func reorderSavedViews(_ ids: [String]) async throws {
-    record("reorderViews \(ids.joined(separator: " "))")
-    update { w in for i in w.savedViews.indices { w.savedViews[i].place = ids.firstIndex(of: w.savedViews[i].id) } }
+  public func reorderViewTabs(_ targets: [String]) async throws {
+    record("reorderViewTabs \(targets.joined(separator: " "))")
+    update { $0.viewTabs = targets }
   }
 
   public func proofViewURL(_ session: Session) async throws -> URL? {
@@ -1014,7 +1031,7 @@ public struct UnconfiguredBackend: BossBackend {
   public func setLabels(sessionID: String, labelIDs: [String]) async throws { throw Self.error }
   public func createLabel(machineID: String, name: String, color: String) async throws -> SessionLabel { throw Self.error }
   public func sendBack(_ session: Session, note: String) async throws { throw Self.error }
-  public func savedViews() async throws -> [SavedView] { throw Self.error }
+  public func savedViews() async throws -> SavedViews { throw Self.error }
   public func scheduledJobs() async throws -> [ScheduledJob] { throw Self.error }
   public func repoSettings(_ repo: Repository, machineID: String) async throws -> RepoSettings { throw Self.error }
   public func machineSettings(machineID: String) async throws -> MachineSettings { throw Self.error }
@@ -1043,7 +1060,7 @@ public struct UnconfiguredBackend: BossBackend {
   ) async throws -> SavedView { throw Self.error }
   public func updateSavedViewFilter(id: String, filter: FacetFilter) async throws -> SavedView { throw Self.error }
   public func deleteSavedView(id: String) async throws { throw Self.error }
-  public func reorderSavedViews(_ ids: [String]) async throws { throw Self.error }
+  public func reorderViewTabs(_ targets: [String]) async throws { throw Self.error }
   public func proofViewURL(_ session: Session) async throws -> URL? { throw Self.error }
   public func checkRepository(path: String) async throws -> RepoCheck { throw Self.error }
   public func registerRepository(path: String, name: String) async throws -> Repository { throw Self.error }

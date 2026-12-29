@@ -155,6 +155,29 @@ struct LiveRead<Value: Sendable & Equatable>: Sendable {
   }
 }
 
+/// Whether names this device can't open yet are on their way or have no key here. A device that has
+/// just joined an account waits for another of the person's to hand it each organization's key.
+final class AwaitedNames: Sendable {
+  /// How long a key may take. What is still encrypted after it says so.
+  static let patience: Duration = .seconds(120)
+  /// How often a list with such a name is read again.
+  static let retry: Duration = .seconds(5)
+
+  private let since = Mutex<ContinuousClock.Instant?>(nil)
+
+  func isOnItsWay(_ isLocked: Bool) -> Bool {
+    guard isLocked else { return false }
+    return since.withLock { since in
+      let start = since ?? .now
+      since = start
+      return ContinuousClock.now - start < Self.patience
+    }
+  }
+
+  /// Every name could be read, so one that can't later is new.
+  func allArrived() { since.withLock { $0 = nil } }
+}
+
 /// The session rows an app holds. They outlive one stream: a reconnect names them, and the server
 /// answers with only what changed meanwhile.
 final class HeldSessions: Sendable {
@@ -180,6 +203,7 @@ final class HeldSessions: Sendable {
   }
 
   var isAnyLocked: Bool { state.withLock { $0.rows.values.contains(where: \.isLocked) } }
+  var isAnyNameLoading: Bool { state.withLock { $0.rows.values.contains(where: \.session.isNameLoading) } }
 
   /// The list once a change is applied; `order` is nil when the same sessions are in the same order.
   func apply(_ rows: [Row], order: [String]?, failedOrganizations: [String]?) -> (list: SessionList, daemonIDs: [String]) {

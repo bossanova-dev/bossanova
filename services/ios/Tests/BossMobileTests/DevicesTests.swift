@@ -6,7 +6,7 @@ import Testing
 
 @testable import BossMobile
 
-@Test @MainActor func confirmingAComputerSendsTheFilesItRefused() async throws {
+@Test @MainActor func checkingAChangedComputerSendsTheFilesItRefused() async throws {
   let backend = FakeBackend.preview()
   let computer = try #require(backend.world.machines.first)
   backend.update { $0.unconfirmedMachines = [computer.id] }

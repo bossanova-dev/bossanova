@@ -34,6 +34,7 @@ go_library(
         "sealed_user.go",
         "session_labels.go",
         "session_tracker_rank.go",
+        "session_update.go",
         "setup_check_decision.go",
         "setup_check_review.go",
         "synced_accounts.go",

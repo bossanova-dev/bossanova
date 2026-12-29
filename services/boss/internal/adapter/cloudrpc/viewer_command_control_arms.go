@@ -56,11 +56,14 @@ func buildOperatorMergeSessionCommand(req *pb.ProxyOperatorMergeSessionRequest) 
 
 func buildUpdateSessionCommand(req *pb.ProxyUpdateSessionRequest) *pb.OrchestratorCommand {
 	return &pb.OrchestratorCommand{Cmd: &pb.OrchestratorCommand_UpdateSession{UpdateSession: &pb.UpdateSessionCommand{
-		SessionId:      req.GetId(),
-		Title:          req.Title,
-		TrackerUrl:     req.TrackerUrl,
-		TrackerId:      req.TrackerId,
-		IsOrchestrator: req.IsOrchestrator,
+		SessionId:       req.GetId(),
+		Title:           req.Title,
+		TrackerUrl:      req.TrackerUrl,
+		TrackerId:       req.TrackerId,
+		IsOrchestrator:  req.IsOrchestrator,
+		StackOnPrNumber: req.StackOnPrNumber,
+		ShouldFold:      req.GetShouldFold(),
+		SameCode:        req.GetSameCode(),
 	}}}
 }
 
@@ -118,10 +121,11 @@ func buildDeleteChatCommand(req *pb.ProxyDeleteChatRequest) *pb.OrchestratorComm
 
 func buildSwitchSessionAgentAccountCommand(req *pb.ProxySwitchSessionAgentAccountRequest) *pb.OrchestratorCommand {
 	return &pb.OrchestratorCommand{Cmd: &pb.OrchestratorCommand_SwitchAccount{SwitchAccount: &pb.SwitchAgentAccountCommand{
-		SessionId:      req.GetSessionId(),
-		AgentSessionId: req.GetAgentSessionId(),
-		AccountId:      req.GetAccountId(),
-		Force:          req.GetForce(),
+		SessionId:         req.GetSessionId(),
+		AgentSessionId:    req.GetAgentSessionId(),
+		AccountId:         req.GetAccountId(),
+		Force:             req.GetForce(),
+		ContinueWithAgent: req.GetContinueWithAgent(),
 	}}}
 }
 

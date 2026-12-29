@@ -81,6 +81,18 @@ private func cloud(_ http: RecordingHTTPClient) -> CloudBackend {
     #expect(backend.heldSessions.known.map(\.id) == ["b"])
   }
 
+  @Test("A name whose key may still come is loading, and its list is read again without waiting for the server @web-dashboard.AC560101")
+  func aNameWithNoKeyYetIsLoading() async throws {
+    var locked = change([("a", "Encrypted session", "1"), ("b", "B", "1")], order: ["a", "b"])
+    locked.sessions[0].sealedBody = Bossanova_V1_SealedBody()
+    let said = try locked.serializedData()
+    let http = RecordingHTTPClient(streamMessages: { _ in [said] }, holdsStreams: true)
+    var lists: [[Bool]] = []
+    // It ends by itself, though the server says nothing more.
+    for try await list in try #require(cloud(http).sessionChanges()) { lists.append(list.sessions.map(\.isNameLoading)) }
+    #expect(lists == [[true, false]])
+  }
+
   @Test("While the list is live, neither it nor an open session is read on a timer @sessions.AC556301")
   func aLiveListIsNotPolled() async throws {
     let said = try change([("a", "A", "1")], order: ["a"]).serializedData()

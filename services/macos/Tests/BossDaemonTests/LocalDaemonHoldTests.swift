@@ -97,7 +97,7 @@ import Testing
 }
 
 /// bossd's token and socket files, with nobody listening until asked to.
-private final class SocketDaemon: Sendable {
+final class SocketDaemon: Sendable {
   let endpoint: DaemonEndpoint
   private let folder: URL
   private let listener: Int32
@@ -118,14 +118,15 @@ private final class SocketDaemon: Sendable {
     guard bound == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
   }
 
-  /// Reads some of each request, then closes without an answer.
-  func hangUpOnEachRequest() throws {
+  /// Reads some of each request, then closes, after `answer` if there is one.
+  func hangUpOnEachRequest(after answer: String = "") throws {
     guard listen(listener, 8) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
     let listener = listener
     Thread.detachNewThread {
       while case let connection = accept(listener, nil, nil), connection >= 0 {
         var byte: UInt8 = 0
         _ = read(connection, &byte, 1)
+        _ = answer.withCString { write(connection, $0, strlen($0)) }
         close(connection)
       }
     }

@@ -21,6 +21,8 @@ struct TaskDock<Foot: View>: View {
   var isRepliedBelow = false
   /// Folds the card again, leaving the task open. One that folds has keys of its own.
   var later: (() -> Void)?
+  /// It opened by itself where another was just answered: a second click on that one is not for it.
+  var isNext = false
   /// The field takes the keyboard as the card opens, when there is nothing to pick instead.
   var isReadyToType = false
   /// Where the card puts the focus when Return is pressed on it.
@@ -30,6 +32,7 @@ struct TaskDock<Foot: View>: View {
   @ViewBuilder let foot: Foot
   @SharedReader(.organizations) var organizations
   @State private var isClosing = false
+  @State private var openedAt = Date.now
   /// Who it can be handed to; empty where nobody else could open it.
   @State private var takers: [OrganizationMember] = []
   @FocusState private var isFocused: Bool
@@ -134,7 +137,7 @@ struct TaskDock<Foot: View>: View {
   }
 
   func close(_ answer: String?) {
-    guard !isClosing else { return }
+    guard !isClosing, !isNext || -openedAt.timeIntervalSinceNow > NSEvent.doubleClickInterval else { return }
     isClosing = true
     Task {
       // Closed, it stays off until the list is read again without it.
@@ -147,11 +150,13 @@ struct TaskDock<Foot: View>: View {
 extension TaskDock where Foot == EmptyView {
   init(
     task: HumanTask, session: Session, model: AppModel, head: Text, askedBy: String? = nil, hasDigits: Bool = false, isRepliedBelow: Bool = false,
-    later: (() -> Void)? = nil, onDone: @escaping () -> Void = {}
+    later: (() -> Void)? = nil, isNext: Bool = false
   ) {
+    // One that opens by itself leaves the keyboard in the field the person types in.
+    let isTyping = isNext && NSApp?.keyWindow?.firstResponder is NSTextView
     self.init(
       task: task, session: session, model: model, head: head, askedBy: askedBy, hasDigits: hasDigits, isRepliedBelow: isRepliedBelow,
-      later: later, isReadyToType: later != nil, onDone: onDone) {}
+      later: later, isNext: isNext, isReadyToType: later != nil && !isTyping) {}
   }
 }
 

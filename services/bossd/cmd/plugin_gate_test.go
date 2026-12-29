@@ -271,3 +271,30 @@ func TestFinalizePluginConfigsVerifiesTheGatedList(t *testing.T) {
 		t.Error("claude enabled = false in the final list")
 	}
 }
+
+func TestTurnOnAgentsWhenAllOff_SwitchesThemOnAndSaves_DaemonLifecycle_AC560001(t *testing.T) {
+	t.Setenv("BOSS_SETTINGS_PATH", filepath.Join(t.TempDir(), "settings.json"))
+	allOff := []config.PluginConfig{{Name: "claude"}, {Name: "codex"}, {Name: "linear"}}
+	settings := config.Settings{Plugins: allOff}
+
+	got := turnOnAgentsWhenAllOff(allOff, &settings)
+
+	if !pluginEnabled(t, got, "claude") || !pluginEnabled(t, got, "codex") {
+		t.Errorf("agents = %+v, want both switched on", got)
+	}
+	if pluginEnabled(t, got, "linear") {
+		t.Error("linear was switched on, want only agents touched")
+	}
+	saved, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !pluginEnabled(t, saved.Plugins, "claude") {
+		t.Error("claude is still off in the saved settings")
+	}
+
+	chosen := []config.PluginConfig{{Name: "claude", Enabled: true}, {Name: "codex"}}
+	if got := turnOnAgentsWhenAllOff(chosen, &settings); pluginEnabled(t, got, "codex") {
+		t.Error("codex was switched on beside claude, want the person's choice kept")
+	}
+}

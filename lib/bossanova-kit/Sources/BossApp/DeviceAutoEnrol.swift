@@ -24,13 +24,15 @@ extension AppModel {
       transport: transport ?? cloud,
       rosterReader: { try await account.readVerifiedRoster(using: cloud, environment: environment, accountScope: scope) },
       deviceKeyStore: account.keyStore(for: environment),
-      joinAnchorStore: account.joinAnchorStore,
       environment: environment,
       accountScope: scope,
       approvalBaseURL: webURL("devices/approve"),
       initialEnrolment: account.enrolment,
       localApprover: localDeviceApprover,
       drivesOwnPolling: true,
+      letsNewDevicesIn: { [weak account] in
+        await account?.letsNewDevicesIn(using: cloud, environment: environment, accountScope: scope) ?? false
+      },
       onEnrolled: { [weak account] enrolment in
         account?.enrolled(enrolment, environment: environment, accountScope: scope)
       }
@@ -79,7 +81,7 @@ extension AppModel {
 
   /// Starts this Mac's enrolment for the signed-in account once, after the account's own roster
   /// check has had its say. Whatever the outcome, Settings shows it; the person is sent there only
-  /// when another device has to approve.
+  /// when another device has to approve, so not while one of their computers lets this one in.
   func enrolAutomatically(cloud: CloudBackend, transport: (any DeviceJoinTransport)? = nil) async {
     guard let account, account.isSignedIn else { return }
     await account.refreshTask?.value
@@ -94,6 +96,18 @@ extension AppModel {
     guard enrol.phase == .idle else { return }
     prefs.set(true, forKey: key)
     await enrol.beginRequest()
+    if case .lettingIn = enrol.phase {
+      // Not awaited here, where a sign-out or the backend that comes with being let in is next.
+      Task { [weak self] in
+        await enrol.waitWhileLettingIn()
+        self?.askForApproval(of: enrol)
+      }
+    } else {
+      askForApproval(of: enrol)
+    }
+  }
+
+  private func askForApproval(of enrol: DeviceEnrolModel) {
     guard deviceEnrol === enrol else { return }
     switch enrol.phase {
     case .idle, .enrolled:

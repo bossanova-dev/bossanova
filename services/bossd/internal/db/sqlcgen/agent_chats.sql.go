@@ -606,12 +606,13 @@ UPDATE agent_chats SET
  title = COALESCE(?3, title),
  agent_name = COALESCE(?4, agent_name),
  model = COALESCE(?5, model),
- account_id = CASE WHEN CAST(?6 AS BOOLEAN) THEN ?7 ELSE account_id END,
- provider_session_id = CASE WHEN CAST(?8 AS BOOLEAN) THEN ?9 ELSE provider_session_id END,
- start_error = CASE WHEN CAST(?10 AS BOOLEAN) THEN NULL ELSE start_error END,
- reclaimed_at = CASE WHEN CAST(?10 AS BOOLEAN) THEN NULL ELSE reclaimed_at END,
- reclaim_reason = CASE WHEN CAST(?10 AS BOOLEAN) THEN NULL ELSE reclaim_reason END
-WHERE agent_session_id = ?11 AND trashed_at IS NULL
+ effort = COALESCE(?6, effort),
+ account_id = CASE WHEN CAST(?7 AS BOOLEAN) THEN ?8 ELSE account_id END,
+ provider_session_id = CASE WHEN CAST(?9 AS BOOLEAN) THEN ?10 ELSE provider_session_id END,
+ start_error = CASE WHEN CAST(?11 AS BOOLEAN) THEN NULL ELSE start_error END,
+ reclaimed_at = CASE WHEN CAST(?11 AS BOOLEAN) THEN NULL ELSE reclaimed_at END,
+ reclaim_reason = CASE WHEN CAST(?11 AS BOOLEAN) THEN NULL ELSE reclaim_reason END
+WHERE agent_session_id = ?12 AND trashed_at IS NULL
 `
 
 type UpdateAgentChatResumedParams struct {
@@ -620,6 +621,7 @@ type UpdateAgentChatResumedParams struct {
 	Title                *string
 	AgentName            *string
 	Model                *string
+	Effort               *string
 	SetAccountID         bool
 	AccountID            *string
 	SetProviderSessionID bool
@@ -635,6 +637,7 @@ func (q *Queries) UpdateAgentChatResumed(ctx context.Context, arg UpdateAgentCha
 		arg.Title,
 		arg.AgentName,
 		arg.Model,
+		arg.Effort,
 		arg.SetAccountID,
 		arg.AccountID,
 		arg.SetProviderSessionID,

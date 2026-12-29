@@ -55,8 +55,9 @@ func DetectInstalledProviderPlugins(providers []ui.Provider, lookPath func(strin
 func PlanProviderStartup(settings config.Settings, installedPlugins []string, discovered []config.PluginConfig, providers []ui.Provider) providerStartupPlan {
 	installed := normalizeProviderPlugins(installedPlugins, providers)
 	if len(installed) == 0 {
-		next, changed := applyProviderSelection(settings, nil, nil, discovered, providers)
-		return providerStartupPlan{Kind: ProviderStartupBlock, Settings: next, Changed: changed}
+		// Turning every agent off here would outlast this screen: bossd reads the same settings, so
+		// an agent installed later, by the Mac app for one, could not start.
+		return providerStartupPlan{Kind: ProviderStartupBlock, Settings: settings}
 	}
 	if len(installed) == 1 {
 		next, changed := applyProviderSelection(settings, installed, installed, discovered, providers)

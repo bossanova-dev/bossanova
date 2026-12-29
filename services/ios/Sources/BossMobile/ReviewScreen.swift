@@ -19,7 +19,7 @@ struct ReviewScreen: View {
   @State private var isKeyless = false
   @SharedReader(.machines) private var machines
 
-  /// The session's computer, when not confirming it is why there is no page.
+  /// The session's computer, when its changed key is why there is no page.
   var untrusted: DeviceList.Device? { error == nil ? nil : model.devices?.untrusted(session.daemonID) }
 
   var body: some View {
@@ -36,7 +36,7 @@ struct ReviewScreen: View {
           title: error == nil ? "No review page" : "The review page couldn’t be opened", message: error ?? "There is no review page for this head yet.", icon: .proof, isDanger: error != nil
         ) {
           if let untrusted {
-            Button("Confirm \(untrusted.quotedName(machines))…") { model.confirmingComputer = untrusted }.buttonStyle(.pillPrimary)
+            Button("Check \(untrusted.quotedName(machines))…") { model.confirmingComputer = untrusted }.buttonStyle(.pillPrimary)
             Button("Open in browser") { model.openExternal(model.webReviewURL(session)) }.buttonStyle(.pill)
           } else if error != nil {
             Button("Try again") { attempt += 1 }.buttonStyle(.pillPrimary)

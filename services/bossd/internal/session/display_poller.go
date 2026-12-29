@@ -665,7 +665,7 @@ func (p *DisplayPoller) maybeCarryReceipt(ctx context.Context, repo *models.Repo
 	err = p.receiptPoster.PostCommitStatus(ctx, repo.OriginURL, head, vcs.CommitStatus{
 		Context:     vcs.BuildReceiptContext,
 		State:       "success",
-		Description: carriedReceiptDescription(from, prev.ReceiptUnreviewed),
+		Description: CarriedReceiptDescription(from, prev.ReceiptUnreviewed),
 	})
 	if err != nil {
 		p.logger.Warn().Err(err).

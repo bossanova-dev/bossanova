@@ -25,6 +25,32 @@ extension KeyboardFocusTests {
       }
     }
 
+    /// SwiftUI may also draw a card again outside the test's task, and its reads then go through
+    /// another router with readers of its own. That one is given the test's backend too, and the
+    /// card's reads are open on it before the card shows, so a redraw changes nothing on it.
+    @MainActor
+    struct Redraws {
+      let router: BackendRouter
+      let transcript: SharedReader<Transcript>
+      let chats: SharedReader<ChatList>
+
+      static func open(on fake: FakeBackend, showing expected: Transcript) async throws -> Redraws {
+        // A detached task has none of the test's task-local values, as SwiftUI's own redraws.
+        let redraws = await Task.detached { @MainActor in
+          @Dependency(\.backend) var router
+          router.set(fake)
+          return Redraws(
+            router: router, transcript: SharedReader(.transcript("s-question", "c-q1")), chats: SharedReader(.chats("s-question")))
+        }.value
+        for _ in 0..<160 where redraws.transcript.wrappedValue.messages != expected.messages || redraws.chats.wrappedValue.chats.isEmpty {
+          try await Task.sleep(for: .milliseconds(25))
+        }
+        return redraws
+      }
+
+      func close() { router.set(FakeBackend()) }
+    }
+
     @MainActor
     struct Page {
       let model: AppModel
@@ -74,6 +100,8 @@ extension KeyboardFocusTests {
         for _ in 0..<160 where sessions.wrappedValue.sessions != world.sessions || transcript.wrappedValue.messages != world.transcripts["c-q1"]?.messages || chats.wrappedValue.chats.isEmpty {
           try await Task.sleep(for: .milliseconds(25))
         }
+        let redraws = try await Redraws.open(on: fake, showing: transcript.wrappedValue)
+        defer { redraws.close() }
         let window = OffscreenWindow(width: 1100, height: 800)
         let keys = CardKeys()
         if isAnswer { model.catchUp = CatchUp(ids: ids, isAnswer: true) } else { model.beginCatchUp(ids) }

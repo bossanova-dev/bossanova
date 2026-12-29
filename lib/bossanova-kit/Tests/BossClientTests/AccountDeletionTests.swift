@@ -31,7 +31,7 @@ import Testing
       let keys = keys
       let account = AccountModel(
         auth: CloudAuth(store: store), local: { current }, enrolmentStore: MemoryDeviceEnrolmentStore(), deviceKeyStore: { _ in keys },
-        joinAnchorStore: MemoryDeviceJoinAnchorStore(), enrolmentRefresher: { _, _ in .empty })
+        enrolmentRefresher: { _, _ in .empty })
       _ = account.initialBackend()
       return account
     }

@@ -178,6 +178,9 @@ func (w *daemonWiring) wireBackgroundWorkers() {
 				if n := w.lifecycle.SweepParkedRotations(w.pollerCtx); n > 0 {
 					log.Info().Int("count", n).Msg("parked-rotation sweep: redispatched parked headless runs")
 				}
+				if n := w.srv.GoOnAfterLimits(w.pollerCtx, time.Now()); n > 0 {
+					log.Info().Int("count", n).Msg("chats went on after their usage limit")
+				}
 			}
 		}
 	})

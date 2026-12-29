@@ -249,8 +249,11 @@ type Session struct {
 	ParentSessionID *string
 	EpicTrackerID   *string
 	ParentTrackerID *string
-	CreatedAt       time.Time
-	UpdatedAt       time.Time
+	// SplitFromSessionID is the session whose chat wrote this one's pull
+	// request and then went on in the next one, stacked on it.
+	SplitFromSessionID *string
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
 
 	// ListRank is the session's optional manual position in the user-facing
 	// session list (BOS-1230). Nil — the default for every existing row and

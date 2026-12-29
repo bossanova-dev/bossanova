@@ -56,7 +56,7 @@ struct SessionsScreen: View {
     content
       .background(Palette.content.ignoresSafeArea())
       .safeAreaBar(edge: .top, spacing: 0) { bar }
-      .onDrop(of: [TabDragItem.type], delegate: TabDrop(model: model, drag: tabDrag, ids: model.tabOrder(savedViews).map(\.id)))
+      .onDrop(of: [TabDragItem.type], delegate: TabDrop(model: model, drag: tabDrag, ids: model.viewTabs(savedViews).compactMap(\.viewTarget)))
       .onAppear { model.startFollowingSessionsRead() }
       .task(id: model.selectedSessionID == nil && !list.sessions.isEmpty) {
         guard model.selectedSessionID == nil, !list.sessions.isEmpty else { return }
@@ -94,7 +94,7 @@ struct SessionsScreen: View {
   /// The view tabs, then one chip per filter in use.
   var bar: some View {
     VStack(spacing: Scale.sp8) {
-      ViewTabs(model: model, needsCount: SessionGrouping.needsYouCount(sessions), saved: model.tabOrder(savedViews), drag: tabDrag)
+      ViewTabs(model: model, needsCount: SessionGrouping.needsYouCount(sessions), drag: tabDrag)
       if model.isFilterBarShown { FilterChips(model: model, sessions: listed, names: names) }
       // Only over rows: with none, the list says why it could not load.
       if !list.sessions.isEmpty {
@@ -345,7 +345,6 @@ extension ListGroup {
 struct ViewTabs: View {
   let model: AppModel
   let needsCount: Int
-  let saved: [SavedView]
   let drag: ViewTabDrag
   @SharedReader(.favorites) var favorites
   @SharedReader(.savedViews) var savedViews
@@ -355,22 +354,15 @@ struct ViewTabs: View {
       ScrollView(.horizontal, showsIndicators: false) {
         GlassEffectContainer(spacing: Scale.sp4) {
           HStack(spacing: Scale.sp8) {
-            ForEach(BuiltinView.allCases, id: \.self) { v in
-              tab(v.label, count: v == .needs ? needsCount : 0, isOn: model.savedViewID == nil && model.quick.isEmpty && model.view == v) {
-                model.show(.view(v))
-              }
-              .id(v.rawValue)
-            }
-            ForEach(saved) { v in
-              tab(v.name, count: 0, isOn: model.savedViewID == v.id && model.quick.isEmpty) { model.open(v) }
-                .id(v.id)
-                .onDrag { lift(v.id) }
-                .contextMenu { menu(v).plainMenu() }
-                .slides(v.id, in: drag)
+            ForEach(model.viewTabs(savedViews), id: \.self) { item in
+              let target = item.viewTarget ?? ""
+              tab(item)
+                .id(target)
+                .slides(target, in: drag)
                 // Under the finger the system draws the tab itself; its place in the row stays open.
-                .opacity(drag.dragged == v.id ? 0.25 : 1)
-                .accessibilityAction(named: "Move left") { model.moveView(v.id, by: -1, saved: saved) }
-                .accessibilityAction(named: "Move right") { model.moveView(v.id, by: 1, saved: saved) }
+                .opacity(drag.dragged == target ? 0.25 : 1)
+                .accessibilityAction(named: "Move left") { model.moveViewTab(target, by: -1, saved: savedViews) }
+                .accessibilityAction(named: "Move right") { model.moveViewTab(target, by: 1, saved: savedViews) }
             }
           }
           .padding(.horizontal, Phone.gutter)
@@ -380,8 +372,19 @@ struct ViewTabs: View {
       .scrollsUnder(drag)
       .keepsShadows()
       .sensoryFeedback(.selection, trigger: drag.passed) { _, now in drag.dragged != nil }
-      .onChange(of: model.savedViewID) { moving { proxy.scrollTo(model.savedViewID ?? model.view.rawValue, anchor: .center) } }
-      .onChange(of: model.view) { moving { proxy.scrollTo(model.view.rawValue, anchor: .center) } }
+      .onChange(of: model.savedViewID) { moving { proxy.scrollTo(model.savedViewID.map { "view:\($0)" } ?? model.view.target, anchor: .center) } }
+      .onChange(of: model.view) { moving { proxy.scrollTo(model.view.target, anchor: .center) } }
+    }
+  }
+
+  @ViewBuilder func tab(_ item: SidebarItem) -> some View {
+    if case .view(let v) = item {
+      tab(v.label, count: v == .needs ? needsCount : 0, isOn: model.savedViewID == nil && model.quick.isEmpty && model.view == v) { model.show(item) }
+        .onDrag { lift(v.target) }
+    } else if case .saved(let id) = item, let v = savedViews.first(where: { $0.id == id }) {
+      tab(v.name, count: 0, isOn: model.savedViewID == id && model.quick.isEmpty) { model.open(v) }
+        .onDrag { lift(v.target) }
+        .contextMenu { menu(v).plainMenu() }
     }
   }
 

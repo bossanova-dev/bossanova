@@ -8,7 +8,6 @@ import (
 	"sync/atomic"
 	"testing"
 
-	core "github.com/recurser/bossalib/contract/cloud/deviceroster"
 	"github.com/recurser/bossd/internal/streamseal"
 	"github.com/rs/zerolog"
 )
@@ -18,7 +17,7 @@ type viewerStatementCountingRemote struct {
 	lists atomic.Int32
 }
 
-func (r *viewerStatementCountingRemote) List(ctx context.Context, since uint64) ([]core.Record, *core.Head, error) {
+func (r *viewerStatementCountingRemote) List(ctx context.Context, since uint64) (Listing, error) {
 	r.lists.Add(1)
 	return r.rosterRelay.List(ctx, since)
 }

@@ -74,6 +74,29 @@ extension KeyboardFocusTests {
       #expect(sent.calls == ["answer task task-plan half"])
     }
 
+    @Test("The next question opens by itself once one is answered @human-tasks.AC560302")
+    func theNextQuestionOpensByItself() async throws {
+      var w = FakeBackend.World.preview
+      w.askTasks(of: "s-question")
+      let shown = Shown()
+      let sent = try await openLine(w, { s, m in VStack { LiveLine(session: s, model: m, shown: shown) } }) { page in
+        press("2", 19, in: page.window)
+        for _ in 0..<80 where page.fake.calls.allSatisfy({ !$0.hasPrefix("answer ") }) { try await Task.sleep(for: .milliseconds(25)) }
+        // Laid out here: a view built later sits outside the test's dependency scope.
+        shown.session = page.fake.world.sessions.first { $0.id == "s-question" }
+        page.window.contentView?.layoutSubtreeIfNeeded()
+        // Nothing is pressed: the next card opens with the keyboard in its field, its only answer.
+        for _ in 0..<120 where SessionPageHost.editor(in: page.window) == nil { try await Task.sleep(for: .milliseconds(25)) }
+        let editor = try #require(SessionPageHost.editor(in: page.window))
+        editor.insertText("done", replacementRange: editor.selectedRange())
+        // It takes no answer until a double click on the last one is over.
+        try await Task.sleep(for: .seconds(NSEvent.doubleClickInterval))
+        ChatListKeysTests.key(36, "\r", in: page.window)
+        for _ in 0..<80 where page.fake.calls.filter({ $0.hasPrefix("answer ") }).count < 2 { try await Task.sleep(for: .milliseconds(25)) }
+      }
+      #expect(sent.calls == ["answer task task-plan Free", "answer task task-pay done"])
+    }
+
     /// Presses a key as the window hears it: the opened card first, then the page.
     func press(_ character: String, _ code: UInt16, in window: NSWindow) {
       let event = NSEvent.keyEvent(
@@ -82,10 +105,32 @@ extension KeyboardFocusTests {
       if window.contentView.flatMap(CatchUpKeysTests.Page.ear)?.hears(event) != true { _ = StrayTyping.take(event) }
     }
 
+    /// The line over a reply box, given the session anew once a question of it is answered. Without
+    /// the transcript, which reads the date outside the test's dependency scope as it is built again.
+    @Observable final class Shown { var session: Session? }
+
+    struct LiveLine: View {
+      let session: Session
+      let model: AppModel
+      let shown: Shown
+      @State var text = ""
+
+      var body: some View {
+        OtherChatAsk(session: shown.session ?? session, shownChatID: "c-q2", model: model)
+        TextField("Reply", text: $text)
+      }
+    }
+
     /// Opens the chat that asks nothing, presses the line over its reply box, then does `act`.
     func openLine(_ world: FakeBackend.World, _ act: (SessionPageHost) async throws -> Void) async throws -> (calls: [String], banner: String?) {
+      try await openLine(world, { s, m in ChatsView(session: s, model: m).onAppear { m.selectedChatID = "c-q2" } }, act)
+    }
+
+    func openLine(
+      _ world: FakeBackend.World, _ page: @escaping (Session, AppModel) -> some View, _ act: (SessionPageHost) async throws -> Void
+    ) async throws -> (calls: [String], banner: String?) {
       var sent: (calls: [String], banner: String?) = ([], nil)
-      try await SessionPageHost.open("s-question", width: 1100, world: world, { s, m in ChatsView(session: s, model: m).onAppear { m.selectedChatID = "c-q2" } }) { page in
+      try await SessionPageHost.open("s-question", width: 1100, world: world, page) { page in
         #expect(try await page.pressButton("boss-build asks: Which plan do we show first?"))
         for _ in 0..<80 where SessionPageHost.editableFields(in: page.window.contentView!).count < 2 { try await Task.sleep(for: .milliseconds(25)) }
         page.window.makeFirstResponder(nil)

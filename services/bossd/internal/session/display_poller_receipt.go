@@ -7,9 +7,9 @@ import "github.com/recurser/bossalib/kit/vcs"
 // docs/skills/commit-status-receipts.md.
 const carriedReceiptDescriptionPrefix = "carried by bossd from "
 
-// carriedReceiptDescription names the receipted head, and repeats that head's
+// CarriedReceiptDescription names the receipted head, and repeats that head's
 // note that no review ran.
-func carriedReceiptDescription(from string, unreviewed bool) string {
+func CarriedReceiptDescription(from string, unreviewed bool) string {
 	description := carriedReceiptDescriptionPrefix + shortSHA(from)
 	if unreviewed {
 		description += "; " + vcs.ReviewDisabledReceipt + "; checked by CI only"

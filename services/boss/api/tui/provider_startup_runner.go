@@ -39,12 +39,6 @@ func RunProviderStartupIfNeeded() (home.ProviderStartupResult, error) {
 		}
 		return result, nil
 	case home.ProviderStartupBlock:
-		if plan.Changed {
-			if err := config.Save(plan.Settings); err != nil {
-				return result, err
-			}
-			result.SettingsChanged = true
-		}
 		model := NewProviderInstallRequiredModel(onboardingProviders)
 		model.SetShowBanner(true)
 		p := tea.NewProgram(model)

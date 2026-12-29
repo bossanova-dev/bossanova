@@ -281,7 +281,8 @@ func TestDeviceRosterRemoteListDefersUnknownEntryKindToVerify(t *testing.T) {
 		cloud.records = []core.Record{genesis, forgedRec}
 		cloud.mu.Unlock()
 
-		records, head, err := remote.List(ctx, 0)
+		listing, err := remote.List(ctx, 0)
+		records, head := listing.Records, listing.Head
 		if err != nil {
 			t.Fatalf("List(forged unknown kind) err = %v, want nil (deferred to Verify)", err)
 		}

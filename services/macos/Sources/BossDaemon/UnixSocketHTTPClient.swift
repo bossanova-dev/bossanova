@@ -63,12 +63,15 @@ public final class UnixSocketHTTPClient: HTTPClientInterface, Sendable {
     let exchange = Exchange(
       socketPath: socketPath, queue: queue,
       onHead: { status, headers in
-        responseCallbacks.receiveResponseHeaders(headers)
         let code = Code.fromHTTPStatus(status)
-        if code != .ok {
+        guard code == .ok else {
+          // Its headers are left out: connect-swift reports a plain-text refusal, as an older bossd
+          // gives a call it does not know, by its content type rather than its status.
           closed.withLock { $0 = true }
           responseCallbacks.receiveClose(code, [:], nil)
+          return
         }
+        responseCallbacks.receiveResponseHeaders(headers)
       },
       onBody: { data in
         if !closed.withLock({ $0 }) { responseCallbacks.receiveResponseData(data) }

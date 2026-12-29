@@ -75,10 +75,12 @@ private struct OnePaneSessionKeyless: View {
               model.renamingSessionID = nil
             }
             .font(.system(size: Scale.fsRegular, weight: .medium))
+          } else if session.isNameLoading {
+            LoadingName(seed: session.id)
           } else {
             Text(session.displayTitle).font(.system(size: Scale.fsRegular, weight: .medium)).foregroundStyle(Palette.title)
           }
-          Text(session.reference).font(.system(size: Scale.fsMini)).foregroundStyle(Palette.secondary)
+          SessionReference(session: session).font(.system(size: Scale.fsMini)).foregroundStyle(Palette.secondary)
         }
         .lineLimit(1)
         .truncationMode(.tail)
@@ -149,7 +151,11 @@ struct OnePaneHeader: View {
         .help("Back")
       VStack(alignment: .leading, spacing: 0) {
         name
-        Text(titles.sub).font(.system(size: Scale.fsMini)).foregroundStyle(Palette.secondary)
+        if session.isNameLoading {
+          LoadingName(width: 88, height: Scale.sp10).padding(.top, Scale.sp2)
+        } else {
+          Text(titles.sub).font(.system(size: Scale.fsMini)).foregroundStyle(Palette.secondary)
+        }
       }
       .lineLimit(1)
       .truncationMode(.tail)
@@ -176,6 +182,8 @@ struct OnePaneHeader: View {
         model.renamingChatID = nil
       }
       .font(.system(size: Scale.fsRegular, weight: .medium))
+    } else if session.isNameLoading, screen != .chatList {
+      LoadingName(seed: session.id)
     } else {
       Text(titles.title).font(.system(size: Scale.fsRegular, weight: .medium)).foregroundStyle(Palette.title)
     }

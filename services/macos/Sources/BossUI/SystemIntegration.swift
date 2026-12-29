@@ -110,6 +110,13 @@ public final class NeedsYouNotifier: NSObject, UNUserNotificationCenterDelegate 
       }
       return
     }
+    if userInfo[LetInNotifier.screenKey] != nil {
+      await MainActor.run {
+        showMain()
+        LetInNotifier.open(in: model)
+      }
+      return
+    }
     let info = userInfo.reduce(into: [String: String]()) { if let key = $1.key as? String { $0[key] = $1.value as? String } }
     await act(response.actionIdentifier, reply: (response as? UNTextInputNotificationResponse)?.userText, info: info)
   }

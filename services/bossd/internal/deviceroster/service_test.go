@@ -37,9 +37,10 @@ type rosterRelay struct {
 	mutate       func([]core.Record, *core.Head) ([]core.Record, *core.Head)
 	conflictOnce bool
 	appends      int
+	policy       *core.SignedNewDevicePolicy
 }
 
-func (r *rosterRelay) List(_ context.Context, since uint64) ([]core.Record, *core.Head, error) {
+func (r *rosterRelay) List(_ context.Context, since uint64) (Listing, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	var head *core.Head
@@ -53,7 +54,7 @@ func (r *rosterRelay) List(_ context.Context, since uint64) ([]core.Record, *cor
 	if r.mutate != nil {
 		records, head = r.mutate(records, head)
 	}
-	return records, head, nil
+	return Listing{Records: records, Head: head, NewDevicePolicy: r.policy}, nil
 }
 func (r *rosterRelay) Append(_ context.Context, rec core.Record, prev *core.Head) error {
 	r.mu.Lock()
@@ -218,13 +219,13 @@ type rosterGenesisRaceRelay struct {
 	release chan struct{}
 }
 
-func (r *rosterGenesisRaceRelay) List(ctx context.Context, since uint64) ([]core.Record, *core.Head, error) {
-	records, head, err := r.rosterRelay.List(ctx, since)
-	if head == nil {
+func (r *rosterGenesisRaceRelay) List(ctx context.Context, since uint64) (Listing, error) {
+	listing, err := r.rosterRelay.List(ctx, since)
+	if listing.Head == nil {
 		r.arrived <- struct{}{}
 		<-r.release
 	}
-	return records, head, err
+	return listing, err
 }
 
 func TestRosterGenesisRace_DeviceRoster_AC284704(t *testing.T) {

@@ -251,6 +251,13 @@ service DaemonService {
   // then emits one setup_settled frame. Returns NotFound when none is in flight.
   // Additive bossd-local RPC; the versioned OrchestratorService is unchanged.
   rpc WatchSessionSetup(WatchSessionSetupRequest) returns (stream WatchSessionSetupResponse);
+  // WatchSessions names the sessions that changed, so a client on this machine
+  // reads them again when there is something new instead of on a timer. A
+  // session changes when it, one of its chats or a chat's status does. The
+  // first response comes at once and names nothing: a read made after it misses
+  // no later change. The stream stays open until the client or bossd ends it.
+  // Additive bossd-local RPC; remote clients follow ProxyStreamSessions.
+  rpc WatchSessions(WatchSessionsRequest) returns (stream WatchSessionsResponse);
   rpc EmptyTrash(EmptyTrashRequest) returns (EmptyTrashResponse);
 
   // Claude chat tracking
@@ -677,6 +684,16 @@ service DaemonService {
 
   // RemoveAgent takes away an agent that was added. Its chats stay on disk.
   rpc RemoveAgent(RemoveAgentRequest) returns (RemoveAgentResponse);
+
+  // GetMergeOrder returns the order in which a repository's pull requests that
+  // are ready should merge, or the run working through one.
+  rpc GetMergeOrder(GetMergeOrderRequest) returns (GetMergeOrderResponse);
+
+  // RunMergeOrder merges the picked pull requests in the best order, in the
+  // background, and answers at once; GetMergeOrder follows it. One that cannot
+  // merge is skipped with whatever needs it, and the rest go on. A repository
+  // has one run at a time, which a restart of the daemon ends.
+  rpc RunMergeOrder(RunMergeOrderRequest) returns (RunMergeOrderResponse);
 
   // GetDaemonSoftware reports the version this daemon runs, the newest stable
   // release, and where an update stands.
@@ -1132,6 +1149,13 @@ message WatchSessionSetupResponse {
   }
 }
 
+message WatchSessionsRequest {}
+
+message WatchSessionsResponse {
+  // Sessions changed since the previous response. One that is gone is named too.
+  repeated string session_ids = 1;
+}
+
 message SessionSetupSettled {
   // Empty on success; otherwise the bootstrap failure after cleanup has run.
   string setup_error = 1;
@@ -1483,6 +1507,50 @@ message UpdateSessionRequest {
   // clients never send. See
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
   optional string epic_tracker_id = 6;
+  // Moves the session's branch and PR onto another open PR, or back onto the
+  // default branch. Local daemon only. No dated API bump: as epic_tracker_id.
+  StackOnRequest stack_on = 7;
+  // Ends the session's pull request where it is and opens the next one on top
+  // of it, for the same chat to go on in. A new session with no chat looks after
+  // the finished one. Local daemon only. No dated API bump: as epic_tracker_id.
+  SplitSessionRequest split = 8;
+  // Undoes every split of this session whose lower part is still open: its work
+  // becomes one pull request again. No dated API bump: as epic_tracker_id.
+  FoldSessionRequest fold = 9;
+  // Decides about the session in same_code. No dated API bump: as
+  // epic_tracker_id.
+  SameCodeRequest same_code = 10;
+}
+
+message SplitSessionRequest {
+  // What the finished part does; its pull request and session are named this.
+  string finished_title = 1;
+  // As StackOnRequest.caller_session_id.
+  string caller_session_id = 2;
+  // A person asked for this part. Agents stop at four by themselves.
+  bool is_asked_for = 3;
+}
+
+// SameCodeRequest stacks a session on an older one that changes the same
+// function, once its agent lets it, or leaves the two side by side for good.
+message SameCodeRequest {
+  // Session.same_code.other_session_id.
+  string other_session_id = 1;
+  bool should_ignore = 2;
+}
+
+message FoldSessionRequest {
+  // As StackOnRequest.caller_session_id.
+  string caller_session_id = 1;
+}
+
+// StackOnRequest names what a session's pull request is based on.
+message StackOnRequest {
+  // The open PR to stack on; 0 is the repository's default branch.
+  int32 pr_number = 1;
+  // The session whose agent asks. An agent may move its own branch while it
+  // works; anyone else has to wait until it has finished its turn.
+  string caller_session_id = 2;
 }
 
 message UpdateSessionResponse {
@@ -1531,6 +1599,11 @@ message SwitchSessionAgentAccountRequest {
   // restarts, because the pane's settings are fixed at start; the daemon
   // restarts the chat, as it does for an account switch.
   optional string subagent_pool = 5;
+  // Hands the chat to another agent, which is given what this one knew and
+  // goes on in the same chat. account_id then names the new agent's account;
+  // "" is its default one. Naming the agent the chat already runs on, while that
+  // one is at its limit, lets it go on by itself once the limit ends.
+  string continue_with_agent = 6;
 }
 
 message SwitchSessionAgentAccountResponse {
@@ -1919,6 +1992,12 @@ message GetChatTranscriptResponse {
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
   int32 dropped_message_count = 9 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   int32 kept_message_count = 10 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // The agents that can take the chat over now, and the limit the chat's own
+  // agent is at, if any. Additive fields: older clients ignore them; no dated
+  // API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  repeated ChatAgentOption agent_options = 11 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  ChatAgentLimit agent_limit = 12 [(bossanova.v1.seal) = SEAL_PART_BODY];
 }
 
 // HeldReplyState is where a held reply stands. Only WAITING replies are sent
@@ -4609,4 +4688,28 @@ message HashOrganizationNoteTagsResponse {
   // is_legacy reports that the daemon confirmed the organization has never
   // had a content key.
   bool is_legacy = 2;
+}
+
+message GetMergeOrderRequest {
+  string repo_id = 1;
+}
+
+message GetMergeOrderResponse {
+  // The run in progress, else the order worked out just now.
+  MergeOrder order = 1;
+  // How the last run ended; absent while one is in progress, a day after it
+  // ended, and once the daemon restarts.
+  MergeOrder last_run = 2;
+}
+
+message RunMergeOrderRequest {
+  string repo_id = 1;
+  // The ones to merge. Everything a pick is stacked on has to be picked too.
+  repeated MergePick picks = 2;
+  // Ends the run after the merge it is making, instead of starting one.
+  bool should_stop = 3;
+}
+
+message RunMergeOrderResponse {
+  MergeOrder order = 1;
 }

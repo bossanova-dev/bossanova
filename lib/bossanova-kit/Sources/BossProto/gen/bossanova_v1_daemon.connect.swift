@@ -382,6 +382,15 @@ public protocol Bossanova_V1_DaemonServiceClientInterface: Sendable {
     @available(iOS 13, *)
     func `watchSessionSetup`(headers: Connect.Headers) -> any Connect.ServerOnlyAsyncStreamInterface<Bossanova_V1_WatchSessionSetupRequest, Bossanova_V1_WatchSessionSetupResponse>
 
+    /// WatchSessions names the sessions that changed, so a client on this machine
+    /// reads them again when there is something new instead of on a timer. A
+    /// session changes when it, one of its chats or a chat's status does. The
+    /// first response comes at once and names nothing: a read made after it misses
+    /// no later change. The stream stays open until the client or bossd ends it.
+    /// Additive bossd-local RPC; remote clients follow ProxyStreamSessions.
+    @available(iOS 13, *)
+    func `watchSessions`(headers: Connect.Headers) -> any Connect.ServerOnlyAsyncStreamInterface<Bossanova_V1_WatchSessionsRequest, Bossanova_V1_WatchSessionsResponse>
+
     @available(iOS 13, *)
     func `emptyTrash`(request: Bossanova_V1_EmptyTrashRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_EmptyTrashResponse>
 
@@ -923,6 +932,18 @@ public protocol Bossanova_V1_DaemonServiceClientInterface: Sendable {
     @available(iOS 13, *)
     func `removeAgent`(request: Bossanova_V1_RemoveAgentRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_RemoveAgentResponse>
 
+    /// GetMergeOrder returns the order in which a repository's pull requests that
+    /// are ready should merge, or the run working through one.
+    @available(iOS 13, *)
+    func `getMergeOrder`(request: Bossanova_V1_GetMergeOrderRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_GetMergeOrderResponse>
+
+    /// RunMergeOrder merges the picked pull requests in the best order, in the
+    /// background, and answers at once; GetMergeOrder follows it. One that cannot
+    /// merge is skipped with whatever needs it, and the rest go on. A repository
+    /// has one run at a time, which a restart of the daemon ends.
+    @available(iOS 13, *)
+    func `runMergeOrder`(request: Bossanova_V1_RunMergeOrderRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_RunMergeOrderResponse>
+
     /// GetDaemonSoftware reports the version this daemon runs, the newest stable
     /// release, and where an update stands.
     @available(iOS 13, *)
@@ -1349,6 +1370,11 @@ public final class Bossanova_V1_DaemonServiceClient: Bossanova_V1_DaemonServiceC
     @available(iOS 13, *)
     public func `watchSessionSetup`(headers: Connect.Headers = [:]) -> any Connect.ServerOnlyAsyncStreamInterface<Bossanova_V1_WatchSessionSetupRequest, Bossanova_V1_WatchSessionSetupResponse> {
         return self.client.serverOnlyStream(path: "/bossanova.v1.DaemonService/WatchSessionSetup", headers: headers)
+    }
+
+    @available(iOS 13, *)
+    public func `watchSessions`(headers: Connect.Headers = [:]) -> any Connect.ServerOnlyAsyncStreamInterface<Bossanova_V1_WatchSessionsRequest, Bossanova_V1_WatchSessionsResponse> {
+        return self.client.serverOnlyStream(path: "/bossanova.v1.DaemonService/WatchSessions", headers: headers)
     }
 
     @available(iOS 13, *)
@@ -1842,6 +1868,16 @@ public final class Bossanova_V1_DaemonServiceClient: Bossanova_V1_DaemonServiceC
     }
 
     @available(iOS 13, *)
+    public func `getMergeOrder`(request: Bossanova_V1_GetMergeOrderRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_GetMergeOrderResponse> {
+        return await self.client.unary(path: "/bossanova.v1.DaemonService/GetMergeOrder", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
+    public func `runMergeOrder`(request: Bossanova_V1_RunMergeOrderRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_RunMergeOrderResponse> {
+        return await self.client.unary(path: "/bossanova.v1.DaemonService/RunMergeOrder", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
     public func `getDaemonSoftware`(request: Bossanova_V1_GetDaemonSoftwareRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_GetDaemonSoftwareResponse> {
         return await self.client.unary(path: "/bossanova.v1.DaemonService/GetDaemonSoftware", idempotencyLevel: .unknown, request: request, headers: headers)
     }
@@ -1961,6 +1997,7 @@ public final class Bossanova_V1_DaemonServiceClient: Bossanova_V1_DaemonServiceC
             public static let finishUnattendedRun = Connect.MethodSpec(name: "FinishUnattendedRun", service: "bossanova.v1.DaemonService", type: .unary)
             public static let resurrectSession = Connect.MethodSpec(name: "ResurrectSession", service: "bossanova.v1.DaemonService", type: .serverStream)
             public static let watchSessionSetup = Connect.MethodSpec(name: "WatchSessionSetup", service: "bossanova.v1.DaemonService", type: .serverStream)
+            public static let watchSessions = Connect.MethodSpec(name: "WatchSessions", service: "bossanova.v1.DaemonService", type: .serverStream)
             public static let emptyTrash = Connect.MethodSpec(name: "EmptyTrash", service: "bossanova.v1.DaemonService", type: .unary)
             public static let recordChat = Connect.MethodSpec(name: "RecordChat", service: "bossanova.v1.DaemonService", type: .unary)
             public static let listChats = Connect.MethodSpec(name: "ListChats", service: "bossanova.v1.DaemonService", type: .unary)
@@ -2059,6 +2096,8 @@ public final class Bossanova_V1_DaemonServiceClient: Bossanova_V1_DaemonServiceC
             public static let listAddableAgents = Connect.MethodSpec(name: "ListAddableAgents", service: "bossanova.v1.DaemonService", type: .unary)
             public static let saveAgent = Connect.MethodSpec(name: "SaveAgent", service: "bossanova.v1.DaemonService", type: .unary)
             public static let removeAgent = Connect.MethodSpec(name: "RemoveAgent", service: "bossanova.v1.DaemonService", type: .unary)
+            public static let getMergeOrder = Connect.MethodSpec(name: "GetMergeOrder", service: "bossanova.v1.DaemonService", type: .unary)
+            public static let runMergeOrder = Connect.MethodSpec(name: "RunMergeOrder", service: "bossanova.v1.DaemonService", type: .unary)
             public static let getDaemonSoftware = Connect.MethodSpec(name: "GetDaemonSoftware", service: "bossanova.v1.DaemonService", type: .unary)
             public static let updateDaemonSoftware = Connect.MethodSpec(name: "UpdateDaemonSoftware", service: "bossanova.v1.DaemonService", type: .unary)
             public static let restartDaemon = Connect.MethodSpec(name: "RestartDaemon", service: "bossanova.v1.DaemonService", type: .unary)

@@ -250,6 +250,9 @@ const (
 	// DaemonServiceWatchSessionSetupProcedure is the fully-qualified name of the DaemonService's
 	// WatchSessionSetup RPC.
 	DaemonServiceWatchSessionSetupProcedure = "/bossanova.v1.DaemonService/WatchSessionSetup"
+	// DaemonServiceWatchSessionsProcedure is the fully-qualified name of the DaemonService's
+	// WatchSessions RPC.
+	DaemonServiceWatchSessionsProcedure = "/bossanova.v1.DaemonService/WatchSessions"
 	// DaemonServiceEmptyTrashProcedure is the fully-qualified name of the DaemonService's EmptyTrash
 	// RPC.
 	DaemonServiceEmptyTrashProcedure = "/bossanova.v1.DaemonService/EmptyTrash"
@@ -539,6 +542,12 @@ const (
 	// DaemonServiceRemoveAgentProcedure is the fully-qualified name of the DaemonService's RemoveAgent
 	// RPC.
 	DaemonServiceRemoveAgentProcedure = "/bossanova.v1.DaemonService/RemoveAgent"
+	// DaemonServiceGetMergeOrderProcedure is the fully-qualified name of the DaemonService's
+	// GetMergeOrder RPC.
+	DaemonServiceGetMergeOrderProcedure = "/bossanova.v1.DaemonService/GetMergeOrder"
+	// DaemonServiceRunMergeOrderProcedure is the fully-qualified name of the DaemonService's
+	// RunMergeOrder RPC.
+	DaemonServiceRunMergeOrderProcedure = "/bossanova.v1.DaemonService/RunMergeOrder"
 	// DaemonServiceGetDaemonSoftwareProcedure is the fully-qualified name of the DaemonService's
 	// GetDaemonSoftware RPC.
 	DaemonServiceGetDaemonSoftwareProcedure = "/bossanova.v1.DaemonService/GetDaemonSoftware"
@@ -794,6 +803,13 @@ type DaemonServiceClient interface {
 	// then emits one setup_settled frame. Returns NotFound when none is in flight.
 	// Additive bossd-local RPC; the versioned OrchestratorService is unchanged.
 	WatchSessionSetup(context.Context, *connect.Request[v1.WatchSessionSetupRequest]) (*connect.ServerStreamForClient[v1.WatchSessionSetupResponse], error)
+	// WatchSessions names the sessions that changed, so a client on this machine
+	// reads them again when there is something new instead of on a timer. A
+	// session changes when it, one of its chats or a chat's status does. The
+	// first response comes at once and names nothing: a read made after it misses
+	// no later change. The stream stays open until the client or bossd ends it.
+	// Additive bossd-local RPC; remote clients follow ProxyStreamSessions.
+	WatchSessions(context.Context, *connect.Request[v1.WatchSessionsRequest]) (*connect.ServerStreamForClient[v1.WatchSessionsResponse], error)
 	EmptyTrash(context.Context, *connect.Request[v1.EmptyTrashRequest]) (*connect.Response[v1.EmptyTrashResponse], error)
 	// Claude chat tracking
 	RecordChat(context.Context, *connect.Request[v1.RecordChatRequest]) (*connect.Response[v1.RecordChatResponse], error)
@@ -1139,6 +1155,14 @@ type DaemonServiceClient interface {
 	SaveAgent(context.Context, *connect.Request[v1.SaveAgentRequest]) (*connect.Response[v1.SaveAgentResponse], error)
 	// RemoveAgent takes away an agent that was added. Its chats stay on disk.
 	RemoveAgent(context.Context, *connect.Request[v1.RemoveAgentRequest]) (*connect.Response[v1.RemoveAgentResponse], error)
+	// GetMergeOrder returns the order in which a repository's pull requests that
+	// are ready should merge, or the run working through one.
+	GetMergeOrder(context.Context, *connect.Request[v1.GetMergeOrderRequest]) (*connect.Response[v1.GetMergeOrderResponse], error)
+	// RunMergeOrder merges the picked pull requests in the best order, in the
+	// background, and answers at once; GetMergeOrder follows it. One that cannot
+	// merge is skipped with whatever needs it, and the rest go on. A repository
+	// has one run at a time, which a restart of the daemon ends.
+	RunMergeOrder(context.Context, *connect.Request[v1.RunMergeOrderRequest]) (*connect.Response[v1.RunMergeOrderResponse], error)
 	// GetDaemonSoftware reports the version this daemon runs, the newest stable
 	// release, and where an update stands.
 	GetDaemonSoftware(context.Context, *connect.Request[v1.GetDaemonSoftwareRequest]) (*connect.Response[v1.GetDaemonSoftwareResponse], error)
@@ -1624,6 +1648,12 @@ func NewDaemonServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			httpClient,
 			baseURL+DaemonServiceWatchSessionSetupProcedure,
 			connect.WithSchema(daemonServiceMethods.ByName("WatchSessionSetup")),
+			connect.WithClientOptions(opts...),
+		),
+		watchSessions: connect.NewClient[v1.WatchSessionsRequest, v1.WatchSessionsResponse](
+			httpClient,
+			baseURL+DaemonServiceWatchSessionsProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("WatchSessions")),
 			connect.WithClientOptions(opts...),
 		),
 		emptyTrash: connect.NewClient[v1.EmptyTrashRequest, v1.EmptyTrashResponse](
@@ -2214,6 +2244,18 @@ func NewDaemonServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(daemonServiceMethods.ByName("RemoveAgent")),
 			connect.WithClientOptions(opts...),
 		),
+		getMergeOrder: connect.NewClient[v1.GetMergeOrderRequest, v1.GetMergeOrderResponse](
+			httpClient,
+			baseURL+DaemonServiceGetMergeOrderProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("GetMergeOrder")),
+			connect.WithClientOptions(opts...),
+		),
+		runMergeOrder: connect.NewClient[v1.RunMergeOrderRequest, v1.RunMergeOrderResponse](
+			httpClient,
+			baseURL+DaemonServiceRunMergeOrderProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("RunMergeOrder")),
+			connect.WithClientOptions(opts...),
+		),
 		getDaemonSoftware: connect.NewClient[v1.GetDaemonSoftwareRequest, v1.GetDaemonSoftwareResponse](
 			httpClient,
 			baseURL+DaemonServiceGetDaemonSoftwareProcedure,
@@ -2346,6 +2388,7 @@ type daemonServiceClient struct {
 	finishUnattendedRun                  *connect.Client[v1.FinishUnattendedRunRequest, v1.FinishUnattendedRunResponse]
 	resurrectSession                     *connect.Client[v1.ResurrectSessionRequest, v1.ResurrectSessionResponse]
 	watchSessionSetup                    *connect.Client[v1.WatchSessionSetupRequest, v1.WatchSessionSetupResponse]
+	watchSessions                        *connect.Client[v1.WatchSessionsRequest, v1.WatchSessionsResponse]
 	emptyTrash                           *connect.Client[v1.EmptyTrashRequest, v1.EmptyTrashResponse]
 	recordChat                           *connect.Client[v1.RecordChatRequest, v1.RecordChatResponse]
 	listChats                            *connect.Client[v1.ListChatsRequest, v1.ListChatsResponse]
@@ -2444,6 +2487,8 @@ type daemonServiceClient struct {
 	listAddableAgents                    *connect.Client[v1.ListAddableAgentsRequest, v1.ListAddableAgentsResponse]
 	saveAgent                            *connect.Client[v1.SaveAgentRequest, v1.SaveAgentResponse]
 	removeAgent                          *connect.Client[v1.RemoveAgentRequest, v1.RemoveAgentResponse]
+	getMergeOrder                        *connect.Client[v1.GetMergeOrderRequest, v1.GetMergeOrderResponse]
+	runMergeOrder                        *connect.Client[v1.RunMergeOrderRequest, v1.RunMergeOrderResponse]
 	getDaemonSoftware                    *connect.Client[v1.GetDaemonSoftwareRequest, v1.GetDaemonSoftwareResponse]
 	updateDaemonSoftware                 *connect.Client[v1.UpdateDaemonSoftwareRequest, v1.UpdateDaemonSoftwareResponse]
 	restartDaemon                        *connect.Client[v1.RestartDaemonRequest, v1.RestartDaemonResponse]
@@ -2818,6 +2863,11 @@ func (c *daemonServiceClient) ResurrectSession(ctx context.Context, req *connect
 // WatchSessionSetup calls bossanova.v1.DaemonService.WatchSessionSetup.
 func (c *daemonServiceClient) WatchSessionSetup(ctx context.Context, req *connect.Request[v1.WatchSessionSetupRequest]) (*connect.ServerStreamForClient[v1.WatchSessionSetupResponse], error) {
 	return c.watchSessionSetup.CallServerStream(ctx, req)
+}
+
+// WatchSessions calls bossanova.v1.DaemonService.WatchSessions.
+func (c *daemonServiceClient) WatchSessions(ctx context.Context, req *connect.Request[v1.WatchSessionsRequest]) (*connect.ServerStreamForClient[v1.WatchSessionsResponse], error) {
+	return c.watchSessions.CallServerStream(ctx, req)
 }
 
 // EmptyTrash calls bossanova.v1.DaemonService.EmptyTrash.
@@ -3311,6 +3361,16 @@ func (c *daemonServiceClient) RemoveAgent(ctx context.Context, req *connect.Requ
 	return c.removeAgent.CallUnary(ctx, req)
 }
 
+// GetMergeOrder calls bossanova.v1.DaemonService.GetMergeOrder.
+func (c *daemonServiceClient) GetMergeOrder(ctx context.Context, req *connect.Request[v1.GetMergeOrderRequest]) (*connect.Response[v1.GetMergeOrderResponse], error) {
+	return c.getMergeOrder.CallUnary(ctx, req)
+}
+
+// RunMergeOrder calls bossanova.v1.DaemonService.RunMergeOrder.
+func (c *daemonServiceClient) RunMergeOrder(ctx context.Context, req *connect.Request[v1.RunMergeOrderRequest]) (*connect.Response[v1.RunMergeOrderResponse], error) {
+	return c.runMergeOrder.CallUnary(ctx, req)
+}
+
 // GetDaemonSoftware calls bossanova.v1.DaemonService.GetDaemonSoftware.
 func (c *daemonServiceClient) GetDaemonSoftware(ctx context.Context, req *connect.Request[v1.GetDaemonSoftwareRequest]) (*connect.Response[v1.GetDaemonSoftwareResponse], error) {
 	return c.getDaemonSoftware.CallUnary(ctx, req)
@@ -3582,6 +3642,13 @@ type DaemonServiceHandler interface {
 	// then emits one setup_settled frame. Returns NotFound when none is in flight.
 	// Additive bossd-local RPC; the versioned OrchestratorService is unchanged.
 	WatchSessionSetup(context.Context, *connect.Request[v1.WatchSessionSetupRequest], *connect.ServerStream[v1.WatchSessionSetupResponse]) error
+	// WatchSessions names the sessions that changed, so a client on this machine
+	// reads them again when there is something new instead of on a timer. A
+	// session changes when it, one of its chats or a chat's status does. The
+	// first response comes at once and names nothing: a read made after it misses
+	// no later change. The stream stays open until the client or bossd ends it.
+	// Additive bossd-local RPC; remote clients follow ProxyStreamSessions.
+	WatchSessions(context.Context, *connect.Request[v1.WatchSessionsRequest], *connect.ServerStream[v1.WatchSessionsResponse]) error
 	EmptyTrash(context.Context, *connect.Request[v1.EmptyTrashRequest]) (*connect.Response[v1.EmptyTrashResponse], error)
 	// Claude chat tracking
 	RecordChat(context.Context, *connect.Request[v1.RecordChatRequest]) (*connect.Response[v1.RecordChatResponse], error)
@@ -3927,6 +3994,14 @@ type DaemonServiceHandler interface {
 	SaveAgent(context.Context, *connect.Request[v1.SaveAgentRequest]) (*connect.Response[v1.SaveAgentResponse], error)
 	// RemoveAgent takes away an agent that was added. Its chats stay on disk.
 	RemoveAgent(context.Context, *connect.Request[v1.RemoveAgentRequest]) (*connect.Response[v1.RemoveAgentResponse], error)
+	// GetMergeOrder returns the order in which a repository's pull requests that
+	// are ready should merge, or the run working through one.
+	GetMergeOrder(context.Context, *connect.Request[v1.GetMergeOrderRequest]) (*connect.Response[v1.GetMergeOrderResponse], error)
+	// RunMergeOrder merges the picked pull requests in the best order, in the
+	// background, and answers at once; GetMergeOrder follows it. One that cannot
+	// merge is skipped with whatever needs it, and the rest go on. A repository
+	// has one run at a time, which a restart of the daemon ends.
+	RunMergeOrder(context.Context, *connect.Request[v1.RunMergeOrderRequest]) (*connect.Response[v1.RunMergeOrderResponse], error)
 	// GetDaemonSoftware reports the version this daemon runs, the newest stable
 	// release, and where an update stands.
 	GetDaemonSoftware(context.Context, *connect.Request[v1.GetDaemonSoftwareRequest]) (*connect.Response[v1.GetDaemonSoftwareResponse], error)
@@ -4408,6 +4483,12 @@ func NewDaemonServiceHandler(svc DaemonServiceHandler, opts ...connect.HandlerOp
 		DaemonServiceWatchSessionSetupProcedure,
 		svc.WatchSessionSetup,
 		connect.WithSchema(daemonServiceMethods.ByName("WatchSessionSetup")),
+		connect.WithHandlerOptions(opts...),
+	)
+	daemonServiceWatchSessionsHandler := connect.NewServerStreamHandler(
+		DaemonServiceWatchSessionsProcedure,
+		svc.WatchSessions,
+		connect.WithSchema(daemonServiceMethods.ByName("WatchSessions")),
 		connect.WithHandlerOptions(opts...),
 	)
 	daemonServiceEmptyTrashHandler := connect.NewUnaryHandler(
@@ -4998,6 +5079,18 @@ func NewDaemonServiceHandler(svc DaemonServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(daemonServiceMethods.ByName("RemoveAgent")),
 		connect.WithHandlerOptions(opts...),
 	)
+	daemonServiceGetMergeOrderHandler := connect.NewUnaryHandler(
+		DaemonServiceGetMergeOrderProcedure,
+		svc.GetMergeOrder,
+		connect.WithSchema(daemonServiceMethods.ByName("GetMergeOrder")),
+		connect.WithHandlerOptions(opts...),
+	)
+	daemonServiceRunMergeOrderHandler := connect.NewUnaryHandler(
+		DaemonServiceRunMergeOrderProcedure,
+		svc.RunMergeOrder,
+		connect.WithSchema(daemonServiceMethods.ByName("RunMergeOrder")),
+		connect.WithHandlerOptions(opts...),
+	)
 	daemonServiceGetDaemonSoftwareHandler := connect.NewUnaryHandler(
 		DaemonServiceGetDaemonSoftwareProcedure,
 		svc.GetDaemonSoftware,
@@ -5200,6 +5293,8 @@ func NewDaemonServiceHandler(svc DaemonServiceHandler, opts ...connect.HandlerOp
 			daemonServiceResurrectSessionHandler.ServeHTTP(w, r)
 		case DaemonServiceWatchSessionSetupProcedure:
 			daemonServiceWatchSessionSetupHandler.ServeHTTP(w, r)
+		case DaemonServiceWatchSessionsProcedure:
+			daemonServiceWatchSessionsHandler.ServeHTTP(w, r)
 		case DaemonServiceEmptyTrashProcedure:
 			daemonServiceEmptyTrashHandler.ServeHTTP(w, r)
 		case DaemonServiceRecordChatProcedure:
@@ -5396,6 +5491,10 @@ func NewDaemonServiceHandler(svc DaemonServiceHandler, opts ...connect.HandlerOp
 			daemonServiceSaveAgentHandler.ServeHTTP(w, r)
 		case DaemonServiceRemoveAgentProcedure:
 			daemonServiceRemoveAgentHandler.ServeHTTP(w, r)
+		case DaemonServiceGetMergeOrderProcedure:
+			daemonServiceGetMergeOrderHandler.ServeHTTP(w, r)
+		case DaemonServiceRunMergeOrderProcedure:
+			daemonServiceRunMergeOrderHandler.ServeHTTP(w, r)
 		case DaemonServiceGetDaemonSoftwareProcedure:
 			daemonServiceGetDaemonSoftwareHandler.ServeHTTP(w, r)
 		case DaemonServiceUpdateDaemonSoftwareProcedure:
@@ -5713,6 +5812,10 @@ func (UnimplementedDaemonServiceHandler) ResurrectSession(context.Context, *conn
 
 func (UnimplementedDaemonServiceHandler) WatchSessionSetup(context.Context, *connect.Request[v1.WatchSessionSetupRequest], *connect.ServerStream[v1.WatchSessionSetupResponse]) error {
 	return connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.WatchSessionSetup is not implemented"))
+}
+
+func (UnimplementedDaemonServiceHandler) WatchSessions(context.Context, *connect.Request[v1.WatchSessionsRequest], *connect.ServerStream[v1.WatchSessionsResponse]) error {
+	return connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.WatchSessions is not implemented"))
 }
 
 func (UnimplementedDaemonServiceHandler) EmptyTrash(context.Context, *connect.Request[v1.EmptyTrashRequest]) (*connect.Response[v1.EmptyTrashResponse], error) {
@@ -6105,6 +6208,14 @@ func (UnimplementedDaemonServiceHandler) SaveAgent(context.Context, *connect.Req
 
 func (UnimplementedDaemonServiceHandler) RemoveAgent(context.Context, *connect.Request[v1.RemoveAgentRequest]) (*connect.Response[v1.RemoveAgentResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.RemoveAgent is not implemented"))
+}
+
+func (UnimplementedDaemonServiceHandler) GetMergeOrder(context.Context, *connect.Request[v1.GetMergeOrderRequest]) (*connect.Response[v1.GetMergeOrderResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.GetMergeOrder is not implemented"))
+}
+
+func (UnimplementedDaemonServiceHandler) RunMergeOrder(context.Context, *connect.Request[v1.RunMergeOrderRequest]) (*connect.Response[v1.RunMergeOrderResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.RunMergeOrder is not implemented"))
 }
 
 func (UnimplementedDaemonServiceHandler) GetDaemonSoftware(context.Context, *connect.Request[v1.GetDaemonSoftwareRequest]) (*connect.Response[v1.GetDaemonSoftwareResponse], error) {

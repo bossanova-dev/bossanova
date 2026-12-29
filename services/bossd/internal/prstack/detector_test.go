@@ -133,13 +133,13 @@ func TestDetectorRealGit(t *testing.T) {
 	d.Refresh(t.Context(), repoRow, sessions)
 
 	onPR10 := func(isBase bool) []Parent {
-		return []Parent{{Number: 10, Title: "Parent", URL: "https://github.com/acme/widgets/pull/10", HeadBranch: "parent", SharedCommits: 2, Commits: 2, IsBaseBranch: isBase}}
+		return []Parent{{Number: 10, Title: "Parent", URL: "https://github.com/acme/widgets/pull/10", HeadBranch: "parent", SharedCommits: 2, Commits: 2, IsBaseBranch: isBase, IsContained: true, HeadSHA: parent, BaseBranch: "main"}}
 	}
 	want := map[string]Result{
-		"s10": {PRNumber: 10, BaseBranch: "main", DefaultBranch: "main"},
-		"s12": {PRNumber: 12, BaseBranch: "main", DefaultBranch: "main", StackedOn: onPR10(false)},
-		"s13": {PRNumber: 13, BaseBranch: "production", DefaultBranch: "main"},
-		"s14": {PRNumber: 14, BaseBranch: "parent", DefaultBranch: "main", StackedOn: onPR10(true)},
+		"s10": {PRNumber: 10, BaseBranch: "main", DefaultBranch: "main", HeadSHA: parent},
+		"s12": {PRNumber: 12, BaseBranch: "main", DefaultBranch: "main", HeadSHA: child, StackedOn: onPR10(false)},
+		"s13": {PRNumber: 13, BaseBranch: "production", DefaultBranch: "main", HeadSHA: hotfix},
+		"s14": {PRNumber: 14, BaseBranch: "parent", DefaultBranch: "main", HeadSHA: onParent, StackedOn: onPR10(true)},
 	}
 	assertResults(t, d, want, "s99", "no-pr")
 
@@ -149,8 +149,8 @@ func TestDetectorRealGit(t *testing.T) {
 	listing.prs = listing.prs[1:]
 	listing.prs[2].BaseBranch = "main"
 	d.Refresh(t.Context(), repoRow, sessions)
-	want["s12"] = Result{PRNumber: 12, BaseBranch: "main", DefaultBranch: "main"}
-	want["s14"] = Result{PRNumber: 14, BaseBranch: "main", DefaultBranch: "main"}
+	want["s12"] = Result{PRNumber: 12, BaseBranch: "main", DefaultBranch: "main", HeadSHA: child}
+	want["s14"] = Result{PRNumber: 14, BaseBranch: "main", DefaultBranch: "main", HeadSHA: onParent}
 	delete(want, "s10")
 	assertResults(t, d, want, "s10", "s99", "no-pr")
 }
@@ -188,8 +188,8 @@ func TestDetectorIgnoresCommitsMergedUnderNewSHAs(t *testing.T) {
 	d := NewDetector(listing, gitpkg.NewManager(zerolog.Nop()), zerolog.Nop())
 	d.Refresh(t.Context(), repoRow, []*models.Session{session("s20", 20), session("s21", 21)})
 	assertResults(t, d, map[string]Result{
-		"s20": {PRNumber: 20, BaseBranch: "main", DefaultBranch: "main"},
-		"s21": {PRNumber: 21, BaseBranch: "main", DefaultBranch: "main"},
+		"s20": {PRNumber: 20, BaseBranch: "main", DefaultBranch: "main", HeadSHA: older},
+		"s21": {PRNumber: 21, BaseBranch: "main", DefaultBranch: "main", HeadSHA: newer},
 	})
 }
 
@@ -308,10 +308,10 @@ func TestDetectorServesPRAuthorAndBase(t *testing.T) {
 		}
 	}
 
-	refresh("first pass", Result{PRNumber: 4, Author: "octocat", BaseBranch: "main", DefaultBranch: "main"}, "s")
-	refresh("unchanged listing", Result{PRNumber: 4, Author: "octocat", BaseBranch: "main", DefaultBranch: "main"})
+	refresh("first pass", Result{PRNumber: 4, Author: "octocat", BaseBranch: "main", DefaultBranch: "main", HeadSHA: "h4"}, "s")
+	refresh("unchanged listing", Result{PRNumber: 4, Author: "octocat", BaseBranch: "main", DefaultBranch: "main", HeadSHA: "h4"})
 	listing.prs[0].BaseBranch = "dev"
-	refresh("retarget", Result{PRNumber: 4, Author: "octocat", BaseBranch: "dev", DefaultBranch: "main"}, "s")
+	refresh("retarget", Result{PRNumber: 4, Author: "octocat", BaseBranch: "dev", DefaultBranch: "main", HeadSHA: "h4"}, "s")
 	listing.prs[0].Author = "hubot"
-	refresh("author change", Result{PRNumber: 4, Author: "hubot", BaseBranch: "dev", DefaultBranch: "main"}, "s")
+	refresh("author change", Result{PRNumber: 4, Author: "hubot", BaseBranch: "dev", DefaultBranch: "main", HeadSHA: "h4"}, "s")
 }

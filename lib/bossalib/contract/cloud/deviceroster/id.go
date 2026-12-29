@@ -25,6 +25,8 @@ const (
 	DomainJoinPayload = "bossanova device join payload v1\x00"
 	// DomainOwnerApproval separates organization-owner join approval attestations.
 	DomainOwnerApproval = "bossanova device join owner approval v1\x00"
+	// DomainNewDevicePolicy separates statements on letting new devices in.
+	DomainNewDevicePolicy = "bossanova new device policy v1\x00"
 
 	// SealingKeySize is the byte length of an X25519 sealing public key.
 	SealingKeySize = 32

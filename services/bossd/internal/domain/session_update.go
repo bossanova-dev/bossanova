@@ -13,6 +13,7 @@ type UpdateSessionParams struct {
 	WorktreeCreatedAt **string
 	IsBranchCreated   *bool
 	BranchName        *string
+	BaseBranch        *string
 	AgentSessionID    **string
 	PRNumber          **int
 	PRURL             **string
@@ -21,6 +22,7 @@ type UpdateSessionParams struct {
 	// EpicTrackerID records the epic an epic run adopted the session into;
 	// nil leaves it.
 	EpicTrackerID           *string
+	SplitFromSessionID      **string
 	TmuxSessionName         **string
 	LastCheckState          *int
 	LastCheckStateHeadSHA   **string

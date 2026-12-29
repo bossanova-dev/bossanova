@@ -183,14 +183,14 @@ private struct SessionBody: View {
     switch screen {
     case .details: DetailsScreen(session: session, model: model, chats: list)
     case .chatList where !canReadChats: NotVerifiedNote(model: model, session: session)
-    case .chatList: ChatListScreen(session: session, model: model, list: list, labels: labels, isLoading: isLoading, error: error, reload: reload)
+    case .chatList: ChatListScreen(session: session, model: model, list: list, labels: labels, isLoading: isLoading, error: error, reload: reload).closesKeyboard()
     case .proof: ReviewScreen(session: session, model: model)
     case .terminal: TerminalScreen(session: session, model: model, chat: shownChat ?? model.shownChat(in: list, of: session.id), error: error)
     case .chat(let id):
       if let chat = list.chats.first(where: { $0.id == id }) {
         ChatScreen(session: session, chat: chat, model: model).id(chat.id)
       } else {
-        ChatListScreen(session: session, model: model, list: list, labels: labels, isLoading: isLoading, error: error, reload: reload)
+        ChatListScreen(session: session, model: model, list: list, labels: labels, isLoading: isLoading, error: error, reload: reload).closesKeyboard()
       }
     }
   }

@@ -1239,7 +1239,7 @@ func TestCommandHandlerAdapter_SwitchAccount(t *testing.T) {
 	t.Run("empty session id is rejected", func(t *testing.T) {
 		t.Parallel()
 		adapter := &CommandHandlerAdapter{Commands: &fakeSessionCommandServer{}}
-		if _, _, _, _, err := adapter.SwitchAgentAccount(context.Background(), "", "", "acct", false); err == nil || !strings.Contains(err.Error(), "switch_account: session_id required") {
+		if _, _, _, _, err := adapter.SwitchAgentAccount(context.Background(), &pb.SwitchAgentAccountCommand{SessionId: "", AgentSessionId: "", AccountId: "acct", Force: false}); err == nil || !strings.Contains(err.Error(), "switch_account: session_id required") {
 			t.Fatalf("SwitchAgentAccount error = %v, want session_id required", err)
 		}
 	})
@@ -1247,7 +1247,7 @@ func TestCommandHandlerAdapter_SwitchAccount(t *testing.T) {
 	t.Run("missing command server is rejected", func(t *testing.T) {
 		t.Parallel()
 		adapter := &CommandHandlerAdapter{}
-		if _, _, _, _, err := adapter.SwitchAgentAccount(context.Background(), "s1", "", "acct", false); err == nil || !strings.Contains(err.Error(), "switch_account: command server not wired") {
+		if _, _, _, _, err := adapter.SwitchAgentAccount(context.Background(), &pb.SwitchAgentAccountCommand{SessionId: "s1", AgentSessionId: "", AccountId: "acct", Force: false}); err == nil || !strings.Contains(err.Error(), "switch_account: command server not wired") {
 			t.Fatalf("SwitchAgentAccount error = %v, want command server not wired", err)
 		}
 	})
@@ -1255,7 +1255,7 @@ func TestCommandHandlerAdapter_SwitchAccount(t *testing.T) {
 	t.Run("connect error is classified and wrapped", func(t *testing.T) {
 		t.Parallel()
 		adapter := &CommandHandlerAdapter{Commands: &errCommandServer{err: connect.NewError(connect.CodeFailedPrecondition, errors.New("cooling"))}}
-		_, _, _, code, err := adapter.SwitchAgentAccount(context.Background(), "s1", "", "acct", false)
+		_, _, _, code, err := adapter.SwitchAgentAccount(context.Background(), &pb.SwitchAgentAccountCommand{SessionId: "s1", AgentSessionId: "", AccountId: "acct", Force: false})
 		if err == nil || !strings.Contains(err.Error(), "switch session account:") || !strings.Contains(err.Error(), "cooling") {
 			t.Fatalf("SwitchAgentAccount error = %v, want wrapped cooling", err)
 		}
@@ -1273,7 +1273,7 @@ func TestCommandHandlerAdapter_SwitchAccount(t *testing.T) {
 	t.Run("deadline is classified through the switch-scoped classifier", func(t *testing.T) {
 		t.Parallel()
 		adapter := &CommandHandlerAdapter{Commands: &errCommandServer{err: connect.NewError(connect.CodeDeadlineExceeded, errors.New("switch respawn budget exhausted"))}}
-		_, _, _, code, err := adapter.SwitchAgentAccount(context.Background(), "s1", "", "acct", false)
+		_, _, _, code, err := adapter.SwitchAgentAccount(context.Background(), &pb.SwitchAgentAccountCommand{SessionId: "s1", AgentSessionId: "", AccountId: "acct", Force: false})
 		if err == nil || !strings.Contains(err.Error(), "switch session account:") || !strings.Contains(err.Error(), "budget exhausted") {
 			t.Fatalf("SwitchAgentAccount error = %v, want wrapped budget exhausted", err)
 		}
@@ -1286,7 +1286,7 @@ func TestCommandHandlerAdapter_SwitchAccount(t *testing.T) {
 		t.Parallel()
 		fake := &fakeSessionCommandServer{switchResp: &pb.SwitchSessionAgentAccountResponse{Resumed: true, TargetLabel: "Account B", NoticeText: "ok"}}
 		adapter := &CommandHandlerAdapter{Commands: fake}
-		resumed, label, notice, code, err := adapter.SwitchAgentAccount(context.Background(), "s1", "", "acct-b", true)
+		resumed, label, notice, code, err := adapter.SwitchAgentAccount(context.Background(), &pb.SwitchAgentAccountCommand{SessionId: "s1", AgentSessionId: "", AccountId: "acct-b", Force: true})
 		if err != nil {
 			t.Fatalf("SwitchAgentAccount returned error: %v", err)
 		}
@@ -1305,7 +1305,7 @@ func TestCommandHandlerAdapter_SwitchAccount(t *testing.T) {
 		t.Parallel()
 		fake := &fakeSessionCommandServer{}
 		adapter := &CommandHandlerAdapter{Commands: fake}
-		if _, _, _, _, err := adapter.SwitchAgentAccount(context.Background(), "s1", "agent-1", "acct-b", false); err != nil {
+		if _, _, _, _, err := adapter.SwitchAgentAccount(context.Background(), &pb.SwitchAgentAccountCommand{SessionId: "s1", AgentSessionId: "agent-1", AccountId: "acct-b", Force: false}); err != nil {
 			t.Fatalf("SwitchAgentAccount returned error: %v", err)
 		}
 		if fake.lastSwitchReq.GetAgentSessionId() != "agent-1" {

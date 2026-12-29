@@ -67,13 +67,18 @@ extension KeyboardFocusTests {
 
         _ = try await fake.createSavedView(name: "Next", description: "", filter: FacetFilter(), display: ViewDisplayOptions())
         try? await saved.load()
-        #expect(model.handleViewTabKey(.rightArrow, isMoving: true, saved: saved.wrappedValue))
-        #expect(model.tabOrder(saved.wrappedValue).map(\.name) == ["Next", "Mine"], "⌥→ moves the tab itself")
+        let names = { model.viewTabs(saved.wrappedValue).map { item in saved.wrappedValue.first { .saved($0.id) == item }?.name ?? "" } }
+        let move = { model.handleViewTabKey($0, isMoving: true, saved: saved.wrappedValue) }
+        #expect(move(.rightArrow))
+        #expect(names() == ["", "", "", "Next", "Mine"], "⌥→ moves the tab itself")
         #expect(model.focusedViewTab == .saved(mine.id), "and it keeps the ring")
         await model.displayWrites.drain()
-        #expect(saved.wrappedValue.inTabOrder.map(\.name) == ["Next", "Mine"], "the order is saved")
-        #expect(model.handleViewTabKey(.leftArrow, isMoving: true, saved: saved.wrappedValue))
-        #expect(model.tabOrder(saved.wrappedValue).map(\.name) == ["Mine", "Next"], "⌥← moves it back")
+        #expect(saved.wrappedValue.tabTargets.last == mine.target, "the order is saved")
+        for _ in 0..<5 { #expect(move(.leftArrow)) }
+        #expect(names() == ["Mine", "", "", "", "Next"], "⌥← moves it past the built-in views, to the row's start")
+        await model.displayWrites.drain()
+        #expect(saved.wrappedValue.tabTargets.first == mine.target)
+        for _ in 0..<3 { #expect(move(.rightArrow)) }
 
         try await Self.press(36, "\r", in: window)
         #expect(model.savedViewID == mine.id, "Enter opens the ringed view")

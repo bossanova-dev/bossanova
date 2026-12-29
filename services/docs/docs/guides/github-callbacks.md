@@ -100,4 +100,4 @@ The text of your message isn't shown in any list.
 
 ## How quickly it comes {#speed}
 
-With a Bossanova account and [the GitHub App](/guides/organizations#github), GitHub tells us right away. Otherwise your computer asks GitHub about every five minutes. A check that failed and was then fixed in between can be missed that way.
+With a Bossanova account and [the GitHub App](/guides/organizations#github), GitHub tells us right away. Otherwise your computer asks GitHub: within a minute for the pull request of an open session, and about every five minutes for any other. A check that failed and was then fixed in between can be missed that way.

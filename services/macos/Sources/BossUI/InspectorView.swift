@@ -51,13 +51,24 @@ private struct InspectorContent: View {
   @Dependency(\.date.now) var now
   @State var isLabelPickerShown = false
 
+  /// The values that are encrypted, each with its usual length.
+  static let loadingWidths: [SessionDetails.Key: CGFloat] = [.repository: 84, .model: 64]
+
   var body: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: 0) {
         ForEach(details.groups, id: \.title) { group in
           DetailsGroup(title: group.title) {
             ForEach(group.rows, id: \.key) { row in
-              DetailsRow(label: row.label) { DetailsValue(value: row.value, session: session, now: now) }
+              DetailsRow(label: row.label) {
+                if session.isNameLoading, let width = Self.loadingWidths[row.key] {
+                  LoadingName(width: width)
+                } else {
+                  DetailsValue(value: row.value, session: session, now: now)
+                }
+              }
+              // Only a session whose names can be read has a row for its branch.
+              if session.isNameLoading, row.key == .repository { DetailsRow(label: "Branch") { LoadingName(width: 110) } }
             }
           }
         }

@@ -208,6 +208,10 @@ func (w *daemonWiring) wireRotation() {
 				CandidateUtil: rotation.UsageUtilForModel(usage[cand.ID], req.Model),
 			}, nil
 		},
+		// Runs only once the daemon serves: chat statuses come from its poller.
+		ContinueElsewhere: func(ctx context.Context, sessionID, agentSessionID string) bool {
+			return w.srv != nil && w.srv.ContinueAtLimit(ctx, sessionID, agentSessionID)
+		},
 		CaptureProactiveRotation: w.rotationEngine.CaptureProactiveRotation,
 		CaptureReactiveRotation:  w.rotationEngine.CaptureReactiveRotation,
 	})

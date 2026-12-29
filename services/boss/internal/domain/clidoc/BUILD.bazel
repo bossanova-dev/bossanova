@@ -4,6 +4,7 @@ go_library(
     name = "clidoc",
     srcs = [
         "clidoc.go",
+        "merge_order.go",
         "registry.go",
         "registry_chat.go",
         "registry_cron.go",
@@ -11,6 +12,8 @@ go_library(
         "registry_session.go",
         "registry_show.go",
         "session_base_branch.go",
+        "session_split.go",
+        "session_stack.go",
     ],
     importpath = "github.com/recurser/boss/internal/domain/clidoc",
     visibility = ["//visibility:public"],

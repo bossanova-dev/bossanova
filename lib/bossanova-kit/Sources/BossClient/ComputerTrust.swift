@@ -45,31 +45,24 @@ public enum ComputerPinError: Error, Equatable, LocalizedError {
 
 /// How far this device trusts one computer on the account's roster.
 public enum ComputerTrust: Sendable, Equatable {
-  /// Vouched for by the device that approved this one, or confirmed here.
+  /// On the verified roster, with no other key confirmed here.
   case trusted
-  /// Nobody this device trusts vouches for it: the person compares its fingerprint once.
+  /// Its key changed since it was confirmed here, and the person forgot the old one: they compare
+  /// the new one once.
   case unconfirmed
   /// Confirmed here with another key than the roster now names.
   case changed
 
-  /// `pin` returns what is kept here for a computer's cloud id. The roster anchors on the key
-  /// of the device that approved this one: compared by code, or its own pin when it is a computer
-  /// (`daemonTrust.ts` and `useRoster.ts`).
-  public static func of(
-    _ computer: RosterDevice, in roster: VerifiedRoster, for thisDevice: RosterDevice, joinAnchor: Data?, pin: (String) throws -> ComputerPin?
-  ) rethrows -> ComputerTrust {
+  /// An approved device trusts every active computer on the roster it has verified: one of the
+  /// person's own devices signed each of them in, and they share the content keys already. The
+  /// pinned head keeps a later roster from replacing one (`daemonTrust.ts`). `pin` returns what is
+  /// kept here for a computer's cloud id, by those who confirmed it before that was so.
+  public static func of(_ computer: RosterDevice, pin: (String) throws -> ComputerPin?) rethrows -> ComputerTrust {
     switch try pin(computer.cloudID) {
-    case .key(let pinned)?: return pinned == computer.signingPub ? .trusted : .changed
-    case .needsComparison?: return .unconfirmed
-    case nil: break
+    case .key(let pinned)?: pinned == computer.signingPub ? .trusted : .changed
+    case .needsComparison?: .unconfirmed
+    case nil: .trusted
     }
-    var authenticated = [joinAnchor].compactMap { $0 }
-    if let admitter = roster.admittingDevice(for: thisDevice), admitter.kind == .daemon, !admitter.cloudID.isEmpty,
-      case .key(let pinned)? = try pin(admitter.cloudID)
-    {
-      authenticated.append(pinned)
-    }
-    return roster.anchoredDevices(from: thisDevice, authenticated: authenticated).contains(computer.id) ? .trusted : .unconfirmed
   }
 }
 

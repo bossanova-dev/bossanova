@@ -24,6 +24,8 @@ type Client interface {
 	RefreshRepoOrigin(context.Context, string) (*pb.RefreshRepoOriginResponse, error)
 	MoveRepo(context.Context, string, string) (*pb.MoveRepoResponse, error)
 	GetRepoFactory(context.Context, string) (*pb.GetRepoFactoryResponse, error)
+	GetMergeOrder(context.Context, string) (*pb.GetMergeOrderResponse, error)
+	RunMergeOrder(context.Context, *pb.RunMergeOrderRequest) (*pb.MergeOrder, error)
 }
 
 // DaemonProfile identifies the local daemon's persisted state and socket.

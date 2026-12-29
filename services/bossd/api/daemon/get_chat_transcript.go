@@ -37,14 +37,16 @@ func (s *Server) GetChatTranscript(ctx context.Context, req *connect.Request[pb.
 
 // wholeTranscript reads all of what a transcript answer holds, once.
 func (s *Server) wholeTranscript(ctx context.Context, req *connect.Request[pb.GetChatTranscriptRequest], last *lastPluginRead) (*connect.Response[pb.GetChatTranscriptResponse], error) {
-	resp, source, err := s.readChatTranscript(ctx, req, last)
+	read, err := s.transcriptOfAllAgents(ctx, req.Msg, last)
 	if err != nil {
 		return nil, err
 	}
+	resp, source := read.resp, read.source
 	if req.Msg.GetShouldIncludeActivity() {
 		s.withMenuQuestion(ctx, resp.Msg, source)
 	}
 	s.withHeldReplies(ctx, resp.Msg, req.Msg.GetAgentSessionId())
+	s.withAgentOptions(ctx, resp.Msg, source.chat)
 	return resp, nil
 }
 
@@ -56,6 +58,8 @@ type transcriptSource struct {
 	workDir  string
 	// agentSessionID is the id the transcript goes by.
 	agentSessionID string
+	// chat is nil for a run that has no row yet.
+	chat *domain.AgentChat
 }
 
 func (s *Server) readChatTranscript(ctx context.Context, req *connect.Request[pb.GetChatTranscriptRequest], last *lastPluginRead) (*connect.Response[pb.GetChatTranscriptResponse], transcriptSource, error) {
@@ -111,7 +115,7 @@ func (s *Server) readChatTranscript(ctx context.Context, req *connect.Request[pb
 		return nil, transcriptSource{}, connect.NewError(connect.CodeFailedPrecondition, agent.RunnerNotLoaded(agentName, s.agentClients))
 	}
 
-	source := transcriptSource{client: client, tmuxName: tmuxName, workDir: worktreePath, agentSessionID: agentSessionID}
+	source := transcriptSource{client: client, tmuxName: tmuxName, workDir: worktreePath, agentSessionID: agentSessionID, chat: chat}
 	pluginResp, err := last.read(ctx, client, &pb.ReadTranscriptRequest{
 		WorkDir:               worktreePath,
 		AgentSessionId:        agentSessionID,

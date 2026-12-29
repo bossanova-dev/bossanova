@@ -61,6 +61,34 @@ func (q *Queries) GetDeviceRosterHead(ctx context.Context, userScope string) (Ge
 	return i, err
 }
 
+const getNewDevicePolicy = `-- name: GetNewDevicePolicy :one
+SELECT signed_user_scope, revision, is_letting_in, set_at_unix, signer_device_id, signature
+FROM new_device_policies WHERE user_scope = ?
+`
+
+type GetNewDevicePolicyRow struct {
+	SignedUserScope string
+	Revision        int64
+	IsLettingIn     bool
+	SetAtUnix       int64
+	SignerDeviceID  string
+	Signature       []byte
+}
+
+func (q *Queries) GetNewDevicePolicy(ctx context.Context, userScope string) (GetNewDevicePolicyRow, error) {
+	row := q.db.QueryRowContext(ctx, getNewDevicePolicy, userScope)
+	var i GetNewDevicePolicyRow
+	err := row.Scan(
+		&i.SignedUserScope,
+		&i.Revision,
+		&i.IsLettingIn,
+		&i.SetAtUnix,
+		&i.SignerDeviceID,
+		&i.Signature,
+	)
+	return i, err
+}
+
 const listDeviceRosterEntries = `-- name: ListDeviceRosterEntries :many
 SELECT seq, entry, signature, entry_hash, created_at FROM device_roster_entries
 WHERE user_scope = ? ORDER BY seq
@@ -121,6 +149,35 @@ func (q *Queries) UpsertDeviceRosterHead(ctx context.Context, arg UpsertDeviceRo
 		arg.Seq,
 		arg.EntryHash,
 		arg.VerifiedAt,
+	)
+	return err
+}
+
+const upsertNewDevicePolicy = `-- name: UpsertNewDevicePolicy :exec
+INSERT INTO new_device_policies (user_scope, signed_user_scope, revision, is_letting_in, set_at_unix, signer_device_id, signature)
+VALUES (?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT (user_scope) DO UPDATE SET signed_user_scope = excluded.signed_user_scope, revision = excluded.revision, is_letting_in = excluded.is_letting_in, set_at_unix = excluded.set_at_unix, signer_device_id = excluded.signer_device_id, signature = excluded.signature
+`
+
+type UpsertNewDevicePolicyParams struct {
+	UserScope       string
+	SignedUserScope string
+	Revision        int64
+	IsLettingIn     bool
+	SetAtUnix       int64
+	SignerDeviceID  string
+	Signature       []byte
+}
+
+func (q *Queries) UpsertNewDevicePolicy(ctx context.Context, arg UpsertNewDevicePolicyParams) error {
+	_, err := q.db.ExecContext(ctx, upsertNewDevicePolicy,
+		arg.UserScope,
+		arg.SignedUserScope,
+		arg.Revision,
+		arg.IsLettingIn,
+		arg.SetAtUnix,
+		arg.SignerDeviceID,
+		arg.Signature,
 	)
 	return err
 }

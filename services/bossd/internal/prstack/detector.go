@@ -46,11 +46,14 @@ type Result struct {
 	BaseBranch    string
 	DefaultBranch string
 	StackedOn     []Parent
+	// HeadSHA is the head the result was read at. A push that changes nothing
+	// else is not reported as a change.
+	HeadSHA string
 }
 
 func (r Result) equal(o Result) bool {
 	return r.PRNumber == o.PRNumber && r.Author == o.Author && r.BaseBranch == o.BaseBranch &&
-		r.DefaultBranch == o.DefaultBranch && slices.Equal(r.StackedOn, o.StackedOn)
+		r.DefaultBranch == o.DefaultBranch && slices.EqualFunc(r.StackedOn, o.StackedOn, Parent.sameAs)
 }
 
 // repoState is one repository's last computation. ids holds patch ids by head
@@ -144,6 +147,7 @@ func (d *Detector) Refresh(ctx context.Context, repo *models.Repo, sessions []*m
 				BaseBranch:    pr.BaseBranch,
 				DefaultBranch: repo.DefaultBaseBranch,
 				StackedOn:     st.parents[pr.Number],
+				HeadSHA:       pr.HeadSHA,
 			}
 		}
 	}
@@ -204,7 +208,7 @@ func (d *Detector) recompute(ctx context.Context, repo *models.Repo, st *repoSta
 	in := make([]PR, 0, len(prs))
 	byNumber := make(map[int][]string, len(prs))
 	for _, pr := range prs {
-		in = append(in, PR{Number: pr.Number, Title: pr.Title, URL: vcs.ConstructPRURL(repo.OriginURL, pr.Number), HeadBranch: pr.HeadBranch, BaseBranch: pr.BaseBranch})
+		in = append(in, PR{Number: pr.Number, Title: pr.Title, URL: vcs.ConstructPRURL(repo.OriginURL, pr.Number), HeadBranch: pr.HeadBranch, BaseBranch: pr.BaseBranch, HeadSHA: pr.HeadSHA})
 		if v, ok := ids[pr.HeadSHA]; ok {
 			byNumber[pr.Number] = v
 		}
@@ -239,9 +243,9 @@ func (d *Detector) apply(st *repoState, next map[string]Result) {
 	for id, r := range next {
 		st.sessions[id] = struct{}{}
 		if prev, ok := d.results[id]; !ok || !prev.equal(r) {
-			d.results[id] = r
 			changed = append(changed, id)
 		}
+		d.results[id] = r
 	}
 	d.mu.Unlock()
 	if d.onChange == nil {

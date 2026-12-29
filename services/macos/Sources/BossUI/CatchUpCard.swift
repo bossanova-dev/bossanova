@@ -63,12 +63,18 @@ struct CatchUpCard: View {
   @ViewBuilder var heading: some View {
     HStack(spacing: Scale.sp8) {
       if let ask = session.ask { AskTag(kind: need.task == nil ? ask.kind : .question) }
-      Text(session.reference).lineLimit(1).truncationMode(.tail)
+      SessionReference(session: session).lineLimit(1).truncationMode(.tail)
       Spacer(minLength: 0)
       Text(RelativeTime.rowAge(need.task?.createdAt ?? session.updatedAt, now: now)).monospacedDigit()
     }
     .font(.system(size: Scale.fsMini))
     .foregroundStyle(Palette.secondary)
+    if session.isNameLoading {
+      LoadingName(seed: session.id, height: Scale.sp14).padding(.vertical, Scale.sp4)
+    } else { title }
+  }
+
+  var title: some View {
     Text(session.displayTitle)
       .font(isQuestion ? .system(size: Scale.fs14, weight: .medium) : .system(size: Scale.fs18, weight: .semibold))
       .foregroundStyle(isQuestion ? Palette.body : Palette.title)

@@ -66,6 +66,8 @@ var teammateCommandDecisions = map[bool][]protoreflect.Name{
 		"list_accounts",
 		"get_repo",
 		"get_repo_setup",
+		"get_merge_order",
+		"run_merge_order",
 		"update_repo",
 		"get_daemon_settings",
 		"update_daemon_settings",

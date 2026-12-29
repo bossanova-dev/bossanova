@@ -1135,6 +1135,9 @@ func (m *mockAgentChatStore) UpdateResumedChat(_ context.Context, agentSessionID
 		if params.Model != nil {
 			chat.Model = *params.Model
 		}
+		if params.Effort != nil {
+			chat.Effort = *params.Effort
+		}
 		if params.AccountID != nil {
 			chat.AccountID = *params.AccountID
 		}

@@ -56,6 +56,17 @@ func chatProse() map[string]Prose {
 				},
 			},
 		},
+		"boss chat continue": {
+			Long: "Stops the chat's agent and lets another one go on in the same chat, for example when " +
+				"the first is at its usage limit. The new agent is given the ticket, the changed files, " +
+				"the last test run, what people decided and the end of the conversation, and can read the " +
+				"rest with `boss chat show`. The chat keeps its id and its history. An agent that is still " +
+				"working is only stopped with --force.",
+			Examples: []Example{
+				{Command: "boss chat continue <session-id> --with codex"},
+				{Command: "boss chat continue <session-id> --with codex --force", Explanation: "Stop the present agent in the middle of a turn"},
+			},
+		},
 		"boss chat delete": {
 			Long: "Deletes one chat by its agent_session_id (the chat-id printed by " +
 				"`boss chat new --json`): the daemon stops the chat's agent pane and " +

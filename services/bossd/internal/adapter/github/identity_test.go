@@ -128,6 +128,7 @@ var routedInvocations = map[string]func(context.Context, *Provider){
 	"GetPRStatus":           func(ctx context.Context, p *Provider) { _, _ = p.GetPRStatus(ctx, testOrigin, 7) },
 	"GetCheckResults":       func(ctx context.Context, p *Provider) { _, _ = p.GetCheckResults(ctx, testOrigin, 7) },
 	"GetCheckSet":           func(ctx context.Context, p *Provider) { _, _ = p.GetCheckSet(ctx, testOrigin, 7) },
+	"PRChanged":             func(ctx context.Context, p *Provider) { _, _ = p.PRChanged(ctx, testOrigin, 7, testSHA) },
 	"ListDispatchedChecks":  func(ctx context.Context, p *Provider) { _, _ = p.ListDispatchedChecks(ctx, testOrigin, testSHA) },
 	"VerifyPassedAtHead":    func(ctx context.Context, p *Provider) { _, _ = p.VerifyPassedAtHead(ctx, testOrigin, testSHA) },
 	"GetReviewComments": func(ctx context.Context, p *Provider) {
@@ -166,6 +167,8 @@ var routedInvocations = map[string]func(context.Context, *Provider){
 	"MergePR":            func(ctx context.Context, p *Provider) { _ = p.MergePR(ctx, testOrigin, 7, vcs.MergePROpts{}) },
 	"UpdatePRTitle":      func(ctx context.Context, p *Provider) { _ = p.UpdatePRTitle(ctx, testOrigin, 7, "t") },
 	"PostPRComment":      func(ctx context.Context, p *Provider) { _ = p.PostPRComment(ctx, testOrigin, 7, "body") },
+	"SetPRBase":          func(ctx context.Context, p *Provider) { _ = p.SetPRBase(ctx, testOrigin, 7, "main") },
+	"JoinStack":          func(ctx context.Context, p *Provider) { _ = p.JoinStack(ctx, testOrigin, 6, 7) },
 	"UpdatePRBody":       func(ctx context.Context, p *Provider) { _ = p.UpdatePRBody(ctx, testOrigin, 7, "b") },
 	"QuotaStatus":        func(ctx context.Context, p *Provider) { _, _ = p.QuotaStatus(ctx) },
 }

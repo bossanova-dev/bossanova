@@ -86,6 +86,20 @@
     "api": "ProxyUpdateSession"
   },
   {
+    "cli": "boss repo merge-order"
+  },
+  {
+    "cli": "boss session stack-on",
+    "mcp": "update_session"
+  },
+  {
+    "cli": "boss session split"
+  },
+  {
+    "cli": "boss session fold",
+    "api": "ProxyUpdateSession"
+  },
+  {
     "cli": "boss session set-tracker",
     "mcp": "update_session",
     "api": "ProxyUpdateSession"
@@ -156,6 +170,11 @@
     "cli": "boss chat rename",
     "mcp": "update_chat_title",
     "api": "ProxyUpdateChatTitle"
+  },
+  {
+    "cli": "boss chat continue",
+    "mcp": "switch_account",
+    "api": "ProxySwitchSessionAgentAccount"
   },
   {
     "cli": "boss chat delete",

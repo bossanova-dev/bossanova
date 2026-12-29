@@ -233,7 +233,7 @@ struct SessionCard: View {
     VStack(alignment: .leading, spacing: 0) {
       HStack(spacing: Scale.sp8) {
         if let ask { AskTag(kind: ask.kind, isBusy: session.hasActiveChat) }
-        Text(session.reference(showingRepository: properties.contains(.repository)))
+        SessionReference(session: session, showsRepository: properties.contains(.repository))
           .font(.system(size: Scale.fsMini))
           .tracking(Scale.fsMini * -0.02)
           .foregroundStyle(Palette.secondary)
@@ -255,11 +255,17 @@ struct SessionCard: View {
           .padding(.leading, Scale.sp4)
           .padding(.trailing, ask == nil ? 34 : 0)
       }
-      Text(session.displayTitle)
-        .font(.system(size: Scale.fsSmall, weight: .medium))
-        .foregroundStyle(Palette.title)
-        .lineLimit(2)
-        .fixedSize(horizontal: false, vertical: true)
+      Group {
+        if session.isNameLoading {
+          LoadingName(seed: session.id).padding(.vertical, Scale.sp2)
+        } else {
+          Text(session.displayTitle)
+            .font(.system(size: Scale.fsSmall, weight: .medium))
+            .foregroundStyle(Palette.title)
+            .lineLimit(2)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+      }
         .padding(.top, Scale.sp6)
         .padding(.leading, Scale.sp4)
         .padding(.trailing, ask == nil ? 34 : 0)

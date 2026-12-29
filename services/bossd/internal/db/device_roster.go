@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 
+	rostercontract "github.com/recurser/bossalib/contract/cloud/deviceroster"
 	"github.com/recurser/bossalib/contract/cloud/sqlutil"
 	"github.com/recurser/bossd/internal/db/sqlcgen"
 	"github.com/recurser/bossd/internal/domain"
@@ -50,7 +51,38 @@ func (s *DeviceRosterStore) Get(ctx context.Context) (domain.DeviceRosterSnapsho
 		}
 		snapshot.Entries = append(snapshot.Entries, domain.DeviceRosterEntry{Seq: uint64(r.Seq), Entry: r.Entry, Signature: r.Signature, EntryHash: [32]byte(r.EntryHash), CreatedAt: sqlutil.ParseTime(r.CreatedAt)})
 	}
+	if snapshot.NewDevicePolicy, err = getNewDevicePolicy(ctx, q, s.scope); err != nil {
+		return domain.DeviceRosterSnapshot{}, err
+	}
 	return snapshot, tx.Commit()
+}
+
+func getNewDevicePolicy(ctx context.Context, q *sqlcgen.Queries, scope string) (*rostercontract.SignedNewDevicePolicy, error) {
+	row, err := q.GetNewDevicePolicy(ctx, scope)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("get new device policy: %w", err)
+	}
+	return &rostercontract.SignedNewDevicePolicy{
+		NewDevicePolicy: rostercontract.NewDevicePolicy{
+			UserScope: row.SignedUserScope, Revision: uint64(row.Revision), LetsIn: row.IsLettingIn, SetAt: uint64(row.SetAtUnix), SignerDeviceID: row.SignerDeviceID,
+		},
+		Signature: row.Signature,
+	}, nil
+}
+
+func setNewDevicePolicy(ctx context.Context, q *sqlcgen.Queries, scope string, p rostercontract.SignedNewDevicePolicy) error {
+	if p.Revision > math.MaxInt64 || p.SetAt > math.MaxInt64 {
+		return errors.New("invalid new device policy")
+	}
+	if err := q.UpsertNewDevicePolicy(ctx, sqlcgen.UpsertNewDevicePolicyParams{
+		UserScope: scope, SignedUserScope: p.UserScope, Revision: int64(p.Revision), IsLettingIn: p.LetsIn, SetAtUnix: int64(p.SetAt), SignerDeviceID: p.SignerDeviceID, Signature: p.Signature,
+	}); err != nil {
+		return fmt.Errorf("set new device policy: %w", err)
+	}
+	return nil
 }
 
 func (s *DeviceRosterStore) Set(ctx context.Context, snapshot domain.DeviceRosterSnapshot) error {
@@ -80,6 +112,11 @@ func (s *DeviceRosterStore) Set(ctx context.Context, snapshot domain.DeviceRoste
 	}
 	if err := q.UpsertDeviceRosterHead(ctx, sqlcgen.UpsertDeviceRosterHeadParams{UserScope: s.scope, Seq: int64(snapshot.Head.Seq), EntryHash: snapshot.Head.EntryHash[:], VerifiedAt: sqlutil.FormatTime(snapshot.Head.VerifiedAt)}); err != nil {
 		return err
+	}
+	if snapshot.NewDevicePolicy != nil {
+		if err := setNewDevicePolicy(ctx, q, s.scope, *snapshot.NewDevicePolicy); err != nil {
+			return err
+		}
 	}
 	return tx.Commit()
 }

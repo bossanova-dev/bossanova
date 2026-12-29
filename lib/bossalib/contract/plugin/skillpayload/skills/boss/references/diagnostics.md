@@ -165,6 +165,16 @@ boss session finish --json
 boss session finish --blocked --reason "review left an unresolved P1" --json
 ```
 
+### `boss session fold [session-id]`
+
+Make one pull request of a session's parts again
+
+Make one pull request again of the parts a session split its work into. Its commits go onto the lowest part that is still open, and the sessions of the parts in between are archived. Commit and push first. Local daemon only.
+
+```bash
+boss session fold abc123
+```
+
 ### `boss session label <session-id> [flags]`
 
 Attach, remove, or replace labels on a session
@@ -311,6 +321,33 @@ Link a session to a tracker issue, or correct a wrong link. The id must name an 
 ```bash
 boss session set-tracker abc123 ENG-42
 boss session set-tracker abc123 GH-12
+```
+
+### `boss session split [session-id] [flags]`
+
+End a session's pull request and go on in the next one
+
+End a session's pull request where it is and go on in the next one, for work that is easier to review in parts. The pull request is named with --finished and put up for review, and a session of its own looks after it. This session, with its chat and worktree, moves to a new branch with a draft pull request stacked on it. Uncommitted files come along. Commit and push the finished part first. An agent stops at four parts by itself; --asked-for goes on when a person wants more. Local daemon only.
+
+**Flags:**
+
+- `--asked-for` — a person asked for this part (needed for a fifth and later)
+- `--finished` — what the finished part does, as its pull request's title
+
+```bash
+boss session split --finished "Add a rounding helper"
+boss session split abc123 --finished "Use it at checkout" --asked-for
+```
+
+### `boss session stack-on <session-id> <pr-number|default>`
+
+Stack a session's pull request on another open one
+
+Move a session's branch and pull request onto another open pull request, for work that needs code only that one has. The session's own commits are replayed there, so its pull request shows just its own change. bossd then keeps it in place: it follows the one below when that has changed and passed, and moves to the default branch when that merges. Pass default to take it off again. Commit and push first. Local daemon only.
+
+```bash
+boss session stack-on abc123 5512
+boss session stack-on abc123 default
 ```
 
 ### `boss tail [source...] [flags]`

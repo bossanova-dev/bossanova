@@ -6,6 +6,25 @@
 
 Interact with session chats headlessly
 
+### `boss chat continue <session-id> [flags]`
+
+Let another agent go on with a chat
+
+Stops the chat's agent and lets another one go on in the same chat, for example when the first is at its usage limit. The new agent is given the ticket, the changed files, the last test run, what people decided and the end of the conversation, and can read the rest with `boss chat show`. The chat keeps its id and its history. An agent that is still working is only stopped with --force.
+
+**Flags:**
+
+- `--account` — Account id or label for the new agent (empty picks its best one)
+- `--chat` — One of the session's chats (empty is its main one)
+- `--force` — Stop the present agent in the middle of a turn
+- `--with` — Agent that takes over, such as codex (required) (required)
+
+```bash
+boss chat continue <session-id> --with codex
+# Stop the present agent in the middle of a turn
+boss chat continue <session-id> --with codex --force
+```
+
 ### `boss chat delete <chat-id> [flags]`
 
 Delete a chat: stop its agent pane and move it to its session's trash

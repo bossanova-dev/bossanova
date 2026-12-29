@@ -199,11 +199,12 @@ type CreateSessionArgs struct {
 
 // UpdateSessionArgs is the typed argument struct for update_session.
 type UpdateSessionArgs struct {
-	ID           string  `json:"id" jsonschema:"the id of the session to update"`
-	Title        *string `json:"title,omitempty" jsonschema:"the new session title (also best-effort renames the linked GitHub PR)"`
-	TrackerURL   *string `json:"tracker_url,omitempty" jsonschema:"URL to the issue in the external tracker (e.g. a Linear ticket); makes the TUI [l]inear shortcut open it"`
+	ID           string  `json:"id" jsonschema:"session id"`
+	Title        *string `json:"title,omitempty" jsonschema:"the new session title"`
+	TrackerURL   *string `json:"tracker_url,omitempty" jsonschema:"issue URL"`
 	TrackerID    *string `json:"tracker_id,omitempty" jsonschema:"external tracker identifier (e.g. BOS-123)"`
 	ParentTicket string  `json:"parent_ticket,omitempty" jsonschema:"epic that adopted it"`
+	StackOnPR    *int32  `json:"stack_on_pr,omitempty" jsonschema:"open PR to stack its PR on; 0 = the default branch. Push first"`
 }
 
 // LinkSessionPRArgs is the typed argument struct for link_session_pr.
@@ -289,11 +290,12 @@ type SendChatMessageArgs struct {
 
 // SwitchAgentAccountArgs is the typed argument struct for switch_account.
 type SwitchAgentAccountArgs struct {
-	SessionID      string  `json:"session_id" jsonschema:"the session whose live chat to switch"`
-	AccountID      *string `json:"account_id,omitempty" jsonschema:"account id or label; empty = system default; omit with subagent_pool"`
-	AgentSessionID string  `json:"agent_session_id,omitempty" jsonschema:"a specific chat; default: the session's primary live chat"`
+	SessionID      string  `json:"session_id" jsonschema:"the session whose chat to switch"`
+	AccountID      *string `json:"account_id,omitempty" jsonschema:"account id or label; empty: system default"`
+	AgentSessionID string  `json:"agent_session_id,omitempty" jsonschema:"a chat; default: the session's primary live one"`
 	Force          bool    `json:"force,omitempty" jsonschema:"interrupt a mid-turn chat"`
-	SubagentPool   *string `json:"subagent_pool,omitempty" jsonschema:"pool for the chat's subagents instead of an account: name, anthropic or empty (main pool); restarts the chat"`
+	SubagentPool   *string `json:"subagent_pool,omitempty" jsonschema:"pool for the chat's subagents: name, anthropic or empty (main pool); restarts it"`
+	Agent          string  `json:"agent,omitempty" jsonschema:"agent to hand the chat to"`
 }
 
 // UpdateCronJobArgs is the typed argument struct for update_cron_job. Optional

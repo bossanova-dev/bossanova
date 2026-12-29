@@ -58,7 +58,7 @@ func shot(_ screen: NativeScreen) -> Shot {
       fake.update { $0.repositories = [] }
       m.account = AccountModel(
         auth: CloudAuth(store: MemoryTokenStore()), local: { fake }, worksSignedOut: true, enrolmentStore: MemoryDeviceEnrolmentStore(),
-        deviceKeyStore: { _ in MemoryDeviceKeyStore() }, joinAnchorStore: MemoryDeviceJoinAnchorStore(), enrolmentRefresher: { _, _ in .empty })
+        deviceKeyStore: { _ in MemoryDeviceKeyStore() }, enrolmentRefresher: { _, _ in .empty })
       return AnyView(FirstRunPreview(model: m, screen: at))
     }
   }
@@ -244,7 +244,6 @@ func shot(_ screen: NativeScreen) -> Shot {
         local: { fake },
         enrolmentStore: MemoryDeviceEnrolmentStore(),
         deviceKeyStore: { _ in MemoryDeviceKeyStore() },
-        joinAnchorStore: MemoryDeviceJoinAnchorStore(),
         enrolmentRefresher: { _, _ in .empty })
       _ = account.initialBackend()
       m.account = account
@@ -258,7 +257,6 @@ func shot(_ screen: NativeScreen) -> Shot {
         local: { fake },
         enrolmentStore: MemoryDeviceEnrolmentStore(),
         deviceKeyStore: { _ in MemoryDeviceKeyStore() },
-        joinAnchorStore: MemoryDeviceJoinAnchorStore(),
         enrolmentRefresher: { _, _ in .empty })
       _ = account.initialBackend()
       m.account = account

@@ -52,6 +52,8 @@ const (
 	// LabelPRPoller and LabelDisplayPoller are the two session pollers.
 	LabelPRPoller      = "daemon:pr-poller"
 	LabelDisplayPoller = "daemon:display-poller"
+	// LabelChangeProbe is the conditional reads between the pollers' reads.
+	LabelChangeProbe = "daemon:change-probe"
 	// LabelReconcileTitle and LabelReconcilePRLookup are reconcile's two
 	// GitHub reads: the no-commits title repair and the find-PR listing.
 	LabelReconcileTitle    = "daemon:reconcile-title"

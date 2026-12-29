@@ -447,6 +447,8 @@ and 8).
 - **A named ticket** (e.g. `<ISSUE-ID>`): `getIssue` with relations, saved as `$ISSUE_JSON`. Naming
   it bypasses the estimate filter and overrides — loudly — the blocked-by skip:
   `WARNING: <ID> is blocked by <BLOCKER-IDS> (unmerged) — implementing only because it was named explicitly`.
+  First run the blocker helper below for it: a `stackOn` puts the work on the pull request it needs,
+  with no warning.
   Verify must still admit it: run `node "$BOSS_BUILD_TOOLBOX/build/named-admission.mjs" check "$ISSUE_JSON"`,
   with `--approve` when the arguments carry it (`split-args` puts it in `other`). Any non-zero
   exit stops `NO_CHANGE` quoting `reason`, with no claim or state move; on exit 3 an interactive run
@@ -471,7 +473,8 @@ and 8).
   no plan marker, estimate or predicted park changes it. Walk descriptor-fallback nodes by
   priority (None last), then oldest. Walk the ranking: for
   every candidate whose `blockerVerdict` is not `unblocked`, run
-  `node "$BOSS_BUILD_TOOLBOX/build/blocker-verdict.mjs" --mode selection --id <id>`.
+  `node "$BOSS_BUILD_TOOLBOX/build/blocker-verdict.mjs" --mode selection --stack --id <id>` (no
+  `--stack` when `BOSSD_MANAGED=0`).
   Use its verdict: completed/canceled or merged blockers clear; a blocker in the configured
   in-review state also clears for selection when every open linked PR is non-draft, green and
   file-disjoint from the dependent's Key changes paths. Unknown facts or no paths fail closed.
@@ -479,7 +482,8 @@ and 8).
   ticket, pass a `plan-question` candidate to Step 7.3 recording
   `built ahead of <ID> (PR #N, <configured in-review state>): planned files are disjoint; merge after it`,
   with `chosen` building on the base and `alternative` stacking on the blocker branch.
-  Named-ticket overrides and epic merge ordering are unchanged. For each unblocked
+  A `stackOn` is the open PR the work starts on; see **Start on the pull request it needs** below.
+  Epic merge ordering is unchanged. For each unblocked
   candidate, read its `getIssue` payload and take the first non-epic with something to build from
   (`build-source` does not exit 3). None ⇒ run the helper with `--mode selection`, each walked `--id` and `--summary`;
   stop `NO_CHANGE` quoting its top gating blockers (id, state, PR and dependents held), or the
@@ -503,6 +507,23 @@ create a `boss-build/<ticket-id>` branch off the base first
 each next candidate taken: `node "$BOSS_BUILD_TOOLBOX/tracker/cli.mjs" use-team <TICKET-ID> --stage build`.
 A non-zero exit stops `NO_CHANGE` quoting its stderr. Read states and labels from the config after
 this call. `--stage` records the team as served, which keeps the next scan fair between teams.
+
+**Start on the pull request it needs.** When the ticket has a `stackOn` and the branch has no real
+work yet, run `boss session stack-on "$BOSS_SESSION_ID" <stackOn.number>` before the claim, then run
+Preflight's base resolution again so `BASE_BRANCH`, `BASE_REF` and `BASE_SHA` name that branch. A
+non-zero exit means the ticket is still blocked: take the next candidate, or stop `NO_CHANGE` quoting
+its stderr for a named one. Pass a `plan-question` candidate to Step 7.3 recording
+`stacked on <ID> (PR #N); merges after it`. bossd keeps the branch on that PR and moves it to the
+default branch when it merges, which can rewrite this branch on GitHub while you work. So when a push
+is refused as non-fast-forward, replay only what you had not pushed and push again:
+
+```bash
+git fetch origin "+refs/heads/$SESSION_BRANCH:refs/remotes/origin/$SESSION_BRANCH"
+PUSHED="$(git merge-base --fork-point "refs/remotes/origin/$SESSION_BRANCH" HEAD)"
+git rebase --onto "refs/remotes/origin/$SESSION_BRANCH" "$PUSHED"
+```
+
+Never `--force` over it, and never copy another PR's commits onto your branch.
 
 ## Step 2.5: Ours to adopt, or foreign?
 

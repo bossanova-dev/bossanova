@@ -275,8 +275,7 @@ func injectSessionStartReadyDeadline(cfg map[string]string, settings config.Sett
 }
 
 func isAgentProviderPlugin(pluginName string, settings config.Settings) bool {
-	builtIn := []string{"codex", "claude", "antigravity", "grok"}
-	return slices.Contains(builtIn, pluginName) || slices.Contains(settings.KnownAgentProviders, pluginName) || config.IsACPAgentName(settings, pluginName)
+	return config.IsBuiltInAgent(pluginName) || slices.Contains(settings.KnownAgentProviders, pluginName) || config.IsACPAgentName(settings, pluginName)
 }
 
 func preparePluginConfigForStart(cfg config.PluginConfig, settings config.Settings) config.PluginConfig {

@@ -1,6 +1,7 @@
 load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 exports_files([
+    "testdata/new-device-policy.json",
     "testdata/owner-approval.json",
     "testdata/vectors.json",
 ])
@@ -14,6 +15,7 @@ go_library(
         "fingerprint.go",
         "id.go",
         "joinpayload.go",
+        "newdevices.go",
         "ownerapproval.go",
         "recoveryphrase.go",
         "reset.go",
@@ -32,6 +34,7 @@ go_test(
         "fingerprint_test.go",
         "id_test.go",
         "joinpayload_test.go",
+        "newdevices_test.go",
         "ownerapproval_test.go",
         "recoveryphrase_test.go",
         "reset_test.go",

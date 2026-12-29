@@ -23,6 +23,7 @@ public struct CloudBackend: BossBackend {
   let attachmentOwner: AttachmentOwner
   var presence = MachinePresence()
   private(set) var heldSessions = HeldSessions()
+  private(set) var awaitedNames = AwaitedNames()
   /// When a read was answered; a test sets it.
   var now: @Sendable () -> Date = { Date() }
 
@@ -201,14 +202,20 @@ public struct CloudBackend: BossBackend {
     let r = try call(await client.proxyListSessions(request: .init(), headers: [:]))
     presence.heard(sessions: r.sessions.map(\.daemonID), at: now())
     return SessionList(
-      sessions: r.sessions.map { Session($0) },
+      sessions: r.sessions.map { Self.session($0, awaitedNames) },
       failedOrganizations: r.failedOrganizations.map(\.organizationID))
   }
 
   public func session(id: String) async throws -> Session {
     var req = Bossanova_V1_ProxyGetSessionRequest()
     req.id = id
-    return Session(try call(await client.proxyGetSession(request: req, headers: [:])).session)
+    return Self.session(try call(await client.proxyGetSession(request: req, headers: [:])).session, awaitedNames)
+  }
+
+  private static func session(_ row: Bossanova_V1_Session, _ names: AwaitedNames) -> Session {
+    var session = Session(row)
+    session.isNameLoading = names.isOnItsWay(row.hasSealedBody)
+    return session
   }
 
   /// `ProxyStreamSessions`: the rows that changed since the ones held, then each change.
@@ -220,16 +227,19 @@ public struct CloudBackend: BossBackend {
       (known.sessionID, known.revision) = (row.id, row.revision)
       return known
     }
-    let (held, presence, now) = (heldSessions, presence, now)
-    return Self.values(of: { [client] in client.proxyStreamSessions(headers: [:]) }, asking: req, from: ()) { change, _ in
+    let (held, names, presence, now) = (heldSessions, awaitedNames, presence, now)
+    return Self.values(
+      of: { [client] in client.proxyStreamSessions(headers: [:]) }, asking: req, from: (), rereadsWhile: { held.isAnyNameLoading }
+    ) { change, _ in
       // The stream opened again names no locked row, so each is read again with the keys there are now.
       if change.isKeepalive, held.isAnyLocked { return .end }
       let rows = zip(change.sessions, change.revisions).map { row, revision in
-        HeldSessions.Row(session: Session(row), daemonID: row.daemonID, revision: revision, isLocked: row.hasSealedBody)
+        HeldSessions.Row(session: Self.session(row, names), daemonID: row.daemonID, revision: revision, isLocked: row.hasSealedBody)
       }
       let (list, daemonIDs) = held.apply(
         rows, order: change.hasSessionIds_p ? change.sessionIds : nil,
         failedOrganizations: change.isKeepalive ? nil : change.failedOrganizations.map(\.organizationID))
+      if !held.isAnyLocked { names.allArrived() }
       presence.heard(sessions: daemonIDs, at: now())
       return .value(list)
     }
@@ -239,8 +249,14 @@ public struct CloudBackend: BossBackend {
   public func chats(sessionID: String) -> AsyncThrowingStream<ChatList, Error> {
     var req = Bossanova_V1_ProxyStreamChatsRequest()
     req.sessionID = sessionID
-    return Self.values(of: { [client] in client.proxyStreamChats(headers: [:]) }, asking: req, from: ChatList()) { event, list in
-      list = Self.apply(event, to: list)
+    let names = awaitedNames
+    let isNameLoading = Mutex(false)
+    return Self.values(
+      of: { [client] in client.proxyStreamChats(headers: [:]) }, asking: req, from: ChatList(),
+      rereadsWhile: { isNameLoading.withLock { $0 } }
+    ) { event, list in
+      list = Self.apply(event, to: list, names)
+      isNameLoading.withLock { $0 = list.chats.contains(where: \.isNameLoading) }
       // An offline machine's snapshot names no machine and holds nothing; the offline marker
       // right behind it is what says so. Shown alone it would read as no chats yet.
       if case .snapshot(let s)? = event.event, s.daemonID.isEmpty, s.chats.isEmpty { return .nothing }
@@ -255,6 +271,7 @@ public struct CloudBackend: BossBackend {
   /// What `read` makes of each message the stream answers `request` with, beginning from `state`.
   private static func values<Request: SwiftProtobuf.Message, Response: SwiftProtobuf.Message, State: Sendable, Value: Sendable>(
     of open: @escaping @Sendable () -> any ServerOnlyAsyncStreamInterface<Request, Response>, asking request: Request, from state: State,
+    rereadsWhile isNameLoading: @escaping @Sendable () -> Bool,
     _ read: @escaping @Sendable (Response, inout State) -> Streamed<Value>
   ) -> AsyncThrowingStream<Value, Error> {
     AsyncThrowingStream { continuation in
@@ -289,29 +306,41 @@ public struct CloudBackend: BossBackend {
         }
         continuation.finish()
       }
+      // A stream opened again is sent the names it lacks once more, with the keys there are by then.
+      let rereading = Task {
+        repeat { try await Task.sleep(for: AwaitedNames.retry) } while !isNameLoading()
+        continuation.finish()
+      }
       // Ending the read must end the HTTP stream too: a cancelled reader only closes the request
       // side, which leaves bosso streaming to nobody.
       continuation.onTermination = { _ in
         task.cancel()
+        rereading.cancel()
         stream.cancel()
       }
     }
   }
 
-  static func apply(_ e: Bossanova_V1_ProxyChatListEvent, to list: ChatList) -> ChatList {
+  private static func chat(_ row: Bossanova_V1_AgentChatMetadata, _ names: AwaitedNames) -> Chat {
+    var chat = Chat(row)
+    chat.isNameLoading = names.isOnItsWay(row.hasSealedBody)
+    return chat
+  }
+
+  static func apply(_ e: Bossanova_V1_ProxyChatListEvent, to list: ChatList, _ names: AwaitedNames = AwaitedNames()) -> ChatList {
     var list = list
     switch e.event {
     case .snapshot(let s):
       let statuses = Dictionary(s.statuses.map { ($0.agentSessionID, $0) }, uniquingKeysWith: { a, _ in a })
       list.chats = s.chats.map { m in
-        var c = Chat(m)
+        var c = Self.chat(m, names)
         if let st = statuses[c.id] { c.apply(st) }
         return c
       }
       list.isDaemonOffline = false
     case .chatDelta(let d):
       list.hasStreamedChange = true
-      let c = Chat(d.chat)
+      let c = Self.chat(d.chat, names)
       switch d.kind {
       case .deleted: list.chats.removeAll { $0.id == c.id }
       default:
@@ -1092,10 +1121,12 @@ public struct CloudBackend: BossBackend {
     throw BackendError.unsupported("Cloning a repository from the cloud")
   }
 
-  public func savedViews() async throws -> [SavedView] {
-    try call(await client.listSavedViews(request: .init(), headers: [:])).views
-      .sorted { $0.position < $1.position }
-      .map(Self.savedView)
+  public func savedViews() async throws -> SavedViews {
+    Self.savedViews(try call(await client.listSavedViews(request: .init(), headers: [:])))
+  }
+
+  static func savedViews(_ r: Bossanova_V1_ListSavedViewsResponse) -> SavedViews {
+    SavedViews(r.views.sorted { $0.position < $1.position }.map(savedView), tabs: r.tabTargets)
   }
 
   static func savedView(_ v: Bossanova_V1_SavedView) -> SavedView {
@@ -1158,9 +1189,10 @@ public struct CloudBackend: BossBackend {
     _ = try call(await client.deleteSavedView(request: req, headers: [:]))
   }
 
-  public func reorderSavedViews(_ ids: [String]) async throws {
+  public func reorderViewTabs(_ targets: [String]) async throws {
     var req = Bossanova_V1_ReorderSavedViewsRequest()
-    req.viewIds = ids
+    req.tabTargets = targets
+    req.viewIds = targets.compactMap(SavedView.id(fromTarget:))
     _ = try call(await client.reorderSavedViews(request: req, headers: [:]))
   }
 

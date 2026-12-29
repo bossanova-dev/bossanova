@@ -29,6 +29,7 @@ struct SendBackSheet: View {
         .disabled(note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
       }
       .padding(Phone.gutter)
+      .closesKeyboard()
       .onAppear { isFocused = true }
     }
   }

@@ -286,6 +286,12 @@ public protocol BossBackend: Sendable {
 
   func repoSettings(_ repo: Repository, machineID: String) async throws -> RepoSettings
   func updateRepoSettings(_ repo: Repository, machineID: String, _ settings: RepoSettings) async throws
+  /// How fast the repository's changes on GitHub show.
+  func gitHubUpdates(_ repo: Repository) async throws -> GitHubUpdates
+  /// GitHub's page for installing the GitHub App, or confirming it.
+  func gitHubInstallURL() async throws -> URL
+  /// `origin` as `GitHubUpdates.Speed.instant` names it.
+  func turnOffInstantUpdates(origin: String) async throws
 
   func notes(organizationID: String) async throws -> [OrganizationNote]
   func addNote(organizationID: String, body: String) async throws
@@ -369,7 +375,7 @@ public protocol BossBackend: Sendable {
   /// Empty when it holds none, and an error when that could not be learned.
   func contentKeys() async throws -> [KeyRef: Data]
 
-  func savedViews() async throws -> [SavedView]
+  func savedViews() async throws -> SavedViews
   func createSavedView(
     name: String, description: String, filter: FacetFilter, display: ViewDisplayOptions
   ) async throws -> SavedView
@@ -381,8 +387,8 @@ public protocol BossBackend: Sendable {
     id: String, change: ViewDisplayOptions, fallback: ViewDisplayOptions
   ) async throws -> SavedView
   func deleteSavedView(id: String) async throws
-  /// Puts the views' tabs in this order on every device: every view's id, once.
-  func reorderSavedViews(_ ids: [String]) async throws
+  /// Puts the views' tabs in this order on every device: every view's target, built-in ones too.
+  func reorderViewTabs(_ targets: [String]) async throws
 
   /// Favorite targets in sidebar order: `builtin:needs`, `quick:org=…&repo=…`, `view:<id>`.
   func favorites() async throws -> [String]
@@ -555,6 +561,7 @@ public func recordDerivedChat(_ record: (_ resume: Bool) async throws -> Void) a
 public struct LocalSavedViews: @unchecked Sendable {
   let defaults: UserDefaults
   let key = "savedViews"
+  let tabsKey = "viewTabs"
 
   public init(defaults: UserDefaults = .standard) {
     self.defaults = defaults
@@ -576,14 +583,11 @@ public struct LocalSavedViews: @unchecked Sendable {
 
   public func remove(id: String) { save(list().filter { $0.id != id }) }
 
-  /// Puts the views in the order of `ids`.
-  public func reorder(_ ids: [String]) {
-    save(list().map { v in
-      var v = v
-      v.place = ids.firstIndex(of: v.id)
-      return v
-    })
-  }
+  /// The views with the order of every tab.
+  public var ordered: SavedViews { SavedViews(list(), tabs: defaults.stringArray(forKey: tabsKey) ?? []) }
+
+  /// Puts every tab in the order of `targets`.
+  public func reorder(_ targets: [String]) { defaults.set(targets, forKey: tabsKey) }
 
   /// Replaces a view's filter; nil when no view has the id.
   public func update(id: String, filter: FacetFilter) -> SavedView? {
@@ -679,6 +683,10 @@ extension BossBackend {
   public func deleteTrigger(id: String) async throws { throw BackendError.unsupported("Triggers") }
   public func rotateTriggerSecret(id: String) async throws -> String { throw BackendError.unsupported("Triggers") }
   public func triggerRuns(id: String) async throws -> [TriggerRun] { throw BackendError.unsupported("Triggers") }
+  /// Without an account the computer asks GitHub itself.
+  public func gitHubUpdates(_ repo: Repository) async throws -> GitHubUpdates { GitHubUpdates(speed: .withinAMinute, needsCloud: true) }
+  public func gitHubInstallURL() async throws -> URL { throw BackendError.unsupported("Instant updates") }
+  public func turnOffInstantUpdates(origin: String) async throws { throw BackendError.unsupported("Instant updates") }
   public func webhooks(organizationID: String) async throws -> [OrgWebhook] { throw BackendError.unsupported("Webhooks") }
   public func webhookChoices(organizationID: String) async throws -> (formats: [WebhookChoice], events: [WebhookChoice]) {
     throw BackendError.unsupported("Webhooks")

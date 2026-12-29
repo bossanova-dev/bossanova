@@ -267,7 +267,7 @@ struct RepoSettingsPage: View {
         }
       }
       if let b = Binding($settings) {
-        RepoSettingsSections(repo: repo, settings: b, trust: trustRow)
+        RepoSettingsSections(repo: repo, settings: b, trust: trustRow, updates: AnyView(GitHubUpdatesRow(model: model, repo: repo)))
         SettingsFormButtons(error: error) {
           Button("Revert") { settings = saved }.pillButton().disabled(settings == saved)
           Button(isSaving ? "Saving…" : "Save", action: save)
@@ -323,11 +323,13 @@ struct RepoSettingsSections: View {
   let repo: Repository
   @Binding var settings: RepoSettings
   var trust = AnyView(EmptyView())
+  var updates = AnyView(EmptyView())
 
   var body: some View {
     SettingsSection("General") {
       SettingsRow("Display name") { TextField("Display name", text: $settings.displayName).labelsHidden().accessibilityLabel("Display name").settingsField() }
       SettingsRow("Origin") { SettingsValue(text: repo.originURL) }
+      updates
       trust
     }
     SettingsSection("Commands") {

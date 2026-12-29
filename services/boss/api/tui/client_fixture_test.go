@@ -2,7 +2,10 @@ package tui
 
 import (
 	"context"
+	"errors"
 	"fmt"
+
+	"connectrpc.com/connect"
 
 	"github.com/recurser/boss/internal/domain/rpc"
 
@@ -117,6 +120,10 @@ func (s *stubClient) ListAgentAccounts(_ context.Context, provider string, _ boo
 
 func (s *stubClient) ListAgents(context.Context) ([]rpc.AgentInfo, error) {
 	return s.agents, s.agentsErr
+}
+
+func (s *stubClient) WatchSessions(context.Context) (rpc.WatchSessionsStream, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("no watch fixture"))
 }
 
 func (s *stubClient) WatchSessionSetup(context.Context, string) (rpc.WatchSessionSetupStream, error) {

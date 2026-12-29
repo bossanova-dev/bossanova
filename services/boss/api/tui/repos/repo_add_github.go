@@ -71,7 +71,7 @@ func (m RepoAddModel) githubAppInstallPromptView() string {
 
 func githubAppInstallPromptContent(repoLabel string) string {
 	padding := lipgloss.NewStyle().Padding(0, 2)
-	body := "Install the Bossanova Github App on " + repoLabel + "?\n\n" +
+	body := "Install the Bossanova GitHub App on " + repoLabel + "?\n\n" +
 		"This enables automated realtime response to conflicts, failing tests and code reviews.\n\n" +
 		"You can always set this up later if you don't want to decide yet."
 	return padding.Render(body) + "\n" +

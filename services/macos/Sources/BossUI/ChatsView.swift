@@ -340,10 +340,14 @@ struct ChatListRow: View {
   var body: some View {
     VStack(alignment: .leading, spacing: Scale.sp2) {
       HStack(spacing: Scale.sp8) {
-        Text(title)
-          .font(Typography.row.weight(.medium))
-          .foregroundStyle(Token.text)
-          .lineLimit(1)
+        if chat.isNameLoading {
+          LoadingName(seed: chat.id)
+        } else {
+          Text(title)
+            .font(Typography.row.weight(.medium))
+            .foregroundStyle(Token.text)
+            .lineLimit(1)
+        }
         Spacer(minLength: Scale.sp8)
         StatusPill(text: pill.text, intent: pill.intent, spinner: pill.spinner)
       }
@@ -412,6 +416,12 @@ struct TranscriptView: View {
   @State var setAside: String?
   /// What is later than this came while the person was away.
   @State var newSince: Date?
+  /// The first block drawn: the newest page of a conversation, and what the reader scrolled up to.
+  @State private var firstDrawn: (chatID: String, block: String)?
+  @State private var isAddingEarlier = false
+  @State private var isNearTop = false
+  /// The reader has scrolled up from the end.
+  @State private var isAway = false
   @FocusState var isInputFocused: Bool
   /// Where Escape in the reply box sends the keyboard: the chat list, where there is one.
   let leave: (() -> Void)?
@@ -513,13 +523,29 @@ struct TranscriptView: View {
     }
   }
 
+  /// How many blocks a conversation opens with, and how many more come as the reader nears the first.
+  static let page = 40
+  static let earlier = 10
+
+  /// The blocks to draw: from the first one drawn so far, or the newest page.
+  func drawn(_ blocks: [TranscriptBlock]) -> ArraySlice<TranscriptBlock> {
+    guard let firstDrawn, firstDrawn.chatID == chat.id else { return blocks.suffix(Self.page) }
+    // Gone as only the newest messages are read: every block left came after it.
+    return blocks[(blocks.firstIndex { $0.id == firstDrawn.block } ?? 0)...]
+  }
+
   @ViewBuilder var transcriptBody: some View {
+    let running = chat.status == .working
+    let shown = TranscriptFolding.blocks(transcript.messages, role: chat.role, running: running)
+    let drawn = drawn(shown)
     VStack(spacing: 0) {
       ScrollViewReader { proxy in
         ScrollView {
-          // The blocks carry their own spacing, as the web's do. Lazy, so a long chat opens at once; a
-          // lazy stack measures the rows above its foot by estimate, so opening scrolls to "end" by id.
-          LazyVStack(alignment: .leading, spacing: 0) {
+          // The blocks carry their own spacing, as the web's do. Never lazy: a lazy stack guesses the
+          // heights of the rows out of sight, and with a row that opens and closes, as the folded work
+          // does, SwiftUI can go on correcting its guesses without end, which hangs the app.
+          VStack(alignment: .leading, spacing: 0) {
+            PlaceKeeper(isAddingOver: isAddingEarlier).frame(height: 0)
             if let start = compose?.start {
               start.empty
             } else if transcript.messages.isEmpty, pending.isEmpty, !isLoadingConversation {
@@ -528,7 +554,7 @@ struct TranscriptView: View {
                 .padding(.top, 40)
                 .frame(maxWidth: .infinity)
             }
-            if isCutToNewest {
+            if isCutToNewest, drawn.count == shown.count {
               Text(Self.earlierTurnsNote)
                 .font(.system(size: Scale.fsMini))
                 .foregroundStyle(Palette.tertiary)
@@ -536,19 +562,17 @@ struct TranscriptView: View {
                 .padding(.bottom, Scale.sp18)
             }
             // `.chat-tx-stamp`: when the conversation began, over its first message.
-            if let stamp = TranscriptFolding.stamp(transcript.messages, now: now) {
+            if drawn.count == shown.count, let stamp = TranscriptFolding.stamp(transcript.messages, now: now) {
               Text(stamp)
                 .font(.system(size: Scale.fsMini, weight: .medium))
                 .foregroundStyle(Palette.tertiary)
                 .frame(maxWidth: .infinity)
                 .padding(.bottom, Scale.sp18)
             }
-            let running = chat.status == .working
-            let shown = TranscriptFolding.blocks(transcript.messages, role: chat.role, running: running)
             let liveWork = running ? shown.last { if case .work = $0 { true } else { false } }?.id : nil
             let firstNew = TranscriptFolding.firstNew(shown, since: newSince)
             let replies = ChatOutbox.placed(pending, among: shown)
-            ForEach(shown) { block in
+            ForEach(drawn) { block in
               if block.id == firstNew { NewLine() }
               ForEach(replies.above[block.id] ?? []) { pendingRow($0, isAgentWorking: running) }
               TranscriptBlockView(block: spoken(block), isLive: block.id == liveWork, now: now, files: sentFiles(block)) { quoteInReply($0) }.id(block.id)
@@ -577,17 +601,32 @@ struct TranscriptView: View {
         // A chat opens at its newest turn and follows the turns that arrive, as the web's does.
         .defaultScrollAnchor(.top, for: .alignment)
         .defaultScrollAnchor(.bottom, for: .initialOffset)
-        .modifier(StaysAtEnd(proxy: proxy, page: [chat.id, "\(transcript.messages.count)"], arrivals: model.sentFiles.arrivals))
+        // The end stays in view as the conversation grows, unless the reader has left it.
+        .defaultScrollAnchor(isAddingEarlier || isAway ? .top : .bottom, for: .sizeChanges)
+        .modifier(StaysAtEnd(proxy: proxy, chatID: chat.id, arrivals: model.sentFiles.arrivals, isAway: $isAway))
+        .onChange(of: drawn.first?.id, initial: true) { _, id in firstDrawn = id.map { (chat.id, $0) } }
+        .onScrollGeometryChange(for: Bool.self, of: { $0.contentOffset.y < $0.containerSize.height * 1.5 }) { isNearTop = $1 }
+        .task(id: isNearTop ? drawn.first?.id : nil) {
+          guard isNearTop, drawn.startIndex > 0 else { return }
+          isAddingEarlier = true
+          firstDrawn = (chat.id, shown[max(0, drawn.startIndex - Self.earlier)].id)
+          try? await Task.sleep(for: .milliseconds(100))
+          isAddingEarlier = false
+        }
         .onChange(of: transcript.messages, initial: true) {
           model.sentFiles.settle(TranscriptFolding.turns(TranscriptFolding.blocks(transcript.messages, role: chat.role)), in: chat.id)
         }
-        .onChange(of: transcript.messages.count) { proxy.scrollTo("end", anchor: .bottom) }
-        .onChange(of: pending.count) { proxy.scrollTo("end", anchor: .bottom) }
+        // Not their number, which stays the same once the read has as many as it asks for.
+        .onChange(of: transcript.messages) { if !isAway { proxy.scrollTo("end", anchor: .bottom) } }
+        .onChange(of: pending.count) {
+          isAway = false
+          proxy.scrollTo("end", anchor: .bottom)
+        }
         .tracksReplies(
           transcript, sessionID: session.id, chatID: chat.id, status: chat.status, model: model)
         .task(id: chat.id) {
           proxy.scrollTo("end", anchor: .bottom)
-          // Once more after the first layout, when the estimated rows above have their real heights.
+          // Once more after the first layout, which can come later than this.
           await Task.yield()
           proxy.scrollTo("end", anchor: .bottom)
         }
@@ -723,25 +762,61 @@ struct TranscriptView: View {
   }
 }
 
+/// Keeps what is on screen where it is while blocks are added over it, which SwiftUI's own anchors do
+/// not.
+private struct PlaceKeeper: NSViewRepresentable {
+  let isAddingOver: Bool
+
+  final class Marker: NSView {
+    var isAddingOver = false
+    private var height: CGFloat = 0
+    private var sizes: NSObjectProtocol?
+
+    override func viewDidMoveToWindow() {
+      super.viewDidMoveToWindow()
+      if let sizes { NotificationCenter.default.removeObserver(sizes) }
+      sizes = nil
+      guard window != nil, let page = enclosingScrollView?.documentView else { return }
+      height = page.frame.height
+      page.postsFrameChangedNotifications = true
+      sizes = NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: page, queue: nil) { [weak self] _ in
+        MainActor.assumeIsolated { self?.keep() }
+      }
+    }
+
+    private func keep() {
+      guard let scroll = enclosingScrollView, let page = scroll.documentView else { return }
+      let grown = page.frame.height - height
+      height = page.frame.height
+      guard isAddingOver, grown > 0 else { return }
+      let now = scroll.contentView.bounds.origin
+      scroll.contentView.scroll(to: NSPoint(x: now.x, y: now.y + grown))
+      scroll.reflectScrolledClipView(scroll.contentView)
+    }
+  }
+
+  func makeNSView(context: Context) -> Marker { Marker() }
+  func updateNSView(_ marker: Marker, context: Context) { marker.isAddingOver = isAddingOver }
+}
+
 /// Keeps the end of the conversation above the reply column as that grows and shrinks, as with a
 /// quote put in the box, for a reader who is at the end. One who has scrolled up stays there.
 private struct StaysAtEnd: ViewModifier {
   let proxy: ScrollViewProxy
-  /// The chat and its length: either changing takes the page to its end.
-  let page: [String]
+  /// Another chat opens at its end.
+  let chatID: String
   /// Changes as files from other devices come, whose rows then grow or shrink.
   let arrivals: Int
-  @State private var isAway = false
+  @Binding var isAway: Bool
 
   func body(content: Content) -> some View {
     content
-      // Read as the person's own scroll ends, and not from every change of the page: the rows out of
-      // sight are measured by estimate, so its length moves by itself.
+      // Read as the person's own scroll ends, and not from every change of the page, which grows by itself.
       .onScrollPhaseChange { before, now, context in
         guard now == .idle, before != .animating else { return }
         isAway = context.geometry.contentSize.height - context.geometry.visibleRect.maxY > Scale.sp48 * 2
       }
-      .onChange(of: page) { isAway = false }
+      .onChange(of: chatID) { isAway = false }
       .onChange(of: arrivals) { stay() }
       .onScrollGeometryChange(for: CGFloat.self, of: \.containerSize.height) { _, _ in stay() }
   }
@@ -749,7 +824,7 @@ private struct StaysAtEnd: ViewModifier {
   private func stay() {
     guard !isAway else { return }
     proxy.scrollTo("end", anchor: .bottom)
-    // Once more when the rows it brought in have their real heights.
+    // Once more when the page has its new length.
     Task { proxy.scrollTo("end", anchor: .bottom) }
   }
 }

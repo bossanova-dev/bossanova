@@ -5,6 +5,7 @@ go_library(
     srcs = [
         "audit.go",
         "chat_rotator.go",
+        "continue_elsewhere.go",
         "engine.go",
         "rotation_audit_adapter.go",
         "switch_busy.go",
@@ -34,6 +35,7 @@ go_test(
         "audit_test.go",
         "chat_rotator_integration_test.go",
         "chat_rotator_test.go",
+        "continue_elsewhere_test.go",
         "credential_sync_test.go",
         "dochan_ratchet_test.go",
         "engine_candidate_test.go",

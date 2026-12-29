@@ -56,6 +56,19 @@ func (m *Manager) clearForCreate(
 	return m.clearStaleWorktree(ctx, repoPath, repoBase, wtPath)
 }
 
+// freeWorktreePath is where a worktree for branch goes: the directory named
+// after it, or one like it when another session works in that. A session that
+// split its work into a second branch stays in the first one's directory, and
+// clearing that would take it from under its agent.
+func freeWorktreePath(repoBase, branch string, isTaken func(path string) bool) string {
+	named := filepath.Join(repoBase, branch)
+	path := named
+	for n := 2; isTaken != nil && n < 100 && isTaken(path); n++ {
+		path = fmt.Sprintf("%s-%d", named, n)
+	}
+	return path
+}
+
 // holdsAnything reports whether path is there with something in it that bossd
 // did not write. A path that cannot be read counts.
 func holdsAnything(path string) bool {

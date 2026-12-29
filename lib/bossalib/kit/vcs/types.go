@@ -355,6 +355,17 @@ type CreatePROpts struct {
 type MergePROpts struct {
 	Strategy        string // "merge" | "squash" | "rebase"; empty = "merge"
 	ExpectedHeadSHA string // optional; when set the remote refuses unless the PR head equals it
+	// Below are the open pull requests this one is stacked on that merge with
+	// it, each only at its ExpectedHeadSHA. The merge is refused with a
+	// StackedBelowError when another one is open below, and with
+	// ErrStacksUnsupported when the remote does not hold them as one stack.
+	Below []PinnedPR
+}
+
+// PinnedPR is a pull request at one exact commit.
+type PinnedPR struct {
+	Number          int
+	ExpectedHeadSHA string
 }
 
 // NormalizeHeadSHA validates a full commit SHA used to pin a merge. It trims

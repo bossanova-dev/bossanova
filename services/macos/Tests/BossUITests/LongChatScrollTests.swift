@@ -1,6 +1,8 @@
 import AppKit
 import BossClient
 import BossCore
+import Dependencies
+import Sharing
 import SwiftUI
 import Testing
 
@@ -9,9 +11,10 @@ import Testing
 
 extension KeyboardFocusTests {
   /// A chat holding a few huge messages keeps a sane length as it is read up from its newest turn.
-  /// The transcript measures the rows it has not drawn by estimate, and rows tens of thousands of
+  /// A lazy stack measured the rows it had not drawn by estimate, and rows tens of thousands of
   /// characters long among one-line replies threw the estimate out: the page grew to several
-  /// times its true length, its position jumped, and every step drew rows that cost a second.
+  /// times its true length, its position jumped, and every step drew rows that cost a second. With
+  /// folded work opened and closed among them it corrected its estimates without end, and hung.
   @MainActor
   @Suite struct LongChatScrollTests {
     /// Words from a fixed sequence, so every run draws the same text.
@@ -97,6 +100,7 @@ extension KeyboardFocusTests {
         let document = try #require(scroller.documentView)
         var longest = document.frame.height
         var offset = scroller.contentView.bounds.origin.y
+        #expect(offset > 0, "the conversation is longer than its window")
         var steps = 0
         let deadline = Date().addingTimeInterval(30)
         // A step a frame, up from the newest turn, as a trackpad reads.
@@ -111,6 +115,100 @@ extension KeyboardFocusTests {
         #expect(offset == 0, "reading up reaches the first turn: at \(Int(offset)) after \(steps) steps")
         // The folded chat is about 30,000 points long; unfolded it is about 90,000.
         #expect(longest < 150_000, "the page never grows past its own length: \(Int(longest)) points")
+      }
+    }
+
+    /// As many messages as a read asks for, from the one numbered `first`: every third turn of the
+    /// agent's is long.
+    static func fullChat(from first: Int = 0) -> Transcript {
+      Transcript(
+        messages: (first..<first + Transcript.readLimit).map { n in
+          var words = Words(seed: UInt64(n) + 1)
+          let at = Date(timeIntervalSince1970: 1_798_000_000 + Double(n) * 60).ISO8601Format()
+          return ChatMessage(
+            id: n - first, role: n % 2 == 0 ? .user : .assistant, text: "Turn \(n) \(words.line(n % 3 == 0 ? 900 : 90))", timestamp: at, kind: "text")
+        })
+    }
+
+    /// Turns that come over what is on screen leave it where it is.
+    @Test("Earlier turns come over what is on screen without moving it @chat.AC561101")
+    func earlierTurnsComeWithoutMovingThePage() async throws {
+      var world = FakeBackend.World.preview
+      world.transcripts["c-w1"] = Self.fullChat()
+      world.chats["s-working"]?[0].status = .idle
+      try await SessionPageHost.open(
+        "s-working", width: 1840, height: 1200, world: world, { s, m in SessionDetailView(model: m, sessionID: s.id) }
+      ) { page in
+        try await Task.sleep(for: .seconds(1))
+        let root = try #require(page.window.contentView)
+        let scroller = try #require(Self.transcriptScroller(in: root))
+        let document = try #require(scroller.documentView)
+        // What is on screen is told by how far it is from the end, which stays as the page grows over it.
+        @MainActor func toEnd() -> CGFloat { document.frame.height - scroller.contentView.bounds.origin.y }
+        let opened = document.frame.height
+        var moved: CGFloat = 0
+        for _ in 0..<400 where scroller.contentView.bounds.origin.y > 0 {
+          let y = scroller.contentView.bounds.origin.y
+          let step = min(y, 200)
+          let before = toEnd()
+          scroller.contentView.scroll(to: NSPoint(x: 0, y: y - step))
+          scroller.reflectScrolledClipView(scroller.contentView)
+          try await Task.sleep(for: .milliseconds(16))
+          moved = max(moved, abs(toEnd() - before - step))
+        }
+        #expect(document.frame.height > opened * 3, "the earlier turns came: \(Int(opened)) to \(Int(document.frame.height)) points")
+        #expect(moved < 40, "the page moved by \(Int(moved)) points of its own")
+      }
+    }
+
+    /// A chat as long as a read asks for keeps its number of messages as new ones come.
+    @Test("A full chat follows its new turns until the reader scrolls up @chat.AC561102")
+    func aFullChatFollowsItsNewTurnsUntilTheReaderScrollsUp() async throws {
+      var world = FakeBackend.World.preview
+      world.transcripts["c-w1"] = Self.fullChat()
+      world.chats["s-working"]?[0].status = .idle
+      try await SessionPageHost.open(
+        "s-working", width: 1840, height: 1200, world: world, { ChatsView(session: $0, model: $1) }
+      ) { page in
+        try await Task.sleep(for: .seconds(1))
+        let root = try #require(page.window.contentView)
+        let scroller = try #require(Self.transcriptScroller(in: root))
+        let document = try #require(scroller.documentView)
+        @MainActor func toEnd() -> CGFloat { document.frame.height - scroller.documentVisibleRect.maxY }
+        // SwiftUI's own redraws have none of the test's task-local values, so they read here too.
+        let (redraws, read) = await Task.detached { @MainActor in
+          @Dependency(\.backend) var router
+          return (router, SharedReader(.transcript("s-working", "c-w1")))
+        }.value
+        redraws.set(page.fake)
+        defer { redraws.set(FakeBackend()) }
+        /// The chat from message `first`, waited for until the page has it.
+        @MainActor func say(_ first: Int) async throws {
+          let chat = Self.fullChat(from: first)
+          page.fake.update { $0.transcripts["c-w1"] = chat }
+          for _ in 0..<200 where read.wrappedValue.messages != chat.messages { try await Task.sleep(for: .milliseconds(50)) }
+          try await Task.sleep(for: .milliseconds(300))
+        }
+        // The first one reaches the redraws as a chat just opened.
+        try await say(3)
+        var before = document.frame.height
+        try await say(9)
+        #expect(document.frame.height > before, "the new turns show")
+        #expect(toEnd() < 40, "the newest turn is in view: \(Int(toEnd())) points to the end")
+
+        // As a person's own scroll begins and ends.
+        NotificationCenter.default.post(name: NSScrollView.willStartLiveScrollNotification, object: scroller)
+        scroller.contentView.scroll(to: NSPoint(x: 0, y: scroller.contentView.bounds.origin.y - 900))
+        scroller.reflectScrolledClipView(scroller.contentView)
+        NotificationCenter.default.post(name: NSScrollView.didLiveScrollNotification, object: scroller)
+        try await Task.sleep(for: .milliseconds(50))
+        NotificationCenter.default.post(name: NSScrollView.didEndLiveScrollNotification, object: scroller)
+        try await Task.sleep(for: .milliseconds(200))
+        let reading = scroller.contentView.bounds.origin.y
+        before = document.frame.height
+        try await say(15)
+        #expect(document.frame.height > before, "the new turns show")
+        #expect(abs(scroller.contentView.bounds.origin.y - reading) < 2, "a reader who scrolled up stays where they were")
       }
     }
 

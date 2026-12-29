@@ -13,6 +13,7 @@ public struct LocalDaemonBackend: BossBackend {
 
   let endpoint: DaemonEndpoint
   let client: Bossanova_V1_DaemonServiceClient
+  var pace = WatchPace()
 
   public init(endpoint: DaemonEndpoint = .resolve()) {
     self.init(endpoint: endpoint, client: endpoint.client())
@@ -78,30 +79,6 @@ public struct LocalDaemonBackend: BossBackend {
     var s = Session(p)
     if s.daemonID.isEmpty { s.daemonID = machineID }
     return s
-  }
-
-  /// bossd has no chat-list stream on its socket, so this polls the chats and their statuses
-  /// every two seconds and yields when either changes.
-  public func chats(sessionID: String) -> AsyncThrowingStream<ChatList, Error> {
-    let client = self.client
-    return Poll.every(.seconds(2)) {
-      var lr = Bossanova_V1_ListChatsRequest()
-      lr.sessionID = sessionID
-      var sr = Bossanova_V1_GetChatStatusesRequest()
-      sr.sessionID = sessionID
-      async let list = client.listChats(request: lr, headers: [:])
-      async let statuses = client.getChatStatuses(request: sr, headers: [:])
-      let chats = try LocalDaemonBackend.unwrap(await list).chats.map(Chat.init)
-      let byID = Dictionary(
-        try LocalDaemonBackend.unwrap(await statuses).statuses.map { ($0.agentSessionID, $0) },
-        uniquingKeysWith: { a, _ in a })
-      return ChatList(
-        chats: chats.map { c in
-          var c = c
-          if let s = byID[c.id] { c.apply(s) }
-          return c
-        })
-    }
   }
 
   static func unwrap<T>(_ r: ResponseMessage<T>) throws -> T {
@@ -573,7 +550,7 @@ public struct LocalDaemonBackend: BossBackend {
     return req
   }
 
-  public func savedViews() async throws -> [SavedView] { LocalSavedViews().list() }
+  public func savedViews() async throws -> SavedViews { LocalSavedViews().ordered }
   public func createSavedView(
     name: String, description: String, filter: FacetFilter, display: ViewDisplayOptions
   ) async throws -> SavedView {
@@ -592,7 +569,7 @@ public struct LocalDaemonBackend: BossBackend {
     return v
   }
   public func deleteSavedView(id: String) async throws { LocalSavedViews().remove(id: id) }
-  public func reorderSavedViews(_ ids: [String]) async throws { LocalSavedViews().reorder(ids) }
+  public func reorderViewTabs(_ targets: [String]) async throws { LocalSavedViews().reorder(targets) }
 
   public func scheduledJobs() async throws -> [ScheduledJob] {
     let host = Self.hostName

@@ -64,6 +64,13 @@ type WorkDirLister interface {
 	ListRecentWorkDirs(ctx context.Context, req *bossanovav1.ListRecentWorkDirsRequest) (*bossanovav1.ListRecentWorkDirsResponse, error)
 }
 
+// ConversationMover is the optional runner capability that carries the agent
+// CLI's own record of a chat between computers.
+type ConversationMover interface {
+	ExportConversation(ctx context.Context, req *bossanovav1.ExportConversationRequest) (*bossanovav1.ExportConversationResponse, error)
+	ImportConversation(ctx context.Context, req *bossanovav1.ImportConversationRequest) (*bossanovav1.ImportConversationResponse, error)
+}
+
 type RunUsageTallier interface {
 	TallyAgentRunUsage(ctx context.Context, req *bossanovav1.TallyAgentRunUsageRequest) (*bossanovav1.TallyAgentRunUsageResponse, error)
 }
@@ -320,6 +327,14 @@ func (c *agentRunnerGRPCClient) CheckLogin(ctx context.Context, req *bossanovav1
 
 func (c *agentRunnerGRPCClient) ListRecentWorkDirs(ctx context.Context, req *bossanovav1.ListRecentWorkDirsRequest) (*bossanovav1.ListRecentWorkDirsResponse, error) {
 	return invokePluginUnaryWithTimeout(ctx, sharedplugin.AgentWorkDirScanTimeout+5*time.Second, c.client.ListRecentWorkDirs, req)
+}
+
+func (c *agentRunnerGRPCClient) ExportConversation(ctx context.Context, req *bossanovav1.ExportConversationRequest) (*bossanovav1.ExportConversationResponse, error) {
+	return invokePluginUnary(ctx, c.client.ExportConversation, req)
+}
+
+func (c *agentRunnerGRPCClient) ImportConversation(ctx context.Context, req *bossanovav1.ImportConversationRequest) (*bossanovav1.ImportConversationResponse, error) {
+	return invokePluginUnary(ctx, c.client.ImportConversation, req)
 }
 
 func (c *agentRunnerGRPCClient) TallyAgentRunUsage(ctx context.Context, req *bossanovav1.TallyAgentRunUsageRequest) (*bossanovav1.TallyAgentRunUsageResponse, error) {

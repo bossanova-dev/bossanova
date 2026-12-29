@@ -59,7 +59,9 @@ public protocol Bossanova_V1_OrchestratorServiceClientInterface: Sendable {
     @available(iOS 13, *)
     func `revokeDaemonToken`(request: Bossanova_V1_RevokeDaemonTokenRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_RevokeDaemonTokenResponse>
 
-    /// Session transfer between daemons
+    /// TransferSession moves a session to another computer of the caller; see
+    /// DaemonService.MoveSessionToComputer. It returns the session as it leaves, and
+    /// Session.move follows it.
     @available(iOS 13, *)
     func `transferSession`(request: Bossanova_V1_TransferSessionRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_TransferSessionResponse>
 
@@ -259,6 +261,11 @@ public protocol Bossanova_V1_OrchestratorServiceClientInterface: Sendable {
 
     @available(iOS 13, *)
     func `proxyGetRepoSetup`(request: Bossanova_V1_ProxyGetRepoSetupRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_ProxyGetRepoSetupResponse>
+
+    /// Which of a daemon's sessions another computer of the caller could take; see
+    /// DaemonService.CheckSessionMoves.
+    @available(iOS 13, *)
+    func `proxyCheckSessionMoves`(request: Bossanova_V1_ProxyCheckSessionMovesRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_ProxyCheckSessionMovesResponse>
 
     /// The order in which a repository's pull requests that are ready should
     /// merge, and the run that merges them; see DaemonService.GetMergeOrder.
@@ -782,6 +789,14 @@ public protocol Bossanova_V1_OrchestratorServiceClientInterface: Sendable {
     /// per-item results.
     @available(iOS 13, *)
     func `syncDaemonNotes`(request: Bossanova_V1_SyncDaemonNotesRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_SyncDaemonNotesResponse>
+
+    /// RelayPeerMessage carries a sealed message from the calling daemon to
+    /// another daemon of the same person and returns its sealed answer. It
+    /// authenticates the daemon session; a user token is Unauthenticated. The
+    /// other daemon is NotFound when it belongs to someone else, and Unavailable
+    /// when it is not connected. The person needs a paid plan.
+    @available(iOS 13, *)
+    func `relayPeerMessage`(request: Bossanova_V1_RelayPeerMessageRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_RelayPeerMessageResponse>
 
     /// IssueGitHubInstallationToken returns a short-lived, read-only GitHub App
     /// installation access token scoped to the one repository named by
@@ -1620,6 +1635,11 @@ public final class Bossanova_V1_OrchestratorServiceClient: Bossanova_V1_Orchestr
     }
 
     @available(iOS 13, *)
+    public func `proxyCheckSessionMoves`(request: Bossanova_V1_ProxyCheckSessionMovesRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_ProxyCheckSessionMovesResponse> {
+        return await self.client.unary(path: "/bossanova.v1.OrchestratorService/ProxyCheckSessionMoves", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
     public func `proxyGetMergeOrder`(request: Bossanova_V1_ProxyGetMergeOrderRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_ProxyGetMergeOrderResponse> {
         return await self.client.unary(path: "/bossanova.v1.OrchestratorService/ProxyGetMergeOrder", idempotencyLevel: .unknown, request: request, headers: headers)
     }
@@ -2190,6 +2210,11 @@ public final class Bossanova_V1_OrchestratorServiceClient: Bossanova_V1_Orchestr
     }
 
     @available(iOS 13, *)
+    public func `relayPeerMessage`(request: Bossanova_V1_RelayPeerMessageRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_RelayPeerMessageResponse> {
+        return await self.client.unary(path: "/bossanova.v1.OrchestratorService/RelayPeerMessage", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
     public func `issueGitHubInstallationToken`(request: Bossanova_V1_IssueGitHubInstallationTokenRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_IssueGitHubInstallationTokenResponse> {
         return await self.client.unary(path: "/bossanova.v1.OrchestratorService/IssueGitHubInstallationToken", idempotencyLevel: .unknown, request: request, headers: headers)
     }
@@ -2669,6 +2694,7 @@ public final class Bossanova_V1_OrchestratorServiceClient: Bossanova_V1_Orchestr
             public static let proxyListTrackerIssues = Connect.MethodSpec(name: "ProxyListTrackerIssues", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let proxyGetRepo = Connect.MethodSpec(name: "ProxyGetRepo", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let proxyGetRepoSetup = Connect.MethodSpec(name: "ProxyGetRepoSetup", service: "bossanova.v1.OrchestratorService", type: .unary)
+            public static let proxyCheckSessionMoves = Connect.MethodSpec(name: "ProxyCheckSessionMoves", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let proxyGetMergeOrder = Connect.MethodSpec(name: "ProxyGetMergeOrder", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let proxyRunMergeOrder = Connect.MethodSpec(name: "ProxyRunMergeOrder", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let proxyUpdateRepo = Connect.MethodSpec(name: "ProxyUpdateRepo", service: "bossanova.v1.OrchestratorService", type: .unary)
@@ -2783,6 +2809,7 @@ public final class Bossanova_V1_OrchestratorServiceClient: Bossanova_V1_Orchestr
             public static let listCredentialAgentAccounts = Connect.MethodSpec(name: "ListCredentialAgentAccounts", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let removeDaemonSyncedAgentAccount = Connect.MethodSpec(name: "RemoveDaemonSyncedAgentAccount", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let syncDaemonNotes = Connect.MethodSpec(name: "SyncDaemonNotes", service: "bossanova.v1.OrchestratorService", type: .unary)
+            public static let relayPeerMessage = Connect.MethodSpec(name: "RelayPeerMessage", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let issueGitHubInstallationToken = Connect.MethodSpec(name: "IssueGitHubInstallationToken", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let upsertProofCheckRun = Connect.MethodSpec(name: "UpsertProofCheckRun", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let startProofUpload = Connect.MethodSpec(name: "StartProofUpload", service: "bossanova.v1.OrchestratorService", type: .unary)

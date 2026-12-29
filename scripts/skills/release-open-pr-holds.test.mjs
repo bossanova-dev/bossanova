@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import '../test-infra/undeclared-api-url.mjs'
 import { decideHoldRelease, runCli } from './release-open-pr-holds.mjs'
 
 const labels = { needsHuman: 'needs-human', build: 'agent-build' }

@@ -73,12 +73,8 @@ func (c *StreamClient) dispatchCommand(
 		return c.dispatchSendBackToRepair(ctx, cmdID, cmd.GetSendBackToRepair(), outbound)
 	case *pb.OrchestratorCommand_OperatorMergeSession:
 		return c.dispatchOperatorMergeSession(ctx, cmdID, cmd.GetOperatorMergeSession(), outbound)
-	case *pb.OrchestratorCommand_Transfer:
-		return c.dispatchTransfer(ctx, cmdID, cmd.GetTransfer())
-	case *pb.OrchestratorCommand_TransferConfirmed:
-		return c.dispatchTransferConfirmed(ctx, cmdID, cmd.GetTransferConfirmed())
-	case *pb.OrchestratorCommand_TransferCancel:
-		return c.dispatchTransferCancel(ctx, cmdID, cmd.GetTransferCancel())
+	case *pb.OrchestratorCommand_Transfer, *pb.OrchestratorCommand_CheckSessionMoves, *pb.OrchestratorCommand_PeerMessage:
+		return c.dispatchSessionMove(ctx, cmdID, cmd, outbound)
 	case *pb.OrchestratorCommand_Webhook:
 		return c.dispatchWebhook(cmdID, cmd.GetWebhook())
 	case *pb.OrchestratorCommand_Attach:
@@ -350,84 +346,6 @@ func (c *StreamClient) dispatchResume(ctx context.Context, cmdID string, req *pb
 		return commandErr(cmdID, err.Error())
 	}
 	return commandOK(cmdID, sess)
-}
-
-// dispatchTransfer is the first leg of the coordinated transfer protocol
-// (decision #14). Bosso sends this to both the SOURCE (pause + set
-// transferring_to) and the TARGET (create with transferring_from + resume).
-// The daemon-side session-lifecycle work to satisfy either role lands in a
-// follow-up task; for now the dispatcher routes through an optional
-// TransferHandler interface when wired (tests stub it) and ACKs a structured
-// error when not — matching the webhook/attach pattern so bosso's waiter
-// never hangs.
-func (c *StreamClient) dispatchTransfer(ctx context.Context, cmdID string, req *pb.TransferSessionCommand) *pb.DaemonEvent {
-	if c.transferHandler == nil {
-		// No TransferHandler wired: ACK a structured error so bosso's
-		// command waiter resolves and triggers the rollback path. This
-		// preserves the existing "transfer not implemented" semantics
-		// that the T3.6 test locks in, just expressed through the new
-		// handler seam rather than hardcoded.
-		return commandErr(cmdID, "transfer not yet implemented")
-	}
-	confirmed, err := c.transferHandler.Transfer(ctx, req)
-	if err != nil {
-		return commandErr(cmdID, err.Error())
-	}
-	if confirmed == nil {
-		// Source role: no TransferConfirmed payload. ACK Ok:true with
-		// no payload so bosso knows the source accepted the pause +
-		// emitted the SessionDelta{UPDATED, transferring_to=target}.
-		return commandOK(cmdID, nil)
-	}
-	// Target role: embed the TransferConfirmed payload so bosso can
-	// proceed to step 4 (forward TransferConfirmed to source).
-	return &pb.DaemonEvent{Event: &pb.DaemonEvent_Result{
-		Result: &pb.CommandResult{
-			CommandId: cmdID,
-			Ok:        true,
-			Payload:   &pb.CommandResult_TransferConfirmed{TransferConfirmed: confirmed},
-		},
-	}}
-}
-
-// dispatchTransferConfirmed is step 4 of the coordinated transfer protocol
-// (decision #14) on the SOURCE daemon. Bosso sends this after the target
-// has CONFIRMED resume; the source MUST emit SessionDelta{DELETED} for the
-// session so every subscriber sees the hand-off complete. The ACK is
-// informational — bosso doesn't block on it — but we still return Ok:true
-// so the waiter resolves cleanly.
-func (c *StreamClient) dispatchTransferConfirmed(ctx context.Context, cmdID string, req *pb.TransferConfirmed) *pb.DaemonEvent {
-	if c.transferHandler == nil {
-		// No handler wired: the ACK still succeeds (idempotent no-op)
-		// so bosso doesn't trip its waiter. Production wiring lands in
-		// the follow-up that implements Transfer.
-		return commandOK(cmdID, nil)
-	}
-	if err := c.transferHandler.Confirmed(ctx, req); err != nil {
-		return commandErr(cmdID, err.Error())
-	}
-	return commandOK(cmdID, nil)
-}
-
-// dispatchTransferCancel is the rollback leg of the coordinated transfer
-// protocol (decision #14). Sent by bosso to either role when any step
-// fails:
-//   - Source: clear transferring_to so the session reappears on
-//     ListForUser (emits SessionDelta{UPDATED}).
-//   - Target: if the session was already created, DELETE it (emits
-//     SessionDelta{DELETED}).
-//
-// The daemon need not know its role — both outcomes boil down to "undo any
-// transfer-related state you have for this session_id". Handler no-ops on
-// unknown session_id so bosso can safely fan cancel to both legs.
-func (c *StreamClient) dispatchTransferCancel(ctx context.Context, cmdID string, req *pb.TransferCancel) *pb.DaemonEvent {
-	if c.transferHandler == nil {
-		return commandOK(cmdID, nil)
-	}
-	if err := c.transferHandler.Cancel(ctx, req); err != nil {
-		return commandErr(cmdID, err.Error())
-	}
-	return commandOK(cmdID, nil)
 }
 
 // dispatchWebhook queues the webhook on the stream's webhook lane and

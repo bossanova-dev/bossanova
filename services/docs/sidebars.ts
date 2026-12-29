@@ -82,6 +82,7 @@ const sidebars: SidebarsConfig = {
       'guides/remote-daemons',
       'computers/devices',
       'computers/server',
+      'computers/move',
       'guides/login',
       'guides/organizations',
       'computers/plans',

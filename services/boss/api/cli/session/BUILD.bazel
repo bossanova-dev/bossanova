@@ -26,6 +26,7 @@ go_library(
         "session_labels.go",
         "session_mcp.go",
         "session_merge.go",
+        "session_move.go",
         "session_parent.go",
         "session_pause.go",
         "session_phase.go",
@@ -41,6 +42,7 @@ go_library(
     visibility = ["//visibility:public"],
     deps = [
         "//lib/bossalib/attention",
+        "//lib/bossalib/contract/cloud/freetier",
         "//lib/bossalib/contract/daemon/trackerref",
         "//lib/bossalib/displaystatus",
         "//lib/bossalib/gen/bossanova/v1:bossanova",
@@ -92,6 +94,7 @@ go_test(
         "session_finish_test.go",
         "session_json_test.go",
         "session_mcp_test.go",
+        "session_move_test.go",
         "session_parent_test.go",
         "session_pause_test.go",
         "session_phase_test.go",
@@ -108,6 +111,7 @@ go_test(
     embedsrcs = ["session_mcp.go"],
     deps = [
         "//lib/bossalib/archiverefusal",
+        "//lib/bossalib/contract/cloud/freetier",
         "//lib/bossalib/gen/bossanova/v1:bossanova",
         "//lib/bossalib/gen/bossanova/v1/bossanovav1connect",
         "//services/boss/api/cli/cliutil",

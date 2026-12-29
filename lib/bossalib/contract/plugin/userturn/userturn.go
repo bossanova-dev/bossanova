@@ -65,6 +65,10 @@ var (
 	// bossd marks its injected turns in no other way.
 	callbackRe  = regexp.MustCompile(`^GitHub callback: (merge blocked|[a-z_]+) \([^)\n]*\) · ([\w.-]+)/([\w.-]+)#(\d+) · id \S+(?: · (?:group|merged wait) \S+)?(?: · repeat delivery, attempt \d+)?\n(https://github\.com/\S+)(?:\n\n|$)`)
 	broadcastRe = regexp.MustCompile(`^Broadcast from [^\n]+ · id \S+\n\n`)
+	// movedRe and stayedRe open what services/bossd/api/sessionmove tells an
+	// agent after a move to another computer, or after one that failed.
+	movedRe  = regexp.MustCompile(`^This session has moved from ([^\n]+?) to ([^\n]+?), and you go on here\.`)
+	stayedRe = regexp.MustCompile(`^Bossanova stopped you to move this session from [^\n]+? to ([^\n]+?)\. That did not work, so go on here`)
 )
 
 // The frame bossd wrote around a broadcast before December 2026, which stored
@@ -176,11 +180,17 @@ func notice(text string) (Turn, bool) {
 	return Turn{}, false
 }
 
-// bossdNotice recognizes the callbacks and broadcasts bossd delivers.
+// bossdNotice recognizes the callbacks, broadcasts and moves bossd tells an agent of.
 func bossdNotice(text string) (Turn, bool) {
 	if broadcastRe.MatchString(text) ||
 		(strings.HasPrefix(text, oldBroadcastHead) && strings.HasSuffix(text, oldBroadcastEnd)) {
 		return event(SourceBossanova, "Broadcast received", "")
+	}
+	if m := movedRe.FindStringSubmatch(text); m != nil {
+		return event(SourceBossanova, "Moved from "+m[1]+" to "+m[2], "")
+	}
+	if m := stayedRe.FindStringSubmatch(text); m != nil {
+		return event(SourceBossanova, "Could not move to "+m[1], "")
 	}
 	if m := callbackRe.FindStringSubmatch(text); m != nil {
 		owner, repo, number, url := m[2], m[3], m[4], m[5]

@@ -148,12 +148,13 @@ for (const [label, options, why] of [
   })
 }
 for (const receipt of ['success', 'pending', 'unknown']) {
-  test(`judge avoids session reads for ${receipt} receipt`, async () => {
+  test(`judge reads only the session list for ${receipt} receipt`, async () => {
     const w = fixture({ receipt })
     await judge({ pr: 7, repo: 'o/r' }, w.deps)
+    // The list says whether the PR was opened outside Bossanova, which no receipt does.
     assert.deepEqual(
       w.calls.filter(({ command }) => command === 'boss'),
-      [],
+      [{ command: 'boss', args: ['ls', '--json'] }],
     )
   })
 }

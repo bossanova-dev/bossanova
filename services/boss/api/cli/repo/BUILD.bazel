@@ -14,6 +14,7 @@ go_library(
         "repo.go",
         "repo_factory.go",
         "repo_handlers.go",
+        "repo_look_after.go",
         "repo_merge_order.go",
         "repo_settings.go",
         "repo_tracker_keys.go",
@@ -37,6 +38,7 @@ go_library(
         "@com_github_spf13_cobra//:cobra",
         "@land_charm_bubbles_v2//table",
         "@org_golang_google_protobuf//encoding/protojson",
+        "@org_golang_google_protobuf//proto",
         "@org_golang_x_term//:term",
     ],
 )
@@ -52,6 +54,7 @@ go_test(
         "project_test.go",
         "repo_add_test.go",
         "repo_factory_test.go",
+        "repo_look_after_test.go",
         "repo_merge_order_test.go",
         "repo_remove_test.go",
         "repo_serve_script_test.go",

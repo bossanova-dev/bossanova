@@ -40,7 +40,7 @@ func (w *daemonWiring) wireTaskWorkers() {
 		return loaded.DefaultAgent
 	}
 
-	sessionCreator := taskorchestrator.NewSessionCreatorWithAgentAccountResolver(w.sessions, w.lifecycle, defaultAgent, w.livenessChecker, func(_ context.Context, sessionID string) {
+	w.sessionCreator = taskorchestrator.NewSessionCreatorWithAgentAccountResolver(w.sessions, w.lifecycle, defaultAgent, w.livenessChecker, func(_ context.Context, sessionID string) {
 		// Propagate cleanup of a half-started session so it doesn't linger
 		// as a phantom row in the web read model until the daemon reconnects.
 		w.streamBus.Publish(upstream.StreamEvent{
@@ -51,7 +51,7 @@ func (w *daemonWiring) wireTaskWorkers() {
 		})
 	}, w.accountResolver, log.Logger, taskorchestrator.WithRepoSubagentBinder(w.repoSubagentBinder()))
 	w.orchestrator = taskorchestrator.New(
-		w.pluginHost, w.repos, w.taskMappings, sessionCreator, w.ghProvider,
+		w.pluginHost, w.repos, w.taskMappings, w.sessionCreator, w.ghProvider,
 		w.worktrees, w.livenessChecker, taskorchestrator.DefaultPollInterval, log.Logger,
 	)
 
@@ -78,7 +78,7 @@ func (w *daemonWiring) wireTaskWorkers() {
 		Store:      w.cronJobs,
 		Sessions:   w.sessions,
 		Repos:      w.repos,
-		Creator:    sessionCreator,
+		Creator:    w.sessionCreator,
 		Activity:   w.cronActivity,
 		Canceller:  cronCanceller,
 		SystemLoad: hostload.Read,

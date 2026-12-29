@@ -73,7 +73,9 @@ func (c *StreamClient) openSealedCommand(ctx context.Context, cmd *pb.Orchestrat
 		return ctx, cmd, nil
 	}
 	switch field.Message().FullName() {
-	case "bossanova.v1.LaunchTriggerSessionCommand", "bossanova.v1.RunTriggerGateCommand":
+	case "bossanova.v1.LaunchTriggerSessionCommand", "bossanova.v1.RunTriggerGateCommand",
+		// The mover opens it, since it answers with one of its own.
+		"bossanova.v1.PeerMessage":
 		return ctx, cmd, nil
 	}
 	opened := proto.CloneOf(cmd)
@@ -202,19 +204,39 @@ func (c *StreamClient) narrowCloudRepoScope(ctx context.Context, scope contentke
 		if !c.cloudRepoAllowed(checkCtx, repoID) {
 			return false
 		}
+		// A repository with no origin is the owner's own, but a sealed fan-out
+		// only reaches repositories placed by their origin.
+		target, ok := c.repoTarget(checkCtx, repoID)
+		if !ok || target.OriginURL == "" {
+			return false
+		}
 		repoScope, ok := c.repoContentScope(checkCtx, repoID)
 		return ok && repoScope == scope
 	})
 }
 
 func (c *StreamClient) repoContentScope(ctx context.Context, repoID string) (contentkeys.Scope, bool) {
-	if repoID == "" || c.targetObjects == nil || c.contentKeys == nil {
-		return contentkeys.Scope{}, false
+	scope, ok := c.repoSessionScope(ctx, repoID)
+	return scope.Scope, ok
+}
+
+// repoSessionScope is the scope of a registered repository. One that cannot be
+// looked up has none, which is not the same as one that has no origin.
+func (c *StreamClient) repoSessionScope(ctx context.Context, repoID string) (contentkeys.SessionScope, bool) {
+	target, ok := c.repoTarget(ctx, repoID)
+	if !ok || c.contentKeys == nil {
+		return contentkeys.SessionScope{}, false
+	}
+	if target.OriginURL == "" {
+		return c.contentKeys.PersonalScope()
+	}
+	return c.contentKeys.SessionScope("", target.OriginURL)
+}
+
+func (c *StreamClient) repoTarget(ctx context.Context, repoID string) (CommandTargetObject, bool) {
+	if repoID == "" || c.targetObjects == nil {
+		return CommandTargetObject{}, false
 	}
 	target, err := c.targetObjects.GetTarget(ctx, "repo", repoID)
-	if err != nil || target.RepoID != repoID || target.OriginURL == "" {
-		return contentkeys.Scope{}, false
-	}
-	scope, ok := c.contentKeys.SessionScope("", target.OriginURL)
-	return scope.Scope, ok
+	return target, err == nil && target.RepoID == repoID
 }

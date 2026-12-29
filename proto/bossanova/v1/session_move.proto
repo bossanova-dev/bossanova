@@ -1,0 +1,183 @@
+syntax = "proto3";
+
+package bossanova.v1;
+
+option go_package = "github.com/recurser/bossalib/gen/bossanova/v1;bossanovav1";
+
+import "bossanova/v1/seal.proto";
+import "google/protobuf/timestamp.proto";
+
+// What two computers of one person say to each other to move a session. bosso
+// carries it and cannot read it: only a holder of the person's content key can
+// write or open one.
+
+// PeerMessage is one message between two daemons, or its answer.
+message PeerMessage {
+  option (bossanova.v1.seal_scope) = SEAL_SCOPE_USER;
+
+  string from_daemon_id = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string to_daemon_id = 2 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // An answer repeats the message_id of what it answers.
+  string message_id = 3 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  SealedBody sealed_body = 4 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  google.protobuf.Timestamp sent_at = 5 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  PeerRequest request = 6 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  PeerAnswer answer = 7 [(bossanova.v1.seal) = SEAL_PART_BODY];
+}
+
+message PeerRequest {
+  oneof kind {
+    // Which of these sessions could go on on this computer?
+    MoveCheck check = 1;
+    // Get this session ready, without starting it. Answered with the pieces
+    // that are missing, or with how far it is.
+    MovedSession prepare = 2;
+    // A piece of a file of a session that is being moved here.
+    MovePiece piece = 3;
+    // How far is it? By session id.
+    string status_session_id = 4;
+    // The other copy is stopped for good: this one is the session from now on.
+    // Answered the same way when repeated.
+    MoveGo go = 5;
+    // Forget what was prepared.
+    string drop_session_id = 6;
+    // The computer these sessions left because it went to sleep is awake: send
+    // them back, each once its agent pauses.
+    ComeBack come_back = 7;
+  }
+}
+
+message ComeBack {
+  repeated string session_ids = 1;
+}
+
+message PeerAnswer {
+  // Why not, in words for a person. Empty when nothing is wrong.
+  string refusal = 1;
+  // What this computer is called.
+  string computer_name = 2;
+  MoveStage stage = 3;
+  repeated string missing_digests = 4;
+  // One for each session of a check.
+  repeated MoveCandidateAnswer candidates = 5;
+  // Which copy is ready: the copy_id of the MovedSession it was made from.
+  string copy_id = 6;
+}
+
+enum MoveStage {
+  MOVE_STAGE_UNSPECIFIED = 0;
+  // Nothing is known about the session here.
+  MOVE_STAGE_NONE = 1;
+  // Pieces are missing.
+  MOVE_STAGE_RECEIVING = 2;
+  // The worktree is being made and set up.
+  MOVE_STAGE_PREPARING = 3;
+  // Waits for the go.
+  MOVE_STAGE_READY = 4;
+  // It could not be prepared; refusal says why.
+  MOVE_STAGE_FAILED = 5;
+  // It is the session now.
+  MOVE_STAGE_LIVE = 6;
+}
+
+message MoveCheck {
+  repeated MoveCandidate candidates = 1;
+}
+
+// MoveCandidate is what a computer has to know to say whether it could take a
+// session.
+message MoveCandidate {
+  string session_id = 1;
+  string repo_origin_url = 2;
+  string branch_name = 3;
+  repeated string agent_names = 4;
+  // Its work includes files that only Xcode builds.
+  bool is_xcode_needed = 5;
+}
+
+message MoveCandidateAnswer {
+  string session_id = 1;
+  // Empty when it can take the session.
+  string refusal = 2;
+}
+
+message MovePiece {
+  string session_id = 1;
+  // SHA-256 of data, in hex.
+  string digest = 2;
+  bytes data = 3;
+}
+
+message MoveGo {
+  string session_id = 1;
+  // The chats whose agents were at work, to be told to go on.
+  repeated string working_chat_ids = 2;
+  // The computer it left is going to sleep.
+  bool is_by_sleep = 3;
+}
+
+// MovedSession is a session as its files and rows were at one moment. The one a
+// session goes on from was taken after it was stopped.
+message MovedSession {
+  MoveCandidate candidate = 1;
+  // What the sending computer is called, and where the session was in it.
+  string computer_name = 2;
+  string worktree_path = 3;
+
+  // The branch: its tip, the commit that holds uncommitted files, where a
+  // stacked branch starts, and the bundle the commits are in.
+  string head_sha = 4;
+  string uncommitted_sha = 5;
+  string stack_start_sha = 6;
+  MovedFile bundle = 7;
+
+  // The session's rows and those of its chats as JSON, by the names of the
+  // daemon's own columns. A column one version does not know is left out.
+  bytes rows_json = 8;
+  // Each agent's own record of a chat, also that of one the chat had before.
+  repeated MovedConversation conversations = 9;
+  // Names this state of the session. Another one with the same id is the same.
+  string copy_id = 10;
+}
+
+message MovedConversation {
+  string agent_name = 1;
+  // The id the agent knows the conversation by.
+  string agent_session_id = 2;
+  repeated MovedFile files = 3;
+}
+
+message MovedFile {
+  string name = 1;
+  // The file is these pieces, in this order.
+  repeated string digests = 2;
+}
+
+// --- What clients see ---
+
+// SessionMove says that a session is on its way to another computer, or that it
+// came from one.
+message SessionMove {
+  SessionMoveState state = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // The other computer.
+  string daemon_id = 2 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string computer_name = 3 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  google.protobuf.Timestamp changed_at = 4 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // Why it could not be moved, for a person.
+  string error = 5 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // The computer it left went to sleep, so nobody asked for this move.
+  bool is_by_sleep = 6 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+}
+
+enum SessionMoveState {
+  SESSION_MOVE_STATE_UNSPECIFIED = 0;
+  // On its way: its agents are stopped, and it opens on the other computer.
+  SESSION_MOVE_STATE_MOVING = 1;
+  // It could not be moved and goes on here.
+  SESSION_MOVE_STATE_FAILED = 2;
+  // It came here from the other computer.
+  SESSION_MOVE_STATE_ARRIVED = 3;
+  // It went to the other computer. Never sent to a client that has the session
+  // on the computer it went to.
+  SESSION_MOVE_STATE_GONE = 4;
+}

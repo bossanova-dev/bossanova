@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { bareUploadUrlPattern, uploadOrigin, uploadUrls } from './linear-hosts.mjs'
+import {
+  bareUploadUrlPattern,
+  isUploadHostname,
+  uploadOrigin,
+  uploadUrls,
+} from './linear-hosts.mjs'
 
 test('the upload origin swaps the leading api of the API host for uploads', () => {
   const cases = {
@@ -47,6 +52,15 @@ test("upload URLs are Linear's plus the one for LINEAR_API_ENDPOINT", () => {
     'https://uploads.linear.app',
     'https://uploads-staging.issues.so',
   ])
+})
+
+test("an upload hostname is Linear's, or the one for LINEAR_API_ENDPOINT", () => {
+  const env = { LINEAR_API_ENDPOINT: 'https://api.issues.so/graphql' }
+  assert.equal(isUploadHostname('Uploads.Linear.app', {}), true)
+  assert.equal(isUploadHostname('uploads.issues.so', {}), false)
+  assert.equal(isUploadHostname('uploads.linear.app', env), true)
+  assert.equal(isUploadHostname('uploads.issues.so', env), true)
+  assert.equal(isUploadHostname('uploads.issues.so.evil.example', env), false)
 })
 
 test('the bare upload URL pattern matches the upload hosts literally', () => {

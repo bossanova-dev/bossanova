@@ -93,9 +93,27 @@ const RESERVED_ARGS = new Set([
  */
 const SESSION_CONTEXT_FLAGS = new Set(['--append-system-prompt', '--append-system-prompt-file'])
 
-/** Read and JSON-parse a variant manifest. Validation is a separate step. */
-export function loadManifest(file = MANIFEST_PATH) {
-  return JSON.parse(fs.readFileSync(file, 'utf8'))
+/**
+ * Read and JSON-parse a variant manifest. A server spelled `{"fromRepoMcpJson": true}` becomes the
+ * entry of that name in the repo's `.mcp.json`, so it is measured at the address sessions use.
+ * Validation is a separate step.
+ */
+export function loadManifest(
+  file = MANIFEST_PATH,
+  { repoMcpFile = path.join(REPO_ROOT, '.mcp.json') } = {},
+) {
+  const manifest = JSON.parse(fs.readFileSync(file, 'utf8'))
+  if (!Array.isArray(manifest?.variants)) return manifest
+  for (const variant of manifest.variants) {
+    const mcpServers = variant?.mcpServers
+    for (const [server, spec] of Object.entries(mcpServers ?? {})) {
+      if (spec?.fromRepoMcpJson !== true) continue
+      const declared = JSON.parse(fs.readFileSync(repoMcpFile, 'utf8')).mcpServers?.[server]
+      if (!declared) throw new Error(`${repoMcpFile} declares no MCP server ${server}`)
+      mcpServers[server] = declared
+    }
+  }
+  return manifest
 }
 
 /**

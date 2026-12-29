@@ -417,6 +417,19 @@ public protocol Bossanova_V1_AgentRunnerServiceClientInterface: Sendable {
     /// codes.Unimplemented.
     @available(iOS 13, *)
     func `listRecentWorkDirs`(request: Bossanova_V1_ListRecentWorkDirsRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_ListRecentWorkDirsResponse>
+
+    /// ExportConversation names the files that hold the agent's own record of one
+    /// chat, so the daemon can carry them to another computer. No files when the
+    /// agent has none yet. A plugin that cannot move its record returns
+    /// codes.Unimplemented, and the chat's session then stays where it is.
+    @available(iOS 13, *)
+    func `exportConversation`(request: Bossanova_V1_ExportConversationRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_ExportConversationResponse>
+
+    /// ImportConversation puts files another computer's ExportConversation named
+    /// where the agent finds them when it resumes the chat in work_dir, replacing
+    /// an earlier copy.
+    @available(iOS 13, *)
+    func `importConversation`(request: Bossanova_V1_ImportConversationRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_ImportConversationResponse>
 }
 
 /// Concrete implementation of `Bossanova_V1_AgentRunnerServiceClientInterface`.
@@ -577,6 +590,16 @@ public final class Bossanova_V1_AgentRunnerServiceClient: Bossanova_V1_AgentRunn
         return await self.client.unary(path: "/bossanova.v1.AgentRunnerService/ListRecentWorkDirs", idempotencyLevel: .unknown, request: request, headers: headers)
     }
 
+    @available(iOS 13, *)
+    public func `exportConversation`(request: Bossanova_V1_ExportConversationRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_ExportConversationResponse> {
+        return await self.client.unary(path: "/bossanova.v1.AgentRunnerService/ExportConversation", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
+    public func `importConversation`(request: Bossanova_V1_ImportConversationRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_ImportConversationResponse> {
+        return await self.client.unary(path: "/bossanova.v1.AgentRunnerService/ImportConversation", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
     public enum Metadata {
         public enum Methods {
             public static let getInfo = Connect.MethodSpec(name: "GetInfo", service: "bossanova.v1.AgentRunnerService", type: .unary)
@@ -609,6 +632,8 @@ public final class Bossanova_V1_AgentRunnerServiceClient: Bossanova_V1_AgentRunn
             public static let checkLogin = Connect.MethodSpec(name: "CheckLogin", service: "bossanova.v1.AgentRunnerService", type: .unary)
             public static let tallyAgentRunUsage = Connect.MethodSpec(name: "TallyAgentRunUsage", service: "bossanova.v1.AgentRunnerService", type: .unary)
             public static let listRecentWorkDirs = Connect.MethodSpec(name: "ListRecentWorkDirs", service: "bossanova.v1.AgentRunnerService", type: .unary)
+            public static let exportConversation = Connect.MethodSpec(name: "ExportConversation", service: "bossanova.v1.AgentRunnerService", type: .unary)
+            public static let importConversation = Connect.MethodSpec(name: "ImportConversation", service: "bossanova.v1.AgentRunnerService", type: .unary)
         }
     }
 }

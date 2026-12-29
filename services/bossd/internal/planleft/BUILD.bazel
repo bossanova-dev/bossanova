@@ -1,0 +1,31 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "planleft",
+    srcs = [
+        "build.go",
+        "guess.go",
+        "keeper.go",
+    ],
+    importpath = "github.com/recurser/bossd/internal/planleft",
+    visibility = ["//services/bossd:__subpackages__"],
+    deps = [
+        "//lib/bossalib/kit/config",
+        "//lib/bossalib/kit/vcs",
+        "//lib/bossalib/models",
+        "//services/bossd/internal/domain",
+        "@com_github_rs_zerolog//:zerolog",
+    ],
+)
+
+go_test(
+    name = "planleft_test",
+    srcs = ["keeper_test.go"],
+    embed = [":planleft"],
+    deps = [
+        "//lib/bossalib/kit/config",
+        "//lib/bossalib/models",
+        "//services/bossd/internal/domain",
+        "@com_github_rs_zerolog//:zerolog",
+    ],
+)

@@ -154,6 +154,6 @@ func (s *Server) purgeLocalAgentAccount(ctx context.Context, account *domain.Age
 		return connect.NewError(connect.CodeInternal, fmt.Errorf("delete account: %w", err))
 	}
 	s.profileHolds.Clear(id)
-	s.publishAgentAccountsChanged()
+	s.PublishAgentAccountsChanged()
 	return nil
 }

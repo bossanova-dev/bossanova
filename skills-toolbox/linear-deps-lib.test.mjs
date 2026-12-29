@@ -3,6 +3,7 @@
 
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import '../scripts/test-infra/undeclared-api-url.mjs'
 
 import {
   extractBlockers,

@@ -79,6 +79,22 @@ Each agent keeps its own memory of the chat. Go back to the first one later, and
 
 A run that nobody is watching, such as a scheduled job, doesn't ask. When all accounts of its agent are at their limit, the agent with the most left of its week takes over, if that is at least 10%. This happens three times at most in one chat.
 
+## Use what's left of a week {#left}
+
+A weekly limit starts again whether you used it or not. In the last 12 hours before that, Bossanova looks at your planned tickets. If some fit in what is left, it asks whether to build them, on the **Sessions** page and under **Settings**, **Agent accounts**. You see how much each ticket should take.
+
+- **Build 3 tickets** starts them, two at a time, each in a session of its own.
+- **Start no more** lets the ones that are running finish.
+- **Not this week** ends the question until the next limit.
+
+Nothing starts without your answer. The plans of Anthropic and OpenAI are meant for work that a person asked for, so Bossanova asks each time.
+
+It keeps 15% of the week for you. When only that is left, the agents stop, and go on by themselves after the limit has started again. Bossanova also starts nothing while more than 10 pull requests wait for you.
+
+You get the question for Claude Code and Codex plans, in [trusted projects](/repositories/add#trust) where [the skills](/skills) can read your tickets. Bossanova works out how much a ticket takes from the ones it built on this computer, so it needs three finished tickets before it asks. What you use on another computer counts as well, so the guess is more often too high than too low.
+
+To change the numbers or turn it off, open **Settings**, **Computers**, the computer, **Use what's left**.
+
 ## Turn switching off {#off}
 
 <CommandTabs

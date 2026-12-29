@@ -40,6 +40,8 @@ type UpdateRepoParams struct {
 	ShouldArchiveIdleSessions         *bool
 	// ShouldCopyEnvFiles toggles copying .env files into new worktrees.
 	ShouldCopyEnvFiles *bool
+	// LookAfterPRs replaces how pull requests from outside are looked after.
+	LookAfterPRs *models.LookAfterPRs
 	// CanAutoDeleteBranches toggles the auto-delete-branch-on-archive automation.
 	CanAutoDeleteBranches *bool
 	// ShouldKeepBranchesCurrent toggles the post-merge keep-current rebase sweep.

@@ -32,8 +32,6 @@ var commandTargets = targetTable(map[protoreflect.Name]CommandTargets{
 	// Webhooks are locally verified re-read hints, not object mutations.
 	"webhook":                          {},
 	"attach":                           {Fields: []CommandTargetField{{Field: "session_id", Kind: "session", Optional: false}}},
-	"transfer_confirmed":               {Fields: []CommandTargetField{{Field: "session_id", Kind: "transfer", Optional: false}}},
-	"transfer_cancel":                  {Fields: []CommandTargetField{{Field: "session_id", Kind: "transfer", Optional: false}}},
 	"wake_chat":                        {Fields: []CommandTargetField{{Field: "agent_session_id", Kind: "chat", Optional: false}}},
 	"merge":                            {Fields: []CommandTargetField{{Field: "session_id", Kind: "session", Optional: false}}},
 	"archive":                          {Fields: []CommandTargetField{{Field: "session_id", Kind: "session", Optional: false}}},
@@ -57,6 +55,8 @@ var commandTargets = targetTable(map[protoreflect.Name]CommandTargets{
 	"list_accounts":                    {Machine: true},
 	"get_repo":                         {Fields: []CommandTargetField{{Field: "repo_id", Kind: "repo", Optional: false}}},
 	"get_repo_setup":                   {Fields: []CommandTargetField{{Field: "repo_id", Kind: "repo", Optional: false}}},
+	"check_session_moves":              {Fields: []CommandTargetField{{Field: "session_ids", Kind: "session", Optional: true}}},
+	"peer_message":                     {Machine: true},
 	"get_merge_order":                  {Fields: []CommandTargetField{{Field: "repo_id", Kind: "repo", Optional: false}}},
 	"run_merge_order":                  {Fields: []CommandTargetField{{Field: "repo_id", Kind: "repo", Optional: false}}},
 	"update_repo":                      {Fields: []CommandTargetField{{Field: "repo_id", Kind: "repo", Optional: false}}},

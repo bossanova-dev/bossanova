@@ -46,6 +46,9 @@ func (s *Server) keepsDeletedBranch(
 		if branch == sess.BaseBranch {
 			return event(nil, "it is the base branch")
 		}
+		if branch == sess.BranchName && sess.HasOwnClone {
+			return event(nil, "the session had a clone of its own, so another tool uses this one")
+		}
 	}
 	held, err := s.worktrees.BranchHoldsUnsharedCommits(ctx, repo.LocalPath, branch, nil)
 	if held && err == nil {

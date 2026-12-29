@@ -11,6 +11,7 @@ go_library(
         "conditional.go",
         "identity.go",
         "issue.go",
+        "my_login.go",
         "post_comment.go",
         "pr_change.go",
         "pr_comments.go",

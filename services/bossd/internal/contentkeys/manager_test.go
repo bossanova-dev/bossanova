@@ -349,11 +349,25 @@ func TestSealingKeyRevokedRecipients_TerminalEncryption_AC287101(t *testing.T) {
 		t.Fatal(err)
 	}
 	remote.wraps = append(remote.wraps, w)
+	r.snapshot.Scopes[0].CanMint = false
 	if err := m.Sync(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, ok := m.SealingKey(r.snapshot.Scopes[0].Scope); ok {
 		t.Fatal("key covering revoked recipient usable")
+	}
+	r.snapshot.Scopes[0].CanMint = true
+	if err := m.Sync(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, next, ok := m.SealingKey(r.snapshot.Scopes[0].Scope); !ok || next.Version != ref.Version+1 {
+		t.Fatalf("removal did not rotate the user key: %+v %v", next, ok)
+	}
+	if _, ok := m.Key(ref); !ok {
+		t.Fatal("rotation dropped the key older content needs")
+	}
+	if wraps, _ := remote.List(t.Context(), r.snapshot.Scopes[0].Scope, "removed"); len(wraps) != 1 {
+		t.Fatalf("removed device holds %d versions, want only the old one", len(wraps))
 	}
 	m.Reset()
 	if _, ok := m.Key(ref); ok {

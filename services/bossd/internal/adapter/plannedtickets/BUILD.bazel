@@ -1,0 +1,25 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "plannedtickets",
+    srcs = ["plannedtickets.go"],
+    importpath = "github.com/recurser/bossd/internal/adapter/plannedtickets",
+    visibility = ["//services/bossd:__subpackages__"],
+    deps = [
+        "//lib/bossalib/kit/gatecmd",
+        "//lib/bossalib/models",
+        "//services/bossd/internal/adapter/skilltool",
+        "//services/bossd/internal/domain",
+        "//services/bossd/internal/domain/repotrust",
+    ],
+)
+
+go_test(
+    name = "plannedtickets_test",
+    srcs = ["plannedtickets_test.go"],
+    embed = [":plannedtickets"],
+    deps = [
+        "//lib/bossalib/kit/gatecmd",
+        "//lib/bossalib/models",
+    ],
+)

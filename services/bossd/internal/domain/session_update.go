@@ -22,6 +22,8 @@ type UpdateSessionParams struct {
 	// EpicTrackerID records the epic an epic run adopted the session into;
 	// nil leaves it.
 	EpicTrackerID           *string
+	HasOwnClone             *bool
+	ReviewedHeadSHA         *string
 	SplitFromSessionID      **string
 	TmuxSessionName         **string
 	LastCheckState          *int

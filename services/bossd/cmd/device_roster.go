@@ -126,7 +126,8 @@ func (w *daemonWiring) wireOrganizationRoster(cfg *upstream.Config, client bossa
 		}
 		return fallback
 	}
-	w.teams = cloudTeams{client: client, userToken: userToken, owner: owner}
+	w.cloud = &cloudTeams{client: client, userToken: userToken, owner: owner}
+	w.teams = *w.cloud
 	w.organizationRoster = &upstream.OrganizationRosterSync{Client: client, Token: token, UserToken: userToken, Owner: owner, OwnerRoster: w.deviceRoster, Signer: w.deviceRoster, StoreForScope: func(account string) upstream.OrganizationRosterStore {
 		return w.organizationRosterStore(cfg.OrchestratorURL + "\x00" + account)
 	}}

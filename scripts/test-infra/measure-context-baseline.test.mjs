@@ -313,6 +313,29 @@ test('the no-mcp variant is strict AND carries an empty-but-valid mcpServers obj
   assert.deepEqual(noMcp.mcpServers, {})
 })
 
+test('a fromRepoMcpJson server is measured at the address .mcp.json declares', (t) => {
+  const dir = scratchDir(t)
+  const file = path.join(dir, 'manifest.json')
+  const repoMcpFile = path.join(dir, '.mcp.json')
+  const entry = { type: 'http', url: 'https://mcp.tracker.example/mcp' }
+  const variant = (server) => ({ name: 'v', mcpServers: { [server]: { fromRepoMcpJson: true } } })
+  const load = (server) => {
+    fs.writeFileSync(file, JSON.stringify({ variants: [variant(server)] }))
+    return loadManifest(file, { repoMcpFile })
+  }
+  fs.writeFileSync(repoMcpFile, JSON.stringify({ mcpServers: { tracker: entry } }))
+  assert.deepEqual(load('tracker').variants[0].mcpServers, { tracker: entry })
+  assert.throws(() => load('absent'), /declares no MCP server absent/)
+
+  // The committed variants carry the repo's own entry, not a second copy of its address.
+  const repo = JSON.parse(fs.readFileSync(path.join(HERE, '../../.mcp.json'), 'utf8')).mcpServers
+  const remotes = loadManifest(MANIFEST_PATH)
+    .variants.map((v) => v.mcpServers?.['bossanova-linear'])
+    .filter(Boolean)
+  assert.equal(remotes.length, 2)
+  for (const remote of remotes) assert.deepEqual(remote, repo['bossanova-linear'])
+})
+
 test('the committed manifest names no secret values, only env-var references', () => {
   const raw = fs.readFileSync(MANIFEST_PATH, 'utf8')
   // A referenced key is fine (${LINEAR_API_KEY}); an inlined one is not.

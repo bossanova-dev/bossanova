@@ -175,3 +175,15 @@ func TestClassify(t *testing.T) {
 		})
 	}
 }
+
+func TestClassifyAMoveToAnotherComputer_Sessions_AC561304(t *testing.T) {
+	for raw, want := range map[string]string{
+		"This session has moved from macbook to build-box, and you go on here. Its folder was /a and is /b now, so use the new one in every path.":         "Moved from macbook to build-box",
+		"Bossanova stopped you to move this session from macbook to build-box. That did not work, so go on here, in the same folder. Check the last step.": "Could not move to build-box",
+	} {
+		turn := Turn{Kind: Event, Event: Notice{Source: SourceBossanova, Text: want}}
+		if got := Classify(raw); got != turn {
+			t.Errorf("Classify(%q) = %+v, want %+v", raw, got, turn)
+		}
+	}
+}

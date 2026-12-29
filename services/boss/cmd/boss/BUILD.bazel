@@ -27,6 +27,7 @@ go_library(
     visibility = ["//visibility:private"],
     deps = [
         "//lib/bossalib/contract/cloud/cloudorigin",
+        "//lib/bossalib/contract/cloud/freetier",
         "//lib/bossalib/contract/plugin/skillinstall",
         "//lib/bossalib/gen/bossanova/v1:bossanova",
         "//lib/bossalib/kit/buildinfo",

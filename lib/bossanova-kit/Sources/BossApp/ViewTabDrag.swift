@@ -14,14 +14,18 @@ import SwiftUI
   private var shifts: [String: Double] = [:]
 
   /// Each tab's place in the row's content.
-  @ObservationIgnored public var frames: [String: CGRect] = [:]
+  @ObservationIgnored public var frames: [String: CGRect] = [:] { didSet { if let current, frames[current] != oldValue[current] { center() } } }
   /// The row on screen, in the space the pointer is read in.
-  @ObservationIgnored public var row = CGRect.zero
+  @ObservationIgnored public var row = CGRect.zero { didSet { if row.width != oldValue.width { center() } } }
   /// How far the row is scrolled, and how far it can be.
   @ObservationIgnored public var offset = 0.0 { didSet { if offset != oldValue { follow() } } }
-  @ObservationIgnored public var maxOffset = 0.0
+  @ObservationIgnored public var maxOffset = 0.0 { didSet { if maxOffset != oldValue { center() } } }
   /// Scrolls the row to an offset.
   @ObservationIgnored public var scroll: (Double) -> Void = { _ in }
+
+  /// The tab kept in the middle of the row while the saved views, their order and the counts load.
+  /// Nil once the person scrolls the row or drags a tab: it then stays where they have it.
+  @ObservationIgnored public var current: String?
 
   /// The tab a finger holds, and which hold it is: the system can be done with one after the next.
   @ObservationIgnored public var held: (id: String, lift: UUID)?
@@ -51,11 +55,19 @@ import SwiftUI
       let slots = ids.compactMap { id in frames[id].map { TabSlot(id: id, left: $0.minX, width: $0.width) } }
       order = TabOrder(slots: slots, dragged: id)
       guard order != nil else { return }
+      current = nil
       dragged = id
       start = (startX ?? x, offset)
     }
     follow()
     if scrolling == nil { scrolling = Task { [weak self] in await self?.scrollAtEdges() } }
+  }
+
+  /// Scrolls the current tab to the middle of the row, or as near as the row's ends allow.
+  public func center() {
+    guard let current, let tab = frames[current], row.width > 0 else { return }
+    let next = min(max(tab.midX - row.width / 2, 0), maxOffset)
+    if abs(next - offset) > 0.5 { scroll(next) }
   }
 
   /// Lets the tab go. The ids in their new order, or nil when it is back where it was.
@@ -98,13 +110,15 @@ extension View {
       .zIndex(drag.dragged == id ? 1 : 0)
   }
 
-  /// The row of tabs, which scrolls while a tab is held at its edge.
-  public func scrollsUnder(_ drag: ViewTabDrag) -> some View { modifier(ScrollsUnder(drag: drag)) }
+  /// The row of tabs, which scrolls while a tab is held at its edge, and keeps the `current` one in sight.
+  public func scrollsUnder(_ drag: ViewTabDrag, current: String?) -> some View { modifier(ScrollsUnder(drag: drag, current: current)) }
 }
 
 private struct ScrollsUnder: ViewModifier {
   let drag: ViewTabDrag
+  let current: String?
   @State private var position = ScrollPosition()
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   func body(content: Content) -> some View {
     content
@@ -114,6 +128,15 @@ private struct ScrollsUnder: ViewModifier {
         drag.offset = now[0]
       }
       .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { drag.row = $0 }
-      .onAppear { drag.scroll = { position.scrollTo(x: $0) } }
+      .onScrollPhaseChange { _, phase in if phase == .interacting { drag.current = nil } }
+      .onAppear {
+        drag.scroll = { position.scrollTo(x: $0) }
+        drag.current = current
+        drag.center()
+      }
+      .onChange(of: current) {
+        drag.current = current
+        withAnimation(reduceMotion ? nil : .snappy) { drag.center() }
+      }
   }
 }

@@ -45,7 +45,7 @@ export const METHODS = [
   ['webhooks.GetDelivery', 'org', '"id"'],
 
   ['sessions.UpsertSessionInOrganization', 'org', '"daemon", domain.SessionRecord{}'],
-  ['sessions.DeleteSessionInOrganization', 'org', '"id"'],
+  ['sessions.DeleteSessionInOrganization', 'org', '"daemon", "id"'],
   ['sessions.DeleteUserSessionInOrganization', 'org', '"id"'],
   ['sessions.ReplaceDaemonSessionsInOrganization', 'org', '"daemon", nil'],
   ['sessions.DeleteDaemonSessionsInOrganization', 'org', '"daemon", time.Time{}'],

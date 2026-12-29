@@ -2,7 +2,7 @@
   "mcpServers": {
     "bossanova-linear": {
       "type": "http",
-      "url": "https://mcp.linear.app/mcp",
+      "url": "https://mcp.issues.so/mcp",
       "headers": {
         "Authorization": "Bearer ${LINEAR_API_KEY}"
       }

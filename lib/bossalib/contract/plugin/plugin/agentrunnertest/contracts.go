@@ -192,6 +192,20 @@ var contracts = []contract{
 	{"ListRecentWorkDirs", func(ctx context.Context, c v1.AgentRunnerServiceClient, e Env, empty bool) (proto.Message, error) {
 		return c.ListRecentWorkDirs(ctx, &v1.ListRecentWorkDirsRequest{MaxCount: listRecentWorkDirsMaxCount})
 	}},
+	{"ExportConversation", func(ctx context.Context, c v1.AgentRunnerServiceClient, e Env, empty bool) (proto.Message, error) {
+		q := &v1.ExportConversationRequest{}
+		if !empty {
+			*q = v1.ExportConversationRequest{WorkDir: e.WorkDir, AgentSessionId: e.UnknownSessionID}
+		}
+		return c.ExportConversation(ctx, q)
+	}},
+	{"ImportConversation", func(ctx context.Context, c v1.AgentRunnerServiceClient, e Env, empty bool) (proto.Message, error) {
+		q := &v1.ImportConversationRequest{}
+		if !empty {
+			*q = v1.ImportConversationRequest{WorkDir: e.WorkDir, AgentSessionId: e.UnknownSessionID, PreviousWorkDir: e.WorkDir, Directory: e.WorkDir}
+		}
+		return c.ImportConversation(ctx, q)
+	}},
 }
 
 const listRecentWorkDirsMaxCount = 5

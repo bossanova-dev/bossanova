@@ -1601,6 +1601,27 @@ private final class FakeLocalApprover: LocalDeviceApprover, Sendable {
     }
   }
 
+  /// The iPhone's session list starts the request as it appears, and syncs a moment later.
+  @Test func hearingItIsNotEnrolledLeavesARequestUnderWay() async throws {
+    await withDependencies {
+      $0.continuousClock = TestClock()
+      $0.date = .constant(EnrolTestSupport.baseDate)
+      $0.uuid = .constant(EnrolTestSupport.requestUUID)
+    } operation: {
+      let model = DeviceEnrolModel(
+        transport: FakeJoinTransport(requestID: requestID, connectedDaemonIDs: ["alpha"]), rosterReader: { .empty },
+        deviceKeyStore: MemoryDeviceKeyStore(), environment: .production, accountScope: EnrolTestSupport.userSubject,
+        approvalBaseURL: CloudEnvironment.production.webURL.appendingPathComponent("devices/approve"), letsNewDevicesIn: { true })
+      model.start()
+      model.syncEnrolment(nil)
+      await model.startTask?.value
+      guard case .lettingIn = model.phase else {
+        Issue.record("expected to be let in, got \(model.phase)")
+        return
+      }
+    }
+  }
+
   fileprivate func signedInAppModel(
     keyStore: MemoryDeviceKeyStore,
     roster: @escaping @Sendable () -> RosterRead,

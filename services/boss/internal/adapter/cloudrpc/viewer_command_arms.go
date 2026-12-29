@@ -124,6 +124,7 @@ var viewerCommandDecisions = map[string]viewerCommandDecision{
 	bossanovav1connect.OrchestratorServiceProxyListTrackerIssuesProcedure:               {arm: "list_tracker_issues", unsignedReason: unsignedObserveRPC},
 	bossanovav1connect.OrchestratorServiceProxyGetRepoProcedure:                         {arm: "get_repo", unsignedReason: unsignedObserveRPC},
 	bossanovav1connect.OrchestratorServiceProxyGetRepoSetupProcedure:                    {arm: "get_repo_setup", unsignedReason: unsignedObserveRPC},
+	bossanovav1connect.OrchestratorServiceProxyCheckSessionMovesProcedure:               {arm: "check_session_moves", unsignedReason: unsignedObserveRPC},
 	bossanovav1connect.OrchestratorServiceProxyGetMergeOrderProcedure:                   {arm: "get_merge_order", unsignedReason: unsignedObserveRPC},
 	bossanovav1connect.OrchestratorServiceProxyManageListAgentAccountsProcedure:         {arm: "list_accounts", unsignedReason: unsignedObserveRPC},
 	bossanovav1connect.OrchestratorServiceProxyListChatsProcedure:                       {arm: "list_chats", unsignedReason: unsignedObserveRPC},

@@ -75,7 +75,8 @@ struct SessionsHeader: View {
       ScrollView(.horizontal, showsIndicators: false) {
         HStack(spacing: Scale.sp4) {
           ForEach(model.viewTabs(savedViews), id: \.self) { item in
-            tab(item).modifier(DraggedTab(target: item.viewTarget ?? "", saved: savedViews, model: model, drag: tabDrag))
+            let target = item.viewTarget ?? ""
+            tab(item).modifier(DraggedTab(target: target, saved: savedViews, model: model, drag: tabDrag)).id(target)
           }
           if model.isNamingView {
             WebTab(isOn: true, isDashed: true, action: {}) {
@@ -93,10 +94,10 @@ struct SessionsHeader: View {
         }
         .coordinateSpace(.named(ViewTabDrag.content))
       }
-      .scrollsUnder(tabDrag)
+      .scrollsUnder(tabDrag, current: model.currentViewTab)
       // ← and → can ring a tab scrolled out of sight; it scrolls into view.
       .onChange(of: model.focusedViewTab) {
-        if let tab = model.focusedViewTab { proxy.scrollTo(tab) }
+        if let tab = model.focusedViewTab?.viewTarget { proxy.scrollTo(tab) }
       }
       }
       FilterMenu(model: model, sessions: sessions, names: names)

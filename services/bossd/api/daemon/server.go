@@ -316,9 +316,9 @@ type Server struct {
 	fileLimitSoft         uint64
 	sessionServeRunner    SessionServeRunner
 	sessionWatch          sessionWatch
-	// endpointReader and endpointNamespaceGate back the BOS-473 opt-in local
-	// endpoint hydration. endpointReader is nil-safe (no hydration when unset);
-	// endpointNamespaceGate is always non-nil after New (platform default).
+	sessionMover          sessionMover
+	keepers
+	// endpointReader (nil: none) and endpointNamespaceGate (never nil after New) back local endpoint hydration (BOS-473).
 	serveTmuxName         func(string) string
 	endpointReader        SessionEndpointReader
 	endpointNamespaceGate func(clientNS string) bool
@@ -354,8 +354,7 @@ type Server struct {
 	verifyProofKeys     []string
 	protectedRootsProbe domain.TCCProbe
 
-	// operatorMergeBudget bounds OperatorMergeSession; the zero value means
-	// defaultOperatorMergeBudget. Tests shrink it.
+	// operatorMergeBudget's zero value means defaultOperatorMergeBudget. Tests shrink it.
 	operatorMergeBudget operatorMergeBudget
 	setupProbes         SetupProbes
 	setupDecisionMu     sync.Mutex

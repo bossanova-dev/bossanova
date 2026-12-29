@@ -695,6 +695,22 @@ service DaemonService {
   // has one run at a time, which a restart of the daemon ends.
   rpc RunMergeOrder(RunMergeOrderRequest) returns (RunMergeOrderResponse);
 
+  // CheckSessionMoves says which sessions of this computer could go on on
+  // another one of the same person, and why the others could not.
+  rpc CheckSessionMoves(CheckSessionMovesRequest) returns (CheckSessionMovesResponse);
+
+  // MoveSessionToComputer moves a session to another computer of the same person: its
+  // branch, uncommitted files and conversations. Its agents stop here and go on
+  // there. It answers once the other computer has agreed, with the session on
+  // its way; Session.move follows it. Until the other computer is ready to go
+  // on, nothing has changed here and any failure leaves the session as it was.
+  rpc MoveSessionToComputer(MoveSessionToComputerRequest) returns (MoveSessionToComputerResponse);
+
+  // ReportSleep tells the daemon that its computer is about to sleep, or that it
+  // woke. Before a sleep it answers once the working sessions have gone to the
+  // computer chosen for that, or when there is no more time to wait.
+  rpc ReportSleep(ReportSleepRequest) returns (ReportSleepResponse);
+
   // GetDaemonSoftware reports the version this daemon runs, the newest stable
   // release, and where an update stands.
   rpc GetDaemonSoftware(GetDaemonSoftwareRequest) returns (GetDaemonSoftwareResponse);
@@ -916,6 +932,10 @@ message UpdateRepoRequest {
   repeated TrackerKeyUpdate tracker_key_updates = 31;
   // See Repo.should_copy_env_files. Absent leaves it unchanged.
   optional bool should_copy_env_files = 32;
+  // See Repo.look_after_prs. Absent leaves it unchanged.
+  LookAfterPRs look_after_prs = 33;
+  // Changes Repo.merge_rules. Absent leaves them unchanged.
+  MergeRuleChange merge_rule_change = 34;
 }
 
 // TrackerKeyUpdate sets or clears one named tracker key of a repository.
@@ -3187,6 +3207,10 @@ message UpdateAgentAccountRequest {
   optional int32  priority = 4;
   optional string status   = 5;   // "active" | "disabled"
   repeated string allowed_models = 6; // replaces the set when present
+  // The answer to AgentAccount.plan_left. Additive field: older daemons ignore
+  // it; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  PlanLeftAnswer plan_left_answer = 7;
 }
 
 message UpdateAgentAccountResponse {
@@ -3762,6 +3786,16 @@ message UpdateDaemonSoftwareRequest {}
 
 message UpdateDaemonSoftwareResponse {
   DaemonSoftware software = 1;
+}
+
+message ReportSleepRequest {
+  // False means it is awake again.
+  bool is_going_to_sleep = 1;
+}
+
+message ReportSleepResponse {
+  // How many sessions went on on the other computer.
+  int32 moved_count = 1;
 }
 
 message RestartDaemonRequest {}
@@ -4712,4 +4746,32 @@ message RunMergeOrderRequest {
 
 message RunMergeOrderResponse {
   MergeOrder order = 1;
+}
+
+message CheckSessionMovesRequest {
+  string target_daemon_id = 1;
+  // Empty asks about every session that is not archived.
+  repeated string session_ids = 2;
+}
+
+message CheckSessionMovesResponse {
+  // What the other computer is called.
+  string computer_name = 1;
+  repeated SessionMoveCheck checks = 2;
+}
+
+message SessionMoveCheck {
+  string session_id = 1;
+  // Why it has to stay, for a person. Empty when it can move. It never names a
+  // file, a branch or a repository, as bosso can read it.
+  string refusal = 2;
+}
+
+message MoveSessionToComputerRequest {
+  string session_id = 1;
+  string target_daemon_id = 2;
+}
+
+message MoveSessionToComputerResponse {
+  Session session = 1;
 }

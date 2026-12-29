@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import '../../scripts/test-infra/undeclared-api-url.mjs'
 
 import { evaluateBossPlanGate } from './boss-plan.mjs'
 import { DEFAULT_CONFIG, mergeConfig, validateConfig } from '../skill-config.mjs'
@@ -124,6 +125,9 @@ test('the skip reason distinguishes a narrowed scan from an empty backlog', asyn
 // THE PROCESS-LEVEL PINS: both registered entry points, spawned without the credential, must exit
 // 1 with the gate's own reason. An entry point whose body never runs exits 0 — "run the planner".
 const REPO_ROOT = fileURLToPath(new URL('../../', import.meta.url))
+// Named, so an `apiUrl` in this repository's config is not the reason a gate refuses.
+const LINEAR = 'https://api.linear.app/graphql'
+
 const ENTRY_POINTS = [
   ['canonical', 'skills-toolbox/cron-gates/boss-plan.mjs'],
   ['scripts shim', 'scripts/cron-gates/boss-plan.mjs'],
@@ -131,7 +135,7 @@ const ENTRY_POINTS = [
 
 for (const [label, relativePath] of ENTRY_POINTS) {
   test(`${label}: the entry point exits 69 naming LINEAR_API_KEY when the credential is absent`, () => {
-    const env = { ...process.env }
+    const env = { ...process.env, LINEAR_API_ENDPOINT: LINEAR }
     delete env.LINEAR_API_KEY
     const result = spawnSync(process.execPath, [relativePath], {
       cwd: REPO_ROOT,
@@ -145,7 +149,7 @@ for (const [label, relativePath] of ENTRY_POINTS) {
 
 for (const [label, relativePath] of ENTRY_POINTS) {
   test(`${label}: refused argument exits 69 with a reason`, () => {
-    const env = { ...process.env }
+    const env = { ...process.env, LINEAR_API_ENDPOINT: LINEAR }
     delete env.LINEAR_API_KEY
     const result = spawnSync(process.execPath, [relativePath, '--refused-token'], {
       cwd: REPO_ROOT,

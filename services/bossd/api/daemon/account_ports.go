@@ -28,7 +28,8 @@ type accountIdentityWriter interface {
 	SetIdentity(context.Context, string, domain.AgentAccountIdentity) error
 }
 
-func (s *Server) publishAgentAccountsChanged() {
+// PublishAgentAccountsChanged has the clients read the accounts again.
+func (s *Server) PublishAgentAccountsChanged() {
 	if s.agentAccountsChanged != nil {
 		s.agentAccountsChanged()
 	}
@@ -94,5 +95,6 @@ func (s *Server) publishAccountCredential(ctx context.Context, a *domain.AgentAc
 func (s *Server) accountProto(a *domain.AgentAccount) *pb.AgentAccount {
 	p := accountToProto(a, s.credentialDevices.Readiness())
 	p.CredentialSyncHoldReason = s.profileHolds.Reason(a.ID)
+	p.PlanLeft = s.planLeftProto(a.ID)
 	return p
 }

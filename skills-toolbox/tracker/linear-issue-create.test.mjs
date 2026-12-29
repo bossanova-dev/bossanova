@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import '../../scripts/test-infra/undeclared-api-url.mjs'
 import { createLinearAdapter } from './linear.mjs'
 import { linearApplyIssueCreate } from './linear-issue-create.mjs'
 import { assertConforms, TRACKER_CREDENTIALS_MISSING } from './adapter-core.mjs'

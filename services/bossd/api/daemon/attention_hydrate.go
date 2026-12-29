@@ -130,6 +130,7 @@ func (s *Server) hydrateAttention(ctx context.Context, p *pb.Session, d attentio
 	p.PrProofDigest, p.PrProofUrl, p.PrProofHeadSha, p.PrProofSummary, p.PrProofPageProblem = "", "", "", "", nil
 	row := d.row
 	s.hydratePRStack(p, row)
+	p.Move = s.sessionMoveProto(ctx, p.GetId())
 	s.hydrateSameCode(ctx, p, row)
 	var nesting *subsession.Pass
 	if d.batch != nil {
@@ -541,7 +542,7 @@ func (s *Server) attentionPRFault(ctx context.Context, p *pb.Session, d attentio
 	// promise a rebase when no repair workflow is loaded. A down-convert would
 	// restore that false promise, rather than a useful compatibility contract.
 	// See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
-	if p.DisplayStatus == pb.DisplayStatus_DISPLAY_STATUS_CONFLICT && d.repo != nil && (!d.repo.CanAutoRepair || !d.repairLoaded) {
+	if p.DisplayStatus == pb.DisplayStatus_DISPLAY_STATUS_CONFLICT && d.repo != nil && (!d.repo.CanRepair(d.row) || !d.repairLoaded) {
 		return fix(attention.MergeConflictAlertKey, attention.ConflictSentence(prBase(row)), since)
 	}
 	// A conflict in a state the repair plugin never acts on (madverts-core#6672:
@@ -618,7 +619,7 @@ func (s *Server) repairQueued(sessionID string) bool {
 // trigger: repairMayArm holds, the repository allows automatic repair and no
 // stalled lease is recorded.
 func (s *Server) repairArmed(d attentionDeps) bool {
-	if !d.row.IsAutomationEnabled || !repairMayArm(d) || d.repo == nil || !d.repo.CanAutoRepair {
+	if !d.row.IsAutomationEnabled || !repairMayArm(d) || d.repo == nil || !d.repo.CanRepair(d.row) {
 		return false
 	}
 	_, stalled := s.repairLease.StalledAt(d.row.ID)
@@ -663,7 +664,7 @@ func repairAttemptFinishedOn(row *models.Session, e *status.DisplayEntry) bool {
 // List and stream snapshots may omit RepoCanAutoRepair, so use the repository read.
 func conflictRebaseOwned(d attentionDeps) bool {
 	return d.row.IsAutomationEnabled && d.display != nil && d.display.Status == vcs.DisplayStatusConflict &&
-		!d.row.IsVerifyOnly && repairActsOn(d.row.State) && d.repo != nil && d.repo.CanAutoRepair && d.repairLoaded
+		!d.row.IsVerifyOnly && repairActsOn(d.row.State) && d.repo != nil && d.repo.CanRepair(d.row) && d.repairLoaded
 }
 
 // repairActsOn mirrors bossd-plugin-repair's isRepairableState for a

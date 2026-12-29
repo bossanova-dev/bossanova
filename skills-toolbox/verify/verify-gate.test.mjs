@@ -12040,6 +12040,21 @@ test('judge reads the tier from the base tip, never the working tree', async () 
   assert.equal((await judge({ pr: 7, repo: REPO }, deps(fork))).verdict, 'human')
 })
 
+test('judge: verify reviews a pull request opened outside Bossanova, and a person merges it @sessions.AC561906', async () => {
+  // This base would merge a person's pull request by itself.
+  const outside = (/** @type {object} */ over) =>
+    world({
+      pr: handView(),
+      sessions: [{ id: 'sess-1', pr_url: PR_URL, is_opened_outside: true }],
+      baseConfig: admissionText({ human: { admit: true, merge: 'auto' } }),
+      ...over,
+    })
+  const passed = await judge({ pr: 7, repo: REPO }, deps(outside({})))
+  assert.deepEqual([passed.verdict, passed.reason], ['human', 'human-merge'])
+  const unreviewed = await judge({ pr: 7, repo: REPO }, deps(outside({ statuses: [] })))
+  assert.equal(unreviewed.verdict, 'review-required')
+})
+
 test('judge: an admitted human head with no receipt is review-required, an unadmitted one parks', async () => {
   const admitted = world({
     pr: handView(),

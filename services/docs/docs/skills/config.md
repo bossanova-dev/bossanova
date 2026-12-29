@@ -177,6 +177,9 @@ A rule under `merge.auto` can name these. If it names several, all of them have 
 | `area`   | `migrations`, `api-contract`, `infra`, `agent-rules`, `dependencies`, `ui`, `database` or `security` |
 | `proof`  | `tests` or `recording`. Only with `"area": "ui"`                                                     |
 | `change` | `additive`, for changes that only add something. Only with an `area`                                 |
+| `paths`  | Folders or files, as in `["docs/**"]`. No other file may have changed. Only with a `level` or `area` |
+| `since`  | A day, as in `2026-12-02`. With `paths`, the rule pauses once a change since that day is reverted    |
+| `name`   | What [Settings](/reference/repository-settings#merge-rules) calls the rule                           |
 
 A change to these rules always needs you. So does everything under `alwaysReview`, whatever the rules say.
 

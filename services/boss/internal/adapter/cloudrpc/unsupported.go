@@ -37,6 +37,14 @@ func (c *RemoteClient) GetRepoSetup(context.Context, string) (*pb.GetRepoSetupRe
 	return nil, errLocalOnly("repository setup")
 }
 
+func (c *RemoteClient) CheckSessionMoves(context.Context, *pb.CheckSessionMovesRequest) (*pb.CheckSessionMovesResponse, error) {
+	return nil, errLocalOnly("moving a session")
+}
+
+func (c *RemoteClient) MoveSessionToComputer(context.Context, string, string) (*pb.Session, error) {
+	return nil, errLocalOnly("moving a session")
+}
+
 func (c *RemoteClient) GetMergeOrder(context.Context, string) (*pb.GetMergeOrderResponse, error) {
 	return nil, errLocalOnly("merge-order")
 }

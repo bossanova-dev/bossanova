@@ -7,6 +7,7 @@ option go_package = "github.com/recurser/bossalib/gen/bossanova/v1;bossanovav1";
 import "bossanova/v1/daemon.proto";
 import "bossanova/v1/models.proto";
 import "bossanova/v1/seal.proto";
+import "bossanova/v1/session_move.proto";
 import "google/protobuf/timestamp.proto";
 
 // This file defines the messages for the DaemonStream bidirectional RPC.
@@ -75,32 +76,24 @@ message DaemonEvent {
 // stream. command_id is echoed back in the matching CommandResult, WebhookAck,
 // or SessionAttachChunk.
 message OrchestratorCommand {
+  // The steps of a transfer that bosso once meant to conduct itself.
+  reserved 8, 9;
+  reserved "transfer_confirmed", "transfer_cancel";
+
   // Correlates with CommandResult/WebhookAck/SessionAttachChunk responses.
   string command_id = 1;
   oneof cmd {
     StopSessionCommand stop = 2;
     PauseSessionCommand pause = 3;
     ResumeSessionCommand resume = 4;
-    // Coordinated transfer protocol (decision #14 in the design doc).
+    // bosso → daemon: move a session to another computer of its owner. The
+    // daemon that has the session does the whole of it, and answers once it has
+    // started.
     TransferSessionCommand transfer = 5;
     WebhookEvent webhook = 6;
     // bosso → daemon: start streaming stdout for a session. Replies flow as
     // SessionAttachChunk events on the daemon→orchestrator side.
     AttachSessionCommand attach = 7;
-    // Second half of the coordinated transfer protocol (decision #14). Sent
-    // by bosso to the SOURCE daemon after the target's CommandResult has
-    // confirmed a successful resume. The source DELETEs its copy and ACKs
-    // with CommandResult{Ok:true}; this is the only place the UI's "one
-    // copy visible" invariant transitions the visible session from source
-    // to target.
-    TransferConfirmed transfer_confirmed = 8;
-    // Rollback leg of the coordinated transfer protocol (decision #14).
-    // Sent by bosso to EITHER the source (clear transferring_to → session
-    // reappears) or the target (if it already CREATEd → delete the copy)
-    // when any earlier step fails. Idempotent: a daemon that never saw a
-    // matching transferring_to / transferring_from ACKs Ok:true with
-    // no-op.
-    TransferCancel transfer_cancel = 9;
     // bosso → daemon: bring a chat's tmux+claude back to life. Replies
     // with CommandResult{WakeChatResult} carrying the Outcome enum.
     WakeChatCommand wake_chat = 10;
@@ -361,6 +354,13 @@ message OrchestratorCommand {
     // answer unsupported.
     GetMergeOrderCommand get_merge_order = 124;
     RunMergeOrderCommand run_merge_order = 125;
+    // bosso → daemon: a message from another computer of the same person, which
+    // bosso cannot read. Replies CommandResult{peer_message}. This command and
+    // the next are additive: older daemons answer unsupported.
+    PeerMessage peer_message = 126;
+    // bosso → daemon: which sessions another computer could take. Replies
+    // CommandResult{check_session_moves}.
+    CheckSessionMovesCommand check_session_moves = 127;
   }
   // Signed authorization from a locally approved viewer device (BOS-2511).
   ViewerCommandSignature viewer_signature = 103;
@@ -723,6 +723,9 @@ message CommandResult {
     ERROR_CODE_DEVICE_VERIFICATION_REQUIRED = 8;
   }
 
+  reserved 5;
+  reserved "transfer_confirmed";
+
   string command_id = 1;
   bool ok = 2;
   // Populated when ok == false. Human-readable; do NOT match on it for
@@ -731,8 +734,6 @@ message CommandResult {
   oneof payload {
     // Stop/Pause/Resume return the updated Session.
     Session session = 4;
-    // Transfer target confirms RESUME with this payload (decision #14).
-    TransferConfirmed transfer_confirmed = 5;
     // WakeChat returns the Outcome enum + the persisted tmux session name.
     WakeChatResult wake_chat = 6;
     // RecordChat returns the created/resumed chat.
@@ -865,6 +866,10 @@ message CommandResult {
     ReadChatFileResponse read_chat_file = 77;
     // Reply to get_merge_order and run_merge_order (reuses daemon.proto type).
     GetMergeOrderResponse merge_order = 78;
+    // Reply to peer_message: the other computer's sealed answer.
+    PeerMessage peer_message = 79;
+    // Reply to check_session_moves (reuses daemon.proto type).
+    CheckSessionMovesResponse check_session_moves = 80;
   }
   // Populated when ok == false. Lets bosso map structured failures
   // (CodeNotFound, CodeFailedPrecondition, …) without string-prefix games.
@@ -1457,6 +1462,10 @@ message UpdateAgentAccountCommand {
   // Additive field: older clients ignore it; no dated API bump. See
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
   SealedBody sealed_body = 6 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // The answer to AgentAccount.plan_left. Additive field: older daemons ignore
+  // it; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  PlanLeftAnswer plan_left_answer = 7 [(bossanova.v1.seal) = SEAL_PART_BODY];
 }
 
 // RemoveAgentAccountCommand removes an account. Replies with CommandResult{ok:true}
@@ -1533,6 +1542,8 @@ message UpdateRepoCommand {
   optional bool should_archive_sessions_after_pr_close = 20;
   optional bool should_archive_idle_sessions = 21;
   optional bool should_copy_env_files = 22;
+  LookAfterPRs look_after_prs = 23;
+  MergeRuleChange merge_rule_change = 24;
 }
 
 // RemoveRepoCommand asks the daemon to remove a repo. Successful responses
@@ -1817,30 +1828,29 @@ message ReadChatFileCommand {
   int64 offset = 4;
 }
 
-// TransferSessionCommand asks a daemon to take part in a coordinated transfer
-// protocol (decision #14). Source daemon receives this first, pauses, emits a
-// SessionDelta with transferring_to set. Target daemon then receives it,
-// creates the session with transferring_from set, resumes, and replies with
-// CommandResult{TransferConfirmed}.
+// TransferSessionCommand mirrors daemon.proto's MoveSessionToComputerRequest.
 message TransferSessionCommand {
   string session_id = 1;
   string source_daemon_id = 2;
   string target_daemon_id = 3;
 }
 
-// TransferConfirmed is the payload sent by the target daemon on successful
-// resume. Bosso uses this to tell the source daemon to DELETE its copy.
+// No longer sent.
 message TransferConfirmed {
   string session_id = 1;
   string target_daemon_id = 2;
 }
 
-// TransferCancel is emitted by the source daemon (or by bosso to the source)
-// when any step of the coordinated transfer fails. Clears the
-// transferring_to marker so the session becomes visible on the source again.
+// No longer sent.
 message TransferCancel {
   string session_id = 1;
   string reason = 2;
+}
+
+// CheckSessionMovesCommand mirrors daemon.proto's CheckSessionMovesRequest.
+message CheckSessionMovesCommand {
+  string target_daemon_id = 1;
+  repeated string session_ids = 2;
 }
 
 // WebhookEvent is the payload of an OrchestratorCommand that forwards a

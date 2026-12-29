@@ -35,6 +35,10 @@ func (k multiOrgContentKeys) SessionScope(org, origin string) (contentkeys.Sessi
 	}, true
 }
 
+func (k multiOrgContentKeys) PersonalScope() (contentkeys.SessionScope, bool) {
+	return contentkeys.SessionScope{}, false
+}
+
 func (k multiOrgContentKeys) UserScope() (contentkeys.Scope, bool) {
 	return contentkeys.Scope{}, false
 }

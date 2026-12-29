@@ -130,13 +130,14 @@ func (w *daemonWiring) wireStores() error {
 			Msg("stable daemon id unavailable for tmux pane ownership; using fallback")
 	}
 
+	w.computerName = config.DaemonDisplayName(w.settings, config.DefaultDisplayHostname(tmuxHostname))
 	w.daemonMetadata = daemonstate.Metadata{
 		PID:                 os.Getpid(),
 		ExecutablePath:      w.executablePath,
 		SettingsPath:        settingsPath,
 		SocketPath:          w.socketPath,
 		DaemonID:            w.tmuxDaemonID,
-		DisplayName:         config.DaemonDisplayName(w.settings, config.DefaultDisplayHostname(tmuxHostname)),
+		DisplayName:         w.computerName,
 		DisplayNameOverride: strings.TrimSpace(w.settings.DaemonName) != "",
 		StartedAt:           time.Now().UTC(),
 		FileLimitSoft:       achievedFileLimitSoft,
@@ -209,8 +210,13 @@ func (w *daemonWiring) wireStores() error {
 	w.proofPageLinks = db.NewProofPageLinkStore(database)
 	w.pendingTrackerMerges = db.NewPendingTrackerMergeStore(database)
 	w.sameCode = db.NewSameCodeStore(database)
+	w.prsElsewhere = db.NewPRElsewhereStore(database)
 	w.chatHandovers = db.NewChatHandoverStore(database)
+	w.sessionMoves = db.NewSessionMoveStore(database)
+	w.sessionRows = db.NewSessionRowStore(database)
 	w.chatLimitWaits = db.NewChatLimitWaitStore(database)
+	w.planLeftStore = db.NewPlanLeftStore(database)
+	w.mergeRuleStore = db.NewMergeRuleStore(database)
 	w.proxyTokens = db.NewProxyTokenStore(database)
 	w.triggerLaunches = db.NewTriggerLaunchStore(database)
 	w.heldReplies = db.NewHeldReplyStore(database)

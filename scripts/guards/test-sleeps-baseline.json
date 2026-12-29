@@ -260,7 +260,6 @@
   "services/bosso/internal/orchestratortest/proxy_switch_test.go": 2,
   "services/bosso/internal/orchestratortest/proxy_test.go": 7,
   "services/bosso/internal/orchestratortest/stream_handler_test.go": 6,
-  "services/bosso/internal/orchestratortest/transfer_test.go": 6,
   "services/bosso/internal/sessionwebhook/producer_test.go": 2,
   "services/bosso/internal/sessionwebhook/worker_reach_test.go": 1,
   "services/bosso/internal/sessionwebhook/worker_test.go": 5,

@@ -27,10 +27,35 @@ mcpArgs={`{
 | **Merge strategy**              | `merge`, `rebase` or `squash`                                   | `merge`  | `--merge-strategy`        | `merge_strategy`               |
 | **Repair automatically**        | [Fixes](/sessions/repair) failed checks, conflicts and comments | On       | `--auto-repair`           | `can_auto_repair`              |
 | **Mark ready when checks pass** | Ends the draft. It doesn't merge                                | Off      | `--auto-merge`            | `can_auto_merge`               |
-| **Merge Dependabot updates**    | Merges them when their checks pass                              | On       | `--auto-merge-dependabot` | `can_auto_merge_dependabot`    |
 | **Keep branches current**       | Rebases open branches when the main branch moves                | Off      | `--keep-branches-current` | `should_keep_branches_current` |
 
 To turn one off in the terminal, put `no-` in front: `--no-auto-repair`.
+
+## Merges without you {#merge-rules}
+
+| In the app                   | What it does                                                       |
+| ---------------------------- | ------------------------------------------------------------------ |
+| One row for each rule        | How many it merged since when. Turn it off, or resume a paused one |
+| **Always ask me**            | Files and folders that wait for you, whatever the rules say        |
+| **Merge Dependabot updates** | Merges them when their checks pass. On at first                    |
+
+The rules are in [`.boss-skills.json`](/skills/config#verify) on your main branch, so each change here opens a pull request. [Merge without you](/sessions/review-pages#auto-merge) explains them.
+
+The Dependabot switch is `--auto-merge-dependabot` for `boss repo update`, and `can_auto_merge_dependabot` for agents.
+
+## Pull requests opened outside Bossanova {#outside}
+
+These are the ones you opened with another tool. [Look after pull requests from other tools](/guides/pr-lifecycle#outside) explains what happens to them.
+
+| In the app                      | What it does                                                    | At first            | `boss repo update`             |
+| ------------------------------- | --------------------------------------------------------------- | ------------------- | ------------------------------ |
+| **Look after my pull requests** | Gives each one a session: `all`, `none`, or the numbers of some | Bossanova asks once | `--look-after-prs`             |
+| **Fix checks and conflicts**    | Pushes fixes to its branch                                      | On                  | `--look-after-steps fix`       |
+| **Write a review page**         | An agent that didn't write the change checks it                 | On                  | `--look-after-steps review`    |
+| **Drafts**                      | Fixes drafts too. They are reviewed only once they are ready    | Left alone          | `--look-after-steps drafts`    |
+| **Teammates' pull requests**    | Reviews other people's, and never pushes to them                | Off                 | `--look-after-steps teammates` |
+
+`--look-after-steps` takes the whole list at once: `--look-after-steps fix,review`.
 
 ## Cleaning up {#archive}
 

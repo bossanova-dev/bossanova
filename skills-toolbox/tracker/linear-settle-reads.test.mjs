@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import '../../scripts/test-infra/undeclared-api-url.mjs'
 import { linearReadClaimComments, linearReadIssueState } from './linear-settle-reads.mjs'
 import { TRACKER_CREDENTIALS_MISSING } from './adapter-core.mjs'
 const issue = { id: 'uuid', identifier: 'APP-1' }

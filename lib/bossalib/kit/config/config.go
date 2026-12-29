@@ -1148,6 +1148,11 @@ type Settings struct {
 	// encryption keys. nil (absent) resolves to true so every install defaults
 	// to safe behaviour; only an explicit false turns it off.
 	EncryptionRequired *bool `json:"encryption_required,omitempty"`
+
+	// SleepMove says where working sessions go on when this computer sleeps.
+	SleepMove SleepMove `json:"sleep_move,omitzero"`
+	// PlanLeft says when planned tickets are offered before a weekly reset.
+	PlanLeft PlanLeft `json:"plan_left,omitzero"`
 	// SubagentDispatchGrant selects which chats get the bounded subagent-dispatch
 	// prompt grant (empty: "always"). It is a raw string rather than its typed
 	// mode so an unknown value round-trips through settings.json untouched;

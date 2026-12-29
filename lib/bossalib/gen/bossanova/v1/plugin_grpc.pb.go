@@ -632,6 +632,8 @@ const (
 	AgentRunnerService_CheckLogin_FullMethodName                  = "/bossanova.v1.AgentRunnerService/CheckLogin"
 	AgentRunnerService_TallyAgentRunUsage_FullMethodName          = "/bossanova.v1.AgentRunnerService/TallyAgentRunUsage"
 	AgentRunnerService_ListRecentWorkDirs_FullMethodName          = "/bossanova.v1.AgentRunnerService/ListRecentWorkDirs"
+	AgentRunnerService_ExportConversation_FullMethodName          = "/bossanova.v1.AgentRunnerService/ExportConversation"
+	AgentRunnerService_ImportConversation_FullMethodName          = "/bossanova.v1.AgentRunnerService/ImportConversation"
 )
 
 // AgentRunnerServiceClient is the client API for AgentRunnerService service.
@@ -837,6 +839,15 @@ type AgentRunnerServiceClient interface {
 	// A plugin whose CLI keeps no readable session store returns
 	// codes.Unimplemented.
 	ListRecentWorkDirs(ctx context.Context, in *ListRecentWorkDirsRequest, opts ...grpc.CallOption) (*ListRecentWorkDirsResponse, error)
+	// ExportConversation names the files that hold the agent's own record of one
+	// chat, so the daemon can carry them to another computer. No files when the
+	// agent has none yet. A plugin that cannot move its record returns
+	// codes.Unimplemented, and the chat's session then stays where it is.
+	ExportConversation(ctx context.Context, in *ExportConversationRequest, opts ...grpc.CallOption) (*ExportConversationResponse, error)
+	// ImportConversation puts files another computer's ExportConversation named
+	// where the agent finds them when it resumes the chat in work_dir, replacing
+	// an earlier copy.
+	ImportConversation(ctx context.Context, in *ImportConversationRequest, opts ...grpc.CallOption) (*ImportConversationResponse, error)
 }
 
 type agentRunnerServiceClient struct {
@@ -1147,6 +1158,26 @@ func (c *agentRunnerServiceClient) ListRecentWorkDirs(ctx context.Context, in *L
 	return out, nil
 }
 
+func (c *agentRunnerServiceClient) ExportConversation(ctx context.Context, in *ExportConversationRequest, opts ...grpc.CallOption) (*ExportConversationResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ExportConversationResponse)
+	err := c.cc.Invoke(ctx, AgentRunnerService_ExportConversation_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *agentRunnerServiceClient) ImportConversation(ctx context.Context, in *ImportConversationRequest, opts ...grpc.CallOption) (*ImportConversationResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ImportConversationResponse)
+	err := c.cc.Invoke(ctx, AgentRunnerService_ImportConversation_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // AgentRunnerServiceServer is the server API for AgentRunnerService service.
 // All implementations must embed UnimplementedAgentRunnerServiceServer
 // for forward compatibility.
@@ -1350,6 +1381,15 @@ type AgentRunnerServiceServer interface {
 	// A plugin whose CLI keeps no readable session store returns
 	// codes.Unimplemented.
 	ListRecentWorkDirs(context.Context, *ListRecentWorkDirsRequest) (*ListRecentWorkDirsResponse, error)
+	// ExportConversation names the files that hold the agent's own record of one
+	// chat, so the daemon can carry them to another computer. No files when the
+	// agent has none yet. A plugin that cannot move its record returns
+	// codes.Unimplemented, and the chat's session then stays where it is.
+	ExportConversation(context.Context, *ExportConversationRequest) (*ExportConversationResponse, error)
+	// ImportConversation puts files another computer's ExportConversation named
+	// where the agent finds them when it resumes the chat in work_dir, replacing
+	// an earlier copy.
+	ImportConversation(context.Context, *ImportConversationRequest) (*ImportConversationResponse, error)
 	mustEmbedUnimplementedAgentRunnerServiceServer()
 }
 
@@ -1449,6 +1489,12 @@ func (UnimplementedAgentRunnerServiceServer) TallyAgentRunUsage(context.Context,
 }
 func (UnimplementedAgentRunnerServiceServer) ListRecentWorkDirs(context.Context, *ListRecentWorkDirsRequest) (*ListRecentWorkDirsResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListRecentWorkDirs not implemented")
+}
+func (UnimplementedAgentRunnerServiceServer) ExportConversation(context.Context, *ExportConversationRequest) (*ExportConversationResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ExportConversation not implemented")
+}
+func (UnimplementedAgentRunnerServiceServer) ImportConversation(context.Context, *ImportConversationRequest) (*ImportConversationResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ImportConversation not implemented")
 }
 func (UnimplementedAgentRunnerServiceServer) mustEmbedUnimplementedAgentRunnerServiceServer() {}
 func (UnimplementedAgentRunnerServiceServer) testEmbeddedByValue()                            {}
@@ -2011,6 +2057,42 @@ func _AgentRunnerService_ListRecentWorkDirs_Handler(srv interface{}, ctx context
 	return interceptor(ctx, in, info, handler)
 }
 
+func _AgentRunnerService_ExportConversation_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ExportConversationRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentRunnerServiceServer).ExportConversation(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AgentRunnerService_ExportConversation_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentRunnerServiceServer).ExportConversation(ctx, req.(*ExportConversationRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AgentRunnerService_ImportConversation_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ImportConversationRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentRunnerServiceServer).ImportConversation(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AgentRunnerService_ImportConversation_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentRunnerServiceServer).ImportConversation(ctx, req.(*ImportConversationRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // AgentRunnerService_ServiceDesc is the grpc.ServiceDesc for AgentRunnerService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -2137,6 +2219,14 @@ var AgentRunnerService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ListRecentWorkDirs",
 			Handler:    _AgentRunnerService_ListRecentWorkDirs_Handler,
+		},
+		{
+			MethodName: "ExportConversation",
+			Handler:    _AgentRunnerService_ExportConversation_Handler,
+		},
+		{
+			MethodName: "ImportConversation",
+			Handler:    _AgentRunnerService_ImportConversation_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

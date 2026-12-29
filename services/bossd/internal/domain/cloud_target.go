@@ -23,6 +23,12 @@ func WithCloudTarget(ctx context.Context, targets CloudTarget) context.Context {
 	return context.WithValue(ctx, cloudTargetContextKey{}, copyTargets)
 }
 
+// WithoutCloudTarget is for work that something other than the cloud's command
+// allows.
+func WithoutCloudTarget(ctx context.Context) context.Context {
+	return context.WithValue(ctx, cloudTargetContextKey{}, nil)
+}
+
 // AssertCloudTarget rejects ownership changes between authorization and use.
 func AssertCloudTarget(ctx context.Context, kind, id, repoID string) error {
 	targets, cloud := ctx.Value(cloudTargetContextKey{}).(CloudTarget)

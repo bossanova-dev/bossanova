@@ -12,6 +12,7 @@ go_library(
         "plugin.pb.go",
         "plugin_grpc.pb.go",
         "seal.pb.go",
+        "session_move.pb.go",
         "stream.pb.go",
     ],
     importpath = "github.com/recurser/bossalib/gen/bossanova/v1",

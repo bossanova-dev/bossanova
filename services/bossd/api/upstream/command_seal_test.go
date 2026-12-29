@@ -51,6 +51,10 @@ func (k commandKeys) SessionScope(org, origin string) (contentkeys.SessionScope,
 	}
 	return contentkeys.SessionScope{OrganizationID: org, OwnerUserID: "owner", Scope: scope}, true
 }
+func (k commandKeys) PersonalScope() (contentkeys.SessionScope, bool) {
+	scope, ok := k.UserScope()
+	return contentkeys.SessionScope{OrganizationID: "personal", OwnerUserID: k.userID, Scope: scope}, ok
+}
 func (k commandKeys) UserScope() (contentkeys.Scope, bool) {
 	if k.userID == "" {
 		return contentkeys.Scope{}, false
@@ -577,11 +581,11 @@ func TestCommandErrorSealing_TerminalEncryption_AC297501(t *testing.T) {
 			t.Fatalf("multi-org fanout error = %v, want %q with NOT_FOUND", multiOrg, wantFixed)
 		}
 
-		c.targetObjects.(*targetFixture).objects[targetKey{"repo", "no-origin"}] = CommandTargetObject{RepoID: "no-origin"}
-		c.targetObjects.(*targetFixture).objects[targetKey{"session", "s-no-origin"}] = CommandTargetObject{RepoID: "no-origin"}
-		c.targetObjects.(*targetFixture).objects[targetKey{"chat", "c-no-origin"}] = CommandTargetObject{RepoID: "no-origin", SessionID: "s-no-origin"}
+		c.targetObjects.(*targetFixture).objects[targetKey{"repo", "unplaced"}] = CommandTargetObject{RepoID: "unplaced", OriginURL: "https://github.com/acme/unplaced"}
+		c.targetObjects.(*targetFixture).objects[targetKey{"session", "s-unplaced"}] = CommandTargetObject{RepoID: "unplaced"}
+		c.targetObjects.(*targetFixture).objects[targetKey{"chat", "c-unplaced"}] = CommandTargetObject{RepoID: "unplaced", SessionID: "s-unplaced"}
 		handler.returnErr = errors.New(secretErr)
-		unresolved := dispatchResult(t, c, sendCommand("c-no-origin", nil))
+		unresolved := dispatchResult(t, c, sendCommand("c-unplaced", nil))
 		if unresolved.GetOk() || unresolved.GetError() != wantFixed || unresolved.GetSealedError() != nil {
 			t.Fatalf("unresolved repo-bound error = %v, want %q", unresolved, wantFixed)
 		}
@@ -593,11 +597,44 @@ func TestCommandErrorSealing_TerminalEncryption_AC297501(t *testing.T) {
 		}
 
 		c.contentKeys = nil
-		legacy := dispatchResult(t, c, sendCommand("c-no-origin", nil))
+		legacy := dispatchResult(t, c, sendCommand("c-unplaced", nil))
 		if legacy.GetOk() || legacy.GetError() != secretErr || legacy.GetSealedError() != nil {
 			t.Fatalf("legacy keyless bound error = %v, want plaintext", legacy)
 		}
 	})
+}
+
+// A client seals to the owner's key for a repository no organization claims, so
+// a session whose repository has no origin takes a reply under that key alone.
+func TestRepositoryWithoutOriginUsesTheOwnersKey(t *testing.T) {
+	c, handler, _ := sealingClient()
+	c.cloudControl = switchOffPolicy(fixedCloudControl("full"))
+	objects := c.targetObjects.(*targetFixture).objects
+	objects[targetKey{"repo", "local"}] = CommandTargetObject{RepoID: "local"}
+	objects[targetKey{"session", "sl"}] = CommandTargetObject{RepoID: "local"}
+	objects[targetKey{"chat", "cl"}] = CommandTargetObject{RepoID: "local", SessionID: "sl"}
+	request := &pb.ProxySendChatMessageRequest{AgentSessionId: "cl", Message: "marker-message", Submit: proto.Bool(true)}
+	fields := []string{"agent_session_id"}
+
+	refused := dispatchResult(t, c, sendCommand("cl", sealRequest(t, request, "org-a", sealKeyA, fields)))
+	if refused.GetOk() || handler.sendMessage != "" {
+		t.Fatalf("a message under an organization's key was accepted: %v", refused)
+	}
+
+	ref := &pb.ContentKeyRef{ScopeKind: pb.ContentKeyScope_CONTENT_KEY_SCOPE_USER, ScopeId: "user-1", KeyVersion: 1}
+	sealed, err := envelope.Seal(request, ref, fields, cloudBodySealer{key: sealKeyUser})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res := dispatchResult(t, c, sendCommand("cl", sealed.GetSealedBody())); !res.GetOk() || handler.sendMessage != "marker-message" {
+		t.Fatalf("result = %v, delivered %q", res, handler.sendMessage)
+	}
+
+	handler.returnErr = errors.New("marker-error")
+	failed := dispatchResult(t, c, sendCommand("cl", sealed.GetSealedBody()))
+	if got := failed.GetSealedError().GetSealedBody().GetKeyRef(); failed.GetError() != "" || got.GetScopeId() != "user-1" {
+		t.Fatalf("error left as %v, want it sealed under the owner's key", failed)
+	}
 }
 
 // The composer sends a listed issue back unchanged in a create, so the

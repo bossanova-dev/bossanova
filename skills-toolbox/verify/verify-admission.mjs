@@ -540,6 +540,18 @@ export function judgeTier(pr, policy) {
 }
 
 /**
+ * The tier of a pull request that was opened without Bossanova and that this machine looks after
+ * because its owner asked for it: verify does the review, and a person merges, whatever the base
+ * policy merges by itself. Null for every other one.
+ * @param {Function} read @param {string} prUrl
+ */
+export function outsideTier(read, prUrl) {
+  return readSessionRow(read, prUrl).row?.is_opened_outside === true
+    ? { class: 'human', admitted: true, review: 'verify', merge: 'human' }
+    : null
+}
+
+/**
  * A skip's or admission answer's reason, naming the failed selection `rule` when it has one.
  * @param {{reason: string, rule?: string|null}} entry
  */

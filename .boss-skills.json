@@ -58,6 +58,7 @@
   },
   "trackerConfig": {
     "linear": {
+      "apiUrl": "https://api.issues.so/graphql",
       "mcpServer": "bossanova-linear",
       "workspace": "bossanova-dev",
       "team": "Bossanova",

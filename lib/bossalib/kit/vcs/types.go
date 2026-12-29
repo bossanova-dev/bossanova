@@ -336,6 +336,8 @@ type PRSummary struct {
 	IsConflicted bool
 	// IsDraft is true when the PR is a draft, where the listing reads it.
 	IsDraft bool
+	// IsFromFork is true when the branch is in another repository.
+	IsFromFork bool
 	// CreatedAt and UpdatedAt are the provider's PR times; zero when unread.
 	CreatedAt time.Time
 	UpdatedAt time.Time

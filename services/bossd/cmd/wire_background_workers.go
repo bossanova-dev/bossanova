@@ -18,10 +18,14 @@ func (w *daemonWiring) wireBackgroundWorkers() {
 	}
 	w.trackedGo("unrecorded-worktree-reconcile", w.runWorktreeReconcile)
 	w.trackedGo("stranded-human-tasks", w.returnStrandedHumanTasks)
+	w.trackedGo("session-moves", w.runSessionMoves)
+	w.trackedGo("outside-prs", func() { w.outsidePRs.Run(w.pollerCtx) })
+	w.trackedGo("plan-left", func() { w.planLeft.Run(w.pollerCtx) })
+	w.trackedGo("merge-rules", func() { w.mergeRules.Run(w.pollerCtx) })
 	// Re-derive Claude account identities off the startup path: each lookup is
 	// a network call to Anthropic, and daemon startup never waits on it.
 	w.trackedGo("claude-identity-backfill", func() {
-		backfillClaudeIdentities(w.pollerCtx, w.accounts, w.accountCreds, w.claudeOrganizations, w.publishAgentAccountsChanged, log.Logger)
+		backfillClaudeIdentities(w.pollerCtx, w.accounts, w.accountCreds, w.claudeOrganizations, w.PublishAgentAccountsChanged, log.Logger)
 	})
 
 	// Start chat status cleanup goroutine (GC stale entries every 30s).

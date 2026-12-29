@@ -100,6 +100,9 @@ func (m *RepoFake) UpdateRepo(_ context.Context, req *connect.Request[pb.UpdateR
 			r.CanAutoMergeDependabot = *req.Msg.CanAutoMergeDependabot
 		}
 		applyArchiveRules(r, req.Msg)
+		if req.Msg.LookAfterPrs != nil {
+			r.LookAfterPrs = req.Msg.LookAfterPrs
+		}
 		if req.Msg.ShouldKeepBranchesCurrent != nil {
 			r.ShouldKeepBranchesCurrent = *req.Msg.ShouldKeepBranchesCurrent
 		}

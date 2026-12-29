@@ -16,6 +16,7 @@ import (
 
 	server "github.com/recurser/bossd/api/daemon"
 	"github.com/recurser/bossd/api/hooks"
+	"github.com/recurser/bossd/api/sessionmove"
 	"github.com/recurser/bossd/api/upstream"
 	"github.com/recurser/bossd/internal/account"
 	"github.com/recurser/bossd/internal/accountwiring"
@@ -41,7 +42,10 @@ import (
 	"github.com/recurser/bossd/internal/evidence"
 	"github.com/recurser/bossd/internal/ghtoken"
 	"github.com/recurser/bossd/internal/ghusage"
+	"github.com/recurser/bossd/internal/mergerule"
 	"github.com/recurser/bossd/internal/notesync"
+	"github.com/recurser/bossd/internal/outsidepr"
+	"github.com/recurser/bossd/internal/planleft"
 	"github.com/recurser/bossd/internal/plugin"
 	"github.com/recurser/bossd/internal/plugin/eventbus"
 	"github.com/recurser/bossd/internal/prstack"
@@ -110,7 +114,22 @@ type daemonWiring struct {
 	checkSnapshots                 *db.SQLiteCheckSnapshotStore
 	pendingTrackerMerges           db.PendingTrackerMergeStore
 	sameCode                       *db.SameCodeStore
-	chatHandovers                  *db.ChatHandoverStore
+	prsElsewhere                   *db.PRElsewhereStore
+	outsidePRs                     *outsidepr.Keeper
+	planLeft                       *planleft.Keeper
+	planLeftStore                  *db.PlanLeftStore
+	mergeRules                     *mergerule.Keeper
+	mergeRuleStore                 *db.MergeRuleStore
+	sessionCreator                 taskorchestrator.SessionCreator
+	// cloud is nil without the orchestrator.
+	cloud         *cloudTeams
+	chatHandovers *db.ChatHandoverStore
+	sessionMoves  *db.SessionMoveStore
+	sessionRows   *db.SessionRowStore
+	sessionMover  *sessionmove.Mover
+	// peerRelay is nil without the cloud.
+	peerRelay                      sessionmove.Relay
+	computerName                   string
 	chatLimitWaits                 *db.ChatLimitWaitStore
 	proxyTokens                    db.ProxyTokenStore
 	triggerLaunches                db.TriggerLaunchStore

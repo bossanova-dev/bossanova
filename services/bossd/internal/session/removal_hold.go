@@ -140,9 +140,10 @@ func adoptedWorktreeHold(
 
 // retriesAsFreshCreate reports whether a failed checkout of an existing branch
 // may be retried as a fresh create. A refusal to clear is final: the retry
-// would meet the same directory.
-func retriesAsFreshCreate(err error) bool {
-	return err != nil && !errors.Is(err, gitpkg.ErrWorktreeHoldsWork)
+// would meet the same directory. It never happens for somebody else's pull
+// request: a fresh branch of that name would replace theirs with the first push.
+func retriesAsFreshCreate(err error, session *models.Session) bool {
+	return err != nil && !session.IsOpenedOutside && !errors.Is(err, gitpkg.ErrWorktreeHoldsWork)
 }
 
 // errLaunchLeftInPlace is the error a refused launch returns instead of

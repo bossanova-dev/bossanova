@@ -309,6 +309,8 @@ export const VENDOR_MAP = {
     'verify/verify-publish-hook.mjs',
     // The merge-policy replay is a CLI an operator runs; no toolbox module imports it.
     'verify/verify-replay.mjs',
+    // bossd runs this one, and the sessions it starts to change a rule.
+    'verify/verify-merge-rules.mjs',
     'verify/verify-second-judge.mjs',
     'worktree-sync.mjs',
   ],

@@ -97,6 +97,9 @@ func (s *Server) sessionToStack(ctx context.Context, sessionID string) (*models.
 	if err != nil {
 		return nil, nil, connect.NewError(connect.CodeInternal, fmt.Errorf("get repo: %w", err))
 	}
+	if sess.IsOpenedOutside {
+		return nil, nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("this pull request was opened outside Bossanova, which only stacks its own"))
+	}
 	return sess, repo, nil
 }
 

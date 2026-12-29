@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import '../../scripts/test-infra/undeclared-api-url.mjs'
 import {
   APPLY_ISSUE_WRITES_BLOCKER_QUERY,
   APPLY_ISSUE_WRITES_LABELS_QUERY,

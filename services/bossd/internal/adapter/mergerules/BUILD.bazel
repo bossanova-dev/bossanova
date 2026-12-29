@@ -1,0 +1,22 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "mergerules",
+    srcs = ["mergerules.go"],
+    importpath = "github.com/recurser/bossd/internal/adapter/mergerules",
+    visibility = ["//services/bossd:__subpackages__"],
+    deps = [
+        "//lib/bossalib/kit/gatecmd",
+        "//lib/bossalib/kit/vcs",
+        "//lib/bossalib/models",
+        "//services/bossd/internal/adapter/skilltool",
+        "//services/bossd/internal/domain",
+    ],
+)
+
+go_test(
+    name = "mergerules_test",
+    srcs = ["mergerules_test.go"],
+    embed = [":mergerules"],
+    deps = ["//services/bossd/internal/domain"],
+)

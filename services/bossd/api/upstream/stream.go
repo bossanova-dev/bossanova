@@ -650,33 +650,6 @@ type WebhookCommandDispatcher interface {
 	Dispatch(ctx context.Context, ev *pb.WebhookEvent) error
 }
 
-// TransferHandler encapsulates the daemon's participation in the
-// coordinated transfer protocol (decision #14). One daemon can be either
-// source or target in a given transfer; the handler figures out its role
-// from the session_id and its own state.
-//
-// Transfer: bosso is initiating. If this daemon owns the session it takes
-// the source role (pause, mark transferring_to) and returns (nil, nil) so
-// the ACK carries no payload. If it does not own the session yet it takes
-// the target role (create with transferring_from, resume) and returns a
-// non-nil TransferConfirmed payload.
-//
-// Confirmed: bosso has seen the target's resume succeed. Source daemons
-// emit SessionDelta{DELETED} for the session.
-//
-// Cancel: bosso is rolling back. Source daemons clear their
-// transferring_to marker; target daemons delete any copy they created.
-// Idempotent — safe to call when the daemon has no matching state.
-//
-// The interface keeps command_dispatcher.go free of a dependency on the
-// session package (avoiding an import cycle), matching the
-// SessionCommandHandler pattern.
-type TransferHandler interface {
-	Transfer(ctx context.Context, req *pb.TransferSessionCommand) (*pb.TransferConfirmed, error)
-	Confirmed(ctx context.Context, req *pb.TransferConfirmed) error
-	Cancel(ctx context.Context, req *pb.TransferCancel) error
-}
-
 // SessionAttacher kicks off a tmux reader for the given session and
 // streams SessionAttachChunk events on the returned channel until the
 // session ends or ctx is cancelled. Implementations are responsible for
@@ -747,7 +720,6 @@ type StreamClient struct {
 	agentSignIn        func() AgentSignInServer
 	usageShare         UsageShareState
 	usageRecorder      SharedUsageRecorder
-	transferHandler    TransferHandler
 	webhooks           WebhookCommandDispatcher
 	attacher           SessionAttacher
 	creator            SessionCreator
@@ -1042,11 +1014,8 @@ type StreamClientConfig struct {
 	AgentSignIn    func() AgentSignInServer
 	UsageShare     UsageShareState
 	UsageRecorder  SharedUsageRecorder
-	// TransferHandler is optional. When nil, TransferConfirmed and TransferCancel
-	// are acked as no-ops and Transfer fails with "not yet implemented".
-	TransferHandler TransferHandler
-	Webhooks        WebhookCommandDispatcher
-	Attacher        SessionAttacher
+	Webhooks       WebhookCommandDispatcher
+	Attacher       SessionAttacher
 	// Creator, when set, handles streaming CreateSessionCommands from bosso.
 	// Wired the same way as Attacher. Nil is safe — the dispatcher returns a
 	// "creator not wired" CommandResult.
@@ -1158,7 +1127,6 @@ func NewStreamClient(cfg StreamClientConfig) *StreamClient {
 		agentSignIn:      cfg.AgentSignIn,
 		usageShare:       cfg.UsageShare,
 		usageRecorder:    cfg.UsageRecorder,
-		transferHandler:  cfg.TransferHandler,
 		webhooks:         cfg.Webhooks,
 		attacher:         cfg.Attacher,
 		creator:          cfg.Creator,

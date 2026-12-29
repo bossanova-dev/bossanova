@@ -44,6 +44,10 @@ func (s *Server) ListRepoPRs(ctx context.Context, req *connect.Request[pb.ListRe
 		return connect.NewResponse(&pb.ListRepoPRsResponse{}), nil
 	}
 
+	if query.GetOwnerFilter() == pb.PRListOwnerFilter_PR_LIST_OWNER_FILTER_WAITING {
+		return connect.NewResponse(&pb.ListRepoPRsResponse{PullRequests: s.waitingPRs(repo.ID)}), nil
+	}
+
 	// Foreground read: the pickers need live data. This is one list query.
 	prs, err := s.provider.ListOpenPRs(ctx, repo.OriginURL)
 	if err != nil {

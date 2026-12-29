@@ -113,6 +113,7 @@ var methodRoutes = map[string]methodRoute{
 	"JoinStack":          {kind: routeOperator},
 	// QuotaStatus reports the user's quotas, which the crons and gates spend.
 	"QuotaStatus": {kind: routeOperator},
+	"MyLogin":     {kind: routeOperator},
 
 	"InvalidatePR":          {kind: routeNone},
 	"InvalidateRepo":        {kind: routeNone},

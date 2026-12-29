@@ -16,6 +16,8 @@ import (
 // SessionContentKeys supplies locally cached routing and the rotation-gated key.
 type SessionContentKeys interface {
 	SessionScope(organizationID, origin string) (contentkeys.SessionScope, bool)
+	// PersonalScope is the scope of a repository known to have no origin.
+	PersonalScope() (contentkeys.SessionScope, bool)
 	UserScope() (contentkeys.Scope, bool)
 	SealingKey(contentkeys.Scope) ([]byte, contentkey.KeyRef, bool)
 	// Key returns any held version, so a body sealed before a rotation still opens.
@@ -207,13 +209,13 @@ func (r *cloudRedactor) contentScope(ctx context.Context, id, repoID, orgID stri
 	if repoID == "" {
 		repoID = r.sessionRepo(ctx, id)
 	}
-	origin := ""
-	if r.client.targetObjects != nil {
-		if target, err := r.client.targetObjects.GetTarget(ctx, "repo", repoID); err == nil {
-			origin = target.OriginURL
-		}
+	var scope contentkeys.SessionScope
+	var ok bool
+	if orgID != "" {
+		scope, ok = r.client.contentKeys.SessionScope(orgID, "")
+	} else {
+		scope, ok = r.client.repoSessionScope(ctx, repoID)
 	}
-	scope, ok := r.client.contentKeys.SessionScope(orgID, origin)
 	if ok && id != "" {
 		r.sessionScopes[id] = scope
 	}

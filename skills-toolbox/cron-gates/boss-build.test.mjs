@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import '../../scripts/test-infra/undeclared-api-url.mjs'
 
 import { runUnblockedGate } from '../linear-deps-lib.mjs'
 import { evaluateBossBuildGate, runBossBuildGate } from './boss-build.mjs'
@@ -183,6 +184,9 @@ test('a gate that found work reports no reason, narrowed or not', async () => {
 // and asserted on their EXIT CODE. A gate that cannot prove work exists must not exit 0.
 const REPO_ROOT = fileURLToPath(new URL('../../', import.meta.url))
 
+// Named, so an `apiUrl` in this repository's config is not the reason a gate refuses.
+const LINEAR = 'https://api.linear.app/graphql'
+
 // Both are registered entry points. `scripts/` is the path persisted in existing cron jobs'
 // GateCommand, so it is as load-bearing as the canonical one and is tested identically.
 const ENTRY_POINTS = [
@@ -194,7 +198,7 @@ const ENTRY_POINTS = [
 function runGateWithoutCredential(relativePath) {
   // The key is deleted rather than blanked: a developer machine or CI runner that exports a real
   // one would otherwise send this test to the network and make its verdict depend on a backlog.
-  const env = { ...process.env }
+  const env = { ...process.env, LINEAR_API_ENDPOINT: LINEAR }
   delete env.LINEAR_API_KEY
   const result = spawnSync(process.execPath, [relativePath], {
     cwd: REPO_ROOT,
@@ -227,7 +231,7 @@ for (const [label, relativePath] of ENTRY_POINTS) {
 
 for (const [label, relativePath] of ENTRY_POINTS) {
   test(`${label}: refused argument exits 69 with a reason`, () => {
-    const env = { ...process.env }
+    const env = { ...process.env, LINEAR_API_ENDPOINT: LINEAR }
     delete env.LINEAR_API_KEY
     const result = spawnSync(process.execPath, [relativePath, '--refused-token'], {
       cwd: REPO_ROOT,

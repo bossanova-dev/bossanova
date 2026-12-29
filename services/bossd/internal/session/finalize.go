@@ -84,6 +84,9 @@ func (l *Lifecycle) FinalizeSession(ctx context.Context, sessionID string) (*Fin
 // clear token, block-on-failure — is identical regardless of the accepted
 // from-set.
 func (l *Lifecycle) finalizeSessionFrom(ctx context.Context, sessionID string, expectedStates []int, trigger finalizeTrigger) (*FinalizeResult, error) {
+	if l.isMoving(ctx, sessionID) {
+		return &FinalizeResult{NoOp: true}, nil
+	}
 	var release func()
 	if trigger == finalizeTriggerQuotaResume {
 		sess, err := l.sessions.Get(ctx, sessionID)

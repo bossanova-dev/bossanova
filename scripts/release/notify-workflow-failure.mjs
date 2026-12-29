@@ -1,4 +1,4 @@
-import { LINEAR_ENDPOINT } from '../../skills-toolbox/linear-gate-lib.mjs'
+import { defaultLinearEndpoint } from '../../skills-toolbox/tracker/linear-endpoint.mjs'
 
 /**
  * @typedef {{name: string, conclusion: string | null, steps?: {name: string, conclusion: string | null}[]}} Job
@@ -22,12 +22,13 @@ import { LINEAR_ENDPOINT } from '../../skills-toolbox/linear-gate-lib.mjs'
 export async function notifyWorkflowFailure(options) {
   const { apiKey, teamKey, label, titlePrefix, context, github, core, fetch } = options
   if (!apiKey?.trim()) throw new Error('Linear API key is required')
+  const endpoint = defaultLinearEndpoint()
   const redact = (message) => String(message).split(apiKey).join('[redacted]')
 
   async function request(operation, query, variables) {
     let response
     try {
-      response = await fetch(LINEAR_ENDPOINT, {
+      response = await fetch(endpoint, {
         method: 'POST',
         headers: { authorization: apiKey, 'content-type': 'application/json' },
         body: JSON.stringify({ query, variables }),

@@ -104,6 +104,7 @@ type sessionDetailJSON struct {
 	RepoCanAutoRepair   *bool  `json:"repo_can_auto_repair"`
 	IsAutomationEnabled bool   `json:"is_automation_enabled"`
 	IsVerifyOnly        bool   `json:"is_verify_only"`
+	IsOpenedOutside     bool   `json:"is_opened_outside"`
 	BaseBranch          string `json:"base_branch"`
 	WorktreePath        string `json:"worktree_path"`
 	AccountID           string `json:"account_id"`
@@ -228,6 +229,7 @@ func newSessionDetailJSON(s *pb.Session) sessionDetailJSON {
 		sessionJSON:            newSessionRowJSON(s),
 		RepoDisplayName:        s.GetRepoDisplayName(),
 		IsVerifyOnly:           s.GetIsVerifyOnly(),
+		IsOpenedOutside:        s.GetIsOpenedOutside(),
 		IsAutomationEnabled:    s.GetIsAutomationEnabled(),
 		BaseBranch:             s.GetBaseBranch(),
 		WorktreePath:           s.GetWorktreePath(),

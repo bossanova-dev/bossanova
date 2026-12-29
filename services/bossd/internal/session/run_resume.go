@@ -122,7 +122,7 @@ func (l *Lifecycle) resumeDroppedRun(ctx context.Context, s *models.Session) boo
 	}
 	defer release()
 	current, err := l.sessions.Get(ctx, s.ID)
-	if err != nil || !CanResumeSessionRun(current) {
+	if err != nil || !CanResumeSessionRun(current) || l.isMoving(ctx, s.ID) {
 		return false
 	}
 	s = current
@@ -429,6 +429,9 @@ func stringPtrPtr(s string) **string { p := &s; return &p }
 // DeferDroppedRunFinalization keeps unfinished runs in the resume lane instead
 // of converting their process death into a successful finalize.
 func (l *Lifecycle) DeferDroppedRunFinalization(s *models.Session) bool {
+	if l.isMoving(context.Background(), s.ID) {
+		return true
+	}
 	if !l.droppedRunResumeEnabled(s) {
 		return false
 	}

@@ -3634,6 +3634,12 @@ public nonisolated struct Bossanova_V1_SwitchSessionAgentAccountRequest: Sendabl
   /// Clears the value of `subagentPool`. Subsequent reads from it will return its default value.
   public mutating func clearSubagentPool() {self._subagentPool = nil}
 
+  /// Hands the chat to another agent, which is given what this one knew and
+  /// goes on in the same chat. account_id then names the new agent's account;
+  /// "" is its default one. Naming the agent the chat already runs on, while that
+  /// one is at its limit, lets it go on by itself once the limit ends.
+  public var continueWithAgent: String = String()
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -4521,41 +4527,56 @@ public nonisolated struct Bossanova_V1_GetChatTranscriptRequest: Sendable {
   public init() {}
 }
 
-public nonisolated struct Bossanova_V1_GetChatTranscriptResponse: Sendable {
+public nonisolated struct Bossanova_V1_GetChatTranscriptResponse: @unchecked Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  public var messages: [Bossanova_V1_ChatMessage] = []
+  public var messages: [Bossanova_V1_ChatMessage] {
+    get {_storage._messages}
+    set {_uniqueStorage()._messages = newValue}
+  }
 
-  public var finalAssistantText: String = String()
+  public var finalAssistantText: String {
+    get {_storage._finalAssistantText}
+    set {_uniqueStorage()._finalAssistantText = newValue}
+  }
 
-  public var exists: Bool = false
+  public var exists: Bool {
+    get {_storage._exists}
+    set {_uniqueStorage()._exists = newValue}
+  }
 
   /// reason explains a miss (exists=false): why the transcript could not be
   /// read (e.g. codex rollout not yet discovered, or not found on disk). Empty
   /// on a hit. Never a bare {} on a genuine miss.
-  public var reason: String = String()
+  public var reason: String {
+    get {_storage._reason}
+    set {_uniqueStorage()._reason = newValue}
+  }
 
   /// Set when bossd sealed the body fields under the content key of the
   /// organization that owns the result. Additive field: older clients ignore
   /// it; no dated API bump. See
   /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
   public var sealedBody: Bossanova_V1_SealedBody {
-    get {_sealedBody ?? Bossanova_V1_SealedBody()}
-    set {_sealedBody = newValue}
+    get {_storage._sealedBody ?? Bossanova_V1_SealedBody()}
+    set {_uniqueStorage()._sealedBody = newValue}
   }
   /// Returns true if `sealedBody` has been explicitly set.
-  public var hasSealedBody: Bool {self._sealedBody != nil}
+  public var hasSealedBody: Bool {_storage._sealedBody != nil}
   /// Clears the value of `sealedBody`. Subsequent reads from it will return its default value.
-  public mutating func clearSealedBody() {self._sealedBody = nil}
+  public mutating func clearSealedBody() {_uniqueStorage()._sealedBody = nil}
 
   /// held_replies are the replies the daemon has accepted for this chat and not
   /// handed to the agent, oldest first. Set whether or not exists is true, and
   /// not limited by max_messages. Additive field: older clients ignore it; no
   /// dated API bump. See
   /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
-  public var heldReplies: [Bossanova_V1_HeldReply] = []
+  public var heldReplies: [Bossanova_V1_HeldReply] {
+    get {_storage._heldReplies}
+    set {_uniqueStorage()._heldReplies = newValue}
+  }
 
   /// can_hold_replies says a send to this chat may set should_hold_if_blocked.
   /// Set whether or not exists is true. A signing client sets that field only
@@ -4564,7 +4585,10 @@ public nonisolated struct Bossanova_V1_GetChatTranscriptResponse: Sendable {
   /// well, so it reads false. Additive field: older clients ignore it; no dated
   /// API bump. See
   /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
-  public var canHoldReplies: Bool = false
+  public var canHoldReplies: Bool {
+    get {_storage._canHoldReplies}
+    set {_uniqueStorage()._canHoldReplies = newValue}
+  }
 
   /// revision names this answer, for the next read's known_revision. The same one
   /// as asked with means that nothing changed, and every other field is then
@@ -4572,22 +4596,49 @@ public nonisolated struct Bossanova_V1_GetChatTranscriptResponse: Sendable {
   /// the content was left out. It says nothing about the content. Additive field:
   /// older clients ignore it; no dated API bump. See
   /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
-  public var revision: String = String()
+  public var revision: String {
+    get {_storage._revision}
+    set {_uniqueStorage()._revision = newValue}
+  }
 
   /// The caller's messages now are the ones it held under known_revision, less
   /// the first dropped_message_count, cut to kept_message_count, then messages.
   /// Both are 0 when messages is the whole answer. Additive fields: only a caller
   /// that sent known_revision gets them; no dated API bump. See
   /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
-  public var droppedMessageCount: Int32 = 0
+  public var droppedMessageCount: Int32 {
+    get {_storage._droppedMessageCount}
+    set {_uniqueStorage()._droppedMessageCount = newValue}
+  }
 
-  public var keptMessageCount: Int32 = 0
+  public var keptMessageCount: Int32 {
+    get {_storage._keptMessageCount}
+    set {_uniqueStorage()._keptMessageCount = newValue}
+  }
+
+  /// The agents that can take the chat over now, and the limit the chat's own
+  /// agent is at, if any. Additive fields: older clients ignore them; no dated
+  /// API bump. See
+  /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  public var agentOptions: [Bossanova_V1_ChatAgentOption] {
+    get {_storage._agentOptions}
+    set {_uniqueStorage()._agentOptions = newValue}
+  }
+
+  public var agentLimit: Bossanova_V1_ChatAgentLimit {
+    get {_storage._agentLimit ?? Bossanova_V1_ChatAgentLimit()}
+    set {_uniqueStorage()._agentLimit = newValue}
+  }
+  /// Returns true if `agentLimit` has been explicitly set.
+  public var hasAgentLimit: Bool {_storage._agentLimit != nil}
+  /// Clears the value of `agentLimit`. Subsequent reads from it will return its default value.
+  public mutating func clearAgentLimit() {_uniqueStorage()._agentLimit = nil}
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
 
-  fileprivate var _sealedBody: Bossanova_V1_SealedBody? = nil
+  fileprivate var _storage = _StorageClass.defaultInstance
 }
 
 /// HeldReplyAttachment is one file a held reply carries.
@@ -9397,6 +9448,32 @@ public nonisolated struct Bossanova_V1_UpdateDaemonSoftwareResponse: Sendable {
   fileprivate var _software: Bossanova_V1_DaemonSoftware? = nil
 }
 
+public nonisolated struct Bossanova_V1_ReportSleepRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// False means it is awake again.
+  public var isGoingToSleep: Bool = false
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Bossanova_V1_ReportSleepResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// How many sessions went on on the other computer.
+  public var movedCount: Int32 = 0
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
 public nonisolated struct Bossanova_V1_RestartDaemonRequest: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -12458,6 +12535,87 @@ public nonisolated struct Bossanova_V1_RunMergeOrderResponse: Sendable {
   public init() {}
 
   fileprivate var _order: Bossanova_V1_MergeOrder? = nil
+}
+
+public nonisolated struct Bossanova_V1_CheckSessionMovesRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var targetDaemonID: String = String()
+
+  /// Empty asks about every session that is not archived.
+  public var sessionIds: [String] = []
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Bossanova_V1_CheckSessionMovesResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// What the other computer is called.
+  public var computerName: String = String()
+
+  public var checks: [Bossanova_V1_SessionMoveCheck] = []
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Bossanova_V1_SessionMoveCheck: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var sessionID: String = String()
+
+  /// Why it has to stay, for a person. Empty when it can move. It never names a
+  /// file, a branch or a repository, as bosso can read it.
+  public var refusal: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Bossanova_V1_MoveSessionToComputerRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var sessionID: String = String()
+
+  public var targetDaemonID: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Bossanova_V1_MoveSessionToComputerResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var session: Bossanova_V1_Session {
+    get {_session ?? Bossanova_V1_Session()}
+    set {_session = newValue}
+  }
+  /// Returns true if `session` has been explicitly set.
+  public var hasSession: Bool {self._session != nil}
+  /// Clears the value of `session`. Subsequent reads from it will return its default value.
+  public mutating func clearSession() {self._session = nil}
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _session: Bossanova_V1_Session? = nil
 }
 
 // MARK: - Code below here is support for the SwiftProtobuf runtime.
@@ -16680,7 +16838,7 @@ nonisolated extension Bossanova_V1_RefreshSessionPRResponse: SwiftProtobuf.Messa
 
 nonisolated extension Bossanova_V1_SwitchSessionAgentAccountRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".SwitchSessionAgentAccountRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}session_id\0\u{3}account_id\0\u{3}agent_session_id\0\u{1}force\0\u{3}subagent_pool\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}session_id\0\u{3}account_id\0\u{3}agent_session_id\0\u{1}force\0\u{3}subagent_pool\0\u{3}continue_with_agent\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -16693,6 +16851,7 @@ nonisolated extension Bossanova_V1_SwitchSessionAgentAccountRequest: SwiftProtob
       case 3: try { try decoder.decodeSingularStringField(value: &self._agentSessionID) }()
       case 4: try { try decoder.decodeSingularBoolField(value: &self.force) }()
       case 5: try { try decoder.decodeSingularStringField(value: &self._subagentPool) }()
+      case 6: try { try decoder.decodeSingularStringField(value: &self.continueWithAgent) }()
       default: break
       }
     }
@@ -16718,6 +16877,9 @@ nonisolated extension Bossanova_V1_SwitchSessionAgentAccountRequest: SwiftProtob
     try { if let v = self._subagentPool {
       try visitor.visitSingularStringField(value: v, fieldNumber: 5)
     } }()
+    if !self.continueWithAgent.isEmpty {
+      try visitor.visitSingularStringField(value: self.continueWithAgent, fieldNumber: 6)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -16727,6 +16889,7 @@ nonisolated extension Bossanova_V1_SwitchSessionAgentAccountRequest: SwiftProtob
     if lhs._agentSessionID != rhs._agentSessionID {return false}
     if lhs.force != rhs.force {return false}
     if lhs._subagentPool != rhs._subagentPool {return false}
+    if lhs.continueWithAgent != rhs.continueWithAgent {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -18048,78 +18211,146 @@ nonisolated extension Bossanova_V1_GetChatTranscriptRequest: SwiftProtobuf.Messa
 
 nonisolated extension Bossanova_V1_GetChatTranscriptResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".GetChatTranscriptResponse"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}messages\0\u{3}final_assistant_text\0\u{1}exists\0\u{1}reason\0\u{3}sealed_body\0\u{3}held_replies\0\u{3}can_hold_replies\0\u{1}revision\0\u{3}dropped_message_count\0\u{3}kept_message_count\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}messages\0\u{3}final_assistant_text\0\u{1}exists\0\u{1}reason\0\u{3}sealed_body\0\u{3}held_replies\0\u{3}can_hold_replies\0\u{1}revision\0\u{3}dropped_message_count\0\u{3}kept_message_count\0\u{3}agent_options\0\u{3}agent_limit\0")
+
+  fileprivate class _StorageClass {
+    var _messages: [Bossanova_V1_ChatMessage] = []
+    var _finalAssistantText: String = String()
+    var _exists: Bool = false
+    var _reason: String = String()
+    var _sealedBody: Bossanova_V1_SealedBody? = nil
+    var _heldReplies: [Bossanova_V1_HeldReply] = []
+    var _canHoldReplies: Bool = false
+    var _revision: String = String()
+    var _droppedMessageCount: Int32 = 0
+    var _keptMessageCount: Int32 = 0
+    var _agentOptions: [Bossanova_V1_ChatAgentOption] = []
+    var _agentLimit: Bossanova_V1_ChatAgentLimit? = nil
+
+      // This property is used as the initial default value for new instances of the type.
+      // The type itself is protecting the reference to its storage via CoW semantics.
+      // This will force a copy to be made of this reference when the first mutation occurs;
+      // hence, it is safe to mark this as `nonisolated(unsafe)`.
+      static nonisolated(unsafe) let defaultInstance = _StorageClass()
+
+    private init() {}
+
+    init(copying source: _StorageClass) {
+      _messages = source._messages
+      _finalAssistantText = source._finalAssistantText
+      _exists = source._exists
+      _reason = source._reason
+      _sealedBody = source._sealedBody
+      _heldReplies = source._heldReplies
+      _canHoldReplies = source._canHoldReplies
+      _revision = source._revision
+      _droppedMessageCount = source._droppedMessageCount
+      _keptMessageCount = source._keptMessageCount
+      _agentOptions = source._agentOptions
+      _agentLimit = source._agentLimit
+    }
+  }
+
+  fileprivate mutating func _uniqueStorage() -> _StorageClass {
+    if !isKnownUniquelyReferenced(&_storage) {
+      _storage = _StorageClass(copying: _storage)
+    }
+    return _storage
+  }
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
-    while let fieldNumber = try decoder.nextFieldNumber() {
-      // The use of inline closures is to circumvent an issue where the compiler
-      // allocates stack space for every case branch when no optimizations are
-      // enabled. https://github.com/apple/swift-protobuf/issues/1034
-      switch fieldNumber {
-      case 1: try { try decoder.decodeRepeatedMessageField(value: &self.messages) }()
-      case 2: try { try decoder.decodeSingularStringField(value: &self.finalAssistantText) }()
-      case 3: try { try decoder.decodeSingularBoolField(value: &self.exists) }()
-      case 4: try { try decoder.decodeSingularStringField(value: &self.reason) }()
-      case 5: try { try decoder.decodeSingularMessageField(value: &self._sealedBody) }()
-      case 6: try { try decoder.decodeRepeatedMessageField(value: &self.heldReplies) }()
-      case 7: try { try decoder.decodeSingularBoolField(value: &self.canHoldReplies) }()
-      case 8: try { try decoder.decodeSingularStringField(value: &self.revision) }()
-      case 9: try { try decoder.decodeSingularInt32Field(value: &self.droppedMessageCount) }()
-      case 10: try { try decoder.decodeSingularInt32Field(value: &self.keptMessageCount) }()
-      default: break
+    _ = _uniqueStorage()
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      while let fieldNumber = try decoder.nextFieldNumber() {
+        // The use of inline closures is to circumvent an issue where the compiler
+        // allocates stack space for every case branch when no optimizations are
+        // enabled. https://github.com/apple/swift-protobuf/issues/1034
+        switch fieldNumber {
+        case 1: try { try decoder.decodeRepeatedMessageField(value: &_storage._messages) }()
+        case 2: try { try decoder.decodeSingularStringField(value: &_storage._finalAssistantText) }()
+        case 3: try { try decoder.decodeSingularBoolField(value: &_storage._exists) }()
+        case 4: try { try decoder.decodeSingularStringField(value: &_storage._reason) }()
+        case 5: try { try decoder.decodeSingularMessageField(value: &_storage._sealedBody) }()
+        case 6: try { try decoder.decodeRepeatedMessageField(value: &_storage._heldReplies) }()
+        case 7: try { try decoder.decodeSingularBoolField(value: &_storage._canHoldReplies) }()
+        case 8: try { try decoder.decodeSingularStringField(value: &_storage._revision) }()
+        case 9: try { try decoder.decodeSingularInt32Field(value: &_storage._droppedMessageCount) }()
+        case 10: try { try decoder.decodeSingularInt32Field(value: &_storage._keptMessageCount) }()
+        case 11: try { try decoder.decodeRepeatedMessageField(value: &_storage._agentOptions) }()
+        case 12: try { try decoder.decodeSingularMessageField(value: &_storage._agentLimit) }()
+        default: break
+        }
       }
     }
   }
 
   public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
-    // The use of inline closures is to circumvent an issue where the compiler
-    // allocates stack space for every if/case branch local when no optimizations
-    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
-    // https://github.com/apple/swift-protobuf/issues/1182
-    if !self.messages.isEmpty {
-      try visitor.visitRepeatedMessageField(value: self.messages, fieldNumber: 1)
-    }
-    if !self.finalAssistantText.isEmpty {
-      try visitor.visitSingularStringField(value: self.finalAssistantText, fieldNumber: 2)
-    }
-    if self.exists != false {
-      try visitor.visitSingularBoolField(value: self.exists, fieldNumber: 3)
-    }
-    if !self.reason.isEmpty {
-      try visitor.visitSingularStringField(value: self.reason, fieldNumber: 4)
-    }
-    try { if let v = self._sealedBody {
-      try visitor.visitSingularMessageField(value: v, fieldNumber: 5)
-    } }()
-    if !self.heldReplies.isEmpty {
-      try visitor.visitRepeatedMessageField(value: self.heldReplies, fieldNumber: 6)
-    }
-    if self.canHoldReplies != false {
-      try visitor.visitSingularBoolField(value: self.canHoldReplies, fieldNumber: 7)
-    }
-    if !self.revision.isEmpty {
-      try visitor.visitSingularStringField(value: self.revision, fieldNumber: 8)
-    }
-    if self.droppedMessageCount != 0 {
-      try visitor.visitSingularInt32Field(value: self.droppedMessageCount, fieldNumber: 9)
-    }
-    if self.keptMessageCount != 0 {
-      try visitor.visitSingularInt32Field(value: self.keptMessageCount, fieldNumber: 10)
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every if/case branch local when no optimizations
+      // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+      // https://github.com/apple/swift-protobuf/issues/1182
+      if !_storage._messages.isEmpty {
+        try visitor.visitRepeatedMessageField(value: _storage._messages, fieldNumber: 1)
+      }
+      if !_storage._finalAssistantText.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._finalAssistantText, fieldNumber: 2)
+      }
+      if _storage._exists != false {
+        try visitor.visitSingularBoolField(value: _storage._exists, fieldNumber: 3)
+      }
+      if !_storage._reason.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._reason, fieldNumber: 4)
+      }
+      try { if let v = _storage._sealedBody {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 5)
+      } }()
+      if !_storage._heldReplies.isEmpty {
+        try visitor.visitRepeatedMessageField(value: _storage._heldReplies, fieldNumber: 6)
+      }
+      if _storage._canHoldReplies != false {
+        try visitor.visitSingularBoolField(value: _storage._canHoldReplies, fieldNumber: 7)
+      }
+      if !_storage._revision.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._revision, fieldNumber: 8)
+      }
+      if _storage._droppedMessageCount != 0 {
+        try visitor.visitSingularInt32Field(value: _storage._droppedMessageCount, fieldNumber: 9)
+      }
+      if _storage._keptMessageCount != 0 {
+        try visitor.visitSingularInt32Field(value: _storage._keptMessageCount, fieldNumber: 10)
+      }
+      if !_storage._agentOptions.isEmpty {
+        try visitor.visitRepeatedMessageField(value: _storage._agentOptions, fieldNumber: 11)
+      }
+      try { if let v = _storage._agentLimit {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 12)
+      } }()
     }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Bossanova_V1_GetChatTranscriptResponse, rhs: Bossanova_V1_GetChatTranscriptResponse) -> Bool {
-    if lhs.messages != rhs.messages {return false}
-    if lhs.finalAssistantText != rhs.finalAssistantText {return false}
-    if lhs.exists != rhs.exists {return false}
-    if lhs.reason != rhs.reason {return false}
-    if lhs._sealedBody != rhs._sealedBody {return false}
-    if lhs.heldReplies != rhs.heldReplies {return false}
-    if lhs.canHoldReplies != rhs.canHoldReplies {return false}
-    if lhs.revision != rhs.revision {return false}
-    if lhs.droppedMessageCount != rhs.droppedMessageCount {return false}
-    if lhs.keptMessageCount != rhs.keptMessageCount {return false}
+    if lhs._storage !== rhs._storage {
+      let storagesAreEqual: Bool = withExtendedLifetime((lhs._storage, rhs._storage)) { (_args: (_StorageClass, _StorageClass)) in
+        let _storage = _args.0
+        let rhs_storage = _args.1
+        if _storage._messages != rhs_storage._messages {return false}
+        if _storage._finalAssistantText != rhs_storage._finalAssistantText {return false}
+        if _storage._exists != rhs_storage._exists {return false}
+        if _storage._reason != rhs_storage._reason {return false}
+        if _storage._sealedBody != rhs_storage._sealedBody {return false}
+        if _storage._heldReplies != rhs_storage._heldReplies {return false}
+        if _storage._canHoldReplies != rhs_storage._canHoldReplies {return false}
+        if _storage._revision != rhs_storage._revision {return false}
+        if _storage._droppedMessageCount != rhs_storage._droppedMessageCount {return false}
+        if _storage._keptMessageCount != rhs_storage._keptMessageCount {return false}
+        if _storage._agentOptions != rhs_storage._agentOptions {return false}
+        if _storage._agentLimit != rhs_storage._agentLimit {return false}
+        return true
+      }
+      if !storagesAreEqual {return false}
+    }
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -25080,6 +25311,66 @@ nonisolated extension Bossanova_V1_UpdateDaemonSoftwareResponse: SwiftProtobuf.M
   }
 }
 
+nonisolated extension Bossanova_V1_ReportSleepRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ReportSleepRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}is_going_to_sleep\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularBoolField(value: &self.isGoingToSleep) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.isGoingToSleep != false {
+      try visitor.visitSingularBoolField(value: self.isGoingToSleep, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Bossanova_V1_ReportSleepRequest, rhs: Bossanova_V1_ReportSleepRequest) -> Bool {
+    if lhs.isGoingToSleep != rhs.isGoingToSleep {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Bossanova_V1_ReportSleepResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ReportSleepResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}moved_count\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularInt32Field(value: &self.movedCount) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.movedCount != 0 {
+      try visitor.visitSingularInt32Field(value: self.movedCount, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Bossanova_V1_ReportSleepResponse, rhs: Bossanova_V1_ReportSleepResponse) -> Bool {
+    if lhs.movedCount != rhs.movedCount {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
 nonisolated extension Bossanova_V1_RestartDaemonRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".RestartDaemonRequest"
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap()
@@ -30786,6 +31077,180 @@ nonisolated extension Bossanova_V1_RunMergeOrderResponse: SwiftProtobuf.Message,
 
   public static func ==(lhs: Bossanova_V1_RunMergeOrderResponse, rhs: Bossanova_V1_RunMergeOrderResponse) -> Bool {
     if lhs._order != rhs._order {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Bossanova_V1_CheckSessionMovesRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".CheckSessionMovesRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}target_daemon_id\0\u{3}session_ids\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.targetDaemonID) }()
+      case 2: try { try decoder.decodeRepeatedStringField(value: &self.sessionIds) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.targetDaemonID.isEmpty {
+      try visitor.visitSingularStringField(value: self.targetDaemonID, fieldNumber: 1)
+    }
+    if !self.sessionIds.isEmpty {
+      try visitor.visitRepeatedStringField(value: self.sessionIds, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Bossanova_V1_CheckSessionMovesRequest, rhs: Bossanova_V1_CheckSessionMovesRequest) -> Bool {
+    if lhs.targetDaemonID != rhs.targetDaemonID {return false}
+    if lhs.sessionIds != rhs.sessionIds {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Bossanova_V1_CheckSessionMovesResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".CheckSessionMovesResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}computer_name\0\u{1}checks\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.computerName) }()
+      case 2: try { try decoder.decodeRepeatedMessageField(value: &self.checks) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.computerName.isEmpty {
+      try visitor.visitSingularStringField(value: self.computerName, fieldNumber: 1)
+    }
+    if !self.checks.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.checks, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Bossanova_V1_CheckSessionMovesResponse, rhs: Bossanova_V1_CheckSessionMovesResponse) -> Bool {
+    if lhs.computerName != rhs.computerName {return false}
+    if lhs.checks != rhs.checks {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Bossanova_V1_SessionMoveCheck: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".SessionMoveCheck"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}session_id\0\u{1}refusal\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.sessionID) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.refusal) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.sessionID.isEmpty {
+      try visitor.visitSingularStringField(value: self.sessionID, fieldNumber: 1)
+    }
+    if !self.refusal.isEmpty {
+      try visitor.visitSingularStringField(value: self.refusal, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Bossanova_V1_SessionMoveCheck, rhs: Bossanova_V1_SessionMoveCheck) -> Bool {
+    if lhs.sessionID != rhs.sessionID {return false}
+    if lhs.refusal != rhs.refusal {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Bossanova_V1_MoveSessionToComputerRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".MoveSessionToComputerRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}session_id\0\u{3}target_daemon_id\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.sessionID) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.targetDaemonID) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.sessionID.isEmpty {
+      try visitor.visitSingularStringField(value: self.sessionID, fieldNumber: 1)
+    }
+    if !self.targetDaemonID.isEmpty {
+      try visitor.visitSingularStringField(value: self.targetDaemonID, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Bossanova_V1_MoveSessionToComputerRequest, rhs: Bossanova_V1_MoveSessionToComputerRequest) -> Bool {
+    if lhs.sessionID != rhs.sessionID {return false}
+    if lhs.targetDaemonID != rhs.targetDaemonID {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Bossanova_V1_MoveSessionToComputerResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".MoveSessionToComputerResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}session\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularMessageField(value: &self._session) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    try { if let v = self._session {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 1)
+    } }()
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Bossanova_V1_MoveSessionToComputerResponse, rhs: Bossanova_V1_MoveSessionToComputerResponse) -> Bool {
+    if lhs._session != rhs._session {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

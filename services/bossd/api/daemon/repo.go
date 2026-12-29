@@ -190,6 +190,10 @@ type WebhookEvidence interface {
 // it, so a save never drops what the list showed.
 func (s *Server) liveRepoToProto(r *models.Repo) *pb.Repo {
 	p := repoToProto(r)
+	if s.outsidePRs != nil {
+		p.LookAfterPrs.WaitingCount = clampInt32(len(s.outsidePRs.Waiting(r.ID)))
+	}
+	s.addMergeRules(p, r.ID)
 	p.IsMissingWebhooks = s.webhookEvidence != nil && s.webhookEvidence.WebhooksMissing(r.OriginURL)
 	return p
 }
@@ -277,13 +281,14 @@ func (s *Server) UpdateRepo(ctx context.Context, req *connect.Request[pb.UpdateR
 	if msg.CanAutoRepair != nil {
 		params.CanAutoRepair = msg.CanAutoRepair
 	}
-	if msg.ShouldArchiveSessionsAfterMerge != nil {
-		params.ShouldArchiveSessionsAfterMerge = msg.ShouldArchiveSessionsAfterMerge
-	}
 	// Unset stays nil, which leaves the column alone.
+	params.ShouldArchiveSessionsAfterMerge = msg.ShouldArchiveSessionsAfterMerge
 	params.ShouldArchiveSessionsAfterPRClose = msg.ShouldArchiveSessionsAfterPrClose
 	params.ShouldArchiveIdleSessions = msg.ShouldArchiveIdleSessions
 	params.ShouldCopyEnvFiles = msg.ShouldCopyEnvFiles
+	if params.LookAfterPRs, err = lookAfterFromProto(msg.GetLookAfterPrs()); err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+	}
 	if msg.ShouldKeepBranchesCurrent != nil {
 		params.ShouldKeepBranchesCurrent = msg.ShouldKeepBranchesCurrent
 	}
@@ -348,6 +353,10 @@ func (s *Server) UpdateRepo(ctx context.Context, req *connect.Request[pb.UpdateR
 	}
 	if msg.ServeScript != nil || msg.DisplayName != nil {
 		s.republishRepoSessions(ctx, repo.ID)
+	}
+	s.lookAfterChanged(params.LookAfterPRs)
+	if err := s.changeMergeRules(ctx, repo.ID, msg.GetMergeRuleChange()); err != nil {
+		return nil, err
 	}
 
 	return connect.NewResponse(&pb.UpdateRepoResponse{Repo: s.liveRepoToProto(repo)}), nil

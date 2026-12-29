@@ -96,6 +96,10 @@
     "cli": "boss session split"
   },
   {
+    "cli": "boss session move",
+    "api": "TransferSession"
+  },
+  {
     "cli": "boss session fold",
     "api": "ProxyUpdateSession"
   },

@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import '../../scripts/test-infra/undeclared-api-url.mjs'
 import { linearReadBlockerGraphNode } from './linear-blocker-graph.mjs'
 import { createLinearAdapter } from './linear.mjs'
 const ref = (id) => ({ id, identifier: id, state: { type: 'started' } })

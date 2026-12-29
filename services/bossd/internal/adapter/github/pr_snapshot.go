@@ -414,6 +414,7 @@ func (s *prSnapshot) openPRs() []vcs.PRSummary {
 			CommitAuthorsComplete: complete,
 			IsConflicted:          pr.Mergeable == "CONFLICTING",
 			IsDraft:               pr.IsDraft,
+			IsFromFork:            pr.IsCrossRepository,
 			CreatedAt:             pr.CreatedAt,
 			UpdatedAt:             pr.UpdatedAt,
 		})

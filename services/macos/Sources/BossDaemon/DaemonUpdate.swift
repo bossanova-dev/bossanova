@@ -51,18 +51,27 @@ extension DaemonSupervisor {
   var stagedDaemon: URL { appData.appendingPathComponent("bin/bossd") }
 
   /// A boss installed by Homebrew or the install script updates itself and restarts bossd, so the
-  /// terminal and the app stay on one version. Without one, the app's own copy goes in.
+  /// terminal and the app stay on one version. Without one, the app's own copy goes in. A boss built
+  /// from source updates nothing: the bossd that it put in is its owner's, and one from an app is the app's.
   private func install(_ bundled: AppVersion, from helpers: URL) async throws {
-    if let boss = otherBoss() {
-      // One built from source is somebody's own to update.
-      guard let theirs = await version(of: boss, "version") else { return }
+    let boss = otherBoss()
+    var theirs: AppVersion?
+    if let boss { theirs = await version(of: boss, "version") }
+    if let boss, let theirs {
       _ = try await output(of: boss, theirs < bundled ? ["upgrade", "--yes"] : ["daemon", "restart"])
-    } else {
+    } else if boss == nil || isStagedByApp {
       try installPlugins(from: helpers, to: appData.appendingPathComponent("plugins", isDirectory: true))
       try installTmux(from: helpers, to: appData.appendingPathComponent("bin", isDirectory: true))
       try installGit(from: helpers, to: appData.appendingPathComponent("developer", isDirectory: true))
       _ = try await output(of: helpers.appendingPathComponent("boss"), ["daemon", "restart"])
     }
+  }
+
+  /// Whether the bossd in place came out of an app, by the note `boss daemon install` leaves beside it.
+  var isStagedByApp: Bool {
+    struct Stamp: Decodable { let source_path: String }
+    guard let data = try? Data(contentsOf: stagedDaemon.appendingPathExtension("stamp")), let stamp = try? JSONDecoder().decode(Stamp.self, from: data) else { return false }
+    return stamp.source_path.hasSuffix(".app/Contents/Helpers/bossd")
   }
 
   func otherBoss() -> URL? { otherInstalls.first { FileManager.default.isExecutableFile(atPath: $0.path) } }

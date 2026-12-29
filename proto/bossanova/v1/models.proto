@@ -5,6 +5,7 @@ package bossanova.v1;
 option go_package = "github.com/recurser/bossalib/gen/bossanova/v1;bossanovav1";
 
 import "bossanova/v1/seal.proto";
+import "bossanova/v1/session_move.proto";
 import "google/protobuf/timestamp.proto";
 
 // SessionState represents the 14 states of the session lifecycle.
@@ -266,6 +267,125 @@ message Repo {
   // ignore it; no dated API bump. See
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff
   bool should_copy_env_files = 38 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // What the daemon does with pull requests that were opened without it.
+  // Additive: older clients ignore it; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff
+  LookAfterPRs look_after_prs = 39 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // The rules by which pull requests merge without a person. Only GetRepoSettings
+  // and UpdateRepo fill it, for a repository whose pull requests are verified.
+  // Additive: older clients ignore it; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff
+  MergeRules merge_rules = 40 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  // Whether merge_rules has a suggestion the person has not answered.
+  // Additive: older clients ignore it; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff
+  bool has_merge_rule_suggestion = 41 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+}
+
+// MergeRules are what may merge without a person, as the base branch's
+// .boss-skills.json says.
+message MergeRules {
+  repeated MergeRule rules = 1;
+  // Globs of the files a person always reviews, whatever the rules say.
+  repeated string always_ask_paths = 2;
+  // A rule the person's own merges suggest.
+  MergeRuleSuggestion suggestion = 3;
+  // The session whose pull request changes the rules, until it is merged.
+  string change_session_id = 4;
+}
+
+message MergeRule {
+  // Names the rule in a MergeRuleChange. Another rule, or a changed one, has another id.
+  string id = 1;
+  // Empty for one nobody named.
+  string name = 2;
+  // "high", "moderate" or "low"; empty for a rule for any level.
+  string level = 3;
+  // The area it is for, as in "ui"; empty for any.
+  string area = 4;
+  // Globs that hold every file of a pull request it merges. Empty for any file.
+  repeated string paths = 5;
+  // The first day it counts from, as in "2026-12-02"; empty when it has none.
+  string since_date = 6;
+  // How many pull requests it merged since then. Absent for a rule without paths.
+  optional int32 merged_count = 7;
+  // Set once a change under its paths was reverted. The rule merges nothing until it is resumed.
+  google.protobuf.Timestamp paused_at = 8;
+  // The pull request that was reverted, when it is known.
+  int32 reverted_pr_number = 9;
+}
+
+message MergeRuleSuggestion {
+  // Names the suggestion in a MergeRuleChange.
+  string id = 1;
+  // As in "Docs changes".
+  string name = 2;
+  repeated string paths = 3;
+  // The person's merges it rests on, the newest first.
+  repeated MergedPR merged_prs = 4;
+}
+
+message MergedPR {
+  int32 number = 1;
+  string title = 2;
+  string url = 3;
+  google.protobuf.Timestamp merged_at = 4;
+}
+
+enum MergeRuleChangeKind {
+  MERGE_RULE_CHANGE_KIND_UNSPECIFIED = 0;
+  // Take up the suggestion.
+  MERGE_RULE_CHANGE_KIND_ACCEPT = 1;
+  // Never suggest it again. The person's other computers take it for a path
+  // they have not suggested, too.
+  MERGE_RULE_CHANGE_KIND_DISMISS = 2;
+  MERGE_RULE_CHANGE_KIND_REMOVE = 3;
+  // Let a paused rule merge again.
+  MERGE_RULE_CHANGE_KIND_RESUME = 4;
+  // Replace the paths a person always reviews.
+  MERGE_RULE_CHANGE_KIND_ALWAYS_ASK = 5;
+}
+
+// MergeRuleChange is one change to a repository's merge rules. All but a
+// dismissal start a session that opens a pull request with it, because the
+// rules are read from the base branch.
+message MergeRuleChange {
+  MergeRuleChangeKind kind = 1;
+  // The rule or the suggestion it is about.
+  string id = 2;
+  // For ALWAYS_ASK, all of them.
+  repeated string always_ask_paths = 3;
+}
+
+// LookAfterChoice is the person's answer to the offer to look after the pull
+// requests they opened with another tool.
+enum LookAfterChoice {
+  // Not asked, or not answered yet.
+  LOOK_AFTER_CHOICE_UNSPECIFIED = 0;
+  LOOK_AFTER_CHOICE_NONE = 1;
+  // Every one, and each new one as it is opened.
+  LOOK_AFTER_CHOICE_ALL = 2;
+  // Only the ones in chosen_pr_numbers.
+  LOOK_AFTER_CHOICE_CHOSEN = 3;
+}
+
+// LookAfterPRs is how the daemon looks after the open pull requests of a
+// repository that no session made. An update replaces all of it, apart from the
+// fields that only the daemon sets.
+message LookAfterPRs {
+  LookAfterChoice choice = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // At most 100.
+  repeated int32 chosen_pr_numbers = 2 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // Fix failing checks and conflicts, which pushes to the pull request's branch.
+  bool should_fix = 3 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // Have an agent that did not write the change check it and write its page.
+  bool should_review = 4 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  bool should_include_drafts = 5 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // Review the pull requests of other people too. Never pushes to them.
+  bool should_review_teammates = 6 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // How many open pull requests of the person nothing looks after yet. Only the
+  // daemon sets it, on what it returns.
+  int32 waiting_count = 7 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 // MergeStrategy is the merge method used when auto-merging PRs. Mirrors the
@@ -315,6 +435,8 @@ message RepoSettings {
   bool should_archive_sessions_after_pr_close = 22 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   bool should_archive_idle_sessions = 23 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   bool should_copy_env_files = 24 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  LookAfterPRs look_after_prs = 25 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  MergeRules merge_rules = 26 [(bossanova.v1.seal) = SEAL_PART_BODY];
   string sentry_org = 8 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   bool has_linear_key = 9 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   bool has_sentry_key = 10 [(bossanova.v1.seal) = SEAL_PART_HEADER];
@@ -508,11 +630,10 @@ message Session {
   DisplayIntent display_intent = 34 [(bossanova.v1.seal) = SEAL_PART_HEADER];  // semantic meaning; clients map to styling
   bool display_spinner = 35 [(bossanova.v1.seal) = SEAL_PART_HEADER];          // whether to render the spinner glyph
 
-  // Transfer coordination markers used by the coordinated TransferSession
-  // protocol. When set, the session is hidden from ListForUser on the
-  // orchestrator until the transfer protocol completes.
-  string transferring_to = 36 [(bossanova.v1.seal) = SEAL_PART_HEADER];    // empty if not transferring out
-  string transferring_from = 37 [(bossanova.v1.seal) = SEAL_PART_HEADER];  // empty if not transferring in
+  // The daemon this session moved to. The copy that stayed behind is hidden
+  // for good. No daemon sets either one any more; Session.move says it.
+  string transferring_to = 36 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string transferring_from = 37 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 
   // Agent plugin name (e.g. "claude", "opencode"). Empty in legacy data.
   string agent_name = 38 [(bossanova.v1.seal) = SEAL_PART_HEADER];
@@ -1000,6 +1121,18 @@ message Session {
   // field older clients ignore. See
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
   SameCode same_code = 128 [(bossanova.v1.seal) = SEAL_PART_BODY];
+
+  // Set while it moves to another computer, when it could not, and once it came
+  // from one. It names computers only, so a plaintext header. No dated API
+  // bump: additive output field older clients ignore. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  SessionMove move = 129 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+
+  // Its pull request was opened without Bossanova, and the daemon picked it up
+  // by itself. Set at creation. No dated API bump: additive output field older
+  // clients ignore. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  bool is_opened_outside = 130 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 // HumanTaskState says whether a human task still waits for an answer.
@@ -1272,6 +1405,9 @@ enum PRListOwnerFilter {
   PR_LIST_OWNER_FILTER_ALL = 1;
   // Returns only PRs that no non-archived session owns.
   PR_LIST_OWNER_FILTER_UNOWNED = 2;
+  // Returns only the person's own PRs that no session ever had, on any of their
+  // computers: what LookAfterPRs.waiting_count counts.
+  PR_LIST_OWNER_FILTER_WAITING = 3;
 }
 
 // PRListQuery filters, orders and caps a ListRepoPRs result. An absent query
@@ -1947,8 +2083,66 @@ message AgentAccount {
   // clients ignore it; no dated API bump. See
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
   string credential_sync_hold_reason = 29 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  // What the weekly limit would lose at its reset, and the planned tickets it
+  // could build instead. Absent outside the last hours before a reset. Additive field: older
+  // clients ignore it; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  PlanLeft plan_left = 30 [(bossanova.v1.seal) = SEAL_PART_BODY];
 
   // NO credential field. Ever.
+}
+
+// PlanLeft is the offer to build planned tickets with the part of a weekly
+// limit that would otherwise expire. Shares are fractions of the weekly limit.
+message PlanLeft {
+  google.protobuf.Timestamp resets_at = 1;
+  double used_share = 2;
+  // What stays for the person.
+  double kept_share = 3;
+  // The highest priority first.
+  repeated PlanLeftTicket tickets = 4;
+  // The person said yes: the tickets are the ones they chose.
+  bool is_accepted = 5;
+}
+
+message PlanLeftTicket {
+  string ticket_id = 1;
+  string repo_id = 2;
+  string repo_name = 3;
+  string title = 4;
+  string url = 5;
+  // A guess from what similar tickets used before.
+  double share = 6;
+  PlanLeftTicketState state = 7;
+  // Its session, once it has one.
+  string session_id = 8;
+}
+
+enum PlanLeftTicketState {
+  PLAN_LEFT_TICKET_STATE_UNSPECIFIED = 0;
+  // It fits in what is left.
+  PLAN_LEFT_TICKET_STATE_FITS = 1;
+  PLAN_LEFT_TICKET_STATE_TOO_BIG = 2;
+  // Chosen, and not started yet.
+  PLAN_LEFT_TICKET_STATE_WAITING = 3;
+  PLAN_LEFT_TICKET_STATE_BUILDING = 4;
+  // Its agent stopped at the share kept for the person, and goes on after the
+  // reset.
+  PLAN_LEFT_TICKET_STATE_PAUSED = 5;
+  PLAN_LEFT_TICKET_STATE_BUILT = 6;
+  // It could not start.
+  PLAN_LEFT_TICKET_STATE_FAILED = 7;
+}
+
+// PlanLeftAnswer answers the offer. Without tickets it means not this week, or
+// after a yes, that no more tickets start.
+message PlanLeftAnswer {
+  repeated PlanLeftTicketRef tickets = 1;
+}
+
+message PlanLeftTicketRef {
+  string ticket_id = 1;
+  string repo_id = 2;
 }
 
 // AgentAccountIdentity exposes equality metadata, never raw provider claims.
@@ -2702,6 +2896,27 @@ message DaemonSettings {
   // Additive field: older clients ignore it; no dated API bump. See
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
   bool is_encryption_required = 14;
+  // Where working sessions go on when this computer sleeps: one of the person's
+  // other computers. Empty means they stop until it wakes. Additive fields, as
+  // are the next three: older clients ignore them; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  string sleep_target_daemon_id = 15;
+  // Send working sessions there as they go, so that a short time is enough.
+  bool should_keep_copy_ready = 16;
+  // Take them back once this computer is awake and their agents pause.
+  bool should_come_back = 17;
+  // Read-only: whether anything tells this daemon that its computer goes to
+  // sleep. Only the Mac app does.
+  bool is_sleep_supported = 18;
+  // Whether to offer planned tickets before a weekly limit starts again, how
+  // much of the limit stays for the person, how long before the reset the
+  // offer comes, and with how many pull requests waiting for the person it does
+  // not. Additive fields: older clients ignore them; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  bool should_offer_plan_left = 19;
+  int32 plan_left_keep_percent = 20;
+  int32 plan_left_start_seconds = 21;
+  int32 plan_left_max_waiting_pr_count = 22;
 }
 
 // DaemonAgentSettings is the web-editable part of one agent plugin's config.
@@ -2847,6 +3062,19 @@ message DaemonSettingsUpdate {
   // daemons ignore it; no dated API bump. See
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
   optional TrustedOrganizationRosterHead trusted_organization_roster_head = 13;
+  // As in DaemonSettings; an empty target turns moving off. Additive fields:
+  // older daemons ignore them; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  optional string sleep_target_daemon_id = 14;
+  optional bool should_keep_copy_ready = 15;
+  optional bool should_come_back = 16;
+  // As in DaemonSettings. Additive fields: older daemons ignore them; no dated
+  // API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  optional bool should_offer_plan_left = 17;
+  optional int32 plan_left_keep_percent = 18;
+  optional int32 plan_left_start_seconds = 19;
+  optional int32 plan_left_max_waiting_pr_count = 20;
 }
 
 // TrustedOrganizationRosterHead names one entry of an organization's signed

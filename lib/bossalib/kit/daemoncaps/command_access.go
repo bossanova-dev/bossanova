@@ -43,8 +43,6 @@ var commandAccess = accessTable(commandOneof, map[protoreflect.Name]CommandAcces
 	// Read-only dispatch discards payloads and only triggers authoritative re-reads.
 	"webhook":                          AccessHousekeeping,
 	"attach":                           AccessObserve,
-	"transfer_confirmed":               AccessControl,
-	"transfer_cancel":                  AccessControl,
 	"wake_chat":                        AccessControl,
 	"merge":                            AccessControl,
 	"archive":                          AccessControl,
@@ -63,6 +61,8 @@ var commandAccess = accessTable(commandOneof, map[protoreflect.Name]CommandAcces
 	"get_repo":                         AccessObserve,
 	"get_repo_setup":                   AccessObserve,
 	"get_merge_order":                  AccessObserve,
+	"check_session_moves":              AccessObserve,
+	"peer_message":                     AccessControl,
 	"update_repo":                      AccessControl,
 	"get_daemon_settings":              AccessObserve,
 	"update_daemon_settings":           AccessControl,

@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { test } from 'node:test'
+import '../test-infra/undeclared-api-url.mjs'
+import { tempDir } from '../test-infra/test-tmpdir.mjs'
 import { notifyWorkflowFailure } from './notify-workflow-failure.mjs'
 
 function fixture({ existing = false, missingLabel = false, jobsFail = false, replies = {} } = {}) {
@@ -172,7 +176,9 @@ test('rejects an unsuccessful Linear mutation', async () => {
   await assert.rejects(notifyWorkflowFailure(f.options), /Linear issue creation failed/)
 })
 
-test('requests follow LINEAR_API_ENDPOINT', () => {
+function notifyFrom(t, { config, endpoint }) {
+  const cwd = tempDir('notify-endpoint-', t)
+  writeFileSync(join(cwd, '.boss-skills.json'), JSON.stringify(config))
   const module = JSON.stringify(new URL('./notify-workflow-failure.mjs', import.meta.url).href)
   const script = `
     import { notifyWorkflowFailure } from ${module}
@@ -181,13 +187,30 @@ test('requests follow LINEAR_API_ENDPOINT', () => {
       urls.push(url)
       throw new Error('stop after the first request')
     }
-    await notifyWorkflowFailure({ apiKey: 'k', teamKey: 'T', fetch }).catch(() => {})
-    process.stdout.write(JSON.stringify(urls))
+    const error = await notifyWorkflowFailure({ apiKey: 'k', teamKey: 'T', fetch }).catch((e) => e.message)
+    process.stdout.write(JSON.stringify({ urls, error }))
   `
+  return JSON.parse(
+    execFileSync(process.execPath, ['--input-type=module', '-e', script], {
+      cwd,
+      encoding: 'utf8',
+      env: { ...process.env, LINEAR_API_ENDPOINT: endpoint },
+    }),
+  )
+}
+
+test('requests follow LINEAR_API_ENDPOINT, else Linear, else stop when apiUrl is declared', (t) => {
+  const undeclared = { trackerConfig: { linear: { team: 'Team' } } }
+  const declared = { trackerConfig: { linear: { apiUrl: 'https://declared.example.invalid/' } } }
   const endpoint = 'https://tracker.example.invalid/graphql'
-  const output = execFileSync(process.execPath, ['--input-type=module', '-e', script], {
-    encoding: 'utf8',
-    env: { ...process.env, LINEAR_API_ENDPOINT: endpoint },
-  })
-  assert.deepEqual(JSON.parse(output), [endpoint])
+
+  assert.deepEqual(notifyFrom(t, { config: undeclared, endpoint: '' }).urls, [
+    'https://api.linear.app/graphql',
+  ])
+  assert.deepEqual(notifyFrom(t, { config: undeclared, endpoint }).urls, [endpoint])
+  assert.deepEqual(notifyFrom(t, { config: declared, endpoint }).urls, [endpoint])
+
+  const refused = notifyFrom(t, { config: declared, endpoint: '' })
+  assert.deepEqual(refused.urls, [])
+  assert.match(refused.error, /apiUrl.*LINEAR_API_ENDPOINT/)
 })

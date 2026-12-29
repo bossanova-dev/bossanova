@@ -39,5 +39,7 @@ func TestStubRunnerConformance(t *testing.T) {
 		bossanovav1.AgentRunnerService_ReadQuestionMenu_FullMethodName,
 		bossanovav1.AgentRunnerService_TallyAgentRunUsage_FullMethodName,
 		bossanovav1.AgentRunnerService_ListRecentWorkDirs_FullMethodName,
+		bossanovav1.AgentRunnerService_ExportConversation_FullMethodName,
+		bossanovav1.AgentRunnerService_ImportConversation_FullMethodName,
 	}})
 }

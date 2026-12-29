@@ -13,6 +13,7 @@ func TestAgentRunnerConformance(t *testing.T) {
 		Name:   s.runner.agent.Name,
 		Client: agentrunnertest.Serve(t, s),
 		Unsupported: []string{
+			bossanovav1.AgentRunnerService_ExportConversation_FullMethodName, bossanovav1.AgentRunnerService_ImportConversation_FullMethodName,
 			bossanovav1.AgentRunnerService_PreflightHeadlessRun_FullMethodName,
 			bossanovav1.AgentRunnerService_ProbeRateLimit_FullMethodName,
 			bossanovav1.AgentRunnerService_MaterializeAgentAccount_FullMethodName,

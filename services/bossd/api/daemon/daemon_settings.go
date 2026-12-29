@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"unicode"
@@ -174,6 +175,56 @@ func applyDaemonScalars(settings *config.Settings, update *pb.DaemonSettingsUpda
 		}
 		config.SetEncryptionRequired(settings, true)
 	}
+	if err := applyPlanLeft(&settings.PlanLeft, update); err != nil {
+		return err
+	}
+	return applySleepMove(settings, update)
+}
+
+func applyPlanLeft(settings *config.PlanLeft, update *pb.DaemonSettingsUpdate) error {
+	const hour = 3600
+	if update.ShouldOfferPlanLeft != nil {
+		settings.Offer = update.ShouldOfferPlanLeft
+	}
+	for _, number := range []struct {
+		name     string
+		value    *int32
+		min, max int
+		// unit is how much of the value one of the setting is.
+		unit int
+		to   **int
+	}{
+		{"plan_left_keep_percent", update.PlanLeftKeepPercent, 0, 90, 1, &settings.KeepPercent},
+		{"plan_left_start_seconds", update.PlanLeftStartSeconds, hour, 72 * hour, hour, &settings.StartHours},
+		{"plan_left_max_waiting_pr_count", update.PlanLeftMaxWaitingPrCount, 0, 1000, 1, &settings.MaxWaitingPRs},
+	} {
+		if number.value == nil {
+			continue
+		}
+		value := int(*number.value)
+		if value < number.min || value > number.max {
+			return fmt.Errorf("%s must be between %d and %d", number.name, number.min, number.max)
+		}
+		value /= number.unit
+		*number.to = &value
+	}
+	return nil
+}
+
+func applySleepMove(settings *config.Settings, update *pb.DaemonSettingsUpdate) error {
+	if update.SleepTargetDaemonId != nil {
+		target := strings.TrimSpace(update.GetSleepTargetDaemonId())
+		if strings.ContainsFunc(target, unicode.IsControl) || len(target) > maxDaemonNameRunes {
+			return errors.New("sleep_target_daemon_id is not the id of a computer")
+		}
+		settings.SleepMove.DaemonID = target
+	}
+	if update.ShouldKeepCopyReady != nil {
+		settings.SleepMove.KeepCopyReady = update.ShouldKeepCopyReady
+	}
+	if update.ShouldComeBack != nil {
+		settings.SleepMove.ComeBack = update.GetShouldComeBack()
+	}
 	return nil
 }
 
@@ -267,19 +318,27 @@ func validDaemonWorktreeBaseDir(raw string) (string, error) {
 
 func (s *Server) daemonSettingsToProto(settings config.Settings) *pb.DaemonSettings {
 	out := &pb.DaemonSettings{
-		DaemonName:               settings.DaemonName,
-		WorktreeBaseDir:          settings.WorktreeBaseDir,
-		PollIntervalSeconds:      clampInt32(settings.PollIntervalSeconds),
-		ShouldDisplayOpenPorts:   settings.DisplayOpenPorts,
-		IsNotificationsEnabled:   config.NotificationsEnabled(settings),
-		DefaultAgent:             settings.DefaultAgent,
-		IsAccountRotationEnabled: settings.ManagedAccounts.ManagedAgentAccountsEnabled(),
-		IsProofPagesEnabled:      settings.ProofUpload.PagesAllowed(),
-		HasOwnProofBucket:        settings.ProofUpload.Bucket != "",
-		IsErrorTrackingEnabled:   settings.ErrorTrackingEnabled,
-		IsEventTracingEnabled:    settings.EventTracingEnabled,
-		CloudControl:             cloudControlToProto(config.MachineCloudControl(settings)),
-		IsEncryptionRequired:     config.ResolveEncryptionRequired(settings),
+		DaemonName:                settings.DaemonName,
+		WorktreeBaseDir:           settings.WorktreeBaseDir,
+		PollIntervalSeconds:       clampInt32(settings.PollIntervalSeconds),
+		ShouldDisplayOpenPorts:    settings.DisplayOpenPorts,
+		IsNotificationsEnabled:    config.NotificationsEnabled(settings),
+		DefaultAgent:              settings.DefaultAgent,
+		IsAccountRotationEnabled:  settings.ManagedAccounts.ManagedAgentAccountsEnabled(),
+		IsProofPagesEnabled:       settings.ProofUpload.PagesAllowed(),
+		HasOwnProofBucket:         settings.ProofUpload.Bucket != "",
+		IsErrorTrackingEnabled:    settings.ErrorTrackingEnabled,
+		IsEventTracingEnabled:     settings.EventTracingEnabled,
+		CloudControl:              cloudControlToProto(config.MachineCloudControl(settings)),
+		IsEncryptionRequired:      config.ResolveEncryptionRequired(settings),
+		SleepTargetDaemonId:       settings.SleepMove.DaemonID,
+		ShouldKeepCopyReady:       settings.SleepMove.KeepsCopy(),
+		ShouldComeBack:            settings.SleepMove.ComeBack,
+		ShouldOfferPlanLeft:       settings.PlanLeft.ShouldOffer(),
+		PlanLeftKeepPercent:       clampInt32(settings.PlanLeft.Keep()),
+		PlanLeftStartSeconds:      clampInt32(settings.PlanLeft.Hours() * 3600),
+		PlanLeftMaxWaitingPrCount: clampInt32(settings.PlanLeft.WaitingPRs()),
+		IsSleepSupported:          runtime.GOOS == "darwin",
 	}
 	added := map[string]string{}
 	for _, a := range config.ACPAgents(settings) {

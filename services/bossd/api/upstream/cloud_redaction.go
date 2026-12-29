@@ -135,6 +135,10 @@ func (r *cloudRedactor) redactContent(ctx context.Context, obj proto.Message) bo
 		scope, known := r.errorScope(ctx)
 		sealContent(r, value, scope, known, commandErrorIdentityFields)
 		return true
+	case *pb.PeerMessage:
+		// The mover seals its own messages. One that is not sealed never leaves.
+		value.SentAt, value.Request, value.Answer = nil, nil, nil
+		return true
 	case *pb.GetChatTranscriptResponse:
 		if r.scopePrivate(ctx) {
 			value.Messages = nil
@@ -450,10 +454,11 @@ func (r *cloudRedactor) sealRepoSettings(ctx context.Context, settings *pb.RepoS
 	if !redact {
 		return
 	}
-	projection := &pb.Repo{Id: settings.GetId(), SetupScript: settings.SetupScript, ServeScript: settings.ServeScript, SealedBody: settings.GetSealedBody()}
+	projection := &pb.Repo{Id: settings.GetId(), SetupScript: settings.SetupScript, ServeScript: settings.ServeScript, MergeRules: settings.GetMergeRules(), SealedBody: settings.GetSealedBody()}
 	sealed := sealEgress(projection, repoIdentityFields, key, ref, ready)
 	settings.SetupScript = nil
 	settings.ServeScript = nil
+	settings.MergeRules = nil
 	settings.SealedBody = sealed.GetSealedBody()
 }
 

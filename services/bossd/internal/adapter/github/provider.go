@@ -78,6 +78,8 @@ type Provider struct {
 	// user's is quotas. See quotaCacheFor.
 	installQuotasMu sync.Mutex
 	installQuotas   map[string]*quotaCache
+	// logins holds the login MyLogin read, by host.
+	logins sync.Map
 	// rateLimitLog logs each best-effort read's quota refusal once per window.
 	rateLimitLog vcs.RateLimitLog
 }
@@ -944,7 +946,7 @@ const openPRListQuery = `query($owner: String!, $name: String!, $cursor: String)
     pullRequests(states: OPEN, first: 100, after: $cursor, orderBy: {field: CREATED_AT, direction: DESC}) {
       pageInfo { hasNextPage endCursor }
       nodes {
-        number title headRefName baseRefName headRefOid state isDraft createdAt updatedAt author { login __typename }
+        number title headRefName baseRefName headRefOid state isDraft isCrossRepository createdAt updatedAt author { login __typename }
         authorship: commits(first: 10) {
           totalCount
           nodes { commit { authors(first: 5) { totalCount nodes { email user { login } } } } }

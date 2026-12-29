@@ -71,3 +71,19 @@ Agents can ask to be woken when something happens to a pull request. See [GitHub
 ## A pull request that is already open {#existing}
 
 Choose **Existing pull request** when you [start a session](/sessions/start). The agent works on that branch. To only have it checked, and leave the branch alone, add `--verify-only`.
+
+## Look after pull requests from other tools {#outside}
+
+You don't have to start your work in Bossanova. If you have open pull requests in a project that no session made, the Sessions page offers once to look after them. After **Look after them**, each gets a session within a few minutes, and so does every one you open later. With **Choose which**, only those you pick do.
+
+Bossanova then fixes failing checks and conflicts, and has another agent check the change and write a review page. You go on in the tool you like.
+
+- **It waits 10 minutes after a push** that it didn't make, so two agents never work on one branch.
+- **Pull before you go on.** A conflict is solved with a rebase, so the branch on GitHub can be ahead of yours or rewritten. Bossanova never overwrites a commit that it hasn't seen.
+- **It never merges them by itself** and never ends a draft, whatever [your merge rules](/sessions/review-pages#auto-merge) say.
+- **It leaves some alone:** pull requests from forks and bots, and drafts unless you change that.
+- **Archive the session** to stop for one pull request. Bossanova doesn't pick it up again.
+
+Its session works in a copy of its own, and your checkout stays as it is. Such a session can't be [moved to another computer](/computers/move) or stacked on another.
+
+If the project is on several of your computers, one of them does the work. The settings are under **Opened outside Bossanova** in the project's settings. See [Project settings](/reference/repository-settings#outside).

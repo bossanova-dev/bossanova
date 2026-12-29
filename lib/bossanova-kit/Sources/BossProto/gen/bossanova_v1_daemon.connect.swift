@@ -944,6 +944,25 @@ public protocol Bossanova_V1_DaemonServiceClientInterface: Sendable {
     @available(iOS 13, *)
     func `runMergeOrder`(request: Bossanova_V1_RunMergeOrderRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_RunMergeOrderResponse>
 
+    /// CheckSessionMoves says which sessions of this computer could go on on
+    /// another one of the same person, and why the others could not.
+    @available(iOS 13, *)
+    func `checkSessionMoves`(request: Bossanova_V1_CheckSessionMovesRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_CheckSessionMovesResponse>
+
+    /// MoveSessionToComputer moves a session to another computer of the same person: its
+    /// branch, uncommitted files and conversations. Its agents stop here and go on
+    /// there. It answers once the other computer has agreed, with the session on
+    /// its way; Session.move follows it. Until the other computer is ready to go
+    /// on, nothing has changed here and any failure leaves the session as it was.
+    @available(iOS 13, *)
+    func `moveSessionToComputer`(request: Bossanova_V1_MoveSessionToComputerRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_MoveSessionToComputerResponse>
+
+    /// ReportSleep tells the daemon that its computer is about to sleep, or that it
+    /// woke. Before a sleep it answers once the working sessions have gone to the
+    /// computer chosen for that, or when there is no more time to wait.
+    @available(iOS 13, *)
+    func `reportSleep`(request: Bossanova_V1_ReportSleepRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_ReportSleepResponse>
+
     /// GetDaemonSoftware reports the version this daemon runs, the newest stable
     /// release, and where an update stands.
     @available(iOS 13, *)
@@ -1878,6 +1897,21 @@ public final class Bossanova_V1_DaemonServiceClient: Bossanova_V1_DaemonServiceC
     }
 
     @available(iOS 13, *)
+    public func `checkSessionMoves`(request: Bossanova_V1_CheckSessionMovesRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_CheckSessionMovesResponse> {
+        return await self.client.unary(path: "/bossanova.v1.DaemonService/CheckSessionMoves", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
+    public func `moveSessionToComputer`(request: Bossanova_V1_MoveSessionToComputerRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_MoveSessionToComputerResponse> {
+        return await self.client.unary(path: "/bossanova.v1.DaemonService/MoveSessionToComputer", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
+    public func `reportSleep`(request: Bossanova_V1_ReportSleepRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_ReportSleepResponse> {
+        return await self.client.unary(path: "/bossanova.v1.DaemonService/ReportSleep", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
     public func `getDaemonSoftware`(request: Bossanova_V1_GetDaemonSoftwareRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_GetDaemonSoftwareResponse> {
         return await self.client.unary(path: "/bossanova.v1.DaemonService/GetDaemonSoftware", idempotencyLevel: .unknown, request: request, headers: headers)
     }
@@ -2098,6 +2132,9 @@ public final class Bossanova_V1_DaemonServiceClient: Bossanova_V1_DaemonServiceC
             public static let removeAgent = Connect.MethodSpec(name: "RemoveAgent", service: "bossanova.v1.DaemonService", type: .unary)
             public static let getMergeOrder = Connect.MethodSpec(name: "GetMergeOrder", service: "bossanova.v1.DaemonService", type: .unary)
             public static let runMergeOrder = Connect.MethodSpec(name: "RunMergeOrder", service: "bossanova.v1.DaemonService", type: .unary)
+            public static let checkSessionMoves = Connect.MethodSpec(name: "CheckSessionMoves", service: "bossanova.v1.DaemonService", type: .unary)
+            public static let moveSessionToComputer = Connect.MethodSpec(name: "MoveSessionToComputer", service: "bossanova.v1.DaemonService", type: .unary)
+            public static let reportSleep = Connect.MethodSpec(name: "ReportSleep", service: "bossanova.v1.DaemonService", type: .unary)
             public static let getDaemonSoftware = Connect.MethodSpec(name: "GetDaemonSoftware", service: "bossanova.v1.DaemonService", type: .unary)
             public static let updateDaemonSoftware = Connect.MethodSpec(name: "UpdateDaemonSoftware", service: "bossanova.v1.DaemonService", type: .unary)
             public static let restartDaemon = Connect.MethodSpec(name: "RestartDaemon", service: "bossanova.v1.DaemonService", type: .unary)

@@ -1210,6 +1210,16 @@
               "usage": "Enable proactively rebasing in-flight session branches when the base advances"
             },
             {
+              "name": "look-after-prs",
+              "type": "string",
+              "usage": "Look after your open pull requests that no session made: all, none, or the numbers of some, comma separated (this computer only)"
+            },
+            {
+              "name": "look-after-steps",
+              "type": "strings",
+              "usage": "What is done for them, comma separated: fix (failing checks and conflicts, pushed to their branches), review, drafts (drafts too), teammates (review other people's, never push); replaces the current list"
+            },
+            {
               "name": "merge-strategy",
               "type": "string",
               "usage": "Set merge strategy (merge, rebase, squash)"
@@ -5141,6 +5151,32 @@
               "name": "tools",
               "type": "",
               "usage": "Include each server's resolved tool names"
+            }
+          ]
+        },
+        {
+          "path": "boss session move",
+          "synopsis": "Move a session to another of your computers",
+          "usage": "boss session move <session-id> [flags]",
+          "long": "Move a session to another of your computers, for example before this one sleeps. Its chats, its commits and its uncommitted files go along, end-to-end encrypted. Its agents stop here and go on there, in the same conversations. Files git ignores go along only when nothing else has them; what a tool makes again is made again there. Both computers have to be online and signed in to the same account. A session that can't move stays as it is, and the command says why. Only Claude Code and Codex conversations can move. Local daemon only.",
+          "flags": [
+            {
+              "name": "check",
+              "type": "",
+              "usage": "only say whether it could move"
+            },
+            {
+              "name": "to",
+              "type": "string",
+              "usage": "the computer to move it to, by name or id"
+            }
+          ],
+          "examples": [
+            {
+              "command": "boss session move abc123 --to build-box"
+            },
+            {
+              "command": "boss session move abc123 --to build-box --check"
             }
           ]
         },
@@ -9700,6 +9736,12 @@
       "entitlement": "FREE_RELAY"
     },
     {
+      "name": "ProxyCheckSessionMoves",
+      "level": "USER",
+      "permission": "sessions:read",
+      "entitlement": "CLOUD"
+    },
+    {
       "name": "ProxyGetMergeOrder",
       "level": "USER",
       "permission": "repos:read",
@@ -10379,6 +10421,12 @@
     },
     {
       "name": "SyncDaemonNotes",
+      "level": "DAEMON",
+      "permission": "none",
+      "entitlement": "NONE"
+    },
+    {
+      "name": "RelayPeerMessage",
       "level": "DAEMON",
       "permission": "none",
       "entitlement": "NONE"

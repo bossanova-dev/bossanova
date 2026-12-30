@@ -15,8 +15,8 @@ func (g *Group) openCmd() *cobra.Command {
 	var printOnly bool
 	cmd := &cobra.Command{
 		Use:   "open <pr>",
-		Short: "Open a pull request's newest proof page, key included, in the browser",
-		Long: "Open the newest hosted proof page for a pull request, with the #k= key that decrypts it.\n" +
+		Short: "Open a pull request's newest review page, key included, in the browser",
+		Long: "Open the newest hosted review page for a pull request, with the #k= key that decrypts it.\n" +
 			"The key is read from the daemon that published the page; when this machine did not publish it,\n" +
 			"the newest proof URL is read from the pull request's proof note through gh.",
 		Args: cobra.ExactArgs(1),
@@ -43,7 +43,7 @@ func (g *Group) runOpen(cmd *cobra.Command, prArg, repoPath string, printOnly bo
 	if daemonErr != nil {
 		noteURL, noteErr := g.options.ReadProofNote(cmd.Context(), dir, pr)
 		if noteErr != nil {
-			return fmt.Errorf("no proof page for PR #%d: %w; the PR's proof note: %w", pr, daemonErr, noteErr)
+			return fmt.Errorf("no review page for PR #%d: %w; the PR's proof note: %w", pr, daemonErr, noteErr)
 		}
 		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "%s, so this is the newest proof URL from PR #%d's proof note.\n", fallbackReason(daemonErr), pr)
 		pageURL = noteURL
@@ -53,9 +53,9 @@ func (g *Group) runOpen(cmd *cobra.Command, prArg, repoPath string, printOnly bo
 		return nil
 	}
 	if err := g.options.OpenBrowser(pageURL); err != nil {
-		return fmt.Errorf("open the proof page in a browser: %w (run with --print to get the URL)", err)
+		return fmt.Errorf("open the review page in a browser: %w (run with --print to get the URL)", err)
 	}
-	_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Opened the proof page for PR #%d.\n", pr)
+	_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Opened the review page for PR #%d.\n", pr)
 	return nil
 }
 
@@ -83,10 +83,10 @@ func (g *Group) daemonPageLink(cmd *cobra.Command, dir string, pr int32) (string
 func fallbackReason(err error) string {
 	switch {
 	case rpcerr.KindOf(err) == rpcerr.NotFound:
-		return "This machine did not publish the proof page"
+		return "This machine did not publish the review page"
 	case errors.Is(err, errNotRegistered):
 		return "The checkout is not registered with the daemon"
 	default:
-		return fmt.Sprintf("The daemon could not give the proof page link (%v)", err)
+		return fmt.Sprintf("The daemon could not give the review page link (%v)", err)
 	}
 }

@@ -80,6 +80,7 @@ Bossanova then fixes failing checks and conflicts, and has another agent check t
 
 - **It waits 10 minutes after a push** that it didn't make, so two agents never work on one branch.
 - **Pull before you go on.** A conflict is solved with a rebase, so the branch on GitHub can be ahead of yours or rewritten. Bossanova never overwrites a commit that it hasn't seen.
+- **It waits for the chat that wrote it.** When a chat in Bossanova opened the pull request, its card names that chat and opens it. The card stays under Working while the chat works, and says **Merge** once the chat has been quiet for 10 minutes.
 - **It never merges them by itself** and never ends a draft, whatever [your merge rules](/sessions/review-pages#auto-merge) say.
 - **It leaves some alone:** pull requests from forks and bots, and drafts unless you change that.
 - **Archive the session** to stop for one pull request. Bossanova doesn't pick it up again.

@@ -96,6 +96,7 @@ go_test(
         "login_test.go",
         "main_test.go",
         "mcpsurface_test.go",
+        "mention_test.go",
         "models_test.go",
         "permission_policy_test.go",
         "probe_test.go",

@@ -258,7 +258,10 @@ func (s *Server) ProbeRateLimit(ctx context.Context, req *bossanovav1.ProbeRateL
 
 func (s *Server) TranscriptExists(_ context.Context, req *bossanovav1.TranscriptExistsRequest) (*bossanovav1.TranscriptExistsResponse, error) {
 	path, ok := s.store.transcriptPath(req.GetAgentSessionId())
-	return &bossanovav1.TranscriptExistsResponse{Exists: ok && agentruntime.NonEmptyFile(path)}, nil
+	if !ok || !agentruntime.NonEmptyFile(path) {
+		return &bossanovav1.TranscriptExistsResponse{}, nil
+	}
+	return agentruntime.JSONLTranscriptFound(req, path, lineTime)
 }
 
 func (s *Server) ReadTranscript(_ context.Context, req *bossanovav1.ReadTranscriptRequest) (*bossanovav1.ReadTranscriptResponse, error) {

@@ -174,13 +174,15 @@ struct SessionsScreen: View {
           GroupHeader(
             group: g, glyph: g.phoneGlyph(grouping),
             isFiltered: model.isFiltered, isFolded: folded.contains(g.id),
-            catchUp: g.id == asking ? { model.beginCatchUp(CatchUp(groups).ids) } : nil,
-            mergeOrder: g.id == asking && model.canChangeStacks && !MergePlace.all(in: g.sessions).isEmpty
-              ? { model.isMergeOrderShown = true } : nil
+            catchUp: g.id == asking ? { model.beginCatchUp(CatchUp(groups).ids) } : nil
           ) {
             moving { if folded.remove(g.id) == nil { folded.insert(g.id) } }
           }
           .listLine(top: Scale.sp6, bottom: Scale.sp6)
+          let ready = MergePlace.readyCount(in: g.sessions)
+          if g.id == asking, model.canChangeStacks, ready > 0, !folded.contains(g.id) {
+            MergeOrderLine(count: ready) { model.isMergeOrderShown = true }.listLine(bottom: Scale.sp6)
+          }
         }
         ForEach(lines(g)) { line($0) }
       }
@@ -227,9 +229,9 @@ struct SessionsScreen: View {
   func sessionRow(_ s: Session, crumb: SessionFamily?, isIndented: Bool) -> some View {
     let gap = s.ask == nil ? 0 : Scale.sp4
     return SessionRow(session: s, model: model, crumb: crumb)
-      .modifier(PressableRow { model.selectedSessionID = s.id })
+      .modifier(PressableRow { model.openRow(s) })
       .accessibilityAddTraits(.isButton)
-      .accessibilityAction { model.selectedSessionID = s.id }
+      .accessibilityAction { model.openRow(s) }
       .contentShape(.contextMenuPreview, .rect(cornerRadius: Phone.card, style: .continuous))
       .contextMenu { SessionMenu(session: s, model: model).plainMenu() }
       .swipeActions(edge: .leading, allowsFullSwipe: true) {
@@ -462,26 +464,11 @@ struct GroupHeader: View {
   let isFolded: Bool
   /// Starts Catch up, on the one heading that offers it.
   var catchUp: (() -> Void)?
-  /// Opens the merge order, once a repository has more than one pull request to merge.
-  var mergeOrder: (() -> Void)?
   let toggle: () -> Void
 
   var body: some View {
     HStack(spacing: Scale.sp8) {
       name
-      if let mergeOrder {
-        Button(action: mergeOrder) {
-          Text("Merge order")
-            .font(Face.miniMedium)
-            .foregroundStyle(Palette.title)
-            .padding(.horizontal, Scale.sp12)
-            .frame(height: Scale.sp28)
-            .overlay(Capsule().strokeBorder(Token.border2))
-            .reach(8, 4)
-        }
-        .buttonStyle(.plain)
-        .fixedSize()
-      }
       if let catchUp {
         Button(action: catchUp) {
           Text("Catch up")
@@ -532,6 +519,49 @@ struct GroupHeader: View {
   }
 }
 
+/// Over what needs the person, once a repository has more than one pull request to merge: how many
+/// are ready, and the way to their order.
+struct MergeOrderLine: View {
+  let count: Int
+  let open: () -> Void
+
+  var body: some View {
+    Button(action: open) {
+      HStack(spacing: Scale.sp8) {
+        StatusGlyph(kind: .merge)
+        Text("\(count) ready to merge").foregroundStyle(Palette.body)
+        Spacer(minLength: Scale.sp8)
+        Text("Merge order").fontWeight(.medium).foregroundStyle(Palette.title)
+        Image(web: .caretR, size: Scale.iconMd).foregroundStyle(Palette.secondary)
+      }
+      .font(Face.small)
+      .padding(.horizontal, Scale.sp16)
+      .frame(minHeight: Phone.target)
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.row)
+    .overlay(RoundedRectangle(cornerRadius: Phone.card, style: .continuous).strokeBorder(Token.border2))
+  }
+}
+
+/// The chat that wrote a pull request.
+struct BuilderChip: View {
+  let name: String
+
+  var body: some View {
+    HStack(spacing: Scale.sp4) {
+      Image(web: .chat, size: Scale.iconMd)
+      Text(name).lineLimit(1)
+    }
+    .font(Face.mini)
+    .foregroundStyle(Palette.secondary)
+    .padding(.horizontal, Scale.sp8)
+    .padding(.vertical, Scale.sp2)
+    .overlay(Capsule().strokeBorder(Token.border2))
+    .accessibilityLabel("Built in \(name)")
+  }
+}
+
 /// A session in the list. One that asks nothing is a single line: its confidence where shown, its
 /// title, its status and its age. One that needs the person is a card saying its kind, its title,
 /// why, where, and its one action (SessionRow.css under 640px).
@@ -552,7 +582,9 @@ struct SessionRow: View {
     LineItem(title: session.displayTitle, pill: StatusPill(session.status), age: age) {
       confidence
     } detail: {
-      if session.hasActiveChat { LastStepLine(sessionID: session.id, model: model) }
+      if session.isBeingBuilt, let builder = session.prBuilder {
+        Text("Being built in \(builder.chatName)").font(Face.mini).foregroundStyle(Palette.secondary).lineLimit(1)
+      } else if session.hasActiveChat { LastStepLine(sessionID: session.id, model: model) }
       if let crumb { ParentCrumb(family: crumb) }
       waiting
     }
@@ -590,7 +622,9 @@ struct SessionRow: View {
       HStack(alignment: .top, spacing: Scale.sp12) {
         VStack(alignment: .leading, spacing: Scale.sp6) {
           Text(session.displayTitle).font(Face.body.weight(.semibold)).foregroundStyle(Palette.title).lineLimit(2)
-          if !session.needLine.isEmpty { Text(session.needLine).font(Face.small).foregroundStyle(Palette.body).lineLimit(3) }
+          let need = session.needLine(now: now, short: true)
+          if !need.isEmpty { Text(need).font(Face.small).foregroundStyle(Palette.body).lineLimit(3) }
+          if let builder = session.prBuilder, !builder.name.isEmpty { BuilderChip(name: builder.chatName) }
           if let crumb { ParentCrumb(family: crumb) }
           waiting
         }

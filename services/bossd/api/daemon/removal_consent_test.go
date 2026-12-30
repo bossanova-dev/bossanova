@@ -20,7 +20,7 @@ import (
 	"github.com/recurser/bossd/internal/domain"
 )
 
-// A file git ignores that somebody wrote by hand: it exists nowhere else.
+// A file somebody wrote and never committed: it exists nowhere else.
 const handWritten = ".claude/scratch/notes.md"
 
 func (w autoArchiveWorld) removeSession(shouldDiscardFiles bool) error {

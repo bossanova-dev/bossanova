@@ -604,10 +604,10 @@ func (s *SQLiteSessionStore) MarkResurrected(ctx context.Context, id string) (bo
 // up sessions whose driving autopilot goroutines were lost during a daemon
 // restart.
 //
-// Quick chats (is_quick_chat = 1) are excluded: they have no branch and no
-// PR lifecycle to enter (BOS-1514). A surviving quick chat stays in
-// ImplementingPlan, and the stranded-cron sweep (reconcile_cron.go, whose
-// strandedReapStates include ImplementingPlan) reaps a dead cron one.
+// Quick chats are excluded: they have no branch and no PR lifecycle to enter
+// (BOS-1514). Unattended runs (cron, tmux_unattended, detached) are excluded
+// too: they survive a restart in their own panes and finalize only from
+// ImplementingPlan, so advancing one would leave its work unpushed.
 func (s *SQLiteSessionStore) MarkOrphansArchived(ctx context.Context) (int64, error) {
 	now := sqlutil.TimeNow()
 	res, err := sqlcgen.New(s.db).UpdateSessionAdvanceOrphanedSessions(ctx, sqlcgen.UpdateSessionAdvanceOrphanedSessionsParams{

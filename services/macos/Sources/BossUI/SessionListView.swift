@@ -174,6 +174,9 @@ public struct SessionListView: View {
   /// A group's band and its rows: folded, none, or a parent group's that need the person.
   func section(_ g: ListGroup) -> some View {
     Section {
+      if isNeedsYou(g), !folded.contains(g.id) {
+        MergeOrderLine(sessions: g.sessions, model: model).padding(.horizontal, Scale.sp20).padding(.vertical, Scale.sp6)
+      }
       ForEach(SessionGrouping.lines(items(of: g), isOpen: model.isFamilyOpen)) { line in self.line(line) }
     } header: {
       if !g.isBare {
@@ -184,7 +187,6 @@ public struct SessionListView: View {
           if folded.contains(g.id) { folded.remove(g.id) } else { folded.insert(g.id) }
         } trailing: {
           if isNeedsYou(g) {
-            MergeOrderButton(sessions: g.sessions, model: model)
             CatchUpButton(sessions: g.sessions, model: model)
           }
         }
@@ -227,7 +229,7 @@ public struct SessionListView: View {
       session: s, model: model, isHighlighted: model.highlightedSessionID == s.id, crumb: crumb,
       disclosure: disclosure)
       // A click opens the session, as on the web; the keys only move the highlight.
-      .pressable { model.selectedSessionID = s.id }
+      .pressable { model.openRow(s) }
       .contextMenu { SessionMenu(session: s, model: model) }
       .modifier(SwipeableRow(session: s, swipe: swipe))
   }
@@ -460,7 +462,7 @@ struct SessionRow: View {
   }
 
   var askText: some View {
-    let reason = session.needLine
+    let reason = session.needLine(now: now)
     let age = model.properties.contains(.updated) ? RelativeTime.rowAge(session.updatedAt, now: now) : ""
     let place = [session.reference(showingRepository: model.properties.contains(.repository)), age]
       .filter { !$0.isEmpty }.joined(separator: " · ")

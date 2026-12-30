@@ -57,6 +57,8 @@ public struct RootView: View {
     if let id = model.selectedSessionID {
       detail(id)
         .toolbar(removing: .title)
+        .modifier(LeavesReply(model: model))
+        .onChange(of: model.detailTab) { model.hasLeftReply = false }
         .background(
           UnclaimedKeys { sessionKey($0, id: id) } cancel: {
             // A field's own Esc stays the field's, as on the web.
@@ -71,9 +73,11 @@ public struct RootView: View {
 
   /// The web's single keys on an open session, wherever the keyboard sits in the page: each
   /// action's key, and ← back to the list, as Esc is. A held key acts once, as on the web. While a
-  /// chat shows, characters are typing and go to its box.
+  /// chat shows, characters are typing and go to its box, until the person leaves it. Those that
+  /// follow the shown chat changing by itself are dropped.
   func sessionKey(_ event: NSEvent, id: String) -> Bool {
-    if StrayTyping.take(event) { return true }
+    if StrayTyping.drop(event, model: model) { return true }
+    if !model.hasLeftReply, StrayTyping.take(event) { return true }
     let modifiers = event.modifierFlags.intersection([.command, .control, .option, .shift])
     if modifiers.isEmpty, event.keyCode == kVK_LeftArrow {
       model.selectedSessionID = nil

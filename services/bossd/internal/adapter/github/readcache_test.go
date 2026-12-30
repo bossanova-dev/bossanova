@@ -260,6 +260,7 @@ func TestReserveReadDoesNotJoinRefusedStandardFlight_Callbacks_AC222201(t *testi
 	clock := newFakeClock()
 	var p *Provider
 	probing := make(chan struct{})
+	standardDone := make(chan struct{})
 	var holdFirstProbe sync.Once
 	gh := &scriptedGH{reply: func(args []string) (string, error) {
 		switch {
@@ -277,6 +278,9 @@ func TestReserveReadDoesNotJoinRefusedStandardFlight_Callbacks_AC222201(t *testi
 		case isRESTCall(args):
 			return "", &rateLimitedError{quota: quotaCore}
 		case isPRView(args):
+			// Both tiers share the cached entry, so a reserve read that stores
+			// its value first would answer the standard read from the cache.
+			<-standardDone
 			return draftPRView, nil
 		}
 		return "", fmt.Errorf("unexpected gh call %v", args)
@@ -288,7 +292,10 @@ func TestReserveReadDoesNotJoinRefusedStandardFlight_Callbacks_AC222201(t *testi
 
 	var standardErr error
 	var done sync.WaitGroup
-	done.Go(func() { _, standardErr = p.GetPRStatus(standard, "o/r", 7) })
+	done.Go(func() {
+		defer close(standardDone)
+		_, standardErr = p.GetPRStatus(standard, "o/r", 7)
+	})
 	<-probing
 	status, err := p.GetPRStatus(reserve, "o/r", 7)
 	done.Wait()

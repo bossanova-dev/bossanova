@@ -21286,7 +21286,7 @@ func (x *UploadEvidenceResponse) GetHostedLimits() *HostedProofPageLimits {
 	return nil
 }
 
-// HostedProofPageLimits are bosso's page-shape limits for a hosted proof page.
+// HostedProofPageLimits are bosso's page-shape limits for a hosted review page.
 // A zero field is a limit bosso has not reported.
 type HostedProofPageLimits struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -24440,7 +24440,7 @@ func (x *PostProofCheckRunResponse) GetIsCreated() bool {
 	return false
 }
 
-// MintHostedProofViewLinkRequest names one pull request's hosted proof page.
+// MintHostedProofViewLinkRequest names one pull request's hosted review page.
 type MintHostedProofViewLinkRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The repository's canonical origin URL (https://github.com/owner/name).
@@ -24700,7 +24700,7 @@ func (x *GetProofPageLinkRequest) GetPrNumber() int32 {
 	return 0
 }
 
-// GetProofPageLinkResponse is the newest hosted proof page this daemon
+// GetProofPageLinkResponse is the newest hosted review page this daemon
 // published for the pull request.
 type GetProofPageLinkResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`

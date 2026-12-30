@@ -18,6 +18,15 @@ func (s *Server) stuckWaitFix(ctx context.Context, p *pb.Session, d attentionDep
 	if p.GetPrNumber() == 0 || !pr.Open || p.GetDisplayStatus() == pb.DisplayStatus_DISPLAY_STATUS_NEEDS_HUMAN || (!pr.Draft && p.GetPrMergeable() && pr.Checks == displaystatus.WaitChecksGreen) || agentWorking || s.repairLease.Active(p.GetId()) || s.repairQueued(p.GetId()) || s.githubCallbacks == nil {
 		return nil
 	}
+	// A repair starts only once the session's chat has been quiet for some
+	// minutes, and until then nobody has to do anything.
+	//
+	// No dated apiversion bump: this stops a false FIX for the version-skewed
+	// TUI and web, which a down-convert would bring back. See
+	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+	if d.repairLoaded && s.repairArmed(d) {
+		return nil
+	}
 	if d.display != nil && (d.display.SettingUp || d.display.Merging) {
 		return nil
 	}

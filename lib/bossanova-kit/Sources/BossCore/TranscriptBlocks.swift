@@ -174,16 +174,28 @@ public enum TranscriptFolding {
     return time(String(stamp)) ?? stamp.lastIndex(of: "-").flatMap { time(String(stamp[..<$0])) }
   }
 
-  /// The block the new part starts at: the first the agent or an event added after `since`. What
-  /// the person said is not news to them. Nil when it would stand over the whole conversation,
-  /// which marks nothing.
+  /// When a block that can be news was written. What the person said is not news to them, and a
+  /// fold of work shows nothing to read yet.
+  static func newsAt(_ block: TranscriptBlock) -> Date? {
+    switch block {
+    case .user, .work: nil
+    default: writtenAt(block)
+    }
+  }
+
+  /// When the newest block that can be news was written.
+  public static func newestNews(_ blocks: [TranscriptBlock]) -> Date? {
+    blocks.reversed().lazy.compactMap(newsAt).first
+  }
+
+  /// The block the new part starts at: the first the agent or an event added after `since`, or the
+  /// work since then that led to it. Nil when it would stand over the whole conversation, which
+  /// marks nothing.
   public static func firstNew(_ blocks: [TranscriptBlock], since: Date?) -> String? {
     guard let since else { return nil }
-    let at = blocks.firstIndex { block in
-      if case .user = block { return false }
-      return writtenAt(block).map { $0 > since } ?? false
-    }
-    return at.flatMap { $0 > 0 ? blocks[$0].id : nil }
+    guard var at = blocks.firstIndex(where: { newsAt($0).map { $0 > since } ?? false }), at > 0 else { return nil }
+    if case .work = blocks[at - 1], let began = writtenAt(blocks[at - 1]), began > since { at -= 1 }
+    return at > 0 ? blocks[at].id : nil
   }
 
   /// "45s", "3m 10s", "41m", "1h 05m": how long a fold of work took.

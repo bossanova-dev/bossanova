@@ -582,6 +582,11 @@ func TestE2E_RestartRecovery_AdvanceOrphanedSessions(t *testing.T) {
 
 	sessionID, _ := h.SeedSessionInState(t, ctx, repoID,
 		pb.SessionState_SESSION_STATE_IMPLEMENTING_PLAN, "orphan", "no workflow")
+	// The seed creates a detached run; this is the attended session's case.
+	attended := false
+	if _, err := h.Sessions.Update(ctx, sessionID, db.UpdateSessionParams{Detach: &attended}); err != nil {
+		t.Fatalf("mark attended: %v", err)
+	}
 
 	// Run the same recovery path the daemon runs at startup.
 	n, err := h.Sessions.MarkOrphansArchived(ctx)

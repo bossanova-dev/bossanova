@@ -66,6 +66,7 @@ go_test(
         "helpers_test.go",
         "launch_test.go",
         "live_test.go",
+        "mention_test.go",
         "pane_test.go",
         "probes_test.go",
         "question_test.go",
@@ -81,6 +82,7 @@ go_test(
         "@com_github_rs_zerolog//:zerolog",
         "@org_golang_google_grpc//codes",
         "@org_golang_google_grpc//status",
+        "@org_golang_google_protobuf//types/known/timestamppb",
     ],
 )
 

@@ -9,6 +9,7 @@ import (
 	"connectrpc.com/connect"
 
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
+	"github.com/recurser/bossalib/kit/vcs"
 	"github.com/recurser/bossalib/models"
 	"github.com/recurser/bossd/internal/domain"
 	"github.com/recurser/bossd/internal/status"
@@ -72,6 +73,11 @@ func TestAPullRequestIsReadyOnceItsChatFinished_Sessions_AC565402(t *testing.T) 
 	builder := sess.GetPrBuilder()
 	if a := sess.GetAttention(); a.GetKind() != pb.AttentionKind_ATTENTION_KIND_MERGE || a.GetSentence() != "2 checks passed" || !slices.Contains(order, 3) {
 		t.Errorf("once finished: %v, merge order %v; want it ready to merge", a, order)
+	}
+
+	srv.displayTracker.Set("c", vcs.DisplayInfo{Status: vcs.DisplayStatusMerged})
+	if sess, _ := look(pb.ChatStatus_CHAT_STATUS_WORKING, 0); sess.GetHasActiveChat() || sess.GetAttention().GetKind() != pb.AttentionKind_ATTENTION_KIND_DONE {
+		t.Errorf("merged while the chat works on: %v, active %v; want it done", sess.GetAttention(), sess.GetHasActiveChat())
 	}
 	if builder.GetSessionTitle() != "SO Supervisor" || builder.GetChatTitle() != "searches" || time.Since(builder.GetFinishedAt().AsTime()).Round(time.Minute) != 12*time.Minute {
 		t.Errorf("builder = %v", builder)

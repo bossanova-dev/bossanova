@@ -21,7 +21,7 @@ mcp="archive_session"
 | The session's folder | Deleted     | Deleted                                                                  |
 | Pull request         | Not touched | Not touched                                                              |
 
-If the folder has something that exists nowhere else, Bossanova asks first and names the first file. That covers changes you haven't committed and files that git ignores but nothing can make again. Choose **Keep session** or **Archive anyway**.
+If the folder has something that exists nowhere else, Bossanova asks first and names the first file. That covers changes you haven't committed and new files that git doesn't ignore. Choose **Keep session** or **Archive anyway**. Files that git ignores are deleted without asking, including a `.env` you edited there. So is another git worktree inside an ignored folder, such as `.worktrees/`, along with its uncommitted files, even if it's locked.
 
 <CommandTabs cli="boss archive <session-id> --discard-files" mcp="archive_session" mcpArgs={`{
   "id": "<session-id>",
@@ -29,7 +29,7 @@ If the folder has something that exists nowhere else, Bossanova asks first and n
   "confirm": true
 }`} />
 
-What counts as such a file, and how to list files that don't, is under [Worktrees](/concepts/worktrees#ask).
+What counts as such a file, and what doesn't, is under [Worktrees](/concepts/worktrees#ask).
 
 ## Bring one back {#restore}
 

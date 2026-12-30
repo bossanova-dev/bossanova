@@ -115,8 +115,10 @@ func (g *Group) removeCommand() *cobra.Command {
 		Use:   "remove <repo-id>",
 		Short: "Remove a registered repository",
 		Long: "Remove a registered repository and its sessions, and delete their worktrees.\n\n" +
-			"If any session holds files or commits that exist nowhere else, nothing is removed. " +
-			"--discard-files removes the repository anyway.",
+			"If any session holds uncommitted changes, new files git does not ignore or commits that exist nowhere " +
+			"else, nothing is removed. --discard-files removes the repository anyway.\n" +
+			"Files git ignores are deleted with the worktrees without asking, including other git worktrees and " +
+			"clones inside ignored folders.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return g.runRepoRemove(cmd, args[0])

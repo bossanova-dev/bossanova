@@ -2,9 +2,6 @@ package server
 
 import (
 	"context"
-	"os"
-	"path/filepath"
-	"runtime"
 	"testing"
 	"time"
 
@@ -15,8 +12,8 @@ import (
 	"github.com/recurser/bossalib/displaystatus"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/kit/vcs"
-	"github.com/recurser/bossd/internal/adapter/migrate"
 	"github.com/recurser/bossd/internal/db"
+	"github.com/recurser/bossd/internal/dbtest"
 	"github.com/recurser/bossd/internal/status"
 	"github.com/rs/zerolog"
 )
@@ -360,15 +357,7 @@ type demotionStores struct {
 
 func newDemotionStores(t *testing.T) *demotionStores {
 	t.Helper()
-	database, err := db.OpenInMemory()
-	if err != nil {
-		t.Fatalf("open in-memory db: %v", err)
-	}
-	t.Cleanup(func() { _ = database.Close() })
-	_, thisFile, _, _ := runtime.Caller(0)
-	if err := migrate.Run(database, os.DirFS(filepath.Join(filepath.Dir(thisFile), "..", "..", "migrations"))); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
+	database := dbtest.New(t)
 	repos := db.NewRepoStore(database)
 	repo, err := repos.Create(context.Background(), db.CreateRepoParams{
 		DisplayName:       "my-app",

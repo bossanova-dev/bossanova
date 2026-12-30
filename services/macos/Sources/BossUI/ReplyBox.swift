@@ -18,7 +18,7 @@ struct ReplyCompose {
   /// The full-width Send under the box, in place of its round one: what it says for the typed words
   /// and the files ready to go, nil when there is nothing to send.
   var sendLabel: (_ typed: String, _ files: Int) -> String?
-  /// Controls at the start of the box's bar.
+  /// Controls after the paperclip in the box's bar.
   var bar: AnyView?
   /// The chat has no row yet: what the conversation shows meanwhile, and the step the first send
   /// takes to record it, false when it could not.
@@ -42,9 +42,9 @@ struct ReplyBox: View {
   let files: ReplyFiles
   var isSending = false
   var focus: FocusState<Bool>.Binding
-  /// Controls at the start of the bar, as the agent to start a chat on.
+  /// Controls after the paperclip, as the agent to start a chat on.
   var bar: AnyView?
-  /// What comes and goes with the words, after the paperclip so that nothing moves.
+  /// What comes and goes with the words, after those so that nothing moves.
   var barEnd: AnyView?
   /// False where a Send outside the box sends, so the box has no round one.
   var showsSend = true
@@ -82,6 +82,8 @@ struct ReplyBox: View {
         .onSubmit { if !files.isUploading { send() } }
         .startsLineOnShiftReturn()
         .onKeyPress(.escape) {
+          // An input method's own Escape takes back what it is composing, and no more.
+          if fieldEditor()?.hasMarkedText() == true { return .ignored }
           // Focus moves once: unfocusing the box as well as focusing the list leaves it on nothing.
           if let leave { leave() } else { focus.wrappedValue = false }
           return .handled
@@ -94,18 +96,20 @@ struct ReplyBox: View {
       }
       if bar != nil || canAttach || showsSend {
         HStack(spacing: Scale.sp6) {
-          if let bar { bar }
           if canAttach {
             RoundButton(icon: .attach, label: "Attach files", style: .quiet) { isPicking = true }
               .fileImporter(isPresented: $isPicking, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
                 if case .success(let urls) = result { attach(urls) }
               }
           }
+          if let bar { bar }
           if let barEnd { barEnd }
           Spacer()
           if showsSend {
             RoundButton(icon: .up, label: "Send", style: focus.wrappedValue ? .lit : .resting) {
-              if isIdle { focus.wrappedValue = true } else { send() }
+              // The keyboard goes back to the box, so the next reply can be typed, as on the web.
+              focus.wrappedValue = true
+              if !isIdle { send() }
             }
             .disabled(files.isUploading)
             .help(files.isUploading ? "Waiting for files to finish uploading" : "Send")
@@ -124,11 +128,7 @@ struct ReplyBox: View {
           .allowsHitTesting(false)
       }
     }
-    .dropDestination(for: URL.self) { urls, _ in
-      guard canAttach else { return false }
-      attach(urls)
-      return true
-    } isTargeted: { isDropping = $0 && canAttach }
+    .overlay { if canAttach { FileDrop(isTargeted: $isDropping, take: attach) } }
   }
 
   /// Adds the files, and puts the cursor in the message to say what they are about.
@@ -144,6 +144,12 @@ struct ReplyBox: View {
   }
 }
 
+/// The editor of the field holding the keyboard, in the key window or else the one that has it.
+@MainActor func fieldEditor() -> NSTextView? {
+  let windows = [NSApp.keyWindow].compactMap { $0 } + NSApp.windows
+  return windows.lazy.compactMap { $0.firstResponder as? NSTextView }.first(where: \.isFieldEditor)
+}
+
 extension View {
   /// Shift-Return starts a line at the cursor, as on the web. A multi-line field's editor turns it
   /// into the same insert-newline command as Return, which SwiftUI answers with `onSubmit`, so the
@@ -151,10 +157,7 @@ extension View {
   /// goes to the editor holding the keyboard, in the key window or else the one that has it.
   func startsLineOnShiftReturn() -> some View {
     onKeyPress(.return, phases: [.down, .repeat]) { press in
-      let windows = [NSApp.keyWindow].compactMap { $0 } + NSApp.windows
-      guard press.modifiers == .shift,
-        let editor = windows.lazy.compactMap({ $0.firstResponder as? NSTextView }).first(where: \.isFieldEditor)
-      else { return .ignored }
+      guard press.modifiers == .shift, let editor = fieldEditor() else { return .ignored }
       editor.insertNewlineIgnoringFieldEditor(nil)
       return .handled
     }

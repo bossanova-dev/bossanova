@@ -8,7 +8,7 @@ import (
 )
 
 // autoArchiveHint says how a person keeps a session from the two rules.
-const autoArchiveHint = "Kept: orchestrators, sessions you replied to in 30 days, and files not in git. " +
+const autoArchiveHint = "Kept: orchestrators, sessions you replied to in 30 days, and uncommitted work. " +
 	"To keep a chat, mark it as an orchestrator or reply to it."
 
 // autoArchiveHintAfter is the hint line that follows the second rule's row,

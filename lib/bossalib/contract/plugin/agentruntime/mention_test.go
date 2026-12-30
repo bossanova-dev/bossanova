@@ -1,4 +1,4 @@
-package main
+package agentruntime
 
 import (
 	"fmt"
@@ -37,7 +37,7 @@ func TestFirstMentionFindsWhenAChatFirstNamedAPullRequest(t *testing.T) {
 		{"a longer number is another one", 399, 400, -1},
 	} {
 		at := func(minute int) time.Time { return start.Add(time.Duration(minute) * time.Minute) }
-		got, err := firstMention(path, address, at(tc.from), at(tc.until))
+		got, err := FirstMention(path, address, at(tc.from), at(tc.until), TimestampField)
 		if err != nil {
 			t.Fatal(err)
 		}

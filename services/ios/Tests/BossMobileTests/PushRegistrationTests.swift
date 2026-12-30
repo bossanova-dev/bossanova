@@ -14,12 +14,16 @@ private final class Phone {
   var answer = UNAuthorizationStatus.authorized
   var isRegistered = false
   var warnings: [String] = []
+  var lacksBadge = false
+  var badges: [Int] = []
 
   var system: PushRegistration.System {
     .init(
-      status: { self.status }, ask: { self.status = self.answer }, register: { self.isRegistered = true },
+      status: { self.status },
+      ask: { (self.status, self.lacksBadge) = (self.answer, false) }, lacksBadge: { self.lacksBadge }, register: { self.isRegistered = true },
       unregister: { self.isRegistered = false },
-      warn: { _, body, session, _ in self.warnings.append("\(session): \(body)") })
+      warn: { _, body, session, _ in self.warnings.append("\(session): \(body)") },
+      badge: { self.badges.append($0) })
   }
 }
 
@@ -42,6 +46,32 @@ private final class Phone {
     await push.refresh()
     #expect(!phone.isRegistered)
     #expect(backend.calls.contains("push off ab01"))
+    model.notifyWhenNeeded = true
+  }
+}
+
+@Test("The icon counts what needs the person, and nothing with notifications off @settings.AC567901") @MainActor
+func theIconCountsWhatNeedsThePerson() async {
+  await withDependencies {
+    $0.backend = BackendRouter(FakeBackend.preview())
+  } operation: {
+    let model = AppModel()
+    model.notifyWhenNeeded = true
+    let phone = Phone()
+    // Allowed before the app asked for a number.
+    (phone.status, phone.lacksBadge) = (.authorized, true)
+    let push = PushRegistration(model: model, system: phone.system, isSignedIn: { true })
+    await push.refresh()
+    #expect(!phone.lacksBadge)
+
+    await push.changed(LiveCard(needs: 18, working: 1, rows: []))
+    await push.changed(nil)
+    #expect(phone.badges == [18])
+
+    model.notifyWhenNeeded = false
+    await push.refresh()
+    await push.changed(LiveCard(needs: 17, working: 1, rows: []))
+    #expect(phone.badges == [18, 0])
     model.notifyWhenNeeded = true
   }
 }

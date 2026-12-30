@@ -105,12 +105,14 @@ public final class AppModel {
   public func focusList() {
     listFocusRequest += 1
   }
-  public var selectedSessionID: String?
+  public var selectedSessionID: String? { didSet { openedPullRequestID = nil } }
   /// The session the list's keys point at (the web's board selection): the arrows and j and k
   /// move it, and Enter or → opens it. Distinct from the open session, so moving never opens one.
   public var highlightedSessionID: String?
-  public var detailTab: DetailTab = .chats { didSet { onePanePage = nil } }
-  public var selectedChatID: String? { didSet { onePanePage = nil } }
+  public var detailTab: DetailTab = .chats { didSet { (onePanePage, openedPullRequestID) = (nil, nil) } }
+  /// A chat picked takes what is typed, though the person had left the last one's box: on the
+  /// Terminal tab nothing else ends the shortcuts.
+  public var selectedChatID: String? { didSet { (onePanePage, openedPullRequestID, hasLeftReply) = (nil, nil, false) } }
   /// The open session showing its coordinator chat, as the sidebar's Orchestrators rows open it,
   /// until another session is opened. A chat picked by hand still wins.
   public private(set) var coordinatorSessionID: String?
@@ -257,6 +259,25 @@ public final class AppModel {
   public var keepsKeyboardOnChatList = false
   /// Bumped by Enter or → on the chat list: the open chat's reply box takes the keyboard.
   public var replyFocusRequest = 0
+  /// The person took the keyboard out of the chat's reply box or terminal, by Escape or a click
+  /// elsewhere, so letters are shortcuts until it is back there or in an answer's own field.
+  @ObservationIgnored public var hasLeftReply = false
+  /// The chat that became the shown one by itself, whose conversation so leaves the keyboard alone.
+  @ObservationIgnored public var swappedChatID: String?
+  /// Until then a character typed outside any field is dropped: see `dropStrayTyping`.
+  @ObservationIgnored private var strayUntil: ContinuousClock.Instant?
+
+  /// The shown chat changed by itself, perhaps under a reply being typed.
+  public func chatSwapped(to chatID: String) {
+    swappedChatID = chatID
+    if !hasLeftReply { dropStrayTyping() }
+  }
+
+  /// Letters are dropped until the typing pauses, so a reply's end never reaches another agent
+  /// (useWorkbenchKeys.ts `dropStrayTyping`).
+  public func dropStrayTyping() { strayUntil = .now + .seconds(1) }
+
+  public var isDroppingStrayTyping: Bool { strayUntil.map { ContinuousClock.now < $0 } ?? false }
 
   /// The chat over whose reply box the person answers what the session's other chats ask: each next
   /// question opens there by itself, until Later.
@@ -792,6 +813,7 @@ public final class AppModel {
         && (s.hasServeCommand || s.isServeRunning || !s.safeServiceLinks.isEmpty || !s.serveError.isEmpty)
     case .sendback:
       return capabilities.contains(.machineContent) && (s.need == .merge || s.need == .review) && s.prNumber != nil
+        && sendingBack[s.id] == nil
     }
   }
 
@@ -799,7 +821,7 @@ public final class AppModel {
   public func canPerform(_ action: AskAction, on s: Session) -> Bool {
     switch action {
     case .merge: return applies(.merge, to: s)
-    case .sendToRepair: return capabilities.contains(.machineContent) && s.prNumber != nil
+    case .sendToRepair: return capabilities.contains(.machineContent) && s.prNumber != nil && sendingBack[s.id] == nil
     case .resolve: return capabilities.contains(.machineContent) && s.prNumber != nil && !resolving.contains(s.id)
     case .resume: return applies(.resume, to: s)
     case .openChecks, .github: return s.page(for: action) != nil
@@ -812,7 +834,8 @@ public final class AppModel {
     switch action {
     case .answer, .reply, .openChat: open(sessionID: s.id, tab: .chats, chatID: s.attention.targetChatID)
     case .openProof: open(sessionID: s.id, tab: .proof)
-    case .sendToRepair: sendBackSession = s
+    // What is wrong is known already, so nothing is asked, as on the web.
+    case .sendToRepair: sendBack(s, note: "")
     case .resolve: resolveConflict(s)
     case .resume: askResume(s)
     case .merge: askMerge(s)
@@ -946,6 +969,9 @@ public final class AppModel {
     var chatID: String?
   }
   var namedOpening: NamedOpening?
+  /// The session of the pull request the shown chat was opened for, which it shows first. As the web's
+  /// `?pr=`, it lasts until the session, tab or chat is next chosen.
+  public private(set) var openedPullRequestID: String?
 
   /// The chat a session's views show: the one picked, else the coordinator where the sidebar
   /// opened it, else the list's own default.
@@ -978,6 +1004,21 @@ public final class AppModel {
     selectedSessionID = sessionID
     if let tab { detailTab = tab }
     if let chatID { selectedChatID = chatID }
+  }
+
+  /// Opens a session from its row or card: on the chat that asks something, if one does, else one
+  /// whose pull request a chat of another session builds on that chat, which has the work.
+  public func openRow(_ s: Session) {
+    @SharedReader(.sessions) var list
+    let isAsking = s.need == .answer && !s.attention.targetChatID.isEmpty
+    guard !isAsking, let builder = list.sessions.builder(of: s) else { return selectedSessionID = s.id }
+    openBuilder(builder, of: s)
+  }
+
+  public func openBuilder(_ builder: PRBuilder, of s: Session) {
+    open(sessionID: builder.sessionID, tab: .chats, chatID: builder.chatID)
+    // After, as choosing the chat forgets the last one.
+    openedPullRequestID = s.id
   }
 
   /// Opens a session on the chat that asks something, for a notification about it. The list here is
@@ -1475,25 +1516,40 @@ public final class AppModel {
   /// How long Resolve stays off once its agent has started.
   @ObservationIgnored public var resolveHold: Duration = .seconds(30)
 
+  /// The sessions whose send-back is held for Undo or on its way, each with that send's banner. A
+  /// second one would post a second comment, and only its own banner could call it off.
+  public private(set) var sendingBack: [String: UUID] = [:]
   /// How long a send-back waits for Undo; the web holds it about five seconds.
   @ObservationIgnored public var sendBackHold: Duration = .seconds(5)
 
+  /// What a send-back without the person's own words asks of the agent; the daemon refuses an empty
+  /// note (sendBackNote in the web's sendBackWithUndo.ts).
+  static func sendBackNote(_ pr: Int?) -> String {
+    "Sent back from review: address what verify flagged on \(pr.map { "#\($0)" } ?? "the pull request"), push, and rerun the gates."
+  }
+
   /// Sends the session back to repair after `sendBackHold`, so Undo can stop it.
   public func sendBack(_ s: Session, note: String) {
+    guard sendingBack[s.id] == nil else { return }
     let backend = router.current
     let hold = sendBackHold
     var sent = Banner(
       text: s.prNumber.map { "Sent #\($0) back · Working in a new chat" } ?? "Sent back · Working in a new chat", isError: false)
     let sentID = sent.id
+    let isBlank = note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    sendingBack[s.id] = sentID
     let task = Task {
       try await Task.sleep(for: hold)
       // A banner held back can show after this, when there is nothing left to undo.
       if banner?.id == sentID { banner?.undo = nil }
-      try await backend.sendBack(s, note: note)
-      self[draft: .sendBack(s.id)] = ""
+      try await backend.sendBack(s, note: isBlank ? Self.sendBackNote(s.prNumber) : note)
+      // A draft the person did not send is kept.
+      if !isBlank { self[draft: .sendBack(s.id)] = "" }
     }
     sent.undo = { [weak self] in
       task.cancel()
+      // Freed here rather than when the task ends, so Redo can send again at once.
+      self?.endSendBack(s.id, sentID)
       self?.catchUp?.undo(s.id)
     }
     sent.undoName = "Send Back"
@@ -1505,7 +1561,13 @@ public final class AppModel {
         catchUp?.undo(s.id)
         banner = Banner(text: error.localizedDescription, isError: true)
       }
+      endSendBack(s.id, sentID)
     }
+  }
+
+  /// Lets `sessionID` be sent back again, unless a newer send holds it by now.
+  private func endSendBack(_ sessionID: String, _ sentID: UUID) {
+    if sendingBack[sessionID] == sentID { sendingBack[sessionID] = nil }
   }
 
   /// Starts a chat that runs `/boss-repair`, which resolves the PR's conflict and pushes, and stays
@@ -1754,8 +1816,8 @@ public final class AppModel {
   /// Opens the highlighted session, as Enter and → do on the web's list.
   @discardableResult
   public func openHighlighted(in ordered: [Session]) -> Bool {
-    guard let id = highlightedSessionID, ordered.contains(where: { $0.id == id }) else { return false }
-    selectedSessionID = id
+    guard let id = highlightedSessionID, let s = ordered.first(where: { $0.id == id }) else { return false }
+    openRow(s)
     return true
   }
 

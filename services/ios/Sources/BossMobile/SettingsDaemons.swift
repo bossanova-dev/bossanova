@@ -360,7 +360,7 @@ private struct RepositoryPage: View {
     MergeRulesSection(settings: s, now: now, openSession: { model.open(sessionID: $0) }, change: changeRules)
     if let lookAfter = Binding(s.lookAfter) { LookAfterSection(value: lookAfter) }
     Section(titled: "After merge") {
-      SetToggle("Archive the session", "Once its pull request merges, unless it has work that is not in git", isOn: s.shouldArchiveSessionsAfterMerge)
+      SetToggle("Archive the session", "Once its pull request merges, unless it has uncommitted work. Files git ignores are deleted", isOn: s.shouldArchiveSessionsAfterMerge)
       SetToggle("Delete its branches", isOn: s.canAutoDeleteBranches)
     }
     Section {

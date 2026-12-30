@@ -3,6 +3,7 @@ package git
 import (
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 
@@ -15,8 +16,8 @@ import (
 type unsavedCase struct {
 	name    string
 	arrange func(t *testing.T, q *domain.UnsavedWorkQuery)
-	// lost is the path reported as the first thing removal would lose, "" for
-	// nothing.
+	// lost is the first file that exists nowhere else, "" for none. When git
+	// ignores it, a removal deletes it and only a move takes it along.
 	lost string
 }
 
@@ -30,15 +31,36 @@ func runUnsavedCases(t *testing.T, cases []unsavedCase) {
 			if err != nil {
 				t.Fatalf("FindUnsavedWork: %v", err)
 			}
+			ignored := tt.lost != "" && isIgnored(q.WorktreePath, tt.lost)
 			want := domain.UnsavedWork{}
-			if tt.lost != "" {
+			if tt.lost != "" && !ignored {
 				want = domain.UnsavedWork{Kind: domain.UnsavedFiles, Path: tt.lost}
 			}
 			if got != want {
 				t.Fatalf("FindUnsavedWork = %+v, want %+v", got, want)
 			}
+			moved, err := ignoredWork(context.Background(), q)
+			if err != nil {
+				t.Fatalf("ignoredWork: %v", err)
+			}
+			first := ""
+			if len(moved) > 0 {
+				first = moved[0]
+			}
+			wantMoved := ""
+			if ignored {
+				wantMoved = tt.lost
+			}
+			if first != wantMoved {
+				t.Fatalf("ignoredWork = %q, want first %q", moved, wantMoved)
+			}
 		})
 	}
+}
+
+// isIgnored reports whether git ignores path in the worktree.
+func isIgnored(worktree, path string) bool {
+	return exec.CommandContext(context.Background(), "git", "-C", worktree, "check-ignore", "-q", path).Run() == nil
 }
 
 // writeScript writes a legacy shell string the way setup and serve do.

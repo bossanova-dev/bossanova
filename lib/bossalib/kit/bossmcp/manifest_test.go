@@ -443,7 +443,7 @@ func TestToolSurfaceSizeRatchet(t *testing.T) {
 	// shorter broadcast selector and note repo_id docs pay for them.
 	const (
 		maxToolCount   = 103
-		maxSchemaBytes = 77474
+		maxSchemaBytes = 77469
 	)
 
 	const perTurnCost = "Every tool's name, description and input schema is resident in the cached prompt prefix and is re-paid on EVERY turn of EVERY session, on both providers — Codex cannot even shed it to a subagent."

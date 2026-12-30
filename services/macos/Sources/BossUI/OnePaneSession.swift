@@ -51,6 +51,11 @@ private struct OnePaneSessionWithChats: View {
         .modifier(MergeFinish(model: model, hasMerged: hasMerged))
     }
     .background(Palette.content)
+    .modifier(NoticesSwap(model: model, picked: [session.id, "\(model.sessionPlace)", model.coordinatorSessionID], chatID: chatID(on: screen)))
+  }
+
+  func chatID(on screen: OnePaneScreen) -> String? {
+    if case .chat(let id) = screen { id } else { nil }
   }
 }
 
@@ -318,7 +323,10 @@ struct OnePaneBody: View {
     case .terminal: TerminalPane(session: session, model: model)
     case .chat(let id):
       if let chat = list.chats.first(where: { $0.id == id }) {
-        TranscriptView(session: session, chat: chat, model: model, isFirstChat: list.firstChat?.id == chat.id).id(chat.id)
+        VStack(spacing: 0) {
+          PRStrip(chatID: chat.id, model: model).id(chat.id)
+          TranscriptView(session: session, chat: chat, model: model, isFirstChat: list.firstChat?.id == chat.id).id(chat.id)
+        }
       } else {
         NoChatState(why: noChat, model: model)
       }
@@ -336,6 +344,9 @@ struct OnePaneBody: View {
         case .loading: note(noChat.line)
         case .unread(let reason): note("\(noChat.line). \(reason)")
         default: EmptyView()
+        }
+        if noChat == .none, let builder = session.prBuilder {
+          BuiltElsewhere(session: session, builder: builder, model: model).padding(.vertical, Scale.sp32)
         }
         ListedTask(session: session, model: model, labels: labels)
         ForEach(list.newestFirst) { chat in

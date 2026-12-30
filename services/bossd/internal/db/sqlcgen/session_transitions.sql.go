@@ -36,6 +36,9 @@ SET state = CAST(?1 AS INTEGER),
     updated_at = ?2
 WHERE state = CAST(?3 AS INTEGER)
   AND is_quick_chat = 0
+  AND COALESCE(cron_job_id, '') = ''
+  AND is_tmux_unattended = 0
+  AND is_detached = 0
   AND NOT EXISTS (
 		       SELECT 1 FROM workflows
 WHERE workflows.session_id = sessions.id

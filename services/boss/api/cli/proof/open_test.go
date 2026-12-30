@@ -30,7 +30,7 @@ func (f *pageLinkDaemon) GetProofPageLink(_ context.Context, repoID string, prNu
 	f.asked = append(f.asked, prNumber)
 	page, ok := f.links[prNumber]
 	if repoID != "repo-1" || !ok {
-		return nil, rpcerr.New(rpcerr.NotFound, errors.New("this daemon has published no hosted proof page for that pull request"))
+		return nil, rpcerr.New(rpcerr.NotFound, errors.New("this daemon has published no hosted review page for that pull request"))
 	}
 	return &pb.GetProofPageLinkResponse{PageUrl: page}, nil
 }
@@ -88,14 +88,14 @@ func TestProofOpen_Sessions_AC279001(t *testing.T) {
 		if err != nil || out != notePage+"\n" || noteDir != checkout {
 			t.Fatalf("out %q, err %v, note read in %q", out, err, noteDir)
 		}
-		if !strings.Contains(errOut, "This machine did not publish the proof page") || !strings.Contains(errOut, "proof note") {
+		if !strings.Contains(errOut, "This machine did not publish the review page") || !strings.Contains(errOut, "proof note") {
 			t.Fatalf("fallback not announced: %q", errOut)
 		}
 	})
 	t.Run("no daemon link and no proof note is an error naming both", func(t *testing.T) {
 		h := &openHarness{daemon: &pageLinkDaemon{checkout: checkout}, note: func(string, int) (string, error) { return "", errNoProofNote }}
 		_, _, err := runProof(t, h.group(), "open", "9", "--repo", checkout)
-		if err == nil || !strings.Contains(err.Error(), "published no hosted proof page") || !strings.Contains(err.Error(), "no proof note") || len(h.opened) != 0 {
+		if err == nil || !strings.Contains(err.Error(), "published no hosted review page") || !strings.Contains(err.Error(), "no proof note") || len(h.opened) != 0 {
 			t.Fatalf("err = %v, opened %v", err, h.opened)
 		}
 	})

@@ -9,9 +9,11 @@
 //
 // So the migrations run exactly once per test binary. The resulting schema is
 // captured as a script -- the CREATE statements plus goose's own bookkeeping
-// rows -- and every subsequent database is built by executing that script.
-// Each caller still gets its own independent database; only the derivation of
-// the schema is shared.
+// rows. New runs that script once more, into the image every database it
+// returns starts as a copy of, because parsing the whole schema again for each
+// test was itself most of a package's CPU under `-race`. Apply runs the script
+// against a database the caller opened. Each caller still gets its own
+// independent database; only the derivation of the schema is shared.
 //
 // Tests that assert on migration behaviour itself must not use the captured
 // script, since it is the output of the very thing under test. They use
@@ -23,6 +25,7 @@
 package dbtest
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"io/fs"
@@ -196,7 +199,57 @@ func (s *schemaScript) apply(db *sql.DB) error {
 	return nil
 }
 
-// New returns a migrated in-memory database, built from the schema captured
+// loadSchemaImage builds a database from the captured script once per test
+// binary and returns its serialized pages.
+var loadSchemaImage = sync.OnceValues(func() ([]byte, error) {
+	script, err := loadSchemaScript()
+	if err != nil {
+		return nil, err
+	}
+	db, err := sqlutil.OpenInMemory()
+	if err != nil {
+		return nil, fmt.Errorf("open image database: %w", err)
+	}
+	defer func() { _ = db.Close() }()
+	if err := script.apply(db); err != nil {
+		return nil, err
+	}
+	var image []byte
+	err = onDriverConn(db, func(c imageConn) (err error) {
+		image, err = c.Serialize()
+		return err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("serialize schema: %w", err)
+	}
+	return image, nil
+})
+
+// imageConn is the part of modernc.org/sqlite's connection that copies a whole
+// database out of and into memory.
+type imageConn interface {
+	Serialize() ([]byte, error)
+	Deserialize([]byte) error
+}
+
+// onDriverConn runs fn on db's driver connection. An in-memory database has one
+// connection, so fn reaches the database every later query uses.
+func onDriverConn(db *sql.DB, fn func(imageConn) error) error {
+	conn, err := db.Conn(context.Background())
+	if err != nil {
+		return err
+	}
+	defer func() { _ = conn.Close() }()
+	return conn.Raw(func(driverConn any) error {
+		c, ok := driverConn.(imageConn)
+		if !ok {
+			return fmt.Errorf("sqlite driver connection %T cannot copy a database image", driverConn)
+		}
+		return fn(c)
+	})
+}
+
+// New returns a migrated in-memory database, copied from the image built
 // once per test binary. The database is independent of every other database
 // New has returned, and is closed when the test finishes.
 //
@@ -205,19 +258,13 @@ func (s *schemaScript) apply(db *sql.DB) error {
 func New(t testing.TB) *sql.DB {
 	t.Helper()
 
-	script, err := loadSchemaScript()
+	image, err := loadSchemaImage()
 	if err != nil {
-		t.Fatalf("capture schema: %v", err)
+		t.Fatalf("build schema image: %v", err)
 	}
-
-	db, err := sqlutil.OpenInMemory()
-	if err != nil {
-		t.Fatalf("open in-memory db: %v", err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
-
-	if err := script.apply(db); err != nil {
-		t.Fatalf("build schema: %v", err)
+	db := NewEmpty(t)
+	if err := onDriverConn(db, func(c imageConn) error { return c.Deserialize(image) }); err != nil {
+		t.Fatalf("copy schema image: %v", err)
 	}
 	return db
 }

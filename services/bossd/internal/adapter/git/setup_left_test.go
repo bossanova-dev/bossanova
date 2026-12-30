@@ -23,7 +23,7 @@ type setupWorktree struct {
 func newSetupWorktree(t *testing.T, script string) setupWorktree {
 	t.Helper()
 	repo := initTestRepo(t)
-	writeFile(t, repo, ".gitignore", ".env\ngenerated/\nnode_modules/\nbig\n")
+	writeFile(t, repo, ".gitignore", ".env\ngenerated/\nnode_modules/\n")
 	writeFile(t, repo, "lock.txt", "v1\n")
 	writeFile(t, repo, "other.txt", "v1\n")
 	mustGit(t, repo, "add", ".gitignore", "lock.txt", "other.txt")
@@ -44,13 +44,26 @@ func newSetupWorktree(t *testing.T, script string) setupWorktree {
 	return w
 }
 
+// unsaved is the first thing that exists only in the worktree: what holds its
+// removal, or else a file git ignores, which only a move takes along.
 func (w setupWorktree) unsaved(t *testing.T) domain.UnsavedWork {
 	t.Helper()
-	work, err := FindUnsavedWork(context.Background(), domain.UnsavedWorkQuery{
+	q := domain.UnsavedWorkQuery{
 		WorktreePath: w.path, RepoPath: w.repo, Branch: w.branch, DefaultBranch: "main", KeepsBranches: true,
-	})
+	}
+	work, err := FindUnsavedWork(context.Background(), q)
 	if err != nil {
 		t.Fatalf("FindUnsavedWork: %v", err)
+	}
+	if work.Kind != domain.UnsavedNone {
+		return work
+	}
+	moved, err := ignoredWork(context.Background(), q)
+	if err != nil {
+		t.Fatalf("ignoredWork: %v", err)
+	}
+	if len(moved) > 0 {
+		return domain.UnsavedWork{Kind: domain.UnsavedFiles, Path: moved[0]}
 	}
 	return work
 }

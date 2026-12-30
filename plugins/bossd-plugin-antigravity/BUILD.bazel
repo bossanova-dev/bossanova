@@ -65,6 +65,7 @@ go_test(
         "live_test.go",
         "login_test.go",
         "mcpsurface_test.go",
+        "mention_test.go",
         "pane_test.go",
         "permission_policy_test.go",
         "prtitle_test.go",

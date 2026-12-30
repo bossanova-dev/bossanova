@@ -14051,7 +14051,7 @@ type UpsertProofCheckRunRequest struct {
 	// The run's output summary in Markdown: non-empty, at most 65,535
 	// characters (GitHub's output.summary limit).
 	Summary string `protobuf:"bytes,4,opt,name=summary,proto3" json:"summary,omitempty"`
-	// Optional link to the proof page: empty, or an https URL of at most 2,048
+	// Optional link to the review page: empty, or an https URL of at most 2,048
 	// characters.
 	DetailsUrl    string `protobuf:"bytes,5,opt,name=details_url,json=detailsUrl,proto3" json:"details_url,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -14682,7 +14682,7 @@ func (*AbortProofUploadResponse) Descriptor() ([]byte, []int) {
 	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{204}
 }
 
-// MintProofViewLinkRequest names one pull request's hosted proof page.
+// MintProofViewLinkRequest names one pull request's hosted review page.
 type MintProofViewLinkRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The repository's origin URL, canonicalized as StartProofUpload does.
@@ -14935,7 +14935,7 @@ func (x *GetProofPageKeyResponse) GetDaemonId() string {
 	return ""
 }
 
-// MintPublicProofViewLinkRequest names one pull request's hosted proof page
+// MintPublicProofViewLinkRequest names one pull request's hosted review page
 // for an unauthenticated viewer when the owning organization enables link
 // sharing.
 type MintPublicProofViewLinkRequest struct {
@@ -15117,7 +15117,7 @@ func (x *ProofUploadLimitExceeded) GetActualValue() int64 {
 }
 
 // ProofHostingNotConfigured accompanies Unavailable from the proof upload
-// RPCs when this server has no hosted proof page storage configured, so a
+// RPCs when this server has no hosted review page storage configured, so a
 // daemon can tell a server that cannot host pages from a transient outage.
 type ProofHostingNotConfigured struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -18779,7 +18779,7 @@ func (x *RenameOrganizationResponse) GetOrganization() *Organization {
 	return nil
 }
 
-// OrganizationProofHosting is an organization's hosted proof pages setting:
+// OrganizationProofHosting is an organization's hosted review pages setting:
 // on by default, off once an owner turns it off.
 type OrganizationProofHosting struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`

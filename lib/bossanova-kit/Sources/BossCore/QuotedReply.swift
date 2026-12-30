@@ -29,7 +29,8 @@ public struct QuotedReply: Sendable, Equatable {
   public var plain: String { (items.map(\.reply) + [comments]).filter { !$0.isEmpty }.joined(separator: "\n\n") }
 
   static let notePrefix = "Text inside <proof-quote-"
-  static let noteRest = "> tags is copied from the proof page"
+  /// `ProofReply.compose` writes the first, the review page's older name (quotedReply.ts NOTE).
+  static let noteRests = ["> tags is copied from the proof page", "> tags is copied from the review page"]
   static let section = "Section: "
   static let other = "Other comments:"
 
@@ -58,7 +59,7 @@ public struct QuotedReply: Sendable, Equatable {
     guard let rest = after(notePrefix, in: line) else { return nil }
     let nonce = rest.unicodeScalars.prefix(8)
     guard nonce.count == 8, nonce.allSatisfy({ ("0"..."9").contains($0) || ("a"..."f").contains($0) }),
-      rest.unicodeScalars.dropFirst(8).starts(with: noteRest.unicodeScalars)
+      noteRests.contains(where: { rest.unicodeScalars.dropFirst(8).starts(with: $0.unicodeScalars) })
     else { return nil }
     return "proof-quote-\(String(String.UnicodeScalarView(nonce)))"
   }

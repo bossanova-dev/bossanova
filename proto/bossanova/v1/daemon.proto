@@ -69,12 +69,12 @@ service DaemonService {
   // API bump (docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff).
   rpc MintHostedProofViewLink(MintHostedProofViewLinkRequest) returns (MintHostedProofViewLinkResponse);
   // GetHostedProofLimits reads the page-shape limits bosso last returned for a
-  // workspace's repository, so a proof page can fit them before its first
+  // workspace's repository, so a review page can fit them before its first
   // upload. Local socket API; additive, so no dated API bump
   // (docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff).
   rpc GetHostedProofLimits(GetHostedProofLimitsRequest) returns (GetHostedProofLimitsResponse);
   // GetProofPageLink reads the page URL, key fragment included, of the newest
-  // hosted proof page this daemon published for a repository's pull request.
+  // hosted review page this daemon published for a repository's pull request.
   // The key never reaches the orchestrator, so only the publishing daemon can
   // answer; NotFound when it published none. Local socket API; additive, so no
   // dated API bump (docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff).
@@ -3986,7 +3986,7 @@ message UploadEvidenceResponse {
   HostedProofPageLimits hosted_limits = 6;
 }
 
-// HostedProofPageLimits are bosso's page-shape limits for a hosted proof page.
+// HostedProofPageLimits are bosso's page-shape limits for a hosted review page.
 // A zero field is a limit bosso has not reported.
 message HostedProofPageLimits {
   int32 max_file_count = 1;
@@ -4351,7 +4351,7 @@ message PostProofCheckRunResponse {
   bool is_created = 2;
 }
 
-// MintHostedProofViewLinkRequest names one pull request's hosted proof page.
+// MintHostedProofViewLinkRequest names one pull request's hosted review page.
 message MintHostedProofViewLinkRequest {
   // The repository's canonical origin URL (https://github.com/owner/name).
   string repo_origin_url = 1;
@@ -4383,7 +4383,7 @@ message GetProofPageLinkRequest {
   int32 pr_number = 2;
 }
 
-// GetProofPageLinkResponse is the newest hosted proof page this daemon
+// GetProofPageLinkResponse is the newest hosted review page this daemon
 // published for the pull request.
 message GetProofPageLinkResponse {
   // The page URL with its #k= key fragment.

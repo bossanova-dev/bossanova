@@ -160,7 +160,7 @@ struct CatchUpCard: View {
   /// Asked in the card rather than over it: Return does it, Esc does not.
   @ViewBuilder func confirm(_ action: AskAction) -> some View {
     let isMerge = action == .merge
-    Text(isMerge ? session.prNumber.map { "Merge PR #\($0)?" } ?? "Merge?" : "Resume the run?")
+    Text(verbatim: isMerge ? session.prNumber.map { "Merge PR #\($0)?" } ?? "Merge?" : "Resume the run?")
       .font(.system(size: Scale.fs14, weight: .medium))
       .foregroundStyle(Palette.title)
     CardActions(

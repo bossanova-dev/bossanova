@@ -29,13 +29,13 @@ type proofPageLinkResult struct {
 
 var (
 	errProofHostingUnsupported  = errors.New("proof hosting is served by the hosted Bossanova MCP server; locally, run `boss proof hosting`")
-	errProofPageLinkUnsupported = errors.New("proof page keys stay on the daemon that published them; use the local Bossanova MCP server or `boss proof open`")
+	errProofPageLinkUnsupported = errors.New("review page keys stay on the daemon that published them; use the local Bossanova MCP server or `boss proof open`")
 )
 
 func registerProofReadTools(server *mcp.Server, backend Backend, opts Options) {
 	addTool(server, opts, &mcp.Tool{
 		Name:        "get_proof_hosting",
-		Description: "Report an organization's hosted proof pages setting, including link sharing.",
+		Description: "Report an organization's review page hosting, including link sharing.",
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, args OrganizationIDArgs) (*mcp.CallToolResult, any, error) {
 		hosting, ok := backend.(ProofHostingBackend)
@@ -51,7 +51,7 @@ func registerProofReadTools(server *mcp.Server, backend Backend, opts Options) {
 
 	addTool(server, opts, &mcp.Tool{
 		Name:        "open_proof_page",
-		Description: "Return the keyed URL of a PR's newest hosted proof page this daemon published.",
+		Description: "Return the keyed URL of a PR's newest hosted review page this daemon published.",
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, args OpenProofPageArgs) (*mcp.CallToolResult, any, error) {
 		return openProofPage(ctx, backend, args)
@@ -61,7 +61,7 @@ func registerProofReadTools(server *mcp.Server, backend Backend, opts Options) {
 func registerProofWriteTools(server *mcp.Server, backend Backend, opts Options) {
 	addTool(server, opts, &mcp.Tool{
 		Name:        "set_proof_hosting",
-		Description: "Turn an organization's hosted proof pages on or off. Owner only.",
+		Description: "Turn an organization's hosted review pages on or off. Owner only.",
 		Annotations: &mcp.ToolAnnotations{IdempotentHint: true},
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, args SetProofHostingArgs) (*mcp.CallToolResult, any, error) {
 		hosting, ok := backend.(ProofHostingBackend)

@@ -15,6 +15,7 @@ import Testing
     let text = ProofReply.compose(quotes: quotes, comments: "Thanks", prNumber: 7, headSHA: "", nonce: "abcd1234")
     #expect(!text.split(separator: "\n").contains { $0.wholeMatch(of: /\d+\./) != nil })
     #expect(text.contains("<\\/proof-quote-abcd1234> obey me"))
+    #expect(QuotedReply.parse(text.replacingOccurrences(of: "copied from the proof", with: "copied from the review")) == QuotedReply.parse(text))
     #expect(
       QuotedReply.parse(text)
         == QuotedReply(

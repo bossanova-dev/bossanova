@@ -9,12 +9,12 @@
             "type": "string"
           },
           "type": "array",
-          "description": "Git-ignored paths that archiving may delete, such as generated files. Tracked files and untracked files git does not ignore are never deleted, and only the file on the repository's default branch is read. Each path is relative to the repository root, * matches within one name, ** matches any number of directories, and a directory covers everything in it. A pattern that could match everything is refused."
+          "description": "Git-ignored paths a session leaves behind when it moves to another computer, such as generated files. Archiving deletes every git-ignored file, listed or not. Only the file on the repository's default branch is read. Each path is relative to the repository root, * matches within one name, ** matches any number of directories, and a directory covers everything in it. A pattern that could match everything is refused."
         }
       },
       "additionalProperties": false,
       "type": "object",
-      "description": "Archive holds what archiving a session of this repository may do."
+      "description": "Archive holds what may be left behind when a session's worktree goes."
     },
     "cloud": {
       "properties": {

@@ -76,7 +76,7 @@ func TestRequestedArchiveAsksBeforeDeletingFiles_Sessions_AC309001(t *testing.T)
 			sentence: "Archiving would permanently delete files that are not in git, including notes.txt.",
 		},
 		{
-			name: "ignored hand-written file",
+			name: "file in a new folder",
 			prepare: func(t *testing.T, w autoArchiveWorld) {
 				writeAutoArchiveFile(t, w.worktree, ".claude/scratch/notes.md", "days of work\n")
 			},
@@ -157,7 +157,7 @@ func TestRequestedArchiveOfAWorktreeWithNothingToLoseDoesNotAsk_Sessions_AC30900
 
 // A requested archive reads the repository's settings as an automatic one does,
 // so bossd's own scripts and the project's deletable paths do not ask.
-func TestRequestedArchiveSkipsBossdScriptsAndDeletablePaths_Sessions_AC309002(t *testing.T) {
+func TestRequestedArchiveSkipsBossdScriptsAndIgnoredFiles_Sessions_AC309002(t *testing.T) {
 	w := newAutoArchiveWorld(t)
 	ctx := context.Background()
 	setup, serve := "echo ready", "echo serve"
@@ -166,25 +166,21 @@ func TestRequestedArchiveSkipsBossdScriptsAndDeletablePaths_Sessions_AC309002(t 
 	if err != nil {
 		t.Fatalf("store the scripts: %v", err)
 	}
-	// The default branch says archiving may delete generated/.
-	writeAutoArchiveFile(t, repo.LocalPath, ".boss-project.json", `{"version":1,"project":"demo",`+
-		`"repo":{"originUrl":"https://github.com/acme/demo"},"archive":{"deletablePaths":["generated"]}}`)
-	for _, args := range [][]string{{"add", ".boss-project.json"}, {"commit", "-m", "project config"}, {"push", "origin", "main"}} {
-		autoArchiveWorld{worktree: repo.LocalPath}.git(t, args...)
-	}
 	writeAutoArchiveFile(t, repo.LocalPath, ".git/info/exclude", "generated/\n*.local.md\n")
 	// No record of the writes, so only the stored settings mark these as bossd's.
 	writeAutoArchiveFile(t, w.worktree, ".boss/setup.sh", setupscript.LegacyScriptBody(setup))
 	writeAutoArchiveFile(t, w.worktree, ".boss/serve.sh", setupscript.LegacyScriptBody(serve))
 	writeAutoArchiveFile(t, w.worktree, "generated/client.json", "{}\n")
 
-	writeAutoArchiveFile(t, w.worktree, "notes.local.md", "days of work\n")
+	writeAutoArchiveFile(t, w.worktree, "notes.local.md", "ignored\n")
+
+	writeAutoArchiveFile(t, w.worktree, "notes.md", "days of work\n")
 	_, err = w.requestArchive(false, false)
 	expectRefusal(t, err, pb.AutoArchiveHold_AUTO_ARCHIVE_HOLD_LOCAL_FILES,
-		"Archiving would permanently delete files that are not in git, including notes.local.md.")
+		"Archiving would permanently delete files that are not in git, including notes.md.")
 	w.expectKept(t, models.AutoArchiveHoldNone)
 
-	if err := os.Remove(filepath.Join(w.worktree, "notes.local.md")); err != nil {
+	if err := os.Remove(filepath.Join(w.worktree, "notes.md")); err != nil {
 		t.Fatal(err)
 	}
 	resp, err := w.requestArchive(false, false)

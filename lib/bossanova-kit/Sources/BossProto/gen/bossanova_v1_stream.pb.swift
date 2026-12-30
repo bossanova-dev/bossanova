@@ -1075,7 +1075,7 @@ public nonisolated struct Bossanova_V1_OrchestratorCommand: Sendable {
     set {cmd = .deviceJoinRequested(newValue)}
   }
 
-  /// bosso → daemon: seal the session's hosted proof page key at one head to
+  /// bosso → daemon: seal the session's hosted review page key at one head to
   /// the approved viewer device that signed this command (viewer_signature
   /// is required). Replies CommandResult{get_proof_page_key}.
   public var getProofPageKey: Bossanova_V1_GetProofPageKeyCommand {
@@ -1534,7 +1534,7 @@ public nonisolated struct Bossanova_V1_OrchestratorCommand: Sendable {
     /// bosso → daemon: a new device join request was created for the owning
     /// user. Carries only the request id; the daemon fetches and verifies it.
     case deviceJoinRequested(Bossanova_V1_DeviceJoinRequestedCommand)
-    /// bosso → daemon: seal the session's hosted proof page key at one head to
+    /// bosso → daemon: seal the session's hosted review page key at one head to
     /// the approved viewer device that signed this command (viewer_signature
     /// is required). Replies CommandResult{get_proof_page_key}.
     case getProofPageKey(Bossanova_V1_GetProofPageKeyCommand)
@@ -7076,7 +7076,7 @@ public nonisolated struct Bossanova_V1_GetSessionTimelineCommand: Sendable {
 }
 
 /// GetProofPageKeyCommand asks the session's daemon for the key of the hosted
-/// proof page it published for the session's pull request at head_sha.
+/// review page it published for the session's pull request at head_sha.
 public nonisolated struct Bossanova_V1_GetProofPageKeyCommand: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -7091,7 +7091,7 @@ public nonisolated struct Bossanova_V1_GetProofPageKeyCommand: Sendable {
   public init() {}
 }
 
-/// GetProofPageKeyResult carries a hosted proof page key only as an HPKE box
+/// GetProofPageKeyResult carries a hosted review page key only as an HPKE box
 /// sealed to the viewer device that signed the command, signed by the daemon
 /// identity; the orchestrator relaying it cannot open it.
 public nonisolated struct Bossanova_V1_GetProofPageKeyResult: Sendable {

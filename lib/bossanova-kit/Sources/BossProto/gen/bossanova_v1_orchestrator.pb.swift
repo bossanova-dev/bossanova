@@ -6904,7 +6904,7 @@ public nonisolated struct Bossanova_V1_UpsertProofCheckRunRequest: Sendable {
   /// characters (GitHub's output.summary limit).
   public var summary: String = String()
 
-  /// Optional link to the proof page: empty, or an https URL of at most 2,048
+  /// Optional link to the review page: empty, or an https URL of at most 2,048
   /// characters.
   public var detailsURL: String = String()
 
@@ -7079,7 +7079,7 @@ public nonisolated struct Bossanova_V1_AbortProofUploadResponse: Sendable {
   public init() {}
 }
 
-/// MintProofViewLinkRequest names one pull request's hosted proof page.
+/// MintProofViewLinkRequest names one pull request's hosted review page.
 public nonisolated struct Bossanova_V1_MintProofViewLinkRequest: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -7174,7 +7174,7 @@ public nonisolated struct Bossanova_V1_GetProofPageKeyResponse: Sendable {
   public init() {}
 }
 
-/// MintPublicProofViewLinkRequest names one pull request's hosted proof page
+/// MintPublicProofViewLinkRequest names one pull request's hosted review page
 /// for an unauthenticated viewer when the owning organization enables link
 /// sharing.
 public nonisolated struct Bossanova_V1_MintPublicProofViewLinkRequest: Sendable {
@@ -7239,7 +7239,7 @@ public nonisolated struct Bossanova_V1_ProofUploadLimitExceeded: Sendable {
 }
 
 /// ProofHostingNotConfigured accompanies Unavailable from the proof upload
-/// RPCs when this server has no hosted proof page storage configured, so a
+/// RPCs when this server has no hosted review page storage configured, so a
 /// daemon can tell a server that cannot host pages from a transient outage.
 public nonisolated struct Bossanova_V1_ProofHostingNotConfigured: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
@@ -8579,7 +8579,7 @@ public nonisolated struct Bossanova_V1_RenameOrganizationResponse: Sendable {
   fileprivate var _organization: Bossanova_V1_Organization? = nil
 }
 
-/// OrganizationProofHosting is an organization's hosted proof pages setting:
+/// OrganizationProofHosting is an organization's hosted review pages setting:
 /// on by default, off once an owner turns it off.
 public nonisolated struct Bossanova_V1_OrganizationProofHosting: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the

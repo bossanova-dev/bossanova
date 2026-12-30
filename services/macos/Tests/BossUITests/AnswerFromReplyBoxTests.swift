@@ -78,6 +78,114 @@ extension KeyboardFocusTests {
       #expect(sent.calls == ["answer task task-plan half"])
     }
 
+    @Test("Opening the card takes typing back from the shortcuts Escape began @human-tasks.AC555301 @chat.AC566302")
+    func openingTheCardEndsTheShortcuts() async throws {
+      var w = FakeBackend.World.preview
+      w.askTasks(of: "s-question")
+      try await SessionPageHost.open(
+        "s-question", width: 1100, world: w, { s, m in ChatsView(session: s, model: m).onAppear { m.selectedChatID = "c-q2" } }
+      ) { page in
+        try await Task.sleep(for: .milliseconds(400))
+        page.model.hasLeftReply = true
+        #expect(try await page.pressButton("boss-build asks: Which plan do we show first?"))
+        #expect(!page.model.hasLeftReply)
+      }
+    }
+
+    @Test("A number typed as the shown chat changes by itself answers no task @chat.AC566302")
+    func aStrayDigitAnswersNoTask() async throws {
+      var w = FakeBackend.World.preview
+      w.askTasks(of: "s-question")
+      let sent = try await openLine(w) { page in
+        page.model.dropStrayTyping()
+        press("2", 19, in: page.window)
+      }
+      #expect(sent.calls == [])
+    }
+
+    @Test("A number typed after leaving the reply box answers no task @chat.AC566302")
+    func aShortcutDigitAnswersNoTask() async throws {
+      var w = FakeBackend.World.preview
+      w.askTasks(of: "s-question")
+      let sent = try await openLine(w) { page in
+        page.model.hasLeftReply = true
+        press("2", 19, in: page.window)
+      }
+      #expect(sent.calls == [])
+    }
+
+    @Test("The card's own field takes typing back from the shortcuts @chat.AC566302")
+    func theCardsFieldEndsTheShortcuts() async throws {
+      var w = FakeBackend.World.preview
+      w.askTasks(of: "s-question")
+      _ = try await openLine(w) { page in
+        page.model.hasLeftReply = true
+        let field = try #require(page.window.contentView.flatMap { SessionPageHost.editableFields(in: $0).first })
+        #expect(page.window.makeFirstResponder(field))
+        for _ in 0..<40 where page.model.hasLeftReply { try await Task.sleep(for: .milliseconds(25)) }
+        #expect(!page.model.hasLeftReply)
+      }
+    }
+
+    /// The words would leave the reply box anywhere else on the page.
+    @Test("A press on the card's words leaves what is typed the answer's @chat.AC566302", arguments: [true, false])
+    func pressingTheCardsWordsKeepsTypingTheAnswers(isTyping: Bool) async throws {
+      var w = FakeBackend.World.preview
+      w.askTasks(of: "s-question")
+      _ = try await openLine(w, { s, m in PressedPage(session: s, model: m, root: RootView(model: m, showsFirstRun: false)) }) { page in
+        let field = try #require(page.window.contentView.flatMap { SessionPageHost.editableFields(in: $0).first })
+        if isTyping {
+          try #require(page.window.makeFirstResponder(field))
+          let editor = try #require(SessionPageHost.editor(in: page.window))
+          editor.insertText("hal", replacementRange: editor.selectedRange())
+          try await Task.sleep(for: .milliseconds(200))
+        } else {
+          page.model.hasLeftReply = true
+        }
+        let words = try #require(cardWords(in: page.window), "the card has words to press")
+        // A press is heard before the view under it gets it, and words that can be selected then
+        // take the keyboard. Not sent as a click: they would follow the mouse, which is not there.
+        StrayTyping.leave(
+          try #require(
+            NSEvent.mouseEvent(
+              with: .leftMouseDown, location: words.point, modifierFlags: [], timestamp: 0, windowNumber: page.window.windowNumber,
+              context: nil, eventNumber: 0, clickCount: 1, pressure: 1)), model: page.model)
+        page.window.makeFirstResponder(words.view)
+        ChatListKeysTests.key(14, "e", in: page.window)
+
+        #expect(!page.model.hasLeftReply)
+        #expect(page.model.renamingSessionID == nil, "no shortcut runs")
+        #expect(field.stringValue == (isTyping ? "hale" : "e"))
+      }
+    }
+
+    /// The chats with the page's keys.
+    struct PressedPage: View {
+      let session: Session
+      let model: AppModel
+      /// Built by the test, inside the fake's dependencies.
+      let root: RootView
+
+      var body: some View {
+        ChatsView(session: session, model: model).onAppear { model.selectedChatID = "c-q2" }
+          .background(UnclaimedKeys { root.sessionKey($0, id: session.id) } cancel: {})
+      }
+    }
+
+    /// Words on the unfolded card that take no typing, and a point that presses them.
+    func cardWords(in window: NSWindow) -> (view: NSView, point: CGPoint)? {
+      guard let root = window.contentView, let card = CatchUpKeysTests.Page.ear(in: root) else { return nil }
+      let frame = card.convert(card.bounds, to: nil)
+      for y in stride(from: frame.maxY - 2, to: frame.minY, by: -4) {
+        for x in stride(from: frame.minX + 24, to: frame.maxX, by: 16) {
+          let point = CGPoint(x: x, y: y)
+          let hit = root.hitTest(root.superview?.convert(point, from: nil) ?? point)
+          if let hit, hit is NSClipView || (hit as? NSTextField)?.isEditable == false { return (hit, point) }
+        }
+      }
+      return nil
+    }
+
     @Test("The next question opens by itself once one is answered @human-tasks.AC560302")
     func theNextQuestionOpensByItself() async throws {
       var w = FakeBackend.World.preview
@@ -99,6 +207,24 @@ extension KeyboardFocusTests {
         for _ in 0..<80 where page.fake.calls.filter({ $0.hasPrefix("answer ") }).count < 2 { try await Task.sleep(for: .milliseconds(25)) }
       }
       #expect(sent.calls == ["answer task task-plan Free", "answer task task-pay done"])
+    }
+
+    @Test("A question that opens by itself leaves the keyboard to the shortcuts @chat.AC566302")
+    func theNextQuestionLeavesTheShortcutsAlone() async throws {
+      var w = FakeBackend.World.preview
+      w.askTasks(of: "s-question")
+      let shown = Shown()
+      _ = try await openLine(w, { s, m in VStack { LiveLine(session: s, model: m, shown: shown) } }) { page in
+        press("2", 19, in: page.window)
+        for _ in 0..<80 where page.fake.calls.allSatisfy({ !$0.hasPrefix("answer ") }) { try await Task.sleep(for: .milliseconds(25)) }
+        page.model.hasLeftReply = true
+        shown.session = page.fake.world.sessions.first { $0.id == "s-question" }
+        page.window.contentView?.layoutSubtreeIfNeeded()
+        // As long as the next card takes to have the keyboard otherwise.
+        try await Task.sleep(for: .seconds(1))
+        #expect(SessionPageHost.editor(in: page.window) == nil)
+        #expect(page.model.hasLeftReply)
+      }
     }
 
     /// Presses a key as the window hears it: the opened card first, then the page.

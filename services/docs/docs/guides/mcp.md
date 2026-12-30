@@ -188,7 +188,7 @@ It answers at `http://127.0.0.1:8765/mcp`, only on this computer, and only with 
 
 Tools that merge, delete or can't be undone refuse to run without `"confirm": true`. This stops an agent from doing it by accident. It doesn't stop an agent that means to. If you want to be sure, use `--read-only`, or a token without those permissions.
 
-`archive_session`, `remove_session` and `remove_repo` also stop when files would be lost that exist nowhere else. They name the files. `"discard_files": true` deletes them, and an agent should ask you first.
+`archive_session`, `remove_session` and `remove_repo` also stop when work would be lost, such as uncommitted changes or new files that git doesn't ignore. They name what they found. `"discard_files": true` deletes it, and an agent should ask you first. Files that git ignores are [deleted without asking](/concepts/worktrees#ignored).
 
 `merge_session` wants to know which commit was looked at. See [Merge what they made](/agents/run-other-agents#merge).
 

@@ -65,8 +65,8 @@ func (s *Server) archiveUnlessAtRiskRecording(ctx context.Context, sessionID str
 	return s.archiveAndNotify(ctx, sessionID, record)
 }
 
-// automaticArchiveHold is what stops an automatic archive: anything at all the
-// worktree holds that the remote does not.
+// automaticArchiveHold is what stops an automatic archive: work the worktree
+// holds that the remote does not. Files git ignores never stop one.
 func (s *Server) automaticArchiveHold(ctx context.Context, sess *models.Session) (models.AutoArchiveHold, string) {
 	return s.archiveRisk(ctx, sess, false)
 }

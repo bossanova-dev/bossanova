@@ -122,7 +122,15 @@ struct SessionChips: View {
       }
       .help((session.workingChatCount ?? 0) > 0 ? "\(n) chats, \(session.workingChatCount ?? 0) working" : "\(n) chats")
     }
-    if session.isOpenedOutside { SessionChip { Text("Opened outside Bossanova") } }
+    if let builder = session.prBuilder, !builder.name.isEmpty {
+      SessionChip {
+        Image(web: .chat, size: Scale.iconMd)
+        Text(builder.name).truncationMode(.tail).frame(maxWidth: 220, alignment: .leading).fixedSize()
+      }
+      .help("Built in \(builder.name)")
+    } else if session.isOpenedOutside {
+      SessionChip { Text("Opened outside Bossanova") }
+    }
     if session.lacksProofPage {
       SessionChip {
         Image(web: .proof, size: Scale.iconMd)

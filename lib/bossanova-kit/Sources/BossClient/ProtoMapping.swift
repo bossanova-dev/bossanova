@@ -133,6 +133,7 @@ extension Session {
     sameCode = p.hasSameCode ? SameCode(p.sameCode) : nil
     move = p.hasMove ? SessionMove(p.move) : nil
     isOpenedOutside = p.isOpenedOutside
+    prBuilder = p.hasPrBuilder ? PRBuilder(p.prBuilder) : nil
   }
 
   init(fields p: Bossanova_V1_Session) {
@@ -166,6 +167,14 @@ extension Session {
     // The server points the ask at the reader's own task without being able to read its title.
     if let asked = humanTasks.first(where: { $0.id == attention.humanTaskID }) { attention.sentence = asked.title }
     agentActiveAt = p.hasLastAgentActivityAt && !p.hasRunningChat ? p.lastAgentActivityAt.dateValue : nil
+  }
+}
+
+extension PRBuilder {
+  init(_ p: Bossanova_V1_PRBuilder) {
+    self.init(
+      sessionID: p.sessionID, chatID: p.agentSessionID, sessionTitle: p.sessionTitle, chatTitle: p.chatTitle,
+      finishedAt: p.hasFinishedAt ? p.finishedAt.dateValue : nil)
   }
 }
 

@@ -56,7 +56,6 @@ struct SessionBoard: View {
         Text(SessionGrouping.groupCount(group, filtered: isFiltered)).foregroundStyle(Palette.secondary)
         Spacer(minLength: 0)
         if grouping == .status, group.id == SessionGroup.needs.rawValue {
-          MergeOrderButton(sessions: group.sessions, model: model)
           CatchUpButton(sessions: group.sessions, model: model)
         }
         if isFiltered, shownAgain.contains(group.id), group.items.isEmpty {
@@ -71,6 +70,9 @@ struct SessionBoard: View {
       .padding(.leading, Scale.sp18)
       .padding(.trailing, Scale.sp12)
       .frame(height: 50)
+      if grouping == .status, group.id == SessionGroup.needs.rawValue {
+        MergeOrderLine(sessions: group.sessions, model: model).padding(.horizontal, 13)
+      }
       if let rollup = group.family?.rollup.text, !rollup.isEmpty {
         FamilyText(text: rollup).padding(.leading, Scale.sp18).padding(.top, -Scale.sp8)
       }
@@ -137,7 +139,7 @@ struct SessionBoard: View {
       disclosure: disclosure
     )
     .id(s.id)
-    .pressable { model.selectedSessionID = s.id }
+    .pressable { model.openRow(s) }
     .contextMenu { SessionMenu(session: s, model: model) }
   }
 }
@@ -272,7 +274,7 @@ struct SessionCard: View {
         .padding(.top, Scale.sp6)
         .padding(.leading, Scale.sp4)
         .padding(.trailing, ask == nil ? 34 : 0)
-      let reason = session.needLine
+      let reason = session.needLine(now: now)
       if !reason.isEmpty {
         Text(reason)
           .font(.system(size: Scale.fsMini))

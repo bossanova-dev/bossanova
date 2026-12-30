@@ -42,11 +42,11 @@ import (
 	server "github.com/recurser/bossd/api/daemon"
 	"github.com/recurser/bossd/api/hooks"
 	"github.com/recurser/bossd/api/upstream"
-	"github.com/recurser/bossd/internal/adapter/migrate"
 	"github.com/recurser/bossd/internal/adapter/tmux"
 	"github.com/recurser/bossd/internal/agent"
 	"github.com/recurser/bossd/internal/callback"
 	"github.com/recurser/bossd/internal/db"
+	"github.com/recurser/bossd/internal/dbtest"
 	"github.com/recurser/bossd/internal/domain/questionsignal"
 	pluginpkg "github.com/recurser/bossd/internal/plugin"
 	"github.com/recurser/bossd/internal/session"
@@ -209,18 +209,15 @@ func newHarness(t *testing.T, opts Options) *Harness {
 		err      error
 	)
 	if dbPath == "" {
-		database, err = db.OpenInMemory()
-		if err != nil {
-			t.Fatalf("open in-memory db: %v", err)
-		}
+		database = dbtest.New(t)
 	} else {
 		database, err = db.Open(dbPath)
 		if err != nil {
 			t.Fatalf("open db at %s: %v", dbPath, err)
 		}
-	}
-	if err := migrate.Run(database, os.DirFS(migrationsDir())); err != nil {
-		t.Fatalf("run migrations: %v", err)
+		if err := dbtest.Run(database, os.DirFS(migrationsDir())); err != nil {
+			t.Fatalf("run migrations: %v", err)
+		}
 	}
 
 	// Stores.

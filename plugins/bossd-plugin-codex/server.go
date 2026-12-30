@@ -742,9 +742,11 @@ func (s *Server) ProbeProgressLiveness(_ context.Context, _ *bossanovav1.ProbePr
 // between `codex exec resume <UUID>` (transcript present) and a fresh start
 // (transcript missing). Errors collapse to false.
 func (s *Server) TranscriptExists(_ context.Context, req *bossanovav1.TranscriptExistsRequest) (*bossanovav1.TranscriptExistsResponse, error) {
-	return &bossanovav1.TranscriptExistsResponse{
-		Exists: transcriptExists(req.WorkDir, req.AgentSessionId),
-	}, nil
+	path, err := transcriptPath(req.WorkDir, req.AgentSessionId)
+	if err != nil || !agentruntime.NonEmptyFile(path) {
+		return &bossanovav1.TranscriptExistsResponse{}, nil
+	}
+	return agentruntime.JSONLTranscriptFound(req, path, agentruntime.TimestampField)
 }
 
 // ReadTranscript reads the codex rollout JSONL transcript for (work_dir,

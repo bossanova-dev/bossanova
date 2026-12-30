@@ -86,14 +86,14 @@ public protocol Bossanova_V1_DaemonServiceClientInterface: Sendable {
     func `mintHostedProofViewLink`(request: Bossanova_V1_MintHostedProofViewLinkRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_MintHostedProofViewLinkResponse>
 
     /// GetHostedProofLimits reads the page-shape limits bosso last returned for a
-    /// workspace's repository, so a proof page can fit them before its first
+    /// workspace's repository, so a review page can fit them before its first
     /// upload. Local socket API; additive, so no dated API bump
     /// (docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff).
     @available(iOS 13, *)
     func `getHostedProofLimits`(request: Bossanova_V1_GetHostedProofLimitsRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_GetHostedProofLimitsResponse>
 
     /// GetProofPageLink reads the page URL, key fragment included, of the newest
-    /// hosted proof page this daemon published for a repository's pull request.
+    /// hosted review page this daemon published for a repository's pull request.
     /// The key never reaches the orchestrator, so only the publishing daemon can
     /// answer; NotFound when it published none. Local socket API; additive, so no
     /// dated API bump (docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff).

@@ -76,12 +76,6 @@
       "followUpLabels": ["follow-up", "agent-plan"]
     }
   },
-  "publishConfig": {
-    "proof": {
-      "bucket": "bossanova-proof-production",
-      "baseUrl": "https://proof.bossanova.dev"
-    }
-  },
   "planDependencies": {
     "moduleRoots": [
       "docs",

@@ -1,7 +1,7 @@
 {
   "agents-index-size": {
     "subjects": {
-      "AGENTS.md": 26178
+      "AGENTS.md": 26328
     }
   },
   "go-cognitive-complexity": {
@@ -305,7 +305,7 @@
       "services/bossd/internal/adapter/git/worktree_test.go": 5202,
       "services/bossd/internal/adapter/github/provider_test.go": 2961,
       "services/bossd/internal/adapter/tmux/tmux_test.go": 4564,
-      "services/bossd/internal/adapter/tmux/tmux_typed_draw_test.go": 1848,
+      "services/bossd/internal/adapter/tmux/tmux_typed_draw_test.go": 1811,
       "services/bossd/internal/cron/scheduler_test.go": 2136,
       "services/bossd/internal/db/db_test.go": 1719,
       "services/bossd/internal/db/session_store_test.go": 2026,

@@ -28,6 +28,16 @@ type transcriptStep struct {
 }
 
 // stepKind is what a transcript step means for the conversation.
+// lineTime is the time of a transcript line, zero for one without.
+func lineTime(line []byte) time.Time {
+	var s transcriptStep
+	if json.Unmarshal(line, &s) != nil {
+		return time.Time{}
+	}
+	at, _ := s.createdAt()
+	return at
+}
+
 type stepKind int
 
 const (

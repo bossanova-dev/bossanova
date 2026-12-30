@@ -214,6 +214,8 @@ public struct Session: Sendable, Equatable, Identifiable, Codable {
   public var move: SessionMove?
   /// Its pull request was opened outside Bossanova, which only looks after it.
   public var isOpenedOutside: Bool = false
+  /// The chat of another session that opened its pull request.
+  public var prBuilder: PRBuilder?
   /// Its names are encrypted, and the key to them is on its way to this device. Not stored: a list
   /// read from disk is replaced by one that knows.
   public var isNameLoading = false
@@ -227,7 +229,7 @@ public struct Session: Sendable, Equatable, Identifiable, Codable {
     case isMerging, snoozedUntilChange, snooze, createdAt, updatedAt, agentActiveAt, archivedAt, accountID
     case isOrchestrator, isRepairPaused, prState, autoArchiveReason, autoArchiveHold, parentSessionID, parentTrackerID
     case parentArchivedMergedCount, isStateMerged, humanTasks, callerUserID, ownerUserID
-    case isPROpen, prBaseBranch, repoDefaultBranch, stackedOn, splitFromSessionID, sameCode, move, isOpenedOutside
+    case isPROpen, prBaseBranch, repoDefaultBranch, stackedOn, splitFromSessionID, sameCode, move, isOpenedOutside, prBuilder
   }
 
   public init(
@@ -359,6 +361,7 @@ public struct Session: Sendable, Equatable, Identifiable, Codable {
     self.sameCode = try values.decodeIfPresent(SameCode.self, forKey: .sameCode)
     self.move = try values.decodeIfPresent(SessionMove.self, forKey: .move)
     self.isOpenedOutside = try values.decodeIfPresent(Bool.self, forKey: .isOpenedOutside) ?? false
+    self.prBuilder = try values.decodeIfPresent(PRBuilder.self, forKey: .prBuilder)
   }
 }
 

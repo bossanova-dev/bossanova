@@ -133,7 +133,7 @@ struct SignedInRoot: View {
     .onChange(of: model.settingsOpenRequest) { isSettingsShown = true }
     .onChange(of: model.requestedSettingsPage) { if model.requestedSettingsPage != nil { isSettingsShown = true } }
     .onChange(of: list, initial: true) { if !list.isAwaitingAnswer { SnapshotWriter.save(list, model: model) } }
-    .task(id: card) { await push?.live.changed(card) }
+    .task(id: card) { await push?.changed(card) }
     .onChange(of: ownSessions, initial: true) { if let ownSessions { watch?.changed(ownSessions) } }
     // From a session on the watch, by Handoff.
     .onContinueUserActivity(WatchItem.activity) { if let id = $0.userInfo?["session_id"] as? String { model.open(sessionID: id) } }
@@ -546,6 +546,14 @@ public struct DemoRoute: Sendable {
       case "details": DemoRoute(parts: ["session", "tax-report", "details"]).apply(to: model)
       case "order": model.isMergeOrderShown = true
       case "move": model.movingSession = fake?.world.sessions.first { $0.id == "export" }
+      default: break
+      }
+    case "builder":
+      // builder/<chat|order>, or the list alone.
+      fake?.update { $0.buildPullRequests(now: FakeBackend.previewNow) }
+      switch parts.last {
+      case "chat": model.open(sessionID: FakeBackend.World.supervisorID, tab: .chats, chatID: FakeBackend.World.buildingChatID)
+      case "order": model.isMergeOrderShown = true
       default: break
       }
     case "settings-security": model.requestedSettingsPage = .security

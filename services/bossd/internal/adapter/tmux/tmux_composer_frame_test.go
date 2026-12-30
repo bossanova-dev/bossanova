@@ -248,3 +248,46 @@ func TestSlowComposerFrameSyncIgnoresPartialPasteFrames(t *testing.T) {
 		t.Fatalf("capture = %q, want the fully consumed paste", got)
 	}
 }
+
+// operatorTrims presses C-u rows times in the slow composer, as an operator
+// cutting the last rows of the box would, and waits for the box to lose them.
+// It presses nothing, and reports false, when the box holds no more rows than
+// that, since the cut would empty it. bossd may have pressed C-u just before, so
+// the rows are counted only once the composer has drawn every key it was sent:
+// a count taken earlier misses that press, and the cut then empties the box.
+func operatorTrims(t *testing.T, tmux CommandFactory, pane string, rows int) bool {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	count := func() int {
+		out, err := tmux(ctx, "tmux", "capture-pane", "-p", "-t", pane).Output()
+		if err != nil {
+			return -1
+		}
+		return composerRowCount(composerRows(string(out)))
+	}
+	if err := awaitSlowComposerInput(ctx, tmux, pane); err != nil {
+		t.Errorf("operator waiting for the composer to draw: %v", err)
+		return false
+	}
+	before := count()
+	if before <= rows {
+		return false
+	}
+	presses := []string{"send-keys", "-t", pane}
+	for range rows {
+		presses = append(presses, "C-u")
+	}
+	if out, err := tmux(ctx, "tmux", presses...).CombinedOutput(); err != nil {
+		t.Errorf("operator C-u: %v: %s", err, out)
+		return false
+	}
+	for ctx.Err() == nil {
+		if n := count(); n >= 0 && n <= before-rows {
+			return true
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Errorf("the composer never lost the %d rows the operator cut", rows)
+	return false
+}

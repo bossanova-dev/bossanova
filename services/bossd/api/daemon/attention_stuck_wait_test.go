@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"github.com/recurser/bossalib/attention"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/kit/vcs"
 	"github.com/recurser/bossalib/machine"
@@ -132,9 +133,9 @@ func TestAttentionStuckWaitInvariantGrid(t *testing.T) {
 								if state == "open" && actor == "none" {
 									switch wakes {
 									case "checks_passed_ready":
-										want = draft || conflict || checks == "failing"
+										want = draft || conflict
 									case "checks_passed":
-										want = checks == "failing" || conflict
+										want = checks == "failing" && draft || conflict
 									}
 								}
 								stuck := got.GetKind() == pb.AttentionKind_ATTENTION_KIND_FIX && strings.HasPrefix(got.GetAlertKey(), "stuck-wait:")
@@ -147,6 +148,38 @@ func TestAttentionStuckWaitInvariantGrid(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// A repair waits until the review's chat has been quiet for some minutes. Until then the pull request
+// is no one's to act on; it is once no repair will come.
+func TestAttentionStuckWaitRepairToCome_Sessions_AC567201(t *testing.T) {
+	yes := true
+	for _, tt := range []struct {
+		name  string
+		stop  func(*Server, *models.Session)
+		stuck bool
+	}{
+		{"to come", func(*Server, *models.Session) {}, false},
+		{"off in the repository", func(s *Server, _ *models.Session) {
+			s.repos.(*listSessionsRepoStoreFake).repos["repo"].CanAutoRepair = false
+		}, true},
+		{"tried on this head", func(_ *Server, row *models.Session) {
+			row.LastRepairHeadSHA, row.LastRepairDisplayStatus = "head", int32(vcs.DisplayStatusFailing)
+		}, true},
+		{"not loaded", func(s *Server, _ *models.Session) { s.repairWorkflowLoaded = func() bool { return false } }, true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			s := stuckWaitServer(t, vcs.DisplayInfo{Status: vcs.DisplayStatusFailing, HasFailures: true, Mergeable: &yes, HeadSHA: "head"}, "none", "checks_passed_ready")
+			tt.stop(s, s.sessions.(*listSessionsSessionStoreFake).sessions[0])
+			got := listStuckAttention(t, s)
+			if stuck := got.GetKind() == pb.AttentionKind_ATTENTION_KIND_FIX; stuck != tt.stuck {
+				t.Fatalf("attention = %v; want stuck=%t", got, tt.stuck)
+			}
+			if !tt.stuck && got.GetStatusPhrase() != attention.RepairingLabel {
+				t.Fatalf("attention = %v; want it to say %q", got, attention.RepairingLabel)
+			}
+		})
 	}
 }
 

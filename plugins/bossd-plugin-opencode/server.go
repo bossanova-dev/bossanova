@@ -15,6 +15,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"time"
 
 	"github.com/rs/zerolog"
 	"google.golang.org/grpc/codes"
@@ -470,8 +471,13 @@ func (s *Server) LastTurnIsUser(_ context.Context, req *bossanovav1.LastTurnIsUs
 // agent_session_id in its SQLite store. Used by wake-up logic to choose between
 // resuming (`opencode run --session <id>`) and a fresh start. A missing DB /
 // table collapses to false.
-func (s *Server) TranscriptExists(_ context.Context, req *bossanovav1.TranscriptExistsRequest) (*bossanovav1.TranscriptExistsResponse, error) {
-	return &bossanovav1.TranscriptExistsResponse{Exists: s.store.TranscriptExists(req.AgentSessionId)}, nil
+func (s *Server) TranscriptExists(ctx context.Context, req *bossanovav1.TranscriptExistsRequest) (*bossanovav1.TranscriptExistsResponse, error) {
+	if !s.store.TranscriptExists(req.AgentSessionId) {
+		return &bossanovav1.TranscriptExistsResponse{}, nil
+	}
+	return agentruntime.TranscriptFound(req, func(text string, from, until time.Time) (time.Time, error) {
+		return s.store.firstMention(ctx, req.AgentSessionId, text, from, until)
+	})
 }
 
 // --- Rotation / usage: not-limited / non-rotation ---

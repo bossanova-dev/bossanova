@@ -356,6 +356,7 @@ func (m *Materializer) projectCodexBaseHome(accountHome string) error {
 	if err != nil {
 		return err
 	}
+	m.ensureCodexSessions(baseHome)
 	entries, err := os.ReadDir(baseHome)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -371,6 +372,7 @@ func (m *Materializer) projectCodexBaseHome(accountHome string) error {
 	if err != nil {
 		return err
 	}
+	m.withdrawCodexDatabaseCompanions(accountHome, canonicalBase)
 	for _, entry := range entries {
 		// auth.json is account-local by design, and the write record describes THIS
 		// account's auth.json — projecting a base-home entry over either would both
@@ -432,6 +434,7 @@ func (m *Materializer) projectCodexBaseHome(accountHome string) error {
 			}
 			return fmt.Errorf("validate base home entry %q: %w", entry.Name(), err)
 		}
+		m.shareCodexEntry(entry.Name(), accountHome, source)
 		if err := ensureProjectedSymlink(filepath.Join(accountHome, entry.Name()), source, canonicalBase, canonicalAuth); err != nil {
 			if !errors.Is(err, errForeignAccountEntry) {
 				return err
@@ -625,7 +628,7 @@ func isAccountLocalCodexEntry(name string) bool {
 	case ".tmp", "app-server-daemon", "app-server-control":
 		return true
 	default:
-		return false
+		return isCodexDatabaseCompanion(name)
 	}
 }
 

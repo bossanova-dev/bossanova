@@ -30,6 +30,9 @@ struct BillingPage: View {
             }
           }
         }
+        if let plan = billing.freePlan, plan.covers != nil {
+          FreePlanSection(model: model, organizationID: organizationID, plan: plan)
+        }
         SettingsSection("Cloud features") {
           SettingsRow("Cloud access", description: billing.cloudFeatures) {
             StatusDot(

@@ -604,6 +604,7 @@ func (w *daemonWiring) wireUpstream() {
 			// never double-register or fight each other. Only a login lifts
 			// a removal the registrar remembers.
 			reRegister: registrar.RegisterAfterLogin,
+			takePlace:  registrar.RegisterTakingPlace,
 			// A logout or a fresh login (possibly another account) drops
 			// every cached installation token.
 			githubCredentials: w.githubCredentials,

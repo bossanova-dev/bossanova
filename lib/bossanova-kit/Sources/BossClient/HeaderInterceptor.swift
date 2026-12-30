@@ -2,7 +2,7 @@ import Connect
 import Foundation
 
 /// Adds headers to every unary and streaming request. The values come from an async provider, so
-/// a backend can refresh an access token before a call goes out.
+/// a backend can refresh an access token before a call goes out. A header the call sets itself wins.
 public final class HeaderInterceptor: UnaryInterceptor, StreamInterceptor, Sendable {
   public typealias Provider = @Sendable () async throws -> [String: String]
   let provider: Provider
@@ -22,7 +22,7 @@ public final class HeaderInterceptor: UnaryInterceptor, StreamInterceptor, Senda
     Task {
       do {
         var headers = request.headers
-        for (name, value) in try await provider() { headers[name] = [value] }
+        for (name, value) in try await provider() where headers[name] == nil { headers[name] = [value] }
         proceed(
           .success(
             HTTPRequest(

@@ -15,13 +15,13 @@ import "google/protobuf/timestamp.proto";
 // OrchestratorService is the cloud-hosted service that coordinates multiple
 // daemons, provides remote CLI access, and handles webhook routing.
 service OrchestratorService {
-  // RPCs marked ENTITLEMENT_FREE_RELAY work without paid cloud access. An
-  // organization without it may connect two machines; RegisterDaemon and
-  // DaemonStream enforce that, so the proxy calls can only reach those two.
-  // No API version bump: the change only turns refusals into successes, except
-  // for a third machine, which was already refused. A dated gate would keep the
-  // paywall in front of already-released clients, which is the opposite of the
-  // change; see
+  // RPCs marked ENTITLEMENT_FREE_RELAY work without paid cloud access. A person
+  // without it may connect one machine, or their own number; RegisterDaemon and
+  // DaemonStream enforce that, so the proxy calls can only reach the machines
+  // that have a place. A machine beyond them gets ResourceExhausted.
+  // No API version bump: bossd, the only client of those two calls, has known
+  // that refusal since the free tier began, and a dated gate would let somebody
+  // keep more machines by not updating; see
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
 
   // Daemon registry
@@ -1370,6 +1370,22 @@ service OrchestratorService {
     option (bossanova.v1.entitlement) = ENTITLEMENT_NONE;
     option (bossanova.v1.permission) = "billing:read";
   }
+  // TakeFreeClientPlace gives a free place to the calling phone or browser.
+  // Over the limit, the one that has held its place longest loses it, and is
+  // refused within a minute. With paid access it changes nothing.
+  rpc TakeFreeClientPlace(TakeFreeClientPlaceRequest) returns (TakeFreeClientPlaceResponse) {
+    option (bossanova.v1.authz_level) = AUTHZ_LEVEL_USER;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_NONE;
+    option (bossanova.v1.permission) = "account:write";
+  }
+  // TakeFreeDaemonPlace gives a free place to one of the caller's machines.
+  // Over the limit, the one least recently given a place loses it and is
+  // disconnected within a minute. With paid access it changes nothing.
+  rpc TakeFreeDaemonPlace(TakeFreeDaemonPlaceRequest) returns (TakeFreeDaemonPlaceResponse) {
+    option (bossanova.v1.authz_level) = AUTHZ_LEVEL_USER;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_NONE;
+    option (bossanova.v1.permission) = "daemons:write";
+  }
   rpc CreateCheckoutSession(CreateCheckoutSessionRequest) returns (CreateCheckoutSessionResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_DEVICE_ENROLLMENT;
     option (bossanova.v1.entitlement) = ENTITLEMENT_NONE;
@@ -1945,6 +1961,11 @@ message RegisterDaemonRequest {
   // Unix seconds the signature was made at; must be within 5 minutes of the
   // server's clock.
   int64 signed_at_unix = 8;
+  // True when the person asked for this machine to take a free place from the
+  // one that holds it. The other machine is disconnected and keeps running
+  // locally. No dated API bump: additive input field, and absent keeps the
+  // refusal it lifts.
+  bool is_taking_place = 9;
 }
 
 message RegisterDaemonResponse {
@@ -4260,37 +4281,101 @@ message CloudAccessStatus {
   // should not paywall the relay when this is true, whatever `state` says.
   bool is_free_tier = 10;
 
-  // How many machines the caller's organization may connect. Zero means no
-  // limit, and is also what a server without the free tier sends.
+  // How many machines the caller may connect. Zero means no limit, and is
+  // also what a server without the free tier sends.
   int32 max_daemon_count = 11;
 
-  // How many machines are registered to the caller's organization, including
-  // parked ones and other members' machines.
+  // How many machines the caller has registered, including parked ones.
   int32 daemon_count = 12;
 
-  // The caller's own machines among them. Empty for a device still waiting for
-  // roster approval.
+  // Those machines. Empty for a device still waiting for roster approval.
   repeated OrganizationDaemon daemons = 13;
+
+  // Fields 14 to 16 need no API version bump: they are new and old clients
+  // ignore them; see
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+
+  // How many phones and browsers the caller may use. Zero means no limit.
+  int32 max_client_count = 14;
+
+  // The caller's phones and browsers that asked for a place, included ones
+  // first. Empty when there is no limit, and for a device still waiting for
+  // roster approval.
+  repeated FreeTierClient clients = 15;
+
+  // True when the calling phone or browser is over the limit. The relay
+  // refuses it with ClientLimitExceeded until TakeFreeClientPlace.
+  bool is_client_over_limit = 16;
 }
 
-// OrganizationDaemon is one machine holding a place in an organization.
+// FreeTierClientKind is what a phone or browser is.
+enum FreeTierClientKind {
+  FREE_TIER_CLIENT_KIND_UNSPECIFIED = 0;
+  FREE_TIER_CLIENT_KIND_BROWSER = 1;
+  FREE_TIER_CLIENT_KIND_IPHONE = 2;
+}
+
+// FreeTierClient is one phone or browser counted against the free tier.
+message FreeTierClient {
+  // Its signing device on the caller's roster.
+  string device_id = 1;
+  FreeTierClientKind kind = 2;
+  // The name it has on the roster.
+  string label = 3;
+  google.protobuf.Timestamp last_used_at = 4;
+  // True while it holds one of the free places.
+  bool is_included = 5;
+}
+
+// ClientLimitExceeded accompanies ResourceExhausted from the relay calls when
+// a caller without paid cloud access opens Bossanova on more phones and
+// browsers than the free tier covers. Upgrading, or TakeFreeClientPlace on
+// this one, fixes it.
+message ClientLimitExceeded {
+  int32 max_client_count = 1;
+  repeated FreeTierClient clients = 2;
+  // App-relative path where the caller can upgrade.
+  string upgrade_path = 3;
+}
+
+// TakeFreeClientPlaceRequest names no device: the place goes to the phone or
+// browser that signed the request.
+message TakeFreeClientPlaceRequest {}
+
+message TakeFreeClientPlaceResponse {
+  CloudAccessStatus status = 1;
+}
+
+message TakeFreeDaemonPlaceRequest {
+  string daemon_id = 1;
+}
+
+message TakeFreeDaemonPlaceResponse {
+  CloudAccessStatus status = 1;
+}
+
+// OrganizationDaemon is one of the caller's registered machines.
 message OrganizationDaemon {
   string daemon_id = 1;
   string hostname = 2;
   google.protobuf.Timestamp last_active_at = 3;
-  // True when the machine was last refused a connection because the
-  // organization is over its limit. It keeps running locally.
+  // True when the machine lost its place, or was last refused a connection,
+  // because its owner is over the limit. It keeps running locally.
   bool is_parked = 4;
+  // True when the machine is within the limit. A caller with no limit has
+  // every machine included.
+  bool is_included = 5;
 }
 
 // DaemonLimitExceeded accompanies ResourceExhausted from RegisterDaemon,
-// DaemonStream and PublishDaemonSnapshot when an organization without paid
-// cloud access already has its allowed machines. Upgrading, or removing a
-// machine with RemoveDaemon, fixes it.
+// DaemonStream and PublishDaemonSnapshot when a caller without paid cloud
+// access already has their allowed machines. Upgrading, giving this machine the
+// place with RegisterDaemonRequest.is_taking_place, or removing a machine with
+// RemoveDaemon, fixes it.
 message DaemonLimitExceeded {
   int32 max_daemon_count = 1;
   int32 daemon_count = 2;
-  // The caller's own machines among them.
+  // The caller's machines.
   repeated OrganizationDaemon daemons = 3;
   // App-relative path where the caller can upgrade.
   string upgrade_path = 4;

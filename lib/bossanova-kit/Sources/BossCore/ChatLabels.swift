@@ -63,6 +63,9 @@ extension ChatList {
     }.map(\.element)
   }
 
+  /// The chat the session's work began in: its oldest.
+  public var firstChat: Chat? { newestFirst.last }
+
   /// Each chat's name in the session titled `sessionTitle`.
   public func labels(sessionTitle: String) -> [String: String] {
     ChatLabels.labels(chats, sessionTitle: sessionTitle)

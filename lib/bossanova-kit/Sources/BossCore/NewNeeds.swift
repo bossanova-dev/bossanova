@@ -3,7 +3,7 @@ import Foundation
 /// Tells what newly needs the person from what already did, one session list after another. A session
 /// that needs them where it did not is new, and so is each new question, whatever else its session
 /// needs: one a chat waits on, or a task. Bosso tells phones by the same rules
-/// (services/bosso/internal/pushnotify).
+/// (services/bosso/internal/pushnotify), but never of a merge.
 public struct NewNeeds: Sendable {
   private struct Seen: Equatable {
     var needs: Set<String>

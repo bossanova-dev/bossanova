@@ -12,6 +12,9 @@ public protocol TranscriptResponse {
   var revision: String { get }
   var droppedMessageCount: Int32 { get }
   var keptMessageCount: Int32 { get }
+  var agentOptions: [Bossanova_V1_ChatAgentOption] { get }
+  var agentLimit: Bossanova_V1_ChatAgentLimit { get }
+  var hasAgentLimit: Bool { get }
 }
 
 extension Bossanova_V1_GetChatTranscriptResponse: TranscriptResponse {}
@@ -50,11 +53,12 @@ public struct TranscriptPage: Sendable {
     }
     let kept = last?.messages.dropFirst(Int(r.droppedMessageCount)).prefix(Int(r.keptMessageCount)) ?? []
     let messages = kept + r.messages
-    self.init(
-      Transcript(
+    var transcript = Transcript(
         messages: messages.enumerated().map { ChatMessage(index: $0.offset, $0.element) }, exists: r.exists,
         reason: PlainErrors.emptyChat(r.reason), heldReplies: r.heldReplies.map { HeldReply($0) },
-        canHoldReplies: r.canHoldReplies),
-      revision: r.revision, messages: Array(messages))
+        canHoldReplies: r.canHoldReplies)
+    transcript.agentOptions = r.agentOptions.map(ChatAgentOption.init)
+    transcript.agentLimit = r.hasAgentLimit ? ChatAgentLimit(r.agentLimit) : nil
+    self.init(transcript, revision: r.revision, messages: Array(messages))
   }
 }

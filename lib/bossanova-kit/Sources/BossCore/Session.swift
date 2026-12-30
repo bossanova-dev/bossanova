@@ -201,6 +201,19 @@ public struct Session: Sendable, Equatable, Identifiable, Codable {
   public var callerUserID: String = ""
   /// The account its machine is signed in to.
   public var ownerUserID: String = ""
+  /// Its pull request is neither merged nor closed.
+  public var isPROpen: Bool = false
+  /// The branch its pull request goes to, and the repository's own; `prTargetBranch` wins.
+  public var prBaseBranch: String = ""
+  public var repoDefaultBranch: String = ""
+  /// The open pull requests its own is stacked on, nearest first.
+  public var stackedOn: [StackedOnPR] = []
+  /// The session whose chat wrote this finished part before it went on with the next.
+  public var splitFromSessionID: String = ""
+  public var sameCode: SameCode?
+  public var move: SessionMove?
+  /// Its pull request was opened outside Bossanova, which only looks after it.
+  public var isOpenedOutside: Bool = false
   /// Its names are encrypted, and the key to them is on its way to this device. Not stored: a list
   /// read from disk is replaced by one that knows.
   public var isNameLoading = false
@@ -214,6 +227,7 @@ public struct Session: Sendable, Equatable, Identifiable, Codable {
     case isMerging, snoozedUntilChange, snooze, createdAt, updatedAt, agentActiveAt, archivedAt, accountID
     case isOrchestrator, isRepairPaused, prState, autoArchiveReason, autoArchiveHold, parentSessionID, parentTrackerID
     case parentArchivedMergedCount, isStateMerged, humanTasks, callerUserID, ownerUserID
+    case isPROpen, prBaseBranch, repoDefaultBranch, stackedOn, splitFromSessionID, sameCode, move, isOpenedOutside
   }
 
   public init(
@@ -337,6 +351,14 @@ public struct Session: Sendable, Equatable, Identifiable, Codable {
     self.humanTasks = try values.decodeIfPresent([HumanTask].self, forKey: .humanTasks) ?? []
     self.callerUserID = try values.decodeIfPresent(String.self, forKey: .callerUserID) ?? ""
     self.ownerUserID = try values.decodeIfPresent(String.self, forKey: .ownerUserID) ?? ""
+    self.isPROpen = try values.decodeIfPresent(Bool.self, forKey: .isPROpen) ?? false
+    self.prBaseBranch = try values.decodeIfPresent(String.self, forKey: .prBaseBranch) ?? ""
+    self.repoDefaultBranch = try values.decodeIfPresent(String.self, forKey: .repoDefaultBranch) ?? ""
+    self.stackedOn = try values.decodeIfPresent([StackedOnPR].self, forKey: .stackedOn) ?? []
+    self.splitFromSessionID = try values.decodeIfPresent(String.self, forKey: .splitFromSessionID) ?? ""
+    self.sameCode = try values.decodeIfPresent(SameCode.self, forKey: .sameCode)
+    self.move = try values.decodeIfPresent(SessionMove.self, forKey: .move)
+    self.isOpenedOutside = try values.decodeIfPresent(Bool.self, forKey: .isOpenedOutside) ?? false
   }
 }
 

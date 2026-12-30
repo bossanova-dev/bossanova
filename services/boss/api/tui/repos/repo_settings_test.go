@@ -121,6 +121,7 @@ func TestRepoSettings_CollapsedNavigationSkipsChildRows(t *testing.T) {
 		repoSettingsRowCanAutoMerge,
 		repoSettingsRowCanAutoMergeDependabot,
 		repoSettingsRowCanAutoRepair,
+		repoSettingsRowLookAfterPRs,
 		repoSettingsRowShouldArchiveSessionsAfterMerge,
 		repoSettingsRowShouldArchiveSessionsAfterPRClose,
 		repoSettingsRowShouldArchiveIdleSessions,
@@ -175,6 +176,7 @@ func TestRepoSettings_ExpandedNavigationIncludesChildRows(t *testing.T) {
 		repoSettingsRowCanAutoMerge,
 		repoSettingsRowCanAutoMergeDependabot,
 		repoSettingsRowCanAutoRepair,
+		repoSettingsRowLookAfterPRs,
 		repoSettingsRowShouldArchiveSessionsAfterMerge,
 		repoSettingsRowShouldArchiveSessionsAfterPRClose,
 		repoSettingsRowShouldArchiveIdleSessions,
@@ -665,6 +667,7 @@ func TestRepoSettings_VisibleRowsOrderMatchesRender(t *testing.T) {
 		repoSettingsRowCanAutoMerge,
 		repoSettingsRowCanAutoMergeDependabot,
 		repoSettingsRowCanAutoRepair,
+		repoSettingsRowLookAfterPRs,
 		repoSettingsRowShouldArchiveSessionsAfterMerge,
 		repoSettingsRowShouldArchiveSessionsAfterPRClose,
 		repoSettingsRowShouldArchiveIdleSessions,
@@ -769,5 +772,25 @@ func TestRepoSettings_TrustCancel(t *testing.T) {
 				t.Fatal("cancel should leave trust unchanged and return to settings")
 			}
 		})
+	}
+}
+
+func TestLookAfterPRsToggle_RepoSettings_AC563503(t *testing.T) {
+	stub := &stubRepoClient{repos: []*pb.Repo{{Id: "repo-1", DisplayName: "Test Repo", LookAfterPrs: &pb.LookAfterPRs{WaitingCount: 3}}}}
+	m := initSettings(t, stub)
+	if out := m.View().Content; !strings.Contains(out, "Look after pull requests you open without Bossanova (3 open)") {
+		t.Fatalf("the row must say how many wait:\n%s", out)
+	}
+	cursorToRow(t, &m, repoSettingsRowLookAfterPRs)
+	updated, cmd := m.activateRow()
+	cmd()
+	got := stub.updateReq.GetLookAfterPrs()
+	if got.GetChoice() != pb.LookAfterChoice_LOOK_AFTER_CHOICE_ALL || !got.GetShouldFix() || !got.GetShouldReview() {
+		t.Errorf("turning it on sent %v, want all of them, fixed and reviewed", got)
+	}
+	_, cmd = updated.(RepoSettingsModel).activateRow()
+	cmd()
+	if got := stub.updateReq.GetLookAfterPrs(); got.GetChoice() != pb.LookAfterChoice_LOOK_AFTER_CHOICE_NONE {
+		t.Errorf("turning it off sent %v, want none", got)
 	}
 }

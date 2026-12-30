@@ -43,6 +43,10 @@ var regenerableDirs = []string{
 	"blob-report", "TestResults",
 }
 
+// regenerableFiles are the ends of the names of files a tool leaves beside the
+// source and makes again. They count only for a path git ignores.
+var regenerableFiles = []string{".tsbuildinfo", ".eslintcache", ".stylelintcache"}
+
 // cacheDirSignature starts the CACHEDIR.TAG a tool puts in a directory it can
 // fill again (https://bford.info/cachedir/).
 const cacheDirSignature = "Signature: 8a477f597d28d172789f06886806bc55"
@@ -180,6 +184,9 @@ func (r *removal) mayDelete(path string, ignored bool) (bool, error) {
 	if projectconfig.MatchesDeletablePath(r.deletable(), rel, isDir) {
 		return true, nil
 	}
+	if !isDir && slices.ContainsFunc(regenerableFiles, func(end string) bool { return strings.HasSuffix(rel, end) }) {
+		return true, nil
+	}
 	names := strings.Split(rel, "/")
 	if !isDir {
 		names = names[:len(names)-1]
@@ -233,6 +240,7 @@ func (r *removal) isToolDir(rel string) (bool, error) {
 	}
 	made := slices.Contains(regenerableDirs, name) ||
 		strings.HasSuffix(name, ".egg-info") ||
+		strings.HasSuffix(name, "-dist") || // a second bundle beside dist
 		(name == "bundle" && path.Base(path.Dir(rel)) == "vendor") || // Bundler
 		(name == "vendor" && exists("composer/installed.json")) || // Composer
 		(name == "obj" && exists("project.assets.json")) || // NuGet

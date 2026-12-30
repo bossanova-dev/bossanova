@@ -323,6 +323,36 @@ test('conflict restores HEAD byte-equal to pre-call HEAD with clean status and n
   assert.equal(git(w.session, 'rev-parse', r.backupRef), preCallHead)
 })
 
+test('a rebase that was never pushed gives way to the pushed commits, unless it changed them', () => {
+  const run = (resolved) => {
+    const w = world()
+    const lines = ['a', 'b', 'c', 'd', 'e']
+    commit(w.session, 'list.txt', `${lines.join('\n')}\n`, 'list')
+    git(w.session, 'push', '-q', 'origin', 'feat:main', 'feat')
+    const pushed = commit(w.session, 'list.txt', 'a\nb\nc-mine\nd\ne\n', 'mine')
+    git(w.session, 'push', '-q', 'origin', 'feat')
+    git(w.other, 'fetch', '-q', 'origin')
+    git(w.other, 'checkout', '-q', '-B', 'main', 'origin/main')
+    commit(w.other, 'list.txt', 'a\nb-main\nc\nd\ne\n', 'main moves the line beside it')
+    git(w.other, 'push', '-q', 'origin', 'main')
+    git(w.session, 'fetch', '-q', 'origin')
+    const date = git(w.session, 'log', '-1', '--format=%aI', pushed)
+    git(w.session, 'reset', '-q', '--hard', 'origin/main')
+    const rebased = commit(w.session, 'list.txt', resolved, 'mine', { GIT_AUTHOR_DATE: date })
+    const opts = { repo: w.session, branch: 'feat', base: 'main', freshHead: pushed, pr: 42 }
+    return { r: reconcileHead({ ...opts, leaseHead: pushed }), pushed, rebased, w }
+  }
+  const same = run('a\nb-main\nc-mine\nd\ne\n')
+  assert.equal(same.r.verdict, VERDICTS.RECONCILED, same.r.reason)
+  assert.equal(same.r.localHead, same.pushed)
+  assert.deepEqual(same.r.dropped, [{ sha: same.rebased, why: 'patch-equivalent' }])
+  assert.equal(git(same.w.session, 'rev-parse', same.r.backupRef), same.rebased)
+
+  const more = run('a\nb-main\nc-more\nd\ne\n')
+  assert.equal(more.r.verdict, VERDICTS.CONFLICT)
+  assert.equal(more.r.localHead, more.rebased)
+})
+
 test('already current returns current and writes no backup ref', () => {
   const w = world()
   const localAhead = commit(w.session, 'local.txt', 'ahead\n', 'local commit ahead of fresh')

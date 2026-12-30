@@ -55,5 +55,5 @@ If you are offline, you are signed out all the same. The old access then ends by
 - **The code ran out.** Start again. You get a new one.
 - **No browser opened.** Open the link by hand.
 - **It never finishes.** Your network may block `api.workos.com`, which handles the sign-in. Try another network. Also make sure that the clock of the computer is right.
-- **"Free covers 2 machines."** You are signed in, but this computer isn't connected. See [Free and Cloud](/computers/plans#third-computer).
+- **"Free covers 1 computer."** You are signed in, but you see another computer on your phone and in the browser. [Switch to this one](/computers/plans#second-computer).
 - **"Cloud access status unavailable."** We couldn't look up your plan just now. Everything on this computer works. Try again later.

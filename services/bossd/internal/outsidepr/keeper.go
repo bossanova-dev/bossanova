@@ -32,6 +32,12 @@ const (
 	// tooNew is how long a pull request may be open before its own session,
 	// which can be on another computer, is known to have it.
 	tooNew = 2 * time.Minute
+	// tooNewElsewhere is the same for one that no chat here opened. The computer
+	// whose chat did picks it up first.
+	tooNewElsewhere = 5 * time.Minute
+	// builderWindow is how soon after a pull request was opened the chat that
+	// opened it names it.
+	builderWindow = 15 * time.Minute
 	// askAgain is how often the other computers are asked about the same ones.
 	askAgain = 10 * time.Minute
 	// afterChange is how long new settings rest before they are acted on. The
@@ -89,9 +95,18 @@ type Config struct {
 	IsWorking func(ctx context.Context, sessionID string) bool
 	// HasReviewSchedule reports whether the repository reviews by itself.
 	HasReviewSchedule func(ctx context.Context, repoID string) (bool, error)
+	// FindBuilder looks for the chat on this computer that first named the pull
+	// request between from and until; empty when none did.
+	FindBuilder func(ctx context.Context, repo *models.Repo, pr vcs.PRSummary, from, until time.Time) (string, error)
+	SetBuilder  func(ctx context.Context, sessionID, builder string) error
+	// IsBuilding reports whether the chat that opened the session's pull request
+	// has not finished with it.
+	IsBuilding func(ctx context.Context, sess *models.Session) bool
+	// Republish has the session shown again after IsBuilding changed.
+	Republish func(ctx context.Context, sessionID string)
 	// Adopt gives the pull request a session. With isReviewOnly it is never
 	// pushed to.
-	Adopt func(ctx context.Context, repo *models.Repo, pr vcs.PRSummary, isReviewOnly bool) error
+	Adopt func(ctx context.Context, repo *models.Repo, pr vcs.PRSummary, builder string, isReviewOnly bool) error
 	// Review starts a review of the session's pull request at headSHA.
 	Review func(ctx context.Context, sess *models.Session, headSHA string) error
 	Logger zerolog.Logger
@@ -116,12 +131,20 @@ type answer struct {
 	isLed bool
 }
 
+// builder is the chat that opened a pull request, or none so far.
+type builder struct {
+	id      string
+	isFinal bool
+}
+
 type Keeper struct {
 	cfg  Config
 	wake chan struct{}
 	wg   sync.WaitGroup
-	// answers is by repository, and only for Run.
-	answers map[string]answer
+	// These are only for Run. answers is by repository, building by session.
+	answers  map[string]answer
+	builders map[prKey]builder
+	building map[string]bool
 
 	mu         sync.Mutex
 	pushes     map[prKey]push
@@ -139,6 +162,7 @@ func New(cfg Config) *Keeper {
 	return &Keeper{
 		cfg: cfg, wake: make(chan struct{}, 1),
 		pushes: map[prKey]push{}, waiting: map[string][]vcs.PRSummary{}, answers: map[string]answer{}, retryAt: map[prKey]time.Time{},
+		builders: map[prKey]builder{}, building: map[string]bool{},
 	}
 }
 
@@ -194,7 +218,7 @@ func (k *Keeper) Waiting(repoID string) []vcs.PRSummary {
 
 // MayFix reports whether automatic repair may push to the session's branch now.
 // headSHA is the commit the caller wants to repair.
-func (k *Keeper) MayFix(repo *models.Repo, sess *models.Session, headSHA string) bool {
+func (k *Keeper) MayFix(ctx context.Context, repo *models.Repo, sess *models.Session, headSHA string) bool {
 	if !sess.IsOpenedOutside {
 		return true
 	}
@@ -202,7 +226,7 @@ func (k *Keeper) MayFix(repo *models.Repo, sess *models.Session, headSHA string)
 	if settings.Choice == models.LookAfterNone || !settings.ShouldFix || sess.PRNumber == nil {
 		return false
 	}
-	return k.isSettled(prKey{repo.ID, *sess.PRNumber}, headSHA)
+	return k.isSettled(prKey{repo.ID, *sess.PRNumber}, headSHA) && !k.cfg.IsBuilding(ctx, sess)
 }
 
 func (k *Keeper) isSettled(key prKey, headSHA string) bool {
@@ -252,6 +276,7 @@ func (k *Keeper) lookAt(ctx context.Context, repo *models.Repo, budget *int, els
 		return fmt.Errorf("list open pull requests: %w", err)
 	}
 	k.notePushes(repo.ID, prs)
+	k.noteBuilders(listCtx, repo, sessions, prs)
 	k.review(ctx, repo, sessions, prs, budget)
 
 	free := slices.DeleteFunc(unowned(prs, sessions), func(pr vcs.PRSummary) bool {
@@ -266,6 +291,9 @@ func (k *Keeper) lookAt(ctx context.Context, repo *models.Repo, budget *int, els
 		return fmt.Errorf("find out who is signed in to GitHub: %w", err)
 	}
 	mine, theirs := sortOut(free, settings, login)
+	mine = slices.DeleteFunc(mine, func(pr vcs.PRSummary) bool {
+		return k.builder(listCtx, repo, pr) == "" && k.cfg.Now().Sub(pr.CreatedAt) < tooNewElsewhere
+	})
 	mine, theirs, isLed, err := k.withoutElsewhere(listCtx, repo, mine, theirs, elsewhere)
 	if err != nil {
 		return err
@@ -342,6 +370,7 @@ func (k *Keeper) notePushes(repoID string, prs []vcs.PRSummary) {
 		if key.repoID == repoID && !open[key.number] {
 			delete(k.pushes, key)
 			delete(k.retryAt, key)
+			delete(k.builders, key)
 		}
 	}
 }
@@ -381,20 +410,67 @@ func (k *Keeper) setWaiting(repoID string, prs []vcs.PRSummary) {
 	k.waiting[repoID] = prs
 }
 
+// builder is the chat here that opened the pull request. It is looked for until
+// it is found or could no longer turn up.
+func (k *Keeper) builder(ctx context.Context, repo *models.Repo, pr vcs.PRSummary) string {
+	key := prKey{repo.ID, pr.Number}
+	last := k.builders[key]
+	if last.id != "" || last.isFinal {
+		return last.id
+	}
+	isFinal := k.cfg.Now().Sub(pr.CreatedAt) > builderWindow
+	id, err := k.cfg.FindBuilder(ctx, repo, pr, pr.CreatedAt.Add(-time.Minute), pr.CreatedAt.Add(builderWindow))
+	if err != nil {
+		k.cfg.Logger.Debug().Err(err).Str("repo", repo.DisplayName).Int("pr", pr.Number).Msg("look for the chat that opened a pull request failed")
+		return ""
+	}
+	k.builders[key] = builder{id, isFinal}
+	return id
+}
+
+// noteBuilders records which chat opened each looked after pull request, and has
+// the session shown again when that chat starts or finishes.
+func (k *Keeper) noteBuilders(ctx context.Context, repo *models.Repo, sessions []*models.Session, prs []vcs.PRSummary) {
+	for _, sess := range sessions {
+		if !sess.IsOpenedOutside || sess.ArchivedAt != nil || sess.PRNumber == nil {
+			continue
+		}
+		if i := slices.IndexFunc(prs, func(pr vcs.PRSummary) bool { return pr.Number == *sess.PRNumber }); i >= 0 && sess.BuilderAgentSessionID == "" {
+			if id := k.builder(ctx, repo, prs[i]); id != "" {
+				if err := k.cfg.SetBuilder(ctx, sess.ID, id); err != nil {
+					k.cfg.Logger.Warn().Err(err).Str("session", sess.ID).Msg("could not note which chat opened a pull request")
+					continue
+				}
+				sess.BuilderAgentSessionID = id
+			}
+		}
+		if sess.BuilderAgentSessionID == "" {
+			continue
+		}
+		isBuilding := k.cfg.IsBuilding(ctx, sess)
+		if was, known := k.building[sess.ID]; !known || was != isBuilding {
+			k.building[sess.ID] = isBuilding
+			k.cfg.Republish(ctx, sess.ID)
+		}
+	}
+}
+
 // adoptNext gives the next pull request a session, one at a time: each sets up
-// a clone of its own, which can take minutes.
+// a clone of its own, which can take minutes. Another computer that leads leaves
+// this one only what a chat here opened.
 func (k *Keeper) adoptNext(ctx context.Context, repo *models.Repo, mine, theirs []vcs.PRSummary, isLed bool) {
 	settings := repo.LookAfterPRs
 	var next *vcs.PRSummary
 	isReviewOnly := false
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	if k.isAdopting || settings.Choice != models.LookAfterChosen && (settings.Choice != models.LookAfterAll || isLed) {
+	if k.isAdopting || settings.Choice != models.LookAfterChosen && settings.Choice != models.LookAfterAll {
 		return
 	}
 	isDue := func(pr vcs.PRSummary) bool {
 		return !k.cfg.Now().Before(k.retryAt[prKey{repo.ID, pr.Number}]) &&
-			(settings.Choice != models.LookAfterChosen || slices.Contains(settings.Chosen, pr.Number))
+			(settings.Choice != models.LookAfterChosen || slices.Contains(settings.Chosen, pr.Number)) &&
+			(settings.Choice != models.LookAfterAll || !isLed || k.builders[prKey{repo.ID, pr.Number}].id != "")
 	}
 	if i := slices.IndexFunc(mine, isDue); i >= 0 {
 		next = &mine[i]
@@ -405,9 +481,9 @@ func (k *Keeper) adoptNext(ctx context.Context, repo *models.Repo, mine, theirs 
 		return
 	}
 	k.isAdopting = true
-	pr := *next
+	pr, builder := *next, k.builders[prKey{repo.ID, next.Number}].id
 	k.wg.Go(func() {
-		err := k.cfg.Adopt(ctx, repo, pr, isReviewOnly)
+		err := k.cfg.Adopt(ctx, repo, pr, builder, isReviewOnly)
 		k.mu.Lock()
 		k.isAdopting = false
 		if err != nil {
@@ -437,7 +513,7 @@ func (k *Keeper) review(ctx context.Context, repo *models.Repo, sessions []*mode
 			*budget--
 			continue
 		}
-		if k.isReviewDue(repo.ID, sess, prs) {
+		if k.isReviewDue(repo.ID, sess, prs) && !k.cfg.IsBuilding(ctx, sess) {
 			due = append(due, sess)
 		}
 	}

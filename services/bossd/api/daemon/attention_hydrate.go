@@ -237,6 +237,7 @@ func (s *Server) hydrateAttention(ctx context.Context, p *pb.Session, d attentio
 		in.ProgressPhase = s.phaseForChats(d.chats, served)
 		in.ChatAtWork = served == pb.ChatStatus_CHAT_STATUS_WORKING && atWork
 	}
+	s.hydratePRBuilder(ctx, p, row, &in)
 	s.hydrateRepairAttention(ctx, p, d, &in)
 	in.BlockerTallies, in.BlockerFiles = s.attentionBlockers(p, d, in)
 	p.Attention = attention.Compute(in)

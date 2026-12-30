@@ -802,6 +802,23 @@ import Testing
     }
   }
 
+  @Test func resolveStartsOneAgentAndStaysOnTheList() async throws {
+    let fake = FakeBackend.preview()
+    try await withDependencies { $0.backend = BackendRouter(fake) } operation: {
+      let m = AppModel()
+      let s = try #require(fake.world.sessions.first { $0.id == "s-merge" })
+      m.perform(.resolve, on: s)
+      m.perform(.resolve, on: s)
+      #expect(!m.canPerform(.resolve, on: s))
+      #expect(await eventually { m.banner != nil })
+      #expect(fake.calls == ["newChat s-merge resolve conflict"])
+      #expect(m.selectedChatID == nil)
+      m.banner?.link?.open()
+      #expect(await eventually { m.selectedChatID != nil })
+      #expect(fake.world.transcripts[m.selectedChatID!]?.messages.first?.text == "/boss-repair")
+    }
+  }
+
   @Test func verifyAgainOpensAVerifyChat() async throws {
     let fake = FakeBackend.preview()
     try await withDependencies { $0.backend = BackendRouter(fake) } operation: {
@@ -1010,6 +1027,7 @@ extension KeyboardFocusTests {
       var history: String?
       var chatTrash: String?
       var services: String?
+      var moving: String?
       var leaving: Set<String>
       var calls: [String]
     }
@@ -1025,6 +1043,7 @@ extension KeyboardFocusTests {
         var copied: [String] = []
         m.openExternal = { opened.append($0) }
         m.copy = { copied.append($0) }
+        try await m.$machines.load()
         act(m)
         // The backend's actions run after the key returns.
         try await Task.sleep(for: .milliseconds(100))
@@ -1032,10 +1051,11 @@ extension KeyboardFocusTests {
           tab: m.detailTab, renaming: m.renamingSessionID, sendBack: m.sendBackSession?.id, confirm: m.confirm?.title,
           opened: opened, copied: copied, details: m.isInspectorShown, labels: m.labelPickerSessionID,
           history: m.historySession?.id, chatTrash: m.chatTrashSession?.id,
-          services: m.servicesSessionID,
+          services: m.servicesSessionID, moving: m.movingSession?.id,
           leaving: m.leaving, calls: fake.calls)
       }
       let probe = withDependencies { $0.backend = BackendRouter(FakeBackend.preview()) } operation: { model() }
+      try await probe.$machines.load()
       for action in SessionAction.allCases where !action.key.isEmpty {
         let s = try #require(sessions.first { probe.applies(action, to: $0) }, "a session \(action) applies to")
         // Starting on another view, so switching to any view shows.

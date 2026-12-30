@@ -364,6 +364,11 @@ service DaemonService {
   // is architecturally incapable of catching it.
   rpc GetAuthState(GetAuthStateRequest) returns (GetAuthStateResponse);
 
+  // TakeFreePlace connects this machine to the cloud in place of the one that
+  // holds the free plan's place. The other machine keeps running locally.
+  // FailedPrecondition when this daemon is local-only or signed out.
+  rpc TakeFreePlace(TakeFreePlaceRequest) returns (TakeFreePlaceResponse);
+
   // --- Cron jobs ---
 
   // CreateCronJob registers a new scheduled prompt for a repo.
@@ -2431,6 +2436,9 @@ message NotifyAuthChangeResponse {
   // token and could not have the orchestrator refuse it, so the token stays
   // usable until it expires. The caller should say so.
   bool has_unrevoked_session_token = 4;
+  // Set with OUTCOME_DAEMON_LIMIT_REACHED: the machine that holds a place, as
+  // the cloud names it. Empty when the cloud did not say.
+  string place_holder_hostname = 5;
 }
 
 // --- Daemon Auth State ---
@@ -2491,7 +2499,14 @@ message GetAuthStateResponse {
   bool is_over_daemon_limit = 10;
   // Set with is_over_daemon_limit: how many machines the plan covers.
   int32 max_daemon_count = 11;
+  // Set with is_over_daemon_limit: the machine that holds a place, as the
+  // cloud names it. Empty when the cloud did not say.
+  string place_holder_hostname = 12;
 }
+
+message TakeFreePlaceRequest {}
+
+message TakeFreePlaceResponse {}
 
 // GitHubCredentialReport wraps the per-repo list so its presence tells "this
 // daemon does not report credentials" apart from "this daemon has no repos".

@@ -2,9 +2,9 @@ import BossApp
 import BossCore
 import SwiftUI
 
-/// Which task the words in the reply box answer (ReplyColumn.tsx `.chat-answers`), on until the
-/// person says the message is about something else.
-struct AnswersLine: View {
+/// Whether the words in the reply box answer the question over it (ReplyColumn.tsx
+/// `.chat-answers`), on until the person says the message is about something else.
+struct AnswersSwitch: View {
   let title: String
   @Binding var isOn: Bool
 
@@ -12,7 +12,7 @@ struct AnswersLine: View {
     Button { isOn.toggle() } label: {
       HStack(spacing: Scale.sp6) {
         Image(web: .check, size: Scale.iconSm).opacity(isOn ? 1 : 0)
-        Text("Answers: \(title)").lineLimit(1).strikethrough(!isOn)
+        Text("Send as the answer").lineLimit(1).strikethrough(!isOn)
       }
       .font(.system(size: Scale.fsMini))
       .foregroundStyle(isOn ? Token.link : Palette.secondary)
@@ -22,8 +22,8 @@ struct AnswersLine: View {
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
-    .help(isOn ? "Send this as an ordinary message instead" : "Send this as the answer")
-    .accessibilityLabel("Answers: \(title)")
+    .help(isOn ? "Answers: \(title). Click to send as an ordinary message." : "Send this as the answer")
+    .accessibilityLabel("Send as the answer")
     .accessibilityValue(isOn ? "On" : "Off, sent as an ordinary message")
     .accessibilityAddTraits(.isToggle)
   }
@@ -39,6 +39,12 @@ extension TranscriptView {
   var askedTask: HumanTask? {
     guard compose == nil, model.capabilities.contains(.answerQuestions) else { return nil }
     return session.taskForReply(in: chat.id, isPrompted: openQuestion != nil || isPromptHidden)
+  }
+  /// Only with something to send: the question over the box says the rest.
+  var answersSwitch: AnyView? {
+    guard let task = askedTask, !draft.allSatisfy(\.isWhitespace) || !files.items.isEmpty else { return nil }
+    return AnyView(
+      AnswersSwitch(title: task.title, isOn: Binding(get: { setAside != task.id }, set: { setAside = $0 ? nil : task.id })))
   }
   var answering: HumanTask? { askedTask.flatMap { $0.id == setAside ? nil : $0 } }
 

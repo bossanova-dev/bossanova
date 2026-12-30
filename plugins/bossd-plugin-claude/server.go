@@ -620,9 +620,22 @@ func (s *Server) LastTurnIsUser(_ context.Context, req *bossanovav1.LastTurnIsUs
 // tell" is treated as "transcript missing" so we never silently lie about a
 // resume.
 func (s *Server) TranscriptExists(_ context.Context, req *bossanovav1.TranscriptExistsRequest) (*bossanovav1.TranscriptExistsResponse, error) {
-	return &bossanovav1.TranscriptExistsResponse{
-		Exists: transcriptExists(req.WorkDir, req.AgentSessionId),
-	}, nil
+	resp := &bossanovav1.TranscriptExistsResponse{Exists: transcriptExists(req.WorkDir, req.AgentSessionId)}
+	if !resp.Exists || req.GetMention() == "" {
+		return resp, nil
+	}
+	path, err := transcriptPath(req.WorkDir, req.AgentSessionId)
+	if err != nil {
+		return resp, nil
+	}
+	at, err := firstMention(path, req.GetMention(), req.GetMentionSinceAt().AsTime(), req.GetMentionUntilAt().AsTime())
+	if err != nil {
+		return nil, status.Errorf(codes.Internal, "search the transcript: %v", err)
+	}
+	if !at.IsZero() {
+		resp.MentionedAt = timestamppb.New(at)
+	}
+	return resp, nil
 }
 
 // ReadTranscript reads the Claude Code JSONL transcript for

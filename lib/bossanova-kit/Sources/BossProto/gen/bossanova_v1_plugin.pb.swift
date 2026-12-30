@@ -2191,9 +2191,34 @@ public nonisolated struct Bossanova_V1_TranscriptExistsRequest: Sendable {
 
   public var agentSessionID: String = String()
 
+  /// A pull request's address, looked for between these two times only, so that
+  /// a long transcript is not read whole. A longer number does not match.
+  public var mention: String = String()
+
+  public var mentionSinceAt: SwiftProtobuf.Google_Protobuf_Timestamp {
+    get {_mentionSinceAt ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+    set {_mentionSinceAt = newValue}
+  }
+  /// Returns true if `mentionSinceAt` has been explicitly set.
+  public var hasMentionSinceAt: Bool {self._mentionSinceAt != nil}
+  /// Clears the value of `mentionSinceAt`. Subsequent reads from it will return its default value.
+  public mutating func clearMentionSinceAt() {self._mentionSinceAt = nil}
+
+  public var mentionUntilAt: SwiftProtobuf.Google_Protobuf_Timestamp {
+    get {_mentionUntilAt ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+    set {_mentionUntilAt = newValue}
+  }
+  /// Returns true if `mentionUntilAt` has been explicitly set.
+  public var hasMentionUntilAt: Bool {self._mentionUntilAt != nil}
+  /// Clears the value of `mentionUntilAt`. Subsequent reads from it will return its default value.
+  public mutating func clearMentionUntilAt() {self._mentionUntilAt = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
+
+  fileprivate var _mentionSinceAt: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
+  fileprivate var _mentionUntilAt: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
 }
 
 public nonisolated struct Bossanova_V1_TranscriptExistsResponse: Sendable {
@@ -2203,9 +2228,20 @@ public nonisolated struct Bossanova_V1_TranscriptExistsResponse: Sendable {
 
   public var exists: Bool = false
 
+  public var mentionedAt: SwiftProtobuf.Google_Protobuf_Timestamp {
+    get {_mentionedAt ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+    set {_mentionedAt = newValue}
+  }
+  /// Returns true if `mentionedAt` has been explicitly set.
+  public var hasMentionedAt: Bool {self._mentionedAt != nil}
+  /// Clears the value of `mentionedAt`. Subsequent reads from it will return its default value.
+  public mutating func clearMentionedAt() {self._mentionedAt = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
+
+  fileprivate var _mentionedAt: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
 }
 
 public nonisolated struct Bossanova_V1_ReadTranscriptRequest: Sendable {
@@ -5814,7 +5850,7 @@ nonisolated extension Bossanova_V1_LastTurnIsUserResponse: SwiftProtobuf.Message
 
 nonisolated extension Bossanova_V1_TranscriptExistsRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".TranscriptExistsRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}work_dir\0\u{3}agent_session_id\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}work_dir\0\u{3}agent_session_id\0\u{1}mention\0\u{3}mention_since_at\0\u{3}mention_until_at\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -5824,24 +5860,43 @@ nonisolated extension Bossanova_V1_TranscriptExistsRequest: SwiftProtobuf.Messag
       switch fieldNumber {
       case 1: try { try decoder.decodeSingularStringField(value: &self.workDir) }()
       case 2: try { try decoder.decodeSingularStringField(value: &self.agentSessionID) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.mention) }()
+      case 4: try { try decoder.decodeSingularMessageField(value: &self._mentionSinceAt) }()
+      case 5: try { try decoder.decodeSingularMessageField(value: &self._mentionUntilAt) }()
       default: break
       }
     }
   }
 
   public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
     if !self.workDir.isEmpty {
       try visitor.visitSingularStringField(value: self.workDir, fieldNumber: 1)
     }
     if !self.agentSessionID.isEmpty {
       try visitor.visitSingularStringField(value: self.agentSessionID, fieldNumber: 2)
     }
+    if !self.mention.isEmpty {
+      try visitor.visitSingularStringField(value: self.mention, fieldNumber: 3)
+    }
+    try { if let v = self._mentionSinceAt {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 4)
+    } }()
+    try { if let v = self._mentionUntilAt {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 5)
+    } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Bossanova_V1_TranscriptExistsRequest, rhs: Bossanova_V1_TranscriptExistsRequest) -> Bool {
     if lhs.workDir != rhs.workDir {return false}
     if lhs.agentSessionID != rhs.agentSessionID {return false}
+    if lhs.mention != rhs.mention {return false}
+    if lhs._mentionSinceAt != rhs._mentionSinceAt {return false}
+    if lhs._mentionUntilAt != rhs._mentionUntilAt {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -5849,7 +5904,7 @@ nonisolated extension Bossanova_V1_TranscriptExistsRequest: SwiftProtobuf.Messag
 
 nonisolated extension Bossanova_V1_TranscriptExistsResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".TranscriptExistsResponse"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}exists\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}exists\0\u{3}mentioned_at\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -5858,20 +5913,29 @@ nonisolated extension Bossanova_V1_TranscriptExistsResponse: SwiftProtobuf.Messa
       // enabled. https://github.com/apple/swift-protobuf/issues/1034
       switch fieldNumber {
       case 1: try { try decoder.decodeSingularBoolField(value: &self.exists) }()
+      case 2: try { try decoder.decodeSingularMessageField(value: &self._mentionedAt) }()
       default: break
       }
     }
   }
 
   public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
     if self.exists != false {
       try visitor.visitSingularBoolField(value: self.exists, fieldNumber: 1)
     }
+    try { if let v = self._mentionedAt {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 2)
+    } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Bossanova_V1_TranscriptExistsResponse, rhs: Bossanova_V1_TranscriptExistsResponse) -> Bool {
     if lhs.exists != rhs.exists {return false}
+    if lhs._mentionedAt != rhs._mentionedAt {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

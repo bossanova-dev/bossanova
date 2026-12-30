@@ -51,6 +51,8 @@ func (f *notifyAuthNotifierFake) NotifyLogout(context.Context) bool {
 	return f.hasUnrevokedSessionToken
 }
 
+func (f *notifyAuthNotifierFake) TakeFreePlace(context.Context) error { return f.err }
+
 func notifyAuthServer(notifier AuthNotifier) *Server {
 	return &Server{
 		repos:        &notifyAuthRepoStoreFake{repos: []*models.Repo{{ID: "repo-1"}, {ID: "repo-2"}}},
@@ -235,5 +237,25 @@ func TestLoginVerdictToProto_UnknownOutcomeIsUnspecified(t *testing.T) {
 	got := loginVerdictToProto(LoginVerdict{Outcome: LoginOutcome(9999), ReloginReason: "whatever"})
 	if got.GetOutcome() != pb.NotifyAuthChangeResponse_OUTCOME_UNSPECIFIED {
 		t.Errorf("outcome = %v, want OUTCOME_UNSPECIFIED", got.GetOutcome())
+	}
+}
+
+func TestTakeFreePlaceSaysWhatWentWrong(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		notifier AuthNotifier
+		want     connect.Code
+	}{
+		"local only":  {nil, connect.CodeFailedPrecondition},
+		"signed out":  {&notifyAuthNotifierFake{err: ErrNotSignedIn}, connect.CodeFailedPrecondition},
+		"unreachable": {&notifyAuthNotifierFake{err: errors.New("dial tcp")}, connect.CodeUnavailable},
+	} {
+		_, err := notifyAuthServer(tc.notifier).TakeFreePlace(context.Background(), connect.NewRequest(&pb.TakeFreePlaceRequest{}))
+		if connect.CodeOf(err) != tc.want {
+			t.Errorf("%s: err = %v, want %v", name, err, tc.want)
+		}
+	}
+	if _, err := notifyAuthServer(&notifyAuthNotifierFake{}).TakeFreePlace(context.Background(), connect.NewRequest(&pb.TakeFreePlaceRequest{})); err != nil {
+		t.Errorf("taken: %v", err)
 	}
 }

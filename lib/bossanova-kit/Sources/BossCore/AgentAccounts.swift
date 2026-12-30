@@ -24,6 +24,10 @@ public struct AgentAccountInfo: Sendable, Equatable, Codable, Identifiable {
   public var checkFailureClass: String
   /// The usage snapshot, nil when the account was never probed.
   public var usage: AccountUsage?
+  /// The account's id in the registry the person's computers share; empty for one of its own.
+  public var syncedID = ""
+  /// What its weekly limit would lose, and the tickets it could build instead.
+  public var planLeft: PlanLeft?
 
   public init(
     id: String, provider: String, label: String, status: String = "active", health: String = "ok", tier: String = "",

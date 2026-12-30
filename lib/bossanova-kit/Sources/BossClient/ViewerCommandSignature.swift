@@ -126,7 +126,7 @@ public enum ViewerCommand {
   }
 
   /// Mirrors `ProxyUpdateSession` in `services/bosso/api/orchestrator/sessions/proxy.go`.
-  /// Preserves optional field presence on `title`, `trackerURL`, `trackerID` and `isOrchestrator`.
+  /// Preserves the presence of every optional field.
   public static func updateSession(_ request: Bossanova_V1_ProxyUpdateSessionRequest) -> Bossanova_V1_OrchestratorCommand {
     var arm = Bossanova_V1_UpdateSessionCommand()
     arm.sessionID = request.id
@@ -134,6 +134,9 @@ public enum ViewerCommand {
     if request.hasTrackerURL { arm.trackerURL = request.trackerURL }
     if request.hasTrackerID { arm.trackerID = request.trackerID }
     if request.hasIsOrchestrator { arm.isOrchestrator = request.isOrchestrator }
+    if request.hasStackOnPrNumber { arm.stackOnPrNumber = request.stackOnPrNumber }
+    arm.shouldFold = request.shouldFold
+    if request.hasSameCode { arm.sameCode = request.sameCode }
     var command = Bossanova_V1_OrchestratorCommand()
     command.updateSession = arm
     return command

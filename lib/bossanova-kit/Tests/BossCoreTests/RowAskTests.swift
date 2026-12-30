@@ -16,7 +16,7 @@ import Testing
     "A Needs you row names its kind and why, with one primary action @sessions.AC306106",
     arguments: [
       (AttentionKind.question, "Question", AskAction.answer),
-      (.fix, "Fix", .openConflict),
+      (.fix, "Fix", .resolve),
       (.review, "Review", .openProof),
       (.merge, "Merge", .merge),
     ])
@@ -39,18 +39,17 @@ import Testing
     #expect(ask?.primary == .answer)
   }
 
-  @Test func aConflictOpensTheConflict() {
+  @Test func aConflictOffersToResolveIt() {
     let ask = Self.session(
       Attention(kind: .fix, sentence: "Conflicts with main", alertKey: "merge-conflict"), prState: "conflict"
     ).ask
     #expect(ask?.kind.label == "Fix")
     #expect(ask?.reason == "Conflicts with main")
-    #expect(ask?.primary == .openConflict)
+    #expect(ask?.primary == .resolve)
   }
 
   @Test func theGitHubActionsOpenThePullRequestsPages() {
     let s = Self.session(Attention(kind: .fix))
-    #expect(s.page(for: .openConflict)?.absoluteString == "https://github.com/acme/web/pull/7/conflicts")
     #expect(s.page(for: .openChecks)?.absoluteString == "https://github.com/acme/web/pull/7/checks")
     #expect(s.page(for: .merge) == nil)
   }
@@ -120,8 +119,8 @@ import Testing
     #expect(merge.thumbActions { $0 != .merge } == [.github, .openProof])
     let checks = RowAsk(kind: .fix, reason: "", primary: .github, secondary: [])
     #expect(checks.thumbActions { _ in true } == [.github, .sendToRepair])
-    let conflict = RowAsk(kind: .fix, reason: "", primary: .openConflict, secondary: [.github])
-    #expect(conflict.thumbActions { _ in true } == [.sendToRepair, .openConflict])
+    let conflict = RowAsk(kind: .fix, reason: "", primary: .resolve, secondary: [.sendToRepair, .openChat, .github])
+    #expect(conflict.thumbActions { _ in true } == [.openChat, .resolve])
     #expect(checks.thumbActions { _ in false } == [.open])
   }
 }

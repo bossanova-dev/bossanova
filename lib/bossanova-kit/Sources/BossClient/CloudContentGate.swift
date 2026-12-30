@@ -43,6 +43,7 @@ public struct CloudContentGate: Sendable, Equatable {
     "UpdateSyncedAgentAccount",
     "LinkSyncedAgentAccounts",
     "SeparateSyncedAgentAccounts",
+    "TransferSession",
   ]
 
   private static let sessionActionProcedures: Set<String> = [
@@ -92,6 +93,11 @@ public struct CloudContentGate: Sendable, Equatable {
     "SeparateSyncedAgentAccounts",
     "MintProofViewLink",
     "GetProofPageKey",
+    "ProxyGetMergeOrder",
+    "ProxyRunMergeOrder",
+    "ProxyCheckSessionMoves",
+    "ProxySwitchSessionAgentAccount",
+    "TransferSession",
     "ProxyGetSessionTimeline",
     "ProxySendBackToRepair",
     "ProxyStartSessionServe",

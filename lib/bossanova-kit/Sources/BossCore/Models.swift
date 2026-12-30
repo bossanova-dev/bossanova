@@ -227,11 +227,14 @@ public struct ChatMessage: Sendable, Equatable, Identifiable, Codable {
   /// For events: where it came from (github, bossanova, agent) and the page it names.
   public var eventSource: String?
   public var eventURL: String?
+  /// For an event that another agent took the chat over.
+  public var handover: ChatHandover?
 
   public init(
     id: Int, role: Role, text: String, timestamp: String = "", stepVerb: String? = nil,
     stepObject: String? = nil, isError: Bool = false, question: ChatQuestion? = nil, kind: String? = nil,
-    stepResult: String? = nil, eventSource: String? = nil, eventURL: String? = nil
+    stepResult: String? = nil, eventSource: String? = nil, eventURL: String? = nil,
+    handover: ChatHandover? = nil
   ) {
     self.id = id
     self.role = role
@@ -245,6 +248,7 @@ public struct ChatMessage: Sendable, Equatable, Identifiable, Codable {
     self.stepResult = stepResult
     self.eventSource = eventSource
     self.eventURL = eventURL
+    self.handover = handover
   }
 }
 
@@ -264,6 +268,11 @@ public struct Transcript: Sendable, Equatable, Codable {
   /// A send to this chat may ask to be held. False from a daemon or relay that cannot, which would
   /// refuse the signed request that asked. Live only, so never stored.
   public var canHoldReplies = false
+
+  /// The agents that can take the chat over now, the one with the most left first. Live only.
+  public var agentOptions: [ChatAgentOption] = []
+  /// The limit the chat's own agent is at. Live only.
+  public var agentLimit: ChatAgentLimit?
 
   /// The replies the daemon holds, or nil when it could not read them: it then lists none and does not
   /// say that it can hold.
@@ -334,6 +343,10 @@ public struct Repository: Sendable, Equatable, Identifiable, Codable {
   public var organizationID: String
   /// Per-machine repository ids, keyed by machine id. A local daemon has one entry.
   public var machineRepoIDs: [String: String]
+  /// How each machine looks after pull requests opened elsewhere; none for one too old to.
+  public var lookAfter: [String: LookAfter] = [:]
+  /// The machines that suggest a merge rule.
+  public var suggestingMachineIDs: Set<String> = []
 
   public init(
     id: String, displayName: String, originURL: String, defaultBranch: String = "main",
@@ -646,6 +659,10 @@ public struct RepoSettings: Sendable, Equatable, Codable {
   /// The daemon sent the scripts sealed and this client cannot open them, so the empty
   /// `setupScript` and `serveScript` are not their values and a save must leave them alone.
   public var hasSealedScripts: Bool
+  /// nil for a computer too old to look after any.
+  public var lookAfter: LookAfter?
+  /// nil for a computer that has not read them. Changed one by one, never by a save.
+  public var mergeRules: MergeRules?
   /// The version the server holds; a save names it so a concurrent edit is refused, not lost.
   public var updatedAt: Date?
 
@@ -710,6 +727,7 @@ public struct MachineSettings: Sendable, Equatable, Codable {
   public var hasOwnProofBucket: Bool?
   /// Whether unverified cloud clients are refused; nil when the daemon does not report it.
   public var isEncryptionRequired: Bool?
+  public var planLeft: PlanLeftSettings?
   /// The agents a person added to it, which it can also lose again.
   public var addedAgents: [AddedAgent]
 

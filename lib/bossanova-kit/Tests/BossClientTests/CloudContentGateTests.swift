@@ -737,7 +737,7 @@ import Testing
     let enrolment = DeviceEnrolment(deviceID: keys.deviceID, registryID: "11111111-2222-3333-4444-555555555555")
     let enrolled = CloudContentGate.enrolled(enrolment, keys: keys)
 
-    #expect(CloudContentGate.enrolledContentProcedures.count == 57)
+    #expect(CloudContentGate.enrolledContentProcedures.count == 62)
     for procedure in CloudContentGate.enrolledContentProcedures {
       #expect(enrolled.admits(procedure: procedure), "expected enrolled gate to admit \(procedure)")
       #expect(!CloudContentGate.keyless.admits(procedure: procedure), "expected keyless gate to refuse \(procedure)")

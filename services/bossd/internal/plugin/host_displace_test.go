@@ -167,6 +167,18 @@ func TestChatDisplaceable(t *testing.T) {
 
 func statusPtr(s bossanovav1.ChatStatus) *bossanovav1.ChatStatus { return &s }
 
+func TestChatDisplaceable_RepairWaitsForARunningCommand(t *testing.T) {
+	now := time.Now()
+	for age, killed := range map[time.Duration]bool{15 * time.Minute: false, 31 * time.Minute: true} {
+		tracker := status.NewTracker()
+		tracker.Update("a", bossanovav1.ChatStatus_CHAT_STATUS_WORKING, now.Add(-age))
+		tracker.SetBackgroundHold("a", now.Add(time.Hour))
+		if err := CheckChatDisplaceable(tracker, "a", time.Time{}, RepairDisplacePolicy(RepairDisplaceMinIdle), now); (err == nil) != killed {
+			t.Errorf("quiet for %s: killed=%v (%v), want %v", age, err == nil, err, killed)
+		}
+	}
+}
+
 func TestChatDisplaceable_Sessions_AC162_BackgroundHold(t *testing.T) {
 	now := time.Now()
 	for _, tt := range []struct {

@@ -136,6 +136,19 @@ public final class PushRegistration: NSObject {
     system.warn(SessionTitles.shared?.title(of: sessionID) ?? "Bossanova", why, sessionID, chatID)
   }
 
+  /// In a push that shows nothing: the `alert` of a notification to remove, as what it asked is over.
+  public static let goneKey = "gone"
+
+  /// Removes that notification from the Lock Screen, which takes it off an Apple Watch too.
+  public static func takeBack(_ alert: String, then done: @escaping @MainActor () -> Void) {
+    let center = UNUserNotificationCenter.current()
+    center.getDeliveredNotifications { shown in
+      let ids = shown.filter { $0.request.content.userInfo["alert"] as? String == alert }.map(\.request.identifier)
+      center.removeDeliveredNotifications(withIdentifiers: ids)
+      Task { @MainActor in done() }
+    }
+  }
+
   /// Opens what a notification is about: the devices for one that was let in, a question on the chat that asked it, anything else where
   /// its session opens.
   func open(_ userInfo: [AnyHashable: Any]) {

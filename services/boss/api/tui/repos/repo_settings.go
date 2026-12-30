@@ -98,6 +98,7 @@ const (
 	repoSettingsRowCanAutoMerge
 	repoSettingsRowCanAutoMergeDependabot
 	repoSettingsRowCanAutoRepair
+	repoSettingsRowLookAfterPRs
 	repoSettingsRowShouldArchiveSessionsAfterMerge
 	repoSettingsRowShouldArchiveSessionsAfterPRClose
 	repoSettingsRowShouldArchiveIdleSessions
@@ -421,6 +422,7 @@ func (m RepoSettingsModel) visibleRows() []rowID {
 		repoSettingsRowCanAutoMerge,
 		repoSettingsRowCanAutoMergeDependabot,
 		repoSettingsRowCanAutoRepair,
+		repoSettingsRowLookAfterPRs,
 		repoSettingsRowShouldArchiveSessionsAfterMerge,
 		repoSettingsRowShouldArchiveSessionsAfterPRClose,
 		repoSettingsRowShouldArchiveIdleSessions,
@@ -916,6 +918,8 @@ func (m RepoSettingsModel) activateRow() (tea.Model, tea.Cmd) {
 			Id:            m.repoID,
 			CanAutoRepair: &v,
 		})
+	case repoSettingsRowLookAfterPRs:
+		return m.toggleLookAfterPRs()
 	case repoSettingsRowShouldCopyEnvFiles, repoSettingsRowShouldArchiveSessionsAfterMerge, repoSettingsRowShouldArchiveSessionsAfterPRClose, repoSettingsRowShouldArchiveIdleSessions, repoSettingsRowCanAutoDeleteBranches:
 		return m.toggleSessionSetting()
 	case repoSettingsRowLinearHeader:
@@ -1409,6 +1413,7 @@ func (m RepoSettingsModel) View() tea.View {
 		{"Mark ready for review when checks pass", m.repo.CanAutoMerge, repoSettingsRowCanAutoMerge},
 		{"Auto-merge Dependabot PRs", m.repo.CanAutoMergeDependabot, repoSettingsRowCanAutoMergeDependabot},
 		{"Automatic repair (failing checks, conflicts, review feedback)", m.repo.CanAutoRepair, repoSettingsRowCanAutoRepair},
+		{lookAfterLabel(m.repo.GetLookAfterPrs()), looksAfterPRs(m.repo.GetLookAfterPrs()), repoSettingsRowLookAfterPRs},
 		{"Archive sessions after merging PRs", m.repo.ShouldArchiveSessionsAfterMerge, repoSettingsRowShouldArchiveSessionsAfterMerge},
 		{"Archive sessions a day after their PR closes unmerged", m.repo.ShouldArchiveSessionsAfterPrClose, repoSettingsRowShouldArchiveSessionsAfterPRClose},
 		{"Archive sessions with no PR after 7 idle days", m.repo.ShouldArchiveIdleSessions, repoSettingsRowShouldArchiveIdleSessions},

@@ -61,6 +61,8 @@ type CreateSessionOpts struct {
 	// works in a clone of its own and starts without an agent.
 	IsOpenedOutside bool
 	IsVerifyOnly    bool
+	// BuilderAgentSessionID is the chat that opened it, when one here did.
+	BuilderAgentSessionID string
 
 	// AccountID runs it on that account; empty takes the default one.
 	AccountID             string
@@ -323,21 +325,22 @@ func (c *lifecycleSessionCreator) CreateSession(ctx context.Context, opts Create
 	}
 	if err == nil {
 		params := db.CreateSessionParams{
-			RepoID:          opts.RepoID,
-			Title:           opts.Title,
-			Plan:            opts.Plan,
-			BaseBranch:      opts.BaseBranch,
-			PRNumber:        opts.PRNumber,
-			PRURL:           opts.PRURL,
-			AgentName:       agentName,
-			Model:           opts.Model,
-			EffectiveModel:  effectiveAgentSetting(agentName, "model", session.FirstRunModel(agentName, opts.Plan, opts.Model, opts.CronJobID != "" || opts.Detach)),
-			EffectiveEffort: effectiveAgentSetting(agentName, "effort", opts.Effort),
-			BranchName:      branchName,
-			IsOpenedOutside: opts.IsOpenedOutside,
-			IsVerifyOnly:    opts.IsVerifyOnly,
-			TrackerID:       opts.TrackerID,
-			TrackerURL:      opts.TrackerURL,
+			RepoID:                opts.RepoID,
+			Title:                 opts.Title,
+			Plan:                  opts.Plan,
+			BaseBranch:            opts.BaseBranch,
+			PRNumber:              opts.PRNumber,
+			PRURL:                 opts.PRURL,
+			AgentName:             agentName,
+			Model:                 opts.Model,
+			EffectiveModel:        effectiveAgentSetting(agentName, "model", session.FirstRunModel(agentName, opts.Plan, opts.Model, opts.CronJobID != "" || opts.Detach)),
+			EffectiveEffort:       effectiveAgentSetting(agentName, "effort", opts.Effort),
+			BranchName:            branchName,
+			IsOpenedOutside:       opts.IsOpenedOutside,
+			BuilderAgentSessionID: opts.BuilderAgentSessionID,
+			IsVerifyOnly:          opts.IsVerifyOnly,
+			TrackerID:             opts.TrackerID,
+			TrackerURL:            opts.TrackerURL,
 		}
 		if params.AccountID = &opts.AccountID; opts.AccountID == "" {
 			params.AccountID = c.resolveDefaultAccountID(ctx, agentName, opts.Model)

@@ -52,7 +52,7 @@ Archives that happen by themselves are stricter. They also keep a session with c
 
 ### What doesn't count {#ignored}
 
-- build output that git ignores, like `node_modules`, `dist`, `build` and `target`
+- build output that git ignores, like `node_modules`, `dist`, `shell-dist`, `build`, `target` and `tsconfig.tsbuildinfo`
 - files your setup command made, if nobody changed them since
 - a file that is the same in your own folder, and a `.env` whose every line is in yours
 - files that Bossanova wrote itself

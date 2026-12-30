@@ -151,7 +151,7 @@ func (h Model) handleUpgradeRun(msg upgradeRunMsg) (tea.Model, tea.Cmd) {
 	return h, nil
 }
 
-// handleUpgradeKey covers the restart prompt, the cloud-subscription "u" key,
+// handleUpgradeKey covers the restart prompt, the free plan's "i" and "u" keys,
 // and the upgrade banner's [u]pgrade/[d]ismiss keys. It returns handled=false
 // when the key belongs to a later stage, leaving the model untouched.
 func (h Model) handleUpgradeKey(msg tea.KeyMsg) (Model, tea.Cmd, bool) {
@@ -165,6 +165,10 @@ func (h Model) handleUpgradeKey(msg tea.KeyMsg) (Model, tea.Cmd, bool) {
 			h.RestartPrompt = false
 			return h, nil, true
 		}
+	}
+	if msg.String() == "i" && h.refusal.maxDaemonCount > 0 {
+		model, cmd := h.startTakingPlace()
+		return model, cmd, true
 	}
 	if msg.String() == "u" && h.canOpenCloudSubscription() && !h.upgradeAvailable {
 		return h, func() tea.Msg { return StartSubscriptionFlowMsg{} }, true

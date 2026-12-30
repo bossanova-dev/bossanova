@@ -29,8 +29,8 @@ SELECT sqlc.embed(s), COALESCE(r.display_name, '') AS repo_display_name, COALESC
 SELECT sqlc.embed(s), COALESCE(r.display_name, '') AS repo_display_name, COALESCE(r.origin_url, '') AS repo_origin_url FROM sessions s LEFT JOIN repos r ON r.id = s.repo_id WHERE s.repo_id = ? AND s.pr_number = ? AND s.archived_at IS NULL ORDER BY s.created_at DESC;
 
 -- name: CreateSession :one
-INSERT INTO sessions (id, repo_id, title, plan, worktree_path, branch_name, base_branch, state, state_entered_at, agent_name, model, effective_model, effective_effort, account_id, pr_number, pr_url, tracker_id, tracker_url, created_at, updated_at, is_verify_only, policy_ref, subagent_pool_name, subagent_account_id, subagent_model, parent_session_id, epic_tracker_id, is_opened_outside)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *;
+INSERT INTO sessions (id, repo_id, title, plan, worktree_path, branch_name, base_branch, state, state_entered_at, agent_name, model, effective_model, effective_effort, account_id, pr_number, pr_url, tracker_id, tracker_url, created_at, updated_at, is_verify_only, policy_ref, subagent_pool_name, subagent_account_id, subagent_model, parent_session_id, epic_tracker_id, is_opened_outside, builder_agent_session_id)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *;
 
 -- name: SetSessionSubagentBinding :execrows
 UPDATE sessions SET subagent_pool_name = ?, subagent_account_id = ?, subagent_model = ?, updated_at = ? WHERE id = ?;
@@ -84,6 +84,7 @@ UPDATE sessions SET
  is_orchestrator = COALESCE(CAST(sqlc.narg(is_orchestrator) AS BOOLEAN), is_orchestrator),
  has_own_clone = COALESCE(CAST(sqlc.narg(has_own_clone) AS BOOLEAN), has_own_clone),
  reviewed_head_sha = COALESCE(sqlc.narg(reviewed_head_sha), reviewed_head_sha),
+ builder_agent_session_id = COALESCE(sqlc.narg(builder_agent_session_id), builder_agent_session_id),
  display_label = COALESCE(sqlc.narg(display_label), display_label),
  display_intent = COALESCE(sqlc.narg(display_intent), display_intent),
  has_display_spinner = COALESCE(CAST(sqlc.narg(has_display_spinner) AS BOOLEAN), has_display_spinner),

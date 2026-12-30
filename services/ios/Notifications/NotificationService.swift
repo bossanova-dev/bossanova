@@ -20,6 +20,7 @@ final class NotificationService: UNNotificationServiceExtension {
     let item = WatchItem(need, sessionID: id, session: title.isEmpty ? content.title : title, agent: agent)
     var about: [String: Any] = ["session_id": id, "need": need.rawValue]
     about["chat_id"] = info["chat_id"]
+    about["alert"] = info["alert"]
     content.userInfo = about.merging([WatchItem.noticeKey: item.noticeValue]) { $1 }
     content.categoryIdentifier = NoticeSlots.need
     guard !title.isEmpty else { return show(content) }

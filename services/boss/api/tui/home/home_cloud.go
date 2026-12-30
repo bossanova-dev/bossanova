@@ -10,7 +10,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/recurser/bossalib/contract/cloud/freetier"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 )
 
@@ -137,12 +136,8 @@ func (h Model) cloudGateLine() string {
 	if h.cloudChecking && h.CloudStatus == nil {
 		return h.statusLine(ui.ColorMuted, statusCloudChecking)
 	}
-	if h.refusedMaxDaemonCount > 0 {
-		line := freetier.RefusedMessage(h.refusedMaxDaemonCount)
-		if h.canOpenCloudSubscription() {
-			line += " Type u to start Cloud."
-		}
-		return h.statusLine(ui.ColorWarning, line)
+	if h.refusal.maxDaemonCount > 0 {
+		return h.statusLine(ui.ColorWarning, h.refusedLine())
 	}
 	if isQuietFreeTier(h.CloudStatus) {
 		return ""

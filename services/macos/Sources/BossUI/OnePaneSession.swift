@@ -318,7 +318,7 @@ struct OnePaneBody: View {
     case .terminal: TerminalPane(session: session, model: model)
     case .chat(let id):
       if let chat = list.chats.first(where: { $0.id == id }) {
-        TranscriptView(session: session, chat: chat, model: model).id(chat.id)
+        TranscriptView(session: session, chat: chat, model: model, isFirstChat: list.firstChat?.id == chat.id).id(chat.id)
       } else {
         NoChatState(why: noChat, model: model)
       }

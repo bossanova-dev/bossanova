@@ -9,7 +9,7 @@ If you use a coding agent and wait for it, yes. Bossanova lets you give the next
 
 ## What does it cost? {#cost}
 
-Nothing on your own computers. [Free and Cloud](/computers/plans) shows what the paid plan adds. You pay for the agents themselves with the plan you already have.
+Nothing on your own computers. You can also reach one of them from one phone or browser for free. [Free and Cloud](/computers/plans) shows what the paid plan adds. You pay for the agents themselves with the plan you already have.
 
 ## Which agents work with it? {#agents}
 

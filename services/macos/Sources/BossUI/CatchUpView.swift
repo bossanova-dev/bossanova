@@ -71,6 +71,7 @@ struct CatchUpPanel: View {
   @State var merging: Session?
   @State var isGoingBack = false
   @State var keys = CardKeys()
+  @Dependency(\.date.now) var now
 
   var current: Session? { pass.currentID.flatMap { id in list.sessions.first { $0.id == Need.sessionID(of: id) } } }
   var isMergingHere: Bool { pass.currentID.map { model.merges[$0] != nil } ?? false }
@@ -88,6 +89,10 @@ struct CatchUpPanel: View {
           ZStack {
             if pass.isDone, !pass.isAnswer {
               CaughtUp(pass: pass, fresh: fresh, model: model, keys: keys)
+            } else if let offer = model.ruleOffer, offer.id == pass.currentID {
+              RuleCard(offer: offer, model: model, keys: keys, now: now)
+                .id(offer.id)
+                .transition(reduceMotion ? .opacity : .push(from: isGoingBack ? .leading : .trailing))
             } else if let s = shown, let need = s.need(pass.currentID ?? "") {
               CatchUpCard(session: s, need: need, model: model, keys: keys, isAlone: pass.isAlone)
                 .id(need.id)
@@ -123,7 +128,7 @@ struct CatchUpPanel: View {
     .onChange(of: pass) { before, now in
       isGoingBack = false
       // Dealt with here, a session is no news in the list behind.
-      for (id, outcome) in now.outcomes where before.outcomes[id] != outcome && outcome != .settled { LookedAt.shared.did(Need.sessionID(of: id)) }
+      for (id, outcome) in now.outcomes where before.outcomes[id] != outcome && outcome != .settled && !CatchUp.isRule(id) { LookedAt.shared.did(Need.sessionID(of: id)) }
       passSettled()
       model.closeAnswered()
     }
@@ -139,7 +144,7 @@ struct CatchUpPanel: View {
   /// Moves past what stopped needing the person while it waited. A key pressed for the
   /// card that went must not act on the one that takes its place.
   func passSettled() {
-    guard !list.isAwaitingAnswer, let id = pass.currentID, current?.need(id) == nil, model.merges[id] == nil else { return }
+    guard !list.isAwaitingAnswer, let id = pass.currentID, !CatchUp.isRule(id), current?.need(id) == nil, model.merges[id] == nil else { return }
     keys.pause()
     model.catchUp?.finish(id, .settled)
   }

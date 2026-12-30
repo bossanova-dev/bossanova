@@ -1610,6 +1610,26 @@ public nonisolated struct Bossanova_V1_UpdateRepoRequest: @unchecked Sendable {
   /// Clears the value of `shouldCopyEnvFiles`. Subsequent reads from it will return its default value.
   public mutating func clearShouldCopyEnvFiles() {_uniqueStorage()._shouldCopyEnvFiles = nil}
 
+  /// See Repo.look_after_prs. Absent leaves it unchanged.
+  public var lookAfterPrs: Bossanova_V1_LookAfterPRs {
+    get {_storage._lookAfterPrs ?? Bossanova_V1_LookAfterPRs()}
+    set {_uniqueStorage()._lookAfterPrs = newValue}
+  }
+  /// Returns true if `lookAfterPrs` has been explicitly set.
+  public var hasLookAfterPrs: Bool {_storage._lookAfterPrs != nil}
+  /// Clears the value of `lookAfterPrs`. Subsequent reads from it will return its default value.
+  public mutating func clearLookAfterPrs() {_uniqueStorage()._lookAfterPrs = nil}
+
+  /// Changes Repo.merge_rules. Absent leaves them unchanged.
+  public var mergeRuleChange: Bossanova_V1_MergeRuleChange {
+    get {_storage._mergeRuleChange ?? Bossanova_V1_MergeRuleChange()}
+    set {_uniqueStorage()._mergeRuleChange = newValue}
+  }
+  /// Returns true if `mergeRuleChange` has been explicitly set.
+  public var hasMergeRuleChange: Bool {_storage._mergeRuleChange != nil}
+  /// Clears the value of `mergeRuleChange`. Subsequent reads from it will return its default value.
+  public mutating func clearMergeRuleChange() {_uniqueStorage()._mergeRuleChange = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -5575,6 +5595,10 @@ public nonisolated struct Bossanova_V1_NotifyAuthChangeResponse: Sendable {
   /// usable until it expires. The caller should say so.
   public var hasUnrevokedSessionToken_p: Bool = false
 
+  /// Set with OUTCOME_DAEMON_LIMIT_REACHED: the machine that holds a place, as
+  /// the cloud names it. Empty when the cloud did not say.
+  public var placeHolderHostname: String = String()
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   /// Outcome is the daemon's verdict on the credentials it reloaded after a
@@ -5761,6 +5785,10 @@ public nonisolated struct Bossanova_V1_GetAuthStateResponse: Sendable {
   /// Set with is_over_daemon_limit: how many machines the plan covers.
   public var maxDaemonCount: Int32 = 0
 
+  /// Set with is_over_daemon_limit: the machine that holds a place, as the
+  /// cloud names it. Empty when the cloud did not say.
+  public var placeHolderHostname: String = String()
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -5768,6 +5796,26 @@ public nonisolated struct Bossanova_V1_GetAuthStateResponse: Sendable {
   fileprivate var _lastRegisteredAt: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
   fileprivate var _authFailingSince: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
   fileprivate var _githubCredentialReport: Bossanova_V1_GitHubCredentialReport? = nil
+}
+
+public nonisolated struct Bossanova_V1_TakeFreePlaceRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Bossanova_V1_TakeFreePlaceResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
 }
 
 /// GitHubCredentialReport wraps the per-repo list so its presence tells "this
@@ -7918,6 +7966,18 @@ public nonisolated struct Bossanova_V1_UpdateAgentAccountRequest: Sendable {
   /// replaces the set when present
   public var allowedModels: [String] = []
 
+  /// The answer to AgentAccount.plan_left. Additive field: older daemons ignore
+  /// it; no dated API bump. See
+  /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  public var planLeftAnswer: Bossanova_V1_PlanLeftAnswer {
+    get {_planLeftAnswer ?? Bossanova_V1_PlanLeftAnswer()}
+    set {_planLeftAnswer = newValue}
+  }
+  /// Returns true if `planLeftAnswer` has been explicitly set.
+  public var hasPlanLeftAnswer: Bool {self._planLeftAnswer != nil}
+  /// Clears the value of `planLeftAnswer`. Subsequent reads from it will return its default value.
+  public mutating func clearPlanLeftAnswer() {self._planLeftAnswer = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -7925,6 +7985,7 @@ public nonisolated struct Bossanova_V1_UpdateAgentAccountRequest: Sendable {
   fileprivate var _label: String? = nil
   fileprivate var _priority: Int32? = nil
   fileprivate var _status: String? = nil
+  fileprivate var _planLeftAnswer: Bossanova_V1_PlanLeftAnswer? = nil
 }
 
 public nonisolated struct Bossanova_V1_UpdateAgentAccountResponse: Sendable {
@@ -13306,7 +13367,7 @@ nonisolated extension Bossanova_V1_RemoveRepoResponse: SwiftProtobuf.Message, Sw
 
 nonisolated extension Bossanova_V1_UpdateRepoRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".UpdateRepoRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}display_name\0\u{3}can_auto_merge\0\u{3}can_auto_merge_dependabot\0\u{4}\u{3}merge_strategy\0\u{3}setup_script\0\u{3}linear_api_key\0\u{4}\u{2}sentry_api_key\0\u{3}sentry_org\0\u{4}\u{3}can_auto_repair\0\u{3}linear_key\0\u{3}sentry_key\0\u{3}expected_updated_at\0\u{3}should_archive_sessions_after_merge\0\u{3}can_auto_delete_branches\0\u{3}should_keep_branches_current\0\u{3}worktree_base_dir\0\u{3}is_trusted\0\u{3}serve_script\0\u{3}can_auto_rotate\0\u{3}default_subagent_pool\0\u{4}\u{3}should_archive_sessions_after_pr_close\0\u{3}should_archive_idle_sessions\0\u{3}tracker_key_updates\0\u{3}should_copy_env_files\0\u{b}mark_color\0\u{b}mark_icon\0\u{c}\u{5}\u{1}\u{c}\u{6}\u{1}\u{c}\u{e}\u{1}\u{c}\u{a}\u{1}\u{c}\u{d}\u{1}\u{c}\u{1b}\u{1}\u{c}\u{1c}\u{1}")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}display_name\0\u{3}can_auto_merge\0\u{3}can_auto_merge_dependabot\0\u{4}\u{3}merge_strategy\0\u{3}setup_script\0\u{3}linear_api_key\0\u{4}\u{2}sentry_api_key\0\u{3}sentry_org\0\u{4}\u{3}can_auto_repair\0\u{3}linear_key\0\u{3}sentry_key\0\u{3}expected_updated_at\0\u{3}should_archive_sessions_after_merge\0\u{3}can_auto_delete_branches\0\u{3}should_keep_branches_current\0\u{3}worktree_base_dir\0\u{3}is_trusted\0\u{3}serve_script\0\u{3}can_auto_rotate\0\u{3}default_subagent_pool\0\u{4}\u{3}should_archive_sessions_after_pr_close\0\u{3}should_archive_idle_sessions\0\u{3}tracker_key_updates\0\u{3}should_copy_env_files\0\u{3}look_after_prs\0\u{3}merge_rule_change\0\u{b}mark_color\0\u{b}mark_icon\0\u{c}\u{5}\u{1}\u{c}\u{6}\u{1}\u{c}\u{e}\u{1}\u{c}\u{a}\u{1}\u{c}\u{d}\u{1}\u{c}\u{1b}\u{1}\u{c}\u{1c}\u{1}")
 
   fileprivate class _StorageClass {
     var _id: String = String()
@@ -13334,6 +13395,8 @@ nonisolated extension Bossanova_V1_UpdateRepoRequest: SwiftProtobuf.Message, Swi
     var _shouldArchiveIdleSessions: Bool? = nil
     var _trackerKeyUpdates: [Bossanova_V1_TrackerKeyUpdate] = []
     var _shouldCopyEnvFiles: Bool? = nil
+    var _lookAfterPrs: Bossanova_V1_LookAfterPRs? = nil
+    var _mergeRuleChange: Bossanova_V1_MergeRuleChange? = nil
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -13369,6 +13432,8 @@ nonisolated extension Bossanova_V1_UpdateRepoRequest: SwiftProtobuf.Message, Swi
       _shouldArchiveIdleSessions = source._shouldArchiveIdleSessions
       _trackerKeyUpdates = source._trackerKeyUpdates
       _shouldCopyEnvFiles = source._shouldCopyEnvFiles
+      _lookAfterPrs = source._lookAfterPrs
+      _mergeRuleChange = source._mergeRuleChange
     }
   }
 
@@ -13412,6 +13477,8 @@ nonisolated extension Bossanova_V1_UpdateRepoRequest: SwiftProtobuf.Message, Swi
         case 30: try { try decoder.decodeSingularBoolField(value: &_storage._shouldArchiveIdleSessions) }()
         case 31: try { try decoder.decodeRepeatedMessageField(value: &_storage._trackerKeyUpdates) }()
         case 32: try { try decoder.decodeSingularBoolField(value: &_storage._shouldCopyEnvFiles) }()
+        case 33: try { try decoder.decodeSingularMessageField(value: &_storage._lookAfterPrs) }()
+        case 34: try { try decoder.decodeSingularMessageField(value: &_storage._mergeRuleChange) }()
         default: break
         }
       }
@@ -13499,6 +13566,12 @@ nonisolated extension Bossanova_V1_UpdateRepoRequest: SwiftProtobuf.Message, Swi
       try { if let v = _storage._shouldCopyEnvFiles {
         try visitor.visitSingularBoolField(value: v, fieldNumber: 32)
       } }()
+      try { if let v = _storage._lookAfterPrs {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 33)
+      } }()
+      try { if let v = _storage._mergeRuleChange {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 34)
+      } }()
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -13533,6 +13606,8 @@ nonisolated extension Bossanova_V1_UpdateRepoRequest: SwiftProtobuf.Message, Swi
         if _storage._shouldArchiveIdleSessions != rhs_storage._shouldArchiveIdleSessions {return false}
         if _storage._trackerKeyUpdates != rhs_storage._trackerKeyUpdates {return false}
         if _storage._shouldCopyEnvFiles != rhs_storage._shouldCopyEnvFiles {return false}
+        if _storage._lookAfterPrs != rhs_storage._lookAfterPrs {return false}
+        if _storage._mergeRuleChange != rhs_storage._mergeRuleChange {return false}
         return true
       }
       if !storagesAreEqual {return false}
@@ -19721,7 +19796,7 @@ nonisolated extension Bossanova_V1_NotifyAuthChangeRequest: SwiftProtobuf.Messag
 
 nonisolated extension Bossanova_V1_NotifyAuthChangeResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".NotifyAuthChangeResponse"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}outcome\0\u{3}relogin_reason\0\u{3}max_daemon_count\0\u{3}has_unrevoked_session_token\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}outcome\0\u{3}relogin_reason\0\u{3}max_daemon_count\0\u{3}has_unrevoked_session_token\0\u{3}place_holder_hostname\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -19733,6 +19808,7 @@ nonisolated extension Bossanova_V1_NotifyAuthChangeResponse: SwiftProtobuf.Messa
       case 2: try { try decoder.decodeSingularStringField(value: &self.reloginReason) }()
       case 3: try { try decoder.decodeSingularInt32Field(value: &self.maxDaemonCount) }()
       case 4: try { try decoder.decodeSingularBoolField(value: &self.hasUnrevokedSessionToken_p) }()
+      case 5: try { try decoder.decodeSingularStringField(value: &self.placeHolderHostname) }()
       default: break
       }
     }
@@ -19751,6 +19827,9 @@ nonisolated extension Bossanova_V1_NotifyAuthChangeResponse: SwiftProtobuf.Messa
     if self.hasUnrevokedSessionToken_p != false {
       try visitor.visitSingularBoolField(value: self.hasUnrevokedSessionToken_p, fieldNumber: 4)
     }
+    if !self.placeHolderHostname.isEmpty {
+      try visitor.visitSingularStringField(value: self.placeHolderHostname, fieldNumber: 5)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -19759,6 +19838,7 @@ nonisolated extension Bossanova_V1_NotifyAuthChangeResponse: SwiftProtobuf.Messa
     if lhs.reloginReason != rhs.reloginReason {return false}
     if lhs.maxDaemonCount != rhs.maxDaemonCount {return false}
     if lhs.hasUnrevokedSessionToken_p != rhs.hasUnrevokedSessionToken_p {return false}
+    if lhs.placeHolderHostname != rhs.placeHolderHostname {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -19789,7 +19869,7 @@ nonisolated extension Bossanova_V1_GetAuthStateRequest: SwiftProtobuf.Message, S
 
 nonisolated extension Bossanova_V1_GetAuthStateResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".GetAuthStateResponse"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}upstream_configured\0\u{3}needs_login\0\u{3}relogin_reason\0\u{3}last_registered_at\0\u{3}upstream_connected\0\u{3}auth_failing_since\0\u{3}github_credential_report\0\u{3}upstream_origin\0\u{3}is_refresh_retrying\0\u{3}is_over_daemon_limit\0\u{3}max_daemon_count\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}upstream_configured\0\u{3}needs_login\0\u{3}relogin_reason\0\u{3}last_registered_at\0\u{3}upstream_connected\0\u{3}auth_failing_since\0\u{3}github_credential_report\0\u{3}upstream_origin\0\u{3}is_refresh_retrying\0\u{3}is_over_daemon_limit\0\u{3}max_daemon_count\0\u{3}place_holder_hostname\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -19808,6 +19888,7 @@ nonisolated extension Bossanova_V1_GetAuthStateResponse: SwiftProtobuf.Message, 
       case 9: try { try decoder.decodeSingularBoolField(value: &self.isRefreshRetrying) }()
       case 10: try { try decoder.decodeSingularBoolField(value: &self.isOverDaemonLimit) }()
       case 11: try { try decoder.decodeSingularInt32Field(value: &self.maxDaemonCount) }()
+      case 12: try { try decoder.decodeSingularStringField(value: &self.placeHolderHostname) }()
       default: break
       }
     }
@@ -19851,6 +19932,9 @@ nonisolated extension Bossanova_V1_GetAuthStateResponse: SwiftProtobuf.Message, 
     if self.maxDaemonCount != 0 {
       try visitor.visitSingularInt32Field(value: self.maxDaemonCount, fieldNumber: 11)
     }
+    if !self.placeHolderHostname.isEmpty {
+      try visitor.visitSingularStringField(value: self.placeHolderHostname, fieldNumber: 12)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -19866,6 +19950,45 @@ nonisolated extension Bossanova_V1_GetAuthStateResponse: SwiftProtobuf.Message, 
     if lhs.isRefreshRetrying != rhs.isRefreshRetrying {return false}
     if lhs.isOverDaemonLimit != rhs.isOverDaemonLimit {return false}
     if lhs.maxDaemonCount != rhs.maxDaemonCount {return false}
+    if lhs.placeHolderHostname != rhs.placeHolderHostname {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Bossanova_V1_TakeFreePlaceRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".TakeFreePlaceRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap()
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    // Load everything into unknown fields
+    while try decoder.nextFieldNumber() != nil {}
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Bossanova_V1_TakeFreePlaceRequest, rhs: Bossanova_V1_TakeFreePlaceRequest) -> Bool {
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Bossanova_V1_TakeFreePlaceResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".TakeFreePlaceResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap()
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    // Load everything into unknown fields
+    while try decoder.nextFieldNumber() != nil {}
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Bossanova_V1_TakeFreePlaceResponse, rhs: Bossanova_V1_TakeFreePlaceResponse) -> Bool {
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -22802,7 +22925,7 @@ nonisolated extension Bossanova_V1_RefreshAgentAccountResponse: SwiftProtobuf.Me
 
 nonisolated extension Bossanova_V1_UpdateAgentAccountRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".UpdateAgentAccountRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{1}label\0\u{2}\u{2}priority\0\u{1}status\0\u{3}allowed_models\0\u{b}email\0\u{c}\u{3}\u{1}")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{1}label\0\u{2}\u{2}priority\0\u{1}status\0\u{3}allowed_models\0\u{3}plan_left_answer\0\u{b}email\0\u{c}\u{3}\u{1}")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -22815,6 +22938,7 @@ nonisolated extension Bossanova_V1_UpdateAgentAccountRequest: SwiftProtobuf.Mess
       case 4: try { try decoder.decodeSingularInt32Field(value: &self._priority) }()
       case 5: try { try decoder.decodeSingularStringField(value: &self._status) }()
       case 6: try { try decoder.decodeRepeatedStringField(value: &self.allowedModels) }()
+      case 7: try { try decoder.decodeSingularMessageField(value: &self._planLeftAnswer) }()
       default: break
       }
     }
@@ -22840,6 +22964,9 @@ nonisolated extension Bossanova_V1_UpdateAgentAccountRequest: SwiftProtobuf.Mess
     if !self.allowedModels.isEmpty {
       try visitor.visitRepeatedStringField(value: self.allowedModels, fieldNumber: 6)
     }
+    try { if let v = self._planLeftAnswer {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 7)
+    } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -22849,6 +22976,7 @@ nonisolated extension Bossanova_V1_UpdateAgentAccountRequest: SwiftProtobuf.Mess
     if lhs._priority != rhs._priority {return false}
     if lhs._status != rhs._status {return false}
     if lhs.allowedModels != rhs.allowedModels {return false}
+    if lhs._planLeftAnswer != rhs._planLeftAnswer {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

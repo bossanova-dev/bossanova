@@ -65,3 +65,25 @@ func TestSharedUsageReadingRecordFailureLeavesCooldown(t *testing.T) {
 		t.Fatal("cooldown cleared although the reading was never recorded")
 	}
 }
+
+// Bosso replays its last reading on every report. After a weekly reset that one
+// still says 89%, and it used to replace the 0% this daemon had just read.
+func TestSharedUsageReadingNeverReplacesANewerOne(t *testing.T) {
+	now := time.Now()
+	older, held := now.Add(-3*time.Hour), now.Add(-time.Minute)
+	acct := &domain.AgentAccount{ID: "perrett", Status: domain.AgentAccountStatusActive, Usage: &domain.UsageSnapshot{FetchedAt: &held}}
+	store := &fakeDecisionUsageCache{accounts: []*domain.AgentAccount{acct}}
+	recorder := sharedUsageCooldownRecorder{store: store, logger: zerolog.Nop(), staleness: 30 * time.Minute, now: func() time.Time { return now }}
+
+	for _, tc := range []struct {
+		fetchedAt time.Time
+		want      int
+	}{{older, 0}, {now, 1}} {
+		if err := recorder.RecordUsageProbe(context.Background(), "perrett", domain.UsageSnapshot{Util7d: 0.89, FetchedAt: &tc.fetchedAt}); err != nil {
+			t.Fatal(err)
+		}
+		if store.recordCalls != tc.want {
+			t.Fatalf("a reading from %v: %d recorded, want %d", tc.fetchedAt, store.recordCalls, tc.want)
+		}
+	}
+}

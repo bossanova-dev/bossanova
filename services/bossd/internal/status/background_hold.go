@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-const BackgroundWorkHoldMax = 15 * time.Minute
+const BackgroundWorkHoldMax = 30 * time.Minute
 
 // SetBackgroundHold records the background-only deadline; zero clears it.
 func (t *Tracker) SetBackgroundHold(id string, until time.Time) {

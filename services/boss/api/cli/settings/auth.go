@@ -271,7 +271,7 @@ func renderDaemonLoginVerdict(resp *pb.NotifyAuthChangeResponse) string {
 		return "Warning: the daemon found no usable credentials after this login, so background sync stays paused. This usually means the daemon reads a different keyring backend than this CLI wrote to."
 
 	case pb.NotifyAuthChangeResponse_OUTCOME_DAEMON_LIMIT_REACHED:
-		return freetier.RefusedMessage(resp.GetMaxDaemonCount())
+		return freetier.RefusedMessage(resp.GetMaxDaemonCount(), resp.GetPlaceHolderHostname())
 
 	case pb.NotifyAuthChangeResponse_OUTCOME_REGISTER_FAILED:
 		// Deliberately says nothing about the credentials. This outcome also

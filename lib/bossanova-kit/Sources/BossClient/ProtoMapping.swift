@@ -125,6 +125,14 @@ extension Session {
     let park = p.hasVerifyPark ? p.verifyPark : p.attention
     verifyParkKind = AttentionKind(park.kind)
     verifyParkCodes = park.parkCodes
+    isPROpen = p.hasPrNumber && p.displayStatus != .merged && p.displayStatus != .closed
+    prBaseBranch = p.prBaseBranch
+    repoDefaultBranch = p.repoDefaultBranch
+    stackedOn = p.prStackedOn.map { StackedOnPR(number: Int($0.prNumber), title: $0.title, isBaseBranch: $0.isBaseBranch) }
+    splitFromSessionID = p.splitFromSessionID
+    sameCode = p.hasSameCode ? SameCode(p.sameCode) : nil
+    move = p.hasMove ? SessionMove(p.move) : nil
+    isOpenedOutside = p.isOpenedOutside
   }
 
   init(fields p: Bossanova_V1_Session) {
@@ -158,6 +166,35 @@ extension Session {
     // The server points the ask at the reader's own task without being able to read its title.
     if let asked = humanTasks.first(where: { $0.id == attention.humanTaskID }) { attention.sentence = asked.title }
     agentActiveAt = p.hasLastAgentActivityAt && !p.hasRunningChat ? p.lastAgentActivityAt.dateValue : nil
+  }
+}
+
+extension SameCode {
+  init?(_ p: Bossanova_V1_SameCode) {
+    let state: State
+    switch p.state {
+    case .found: state = .found
+    case .stacking: state = .stacking
+    case .stacked: state = .stacked
+    default: return nil
+    }
+    self.init(
+      otherSessionID: p.otherSessionID, otherTitle: p.otherTitle, prNumber: Int(p.prNumber), functionName: p.functionName,
+      file: p.file, state: state, isTold: p.isTold, isOtherTold: p.isOtherTold)
+  }
+}
+
+extension SessionMove {
+  init?(_ p: Bossanova_V1_SessionMove) {
+    let state: State
+    switch p.state {
+    case .moving, .gone: state = .moving
+    case .failed: state = .failed
+    case .arrived: state = .arrived
+    default: return nil
+    }
+    self.init(
+      state: state, computerName: p.computerName, changedAt: p.hasChangedAt ? p.changedAt.dateValue : nil, error: p.error)
   }
 }
 
@@ -250,7 +287,7 @@ extension ChatMessage {
       timestamp: m.timestamp, stepVerb: m.hasStep ? m.step.verb : nil, stepObject: m.hasStep ? m.step.object : nil,
       isError: m.hasStep && m.step.isError, question: question, kind: m.kind,
       stepResult: m.hasStep ? m.step.result : nil, eventSource: m.hasEvent ? m.event.source : nil,
-      eventURL: m.hasEvent ? m.event.url : nil)
+      eventURL: m.hasEvent ? m.event.url : nil, handover: m.hasEvent && m.event.hasHandover ? ChatHandover(m.event.handover) : nil)
   }
 }
 
@@ -260,6 +297,8 @@ extension Repository {
       id: Repository.key(originURL: r.originURL.isEmpty ? r.localPath : r.originURL), displayName: r.displayName,
       originURL: r.originURL, defaultBranch: r.defaultBaseBranch.isEmpty ? "main" : r.defaultBaseBranch,
       machineRepoIDs: [machineID: r.id])
+    if r.hasLookAfterPrs { lookAfter = [machineID: LookAfter(r.lookAfterPrs)] }
+    if r.hasMergeRuleSuggestion_p { suggestingMachineIDs = [machineID] }
   }
 
   public init(_ r: Bossanova_V1_AggregatedRepo) {
@@ -267,6 +306,8 @@ extension Repository {
       id: Repository.key(originURL: r.originURL), displayName: r.displayName, originURL: r.originURL,
       defaultBranch: r.defaultBaseBranch.isEmpty ? "main" : r.defaultBaseBranch, organizationID: r.organizationID,
       machineRepoIDs: Dictionary(r.daemons.map { ($0.daemonID, $0.repoID) }, uniquingKeysWith: { a, _ in a }))
+    lookAfter = Dictionary(r.daemons.filter(\.hasLookAfterPrs).map { ($0.daemonID, LookAfter($0.lookAfterPrs)) }, uniquingKeysWith: { a, _ in a })
+    suggestingMachineIDs = Set(r.daemons.filter(\.hasMergeRuleSuggestion_p).map(\.daemonID))
   }
 }
 
@@ -374,6 +415,8 @@ extension RepoSettings {
     shouldArchiveSessionsAfterPrClose = r.shouldArchiveSessionsAfterPrClose
     shouldArchiveIdleSessions = r.shouldArchiveIdleSessions
     shouldCopyEnvFiles = r.shouldCopyEnvFiles
+    lookAfter = r.hasLookAfterPrs ? LookAfter(r.lookAfterPrs) : nil
+    mergeRules = r.hasMergeRules ? MergeRules(r.mergeRules) : nil
   }
 }
 
@@ -427,6 +470,8 @@ extension AgentAccountInfo {
       lastUsedAt: a.hasLastUsedAt ? a.lastUsedAt.dateValue : nil, lastTestError: a.lastTestError,
       checkOutcome: a.hasAuthCheck ? a.authCheck.outcome : "", checkFailureClass: a.hasAuthCheck ? a.authCheck.failureClass : "",
       usage: a.hasUsage ? AccountUsage(a.usage) : nil)
+    syncedID = a.syncedAgentAccountID
+    planLeft = a.hasPlanLeft && a.planLeft.hasResetsAt ? PlanLeft(a.planLeft) : nil
   }
 }
 

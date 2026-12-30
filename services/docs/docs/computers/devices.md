@@ -75,6 +75,10 @@ Computers that you still have then ask whether they should trust the new device.
 boss devices trust-reset --fingerprint <fingerprint>
 ```
 
+## How many devices {#how-many}
+
+Without Cloud, one computer and one phone or browser. All devices on your list keep their key, so [switching](/computers/plans#second-device) needs no new approval.
+
 ## Your computers {#confirm}
 
 A device you have approved trusts every computer on your list. You don't have to confirm them one by one.

@@ -124,22 +124,22 @@ The bottom line of each screen shows its keys.
 
 ### A session
 
-| Key       | What it does                       |
-| --------- | ---------------------------------- |
-| **Enter** | Open the chat                      |
-| **n**     | New chat                           |
-| **r**     | Rename the chat                    |
-| **t**     | Terminal in the session's folder   |
-| **g**     | Open the pull request              |
-| **l**     | Open the ticket                    |
-| **m**     | Merge                              |
-| **w**     | Wake a sleeping chat               |
-| **s**     | Session settings                   |
-| **c**     | Switch the chat to another account |
-| **d**     | Delete the chat                    |
-| **u**     | Bring back a deleted chat          |
-| **a**     | Archive the session                |
-| **Esc**   | Back                               |
+| Key       | What it does                                |
+| --------- | ------------------------------------------- |
+| **Enter** | Open the chat                               |
+| **n**     | New chat                                    |
+| **r**     | Rename the chat                             |
+| **t**     | Terminal in the session's folder            |
+| **g**     | Open the pull request                       |
+| **l**     | Open the ticket                             |
+| **m**     | Merge                                       |
+| **w**     | Wake a sleeping chat                        |
+| **s**     | Session settings                            |
+| **c**     | Switch the chat to another account or agent |
+| **d**     | Delete the chat                             |
+| **u**     | Bring back a deleted chat                   |
+| **a**     | Archive the session                         |
+| **Esc**   | Back                                        |
 
 ### Schedules
 

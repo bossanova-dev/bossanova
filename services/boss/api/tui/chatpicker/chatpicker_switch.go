@@ -75,10 +75,13 @@ func (m *Model) buildSwitchAccountTable() {
 	if showUnmanaged {
 		rowCount++
 	}
+	others := m.otherAgents()
+	rowCount += len(others)
 	labels := make([]string, rowCount)
 	providers := make([]string, rowCount)
 	statuses := make([]string, rowCount)
 	healths := make([]string, rowCount)
+	weeks := make([]string, rowCount)
 	cooldowns := make([]string, rowCount)
 	offset := 0
 	if showUnmanaged {
@@ -96,6 +99,7 @@ func (m *Model) buildSwitchAccountTable() {
 		providers[row] = a.GetProvider()
 		statuses[row] = a.GetStatus()
 		healths[row] = ui.AgentAccountHealthLabel(a)
+		weeks[row] = switchAccountWeekLabel(a, now)
 		cooldowns[row] = switchAccountCooldownLabel(a, now)
 		if reason := switchAccountDisabledReason(a, now); reason != "" {
 			if reason == "failed" {
@@ -111,12 +115,18 @@ func (m *Model) buildSwitchAccountTable() {
 	if currentRow >= 0 {
 		statuses[currentRow] = "current"
 	}
+	for i, agent := range others {
+		row := offset + len(m.switchAccounts) + i
+		labels[row] = "Continue with " + agentTitle(agent.Name)
+		providers[row] = agent.Name
+	}
 
 	rcols := []ui.ResponsiveColumn{
 		{Col: ui.CursorColumn, Priority: 0, MinWidth: 1},
 		{Col: table.Column{Title: "ACCOUNT", Width: display.MaxColWidth("ACCOUNT", labels, 30) + ui.TableColumnSep}, Priority: 0, MinWidth: 12},
 		{Col: table.Column{Title: "PROVIDER", Width: display.MaxColWidth("PROVIDER", providers, 12) + ui.TableColumnSep}, Priority: 4, MinWidth: 4},
 		{Col: table.Column{Title: "STATUS", Width: display.MaxColWidth("STATUS", statuses, 12) + ui.TableColumnSep}, Priority: 1, MinWidth: 4},
+		{Col: table.Column{Title: "WEEK USED", Width: display.MaxColWidth("WEEK USED", weeks, 14) + ui.TableColumnSep}, Priority: 1, MinWidth: 9},
 		{Col: table.Column{Title: "HEALTH", Width: display.MaxColWidth("HEALTH", healths, 10) + ui.TableColumnSep}, Priority: 2, MinWidth: 4},
 		{Col: table.Column{Title: "COOLDOWN", Width: display.MaxColWidth("COOLDOWN", cooldowns, 14) + ui.TableColumnSep}, Priority: 3, MinWidth: 4},
 	}
@@ -129,12 +139,13 @@ func (m *Model) buildSwitchAccountTable() {
 			status = statuses[i]
 		}
 		accountIndex := i - offset
-		if accountIndex >= 0 && switchAccountDisabledReason(m.switchAccounts[accountIndex], now) != "" {
+		if accountIndex >= 0 && accountIndex < len(m.switchAccounts) && switchAccountDisabledReason(m.switchAccounts[accountIndex], now) != "" {
 			rows[i] = ui.ProjectRow(fitted, table.Row{
 				"", // the table draws the chevron
 				ui.StyleSubtle.Render(labels[i]),
 				ui.StyleSubtle.Render(providers[i]),
 				status,
+				ui.StyleSubtle.Render(weeks[i]),
 				ui.StyleSubtle.Render(healths[i]),
 				ui.StyleSubtle.Render(cooldowns[i]),
 			})
@@ -145,6 +156,7 @@ func (m *Model) buildSwitchAccountTable() {
 			labels[i],
 			providers[i],
 			status,
+			weeks[i],
 			ui.StyleSubtle.Render(healths[i]),
 			ui.StyleSubtle.Render(cooldowns[i]),
 		})
@@ -180,6 +192,10 @@ func (m Model) updateSwitchAccountSelect(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.pickingAccount = false
 		return m, nil
 	case "enter", " ", "space":
+		m.switchContinueAgent = m.selectedOtherAgent()
+		if m.switchContinueAgent != "" {
+			return m.startSwitch("")
+		}
 		account := m.selectedSwitchAccount()
 		label := display.UnmanagedLocalCredentialsLabel
 		if account != nil {
@@ -199,22 +215,27 @@ func (m Model) updateSwitchAccountSelect(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.statusMsg = fmt.Sprintf("%s is %s — can't switch to it right now", label, reason)
 			return m, nil
 		}
-		m.switchSelectedAccount = account.GetId()
-		m.pickingAccount = false
-		// The TUI knows the chat's live status locally, so gate the interrupt on
-		// a confirm dialog when the target chat is mid-turn rather than sending
-		// Force=false and reacting to a FailedPrecondition round-trip.
-		if m.daemonStatuses[m.switchTargetChatID] == ui.StatusWorking {
-			m.confirm = confirmSwitch
-			return m, nil
-		}
-		m.switching = true
-		return m, m.switchAccountCmd(false)
+		return m.startSwitch(account.GetId())
 	default:
 		var cmd tea.Cmd
 		m.switchAccountTable, cmd = m.switchAccountTable.Update(msg)
 		return m, cmd
 	}
+}
+
+// startSwitch closes the picker and switches, once the chat may be interrupted.
+// The TUI knows the chat's live status locally, so gate the interrupt on a
+// confirm dialog when the target chat is mid-turn rather than sending
+// Force=false and reacting to a FailedPrecondition round-trip.
+func (m Model) startSwitch(accountID string) (Model, tea.Cmd) {
+	m.switchSelectedAccount = accountID
+	m.pickingAccount = false
+	if m.daemonStatuses[m.switchTargetChatID] == ui.StatusWorking {
+		m.confirm = confirmSwitch
+		return m, nil
+	}
+	m.switching = true
+	return m, m.switchAccountCmd(false)
 }
 
 // switchAccountDisabledReason mirrors the web switch picker: disabled,
@@ -233,6 +254,19 @@ func switchAccountDisabledReason(a *pb.AgentAccount, now time.Time) string {
 		return "cooling"
 	}
 	return ""
+}
+
+// switchAccountWeekLabel is how much of its week an account has used and when the
+// week ends, which it shows at 0% too: "0% (6d)".
+func switchAccountWeekLabel(a *pb.AgentAccount, now time.Time) string {
+	used, left, ok := ui.AgentAccountUtilParts(a.GetUsage(), a.GetUsage().GetUtil_7D(), a.GetUsage().GetReset_7D(), now)
+	if !ok {
+		return "—"
+	}
+	if left == "" {
+		return used
+	}
+	return used + " (" + left + ")"
 }
 
 func switchAccountCooldownLabel(a *pb.AgentAccount, now time.Time) string {
@@ -254,12 +288,14 @@ func (m Model) switchAccountCmd(force bool) tea.Cmd {
 	sessionID := m.sessionID
 	accountID := m.switchSelectedAccount
 	chatID := m.switchTargetChatID
+	agentName := m.switchContinueAgent
 	return func() tea.Msg {
 		resp, err := c.SwitchSessionAgentAccount(ctx, &pb.SwitchSessionAgentAccountRequest{
-			SessionId:      sessionID,
-			AccountId:      accountID,
-			AgentSessionId: proto.String(chatID),
-			Force:          force,
+			SessionId:         sessionID,
+			AccountId:         accountID,
+			AgentSessionId:    proto.String(chatID),
+			ContinueWithAgent: agentName,
+			Force:             force,
 		})
 		return SwitchAgentAccountResultMsg{Resp: resp, Err: err}
 	}

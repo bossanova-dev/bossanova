@@ -98,7 +98,7 @@ public enum SessionStartEvent: Sendable, Equatable {
 /// The one interface every screen uses. `CloudBackend` talks to bosso when signed in; the Mac
 /// app's `LocalDaemonBackend` talks to bossd over its socket when signed out; `FakeBackend` serves
 /// tests and previews. Reads are polled or streamed by the shared keys; writes are plain calls.
-public protocol BossBackend: Sendable {
+public protocol BossBackend: StackBackend, ContinueBackend, OfferBackend {
   var capabilities: BackendCapabilities { get }
   /// Whether reads travel over the network, so a change of network path can strand them.
   var crossesNetwork: Bool { get }
@@ -334,6 +334,12 @@ public protocol BossBackend: Sendable {
   func renameOrganization(id: String, name: String) async throws
   /// Owners only.
   func billing(organizationID: String) async throws -> OrgBilling
+  /// The person's Free plan; nil with paid access, or on a server without one.
+  func freePlan() async throws -> FreePlan?
+  /// Gives the place for a phone or browser to this device.
+  func takeFreeDevicePlace() async throws -> FreePlan?
+  /// Gives the place for a computer to this one.
+  func showComputer(id: String) async throws -> FreePlan?
   /// A Stripe billing portal session, which returns to `returnURL`.
   func billingPortalURL(organizationID: String, returnURL: URL) async throws -> URL
   func proofHosting(organizationID: String) async throws -> ProofHosting
@@ -483,6 +489,10 @@ public struct BackendError: Error, Sendable, Equatable, LocalizedError {
   /// The account requires approved devices and none has approved this Mac yet.
   public static let deviceNotApproved = BackendError(
     .forbidden, "\(ThisDevice.subject) needs approval from one of your other devices before it can show sessions.")
+
+  /// Another phone or browser has the Free plan's place, which can move here at any time.
+  public static let deviceNeedsPlace = BackendError(
+    .forbidden, "Another phone or browser is in use. Free covers one at a time.")
 }
 
 extension BossBackend {
@@ -703,6 +713,9 @@ extension BossBackend {
   public func webhookDeliveries(organizationID: String, id: String) async throws -> [WebhookDelivery] { throw BackendError.unsupported("Webhooks") }
   public func renameOrganization(id: String, name: String) async throws { throw BackendError.unsupported("Organizations") }
   public func billing(organizationID: String) async throws -> OrgBilling { throw BackendError.unsupported("Billing") }
+  public func freePlan() async throws -> FreePlan? { nil }
+  public func takeFreeDevicePlace() async throws -> FreePlan? { throw BackendError.unsupported("The Free plan") }
+  public func showComputer(id: String) async throws -> FreePlan? { throw BackendError.unsupported("The Free plan") }
   public func billingPortalURL(organizationID: String, returnURL: URL) async throws -> URL { throw BackendError.unsupported("Billing") }
   public func proofHosting(organizationID: String) async throws -> ProofHosting { throw BackendError.unsupported("Review pages") }
   public func setProofHosting(organizationID: String, _ hosting: ProofHosting) async throws -> ProofHosting {

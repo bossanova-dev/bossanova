@@ -30,6 +30,28 @@ extension ViewerCommand {
     return command
   }
 
+  /// Mirrors `TransferSession` in `transfer.go`.
+  public static func transferSession(_ request: Bossanova_V1_TransferSessionRequest) -> Bossanova_V1_OrchestratorCommand {
+    var arm = Bossanova_V1_TransferSessionCommand()
+    arm.sessionID = request.sessionID
+    arm.sourceDaemonID = request.sourceDaemonID
+    arm.targetDaemonID = request.targetDaemonID
+    var command = Bossanova_V1_OrchestratorCommand()
+    command.transfer = arm
+    return command
+  }
+
+  /// Mirrors `ProxyRunMergeOrder`.
+  public static func runMergeOrder(_ request: Bossanova_V1_ProxyRunMergeOrderRequest) -> Bossanova_V1_OrchestratorCommand {
+    var arm = Bossanova_V1_RunMergeOrderCommand()
+    arm.repoID = request.repoID
+    arm.picks = request.picks
+    arm.shouldStop = request.shouldStop
+    var command = Bossanova_V1_OrchestratorCommand()
+    command.runMergeOrder = arm
+    return command
+  }
+
   /// Mirrors `ProxyEmptyTrash` in `proxy.go` and `emptyTrashOnDaemon` in `empty_trash.go`, which
   /// relay only `older_than`.
   public static func emptyTrash(_ request: Bossanova_V1_ProxyEmptyTrashRequest) -> Bossanova_V1_OrchestratorCommand {
@@ -71,6 +93,7 @@ extension ViewerCommand {
   ) -> Bossanova_V1_OrchestratorCommand {
     var arm = Bossanova_V1_SwitchAgentAccountCommand()
     (arm.sessionID, arm.agentSessionID, arm.accountID, arm.force) = (request.sessionID, request.agentSessionID, request.accountID, request.force)
+    arm.continueWithAgent = request.continueWithAgent
     var command = Bossanova_V1_OrchestratorCommand()
     command.switchAccount = arm
     return command
@@ -345,6 +368,8 @@ extension ViewerCommand {
     if request.hasLinearKey { arm.linearKey = request.linearKey }
     if request.hasSentryKey { arm.sentryKey = request.sentryKey }
     if request.hasExpectedUpdatedAt { arm.expectedUpdatedAt = request.expectedUpdatedAt }
+    if request.hasLookAfterPrs { arm.lookAfterPrs = request.lookAfterPrs }
+    if request.hasMergeRuleChange { arm.mergeRuleChange = request.mergeRuleChange }
     var command = Bossanova_V1_OrchestratorCommand()
     command.updateRepo = arm
     return command
@@ -462,6 +487,7 @@ extension ViewerCommand {
     } else {
       if request.hasLabel { arm.label = request.label }
       arm.allowedModels = request.allowedModels
+      if request.hasPlanLeftAnswer { arm.planLeftAnswer = request.planLeftAnswer }
     }
     var command = Bossanova_V1_OrchestratorCommand()
     command.updateAccount = arm

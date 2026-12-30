@@ -1505,6 +1505,8 @@ func registerOnce(
 		DaemonId: daemonID,
 		Hostname: hostname,
 		RepoIds:  repoIDs,
+		// The person asked for it on this machine.
+		IsTakingPlace: isTakingPlace(ctx),
 	}
 	if len(identityKey) == ed25519.PrivateKeySize {
 		// An ed25519 private key is seed || public key.

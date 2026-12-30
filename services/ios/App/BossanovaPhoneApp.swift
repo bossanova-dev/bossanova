@@ -6,12 +6,20 @@ import Dependencies
 import SwiftUI
 import UserNotifications
 
-/// Passes on what iOS tells only an app delegate: the token Apple issued.
+/// Passes on what iOS tells only an app delegate: the token Apple issued, and a push that shows nothing.
 final class PhoneAppDelegate: NSObject, UIApplicationDelegate {
   var push: PushRegistration?
 
   func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken token: Data) {
     Task { await push?.received(token) }
+  }
+
+  func application(
+    _ application: UIApplication, didReceiveRemoteNotification info: [AnyHashable: Any],
+    fetchCompletionHandler done: @escaping (UIBackgroundFetchResult) -> Void
+  ) {
+    guard let gone = info[PushRegistration.goneKey] as? String else { return done(.noData) }
+    PushRegistration.takeBack(gone) { done(.newData) }
   }
 }
 

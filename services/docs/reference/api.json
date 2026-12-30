@@ -249,6 +249,7 @@
       "methods": {
         "ListDaemons": "List your computers and whether each is online.",
         "RemoveDaemon": "Forget a computer. It has to sign in again to come back.",
+        "TakeFreeDaemonPlace": "Give a place on the Free plan to this computer instead of another.",
         "ProxyGetDaemonSettings": "Read the settings of a computer.",
         "ProxyUpdateDaemonSettings": "Change the settings of a computer.",
         "ProxyGetDaemonSoftware": "Read which version of Bossanova a computer runs.",
@@ -349,6 +350,7 @@
       "DaemonStream",
       "RegisterPushDevice",
       "UnregisterPushDevice",
+      "TakeFreeClientPlace",
       "MintPublicProofViewLink",
       "ReportBug"
     ]

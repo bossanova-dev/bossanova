@@ -10,6 +10,7 @@ import (
 
 	"github.com/recurser/boss/api/tui/ui"
 	"github.com/recurser/boss/internal/domain/display"
+	"github.com/recurser/boss/internal/domain/rpc"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -70,7 +71,10 @@ func TestChatPickerSwitchAccountTableFitsAtResponsiveWidths(t *testing.T) {
 func TestChatPicker_SwitchAccount_HidesUnmanagedWhenRegisteredAccountsExist(t *testing.T) {
 	stub := &chatPickerStub{
 		accounts: []*pb.AgentAccount{
-			{Id: "acct-work", Label: "Work Claude", Provider: "claude", Status: "active", Health: "ok"},
+			{
+				Id: "acct-work", Label: "Work Claude", Provider: "claude", Status: "active", Health: "ok",
+				Usage: &pb.UsageSnapshot{FetchedAt: timestamppb.Now(), Reset_7D: timestamppb.New(time.Now().Add(150 * time.Hour))},
+			},
 		},
 	}
 	m := seedChatPicker(stub, ui.StatusStopped)
@@ -87,6 +91,9 @@ func TestChatPicker_SwitchAccount_HidesUnmanagedWhenRegisteredAccountsExist(t *t
 	}
 	if !strings.Contains(picker, "Work Claude") {
 		t.Fatalf("switch picker missing registered account; view:\n%s", picker)
+	}
+	if !strings.Contains(picker, "0% (6d)") {
+		t.Fatalf("switch picker does not say when an unused account's week ends; view:\n%s", picker)
 	}
 }
 
@@ -492,5 +499,52 @@ func TestChatPicker_SwitchAccount_EnterOnCurrentAccountChangesNothing(t *testing
 				t.Errorf("view is missing %q:\n%s", tc.want, view)
 			}
 		})
+	}
+}
+
+// TestSwitchOffersTheOtherAgents_ChatPicker_AC563501 picks the agent below the
+// accounts: the chat goes on with it, on whichever account the daemon picks.
+func TestSwitchOffersTheOtherAgents_ChatPicker_AC563501(t *testing.T) {
+	stub := &chatPickerStub{
+		accounts:   []*pb.AgentAccount{{Id: "acct-work", Label: "Work Claude", Provider: "claude", Status: "active", Health: "ok"}},
+		switchResp: &pb.SwitchSessionAgentAccountResponse{NoticeText: "Codex goes on with this chat"},
+	}
+	m := seedChatPicker(stub, ui.StatusWorking)
+	m.agents = []rpc.AgentInfo{{Name: "claude"}, {Name: "codex"}}
+	m.session = &pb.Session{Id: "session-1", AgentName: "claude", AccountId: new("acct-work")}
+	updated, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
+	m = drivePickCAccount(t, updated.(Model))
+	if view := m.View().Content; !strings.Contains(view, "Continue with Codex") || strings.Contains(view, "Continue with Claude") {
+		t.Fatalf("the picker must offer the other agent and not the chat's own:\n%s", view)
+	}
+	updated, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyDown})
+	updated, _ = updated.(Model).Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	m = updated.(Model)
+	if view := m.View().Content; !strings.Contains(view, "Stop it and continue with Codex?") {
+		t.Fatalf("a working agent is stopped only after a yes:\n%s", view)
+	}
+	_, cmd := m.Update(keyPress('y'))
+	cmd()
+	if len(stub.switchCalls) != 1 {
+		t.Fatalf("switched %d times, want once", len(stub.switchCalls))
+	}
+	if req := stub.switchCalls[0]; req.GetContinueWithAgent() != "codex" || req.GetAccountId() != "" || !req.GetForce() {
+		t.Errorf("request = %v, want codex to go on, forced, on no named account", req)
+	}
+}
+
+func TestStandingNotes_ChatPicker_AC563502(t *testing.T) {
+	m := newTestModel(&chatPickerStub{}, context.Background(), "session-1", "")
+	m.width = 140
+	m.session = &pb.Session{
+		PrStackedOn: []*pb.StackedPullRequest{{PrNumber: 660, Title: "Round the total", IsBaseBranch: true}},
+		SameCode:    &pb.SameCode{PrNumber: 661, OtherTitle: "Add tax", FunctionName: "cartTotal", State: pb.SameCodeState_SAME_CODE_STATE_FOUND},
+		Move:        &pb.SessionMove{State: pb.SessionMoveState_SESSION_MOVE_STATE_MOVING, ComputerName: "studio"},
+	}
+	view := strings.Join(m.statusFooterLines(), "\n")
+	for _, want := range []string{"Builds on #660 (Round the total), which merges first.", "Changes cartTotal, as #661 (Add tax) also does.", "Moving to studio."} {
+		if !strings.Contains(view, want) {
+			t.Errorf("missing %q in:\n%s", want, view)
+		}
 	}
 }

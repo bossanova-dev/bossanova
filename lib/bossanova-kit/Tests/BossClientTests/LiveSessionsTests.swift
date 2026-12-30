@@ -195,7 +195,7 @@ private func cloud(_ http: RecordingHTTPClient) -> CloudBackend {
       await clock.sleeping(.milliseconds(250))
       clock.advance(by: .milliseconds(250))
       try #require(await eventually { log.live.withLock { $0 } == [true, false, true] })
-      #expect(log.values.withLock { $0 }.last == 2)
+      #expect(await eventually { log.values.withLock { $0 }.last == 2 })
     }
   }
 }

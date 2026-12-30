@@ -202,19 +202,20 @@ type Model struct {
 	Filter      ui.ListFilter
 	CloudAccess CloudAccessClient
 	CloudStatus *pb.CloudAccessStatus
-	// refusedMaxDaemonCount is set while the cloud refuses this machine because
-	// the free plan's places are taken.
-	refusedMaxDaemonCount int32
-	cloudErr              error
-	cloudChecking         bool
-	checkoutReturnURL     string
-	checkoutCancelURL     string
-	cloudCheckoutStatus   string
-	cloudCheckoutPolling  bool
-	Settings              config.Settings
-	StartedAt             time.Time
-	lastSessionPollAt     time.Time
-	lastUpkeepAt          time.Time
+	// refusal is set while the cloud refuses this machine because the free
+	// plan's places are taken.
+	refusal              machineLimitMsg
+	isTakingPlace        bool
+	cloudErr             error
+	cloudChecking        bool
+	checkoutReturnURL    string
+	checkoutCancelURL    string
+	cloudCheckoutStatus  string
+	cloudCheckoutPolling bool
+	Settings             config.Settings
+	StartedAt            time.Time
+	lastSessionPollAt    time.Time
+	lastUpkeepAt         time.Time
 	// Live is on while the daemon reports changes to sessions.
 	Live ui.LiveReads
 	Now  func() time.Time
@@ -417,6 +418,8 @@ func (h Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return h.handleCloudAccess(msg)
 	case machineLimitMsg:
 		return h.handleMachineLimit(msg)
+	case placeTakenMsg:
+		return h.handlePlaceTaken(msg)
 	case homeCloudCheckoutMsg:
 		return h.handleCloudCheckout(msg)
 	case upgradeCheckMsg:
@@ -564,7 +567,7 @@ func (h Model) handleAuthStatus(msg AuthStatusMsg) (tea.Model, tea.Cmd) {
 		h.cloudCheckoutStatus = ""
 		h.cloudCheckoutPolling = false
 		h.cloudChecking = false
-		h.refusedMaxDaemonCount = 0
+		h.refusal = machineLimitMsg{}
 		return h, nil
 	}
 	if h.CloudAccess != nil && h.CloudStatus == nil && !h.cloudChecking {

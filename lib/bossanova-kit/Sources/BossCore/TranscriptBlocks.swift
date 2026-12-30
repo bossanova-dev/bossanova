@@ -15,10 +15,12 @@ public enum TranscriptBlock: Sendable, Equatable, Identifiable {
   case work(key: String, rows: [WorkRow], startedAt: Date?, endedAt: Date?)
   /// `source` is github, bossanova, agent or automation.
   case event(key: String, source: String, actor: String, text: String, url: String, at: Date?)
+  /// Another agent took the chat over.
+  case handover(key: String, ChatHandover, at: Date?)
 
   public var id: String {
     switch self {
-    case .user(let k, _), .prose(let k, _), .work(let k, _, _, _), .event(let k, _, _, _, _, _): k
+    case .user(let k, _), .prose(let k, _), .work(let k, _, _, _), .event(let k, _, _, _, _, _), .handover(let k, _, _): k
     }
   }
 }
@@ -133,6 +135,12 @@ public enum TranscriptFolding {
     mutating func agent(_ m: ChatMessage) { turn.append(m) }
 
     mutating func event(_ m: ChatMessage) {
+      if let handover = m.handover {
+        endTurn()
+        anchor = TranscriptFolding.time(m.timestamp)
+        blocks.append(.handover(key: name("handover", m), handover, at: anchor))
+        return
+      }
       let source = m.eventSource == "github" || m.eventSource == "bossanova" ? m.eventSource ?? "agent" : "agent"
       if source == "github", m.text.hasPrefix("Linked ") {
         if m.text == lastLink { return }

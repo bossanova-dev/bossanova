@@ -50,6 +50,8 @@ type LoginVerdict struct {
 	ReloginReason string
 	// MaxDaemonCount is set only for LoginOutcomeDaemonLimitReached.
 	MaxDaemonCount int32
+	// PlaceHolderHostname names the machine that holds a place then.
+	PlaceHolderHostname string
 }
 
 // loginVerdictToProto maps a LoginVerdict onto the wire response. An outcome
@@ -75,6 +77,7 @@ func loginVerdictToProto(v LoginVerdict) *pb.NotifyAuthChangeResponse {
 	case LoginOutcomeDaemonLimitReached:
 		resp.Outcome = pb.NotifyAuthChangeResponse_OUTCOME_DAEMON_LIMIT_REACHED
 		resp.MaxDaemonCount = v.MaxDaemonCount
+		resp.PlaceHolderHostname = v.PlaceHolderHostname
 	default:
 		resp.Outcome = pb.NotifyAuthChangeResponse_OUTCOME_UNSPECIFIED
 	}

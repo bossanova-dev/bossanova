@@ -39,6 +39,10 @@ final class RecordingHTTPClient: HTTPClientInterface, Sendable {
     recorded.withLock { $0.filter { $0.url.lastPathComponent == procedure }.compactMap(\.message) }
   }
 
+  func authorization(for procedure: String) -> [String] {
+    recorded.withLock { $0.filter { $0.url.lastPathComponent == procedure }.flatMap { ($0.headers["Authorization"] ?? []) + ($0.headers["authorization"] ?? []) } }
+  }
+
   @discardableResult
   func unary(
     request: HTTPRequest<Data?>,

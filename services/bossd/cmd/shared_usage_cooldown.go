@@ -26,6 +26,9 @@ type sharedUsageStore interface {
 //
 // A relayed reading is not structurally fresh the way a local probe is, so it
 // must be younger than the staleness window before it may clear a bench.
+//
+// Bosso also replays its last reading, so one older than the reading this
+// daemon has is dropped: it would bring back a limit that has since reset.
 type sharedUsageCooldownRecorder struct {
 	store     sharedUsageStore
 	logger    zerolog.Logger
@@ -34,6 +37,9 @@ type sharedUsageCooldownRecorder struct {
 }
 
 func (r sharedUsageCooldownRecorder) RecordUsageProbe(ctx context.Context, accountID string, snap domain.UsageSnapshot) error {
+	if r.hasNewer(ctx, accountID, snap) {
+		return nil
+	}
 	if err := r.store.RecordUsageProbe(ctx, accountID, snap); err != nil {
 		return err
 	}
@@ -47,4 +53,12 @@ func (r sharedUsageCooldownRecorder) RecordUsageProbe(ctx context.Context, accou
 	}
 	reconcileContradictedCooldown(ctx, r.logger, r.store, acct, snap)
 	return nil
+}
+
+func (r sharedUsageCooldownRecorder) hasNewer(ctx context.Context, accountID string, snap domain.UsageSnapshot) bool {
+	acct, err := r.store.Get(ctx, accountID)
+	if err != nil || acct == nil || acct.Usage == nil || acct.Usage.FetchedAt == nil || snap.FetchedAt == nil {
+		return false
+	}
+	return snap.FetchedAt.Before(*acct.Usage.FetchedAt)
 }

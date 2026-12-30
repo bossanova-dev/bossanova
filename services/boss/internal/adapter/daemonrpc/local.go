@@ -990,6 +990,15 @@ func (c *LocalClient) RepairDoctor(ctx context.Context) (*pb.RepairDoctorRespons
 	return resp.Msg, nil
 }
 
+// TakeFreePlace connects this machine in place of the one that holds the free
+// plan's place.
+func (c *LocalClient) TakeFreePlace(ctx context.Context) error {
+	if _, err := c.rpc.TakeFreePlace(ctx, connect.NewRequest(&pb.TakeFreePlaceRequest{})); err != nil {
+		return rpcerror.WrapError(err)
+	}
+	return nil
+}
+
 func (c *LocalClient) GetAuthState(ctx context.Context) (*pb.GetAuthStateResponse, error) {
 	resp, err := c.rpc.GetAuthState(ctx, connect.NewRequest(&pb.GetAuthStateRequest{}))
 	if err != nil {

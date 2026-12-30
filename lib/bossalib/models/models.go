@@ -171,8 +171,11 @@ type Session struct {
 	HasOwnClone bool
 	// ReviewedHeadSHA is the commit the last automatic review was started for.
 	ReviewedHeadSHA string
-	AttemptCount    int
-	BlockedReason   *string
+	// BuilderAgentSessionID is the chat, of another session, that opened the pull
+	// request of a session with IsOpenedOutside; empty when none here did.
+	BuilderAgentSessionID string
+	AttemptCount          int
+	BlockedReason         *string
 
 	// LastAttemptHeadSHA is the PR head commit SHA at which the last fix-loop
 	// attempt was counted. The dispatcher only consumes a new attempt when the

@@ -66,7 +66,7 @@ An agent that is in the middle of something isn't switched, unless you add `--fo
 Another agent can go on with a chat, for example Codex when Claude is at its limit.
 
 <CommandTabs
-app="Click **Continue with …** when a chat is at its limit. At any other time, click the agent's name in the reply box."
+app="Click **Continue with …** when a chat is at its limit. At any other time, click the agent's name in the reply box. In the terminal app, press **c** on the chat and pick the agent."
 cli="boss chat continue <session-id> --with codex"
 mcp="switch_account"
 />

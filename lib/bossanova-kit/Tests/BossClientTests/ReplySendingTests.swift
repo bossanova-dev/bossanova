@@ -299,6 +299,16 @@ import Testing
     }
   }
 
+  @Test("Signing out empties every reply box @chat.AC536010")
+  func signingOutForgetsFiles() async throws {
+    try await chat(.delivered) { chat in
+      chat.files.add([URL(fileURLWithPath: "/tmp/a.txt")])
+      chat.model.forgetDrafts()
+      #expect(chat.files.items.isEmpty)
+      #expect(!chat.model.holdsUnsavedReply)
+    }
+  }
+
   @Test("A change of route names the files the new one cannot send @chat.AC536010")
   func filesOutliveTheirRoute() async throws {
     try await chat(.delivered) { chat in

@@ -24,6 +24,7 @@ type UpdateSessionParams struct {
 	EpicTrackerID           *string
 	HasOwnClone             *bool
 	ReviewedHeadSHA         *string
+	BuilderAgentSessionID   *string
 	SplitFromSessionID      **string
 	TmuxSessionName         **string
 	LastCheckState          *int

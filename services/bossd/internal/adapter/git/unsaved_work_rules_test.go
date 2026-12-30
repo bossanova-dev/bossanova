@@ -172,10 +172,11 @@ func TestFindUnsavedWorkAllowsToolchainOutput_Sessions_AC306324(t *testing.T) {
 	// One worktree holds every kind of output at once, so a name that stops
 	// counting is the path reported.
 	output := func(t *testing.T, q *domain.UnsavedWorkQuery) {
-		for _, dir := range append([]string{"pkg.egg-info", "a/vendor/bundle"}, regenerableDirs...) {
+		for _, dir := range append([]string{"pkg.egg-info", "a/vendor/bundle", "shell-dist"}, regenerableDirs...) {
 			writeFixture(t, q.WorktreePath, "services/app/"+dir+"/out.bin", "x\n")
 		}
-		ignore(t, q, "out.bin")
+		ignore(t, q, "out.bin\n*.tsbuildinfo")
+		writeFixture(t, q.WorktreePath, "services/app/tsconfig.tsbuildinfo", "{}")
 	}
 	cases := []unsavedCase{
 		{"every toolchain's output", output, ""},
@@ -218,6 +219,9 @@ func TestFindUnsavedWorkAllowsToolchainOutput_Sessions_AC306324(t *testing.T) {
 			writeExecutable(t, q.WorktreePath, "bin/tool", "\x7fELF\x02\x01\x01")
 			writeExecutable(t, q.WorktreePath, "bin/deploy.sh", "#!/bin/sh\necho mine\n")
 		}, "bin/deploy.sh"},
+		unsavedCase{"a build record git does not ignore", func(t *testing.T, q *domain.UnsavedWorkQuery) {
+			writeFixture(t, q.WorktreePath, "tsconfig.tsbuildinfo", "{}")
+		}, "tsconfig.tsbuildinfo"},
 		unsavedCase{"source file in a build directory git does not ignore", func(t *testing.T, q *domain.UnsavedWorkQuery) {
 			writeFixture(t, q.WorktreePath, "build/main.go", "package main\n")
 		}, "build/main.go"},

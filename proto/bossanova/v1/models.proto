@@ -1133,6 +1133,24 @@ message Session {
   // clients ignore. See
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
   bool is_opened_outside = 130 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+
+  // The chat of another session that opened this one's pull request, which this
+  // session only looks after. Set beside is_opened_outside; unset when no chat
+  // on this machine did. While that chat works, attention reads in progress. No
+  // dated API bump: additive output field older clients ignore. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  PRBuilder pr_builder = 131 [(bossanova.v1.seal) = SEAL_PART_BODY];
+}
+
+// PRBuilder is the chat that opened a pull request another session looks after.
+message PRBuilder {
+  string session_id = 1 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  string agent_session_id = 2 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  string session_title = 3 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  string chat_title = 4 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  // When the chat last did something. Unset while it works, waits for an answer
+  // or has only just gone quiet, when its pull request is not ready to merge.
+  google.protobuf.Timestamp finished_at = 5 [(bossanova.v1.seal) = SEAL_PART_BODY];
 }
 
 // HumanTaskState says whether a human task still waits for an answer.

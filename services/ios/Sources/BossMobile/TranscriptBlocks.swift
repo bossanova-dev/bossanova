@@ -42,6 +42,7 @@ struct BlockView: View, Equatable {
       WorkFold(rows: rows, label: TranscriptFolding.workLabel(startedAt: startedAt, endedAt: endedAt, live: isLive, now: now), isLive: isLive)
     case .event(_, let source, let actor, let text, let url, let at):
       event(source, Text(verbatim: actor).fontWeight(.medium).foregroundStyle(Palette.body) + Text(verbatim: " \(text)"), url, at)
+    case .handover(_, let handover, let at): HandoverCard(handover: handover, at: at, now: now)
     }
   }
 

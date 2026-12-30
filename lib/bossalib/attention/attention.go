@@ -195,6 +195,9 @@ type Input struct {
 	// turn ends. A blocked or lost run's own chat never counts, since a run
 	// wedged mid-turn still reports working.
 	ChatAtWork bool
+	// HasBuilder marks a pull request that a chat of another session opened, which
+	// clients name beside the sentence.
+	HasBuilder bool
 
 	Evidence *Evidence
 	Proof    *Proof

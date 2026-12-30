@@ -583,6 +583,12 @@ const (
 	// OrchestratorServiceGetCloudAccessStatusProcedure is the fully-qualified name of the
 	// OrchestratorService's GetCloudAccessStatus RPC.
 	OrchestratorServiceGetCloudAccessStatusProcedure = "/bossanova.v1.OrchestratorService/GetCloudAccessStatus"
+	// OrchestratorServiceTakeFreeClientPlaceProcedure is the fully-qualified name of the
+	// OrchestratorService's TakeFreeClientPlace RPC.
+	OrchestratorServiceTakeFreeClientPlaceProcedure = "/bossanova.v1.OrchestratorService/TakeFreeClientPlace"
+	// OrchestratorServiceTakeFreeDaemonPlaceProcedure is the fully-qualified name of the
+	// OrchestratorService's TakeFreeDaemonPlace RPC.
+	OrchestratorServiceTakeFreeDaemonPlaceProcedure = "/bossanova.v1.OrchestratorService/TakeFreeDaemonPlace"
 	// OrchestratorServiceCreateCheckoutSessionProcedure is the fully-qualified name of the
 	// OrchestratorService's CreateCheckoutSession RPC.
 	OrchestratorServiceCreateCheckoutSessionProcedure = "/bossanova.v1.OrchestratorService/CreateCheckoutSession"
@@ -1395,6 +1401,14 @@ type OrchestratorServiceClient interface {
 	// see no change, and no response transform can carry an admission change; see
 	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
 	GetCloudAccessStatus(context.Context, *connect.Request[v1.GetCloudAccessStatusRequest]) (*connect.Response[v1.GetCloudAccessStatusResponse], error)
+	// TakeFreeClientPlace gives a free place to the calling phone or browser.
+	// Over the limit, the one that has held its place longest loses it, and is
+	// refused within a minute. With paid access it changes nothing.
+	TakeFreeClientPlace(context.Context, *connect.Request[v1.TakeFreeClientPlaceRequest]) (*connect.Response[v1.TakeFreeClientPlaceResponse], error)
+	// TakeFreeDaemonPlace gives a free place to one of the caller's machines.
+	// Over the limit, the one least recently given a place loses it and is
+	// disconnected within a minute. With paid access it changes nothing.
+	TakeFreeDaemonPlace(context.Context, *connect.Request[v1.TakeFreeDaemonPlaceRequest]) (*connect.Response[v1.TakeFreeDaemonPlaceResponse], error)
 	CreateCheckoutSession(context.Context, *connect.Request[v1.CreateCheckoutSessionRequest]) (*connect.Response[v1.CreateCheckoutSessionResponse], error)
 	CreateBillingPortalSession(context.Context, *connect.Request[v1.CreateBillingPortalSessionRequest]) (*connect.Response[v1.CreateBillingPortalSessionResponse], error)
 	RefreshCloudEntitlements(context.Context, *connect.Request[v1.RefreshCloudEntitlementsRequest]) (*connect.Response[v1.RefreshCloudEntitlementsResponse], error)
@@ -2775,6 +2789,18 @@ func NewOrchestratorServiceClient(httpClient connect.HTTPClient, baseURL string,
 			connect.WithSchema(orchestratorServiceMethods.ByName("GetCloudAccessStatus")),
 			connect.WithClientOptions(opts...),
 		),
+		takeFreeClientPlace: connect.NewClient[v1.TakeFreeClientPlaceRequest, v1.TakeFreeClientPlaceResponse](
+			httpClient,
+			baseURL+OrchestratorServiceTakeFreeClientPlaceProcedure,
+			connect.WithSchema(orchestratorServiceMethods.ByName("TakeFreeClientPlace")),
+			connect.WithClientOptions(opts...),
+		),
+		takeFreeDaemonPlace: connect.NewClient[v1.TakeFreeDaemonPlaceRequest, v1.TakeFreeDaemonPlaceResponse](
+			httpClient,
+			baseURL+OrchestratorServiceTakeFreeDaemonPlaceProcedure,
+			connect.WithSchema(orchestratorServiceMethods.ByName("TakeFreeDaemonPlace")),
+			connect.WithClientOptions(opts...),
+		),
 		createCheckoutSession: connect.NewClient[v1.CreateCheckoutSessionRequest, v1.CreateCheckoutSessionResponse](
 			httpClient,
 			baseURL+OrchestratorServiceCreateCheckoutSessionProcedure,
@@ -3365,6 +3391,8 @@ type orchestratorServiceClient struct {
 	listGitHubAppRepos                     *connect.Client[v1.ListGitHubAppReposRequest, v1.ListGitHubAppReposResponse]
 	disconnectGitHubAppRepo                *connect.Client[v1.DisconnectGitHubAppRepoRequest, v1.DisconnectGitHubAppRepoResponse]
 	getCloudAccessStatus                   *connect.Client[v1.GetCloudAccessStatusRequest, v1.GetCloudAccessStatusResponse]
+	takeFreeClientPlace                    *connect.Client[v1.TakeFreeClientPlaceRequest, v1.TakeFreeClientPlaceResponse]
+	takeFreeDaemonPlace                    *connect.Client[v1.TakeFreeDaemonPlaceRequest, v1.TakeFreeDaemonPlaceResponse]
 	createCheckoutSession                  *connect.Client[v1.CreateCheckoutSessionRequest, v1.CreateCheckoutSessionResponse]
 	createBillingPortalSession             *connect.Client[v1.CreateBillingPortalSessionRequest, v1.CreateBillingPortalSessionResponse]
 	refreshCloudEntitlements               *connect.Client[v1.RefreshCloudEntitlementsRequest, v1.RefreshCloudEntitlementsResponse]
@@ -4364,6 +4392,16 @@ func (c *orchestratorServiceClient) GetCloudAccessStatus(ctx context.Context, re
 	return c.getCloudAccessStatus.CallUnary(ctx, req)
 }
 
+// TakeFreeClientPlace calls bossanova.v1.OrchestratorService.TakeFreeClientPlace.
+func (c *orchestratorServiceClient) TakeFreeClientPlace(ctx context.Context, req *connect.Request[v1.TakeFreeClientPlaceRequest]) (*connect.Response[v1.TakeFreeClientPlaceResponse], error) {
+	return c.takeFreeClientPlace.CallUnary(ctx, req)
+}
+
+// TakeFreeDaemonPlace calls bossanova.v1.OrchestratorService.TakeFreeDaemonPlace.
+func (c *orchestratorServiceClient) TakeFreeDaemonPlace(ctx context.Context, req *connect.Request[v1.TakeFreeDaemonPlaceRequest]) (*connect.Response[v1.TakeFreeDaemonPlaceResponse], error) {
+	return c.takeFreeDaemonPlace.CallUnary(ctx, req)
+}
+
 // CreateCheckoutSession calls bossanova.v1.OrchestratorService.CreateCheckoutSession.
 func (c *orchestratorServiceClient) CreateCheckoutSession(ctx context.Context, req *connect.Request[v1.CreateCheckoutSessionRequest]) (*connect.Response[v1.CreateCheckoutSessionResponse], error) {
 	return c.createCheckoutSession.CallUnary(ctx, req)
@@ -5310,6 +5348,14 @@ type OrchestratorServiceHandler interface {
 	// see no change, and no response transform can carry an admission change; see
 	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
 	GetCloudAccessStatus(context.Context, *connect.Request[v1.GetCloudAccessStatusRequest]) (*connect.Response[v1.GetCloudAccessStatusResponse], error)
+	// TakeFreeClientPlace gives a free place to the calling phone or browser.
+	// Over the limit, the one that has held its place longest loses it, and is
+	// refused within a minute. With paid access it changes nothing.
+	TakeFreeClientPlace(context.Context, *connect.Request[v1.TakeFreeClientPlaceRequest]) (*connect.Response[v1.TakeFreeClientPlaceResponse], error)
+	// TakeFreeDaemonPlace gives a free place to one of the caller's machines.
+	// Over the limit, the one least recently given a place loses it and is
+	// disconnected within a minute. With paid access it changes nothing.
+	TakeFreeDaemonPlace(context.Context, *connect.Request[v1.TakeFreeDaemonPlaceRequest]) (*connect.Response[v1.TakeFreeDaemonPlaceResponse], error)
 	CreateCheckoutSession(context.Context, *connect.Request[v1.CreateCheckoutSessionRequest]) (*connect.Response[v1.CreateCheckoutSessionResponse], error)
 	CreateBillingPortalSession(context.Context, *connect.Request[v1.CreateBillingPortalSessionRequest]) (*connect.Response[v1.CreateBillingPortalSessionResponse], error)
 	RefreshCloudEntitlements(context.Context, *connect.Request[v1.RefreshCloudEntitlementsRequest]) (*connect.Response[v1.RefreshCloudEntitlementsResponse], error)
@@ -6686,6 +6732,18 @@ func NewOrchestratorServiceHandler(svc OrchestratorServiceHandler, opts ...conne
 		connect.WithSchema(orchestratorServiceMethods.ByName("GetCloudAccessStatus")),
 		connect.WithHandlerOptions(opts...),
 	)
+	orchestratorServiceTakeFreeClientPlaceHandler := connect.NewUnaryHandler(
+		OrchestratorServiceTakeFreeClientPlaceProcedure,
+		svc.TakeFreeClientPlace,
+		connect.WithSchema(orchestratorServiceMethods.ByName("TakeFreeClientPlace")),
+		connect.WithHandlerOptions(opts...),
+	)
+	orchestratorServiceTakeFreeDaemonPlaceHandler := connect.NewUnaryHandler(
+		OrchestratorServiceTakeFreeDaemonPlaceProcedure,
+		svc.TakeFreeDaemonPlace,
+		connect.WithSchema(orchestratorServiceMethods.ByName("TakeFreeDaemonPlace")),
+		connect.WithHandlerOptions(opts...),
+	)
 	orchestratorServiceCreateCheckoutSessionHandler := connect.NewUnaryHandler(
 		OrchestratorServiceCreateCheckoutSessionProcedure,
 		svc.CreateCheckoutSession,
@@ -7456,6 +7514,10 @@ func NewOrchestratorServiceHandler(svc OrchestratorServiceHandler, opts ...conne
 			orchestratorServiceDisconnectGitHubAppRepoHandler.ServeHTTP(w, r)
 		case OrchestratorServiceGetCloudAccessStatusProcedure:
 			orchestratorServiceGetCloudAccessStatusHandler.ServeHTTP(w, r)
+		case OrchestratorServiceTakeFreeClientPlaceProcedure:
+			orchestratorServiceTakeFreeClientPlaceHandler.ServeHTTP(w, r)
+		case OrchestratorServiceTakeFreeDaemonPlaceProcedure:
+			orchestratorServiceTakeFreeDaemonPlaceHandler.ServeHTTP(w, r)
 		case OrchestratorServiceCreateCheckoutSessionProcedure:
 			orchestratorServiceCreateCheckoutSessionHandler.ServeHTTP(w, r)
 		case OrchestratorServiceCreateBillingPortalSessionProcedure:
@@ -8329,6 +8391,14 @@ func (UnimplementedOrchestratorServiceHandler) DisconnectGitHubAppRepo(context.C
 
 func (UnimplementedOrchestratorServiceHandler) GetCloudAccessStatus(context.Context, *connect.Request[v1.GetCloudAccessStatusRequest]) (*connect.Response[v1.GetCloudAccessStatusResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.GetCloudAccessStatus is not implemented"))
+}
+
+func (UnimplementedOrchestratorServiceHandler) TakeFreeClientPlace(context.Context, *connect.Request[v1.TakeFreeClientPlaceRequest]) (*connect.Response[v1.TakeFreeClientPlaceResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.TakeFreeClientPlace is not implemented"))
+}
+
+func (UnimplementedOrchestratorServiceHandler) TakeFreeDaemonPlace(context.Context, *connect.Request[v1.TakeFreeDaemonPlaceRequest]) (*connect.Response[v1.TakeFreeDaemonPlaceResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.TakeFreeDaemonPlace is not implemented"))
 }
 
 func (UnimplementedOrchestratorServiceHandler) CreateCheckoutSession(context.Context, *connect.Request[v1.CreateCheckoutSessionRequest]) (*connect.Response[v1.CreateCheckoutSessionResponse], error) {

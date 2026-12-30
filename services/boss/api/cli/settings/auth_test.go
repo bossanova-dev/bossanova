@@ -313,10 +313,11 @@ func TestRenderDaemonLoginVerdict_Warnings(t *testing.T) {
 		{
 			name: "a refused machine names both ways out",
 			resp: &pb.NotifyAuthChangeResponse{
-				Outcome:        pb.NotifyAuthChangeResponse_OUTCOME_DAEMON_LIMIT_REACHED,
-				MaxDaemonCount: 2,
+				Outcome:             pb.NotifyAuthChangeResponse_OUTCOME_DAEMON_LIMIT_REACHED,
+				MaxDaemonCount:      1,
+				PlaceHolderHostname: "studio-mac",
 			},
-			wantSubstrs: []string{"Free covers 2 machines", "Start Cloud", "remove one of your machines"},
+			wantSubstrs: []string{"studio-mac has the place", "type i to use this one instead", "u to start Cloud"},
 		},
 		{
 			name:        "register failure is informational, not a warning",

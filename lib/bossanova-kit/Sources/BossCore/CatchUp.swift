@@ -10,13 +10,15 @@ public struct CatchUp: Sendable, Equatable {
     /// A task handed to another member.
     case assigned
     case merged, sentBack, resumed, skipped
+    /// An agent was put on its conflict.
+    case resolving
     /// Put aside with Not now.
     case later
     /// It stopped needing them while it waited, as when it was answered on another device.
     case settled
   }
 
-  public let ids: [String]
+  public private(set) var ids: [String]
   /// One session's answer, begun from its row, not a pass through everything.
   public let isAnswer: Bool
   public private(set) var outcomes: [String: Outcome] = [:]
@@ -38,6 +40,15 @@ public struct CatchUp: Sendable, Equatable {
 
   public var currentID: String? { ids.indices.contains(index) ? ids[index] : nil }
   public var isDone: Bool { currentID == nil }
+
+  /// A suggested merge rule's card, which is about no session.
+  static let rulePrefix = "rule:"
+  public static func isRule(_ id: String) -> Bool { id.hasPrefix(rulePrefix) }
+
+  /// Adds a card at the end of a pass that is still going.
+  public mutating func append(_ id: String) {
+    if !isDone, !ids.contains(id) { ids.append(id) }
+  }
 
   /// Records what came of `id`, and moves on when it is the one on screen.
   public mutating func finish(_ id: String, _ outcome: Outcome) {
@@ -90,7 +101,7 @@ public struct CatchUp: Sendable, Equatable {
   /// "1 answered, 1 merged, 1 sent back.", then on its own line "You skipped 1. It still needs you."
   public var summary: String {
     let done: [(Outcome, String)] = [
-      (.answered, "answered"), (.dismissed, "dismissed"), (.assigned, "assigned"), (.merged, "merged"), (.sentBack, "sent back"), (.resumed, "resumed"),
+      (.answered, "answered"), (.dismissed, "dismissed"), (.assigned, "assigned"), (.merged, "merged"), (.sentBack, "sent back"), (.resolving, "being resolved"), (.resumed, "resumed"),
       (.settled, "settled elsewhere"), (.later, "for later"),
     ]
     let parts = done.compactMap { outcome, word in count(outcome) > 0 ? "\(count(outcome)) \(word)" : nil }

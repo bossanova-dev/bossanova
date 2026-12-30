@@ -52,9 +52,9 @@ import Testing
     #expect(bars.map(\.resetsIn) == ["", ""])
   }
 
-  @Test func aWindowReadingZeroHasNoCountdown() {
+  @Test func aWindowNobodyHasUsedCountsDown() {
     let bars = account(usage(0, 0.004, reset5h: 4.5 * hour, reset7d: 84 * hour)).usageBars(now: now)
-    #expect(bars?.map(\.resetsIn) == ["", ""])
+    #expect(bars?.map(\.resetsIn) == ["4h", "3d"])
   }
 
   @Test func onlyModelWindowsWithUseShowInNameOrder() throws {

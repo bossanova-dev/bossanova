@@ -83,6 +83,38 @@ func shot(_ screen: NativeScreen) -> Shot {
       m.selectedChatID = "fc-plans-c2"
     }
   case .merge: return window { fake, m in open("s12644", fake, m) }
+  case .stackList: return window { fake, _ in fake.update { $0.stackSessions(now: FakeBackend.designNow) } }
+  case .stack:
+    return window { fake, m in
+      fake.update { $0.stackSessions(now: FakeBackend.designNow) }
+      open("tax-report", fake, m)
+      m.isInspectorShown = true
+    }
+  case .offers: return window { fake, _ in fake.update { $0.makeOffers(now: FakeBackend.designNow) } }
+  case .ruleSuggestion:
+    return window { fake, m in
+      fake.update { $0.makeOffers(now: FakeBackend.designNow) }
+      m.beginCatchUp(Array(fake.world.sessions.needIDs.prefix(1)))
+      Task { @MainActor in
+        while m.ruleOffer == nil { try? await Task.sleep(for: .milliseconds(20)) }
+        if let id = m.catchUp?.currentID { m.catchUp?.finish(id, .skipped) }
+      }
+    }
+  case .mergeRules:
+    return Shot(screen: screen, size: CGSize(width: Shot.settingsPage.width, height: 1700)) { fake, m in
+      fake.update { $0.makeOffers(now: FakeBackend.designNow) }
+      return AnyView(RepoSettingsPreview(model: m))
+    }
+  case .continueWith:
+    return window { fake, m in
+      fake.update { w in w.limitChat(w.chats["fc-plans"]?.first?.id ?? "", now: FakeBackend.designNow) }
+      open("fc-plans", fake, m)
+    }
+  case .mergeOrder, .moveSession:
+    return Shot(screen: screen, size: CGSize(width: 700, height: 640)) { fake, m in
+      fake.update { $0.stackSessions(now: FakeBackend.designNow) }
+      return AnyView(StackSheetPreview(model: m, moving: screen == .moveSession ? fake.world.sessions.first { $0.id == "export" } : nil))
+    }
   case .working:
     return window { _, m in
       m.view = .working

@@ -4,6 +4,7 @@ go_library(
     name = "ui",
     srcs = [
         "accept_blocker.go",
+        "account_usage.go",
         "accounts.go",
         "auth_changes.go",
         "banner.go",

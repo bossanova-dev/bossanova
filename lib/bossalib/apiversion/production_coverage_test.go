@@ -703,6 +703,14 @@ func cloudAccessResponse(procedure string, st *pb.CloudAccessStatus) (any, func(
 		return &pb.RefreshCloudEntitlementsResponse{Status: st}, func(msg any) *pb.CloudAccessStatus {
 			return msg.(*pb.RefreshCloudEntitlementsResponse).GetStatus()
 		}
+	case bossanovav1connect.OrchestratorServiceTakeFreeClientPlaceProcedure:
+		return &pb.TakeFreeClientPlaceResponse{Status: st}, func(msg any) *pb.CloudAccessStatus {
+			return msg.(*pb.TakeFreeClientPlaceResponse).GetStatus()
+		}
+	case bossanovav1connect.OrchestratorServiceTakeFreeDaemonPlaceProcedure:
+		return &pb.TakeFreeDaemonPlaceResponse{Status: st}, func(msg any) *pb.CloudAccessStatus {
+			return msg.(*pb.TakeFreeDaemonPlaceResponse).GetStatus()
+		}
 	default:
 		panic("apiversion: unhandled CloudAccessStatus carrier procedure " + procedure)
 	}

@@ -71,6 +71,7 @@ private struct InspectorContent: View {
               if session.isNameLoading, row.key == .repository { DetailsRow(label: "Branch") { LoadingName(width: 110) } }
             }
           }
+          if group.rows.contains(where: { $0.key == .pr }) { StackGroup(session: session, model: model) }
         }
         if session.isOrchestrator && model.capabilities.contains(.machineContent) {
           InspectorSchedule(session: session, model: model)

@@ -127,7 +127,7 @@ struct NotificationsPage: View {
     SettingsForm("Notifications") {
       Section(titled: "This iPhone") {
         SetToggle(
-          "Notify me when a session needs me", "Questions, fixes, reviews and merges on your own computers",
+          "Notify me when a session needs me", "Questions, fixes and reviews on your own computers",
           isOn: $model.notifyWhenNeeded)
         if model.notifyWhenNeeded, push?.isRefused == true {
           FootNote("Notifications for Bossanova are turned off in iOS Settings.")

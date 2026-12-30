@@ -57,7 +57,7 @@ func (c *StreamClient) noteMachineLimit(refusal *pb.DaemonLimitExceeded) {
 		event = c.logger.Warn()
 	}
 	event.Int32("max_daemon_count", refusal.GetMaxDaemonCount()).
-		Msg("cloud sync is waiting; local work continues. " + freetier.RefusedMessage(refusal.GetMaxDaemonCount()))
+		Msg("cloud sync is waiting; local work continues. " + freetier.RefusedMessage(refusal.GetMaxDaemonCount(), freetier.PlaceHolder(refusal)))
 }
 
 // IsOverMachineLimit reports whether bosso is refusing this machine because the

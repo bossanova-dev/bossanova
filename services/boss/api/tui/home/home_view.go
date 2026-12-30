@@ -379,6 +379,9 @@ func (h Model) RenderEmptyState() string {
 		// Hidden behind a confirm prompt like the re-login warning above.
 		content += "\n" + supervision
 	}
+	if h.Status != "" {
+		content += "\n" + h.statusLine(h.statusColor(), h.Status)
+	}
 	if gate := h.cloudGateLine(); gate != "" {
 		content += "\n" + gate
 	}

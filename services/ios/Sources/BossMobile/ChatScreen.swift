@@ -13,10 +13,13 @@ struct ChatScreen: View {
   let session: Session
   let chat: Chat
   let model: AppModel
+  /// The session's work began in this chat, which so says what its pull request builds on.
+  let isFirstChat: Bool
   var compose: ReplyCompose?
   @SharedReader var transcript: Transcript
   @Dependency(\.date.now) var now
-  @State private var files: ReplyFiles
+  /// Kept by the model, so files picked here are there when the person comes back to the chat.
+  let files: ReplyFiles
   @State private var isSending = false
   /// The reader has scrolled up, so nothing new may move the page under them.
   @State private var isAway = false
@@ -26,6 +29,7 @@ struct ChatScreen: View {
   @State private var isAddingEarlier = false
   @State private var isNearTop = false
   static let page = 10
+  @State private var pageEnd = PageEnd()
   /// Counts the times the bars over the page's end changed height.
   @State private var roomChanges = 0
   @FocusState private var isFocused: Bool
@@ -42,7 +46,8 @@ struct ChatScreen: View {
   /// The message to send again once the person has signed in to the agent it found signed out.
   @State private var signingIn: UnansweredMessage?
 
-  init(session: Session, chat: Chat, model: AppModel, compose: ReplyCompose? = nil) {
+  init(session: Session, chat: Chat, model: AppModel, isFirstChat: Bool = false, compose: ReplyCompose? = nil) {
+    self.isFirstChat = isFirstChat
     self.session = session
     self.chat = chat
     self.model = model
@@ -51,7 +56,7 @@ struct ChatScreen: View {
     _transcript =
       compose?.record == nil
       ? SharedReader(.transcript(session.id, chat.id)) : SharedReader(value: Transcript(messages: [], exists: false))
-    _files = State(initialValue: ReplyFiles(model: model, sessionID: session.id, chatID: chat.id, daemonID: session.daemonID))
+    files = model.replyFiles(for: session, chatID: chat.id)
   }
 
   var isUnderTerminal: Bool {
@@ -63,7 +68,8 @@ struct ChatScreen: View {
     get { model.replyDrafts[chat.id, default: ""] }
     nonmutating set { model.replyDrafts[chat.id] = newValue.isEmpty ? nil : newValue }
   }
-  var agent: String { AgentChoice.agentLabel(chat.agentName) }
+  var agentName: String { transcript.agentName(orOf: chat) }
+  var agent: String { AgentChoice.agentLabel(agentName) }
   var pending: [OutboxEntry] { model.outbox[chat.id] ?? [] }
   var held: [HeldMessage] { model.held(in: chat.id) }
   var isRecorded: Bool { compose.map { $0.record == nil } ?? transcript.exists }
@@ -165,7 +171,7 @@ struct ChatScreen: View {
         if isAway {
           GlassIconButton(icon: .down, label: "Jump to the latest") {
             isAway = false
-            moving { proxy.scrollTo("end", anchor: .bottom) }
+            pageEnd.scroll()
           }
             .padding(Scale.sp12)
             .transition(reduceMotion ? .opacity : .scale(scale: 0.6).combined(with: .opacity))
@@ -210,8 +216,7 @@ struct ChatScreen: View {
     .sensoryFeedback(trigger: chat.status) { old, new in
       old == .working && new == .idle && phase == .active && model.selectedSessionID == session.id && !isUnderTerminal ? .success : nil
     }
-    // Under its own terminal the chat is only covered, and its files go on uploading.
-    .onDisappear { if !isUnderTerminal { files.close() } }
+    .onDisappear { files.leave() }
   }
 
   /// Adds the page before the first block drawn as the reader nears it.
@@ -235,7 +240,8 @@ struct ChatScreen: View {
   /// Not lazy: a lazy stack guesses the heights over the screen, and the page jumps as it learns them.
   func messages(_ blocks: [TranscriptBlock], _ drawn: ArraySlice<TranscriptBlock>) -> some View {
     VStack(alignment: .leading, spacing: 0) {
-      PlaceKeeper(isAddingOver: isAddingEarlier).frame(height: 0)
+      PlaceKeeper(isAddingOver: isAddingEarlier, end: pageEnd).frame(height: 0)
+      if isFirstChat, drawn.count == blocks.count, !transcript.isAwaitingAnswer { StackCard(session: session, model: model) }
       if transcript.messages.isEmpty, pending.isEmpty, held.isEmpty {
         Text(compose?.empty ?? emptyCopy).font(Face.body).foregroundStyle(Palette.secondary).multilineTextAlignment(.center)
           .padding(.vertical, Scale.sp32).frame(maxWidth: .infinity)
@@ -297,6 +303,10 @@ struct ChatScreen: View {
 
   var foot: some View {
     VStack(alignment: .leading, spacing: Scale.sp10) {
+      if compose == nil, !isFocused { SessionNotices(session: session, model: model) }
+      if compose?.record == nil, !isAnsweringQuestion, !isAnsweringTask, let offer = ContinueOffer(transcript, agent: agent, now: now) {
+        ContinueOfferCard(offer: offer, agentName: agentName, chat: chat, session: session, model: model)
+      }
       // Work shows at the end of the chat, and in the Stop button.
       if let a = ChatActivity.of(status: chat.status, isSending: isSending, isRecorded: isRecorded), a != .working {
         HStack(spacing: Scale.sp6) {
@@ -339,6 +349,9 @@ struct ChatScreen: View {
     if compose == nil { NextSteps(session: session, model: model) }
     if let task = askedTask, isFocused || !draft.isEmpty || !files.items.isEmpty {
       AnswersLine(title: task.title, isOn: Binding(get: { setAside != task.id }, set: { setAside = $0 ? nil : task.id }))
+    }
+    if isFocused, compose?.record == nil, !transcript.agentOptions.isEmpty, model.canContinueChats {
+      ContinueChip(agentName: agentName, options: transcript.agentOptions, chat: chat, session: session, model: model)
     }
     ReplyBar(
       text: Binding(get: { draft }, set: { draft = $0 }),
@@ -454,19 +467,46 @@ private struct FootFade: View {
   }
 }
 
+/// Scrolls a chat to its end at the scroll view itself: SwiftUI now and then drops a `scrollTo`, above
+/// all while the page still coasts from a swipe, and says nothing.
+@MainActor final class PageEnd {
+  fileprivate(set) weak var page: UIScrollView?
+  private var arriving: Task<Void, Never>?
+
+  func scroll() {
+    move(animated: !UIAccessibility.isReduceMotionEnabled)
+    arriving?.cancel()
+    // Once more when it should be there, as the chat can grow on the way. Not under a new swipe.
+    arriving = Task {
+      try? await Task.sleep(for: .milliseconds(450))
+      if !Task.isCancelled, let page, !page.isTracking, !page.isDecelerating { move(animated: false) }
+    }
+  }
+
+  private func move(animated: Bool) {
+    guard let page else { return }
+    let inset = page.adjustedContentInset
+    let end = max(page.contentSize.height + inset.bottom - page.bounds.height, -inset.top)
+    page.setContentOffset(CGPoint(x: page.contentOffset.x, y: end), animated: animated)
+  }
+}
+
 /// Keeps what is on screen where it is while rows are added over it, also in the middle of a swipe,
 /// which SwiftUI's own anchors do not.
 private struct PlaceKeeper: UIViewRepresentable {
   let isAddingOver: Bool
+  let end: PageEnd
 
   final class Marker: UIView {
     var isAddingOver = false
+    var end: PageEnd?
     private var sizes: NSKeyValueObservation?
 
     override func didMoveToWindow() {
       super.didMoveToWindow()
       var above = superview
       while let view = above, !(view is UIScrollView) { above = view.superview }
+      if let page = above as? UIScrollView { end?.page = page }
       sizes = (above as? UIScrollView)?.observe(\.contentSize, options: [.old, .new]) { [weak self] scroll, change in
         MainActor.assumeIsolated {
           guard let self, self.isAddingOver, let old = change.oldValue, let new = change.newValue, new.height > old.height else { return }
@@ -476,7 +516,11 @@ private struct PlaceKeeper: UIViewRepresentable {
     }
   }
 
-  func makeUIView(context: Context) -> Marker { Marker() }
+  func makeUIView(context: Context) -> Marker {
+    let marker = Marker()
+    marker.end = end
+    return marker
+  }
   func updateUIView(_ marker: Marker, context: Context) { marker.isAddingOver = isAddingOver }
 }
 
@@ -785,7 +829,17 @@ enum PickedFile {
   }
 
   static func keep(_ url: URL) -> URL? {
-    place(url.lastPathComponent) { try FileManager.default.copyItem(at: url, to: $0) }
+    guard let url = still(of: url) else { return nil }
+    if let jpeg = JPEGCopy(of: url) { return place(jpeg.name, jpeg.write) }
+    return place(url.lastPathComponent) { try FileManager.default.copyItem(at: url, to: $0) }
+  }
+
+  /// The picture of a Live Photo, which iOS can hand over as a folder with its video. Any other folder
+  /// has nothing to send.
+  private static func still(of url: URL) -> URL? {
+    guard (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true else { return url }
+    let inside = (try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: nil)) ?? []
+    return inside.sorted { $0.lastPathComponent < $1.lastPathComponent }.first { UTType(filenameExtension: $0.pathExtension)?.conforms(to: .image) == true }
   }
 
   static func keep(_ data: Data, named name: String) -> URL? { place(name) { try data.write(to: $0) } }
@@ -805,10 +859,34 @@ struct PickedPhoto: Transferable {
   let url: URL
 
   static var transferRepresentation: some TransferRepresentation {
-    FileRepresentation(importedContentType: .item) { received in
-      guard let url = PickedFile.keep(received.file) else { throw CocoaError(.fileReadUnknown) }
-      return PickedPhoto(url: url)
-    }
+    // In this order: a Live Photo offers its picture beside a folder that holds both halves.
+    FileRepresentation(importedContentType: .image, importing: keep)
+    FileRepresentation(importedContentType: .movie, importing: keep)
+    FileRepresentation(importedContentType: .item, importing: keep)
+  }
+
+  @Sendable private static func keep(_ received: ReceivedTransferredFile) throws -> PickedPhoto {
+    guard let url = PickedFile.keep(received.file) else { throw CocoaError(.fileReadUnknown) }
+    return PickedPhoto(url: url)
+  }
+}
+
+/// An iPhone photo as a JPEG. The camera saves HEIC, which agents cannot open.
+private struct JPEGCopy {
+  let name: String
+  private let source: CGImageSource
+
+  init?(of url: URL) {
+    guard let kind = UTType(filenameExtension: url.pathExtension), kind.conforms(to: .heic) || kind.conforms(to: .heif),
+      let source = CGImageSourceCreateWithURL(url as CFURL, nil), CGImageSourceGetCount(source) > 0
+    else { return nil }
+    (name, self.source) = (url.deletingPathExtension().lastPathComponent + ".jpg", source)
+  }
+
+  func write(to url: URL) throws {
+    guard let out = CGImageDestinationCreateWithURL(url as CFURL, UTType.jpeg.identifier as CFString, 1, nil) else { throw CocoaError(.fileWriteUnknown) }
+    CGImageDestinationAddImageFromSource(out, source, CGImageSourceGetPrimaryImageIndex(source), [kCGImageDestinationLossyCompressionQuality: 0.85] as CFDictionary)
+    guard CGImageDestinationFinalize(out) else { throw CocoaError(.fileWriteUnknown) }
   }
 }
 

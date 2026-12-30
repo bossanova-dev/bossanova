@@ -54,7 +54,7 @@ extension CloudBackend {
   public func webhooks(organizationID: String) async throws -> [OrgWebhook] {
     var req = Bossanova_V1_ListSessionWebhooksRequest()
     req.organizationID = organizationID
-    return try call(await client.listSessionWebhooks(request: req, headers: [:])).webhooks.map(OrgWebhook.init)
+    return try call(await client.listSessionWebhooks(request: req, headers: owner(of: req.organizationID))).webhooks.map(OrgWebhook.init)
       .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
   }
 
@@ -63,8 +63,8 @@ extension CloudBackend {
     formats.organizationID = organizationID
     var events = Bossanova_V1_ListSessionWebhookEventTypesRequest()
     events.organizationID = organizationID
-    async let f = client.listSessionWebhookFormats(request: formats, headers: [:])
-    async let e = client.listSessionWebhookEventTypes(request: events, headers: [:])
+    async let f = client.listSessionWebhookFormats(request: formats, headers: owner(of: formats.organizationID))
+    async let e = client.listSessionWebhookEventTypes(request: events, headers: owner(of: events.organizationID))
     return try (
       call(await f).formats.map { WebhookChoice(id: $0.id, label: $0.displayLabel.isEmpty ? $0.id : $0.displayLabel, detail: $0.description_p) },
       call(await e).eventTypes.map { WebhookChoice(id: $0.type, label: $0.type, detail: $0.description_p) }.sorted { $0.id < $1.id }
@@ -83,7 +83,7 @@ extension CloudBackend {
       req.isEnabled = true
       req.format = draft.format
       req.contentMode = draft.isFullContent ? .full : .metadata
-      let made = try call(await client.createSessionWebhook(request: req, headers: [:]))
+      let made = try call(await client.createSessionWebhook(request: req, headers: owner(of: req.organizationID)))
       return (OrgWebhook(made.webhook), made.secret)
     }
     let stored = WebhookDraft(existing)
@@ -98,7 +98,7 @@ extension CloudBackend {
     // Sent only when changed: an unchanged format fails if the server has since dropped it.
     if draft.format != stored.format { req.format = draft.format }
     if draft.isFullContent != stored.isFullContent { req.contentMode = draft.isFullContent ? .full : .metadata }
-    return (OrgWebhook(try call(await client.updateSessionWebhook(request: req, headers: [:])).webhook), nil)
+    return (OrgWebhook(try call(await client.updateSessionWebhook(request: req, headers: owner(of: req.organizationID))).webhook), nil)
   }
 
   public func setWebhookEnabled(organizationID: String, id: String, _ on: Bool) async throws {
@@ -107,21 +107,21 @@ extension CloudBackend {
     req.organizationID = organizationID
     req.id = id
     req.isEnabled = on
-    _ = try call(await client.updateSessionWebhook(request: req, headers: [:]))
+    _ = try call(await client.updateSessionWebhook(request: req, headers: owner(of: req.organizationID)))
   }
 
   public func deleteWebhook(organizationID: String, id: String) async throws {
     var req = Bossanova_V1_DeleteSessionWebhookRequest()
     req.organizationID = organizationID
     req.id = id
-    _ = try call(await client.deleteSessionWebhook(request: req, headers: [:]))
+    _ = try call(await client.deleteSessionWebhook(request: req, headers: owner(of: req.organizationID)))
   }
 
   public func rotateWebhookSecret(organizationID: String, id: String) async throws -> String {
     var req = Bossanova_V1_RotateSessionWebhookSecretRequest()
     req.organizationID = organizationID
     req.id = id
-    return try call(await client.rotateSessionWebhookSecret(request: req, headers: [:])).secret
+    return try call(await client.rotateSessionWebhookSecret(request: req, headers: owner(of: req.organizationID))).secret
   }
 
   public func sendWebhookTest(organizationID: String, id: String, eventType: String) async throws -> WebhookDelivery {
@@ -129,7 +129,7 @@ extension CloudBackend {
     req.organizationID = organizationID
     req.webhookID = id
     req.eventType = eventType
-    return WebhookDelivery(try call(await client.sendSessionWebhookTestEvent(request: req, headers: [:])).delivery)
+    return WebhookDelivery(try call(await client.sendSessionWebhookTestEvent(request: req, headers: owner(of: req.organizationID))).delivery)
   }
 
   public func webhookDeliveries(organizationID: String, id: String) async throws -> [WebhookDelivery] {
@@ -137,7 +137,7 @@ extension CloudBackend {
     req.organizationID = organizationID
     req.webhookID = id
     req.pageSize = 25
-    return try call(await client.listSessionWebhookDeliveries(request: req, headers: [:])).deliveries.map(WebhookDelivery.init)
+    return try call(await client.listSessionWebhookDeliveries(request: req, headers: owner(of: req.organizationID))).deliveries.map(WebhookDelivery.init)
   }
 
   public func proofHosting(organizationID: String) async throws -> ProofHosting {
@@ -152,7 +152,7 @@ extension CloudBackend {
     req.organizationID = organizationID
     req.isEnabled = hosting.isEnabled
     req.isLinkSharingEnabled = hosting.isLinkSharingEnabled
-    let h = try call(await client.setOrganizationProofHosting(request: req, headers: [:])).proofHosting
+    let h = try call(await client.setOrganizationProofHosting(request: req, headers: owner(of: req.organizationID))).proofHosting
     return ProofHosting(isEnabled: h.isEnabled, isLinkSharingEnabled: h.isLinkSharingEnabled)
   }
 
@@ -166,7 +166,37 @@ extension CloudBackend {
       planName: b.planName, seatCount: Int(b.seatCount), status: b.subscriptionStatus,
       renewsAt: b.hasRenewsAt ? b.renewsAt.dateValue : nil, endsAt: b.hasEndsAt ? b.endsAt.dateValue : nil,
       trialEndsAt: b.hasTrialEndsAt ? b.trialEndsAt.dateValue : nil, isCloudAccessActive: b.isCloudAccessActive,
-      freeMachineCount: access.flatMap { $0.isFreeTier && $0.maxDaemonCount > 0 ? Int($0.maxDaemonCount) : nil })
+      freePlan: access.flatMap(freePlan))
+  }
+
+  public func freePlan() async throws -> FreePlan? {
+    freePlan(try call(await client.getCloudAccessStatus(request: .init(), headers: [:])).status)
+  }
+
+  public func takeFreeDevicePlace() async throws -> FreePlan? {
+    freePlan(try call(await client.takeFreeClientPlace(request: .init(), headers: [:])).status)
+  }
+
+  public func showComputer(id: String) async throws -> FreePlan? {
+    var req = Bossanova_V1_TakeFreeDaemonPlaceRequest()
+    req.daemonID = id
+    let status = try call(await client.takeFreeDaemonPlace(request: req, headers: [:])).status
+    presence.forgetRegistered()
+    return freePlan(status)
+  }
+
+  private func freePlan(_ s: Bossanova_V1_CloudAccessStatus) -> FreePlan? {
+    guard s.isFreeTier else { return nil }
+    let thisDevice = contentGate.enrolment?.deviceID
+    return FreePlan(
+      maxComputers: Int(s.maxDaemonCount), maxDevices: Int(s.maxClientCount),
+      computers: s.daemons.map { .init(id: $0.daemonID, name: $0.hostname.isEmpty ? $0.daemonID : $0.hostname, isIncluded: $0.isIncluded) },
+      devices: s.clients.map {
+        .init(
+          id: $0.deviceID, name: $0.label.isEmpty ? "Another device" : $0.label, isIncluded: $0.isIncluded,
+          lastUsedAt: $0.hasLastUsedAt ? $0.lastUsedAt.dateValue : nil, isIPhone: $0.kind == .iphone, isThisDevice: $0.deviceID == thisDevice)
+      },
+      isThisDeviceLeftOut: s.isClientOverLimit)
   }
 
   public func billingPortalURL(organizationID: String, returnURL: URL) async throws -> URL {
@@ -188,14 +218,14 @@ extension CloudBackend {
     var req = Bossanova_V1_RenameOrganizationRequest()
     req.organizationID = id
     req.name = name
-    _ = try call(await client.renameOrganization(request: req, headers: [:]))
+    _ = try call(await client.renameOrganization(request: req, headers: owner(of: req.organizationID)))
   }
 
   public func setMemberSessionSharing(organizationID: String, _ on: Bool) async throws {
     var req = Bossanova_V1_SetMemberSessionSharingRequest()
     req.organizationID = organizationID
     req.isEnabled = on
-    _ = try call(await client.setMemberSessionSharing(request: req, headers: [:]))
+    _ = try call(await client.setMemberSessionSharing(request: req, headers: owner(of: req.organizationID)))
   }
 
   public func leaveOrganization(id: String) async throws {
@@ -207,7 +237,7 @@ extension CloudBackend {
   public func deleteOrganization(id: String) async throws {
     var req = Bossanova_V1_DeleteOrganizationRequest()
     req.organizationID = id
-    _ = try call(await client.deleteOrganization(request: req, headers: [:]))
+    _ = try call(await client.deleteOrganization(request: req, headers: owner(of: req.organizationID)))
   }
 
   public func apiTokens() async throws -> [APIToken] {
@@ -489,7 +519,7 @@ extension CloudBackend {
     req.userID = member.userID
     req.workosMembershipID = member.workosMembershipID
     req.role = isOwner ? .owner : .user
-    _ = try call(await client.setOrganizationMemberRole(request: req, headers: [:]))
+    _ = try call(await client.setOrganizationMemberRole(request: req, headers: owner(of: req.organizationID)))
   }
 
   public func inviteMember(organizationID: String, email: String, isOwner: Bool) async throws {
@@ -497,7 +527,7 @@ extension CloudBackend {
     req.organizationID = organizationID
     req.email = email
     req.role = isOwner ? .owner : .user
-    _ = try call(await client.inviteOrganizationMember(request: req, headers: [:]))
+    _ = try call(await client.inviteOrganizationMember(request: req, headers: owner(of: req.organizationID)))
   }
 
   /// A pending invitation goes by its id; a member by its user and membership ids.
@@ -510,7 +540,7 @@ extension CloudBackend {
       req.userID = member.userID
       req.workosMembershipID = member.workosMembershipID
     }
-    _ = try call(await client.removeOrganizationMember(request: req, headers: [:]))
+    _ = try call(await client.removeOrganizationMember(request: req, headers: owner(of: req.organizationID)))
   }
 
   public func repoSettings(_ repo: Repository, machineID: String) async throws -> RepoSettings {
@@ -561,6 +591,7 @@ extension CloudBackend {
     req.shouldCopyEnvFiles = s.shouldCopyEnvFiles
     req.canAutoDeleteBranches = s.canAutoDeleteBranches
     req.canAutoRotate = s.canAutoRotate
+    if let v = s.lookAfter, v.choice != .unanswered { req.lookAfterPrs = .init(v) }
     if !s.hasSealedScripts {
       req.setupScript = s.setupScript
       req.serveScript = s.serveScript
@@ -578,13 +609,20 @@ extension CloudBackend {
     case .private: control = CloudAccess.statusOnly.label
     default: control = "Computer default"
     }
-    return MachineSettings(
+    var settings = MachineSettings(
       name: d.daemonName, worktreeBaseDir: d.worktreeBaseDir, pollIntervalSeconds: Int(d.pollIntervalSeconds),
       defaultAgent: d.defaultAgent, isNotificationsEnabled: d.isNotificationsEnabled,
       isAccountRotationEnabled: d.isAccountRotationEnabled, isProofPagesEnabled: d.isProofPagesEnabled,
       isErrorTrackingEnabled: d.isErrorTrackingEnabled, isEventTracingEnabled: d.isEventTracingEnabled,
       cloudControl: control, hasOwnProofBucket: d.hasOwnProofBucket_p, isEncryptionRequired: d.isEncryptionRequired,
       addedAgents: d.agents.filter(\.isAdded).map { AddedAgent(name: $0.name, title: $0.displayName) })
+    // A computer that does not know the settings yet sends none.
+    if d.planLeftStartSeconds > 0 {
+      settings.planLeft = PlanLeftSettings(
+        isOn: d.shouldOfferPlanLeft, keepPercent: Int(d.planLeftKeepPercent), startSeconds: Int(d.planLeftStartSeconds),
+        maxWaitingPRs: Int(d.planLeftMaxWaitingPrCount))
+    }
+    return settings
   }
 
   public func machineSettings(machineID: String) async throws -> MachineSettings {
@@ -602,6 +640,12 @@ extension CloudBackend {
     if let v = s.isNotificationsEnabled { u.isNotificationsEnabled = v }
     if let v = s.isAccountRotationEnabled { u.isAccountRotationEnabled = v }
     if let v = s.isProofPagesEnabled { u.isProofPagesEnabled = v }
+    if let p = s.planLeft {
+      u.shouldOfferPlanLeft = p.isOn
+      u.planLeftKeepPercent = Int32(clamping: p.keepPercent)
+      u.planLeftStartSeconds = Int32(clamping: p.startSeconds)
+      u.planLeftMaxWaitingPrCount = Int32(clamping: p.maxWaitingPRs)
+    }
     u.isErrorTrackingEnabled = s.isErrorTrackingEnabled
     u.isEventTracingEnabled = s.isEventTracingEnabled
     var req = Bossanova_V1_ProxyUpdateDaemonSettingsRequest()

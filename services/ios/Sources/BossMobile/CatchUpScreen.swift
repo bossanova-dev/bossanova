@@ -29,6 +29,7 @@ private struct CatchUpScreen: View {
   let pass: CatchUp
   let model: AppModel
   @SharedReader(.sessions) var list
+  @Dependency(\.date.now) private var now
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   /// The finger is pulling the last skipped session back in, so the cards move the other way.
   @State private var isGoingBack = false
@@ -49,6 +50,8 @@ private struct CatchUpScreen: View {
       ZStack {
         if pass.isDone, !pass.isAnswer {
           swipeable { CaughtUp(summary: pass.summary) { model.catchUp = nil } }
+        } else if let offer = model.ruleOffer, offer.id == pass.currentID {
+          swipeable { RuleCard(offer: offer, model: model, now: now) }.id(offer.id)
         } else if let s = shown, let need = s.need(pass.currentID ?? "") {
           swipeable { CatchUpCard(session: s, need: need, model: model) }.id(need.id)
         } else {
@@ -71,11 +74,11 @@ private struct CatchUpScreen: View {
     }
   }
 
-  /// One tap for each step. A merge and a send back are felt as their banner shows, and an answer as
+  /// One tap for each step. A merge, a send back and a resolve are felt as their banner shows, and an answer as
   /// it is given.
   func feel(from old: CatchUp, to new: CatchUp) -> SensoryFeedback? {
     let last = new.outcomes.first { old.outcomes[$0.key] != $0.value }?.value
-    if last == .merged || last == .sentBack { return nil }
+    if last == .merged || last == .sentBack || last == .resolving { return nil }
     if new.isDone, !old.isDone { return .success }
     return last == .answered ? nil : .selection
   }
@@ -94,7 +97,7 @@ private struct CatchUpScreen: View {
   /// Moves past what stopped needing the person, or left the list, while it waited.
   func passSettled() {
     // One merged from here stays for its tick, and moves on by itself.
-    guard !list.isAwaitingAnswer, let id = pass.currentID, current?.need(id) == nil, model.merges[id] == nil else { return }
+    guard !list.isAwaitingAnswer, let id = pass.currentID, !CatchUp.isRule(id), current?.need(id) == nil, model.merges[id] == nil else { return }
     model.catchUp?.finish(id, .settled)
   }
 
@@ -108,7 +111,7 @@ private struct CatchUpScreen: View {
           .padding(.horizontal, Scale.sp16)
           .frame(height: Phone.target)
           .glassEffect(.regular.interactive(), in: .capsule)
-          .accessibilityHint("Leaves it in Needs you")
+          .accessibilityHint(CatchUp.isRule(id) ? "" : "Leaves it in Needs you")
       }
     }
     .overlay {

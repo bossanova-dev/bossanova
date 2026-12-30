@@ -10548,6 +10548,18 @@
       "entitlement": "NONE"
     },
     {
+      "name": "TakeFreeClientPlace",
+      "level": "USER",
+      "permission": "account:write",
+      "entitlement": "NONE"
+    },
+    {
+      "name": "TakeFreeDaemonPlace",
+      "level": "USER",
+      "permission": "daemons:write",
+      "entitlement": "NONE"
+    },
+    {
       "name": "CreateCheckoutSession",
       "level": "DEVICE_ENROLLMENT",
       "permission": "billing:manage",

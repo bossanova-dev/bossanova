@@ -71,6 +71,8 @@ type DaemonAuthState struct {
 	// MaxDaemonCount is set while the cloud refuses this machine because the
 	// free plan's places are taken; zero otherwise.
 	MaxDaemonCount int32
+	// PlaceHolderHostname names the machine that holds a place then.
+	PlaceHolderHostname string
 }
 
 // GitHubCredentialReporter answers the per-repo GitHub credential part of
@@ -128,6 +130,8 @@ func (s *Server) upstreamAuthState(ctx context.Context) *bossanovav1.GetAuthStat
 		IsRefreshRetrying:  state.IsRefreshRetrying,
 		IsOverDaemonLimit:  state.MaxDaemonCount > 0,
 		MaxDaemonCount:     state.MaxDaemonCount,
+
+		PlaceHolderHostname: state.PlaceHolderHostname,
 	}
 	// Distinguish "never happened" from "happened at the zero instant" by
 	// leaving the field unset rather than encoding a zero timestamp. The CLI

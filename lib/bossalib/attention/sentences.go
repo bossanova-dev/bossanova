@@ -110,7 +110,7 @@ func SignedOutSentence(agent string) string {
 }
 
 // mergeSentenceFor counts the checks that passed, and says so when verify has
-// not passed the head.
+// not passed the head. One another chat built only counts them.
 func mergeSentenceFor(in Input) string {
 	if in.ChecksTotal <= 0 {
 		return mergeSentence
@@ -118,6 +118,9 @@ func mergeSentenceFor(in Input) string {
 	checks := strconv.Itoa(in.ChecksTotal) + " checks passed"
 	if in.ChecksTotal == 1 {
 		checks = "1 check passed"
+	}
+	if in.HasBuilder && !in.Verified {
+		return checks
 	}
 	if in.Verified {
 		return checks + ", ready to merge"

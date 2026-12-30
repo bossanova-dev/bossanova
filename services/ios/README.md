@@ -37,7 +37,8 @@ make ios-test    # runs the tests on a simulator; IOS_SIMULATOR names another on
 ## Notifications
 
 The phone is notified when a session on one of the person's own machines starts needing them, and once
-for each question or task a chat asks after that. Bosso sends it through Apple
+for each question or task a chat asks after that. A session that is only ready to merge shows in the app
+and on the live card, without a notification. Bosso sends it through Apple
 ([`pushnotify`](../bosso/internal/pushnotify/notifier.go)) and can read neither the session's title nor
 what was asked. The message carries the session's id, what it needs, and the question or task still
 sealed. The app keeps the titles in an app group, and the content keys in the keychain while "Answer from

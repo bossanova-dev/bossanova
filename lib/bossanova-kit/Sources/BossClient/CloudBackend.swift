@@ -21,6 +21,7 @@ public struct CloudBackend: BossBackend {
   let sealedAttachCustody: (any SealedAttachCustody)?
   let sealer: SealedBodySealer?
   let attachmentOwner: AttachmentOwner
+  let auth: CloudAuth
   var presence = MachinePresence()
   private(set) var heldSessions = HeldSessions()
   private(set) var awaitedNames = AwaitedNames()
@@ -68,6 +69,18 @@ public struct CloudBackend: BossBackend {
       sealer: sealer, httpClient: httpClient)
   }
 
+  /// Headers for a call only an owner may make. bosso takes it only with a token for the
+  /// organization the call names, so an owner of several is signed in to that one for the call.
+  func owner(of organizationID: String) async throws -> Headers {
+    var req = Bossanova_V1_PrepareOrganizationSwitchRequest()
+    req.organizationID = organizationID
+    let r = try call(await client.prepareOrganizationSwitch(request: req, headers: [:]))
+    guard !r.workosOrgID.isEmpty else {
+      throw BackendError(.failed, r.reason.isEmpty ? "This organization could not be opened for changes. Try again." : r.reason)
+    }
+    return ["Authorization": ["Bearer \(try await auth.accessToken(organization: r.workosOrgID))"]]
+  }
+
   private init(
     environment: CloudEnvironment,
     auth: CloudAuth,
@@ -77,6 +90,7 @@ public struct CloudBackend: BossBackend {
     httpClient: any HTTPClientInterface
   ) {
     orchestrator = environment.orchestratorURL
+    self.auth = auth
     transport = httpClient as? RenewableHTTPClient
     self.contentGate = contentGate
     self.sealedAttachCustody = sealedAttachCustody
@@ -88,7 +102,9 @@ public struct CloudBackend: BossBackend {
     }
     interceptors.append(
       HeaderInterceptor.factory {
-        ["Authorization": "Bearer \(try await auth.accessToken())", "Bossanova-Version": CloudBackend.apiVersion]
+        var headers = ["Authorization": "Bearer \(try await auth.accessToken())", "Bossanova-Version": CloudBackend.apiVersion]
+        headers["Bossanova-Client"] = CloudBackend.countedKind
+        return headers
       })
     if let keys = contentGate.deviceKeys {
       interceptors.append(RequestSigner.factory(orchestratorURL: environment.orchestratorURL, keys: keys))
@@ -176,10 +192,23 @@ public struct CloudBackend: BossBackend {
     case .unauthenticated: return BackendError(.unauthenticated, message)
     case .permissionDenied:
       return isDeviceNotApproved(e) ? .deviceNotApproved : BackendError(.forbidden, message)
+    case .resourceExhausted where isPlaceNeeded(e): return .deviceNeedsPlace
     case .unavailable, .deadlineExceeded:
       return BackendError(.offline, message.isEmpty ? "Bossanova Cloud is unreachable" : message)
     default: return .other(e.code, message)
     }
+  }
+
+  /// What the Free plan counts this app as. The Mac app is not a phone or browser, so it says nothing.
+  #if os(iOS)
+  static let countedKind: String? = "iphone"
+  #else
+  static let countedKind: String? = nil
+  #endif
+
+  static func isPlaceNeeded(_ e: ConnectError) -> Bool {
+    let details: [Bossanova_V1_ClientLimitExceeded] = e.unpackedDetails()
+    return !details.isEmpty
   }
 
   /// Whether bosso refused this Mac as an unapproved device: a `google.rpc.ErrorInfo` detail with

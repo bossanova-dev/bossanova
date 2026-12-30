@@ -33,6 +33,7 @@ public final class FakeBackend: BossBackend, Sendable {
     /// Each organization's note-write quota; one without an entry has no limit.
     public var noteQuotas: [String: NoteQuota] = [:]
     public var repoSettings: [String: RepoSettings] = [:]
+    public var waitingPullRequests: [PullRequestOption] = []
     public var machineSettings: [String: MachineSettings] = [:]
     /// The registry's agents, the same on every machine; one being added is ready at the next look.
     public var addableAgents: [AddableAgent] = AddableAgent.preview
@@ -65,7 +66,8 @@ public final class FakeBackend: BossBackend, Sendable {
     /// This machine's daemon: whether it can approve browsers, and the requests and approvals it
     /// lists.
     public var viewerStatus = ViewerDeviceStatus()
-    public var refusedMachineLimit: Int?
+    public var freePlanRefusal: FreePlanRefusal?
+    public var freePlan: FreePlan?
     public var localViewerDevices: [LocalViewerDevice] = []
     public var pendingDeviceJoins: [PendingDeviceJoin] = []
     public var deviceJoinCodes: [String: String] = [:]
@@ -87,6 +89,10 @@ public final class FakeBackend: BossBackend, Sendable {
 
     /// Sessions whose archive is refused without consent, with what it would delete.
     public var archiveRefusals: [String: String] = [:]
+    /// By `MergePlace.id`; one without an entry has nothing to merge.
+    public var mergeOrders: [String: MergeOrderReading] = [:]
+    /// Why a session can't move, by its id.
+    public var moveRefusals: [String: String] = [:]
     /// Sessions with an agent at work, which are archived only once it finishes.
     public var archivesLater: Set<String> = []
 
@@ -585,6 +591,34 @@ public final class FakeBackend: BossBackend, Sendable {
   }
 
   public func billing(organizationID: String) async throws -> OrgBilling { try read { $0.billing[organizationID] ?? OrgBilling() } }
+
+  // Both answer a device without a place, as the cloud does.
+  public func freePlan() async throws -> FreePlan? {
+    try state.withLock {
+      if let failure = $0.failure, failure != .deviceNeedsPlace { throw failure }
+      return $0.world.freePlan
+    }
+  }
+  public func takeFreeDevicePlace() async throws -> FreePlan? {
+    record("take the free place here")
+    state.withLock { if $0.failure == .deviceNeedsPlace { $0.failure = nil } }
+    try mutate {
+      guard var plan = $0.freePlan else { return }
+      plan.isThisDeviceLeftOut = false
+      for i in plan.devices.indices { plan.devices[i].isIncluded = plan.devices[i].isThisDevice }
+      $0.freePlan = plan
+    }
+    return try read(\.freePlan)
+  }
+  public func showComputer(id: String) async throws -> FreePlan? {
+    record("show \(id)")
+    try mutate {
+      guard var plan = $0.freePlan else { return }
+      for i in plan.computers.indices { plan.computers[i].isIncluded = plan.computers[i].id == id }
+      $0.freePlan = plan
+    }
+    return try read(\.freePlan)
+  }
 
   public func billingPortalURL(organizationID: String, returnURL: URL) async throws -> URL {
     record("portal \(organizationID)")

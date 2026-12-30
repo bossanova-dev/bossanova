@@ -324,3 +324,19 @@ func TestRegister_LostKeyFallsBackToKeylessForTheOwner(t *testing.T) {
 		t.Fatal("want the first attempt keyed and the retry keyless")
 	}
 }
+
+// Only the person asking for it on this machine takes another one's place; a
+// reconnect never does.
+func TestRegister_TakesAPlaceOnlyWhenAsked(t *testing.T) {
+	handler, client := newCapturingRegisterClient(t)
+	registrar := NewRegistrar(func(ctx context.Context) (string, error) {
+		return Register(ctx, client, "daemon-place", "host", "jwt-abc", nil, nil)
+	}, NewAuthState(), zerolog.Nop())
+
+	if _, err := registrar.Reregister(context.Background()); err != nil || handler.msg.GetIsTakingPlace() {
+		t.Fatalf("reconnect: is_taking_place = %t, err = %v", handler.msg.GetIsTakingPlace(), err)
+	}
+	if _, err := registrar.RegisterTakingPlace(context.Background()); err != nil || !handler.msg.GetIsTakingPlace() {
+		t.Fatalf("asked: is_taking_place = %t, err = %v", handler.msg.GetIsTakingPlace(), err)
+	}
+}

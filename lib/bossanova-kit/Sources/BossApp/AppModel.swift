@@ -370,6 +370,10 @@ public final class AppModel {
     public var link: Link?
     /// Does it again, once undone.
     public var redo: (@MainActor @Sendable () -> Void)?
+    /// Stays until it is closed, for what ended while the person may have been away.
+    public var isKept = false
+    /// How long it stays by itself, if it goes by itself.
+    public var stays: Duration? { isKept ? nil : .seconds(isError || undo != nil || link != nil ? 6 : 3) }
     /// What the phone does in the hand as the banner shows.
     public enum Feel: Sendable { case success, error, light, none }
     private var ownFeel: Feel?
@@ -400,6 +404,24 @@ public final class AppModel {
   public var chatTrashSession: Session?
   /// The session whose labels are being edited.
   public var labelSession: Session?
+  /// The computers a session could go to. Held, as a reader made for one look knows none yet.
+  @ObservationIgnored @SharedReader(.machines) public var machines
+  /// The session a person is choosing another computer for.
+  public var movingSession: Session?
+  /// The order to merge in, with what waits for nothing but a merge.
+  public var isMergeOrderShown = false
+  /// The sessions and `MergePlace`s with a change to their stack or order on its way, by id.
+  public internal(set) var changingStacks: Set<String> = []
+  /// The offers answered here, until the computers say so themselves.
+  public internal(set) var answeredOffers: Set<String> = []
+  /// The merge rule the pass ends with.
+  public internal(set) var ruleOffer: RuleOffer?
+  /// The agent that is taking a chat over, by the chat's id.
+  public internal(set) var continuing: [String: String] = [:]
+  /// The merge runs whose end is still to be told, by `MergePlace.id`.
+  @ObservationIgnored var followedRuns: Set<String> = []
+  /// How often a merge run is asked how it stands.
+  @ObservationIgnored public var mergeRunPoll: Duration = .seconds(5)
 
   /// This Mac's bossd, as the app's supervisor sees it: nil where the app does not supervise it.
   public var daemon: DaemonInfo?
@@ -754,6 +776,9 @@ public final class AppModel {
       return capabilities.contains(.sessionActions)
     case .pauserepair:
       return capabilities.contains(.sessionActions) && s.archivedAt == nil
+    case .move:
+      return capabilities.contains([.sessionActions, .machineContent, .multipleMachines]) && s.archivedAt == nil
+        && machines.contains { $0.id != s.daemonID }
     case .merge:
       return capabilities.contains(.sessionActions) && (s.need == .merge || s.need == .review) && s.prNumber != nil
     case .snooze:
@@ -775,8 +800,9 @@ public final class AppModel {
     switch action {
     case .merge: return applies(.merge, to: s)
     case .sendToRepair: return capabilities.contains(.machineContent) && s.prNumber != nil
+    case .resolve: return capabilities.contains(.machineContent) && s.prNumber != nil && !resolving.contains(s.id)
     case .resume: return applies(.resume, to: s)
-    case .openConflict, .openChecks, .github: return s.page(for: action) != nil
+    case .openChecks, .github: return s.page(for: action) != nil
     case .answer, .reply, .openChat, .openProof, .open: return true
     }
   }
@@ -787,10 +813,11 @@ public final class AppModel {
     case .answer, .reply, .openChat: open(sessionID: s.id, tab: .chats, chatID: s.attention.targetChatID)
     case .openProof: open(sessionID: s.id, tab: .proof)
     case .sendToRepair: sendBackSession = s
+    case .resolve: resolveConflict(s)
     case .resume: askResume(s)
     case .merge: askMerge(s)
     case .open: open(sessionID: s.id)
-    case .openConflict, .openChecks, .github: break
+    case .openChecks, .github: break
     }
   }
 
@@ -819,6 +846,7 @@ public final class AppModel {
     case .rename:
       selectedSessionID = s.id
       renamingSessionID = s.id
+    case .move: movingSession = s
     case .history: historySession = s
     case .chattrash: chatTrashSession = s
     case .snooze: snooze(s)
@@ -1303,7 +1331,7 @@ public final class AppModel {
   }
 
   /// `run`, for a change the sessions list shows.
-  private func change(_ success: String? = nil, _ body: @escaping @Sendable (any BossBackend) async throws -> Void) {
+  func change(_ success: String? = nil, _ body: @escaping @Sendable (any BossBackend) async throws -> Void) {
     run(success) { [weak self] in
       try await body($0)
       await self?.refreshSessions()
@@ -1442,6 +1470,11 @@ public final class AppModel {
     if failed { banner = Banner(text: "Could not bring every snoozed session back", isError: true) }
   }
 
+  /// The sessions an agent was just put on the conflict of.
+  public private(set) var resolving: Set<String> = []
+  /// How long Resolve stays off once its agent has started.
+  @ObservationIgnored public var resolveHold: Duration = .seconds(30)
+
   /// How long a send-back waits for Undo; the web holds it about five seconds.
   @ObservationIgnored public var sendBackHold: Duration = .seconds(5)
 
@@ -1472,6 +1505,29 @@ public final class AppModel {
         catchUp?.undo(s.id)
         banner = Banner(text: error.localizedDescription, isError: true)
       }
+    }
+  }
+
+  /// Starts a chat that runs `/boss-repair`, which resolves the PR's conflict and pushes, and stays
+  /// where the person is.
+  public func resolveConflict(_ s: Session) {
+    guard capabilities.contains(.machineContent), let pr = s.prNumber, resolving.insert(s.id).inserted else { return }
+    let backend = router.current
+    catchUp?.finish(s.id, .resolving)
+    Task {
+      do {
+        let id = try await backend.newChat(sessionID: s.id, title: "resolve conflict", firstMessage: "/boss-repair")
+        var started = Banner(text: "Resolving the conflict on #\(pr) · Working in a new chat", isError: false)
+        started.link = Banner.Link("Open chat") { [weak self] in self?.open(sessionID: s.id, tab: .chats, chatID: id) }
+        banner = started
+        await refreshSessions()
+        // The row asks until its machine sees the agent at work, and a second press would start a second one.
+        try? await Task.sleep(for: resolveHold)
+      } catch {
+        catchUp?.undo(s.id)
+        banner = Banner(text: error.localizedDescription, isError: true)
+      }
+      resolving.remove(s.id)
     }
   }
 
@@ -1632,6 +1688,7 @@ public final class AppModel {
   public func beginCatchUp(_ ids: [String]) {
     (selectedSessionID, isTrashShown) = (nil, false)
     catchUp = CatchUp(ids: ids)
+    readRuleSuggestion()
   }
 
   /// Opens what a session asks over the list, to be answered there. One this device cannot read

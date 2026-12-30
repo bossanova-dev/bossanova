@@ -116,6 +116,9 @@ import Testing
     fullReq.trackerURL = "https://linear.app/bossanova/issue/BOS-2951"
     fullReq.trackerID = "BOS-2951"
     fullReq.isOrchestrator = true
+    fullReq.stackOnPrNumber = 7
+    fullReq.shouldFold = true
+    fullReq.sameCode = .init(otherSessionID: "sess_older", shouldIgnore: false)
 
     var expectedFull = Bossanova_V1_OrchestratorCommand()
     expectedFull.updateSession = Bossanova_V1_UpdateSessionCommand.with {
@@ -124,6 +127,9 @@ import Testing
       $0.trackerURL = "https://linear.app/bossanova/issue/BOS-2951"
       $0.trackerID = "BOS-2951"
       $0.isOrchestrator = true
+      $0.stackOnPrNumber = 7
+      $0.shouldFold = true
+      $0.sameCode = .init(otherSessionID: "sess_older", shouldIgnore: false)
     }
     let builtFull = ViewerCommand.updateSession(fullReq)
     #expect(builtFull == expectedFull)

@@ -5,7 +5,7 @@ import Foundation
 /// web's (`features/personal/lib/sessionActions.ts`), since signed-in pins are shared with it.
 public enum SessionAction: String, CaseIterable, Identifiable, Sendable, Codable {
   case proof, chat, terminal, stopchat, serve, details, sendback, merge, resume, pauserepair, github, linear, copy, rename,
-    labels, orchestrator, history, chattrash, snooze, archive
+    labels, orchestrator, move, history, chattrash, snooze, archive
 
   public enum Kind: Sendable { case view, toggle, act }
 
@@ -29,6 +29,7 @@ public enum SessionAction: String, CaseIterable, Identifiable, Sendable, Codable
     case .rename: "Rename session"
     case .labels: "Labels…"
     case .orchestrator: "Make orchestrator"
+    case .move: "Move to another computer…"
     case .history: "History"
     case .chattrash: "Chat trash"
     case .snooze: "Not now, until it changes"
@@ -56,6 +57,7 @@ public enum SessionAction: String, CaseIterable, Identifiable, Sendable, Codable
     case .rename: "pencil"
     case .labels: "tag"
     case .orchestrator: "bolt"
+    case .move: "computer"
     case .history: "history"
     case .chattrash: "trash"
     case .snooze: "belloff"
@@ -91,6 +93,7 @@ public enum SessionAction: String, CaseIterable, Identifiable, Sendable, Codable
     case .rename: "e"
     case .labels: "l"
     case .orchestrator: "o"
+    case .move: "w"
     case .history: "h"
     case .chattrash: "t"
     case .snooze: "z"

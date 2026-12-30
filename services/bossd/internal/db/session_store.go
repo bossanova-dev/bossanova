@@ -344,7 +344,7 @@ func (s *SQLiteSessionStore) Create(ctx context.Context, params CreateSessionPar
 		TrackerID: params.TrackerID, TrackerUrl: params.TrackerURL, CreatedAt: now, UpdatedAt: now,
 		IsVerifyOnly: params.IsVerifyOnly, PolicyRef: params.PolicyRef,
 		SubagentPoolName: params.Subagent.Pool, SubagentAccountID: nullableAccountID(params.Subagent.AccountID), SubagentModel: params.Subagent.Model,
-		ParentSessionID: params.ParentSessionID, EpicTrackerID: params.EpicTrackerID, IsOpenedOutside: params.IsOpenedOutside,
+		ParentSessionID: params.ParentSessionID, EpicTrackerID: params.EpicTrackerID, IsOpenedOutside: params.IsOpenedOutside, BuilderAgentSessionID: params.BuilderAgentSessionID,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("insert session: %w", err)
@@ -512,7 +512,7 @@ func (s *SQLiteSessionStore) Update(ctx context.Context, id string, params Updat
 		arg.TrackerID = *params.TrackerID
 	}
 	arg.EpicTrackerID = params.EpicTrackerID
-	arg.HasOwnClone, arg.ReviewedHeadSha = params.HasOwnClone, params.ReviewedHeadSHA
+	arg.HasOwnClone, arg.ReviewedHeadSha, arg.BuilderAgentSessionID = params.HasOwnClone, params.ReviewedHeadSHA, params.BuilderAgentSessionID
 	arg.SetSplitFromSessionID = params.SplitFromSessionID != nil
 	if params.SplitFromSessionID != nil {
 		arg.SplitFromSessionID = *params.SplitFromSessionID
@@ -846,7 +846,7 @@ func sessionFromRow(row sqlcgen.Session) *domain.Session {
 		IsAutomationEnabled:         row.IsAutomationEnabled,
 		IsVerifyOnly:                row.IsVerifyOnly,
 		PolicyRef:                   row.PolicyRef,
-		IsOpenedOutside:             row.IsOpenedOutside, HasOwnClone: row.HasOwnClone, ReviewedHeadSHA: row.ReviewedHeadSha,
+		IsOpenedOutside:             row.IsOpenedOutside, HasOwnClone: row.HasOwnClone, ReviewedHeadSHA: row.ReviewedHeadSha, BuilderAgentSessionID: row.BuilderAgentSessionID,
 		IsTmuxUnattended:       row.IsTmuxUnattended,
 		IsQuickChat:            row.IsQuickChat,
 		IsOrchestrator:         row.IsOrchestrator,

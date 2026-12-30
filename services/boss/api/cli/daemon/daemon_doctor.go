@@ -969,7 +969,7 @@ func (deps *Group) reportDaemonAuthState(ctx context.Context, out io.Writer, cmd
 	if state.GetIsOverDaemonLimit() {
 		// Not unhealthy: nothing is broken and local work carries on.
 		_, _ = fmt.Fprintf(out, "daemon auth: signed in, not connected to Cloud. %s\n",
-			freetier.RefusedMessage(state.GetMaxDaemonCount()))
+			freetier.RefusedMessage(state.GetMaxDaemonCount(), state.GetPlaceHolderHostname()))
 		return false, false, state
 	}
 

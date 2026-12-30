@@ -662,6 +662,13 @@ extension SharedReaderKey where Self == RemoteKey<[Machine]>.Default {
   }
 }
 
+extension SharedReaderKey where Self == RemoteKey<MergeOrderReading?>.Default {
+  /// One repository's merge order and its last run, polled every 5 seconds; nil until first read.
+  public static func mergeOrder(_ place: MergePlace) -> Self {
+    Self[.polled(ResourceID("mergeOrder", place.machineID, place.repoID), every: .seconds(5)) { try await $0.mergeOrder(place) }, default: nil]
+  }
+}
+
 extension SharedReaderKey where Self == RemoteKey<OfflineMachines>.Default {
   /// The registered machines that are offline, told again each time the machines poll answers or
   /// fails. It holds that poll rather than making one of its own.
@@ -692,6 +699,22 @@ extension SharedReaderKey where Self == RemoteKey<[Repository]>.Default {
   /// Repositories in name order, as every menu and list of them reads.
   public static var repositories: Self {
     Self[.polled(ResourceID("repositories"), every: .seconds(60)) { try await $0.repositories().sortedByName(\.displayName) }, default: []]
+  }
+}
+
+extension SharedReaderKey where Self == RemoteKey<[PlanLeftOffer.Source]>.Default {
+  /// The accounts with something left of a weekly limit. An offer stands for hours, so this need
+  /// not hurry.
+  public static var planLeft: Self {
+    Self[
+      .polled(ResourceID("plan-left"), every: .seconds(300)) { backend in
+        var all: [PlanLeftOffer.Source] = []
+        for machine in try await backend.machines() where machine.isOnline {
+          let accounts = (try? await backend.agentAccounts(machineID: machine.id)) ?? []
+          all += accounts.filter { $0.planLeft != nil }.map { PlanLeftOffer.Source(machineID: machine.id, account: $0) }
+        }
+        return all
+      }, default: []]
   }
 }
 

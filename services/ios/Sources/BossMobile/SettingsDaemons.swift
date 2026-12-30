@@ -1,6 +1,7 @@
 import BossApp
 import BossClient
 import BossCore
+import Dependencies
 import Sharing
 import SwiftUI
 
@@ -205,6 +206,7 @@ struct MachinePage: View {
       RowButton("Add agent…") { adder?.show(.list) }
       if let on = Binding(s.isAccountRotationEnabled) { SetToggle("Rotate accounts", isOn: on) }
     }
+    if let left = Binding(s.planLeft) { PlanLeftSection(value: left) }
     if let on = Binding(s.isProofPagesEnabled) { Section(titled: "Review pages") { SetToggle("Publish review pages", isOn: on) } }
     Section(titled: "Diagnostics") {
       SetToggle("Error reports", isOn: s.isErrorTrackingEnabled)
@@ -308,6 +310,8 @@ private struct RepositoryPage: View {
   @State private var error: String?
   @State private var isSaving = false
 
+  @Dependency(\.date.now) private var now
+
   var current: String? { machineID ?? machines.first?.id ?? repo.machineRepoIDs.keys.sorted().first }
 
   var body: some View {
@@ -350,10 +354,11 @@ private struct RepositoryPage: View {
     Section(titled: "Pull requests") {
       SetPicker("Merge strategy", selection: s.mergeStrategy, options: RepoSettings.MergeStrategy.allCases.map { ($0, $0.label) })
       SetToggle("Mark ready when checks pass", isOn: s.canAutoMerge)
-      SetToggle("Merge Dependabot updates", isOn: s.canAutoMergeDependabot)
       SetToggle("Repair automatically", isOn: s.canAutoRepair)
       SetToggle("Keep branches current", isOn: s.shouldKeepBranchesCurrent)
     }
+    MergeRulesSection(settings: s, now: now, openSession: { model.open(sessionID: $0) }, change: changeRules)
+    if let lookAfter = Binding(s.lookAfter) { LookAfterSection(value: lookAfter) }
     Section(titled: "After merge") {
       SetToggle("Archive the session", "Once its pull request merges, unless it has work that is not in git", isOn: s.shouldArchiveSessionsAfterMerge)
       SetToggle("Delete its branches", isOn: s.canAutoDeleteBranches)
@@ -373,6 +378,18 @@ private struct RepositoryPage: View {
       let s = try await model.router.current.repoSettings(repo, machineID: m)
       (settings, saved, error) = (s, s, nil)
     } catch { self.error = error.localizedDescription }
+  }
+
+  /// The rules alone changed, so what is typed elsewhere on the page stays.
+  func changeRules(_ change: MergeRuleChange) {
+    guard let m = current else { return }
+    Task {
+      guard await model.changeMergeRules(repo, machineID: m, change),
+        let fresh = try? await model.router.current.repoSettings(repo, machineID: m), m == current
+      else { return }
+      settings?.adoptMergeRules(of: fresh)
+      saved?.adoptMergeRules(of: fresh)
+    }
   }
 
   func save() {

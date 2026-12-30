@@ -779,21 +779,6 @@ func accountHealthCell(health string) string {
 	}
 }
 
-// usageSnapshotUnsupported reports whether a usage probe could not
-// authoritatively determine utilization, so the cell renders an em dash instead
-// of a fabricated number. It mirrors the CLI's usageSnapshotUnsupported
-// (api/cli/account/account.go) and rotation.UsageSnapshotProbeUnavailable, which this
-// package cannot import across the module boundary.
-func usageSnapshotUnsupported(status string) bool {
-	switch strings.ToLower(strings.TrimSpace(status)) {
-	case "unsupported", "rate_limit_plan_status_unsupported",
-		"unspecified", "rate_limit_plan_status_unspecified":
-		return true
-	default:
-		return false
-	}
-}
-
 // accountCooldownCell renders the COOLDOWN column: a relative future time while
 // the account is cooling down, else an em dash.
 func accountCooldownCell(a *pb.AgentAccount, now time.Time) string {

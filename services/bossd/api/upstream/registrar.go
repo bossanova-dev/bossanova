@@ -99,6 +99,24 @@ func (r *Registrar) RegisterAfterLogin(ctx context.Context) (string, error) {
 	return r.registerLocked(ctx)
 }
 
+type takingPlaceKey struct{}
+
+// RegisterTakingPlace registers for a person who asked for this machine to take
+// the free plan's place from the one that holds it.
+func (r *Registrar) RegisterTakingPlace(ctx context.Context) (string, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.removed != nil {
+		return "", r.removed
+	}
+	return r.registerLocked(context.WithValue(ctx, takingPlaceKey{}, true))
+}
+
+func isTakingPlace(ctx context.Context) bool {
+	taking, _ := ctx.Value(takingPlaceKey{}).(bool)
+	return taking
+}
+
 func (r *Registrar) registerLocked(ctx context.Context) (string, error) {
 	token, err := r.register(ctx)
 	r.refused = nil

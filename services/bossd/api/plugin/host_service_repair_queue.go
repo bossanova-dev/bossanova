@@ -34,10 +34,7 @@ func (s *HostServiceServer) isDisplaceableRepairChat(chat *domain.AgentChat, now
 	if chat.Role != domain.AgentChatRoleRepair {
 		return false
 	}
-	return s.chatDisplaceable(chat.AgentSessionID, time.Time{}, lifecycleplugin.DisplacePolicy{
-		MinIdle:      lifecycleplugin.RepairDisplaceMinIdle,
-		QuestionIdle: lifecycleplugin.RepairDisplaceQuestionIdle,
-	}, now) == nil
+	return s.chatDisplaceable(chat.AgentSessionID, time.Time{}, lifecycleplugin.RepairDisplacePolicy(lifecycleplugin.RepairDisplaceMinIdle), now) == nil
 }
 
 func (s *HostServiceServer) sessionActiveChats(ctx context.Context, sessionID string, isRepairing bool) (bool, time.Time, bool) {
@@ -83,12 +80,12 @@ func (s *HostServiceServer) sessionActiveChats(ctx context.Context, sessionID st
 
 // repairHold reports whether repair may push to the session's branch now, whose
 // newest commit is headSHA.
-type repairHold func(repo *models.Repo, sess *models.Session, headSHA string) bool
+type repairHold func(ctx context.Context, repo *models.Repo, sess *models.Session, headSHA string) bool
 
 // SetRepairHold sets what may hold repair back for now, such as somebody else
 // who is pushing to the same branch.
 func (s *HostServiceServer) SetRepairHold(mayFix repairHold) { s.mayFix = mayFix }
 
-func (s *HostServiceServer) canRepairNow(repo *models.Repo, sess *models.Session, headSHA string) bool {
-	return repo.CanRepair(sess) && (s.mayFix == nil || s.mayFix(repo, sess, headSHA))
+func (s *HostServiceServer) canRepairNow(ctx context.Context, repo *models.Repo, sess *models.Session, headSHA string) bool {
+	return repo.CanRepair(sess) && (s.mayFix == nil || s.mayFix(ctx, repo, sess, headSHA))
 }

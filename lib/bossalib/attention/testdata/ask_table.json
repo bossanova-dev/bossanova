@@ -24,7 +24,7 @@
   "actionLabels": {
     "answer": "Answer",
     "reply": "Reply",
-    "open-conflict": "Open conflict",
+    "resolve": "Resolve",
     "open-checks": "Open checks",
     "send-to-repair": "Send to repair",
     "resume": "Resume",
@@ -88,7 +88,7 @@
         "hasChat": false,
         "prState": "conflict"
       },
-      "primary": "open-conflict",
+      "primary": "resolve",
       "secondary": ["open-chat", "github"]
     },
     {
@@ -102,7 +102,7 @@
         "hasChat": false,
         "prState": ""
       },
-      "primary": "open-conflict",
+      "primary": "resolve",
       "secondary": ["github"]
     },
     {

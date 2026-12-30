@@ -43,6 +43,9 @@ struct AgentAccountsPage: View {
     let groups = AccountGroups(display)
     let problems = readErrors + (isRegistryUnread ? ["Sync status unavailable"] : [])
     return SettingsForm("Agent accounts", lede: problems.joined(separator: "\n")) {
+      ForEach(PlanLeftOffer.all(rows.map { .init(machineID: $0.machineID, account: $0.account) }, now: now)) { offer in
+        Section { PlanLeftCard(offer: offer, model: model, now: now) { Task { await load(refresh: false) } } }
+      }
       if let suggestions = registry?.shownSuggestions, !suggestions.isEmpty {
         Section(titled: "Suggested links") {
           ForEach(suggestions) { s in

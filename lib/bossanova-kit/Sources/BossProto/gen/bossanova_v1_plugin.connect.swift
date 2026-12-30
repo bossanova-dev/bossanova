@@ -290,7 +290,9 @@ public protocol Bossanova_V1_AgentRunnerServiceClientInterface: Sendable {
 
     /// TranscriptExists reports whether a non-empty transcript file is present
     /// on disk for (work_dir, agent_session_id). Used by wake-up logic to
-    /// choose between resume and fresh-start argv.
+    /// choose between resume and fresh-start argv. With mention set it also says
+    /// when the conversation first held that text; a plugin that cannot tell
+    /// leaves mentioned_at unset.
     @available(iOS 13, *)
     func `transcriptExists`(request: Bossanova_V1_TranscriptExistsRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_TranscriptExistsResponse>
 

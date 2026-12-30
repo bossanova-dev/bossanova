@@ -96,7 +96,7 @@ func (m Model) renderAgentSelect() string {
 func (m Model) renderSwitchAccounts() string {
 	var b strings.Builder
 	b.WriteString(lipgloss.NewStyle().Padding(0, 2).Foreground(ui.ColorMuted).Render(
-		"Switch this chat to which account?"))
+		m.switchQuestion()))
 	b.WriteString("\n\n")
 	b.WriteString(chatPickerContentBlock(m.switchAccountTable.View()))
 	b.WriteString("\n")
@@ -221,11 +221,11 @@ func (m Model) renderConfirm() (string, bool) {
 			m.spinner.View() + "Archiving session…"))
 	} else if m.switching {
 		b.WriteString(lipgloss.NewStyle().Padding(ui.ActionBarPadY, 2).Foreground(ui.ColorWarning).Render(
-			m.spinner.View() + "Switching account…"))
+			m.spinner.View() + m.switchingLabel()))
 	} else if m.confirm == confirmSwitch {
 		b.WriteString("\n")
 		b.WriteString(lipgloss.NewStyle().Padding(0, 2).Foreground(ui.ColorWarning).Render(
-			"This chat is mid-turn. Switch account and interrupt it?"))
+			m.switchConfirmQuestion()))
 		b.WriteString("\n")
 		b.WriteString(ui.StyleActionBar.Render("[y/enter] confirm  [n/esc] cancel"))
 	} else if m.confirm == confirmDelete {
@@ -270,7 +270,7 @@ func (m Model) renderConfirm() (string, bool) {
 
 // statusFooterLines are the one-line statuses the steady-state footer stacks
 // above the action bar, in display order: the daemon archive wait, the transient
-// failure line, an unanswered merge's waiting line, the last attention result,
+// failure line, how it stands to other sessions, an unanswered merge's waiting line, the last attention result,
 // the switch-account notice and the merged label.
 func (m Model) statusFooterLines() []string {
 	var lines []string
@@ -284,7 +284,7 @@ func (m Model) statusFooterLines() []string {
 	if reason := display.AutoArchiveHoldNote(m.session.GetAutoArchiveHold()); reason != "" {
 		held = "Not archived automatically: " + reason
 	}
-	for _, note := range []string{m.attentionAction.Waiting, m.statusNote, held} {
+	for _, note := range append(m.standingNotes(), m.attentionAction.Waiting, m.statusNote, held) {
 		if note != "" {
 			lines = append(lines, lipgloss.NewStyle().Padding(0, 2).Render(ui.StyleStatusMuted.Render(note)))
 		}

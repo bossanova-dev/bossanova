@@ -907,7 +907,7 @@ func (s *HostServiceServer) ListSessions(ctx context.Context, req *bossanovav1.H
 				RepoId:                      sess.RepoID,
 				RepoDisplayName:             repo.DisplayName,
 				RepoOriginUrl:               repo.OriginURL,
-				RepoCanAutoRepair:           s.canRepairNow(repo, sess, headSHA),
+				RepoCanAutoRepair:           s.canRepairNow(ctx, repo, sess, headSHA),
 				IsAutomationEnabled:         sess.IsAutomationEnabled,
 				IsVerifyOnly:                sess.IsVerifyOnly,
 				Title:                       sess.Title,
@@ -2128,8 +2128,7 @@ func (s *HostServiceServer) replaceBlockingChatForRepair(ctx context.Context, se
 	if observedLastActivityAt == nil || observedLastActivityAt.AsTime().IsZero() {
 		return grpcstatus.Error(codes.FailedPrecondition, "replace blocking repair chat: observed last chat activity is required")
 	}
-	pol := lifecycleplugin.DisplacePolicy{MinIdle: lifecycleplugin.RepairDisplaceMinIdle, QuestionIdle: lifecycleplugin.RepairDisplaceQuestionIdle}
-	if err := s.chatDisplaceable(agentSessionID, observedLastActivityAt.AsTime(), pol, time.Now()); err != nil {
+	if err := s.chatDisplaceable(agentSessionID, observedLastActivityAt.AsTime(), lifecycleplugin.RepairDisplacePolicy(lifecycleplugin.RepairDisplaceMinIdle), time.Now()); err != nil {
 		return err
 	}
 	if _, err := s.lifecycle.ReplaceBlockingChatForRepair(ctx, sessionID, agentSessionID, reason); err != nil {
@@ -2309,7 +2308,7 @@ func (s *HostServiceServer) WaitChatRun(ctx context.Context, req *bossanovav1.Wa
 	var watchdogPol lifecycleplugin.DisplacePolicy
 	if secs := req.GetIdleFailAfterSeconds(); secs > 0 {
 		idleWindow = time.Duration(secs) * time.Second
-		watchdogPol = lifecycleplugin.DisplacePolicy{MinIdle: idleWindow, QuestionIdle: lifecycleplugin.RepairDisplaceQuestionIdle}
+		watchdogPol = lifecycleplugin.RepairDisplacePolicy(idleWindow)
 		ticker := time.NewTicker(watchdogPollInterval)
 		defer ticker.Stop()
 		watchdogTick = ticker.C
@@ -2612,7 +2611,7 @@ func (s *HostServiceServer) ReclaimRepairChat(ctx context.Context, req *bossanov
 	// to skip the snapshot check; the tracker's own LastOutputAt age is the
 	// evidence. Repair chats are unattended, so a long-stuck QUESTION is
 	// also displaceable.
-	if err := s.chatDisplaceable(agentSessionID, time.Time{}, lifecycleplugin.DisplacePolicy{MinIdle: lifecycleplugin.RepairDisplaceMinIdle, QuestionIdle: lifecycleplugin.RepairDisplaceQuestionIdle}, time.Now()); err != nil {
+	if err := s.chatDisplaceable(agentSessionID, time.Time{}, lifecycleplugin.RepairDisplacePolicy(lifecycleplugin.RepairDisplaceMinIdle), time.Now()); err != nil {
 		return nil, err
 	}
 	reason := req.GetReason()

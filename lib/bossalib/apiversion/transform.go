@@ -990,9 +990,8 @@ func (ProxyListSessionsOwnerResolutionChange) RecoverError(method string, respon
 // can_create_checkout false, checkout_started true, and the matching
 // "pending_entitlement_refresh" denial_reason.
 //
-// It targets the three unary procedures that carry a CloudAccessStatus —
-// GetCloudAccessStatus, CreateCheckoutSession and RefreshCloudEntitlements. All
-// other methods and message types are no-ops.
+// It targets the unary procedures that carry a CloudAccessStatus. All other
+// methods and message types are no-ops.
 type AbandonedCheckoutStatusChange struct{}
 
 // Version implements VersionChange. The change was introduced at V20260904, so
@@ -1056,20 +1055,7 @@ func downconvertAbandonedCheckoutStatus(st *pb.CloudAccessStatus) *pb.CloudAcces
 // activating shape on every OrchestratorService response that can carry a
 // CloudAccessStatus. It is a no-op for any other method or payload type.
 func (AbandonedCheckoutStatusChange) TransformResponse(method string, msg any) {
-	switch method {
-	case bossanovav1connect.OrchestratorServiceGetCloudAccessStatusProcedure:
-		if m, ok := msg.(*pb.GetCloudAccessStatusResponse); ok {
-			m.Status = downconvertAbandonedCheckoutStatus(m.GetStatus())
-		}
-	case bossanovav1connect.OrchestratorServiceCreateCheckoutSessionProcedure:
-		if m, ok := msg.(*pb.CreateCheckoutSessionResponse); ok {
-			m.Status = downconvertAbandonedCheckoutStatus(m.GetStatus())
-		}
-	case bossanovav1connect.OrchestratorServiceRefreshCloudEntitlementsProcedure:
-		if m, ok := msg.(*pb.RefreshCloudEntitlementsResponse); ok {
-			m.Status = downconvertAbandonedCheckoutStatus(m.GetStatus())
-		}
-	}
+	convertCloudAccessStatus(method, msg, downconvertAbandonedCheckoutStatus)
 }
 
 // CloudAccessOrganizationChange is the production VersionChange introduced at
@@ -1110,20 +1096,7 @@ func downconvertCloudAccessOrganization(st *pb.CloudAccessStatus) *pb.CloudAcces
 // OrchestratorService response that can carry a CloudAccessStatus. It is a no-op
 // for any other method or payload type.
 func (CloudAccessOrganizationChange) TransformResponse(method string, msg any) {
-	switch method {
-	case bossanovav1connect.OrchestratorServiceGetCloudAccessStatusProcedure:
-		if m, ok := msg.(*pb.GetCloudAccessStatusResponse); ok {
-			m.Status = downconvertCloudAccessOrganization(m.GetStatus())
-		}
-	case bossanovav1connect.OrchestratorServiceCreateCheckoutSessionProcedure:
-		if m, ok := msg.(*pb.CreateCheckoutSessionResponse); ok {
-			m.Status = downconvertCloudAccessOrganization(m.GetStatus())
-		}
-	case bossanovav1connect.OrchestratorServiceRefreshCloudEntitlementsProcedure:
-		if m, ok := msg.(*pb.RefreshCloudEntitlementsResponse); ok {
-			m.Status = downconvertCloudAccessOrganization(m.GetStatus())
-		}
-	}
+	convertCloudAccessStatus(method, msg, downconvertCloudAccessOrganization)
 }
 
 // StaleCheckStateChange is the production VersionChange introduced at

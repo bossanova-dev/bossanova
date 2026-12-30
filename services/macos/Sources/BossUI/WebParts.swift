@@ -122,6 +122,7 @@ struct SessionChips: View {
       }
       .help((session.workingChatCount ?? 0) > 0 ? "\(n) chats, \(session.workingChatCount ?? 0) working" : "\(n) chats")
     }
+    if session.isOpenedOutside { SessionChip { Text("Opened outside Bossanova") } }
     if session.lacksProofPage {
       SessionChip {
         Image(web: .proof, size: Scale.iconMd)

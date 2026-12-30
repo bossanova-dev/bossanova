@@ -188,7 +188,7 @@ private struct SessionBody: View {
     case .terminal: TerminalScreen(session: session, model: model, chat: shownChat ?? model.shownChat(in: list, of: session.id), error: error)
     case .chat(let id):
       if let chat = list.chats.first(where: { $0.id == id }) {
-        ChatScreen(session: session, chat: chat, model: model).id(chat.id)
+        ChatScreen(session: session, chat: chat, model: model, isFirstChat: list.firstChat?.id == chat.id).id(chat.id)
       } else {
         ChatListScreen(session: session, model: model, list: list, labels: labels, isLoading: isLoading, error: error, reload: reload).closesKeyboard()
       }

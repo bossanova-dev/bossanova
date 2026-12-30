@@ -118,6 +118,8 @@ public struct RootView: View {
     .tokenSheet(isPresented: $model.isShortcutsShown) { ShortcutsView() }
     .tokenSheet(item: $model.sendBackSession) { s in SendBackView(session: s, model: model) }
     .tokenSheet(item: $model.historySession) { s in HistoryView(session: s, model: model) }
+    .tokenSheet(item: $model.movingSession) { s in MoveSessionView(session: s, model: model) }
+    .tokenSheet(isPresented: $model.isMergeOrderShown) { MergeOrderView(model: model) }
     .tokenSheet(item: $model.chatTrashSession) { s in ChatTrashView(session: s, model: model) }
     // A context menu's Labels… has nothing to hang a popover from, so the picker opens as a sheet.
     .tokenSheet(item: $model.labelSession) { s in LabelPickerView(session: s, model: model) }
@@ -165,6 +167,7 @@ public struct RootView: View {
       if !isSignedIn {
         model.forgetLeaving()
         model.sentFiles.clear()
+        model.forgetReplyFiles()
       }
     }
     // Enrolment that needs another device opens Settings on Security & access by itself.
@@ -227,7 +230,8 @@ struct BannerView: View {
     .shadow(color: Palette.cardShadow, radius: 8, y: 2)
     .task(id: banner.id) {
       // A replaced banner cancels its timer; that must not dismiss the banner replacing it.
-      do { try await Task.sleep(for: .seconds(banner.isError || banner.undo != nil || banner.link != nil ? 6 : 3)) } catch { return }
+      guard let stays = banner.stays else { return }
+      do { try await Task.sleep(for: stays) } catch { return }
       close()
     }
   }

@@ -30,6 +30,11 @@ type world struct {
 	checks    map[string]Checks
 	reviewed  []string
 	now       time.Time
+	// builders are the chats here that opened a pull request; working ones have
+	// not finished.
+	builders map[int]string
+	working  map[string]bool
+	shown    []string
 }
 
 func (w *world) List(context.Context) ([]*models.Repo, error) {
@@ -61,10 +66,20 @@ func (w *world) keeper() *Keeper {
 		Checks:            func(id string) (Checks, bool) { c, ok := w.checks[id]; return c, ok },
 		IsWorking:         func(context.Context, string) bool { return false },
 		HasReviewSchedule: func(context.Context, string) (bool, error) { return false, nil },
-		Adopt: func(_ context.Context, _ *models.Repo, pr vcs.PRSummary, isReviewOnly bool) error {
+		FindBuilder: func(_ context.Context, _ *models.Repo, pr vcs.PRSummary, _, _ time.Time) (string, error) {
+			return w.builders[pr.Number], nil
+		},
+		SetBuilder: func(_ context.Context, id, builder string) error {
+			i := slices.IndexFunc(w.sessions, func(s *models.Session) bool { return s.ID == id })
+			w.sessions[i].BuilderAgentSessionID = builder
+			return nil
+		},
+		IsBuilding: func(_ context.Context, sess *models.Session) bool { return w.working[sess.BuilderAgentSessionID] },
+		Republish:  func(_ context.Context, id string) { w.shown = append(w.shown, id) },
+		Adopt: func(_ context.Context, _ *models.Repo, pr vcs.PRSummary, builder string, isReviewOnly bool) error {
 			w.sessions = append(w.sessions, &models.Session{
 				ID: fmt.Sprint("for-", pr.Number), RepoID: "storefront", PRNumber: &pr.Number,
-				IsOpenedOutside: true, IsVerifyOnly: isReviewOnly,
+				IsOpenedOutside: true, IsVerifyOnly: isReviewOnly, BuilderAgentSessionID: builder,
 			})
 			return nil
 		},
@@ -197,7 +212,7 @@ func TestWaitsTenMinutesAfterSomebodyPushed_Sessions_AC561903(t *testing.T) {
 	w.checks = map[string]Checks{sess.ID: {HeadSHA: "sha-1290", Status: vcs.DisplayStatusPassing}}
 	expect := func(mayFix bool, head string, reviewed ...string) {
 		t.Helper()
-		if got := k.MayFix(repo, sess, head); got != mayFix {
+		if got := k.MayFix(t.Context(), repo, sess, head); got != mayFix {
 			t.Errorf("MayFix(%s) = %v, want %v", head, got, mayFix)
 		}
 		if !reflect.DeepEqual(w.reviewed, reviewed) {
@@ -221,7 +236,61 @@ func TestWaitsTenMinutesAfterSomebodyPushed_Sessions_AC561903(t *testing.T) {
 
 	repo.LookAfterPRs.ShouldFix = false
 	expect(false, "sha-new", "for-1290@sha-1290", "for-1290@sha-new")
-	if !k.MayFix(repo, w.sessions[0], "any") {
+	if !k.MayFix(t.Context(), repo, w.sessions[0], "any") {
 		t.Error("a session of Bossanova's own is held back")
+	}
+}
+
+// A pull request an agent of Bossanova's opened looked like a stranger's, and
+// was offered for merging while that agent still worked on it.
+func TestLeavesAPullRequestToTheChatThatOpenedIt_Sessions_AC565401(t *testing.T) {
+	w := storefront()
+	w.settings.Choice = models.LookAfterAll
+	w.settings.IncludeDrafts = false
+	w.builders = map[int]string{1287: "searches"}
+	w.working = map[string]bool{"searches": true}
+	// Another computer picks up what no chat here opened.
+	w.elsewhere.Led = map[string]bool{vcs.NormalizeRepoURL(origin): true}
+	k := w.keeper()
+	for range 3 {
+		w.pass(t, k)
+	}
+	if got := w.adopted(); !reflect.DeepEqual(got, []string{"1287"}) {
+		t.Fatalf("picked up %v, want the one a chat here opened", got)
+	}
+	sess := w.sessions[1]
+	if sess.BuilderAgentSessionID != "searches" {
+		t.Errorf("its builder is %q", sess.BuilderAgentSessionID)
+	}
+
+	w.now = w.now.Add(settle)
+	w.checks = map[string]Checks{sess.ID: {HeadSHA: "sha-1287", Status: vcs.DisplayStatusPassing}}
+	w.pass(t, k)
+	repo := &models.Repo{ID: "storefront", LookAfterPRs: w.settings}
+	if k.MayFix(t.Context(), repo, sess, "sha-1287") || w.reviewed != nil {
+		t.Errorf("fixed or reviewed (%v) while its chat works", w.reviewed)
+	}
+	w.working, w.shown = nil, nil
+	w.pass(t, k)
+	if !k.MayFix(t.Context(), repo, sess, "sha-1287") || len(w.reviewed) != 1 || len(w.shown) != 1 {
+		t.Errorf("reviewed %v and shown again %v after its chat finished, want one of each", w.reviewed, w.shown)
+	}
+}
+
+func TestLeavesANewPullRequestToTheComputerThatOpenedIt(t *testing.T) {
+	w := storefront()
+	w.settings.Choice = models.LookAfterAll
+	w.prs = w.prs[:1]
+	w.prs[0].CreatedAt = start
+	k := w.keeper()
+	for w.now.Sub(start) < tooNewElsewhere-time.Minute {
+		w.pass(t, k)
+	}
+	if got := w.adopted(); got != nil {
+		t.Errorf("picked up %v before the other computer could", got)
+	}
+	w.pass(t, k)
+	if got := w.adopted(); len(got) != 1 {
+		t.Errorf("picked up %v, want the one nobody else has", got)
 	}
 }

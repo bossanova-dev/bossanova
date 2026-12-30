@@ -56,6 +56,11 @@
 	<array>
 		<string>dev.bossanova.session</string>
 	</array>
+	<!-- Lets the server take back the notification of a question that is over. -->
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>remote-notification</string>
+	</array>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>

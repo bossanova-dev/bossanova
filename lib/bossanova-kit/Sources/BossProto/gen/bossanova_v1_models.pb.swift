@@ -662,6 +662,115 @@ public nonisolated enum Bossanova_V1_FixAttemptResult: SwiftProtobuf.Enum, Swift
 
 }
 
+public nonisolated enum Bossanova_V1_MergeRuleChangeKind: SwiftProtobuf.Enum, Swift.CaseIterable {
+  public typealias RawValue = Int
+  case unspecified // = 0
+
+  /// Take up the suggestion.
+  case accept // = 1
+
+  /// Never suggest it again. The person's other computers take it for a path
+  /// they have not suggested, too.
+  case dismiss // = 2
+  case remove // = 3
+
+  /// Let a paused rule merge again.
+  case resume // = 4
+
+  /// Replace the paths a person always reviews.
+  case alwaysAsk // = 5
+  case UNRECOGNIZED(Int)
+
+  public init() {
+    self = .unspecified
+  }
+
+  public init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .unspecified
+    case 1: self = .accept
+    case 2: self = .dismiss
+    case 3: self = .remove
+    case 4: self = .resume
+    case 5: self = .alwaysAsk
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  public var rawValue: Int {
+    switch self {
+    case .unspecified: return 0
+    case .accept: return 1
+    case .dismiss: return 2
+    case .remove: return 3
+    case .resume: return 4
+    case .alwaysAsk: return 5
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  public static let allCases: [Bossanova_V1_MergeRuleChangeKind] = [
+    .unspecified,
+    .accept,
+    .dismiss,
+    .remove,
+    .resume,
+    .alwaysAsk,
+  ]
+
+}
+
+/// LookAfterChoice is the person's answer to the offer to look after the pull
+/// requests they opened with another tool.
+public nonisolated enum Bossanova_V1_LookAfterChoice: SwiftProtobuf.Enum, Swift.CaseIterable {
+  public typealias RawValue = Int
+
+  /// Not asked, or not answered yet.
+  case unspecified // = 0
+  case none // = 1
+
+  /// Every one, and each new one as it is opened.
+  case all // = 2
+
+  /// Only the ones in chosen_pr_numbers.
+  case chosen // = 3
+  case UNRECOGNIZED(Int)
+
+  public init() {
+    self = .unspecified
+  }
+
+  public init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .unspecified
+    case 1: self = .none
+    case 2: self = .all
+    case 3: self = .chosen
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  public var rawValue: Int {
+    switch self {
+    case .unspecified: return 0
+    case .none: return 1
+    case .all: return 2
+    case .chosen: return 3
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  public static let allCases: [Bossanova_V1_LookAfterChoice] = [
+    .unspecified,
+    .none,
+    .all,
+    .chosen,
+  ]
+
+}
+
 /// MergeStrategy is the merge method used when auto-merging PRs. Mirrors the
 /// domain values in lib/bossalib/models (merge / rebase / squash).
 public nonisolated enum Bossanova_V1_MergeStrategy: SwiftProtobuf.Enum, Swift.CaseIterable {
@@ -1206,6 +1315,10 @@ public nonisolated enum Bossanova_V1_PRListOwnerFilter: SwiftProtobuf.Enum, Swif
 
   /// Returns only PRs that no non-archived session owns.
   case unowned // = 2
+
+  /// Returns only the person's own PRs that no session ever had, on any of their
+  /// computers: what LookAfterPRs.waiting_count counts.
+  case waiting // = 3
   case UNRECOGNIZED(Int)
 
   public init() {
@@ -1217,6 +1330,7 @@ public nonisolated enum Bossanova_V1_PRListOwnerFilter: SwiftProtobuf.Enum, Swif
     case 0: self = .unspecified
     case 1: self = .all
     case 2: self = .unowned
+    case 3: self = .waiting
     default: self = .UNRECOGNIZED(rawValue)
     }
   }
@@ -1226,6 +1340,7 @@ public nonisolated enum Bossanova_V1_PRListOwnerFilter: SwiftProtobuf.Enum, Swif
     case .unspecified: return 0
     case .all: return 1
     case .unowned: return 2
+    case .waiting: return 3
     case .UNRECOGNIZED(let i): return i
     }
   }
@@ -1235,6 +1350,7 @@ public nonisolated enum Bossanova_V1_PRListOwnerFilter: SwiftProtobuf.Enum, Swif
     .unspecified,
     .all,
     .unowned,
+    .waiting,
   ]
 
 }
@@ -2023,6 +2139,73 @@ public nonisolated enum Bossanova_V1_CronJobConcurrencyPolicy: SwiftProtobuf.Enu
     .skip,
     .cancelInProgress,
     .allowConcurrent,
+  ]
+
+}
+
+public nonisolated enum Bossanova_V1_PlanLeftTicketState: SwiftProtobuf.Enum, Swift.CaseIterable {
+  public typealias RawValue = Int
+  case unspecified // = 0
+
+  /// It fits in what is left.
+  case fits // = 1
+  case tooBig // = 2
+
+  /// Chosen, and not started yet.
+  case waiting // = 3
+  case building // = 4
+
+  /// Its agent stopped at the share kept for the person, and goes on after the
+  /// reset.
+  case paused // = 5
+  case built // = 6
+
+  /// It could not start.
+  case failed // = 7
+  case UNRECOGNIZED(Int)
+
+  public init() {
+    self = .unspecified
+  }
+
+  public init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .unspecified
+    case 1: self = .fits
+    case 2: self = .tooBig
+    case 3: self = .waiting
+    case 4: self = .building
+    case 5: self = .paused
+    case 6: self = .built
+    case 7: self = .failed
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  public var rawValue: Int {
+    switch self {
+    case .unspecified: return 0
+    case .fits: return 1
+    case .tooBig: return 2
+    case .waiting: return 3
+    case .building: return 4
+    case .paused: return 5
+    case .built: return 6
+    case .failed: return 7
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  public static let allCases: [Bossanova_V1_PlanLeftTicketState] = [
+    .unspecified,
+    .fits,
+    .tooBig,
+    .waiting,
+    .building,
+    .paused,
+    .built,
+    .failed,
   ]
 
 }
@@ -3130,11 +3313,232 @@ public nonisolated struct Bossanova_V1_Repo: @unchecked Sendable {
     set {_uniqueStorage()._shouldCopyEnvFiles = newValue}
   }
 
+  /// What the daemon does with pull requests that were opened without it.
+  /// Additive: older clients ignore it; no dated API bump. See
+  /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff
+  public var lookAfterPrs: Bossanova_V1_LookAfterPRs {
+    get {_storage._lookAfterPrs ?? Bossanova_V1_LookAfterPRs()}
+    set {_uniqueStorage()._lookAfterPrs = newValue}
+  }
+  /// Returns true if `lookAfterPrs` has been explicitly set.
+  public var hasLookAfterPrs: Bool {_storage._lookAfterPrs != nil}
+  /// Clears the value of `lookAfterPrs`. Subsequent reads from it will return its default value.
+  public mutating func clearLookAfterPrs() {_uniqueStorage()._lookAfterPrs = nil}
+
+  /// The rules by which pull requests merge without a person. Only GetRepoSettings
+  /// and UpdateRepo fill it, for a repository whose pull requests are verified.
+  /// Additive: older clients ignore it; no dated API bump. See
+  /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff
+  public var mergeRules: Bossanova_V1_MergeRules {
+    get {_storage._mergeRules ?? Bossanova_V1_MergeRules()}
+    set {_uniqueStorage()._mergeRules = newValue}
+  }
+  /// Returns true if `mergeRules` has been explicitly set.
+  public var hasMergeRules: Bool {_storage._mergeRules != nil}
+  /// Clears the value of `mergeRules`. Subsequent reads from it will return its default value.
+  public mutating func clearMergeRules() {_uniqueStorage()._mergeRules = nil}
+
+  /// Whether merge_rules has a suggestion the person has not answered.
+  /// Additive: older clients ignore it; no dated API bump. See
+  /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff
+  public var hasMergeRuleSuggestion_p: Bool {
+    get {_storage._hasMergeRuleSuggestion_p}
+    set {_uniqueStorage()._hasMergeRuleSuggestion_p = newValue}
+  }
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
 
   fileprivate var _storage = _StorageClass.defaultInstance
+}
+
+/// MergeRules are what may merge without a person, as the base branch's
+/// .boss-skills.json says.
+public nonisolated struct Bossanova_V1_MergeRules: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var rules: [Bossanova_V1_MergeRule] = []
+
+  /// Globs of the files a person always reviews, whatever the rules say.
+  public var alwaysAskPaths: [String] = []
+
+  /// A rule the person's own merges suggest.
+  public var suggestion: Bossanova_V1_MergeRuleSuggestion {
+    get {_suggestion ?? Bossanova_V1_MergeRuleSuggestion()}
+    set {_suggestion = newValue}
+  }
+  /// Returns true if `suggestion` has been explicitly set.
+  public var hasSuggestion: Bool {self._suggestion != nil}
+  /// Clears the value of `suggestion`. Subsequent reads from it will return its default value.
+  public mutating func clearSuggestion() {self._suggestion = nil}
+
+  /// The session whose pull request changes the rules, until it is merged.
+  public var changeSessionID: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _suggestion: Bossanova_V1_MergeRuleSuggestion? = nil
+}
+
+public nonisolated struct Bossanova_V1_MergeRule: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// Names the rule in a MergeRuleChange. Another rule, or a changed one, has another id.
+  public var id: String = String()
+
+  /// Empty for one nobody named.
+  public var name: String = String()
+
+  /// "high", "moderate" or "low"; empty for a rule for any level.
+  public var level: String = String()
+
+  /// The area it is for, as in "ui"; empty for any.
+  public var area: String = String()
+
+  /// Globs that hold every file of a pull request it merges. Empty for any file.
+  public var paths: [String] = []
+
+  /// The first day it counts from, as in "2026-12-02"; empty when it has none.
+  public var sinceDate: String = String()
+
+  /// How many pull requests it merged since then. Absent for a rule without paths.
+  public var mergedCount: Int32 {
+    get {_mergedCount ?? 0}
+    set {_mergedCount = newValue}
+  }
+  /// Returns true if `mergedCount` has been explicitly set.
+  public var hasMergedCount: Bool {self._mergedCount != nil}
+  /// Clears the value of `mergedCount`. Subsequent reads from it will return its default value.
+  public mutating func clearMergedCount() {self._mergedCount = nil}
+
+  /// Set once a change under its paths was reverted. The rule merges nothing until it is resumed.
+  public var pausedAt: SwiftProtobuf.Google_Protobuf_Timestamp {
+    get {_pausedAt ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+    set {_pausedAt = newValue}
+  }
+  /// Returns true if `pausedAt` has been explicitly set.
+  public var hasPausedAt: Bool {self._pausedAt != nil}
+  /// Clears the value of `pausedAt`. Subsequent reads from it will return its default value.
+  public mutating func clearPausedAt() {self._pausedAt = nil}
+
+  /// The pull request that was reverted, when it is known.
+  public var revertedPrNumber: Int32 = 0
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _mergedCount: Int32? = nil
+  fileprivate var _pausedAt: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
+}
+
+public nonisolated struct Bossanova_V1_MergeRuleSuggestion: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// Names the suggestion in a MergeRuleChange.
+  public var id: String = String()
+
+  /// As in "Docs changes".
+  public var name: String = String()
+
+  public var paths: [String] = []
+
+  /// The person's merges it rests on, the newest first.
+  public var mergedPrs: [Bossanova_V1_MergedPR] = []
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Bossanova_V1_MergedPR: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var number: Int32 = 0
+
+  public var title: String = String()
+
+  public var url: String = String()
+
+  public var mergedAt: SwiftProtobuf.Google_Protobuf_Timestamp {
+    get {_mergedAt ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+    set {_mergedAt = newValue}
+  }
+  /// Returns true if `mergedAt` has been explicitly set.
+  public var hasMergedAt: Bool {self._mergedAt != nil}
+  /// Clears the value of `mergedAt`. Subsequent reads from it will return its default value.
+  public mutating func clearMergedAt() {self._mergedAt = nil}
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _mergedAt: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
+}
+
+/// MergeRuleChange is one change to a repository's merge rules. All but a
+/// dismissal start a session that opens a pull request with it, because the
+/// rules are read from the base branch.
+public nonisolated struct Bossanova_V1_MergeRuleChange: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var kind: Bossanova_V1_MergeRuleChangeKind = .unspecified
+
+  /// The rule or the suggestion it is about.
+  public var id: String = String()
+
+  /// For ALWAYS_ASK, all of them.
+  public var alwaysAskPaths: [String] = []
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// LookAfterPRs is how the daemon looks after the open pull requests of a
+/// repository that no session made. An update replaces all of it, apart from the
+/// fields that only the daemon sets.
+public nonisolated struct Bossanova_V1_LookAfterPRs: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var choice: Bossanova_V1_LookAfterChoice = .unspecified
+
+  /// At most 100.
+  public var chosenPrNumbers: [Int32] = []
+
+  /// Fix failing checks and conflicts, which pushes to the pull request's branch.
+  public var shouldFix: Bool = false
+
+  /// Have an agent that did not write the change check it and write its page.
+  public var shouldReview: Bool = false
+
+  public var shouldIncludeDrafts: Bool = false
+
+  /// Review the pull requests of other people too. Never pushes to them.
+  public var shouldReviewTeammates: Bool = false
+
+  /// How many open pull requests of the person nothing looks after yet. Only the
+  /// daemon sets it, on what it returns.
+  public var waitingCount: Int32 = 0
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
 }
 
 /// SecretUpdate carries a secret mutation. value is required iff action == SET
@@ -3234,6 +3638,24 @@ public nonisolated struct Bossanova_V1_RepoSettings: @unchecked Sendable {
     get {_storage._shouldCopyEnvFiles}
     set {_uniqueStorage()._shouldCopyEnvFiles = newValue}
   }
+
+  public var lookAfterPrs: Bossanova_V1_LookAfterPRs {
+    get {_storage._lookAfterPrs ?? Bossanova_V1_LookAfterPRs()}
+    set {_uniqueStorage()._lookAfterPrs = newValue}
+  }
+  /// Returns true if `lookAfterPrs` has been explicitly set.
+  public var hasLookAfterPrs: Bool {_storage._lookAfterPrs != nil}
+  /// Clears the value of `lookAfterPrs`. Subsequent reads from it will return its default value.
+  public mutating func clearLookAfterPrs() {_uniqueStorage()._lookAfterPrs = nil}
+
+  public var mergeRules: Bossanova_V1_MergeRules {
+    get {_storage._mergeRules ?? Bossanova_V1_MergeRules()}
+    set {_uniqueStorage()._mergeRules = newValue}
+  }
+  /// Returns true if `mergeRules` has been explicitly set.
+  public var hasMergeRules: Bool {_storage._mergeRules != nil}
+  /// Clears the value of `mergeRules`. Subsequent reads from it will return its default value.
+  public mutating func clearMergeRules() {_uniqueStorage()._mergeRules = nil}
 
   public var sentryOrg: String {
     get {_storage._sentryOrg}
@@ -4595,11 +5017,66 @@ public nonisolated struct Bossanova_V1_Session: @unchecked Sendable {
   /// Clears the value of `move`. Subsequent reads from it will return its default value.
   public mutating func clearMove() {_uniqueStorage()._move = nil}
 
+  /// Its pull request was opened without Bossanova, and the daemon picked it up
+  /// by itself. Set at creation. No dated API bump: additive output field older
+  /// clients ignore. See
+  /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  public var isOpenedOutside: Bool {
+    get {_storage._isOpenedOutside}
+    set {_uniqueStorage()._isOpenedOutside = newValue}
+  }
+
+  /// The chat of another session that opened this one's pull request, which this
+  /// session only looks after. Set beside is_opened_outside; unset when no chat
+  /// on this machine did. While that chat works, attention reads in progress. No
+  /// dated API bump: additive output field older clients ignore. See
+  /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  public var prBuilder: Bossanova_V1_PRBuilder {
+    get {_storage._prBuilder ?? Bossanova_V1_PRBuilder()}
+    set {_uniqueStorage()._prBuilder = newValue}
+  }
+  /// Returns true if `prBuilder` has been explicitly set.
+  public var hasPrBuilder: Bool {_storage._prBuilder != nil}
+  /// Clears the value of `prBuilder`. Subsequent reads from it will return its default value.
+  public mutating func clearPrBuilder() {_uniqueStorage()._prBuilder = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
 
   fileprivate var _storage = _StorageClass.defaultInstance
+}
+
+/// PRBuilder is the chat that opened a pull request another session looks after.
+public nonisolated struct Bossanova_V1_PRBuilder: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var sessionID: String = String()
+
+  public var agentSessionID: String = String()
+
+  public var sessionTitle: String = String()
+
+  public var chatTitle: String = String()
+
+  /// When the chat last did something. Unset while it works, waits for an answer
+  /// or has only just gone quiet, when its pull request is not ready to merge.
+  public var finishedAt: SwiftProtobuf.Google_Protobuf_Timestamp {
+    get {_finishedAt ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+    set {_finishedAt = newValue}
+  }
+  /// Returns true if `finishedAt` has been explicitly set.
+  public var hasFinishedAt: Bool {self._finishedAt != nil}
+  /// Clears the value of `finishedAt`. Subsequent reads from it will return its default value.
+  public mutating func clearFinishedAt() {self._finishedAt = nil}
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _finishedAt: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
 }
 
 /// HumanTask is one request from an agent chat to a person. It stays until it is
@@ -6692,11 +7169,114 @@ public nonisolated struct Bossanova_V1_AgentAccount: @unchecked Sendable {
     set {_uniqueStorage()._credentialSyncHoldReason = newValue}
   }
 
+  /// What the weekly limit would lose at its reset, and the planned tickets it
+  /// could build instead. Absent outside the last hours before a reset. Additive field: older
+  /// clients ignore it; no dated API bump. See
+  /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  public var planLeft: Bossanova_V1_PlanLeft {
+    get {_storage._planLeft ?? Bossanova_V1_PlanLeft()}
+    set {_uniqueStorage()._planLeft = newValue}
+  }
+  /// Returns true if `planLeft` has been explicitly set.
+  public var hasPlanLeft: Bool {_storage._planLeft != nil}
+  /// Clears the value of `planLeft`. Subsequent reads from it will return its default value.
+  public mutating func clearPlanLeft() {_uniqueStorage()._planLeft = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
 
   fileprivate var _storage = _StorageClass.defaultInstance
+}
+
+/// PlanLeft is the offer to build planned tickets with the part of a weekly
+/// limit that would otherwise expire. Shares are fractions of the weekly limit.
+public nonisolated struct Bossanova_V1_PlanLeft: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var resetsAt: SwiftProtobuf.Google_Protobuf_Timestamp {
+    get {_resetsAt ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+    set {_resetsAt = newValue}
+  }
+  /// Returns true if `resetsAt` has been explicitly set.
+  public var hasResetsAt: Bool {self._resetsAt != nil}
+  /// Clears the value of `resetsAt`. Subsequent reads from it will return its default value.
+  public mutating func clearResetsAt() {self._resetsAt = nil}
+
+  public var usedShare: Double = 0
+
+  /// What stays for the person.
+  public var keptShare: Double = 0
+
+  /// The highest priority first.
+  public var tickets: [Bossanova_V1_PlanLeftTicket] = []
+
+  /// The person said yes: the tickets are the ones they chose.
+  public var isAccepted: Bool = false
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _resetsAt: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
+}
+
+public nonisolated struct Bossanova_V1_PlanLeftTicket: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var ticketID: String = String()
+
+  public var repoID: String = String()
+
+  public var repoName: String = String()
+
+  public var title: String = String()
+
+  public var url: String = String()
+
+  /// A guess from what similar tickets used before.
+  public var share: Double = 0
+
+  public var state: Bossanova_V1_PlanLeftTicketState = .unspecified
+
+  /// Its session, once it has one.
+  public var sessionID: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// PlanLeftAnswer answers the offer. Without tickets it means not this week, or
+/// after a yes, that no more tickets start.
+public nonisolated struct Bossanova_V1_PlanLeftAnswer: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var tickets: [Bossanova_V1_PlanLeftTicketRef] = []
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Bossanova_V1_PlanLeftTicketRef: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var ticketID: String = String()
+
+  public var repoID: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
 }
 
 /// AgentAccountIdentity exposes equality metadata, never raw provider claims.
@@ -8354,6 +8934,31 @@ public nonisolated struct Bossanova_V1_DaemonSettings: @unchecked Sendable {
     set {_uniqueStorage()._isSleepSupported = newValue}
   }
 
+  /// Whether to offer planned tickets before a weekly limit starts again, how
+  /// much of the limit stays for the person, how long before the reset the
+  /// offer comes, and with how many pull requests waiting for the person it does
+  /// not. Additive fields: older clients ignore them; no dated API bump. See
+  /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  public var shouldOfferPlanLeft: Bool {
+    get {_storage._shouldOfferPlanLeft}
+    set {_uniqueStorage()._shouldOfferPlanLeft = newValue}
+  }
+
+  public var planLeftKeepPercent: Int32 {
+    get {_storage._planLeftKeepPercent}
+    set {_uniqueStorage()._planLeftKeepPercent = newValue}
+  }
+
+  public var planLeftStartSeconds: Int32 {
+    get {_storage._planLeftStartSeconds}
+    set {_uniqueStorage()._planLeftStartSeconds = newValue}
+  }
+
+  public var planLeftMaxWaitingPrCount: Int32 {
+    get {_storage._planLeftMaxWaitingPrCount}
+    set {_uniqueStorage()._planLeftMaxWaitingPrCount = newValue}
+  }
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -8657,6 +9262,45 @@ public nonisolated struct Bossanova_V1_DaemonSettingsUpdate: @unchecked Sendable
   /// Clears the value of `shouldComeBack`. Subsequent reads from it will return its default value.
   public mutating func clearShouldComeBack() {_uniqueStorage()._shouldComeBack = nil}
 
+  /// As in DaemonSettings. Additive fields: older daemons ignore them; no dated
+  /// API bump. See
+  /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  public var shouldOfferPlanLeft: Bool {
+    get {_storage._shouldOfferPlanLeft ?? false}
+    set {_uniqueStorage()._shouldOfferPlanLeft = newValue}
+  }
+  /// Returns true if `shouldOfferPlanLeft` has been explicitly set.
+  public var hasShouldOfferPlanLeft: Bool {_storage._shouldOfferPlanLeft != nil}
+  /// Clears the value of `shouldOfferPlanLeft`. Subsequent reads from it will return its default value.
+  public mutating func clearShouldOfferPlanLeft() {_uniqueStorage()._shouldOfferPlanLeft = nil}
+
+  public var planLeftKeepPercent: Int32 {
+    get {_storage._planLeftKeepPercent ?? 0}
+    set {_uniqueStorage()._planLeftKeepPercent = newValue}
+  }
+  /// Returns true if `planLeftKeepPercent` has been explicitly set.
+  public var hasPlanLeftKeepPercent: Bool {_storage._planLeftKeepPercent != nil}
+  /// Clears the value of `planLeftKeepPercent`. Subsequent reads from it will return its default value.
+  public mutating func clearPlanLeftKeepPercent() {_uniqueStorage()._planLeftKeepPercent = nil}
+
+  public var planLeftStartSeconds: Int32 {
+    get {_storage._planLeftStartSeconds ?? 0}
+    set {_uniqueStorage()._planLeftStartSeconds = newValue}
+  }
+  /// Returns true if `planLeftStartSeconds` has been explicitly set.
+  public var hasPlanLeftStartSeconds: Bool {_storage._planLeftStartSeconds != nil}
+  /// Clears the value of `planLeftStartSeconds`. Subsequent reads from it will return its default value.
+  public mutating func clearPlanLeftStartSeconds() {_uniqueStorage()._planLeftStartSeconds = nil}
+
+  public var planLeftMaxWaitingPrCount: Int32 {
+    get {_storage._planLeftMaxWaitingPrCount ?? 0}
+    set {_uniqueStorage()._planLeftMaxWaitingPrCount = newValue}
+  }
+  /// Returns true if `planLeftMaxWaitingPrCount` has been explicitly set.
+  public var hasPlanLeftMaxWaitingPrCount: Bool {_storage._planLeftMaxWaitingPrCount != nil}
+  /// Clears the value of `planLeftMaxWaitingPrCount`. Subsequent reads from it will return its default value.
+  public mutating func clearPlanLeftMaxWaitingPrCount() {_uniqueStorage()._planLeftMaxWaitingPrCount = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -8882,6 +9526,14 @@ nonisolated extension Bossanova_V1_FixAttemptResult: SwiftProtobuf._ProtoNamePro
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0FIX_ATTEMPT_RESULT_UNSPECIFIED\0\u{1}FIX_ATTEMPT_RESULT_SUCCESS\0\u{1}FIX_ATTEMPT_RESULT_FAILED\0\u{1}FIX_ATTEMPT_RESULT_INCOMPLETE\0")
 }
 
+nonisolated extension Bossanova_V1_MergeRuleChangeKind: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0MERGE_RULE_CHANGE_KIND_UNSPECIFIED\0\u{1}MERGE_RULE_CHANGE_KIND_ACCEPT\0\u{1}MERGE_RULE_CHANGE_KIND_DISMISS\0\u{1}MERGE_RULE_CHANGE_KIND_REMOVE\0\u{1}MERGE_RULE_CHANGE_KIND_RESUME\0\u{1}MERGE_RULE_CHANGE_KIND_ALWAYS_ASK\0")
+}
+
+nonisolated extension Bossanova_V1_LookAfterChoice: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0LOOK_AFTER_CHOICE_UNSPECIFIED\0\u{1}LOOK_AFTER_CHOICE_NONE\0\u{1}LOOK_AFTER_CHOICE_ALL\0\u{1}LOOK_AFTER_CHOICE_CHOSEN\0")
+}
+
 nonisolated extension Bossanova_V1_MergeStrategy: SwiftProtobuf._ProtoNameProviding {
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0MERGE_STRATEGY_UNSPECIFIED\0\u{1}MERGE_STRATEGY_MERGE\0\u{1}MERGE_STRATEGY_REBASE\0\u{1}MERGE_STRATEGY_SQUASH\0")
 }
@@ -8927,7 +9579,7 @@ nonisolated extension Bossanova_V1_PRListOrder: SwiftProtobuf._ProtoNameProvidin
 }
 
 nonisolated extension Bossanova_V1_PRListOwnerFilter: SwiftProtobuf._ProtoNameProviding {
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0PR_LIST_OWNER_FILTER_UNSPECIFIED\0\u{1}PR_LIST_OWNER_FILTER_ALL\0\u{1}PR_LIST_OWNER_FILTER_UNOWNED\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0PR_LIST_OWNER_FILTER_UNSPECIFIED\0\u{1}PR_LIST_OWNER_FILTER_ALL\0\u{1}PR_LIST_OWNER_FILTER_UNOWNED\0\u{1}PR_LIST_OWNER_FILTER_WAITING\0")
 }
 
 nonisolated extension Bossanova_V1_AttentionReason: SwiftProtobuf._ProtoNameProviding {
@@ -8976,6 +9628,10 @@ nonisolated extension Bossanova_V1_CronJobStatus: SwiftProtobuf._ProtoNameProvid
 
 nonisolated extension Bossanova_V1_CronJobConcurrencyPolicy: SwiftProtobuf._ProtoNameProviding {
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0CRON_JOB_CONCURRENCY_POLICY_UNSPECIFIED\0\u{1}CRON_JOB_CONCURRENCY_POLICY_SKIP\0\u{1}CRON_JOB_CONCURRENCY_POLICY_CANCEL_IN_PROGRESS\0\u{1}CRON_JOB_CONCURRENCY_POLICY_ALLOW_CONCURRENT\0")
+}
+
+nonisolated extension Bossanova_V1_PlanLeftTicketState: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0PLAN_LEFT_TICKET_STATE_UNSPECIFIED\0\u{1}PLAN_LEFT_TICKET_STATE_FITS\0\u{1}PLAN_LEFT_TICKET_STATE_TOO_BIG\0\u{1}PLAN_LEFT_TICKET_STATE_WAITING\0\u{1}PLAN_LEFT_TICKET_STATE_BUILDING\0\u{1}PLAN_LEFT_TICKET_STATE_PAUSED\0\u{1}PLAN_LEFT_TICKET_STATE_BUILT\0\u{1}PLAN_LEFT_TICKET_STATE_FAILED\0")
 }
 
 nonisolated extension Bossanova_V1_SyncedAgentAccountRemovalScope: SwiftProtobuf._ProtoNameProviding {
@@ -9120,7 +9776,7 @@ nonisolated extension Bossanova_V1_RotationEvent: SwiftProtobuf.Message, SwiftPr
 
 nonisolated extension Bossanova_V1_Repo: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Repo"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}display_name\0\u{3}local_path\0\u{3}origin_url\0\u{3}default_base_branch\0\u{3}worktree_base_dir\0\u{3}setup_script\0\u{3}created_at\0\u{3}updated_at\0\u{3}can_auto_merge\0\u{3}can_auto_merge_dependabot\0\u{4}\u{3}merge_strategy\0\u{3}linear_api_key\0\u{4}\u{2}sentry_api_key\0\u{3}sentry_org\0\u{4}\u{3}can_auto_repair\0\u{3}should_archive_sessions_after_merge\0\u{3}can_auto_delete_branches\0\u{3}should_keep_branches_current\0\u{3}is_trusted\0\u{3}is_missing_webhooks\0\u{3}serve_script\0\u{3}can_auto_rotate\0\u{3}has_linear_api_key\0\u{3}has_sentry_api_key\0\u{3}sealed_body\0\u{3}default_subagent_pool\0\u{4}\u{3}should_archive_sessions_after_pr_close\0\u{3}should_archive_idle_sessions\0\u{3}tracker_key_names\0\u{3}should_copy_env_files\0\u{b}mark_color\0\u{b}mark_icon\0\u{c}\u{c}\u{1}\u{c}\u{d}\u{1}\u{c}\u{14}\u{1}\u{c}\u{10}\u{1}\u{c}\u{13}\u{1}\u{c}!\u{1}\u{c}\"\u{1}")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}display_name\0\u{3}local_path\0\u{3}origin_url\0\u{3}default_base_branch\0\u{3}worktree_base_dir\0\u{3}setup_script\0\u{3}created_at\0\u{3}updated_at\0\u{3}can_auto_merge\0\u{3}can_auto_merge_dependabot\0\u{4}\u{3}merge_strategy\0\u{3}linear_api_key\0\u{4}\u{2}sentry_api_key\0\u{3}sentry_org\0\u{4}\u{3}can_auto_repair\0\u{3}should_archive_sessions_after_merge\0\u{3}can_auto_delete_branches\0\u{3}should_keep_branches_current\0\u{3}is_trusted\0\u{3}is_missing_webhooks\0\u{3}serve_script\0\u{3}can_auto_rotate\0\u{3}has_linear_api_key\0\u{3}has_sentry_api_key\0\u{3}sealed_body\0\u{3}default_subagent_pool\0\u{4}\u{3}should_archive_sessions_after_pr_close\0\u{3}should_archive_idle_sessions\0\u{3}tracker_key_names\0\u{3}should_copy_env_files\0\u{3}look_after_prs\0\u{3}merge_rules\0\u{3}has_merge_rule_suggestion\0\u{b}mark_color\0\u{b}mark_icon\0\u{c}\u{c}\u{1}\u{c}\u{d}\u{1}\u{c}\u{14}\u{1}\u{c}\u{10}\u{1}\u{c}\u{13}\u{1}\u{c}!\u{1}\u{c}\"\u{1}")
 
   fileprivate class _StorageClass {
     var _id: String = String()
@@ -9154,6 +9810,9 @@ nonisolated extension Bossanova_V1_Repo: SwiftProtobuf.Message, SwiftProtobuf._M
     var _shouldArchiveIdleSessions: Bool = false
     var _trackerKeyNames: [String] = []
     var _shouldCopyEnvFiles: Bool = false
+    var _lookAfterPrs: Bossanova_V1_LookAfterPRs? = nil
+    var _mergeRules: Bossanova_V1_MergeRules? = nil
+    var _hasMergeRuleSuggestion_p: Bool = false
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -9195,6 +9854,9 @@ nonisolated extension Bossanova_V1_Repo: SwiftProtobuf.Message, SwiftProtobuf._M
       _shouldArchiveIdleSessions = source._shouldArchiveIdleSessions
       _trackerKeyNames = source._trackerKeyNames
       _shouldCopyEnvFiles = source._shouldCopyEnvFiles
+      _lookAfterPrs = source._lookAfterPrs
+      _mergeRules = source._mergeRules
+      _hasMergeRuleSuggestion_p = source._hasMergeRuleSuggestion_p
     }
   }
 
@@ -9244,6 +9906,9 @@ nonisolated extension Bossanova_V1_Repo: SwiftProtobuf.Message, SwiftProtobuf._M
         case 36: try { try decoder.decodeSingularBoolField(value: &_storage._shouldArchiveIdleSessions) }()
         case 37: try { try decoder.decodeRepeatedStringField(value: &_storage._trackerKeyNames) }()
         case 38: try { try decoder.decodeSingularBoolField(value: &_storage._shouldCopyEnvFiles) }()
+        case 39: try { try decoder.decodeSingularMessageField(value: &_storage._lookAfterPrs) }()
+        case 40: try { try decoder.decodeSingularMessageField(value: &_storage._mergeRules) }()
+        case 41: try { try decoder.decodeSingularBoolField(value: &_storage._hasMergeRuleSuggestion_p) }()
         default: break
         }
       }
@@ -9349,6 +10014,15 @@ nonisolated extension Bossanova_V1_Repo: SwiftProtobuf.Message, SwiftProtobuf._M
       if _storage._shouldCopyEnvFiles != false {
         try visitor.visitSingularBoolField(value: _storage._shouldCopyEnvFiles, fieldNumber: 38)
       }
+      try { if let v = _storage._lookAfterPrs {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 39)
+      } }()
+      try { if let v = _storage._mergeRules {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 40)
+      } }()
+      if _storage._hasMergeRuleSuggestion_p != false {
+        try visitor.visitSingularBoolField(value: _storage._hasMergeRuleSuggestion_p, fieldNumber: 41)
+      }
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -9389,10 +10063,330 @@ nonisolated extension Bossanova_V1_Repo: SwiftProtobuf.Message, SwiftProtobuf._M
         if _storage._shouldArchiveIdleSessions != rhs_storage._shouldArchiveIdleSessions {return false}
         if _storage._trackerKeyNames != rhs_storage._trackerKeyNames {return false}
         if _storage._shouldCopyEnvFiles != rhs_storage._shouldCopyEnvFiles {return false}
+        if _storage._lookAfterPrs != rhs_storage._lookAfterPrs {return false}
+        if _storage._mergeRules != rhs_storage._mergeRules {return false}
+        if _storage._hasMergeRuleSuggestion_p != rhs_storage._hasMergeRuleSuggestion_p {return false}
         return true
       }
       if !storagesAreEqual {return false}
     }
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Bossanova_V1_MergeRules: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".MergeRules"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}rules\0\u{3}always_ask_paths\0\u{1}suggestion\0\u{3}change_session_id\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeRepeatedMessageField(value: &self.rules) }()
+      case 2: try { try decoder.decodeRepeatedStringField(value: &self.alwaysAskPaths) }()
+      case 3: try { try decoder.decodeSingularMessageField(value: &self._suggestion) }()
+      case 4: try { try decoder.decodeSingularStringField(value: &self.changeSessionID) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if !self.rules.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.rules, fieldNumber: 1)
+    }
+    if !self.alwaysAskPaths.isEmpty {
+      try visitor.visitRepeatedStringField(value: self.alwaysAskPaths, fieldNumber: 2)
+    }
+    try { if let v = self._suggestion {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 3)
+    } }()
+    if !self.changeSessionID.isEmpty {
+      try visitor.visitSingularStringField(value: self.changeSessionID, fieldNumber: 4)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Bossanova_V1_MergeRules, rhs: Bossanova_V1_MergeRules) -> Bool {
+    if lhs.rules != rhs.rules {return false}
+    if lhs.alwaysAskPaths != rhs.alwaysAskPaths {return false}
+    if lhs._suggestion != rhs._suggestion {return false}
+    if lhs.changeSessionID != rhs.changeSessionID {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Bossanova_V1_MergeRule: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".MergeRule"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{1}name\0\u{1}level\0\u{1}area\0\u{1}paths\0\u{3}since_date\0\u{3}merged_count\0\u{3}paused_at\0\u{3}reverted_pr_number\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.id) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.name) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.level) }()
+      case 4: try { try decoder.decodeSingularStringField(value: &self.area) }()
+      case 5: try { try decoder.decodeRepeatedStringField(value: &self.paths) }()
+      case 6: try { try decoder.decodeSingularStringField(value: &self.sinceDate) }()
+      case 7: try { try decoder.decodeSingularInt32Field(value: &self._mergedCount) }()
+      case 8: try { try decoder.decodeSingularMessageField(value: &self._pausedAt) }()
+      case 9: try { try decoder.decodeSingularInt32Field(value: &self.revertedPrNumber) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if !self.id.isEmpty {
+      try visitor.visitSingularStringField(value: self.id, fieldNumber: 1)
+    }
+    if !self.name.isEmpty {
+      try visitor.visitSingularStringField(value: self.name, fieldNumber: 2)
+    }
+    if !self.level.isEmpty {
+      try visitor.visitSingularStringField(value: self.level, fieldNumber: 3)
+    }
+    if !self.area.isEmpty {
+      try visitor.visitSingularStringField(value: self.area, fieldNumber: 4)
+    }
+    if !self.paths.isEmpty {
+      try visitor.visitRepeatedStringField(value: self.paths, fieldNumber: 5)
+    }
+    if !self.sinceDate.isEmpty {
+      try visitor.visitSingularStringField(value: self.sinceDate, fieldNumber: 6)
+    }
+    try { if let v = self._mergedCount {
+      try visitor.visitSingularInt32Field(value: v, fieldNumber: 7)
+    } }()
+    try { if let v = self._pausedAt {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 8)
+    } }()
+    if self.revertedPrNumber != 0 {
+      try visitor.visitSingularInt32Field(value: self.revertedPrNumber, fieldNumber: 9)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Bossanova_V1_MergeRule, rhs: Bossanova_V1_MergeRule) -> Bool {
+    if lhs.id != rhs.id {return false}
+    if lhs.name != rhs.name {return false}
+    if lhs.level != rhs.level {return false}
+    if lhs.area != rhs.area {return false}
+    if lhs.paths != rhs.paths {return false}
+    if lhs.sinceDate != rhs.sinceDate {return false}
+    if lhs._mergedCount != rhs._mergedCount {return false}
+    if lhs._pausedAt != rhs._pausedAt {return false}
+    if lhs.revertedPrNumber != rhs.revertedPrNumber {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Bossanova_V1_MergeRuleSuggestion: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".MergeRuleSuggestion"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{1}name\0\u{1}paths\0\u{3}merged_prs\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.id) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.name) }()
+      case 3: try { try decoder.decodeRepeatedStringField(value: &self.paths) }()
+      case 4: try { try decoder.decodeRepeatedMessageField(value: &self.mergedPrs) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.id.isEmpty {
+      try visitor.visitSingularStringField(value: self.id, fieldNumber: 1)
+    }
+    if !self.name.isEmpty {
+      try visitor.visitSingularStringField(value: self.name, fieldNumber: 2)
+    }
+    if !self.paths.isEmpty {
+      try visitor.visitRepeatedStringField(value: self.paths, fieldNumber: 3)
+    }
+    if !self.mergedPrs.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.mergedPrs, fieldNumber: 4)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Bossanova_V1_MergeRuleSuggestion, rhs: Bossanova_V1_MergeRuleSuggestion) -> Bool {
+    if lhs.id != rhs.id {return false}
+    if lhs.name != rhs.name {return false}
+    if lhs.paths != rhs.paths {return false}
+    if lhs.mergedPrs != rhs.mergedPrs {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Bossanova_V1_MergedPR: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".MergedPR"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}number\0\u{1}title\0\u{1}url\0\u{3}merged_at\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularInt32Field(value: &self.number) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.title) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.url) }()
+      case 4: try { try decoder.decodeSingularMessageField(value: &self._mergedAt) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if self.number != 0 {
+      try visitor.visitSingularInt32Field(value: self.number, fieldNumber: 1)
+    }
+    if !self.title.isEmpty {
+      try visitor.visitSingularStringField(value: self.title, fieldNumber: 2)
+    }
+    if !self.url.isEmpty {
+      try visitor.visitSingularStringField(value: self.url, fieldNumber: 3)
+    }
+    try { if let v = self._mergedAt {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 4)
+    } }()
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Bossanova_V1_MergedPR, rhs: Bossanova_V1_MergedPR) -> Bool {
+    if lhs.number != rhs.number {return false}
+    if lhs.title != rhs.title {return false}
+    if lhs.url != rhs.url {return false}
+    if lhs._mergedAt != rhs._mergedAt {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Bossanova_V1_MergeRuleChange: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".MergeRuleChange"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}kind\0\u{1}id\0\u{3}always_ask_paths\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularEnumField(value: &self.kind) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.id) }()
+      case 3: try { try decoder.decodeRepeatedStringField(value: &self.alwaysAskPaths) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.kind != .unspecified {
+      try visitor.visitSingularEnumField(value: self.kind, fieldNumber: 1)
+    }
+    if !self.id.isEmpty {
+      try visitor.visitSingularStringField(value: self.id, fieldNumber: 2)
+    }
+    if !self.alwaysAskPaths.isEmpty {
+      try visitor.visitRepeatedStringField(value: self.alwaysAskPaths, fieldNumber: 3)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Bossanova_V1_MergeRuleChange, rhs: Bossanova_V1_MergeRuleChange) -> Bool {
+    if lhs.kind != rhs.kind {return false}
+    if lhs.id != rhs.id {return false}
+    if lhs.alwaysAskPaths != rhs.alwaysAskPaths {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Bossanova_V1_LookAfterPRs: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".LookAfterPRs"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}choice\0\u{3}chosen_pr_numbers\0\u{3}should_fix\0\u{3}should_review\0\u{3}should_include_drafts\0\u{3}should_review_teammates\0\u{3}waiting_count\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularEnumField(value: &self.choice) }()
+      case 2: try { try decoder.decodeRepeatedInt32Field(value: &self.chosenPrNumbers) }()
+      case 3: try { try decoder.decodeSingularBoolField(value: &self.shouldFix) }()
+      case 4: try { try decoder.decodeSingularBoolField(value: &self.shouldReview) }()
+      case 5: try { try decoder.decodeSingularBoolField(value: &self.shouldIncludeDrafts) }()
+      case 6: try { try decoder.decodeSingularBoolField(value: &self.shouldReviewTeammates) }()
+      case 7: try { try decoder.decodeSingularInt32Field(value: &self.waitingCount) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.choice != .unspecified {
+      try visitor.visitSingularEnumField(value: self.choice, fieldNumber: 1)
+    }
+    if !self.chosenPrNumbers.isEmpty {
+      try visitor.visitPackedInt32Field(value: self.chosenPrNumbers, fieldNumber: 2)
+    }
+    if self.shouldFix != false {
+      try visitor.visitSingularBoolField(value: self.shouldFix, fieldNumber: 3)
+    }
+    if self.shouldReview != false {
+      try visitor.visitSingularBoolField(value: self.shouldReview, fieldNumber: 4)
+    }
+    if self.shouldIncludeDrafts != false {
+      try visitor.visitSingularBoolField(value: self.shouldIncludeDrafts, fieldNumber: 5)
+    }
+    if self.shouldReviewTeammates != false {
+      try visitor.visitSingularBoolField(value: self.shouldReviewTeammates, fieldNumber: 6)
+    }
+    if self.waitingCount != 0 {
+      try visitor.visitSingularInt32Field(value: self.waitingCount, fieldNumber: 7)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Bossanova_V1_LookAfterPRs, rhs: Bossanova_V1_LookAfterPRs) -> Bool {
+    if lhs.choice != rhs.choice {return false}
+    if lhs.chosenPrNumbers != rhs.chosenPrNumbers {return false}
+    if lhs.shouldFix != rhs.shouldFix {return false}
+    if lhs.shouldReview != rhs.shouldReview {return false}
+    if lhs.shouldIncludeDrafts != rhs.shouldIncludeDrafts {return false}
+    if lhs.shouldReviewTeammates != rhs.shouldReviewTeammates {return false}
+    if lhs.waitingCount != rhs.waitingCount {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -9439,7 +10433,7 @@ nonisolated extension Bossanova_V1_SecretUpdate: SwiftProtobuf.Message, SwiftPro
 
 nonisolated extension Bossanova_V1_RepoSettings: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".RepoSettings"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}display_name\0\u{3}setup_script\0\u{3}merge_strategy\0\u{3}can_auto_merge\0\u{3}can_auto_merge_dependabot\0\u{3}can_auto_repair\0\u{3}sentry_org\0\u{3}has_linear_key\0\u{3}has_sentry_key\0\u{3}updated_at\0\u{3}should_archive_sessions_after_merge\0\u{3}serve_script\0\u{3}should_keep_branches_current\0\u{3}can_auto_delete_branches\0\u{3}can_auto_rotate\0\u{3}is_trusted\0\u{3}sealed_body\0\u{3}default_subagent_pool\0\u{4}\u{3}should_archive_sessions_after_pr_close\0\u{3}should_archive_idle_sessions\0\u{3}should_copy_env_files\0\u{b}mark_color\0\u{b}mark_icon\0\u{c}\u{14}\u{1}\u{c}\u{15}\u{1}")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}display_name\0\u{3}setup_script\0\u{3}merge_strategy\0\u{3}can_auto_merge\0\u{3}can_auto_merge_dependabot\0\u{3}can_auto_repair\0\u{3}sentry_org\0\u{3}has_linear_key\0\u{3}has_sentry_key\0\u{3}updated_at\0\u{3}should_archive_sessions_after_merge\0\u{3}serve_script\0\u{3}should_keep_branches_current\0\u{3}can_auto_delete_branches\0\u{3}can_auto_rotate\0\u{3}is_trusted\0\u{3}sealed_body\0\u{3}default_subagent_pool\0\u{4}\u{3}should_archive_sessions_after_pr_close\0\u{3}should_archive_idle_sessions\0\u{3}should_copy_env_files\0\u{3}look_after_prs\0\u{3}merge_rules\0\u{b}mark_color\0\u{b}mark_icon\0\u{c}\u{14}\u{1}\u{c}\u{15}\u{1}")
 
   fileprivate class _StorageClass {
     var _id: String = String()
@@ -9453,6 +10447,8 @@ nonisolated extension Bossanova_V1_RepoSettings: SwiftProtobuf.Message, SwiftPro
     var _shouldArchiveSessionsAfterPrClose: Bool = false
     var _shouldArchiveIdleSessions: Bool = false
     var _shouldCopyEnvFiles: Bool = false
+    var _lookAfterPrs: Bossanova_V1_LookAfterPRs? = nil
+    var _mergeRules: Bossanova_V1_MergeRules? = nil
     var _sentryOrg: String = String()
     var _hasLinearKey_p: Bool = false
     var _hasSentryKey_p: Bool = false
@@ -9485,6 +10481,8 @@ nonisolated extension Bossanova_V1_RepoSettings: SwiftProtobuf.Message, SwiftPro
       _shouldArchiveSessionsAfterPrClose = source._shouldArchiveSessionsAfterPrClose
       _shouldArchiveIdleSessions = source._shouldArchiveIdleSessions
       _shouldCopyEnvFiles = source._shouldCopyEnvFiles
+      _lookAfterPrs = source._lookAfterPrs
+      _mergeRules = source._mergeRules
       _sentryOrg = source._sentryOrg
       _hasLinearKey_p = source._hasLinearKey_p
       _hasSentryKey_p = source._hasSentryKey_p
@@ -9536,6 +10534,8 @@ nonisolated extension Bossanova_V1_RepoSettings: SwiftProtobuf.Message, SwiftPro
         case 22: try { try decoder.decodeSingularBoolField(value: &_storage._shouldArchiveSessionsAfterPrClose) }()
         case 23: try { try decoder.decodeSingularBoolField(value: &_storage._shouldArchiveIdleSessions) }()
         case 24: try { try decoder.decodeSingularBoolField(value: &_storage._shouldCopyEnvFiles) }()
+        case 25: try { try decoder.decodeSingularMessageField(value: &_storage._lookAfterPrs) }()
+        case 26: try { try decoder.decodeSingularMessageField(value: &_storage._mergeRules) }()
         default: break
         }
       }
@@ -9614,6 +10614,12 @@ nonisolated extension Bossanova_V1_RepoSettings: SwiftProtobuf.Message, SwiftPro
       if _storage._shouldCopyEnvFiles != false {
         try visitor.visitSingularBoolField(value: _storage._shouldCopyEnvFiles, fieldNumber: 24)
       }
+      try { if let v = _storage._lookAfterPrs {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 25)
+      } }()
+      try { if let v = _storage._mergeRules {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 26)
+      } }()
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -9634,6 +10640,8 @@ nonisolated extension Bossanova_V1_RepoSettings: SwiftProtobuf.Message, SwiftPro
         if _storage._shouldArchiveSessionsAfterPrClose != rhs_storage._shouldArchiveSessionsAfterPrClose {return false}
         if _storage._shouldArchiveIdleSessions != rhs_storage._shouldArchiveIdleSessions {return false}
         if _storage._shouldCopyEnvFiles != rhs_storage._shouldCopyEnvFiles {return false}
+        if _storage._lookAfterPrs != rhs_storage._lookAfterPrs {return false}
+        if _storage._mergeRules != rhs_storage._mergeRules {return false}
         if _storage._sentryOrg != rhs_storage._sentryOrg {return false}
         if _storage._hasLinearKey_p != rhs_storage._hasLinearKey_p {return false}
         if _storage._hasSentryKey_p != rhs_storage._hasSentryKey_p {return false}
@@ -9785,7 +10793,7 @@ nonisolated extension Bossanova_V1_ArchiveRefusal: SwiftProtobuf.Message, SwiftP
 
 nonisolated extension Bossanova_V1_Session: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Session"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}repo_id\0\u{1}title\0\u{1}plan\0\u{3}worktree_path\0\u{3}branch_name\0\u{3}base_branch\0\u{1}state\0\u{3}agent_session_id\0\u{3}pr_number\0\u{3}pr_url\0\u{3}last_check_state\0\u{3}is_automation_enabled\0\u{3}attempt_count\0\u{3}blocked_reason\0\u{3}archived_at\0\u{3}created_at\0\u{3}updated_at\0\u{3}repo_display_name\0\u{3}display_status\0\u{3}display_has_failures\0\u{3}attention_status\0\u{3}display_has_changes_requested\0\u{3}display_is_repairing\0\u{3}workflow_display_status\0\u{3}workflow_display_leg\0\u{3}workflow_display_max_legs\0\u{3}has_active_chat\0\u{3}tracker_id\0\u{3}tracker_url\0\u{3}tmux_session_name\0\u{3}pr_display_head_sha\0\u{3}display_label\0\u{3}display_intent\0\u{3}display_spinner\0\u{3}transferring_to\0\u{3}transferring_from\0\u{3}agent_name\0\u{3}last_repair_started_at\0\u{3}last_repair_runner_error\0\u{3}last_repair_exit_error\0\u{3}last_repair_attempt_count\0\u{3}last_chat_activity_at\0\u{3}last_repair_head_sha\0\u{3}last_repair_display_status\0\u{3}repo_origin_url\0\u{3}last_repair_review_fingerprint\0\u{3}display_setting_up\0\u{3}repo_can_auto_repair\0\u{3}setup_error\0\u{3}last_repair_blocked_reason\0\u{3}last_repair_blocked_at\0\u{3}repair_active\0\u{3}pr_mergeable\0\u{3}merge_block\0\u{3}last_agent_activity_at\0\u{3}account_id\0\u{3}account_label\0\u{3}rotation_events\0\u{3}display_merging\0\u{3}repo_should_archive_sessions_after_merge\0\u{3}archive_pending\0\u{3}http_endpoints\0\u{3}repair_stalled_at\0\u{3}last_check_state_observed\0\u{3}last_check_state_head_sha\0\u{3}last_check_state_at\0\u{3}state_entered_at\0\u{3}effective_model\0\u{3}effective_effort\0\u{3}organization_id\0\u{3}owner_user_id\0\u{3}owner_display_name\0\u{3}list_rank\0\u{3}is_waiting_demoted\0\u{3}has_build_receipt\0\u{3}is_ready_over_waiting\0\u{1}attention\0\u{3}is_working_over_waiting\0\u{3}last_repair_base_sha\0\u{3}verify_park_codes\0\u{3}is_verify_only\0\u{3}merged_confidence_level\0\u{3}pr_added_line_count\0\u{3}pr_deleted_line_count\0\u{3}pr_changed_file_count\0\u{3}pr_proof_digest\0\u{3}tracker_rank\0\u{3}pr_proof_url\0\u{3}pr_proof_head_sha\0\u{3}cloud_control\0\u{3}pr_base_branch\0\u{3}repo_default_branch\0\u{3}pr_stacked_on\0\u{3}verify_park\0\u{3}pr_proof_summary\0\u{3}service_links\0\u{3}caller_snooze\0\u{3}daemon_id\0\u{3}chat_count\0\u{3}working_chat_count\0\u{3}has_serve_command\0\u{3}is_serve_running\0\u{3}serve_error\0\u{1}labels\0\u{3}pr_author_login\0\u{3}pr_target_branch\0\u{3}pr_head_proof_confidence\0\u{3}pr_proof_page_problem\0\u{3}policy_ref\0\u{3}repair_queued_at\0\u{3}sealed_body\0\u{3}is_orchestrator\0\u{3}subagent_pool\0\u{3}subagent_model\0\u{3}parent_session_id\0\u{3}parent_tracker_id\0\u{4}\u{3}parent_archived_merged_count\0\u{3}auto_archive_reason\0\u{3}auto_archive_hold\0\u{3}human_tasks\0\u{3}human_task_asks\0\u{3}caller_user_id\0\u{3}open_human_task_asks\0\u{3}split_from_session_id\0\u{3}same_code\0\u{1}move\0\u{b}repo_mark_color\0\u{b}repo_mark_icon\0\u{c}v\u{1}\u{1}\u{c}w\u{1}\u{1}")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}repo_id\0\u{1}title\0\u{1}plan\0\u{3}worktree_path\0\u{3}branch_name\0\u{3}base_branch\0\u{1}state\0\u{3}agent_session_id\0\u{3}pr_number\0\u{3}pr_url\0\u{3}last_check_state\0\u{3}is_automation_enabled\0\u{3}attempt_count\0\u{3}blocked_reason\0\u{3}archived_at\0\u{3}created_at\0\u{3}updated_at\0\u{3}repo_display_name\0\u{3}display_status\0\u{3}display_has_failures\0\u{3}attention_status\0\u{3}display_has_changes_requested\0\u{3}display_is_repairing\0\u{3}workflow_display_status\0\u{3}workflow_display_leg\0\u{3}workflow_display_max_legs\0\u{3}has_active_chat\0\u{3}tracker_id\0\u{3}tracker_url\0\u{3}tmux_session_name\0\u{3}pr_display_head_sha\0\u{3}display_label\0\u{3}display_intent\0\u{3}display_spinner\0\u{3}transferring_to\0\u{3}transferring_from\0\u{3}agent_name\0\u{3}last_repair_started_at\0\u{3}last_repair_runner_error\0\u{3}last_repair_exit_error\0\u{3}last_repair_attempt_count\0\u{3}last_chat_activity_at\0\u{3}last_repair_head_sha\0\u{3}last_repair_display_status\0\u{3}repo_origin_url\0\u{3}last_repair_review_fingerprint\0\u{3}display_setting_up\0\u{3}repo_can_auto_repair\0\u{3}setup_error\0\u{3}last_repair_blocked_reason\0\u{3}last_repair_blocked_at\0\u{3}repair_active\0\u{3}pr_mergeable\0\u{3}merge_block\0\u{3}last_agent_activity_at\0\u{3}account_id\0\u{3}account_label\0\u{3}rotation_events\0\u{3}display_merging\0\u{3}repo_should_archive_sessions_after_merge\0\u{3}archive_pending\0\u{3}http_endpoints\0\u{3}repair_stalled_at\0\u{3}last_check_state_observed\0\u{3}last_check_state_head_sha\0\u{3}last_check_state_at\0\u{3}state_entered_at\0\u{3}effective_model\0\u{3}effective_effort\0\u{3}organization_id\0\u{3}owner_user_id\0\u{3}owner_display_name\0\u{3}list_rank\0\u{3}is_waiting_demoted\0\u{3}has_build_receipt\0\u{3}is_ready_over_waiting\0\u{1}attention\0\u{3}is_working_over_waiting\0\u{3}last_repair_base_sha\0\u{3}verify_park_codes\0\u{3}is_verify_only\0\u{3}merged_confidence_level\0\u{3}pr_added_line_count\0\u{3}pr_deleted_line_count\0\u{3}pr_changed_file_count\0\u{3}pr_proof_digest\0\u{3}tracker_rank\0\u{3}pr_proof_url\0\u{3}pr_proof_head_sha\0\u{3}cloud_control\0\u{3}pr_base_branch\0\u{3}repo_default_branch\0\u{3}pr_stacked_on\0\u{3}verify_park\0\u{3}pr_proof_summary\0\u{3}service_links\0\u{3}caller_snooze\0\u{3}daemon_id\0\u{3}chat_count\0\u{3}working_chat_count\0\u{3}has_serve_command\0\u{3}is_serve_running\0\u{3}serve_error\0\u{1}labels\0\u{3}pr_author_login\0\u{3}pr_target_branch\0\u{3}pr_head_proof_confidence\0\u{3}pr_proof_page_problem\0\u{3}policy_ref\0\u{3}repair_queued_at\0\u{3}sealed_body\0\u{3}is_orchestrator\0\u{3}subagent_pool\0\u{3}subagent_model\0\u{3}parent_session_id\0\u{3}parent_tracker_id\0\u{4}\u{3}parent_archived_merged_count\0\u{3}auto_archive_reason\0\u{3}auto_archive_hold\0\u{3}human_tasks\0\u{3}human_task_asks\0\u{3}caller_user_id\0\u{3}open_human_task_asks\0\u{3}split_from_session_id\0\u{3}same_code\0\u{1}move\0\u{3}is_opened_outside\0\u{3}pr_builder\0\u{b}repo_mark_color\0\u{b}repo_mark_icon\0\u{c}v\u{1}\u{1}\u{c}w\u{1}\u{1}")
 
   fileprivate class _StorageClass {
     var _id: String = String()
@@ -9915,6 +10923,8 @@ nonisolated extension Bossanova_V1_Session: SwiftProtobuf.Message, SwiftProtobuf
     var _splitFromSessionID: String? = nil
     var _sameCode: Bossanova_V1_SameCode? = nil
     var _move: Bossanova_V1_SessionMove? = nil
+    var _isOpenedOutside: Bool = false
+    var _prBuilder: Bossanova_V1_PRBuilder? = nil
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -10052,6 +11062,8 @@ nonisolated extension Bossanova_V1_Session: SwiftProtobuf.Message, SwiftProtobuf
       _splitFromSessionID = source._splitFromSessionID
       _sameCode = source._sameCode
       _move = source._move
+      _isOpenedOutside = source._isOpenedOutside
+      _prBuilder = source._prBuilder
     }
   }
 
@@ -10197,6 +11209,8 @@ nonisolated extension Bossanova_V1_Session: SwiftProtobuf.Message, SwiftProtobuf
         case 127: try { try decoder.decodeSingularStringField(value: &_storage._splitFromSessionID) }()
         case 128: try { try decoder.decodeSingularMessageField(value: &_storage._sameCode) }()
         case 129: try { try decoder.decodeSingularMessageField(value: &_storage._move) }()
+        case 130: try { try decoder.decodeSingularBoolField(value: &_storage._isOpenedOutside) }()
+        case 131: try { try decoder.decodeSingularMessageField(value: &_storage._prBuilder) }()
         default: break
         }
       }
@@ -10590,6 +11604,12 @@ nonisolated extension Bossanova_V1_Session: SwiftProtobuf.Message, SwiftProtobuf
       try { if let v = _storage._move {
         try visitor.visitSingularMessageField(value: v, fieldNumber: 129)
       } }()
+      if _storage._isOpenedOutside != false {
+        try visitor.visitSingularBoolField(value: _storage._isOpenedOutside, fieldNumber: 130)
+      }
+      try { if let v = _storage._prBuilder {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 131)
+      } }()
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -10726,10 +11746,66 @@ nonisolated extension Bossanova_V1_Session: SwiftProtobuf.Message, SwiftProtobuf
         if _storage._splitFromSessionID != rhs_storage._splitFromSessionID {return false}
         if _storage._sameCode != rhs_storage._sameCode {return false}
         if _storage._move != rhs_storage._move {return false}
+        if _storage._isOpenedOutside != rhs_storage._isOpenedOutside {return false}
+        if _storage._prBuilder != rhs_storage._prBuilder {return false}
         return true
       }
       if !storagesAreEqual {return false}
     }
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Bossanova_V1_PRBuilder: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".PRBuilder"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}session_id\0\u{3}agent_session_id\0\u{3}session_title\0\u{3}chat_title\0\u{3}finished_at\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.sessionID) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.agentSessionID) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.sessionTitle) }()
+      case 4: try { try decoder.decodeSingularStringField(value: &self.chatTitle) }()
+      case 5: try { try decoder.decodeSingularMessageField(value: &self._finishedAt) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if !self.sessionID.isEmpty {
+      try visitor.visitSingularStringField(value: self.sessionID, fieldNumber: 1)
+    }
+    if !self.agentSessionID.isEmpty {
+      try visitor.visitSingularStringField(value: self.agentSessionID, fieldNumber: 2)
+    }
+    if !self.sessionTitle.isEmpty {
+      try visitor.visitSingularStringField(value: self.sessionTitle, fieldNumber: 3)
+    }
+    if !self.chatTitle.isEmpty {
+      try visitor.visitSingularStringField(value: self.chatTitle, fieldNumber: 4)
+    }
+    try { if let v = self._finishedAt {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 5)
+    } }()
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Bossanova_V1_PRBuilder, rhs: Bossanova_V1_PRBuilder) -> Bool {
+    if lhs.sessionID != rhs.sessionID {return false}
+    if lhs.agentSessionID != rhs.agentSessionID {return false}
+    if lhs.sessionTitle != rhs.sessionTitle {return false}
+    if lhs.chatTitle != rhs.chatTitle {return false}
+    if lhs._finishedAt != rhs._finishedAt {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -13427,7 +14503,7 @@ nonisolated extension Bossanova_V1_GitHubCallback: SwiftProtobuf.Message, SwiftP
 
 nonisolated extension Bossanova_V1_AgentAccount: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".AgentAccount"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{1}provider\0\u{1}label\0\u{2}\u{2}status\0\u{1}priority\0\u{3}cooldown_until\0\u{3}last_used_at\0\u{1}health\0\u{1}tier\0\u{3}allowed_models\0\u{3}last_test_ok_at\0\u{3}last_test_error\0\u{3}created_at\0\u{3}updated_at\0\u{1}usage\0\u{3}auth_check\0\u{1}identity\0\u{3}synced_agent_account_id\0\u{3}sync_version\0\u{3}synced_credential_version\0\u{3}credential_sync_block_reason\0\u{3}normalized_label_hash\0\u{3}sealed_body\0\u{3}synced_label_sealed_body\0\u{3}reported_label_sealed_body\0\u{3}upstream_name\0\u{3}upstream_base_url\0\u{3}credential_sync_hold_reason\0\u{b}email\0\u{c}\u{4}\u{1}")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{1}provider\0\u{1}label\0\u{2}\u{2}status\0\u{1}priority\0\u{3}cooldown_until\0\u{3}last_used_at\0\u{1}health\0\u{1}tier\0\u{3}allowed_models\0\u{3}last_test_ok_at\0\u{3}last_test_error\0\u{3}created_at\0\u{3}updated_at\0\u{1}usage\0\u{3}auth_check\0\u{1}identity\0\u{3}synced_agent_account_id\0\u{3}sync_version\0\u{3}synced_credential_version\0\u{3}credential_sync_block_reason\0\u{3}normalized_label_hash\0\u{3}sealed_body\0\u{3}synced_label_sealed_body\0\u{3}reported_label_sealed_body\0\u{3}upstream_name\0\u{3}upstream_base_url\0\u{3}credential_sync_hold_reason\0\u{3}plan_left\0\u{b}email\0\u{c}\u{4}\u{1}")
 
   fileprivate class _StorageClass {
     var _id: String = String()
@@ -13458,6 +14534,7 @@ nonisolated extension Bossanova_V1_AgentAccount: SwiftProtobuf.Message, SwiftPro
     var _upstreamName: String = String()
     var _upstreamBaseURL: String = String()
     var _credentialSyncHoldReason: String = String()
+    var _planLeft: Bossanova_V1_PlanLeft? = nil
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -13496,6 +14573,7 @@ nonisolated extension Bossanova_V1_AgentAccount: SwiftProtobuf.Message, SwiftPro
       _upstreamName = source._upstreamName
       _upstreamBaseURL = source._upstreamBaseURL
       _credentialSyncHoldReason = source._credentialSyncHoldReason
+      _planLeft = source._planLeft
     }
   }
 
@@ -13542,6 +14620,7 @@ nonisolated extension Bossanova_V1_AgentAccount: SwiftProtobuf.Message, SwiftPro
         case 27: try { try decoder.decodeSingularStringField(value: &_storage._upstreamName) }()
         case 28: try { try decoder.decodeSingularStringField(value: &_storage._upstreamBaseURL) }()
         case 29: try { try decoder.decodeSingularStringField(value: &_storage._credentialSyncHoldReason) }()
+        case 30: try { try decoder.decodeSingularMessageField(value: &_storage._planLeft) }()
         default: break
         }
       }
@@ -13638,6 +14717,9 @@ nonisolated extension Bossanova_V1_AgentAccount: SwiftProtobuf.Message, SwiftPro
       if !_storage._credentialSyncHoldReason.isEmpty {
         try visitor.visitSingularStringField(value: _storage._credentialSyncHoldReason, fieldNumber: 29)
       }
+      try { if let v = _storage._planLeft {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 30)
+      } }()
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -13675,10 +14757,195 @@ nonisolated extension Bossanova_V1_AgentAccount: SwiftProtobuf.Message, SwiftPro
         if _storage._upstreamName != rhs_storage._upstreamName {return false}
         if _storage._upstreamBaseURL != rhs_storage._upstreamBaseURL {return false}
         if _storage._credentialSyncHoldReason != rhs_storage._credentialSyncHoldReason {return false}
+        if _storage._planLeft != rhs_storage._planLeft {return false}
         return true
       }
       if !storagesAreEqual {return false}
     }
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Bossanova_V1_PlanLeft: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".PlanLeft"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}resets_at\0\u{3}used_share\0\u{3}kept_share\0\u{1}tickets\0\u{3}is_accepted\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularMessageField(value: &self._resetsAt) }()
+      case 2: try { try decoder.decodeSingularDoubleField(value: &self.usedShare) }()
+      case 3: try { try decoder.decodeSingularDoubleField(value: &self.keptShare) }()
+      case 4: try { try decoder.decodeRepeatedMessageField(value: &self.tickets) }()
+      case 5: try { try decoder.decodeSingularBoolField(value: &self.isAccepted) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    try { if let v = self._resetsAt {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 1)
+    } }()
+    if self.usedShare.bitPattern != 0 {
+      try visitor.visitSingularDoubleField(value: self.usedShare, fieldNumber: 2)
+    }
+    if self.keptShare.bitPattern != 0 {
+      try visitor.visitSingularDoubleField(value: self.keptShare, fieldNumber: 3)
+    }
+    if !self.tickets.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.tickets, fieldNumber: 4)
+    }
+    if self.isAccepted != false {
+      try visitor.visitSingularBoolField(value: self.isAccepted, fieldNumber: 5)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Bossanova_V1_PlanLeft, rhs: Bossanova_V1_PlanLeft) -> Bool {
+    if lhs._resetsAt != rhs._resetsAt {return false}
+    if lhs.usedShare != rhs.usedShare {return false}
+    if lhs.keptShare != rhs.keptShare {return false}
+    if lhs.tickets != rhs.tickets {return false}
+    if lhs.isAccepted != rhs.isAccepted {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Bossanova_V1_PlanLeftTicket: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".PlanLeftTicket"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}ticket_id\0\u{3}repo_id\0\u{3}repo_name\0\u{1}title\0\u{1}url\0\u{1}share\0\u{1}state\0\u{3}session_id\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.ticketID) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.repoID) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.repoName) }()
+      case 4: try { try decoder.decodeSingularStringField(value: &self.title) }()
+      case 5: try { try decoder.decodeSingularStringField(value: &self.url) }()
+      case 6: try { try decoder.decodeSingularDoubleField(value: &self.share) }()
+      case 7: try { try decoder.decodeSingularEnumField(value: &self.state) }()
+      case 8: try { try decoder.decodeSingularStringField(value: &self.sessionID) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.ticketID.isEmpty {
+      try visitor.visitSingularStringField(value: self.ticketID, fieldNumber: 1)
+    }
+    if !self.repoID.isEmpty {
+      try visitor.visitSingularStringField(value: self.repoID, fieldNumber: 2)
+    }
+    if !self.repoName.isEmpty {
+      try visitor.visitSingularStringField(value: self.repoName, fieldNumber: 3)
+    }
+    if !self.title.isEmpty {
+      try visitor.visitSingularStringField(value: self.title, fieldNumber: 4)
+    }
+    if !self.url.isEmpty {
+      try visitor.visitSingularStringField(value: self.url, fieldNumber: 5)
+    }
+    if self.share.bitPattern != 0 {
+      try visitor.visitSingularDoubleField(value: self.share, fieldNumber: 6)
+    }
+    if self.state != .unspecified {
+      try visitor.visitSingularEnumField(value: self.state, fieldNumber: 7)
+    }
+    if !self.sessionID.isEmpty {
+      try visitor.visitSingularStringField(value: self.sessionID, fieldNumber: 8)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Bossanova_V1_PlanLeftTicket, rhs: Bossanova_V1_PlanLeftTicket) -> Bool {
+    if lhs.ticketID != rhs.ticketID {return false}
+    if lhs.repoID != rhs.repoID {return false}
+    if lhs.repoName != rhs.repoName {return false}
+    if lhs.title != rhs.title {return false}
+    if lhs.url != rhs.url {return false}
+    if lhs.share != rhs.share {return false}
+    if lhs.state != rhs.state {return false}
+    if lhs.sessionID != rhs.sessionID {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Bossanova_V1_PlanLeftAnswer: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".PlanLeftAnswer"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}tickets\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeRepeatedMessageField(value: &self.tickets) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.tickets.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.tickets, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Bossanova_V1_PlanLeftAnswer, rhs: Bossanova_V1_PlanLeftAnswer) -> Bool {
+    if lhs.tickets != rhs.tickets {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Bossanova_V1_PlanLeftTicketRef: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".PlanLeftTicketRef"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}ticket_id\0\u{3}repo_id\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.ticketID) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.repoID) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.ticketID.isEmpty {
+      try visitor.visitSingularStringField(value: self.ticketID, fieldNumber: 1)
+    }
+    if !self.repoID.isEmpty {
+      try visitor.visitSingularStringField(value: self.repoID, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Bossanova_V1_PlanLeftTicketRef, rhs: Bossanova_V1_PlanLeftTicketRef) -> Bool {
+    if lhs.ticketID != rhs.ticketID {return false}
+    if lhs.repoID != rhs.repoID {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -15969,7 +17236,7 @@ nonisolated extension Bossanova_V1_AgentModel: SwiftProtobuf.Message, SwiftProto
 
 nonisolated extension Bossanova_V1_DaemonSettings: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".DaemonSettings"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}daemon_name\0\u{3}worktree_base_dir\0\u{3}poll_interval_seconds\0\u{3}should_display_open_ports\0\u{3}is_notifications_enabled\0\u{3}default_agent\0\u{3}is_account_rotation_enabled\0\u{3}is_proof_pages_enabled\0\u{3}has_own_proof_bucket\0\u{3}is_error_tracking_enabled\0\u{3}is_event_tracing_enabled\0\u{3}cloud_control\0\u{1}agents\0\u{3}is_encryption_required\0\u{3}sleep_target_daemon_id\0\u{3}should_keep_copy_ready\0\u{3}should_come_back\0\u{3}is_sleep_supported\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}daemon_name\0\u{3}worktree_base_dir\0\u{3}poll_interval_seconds\0\u{3}should_display_open_ports\0\u{3}is_notifications_enabled\0\u{3}default_agent\0\u{3}is_account_rotation_enabled\0\u{3}is_proof_pages_enabled\0\u{3}has_own_proof_bucket\0\u{3}is_error_tracking_enabled\0\u{3}is_event_tracing_enabled\0\u{3}cloud_control\0\u{1}agents\0\u{3}is_encryption_required\0\u{3}sleep_target_daemon_id\0\u{3}should_keep_copy_ready\0\u{3}should_come_back\0\u{3}is_sleep_supported\0\u{3}should_offer_plan_left\0\u{3}plan_left_keep_percent\0\u{3}plan_left_start_seconds\0\u{3}plan_left_max_waiting_pr_count\0")
 
   fileprivate class _StorageClass {
     var _daemonName: String = String()
@@ -15990,6 +17257,10 @@ nonisolated extension Bossanova_V1_DaemonSettings: SwiftProtobuf.Message, SwiftP
     var _shouldKeepCopyReady: Bool = false
     var _shouldComeBack: Bool = false
     var _isSleepSupported: Bool = false
+    var _shouldOfferPlanLeft: Bool = false
+    var _planLeftKeepPercent: Int32 = 0
+    var _planLeftStartSeconds: Int32 = 0
+    var _planLeftMaxWaitingPrCount: Int32 = 0
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -16018,6 +17289,10 @@ nonisolated extension Bossanova_V1_DaemonSettings: SwiftProtobuf.Message, SwiftP
       _shouldKeepCopyReady = source._shouldKeepCopyReady
       _shouldComeBack = source._shouldComeBack
       _isSleepSupported = source._isSleepSupported
+      _shouldOfferPlanLeft = source._shouldOfferPlanLeft
+      _planLeftKeepPercent = source._planLeftKeepPercent
+      _planLeftStartSeconds = source._planLeftStartSeconds
+      _planLeftMaxWaitingPrCount = source._planLeftMaxWaitingPrCount
     }
   }
 
@@ -16054,6 +17329,10 @@ nonisolated extension Bossanova_V1_DaemonSettings: SwiftProtobuf.Message, SwiftP
         case 16: try { try decoder.decodeSingularBoolField(value: &_storage._shouldKeepCopyReady) }()
         case 17: try { try decoder.decodeSingularBoolField(value: &_storage._shouldComeBack) }()
         case 18: try { try decoder.decodeSingularBoolField(value: &_storage._isSleepSupported) }()
+        case 19: try { try decoder.decodeSingularBoolField(value: &_storage._shouldOfferPlanLeft) }()
+        case 20: try { try decoder.decodeSingularInt32Field(value: &_storage._planLeftKeepPercent) }()
+        case 21: try { try decoder.decodeSingularInt32Field(value: &_storage._planLeftStartSeconds) }()
+        case 22: try { try decoder.decodeSingularInt32Field(value: &_storage._planLeftMaxWaitingPrCount) }()
         default: break
         }
       }
@@ -16116,6 +17395,18 @@ nonisolated extension Bossanova_V1_DaemonSettings: SwiftProtobuf.Message, SwiftP
       if _storage._isSleepSupported != false {
         try visitor.visitSingularBoolField(value: _storage._isSleepSupported, fieldNumber: 18)
       }
+      if _storage._shouldOfferPlanLeft != false {
+        try visitor.visitSingularBoolField(value: _storage._shouldOfferPlanLeft, fieldNumber: 19)
+      }
+      if _storage._planLeftKeepPercent != 0 {
+        try visitor.visitSingularInt32Field(value: _storage._planLeftKeepPercent, fieldNumber: 20)
+      }
+      if _storage._planLeftStartSeconds != 0 {
+        try visitor.visitSingularInt32Field(value: _storage._planLeftStartSeconds, fieldNumber: 21)
+      }
+      if _storage._planLeftMaxWaitingPrCount != 0 {
+        try visitor.visitSingularInt32Field(value: _storage._planLeftMaxWaitingPrCount, fieldNumber: 22)
+      }
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -16143,6 +17434,10 @@ nonisolated extension Bossanova_V1_DaemonSettings: SwiftProtobuf.Message, SwiftP
         if _storage._shouldKeepCopyReady != rhs_storage._shouldKeepCopyReady {return false}
         if _storage._shouldComeBack != rhs_storage._shouldComeBack {return false}
         if _storage._isSleepSupported != rhs_storage._isSleepSupported {return false}
+        if _storage._shouldOfferPlanLeft != rhs_storage._shouldOfferPlanLeft {return false}
+        if _storage._planLeftKeepPercent != rhs_storage._planLeftKeepPercent {return false}
+        if _storage._planLeftStartSeconds != rhs_storage._planLeftStartSeconds {return false}
+        if _storage._planLeftMaxWaitingPrCount != rhs_storage._planLeftMaxWaitingPrCount {return false}
         return true
       }
       if !storagesAreEqual {return false}
@@ -16398,7 +17693,7 @@ nonisolated extension Bossanova_V1_DaemonSoftware: SwiftProtobuf.Message, SwiftP
 
 nonisolated extension Bossanova_V1_DaemonSettingsUpdate: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".DaemonSettingsUpdate"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}daemon_name\0\u{3}worktree_base_dir\0\u{3}poll_interval_seconds\0\u{3}should_display_open_ports\0\u{3}is_notifications_enabled\0\u{3}default_agent\0\u{3}is_account_rotation_enabled\0\u{3}is_proof_pages_enabled\0\u{3}is_error_tracking_enabled\0\u{3}is_event_tracing_enabled\0\u{1}agents\0\u{3}is_encryption_required\0\u{3}trusted_organization_roster_head\0\u{3}sleep_target_daemon_id\0\u{3}should_keep_copy_ready\0\u{3}should_come_back\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}daemon_name\0\u{3}worktree_base_dir\0\u{3}poll_interval_seconds\0\u{3}should_display_open_ports\0\u{3}is_notifications_enabled\0\u{3}default_agent\0\u{3}is_account_rotation_enabled\0\u{3}is_proof_pages_enabled\0\u{3}is_error_tracking_enabled\0\u{3}is_event_tracing_enabled\0\u{1}agents\0\u{3}is_encryption_required\0\u{3}trusted_organization_roster_head\0\u{3}sleep_target_daemon_id\0\u{3}should_keep_copy_ready\0\u{3}should_come_back\0\u{3}should_offer_plan_left\0\u{3}plan_left_keep_percent\0\u{3}plan_left_start_seconds\0\u{3}plan_left_max_waiting_pr_count\0")
 
   fileprivate class _StorageClass {
     var _daemonName: String? = nil
@@ -16417,6 +17712,10 @@ nonisolated extension Bossanova_V1_DaemonSettingsUpdate: SwiftProtobuf.Message, 
     var _sleepTargetDaemonID: String? = nil
     var _shouldKeepCopyReady: Bool? = nil
     var _shouldComeBack: Bool? = nil
+    var _shouldOfferPlanLeft: Bool? = nil
+    var _planLeftKeepPercent: Int32? = nil
+    var _planLeftStartSeconds: Int32? = nil
+    var _planLeftMaxWaitingPrCount: Int32? = nil
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -16443,6 +17742,10 @@ nonisolated extension Bossanova_V1_DaemonSettingsUpdate: SwiftProtobuf.Message, 
       _sleepTargetDaemonID = source._sleepTargetDaemonID
       _shouldKeepCopyReady = source._shouldKeepCopyReady
       _shouldComeBack = source._shouldComeBack
+      _shouldOfferPlanLeft = source._shouldOfferPlanLeft
+      _planLeftKeepPercent = source._planLeftKeepPercent
+      _planLeftStartSeconds = source._planLeftStartSeconds
+      _planLeftMaxWaitingPrCount = source._planLeftMaxWaitingPrCount
     }
   }
 
@@ -16477,6 +17780,10 @@ nonisolated extension Bossanova_V1_DaemonSettingsUpdate: SwiftProtobuf.Message, 
         case 14: try { try decoder.decodeSingularStringField(value: &_storage._sleepTargetDaemonID) }()
         case 15: try { try decoder.decodeSingularBoolField(value: &_storage._shouldKeepCopyReady) }()
         case 16: try { try decoder.decodeSingularBoolField(value: &_storage._shouldComeBack) }()
+        case 17: try { try decoder.decodeSingularBoolField(value: &_storage._shouldOfferPlanLeft) }()
+        case 18: try { try decoder.decodeSingularInt32Field(value: &_storage._planLeftKeepPercent) }()
+        case 19: try { try decoder.decodeSingularInt32Field(value: &_storage._planLeftStartSeconds) }()
+        case 20: try { try decoder.decodeSingularInt32Field(value: &_storage._planLeftMaxWaitingPrCount) }()
         default: break
         }
       }
@@ -16537,6 +17844,18 @@ nonisolated extension Bossanova_V1_DaemonSettingsUpdate: SwiftProtobuf.Message, 
       try { if let v = _storage._shouldComeBack {
         try visitor.visitSingularBoolField(value: v, fieldNumber: 16)
       } }()
+      try { if let v = _storage._shouldOfferPlanLeft {
+        try visitor.visitSingularBoolField(value: v, fieldNumber: 17)
+      } }()
+      try { if let v = _storage._planLeftKeepPercent {
+        try visitor.visitSingularInt32Field(value: v, fieldNumber: 18)
+      } }()
+      try { if let v = _storage._planLeftStartSeconds {
+        try visitor.visitSingularInt32Field(value: v, fieldNumber: 19)
+      } }()
+      try { if let v = _storage._planLeftMaxWaitingPrCount {
+        try visitor.visitSingularInt32Field(value: v, fieldNumber: 20)
+      } }()
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -16562,6 +17881,10 @@ nonisolated extension Bossanova_V1_DaemonSettingsUpdate: SwiftProtobuf.Message, 
         if _storage._sleepTargetDaemonID != rhs_storage._sleepTargetDaemonID {return false}
         if _storage._shouldKeepCopyReady != rhs_storage._shouldKeepCopyReady {return false}
         if _storage._shouldComeBack != rhs_storage._shouldComeBack {return false}
+        if _storage._shouldOfferPlanLeft != rhs_storage._shouldOfferPlanLeft {return false}
+        if _storage._planLeftKeepPercent != rhs_storage._planLeftKeepPercent {return false}
+        if _storage._planLeftStartSeconds != rhs_storage._planLeftStartSeconds {return false}
+        if _storage._planLeftMaxWaitingPrCount != rhs_storage._planLeftMaxWaitingPrCount {return false}
         return true
       }
       if !storagesAreEqual {return false}

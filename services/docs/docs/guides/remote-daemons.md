@@ -18,7 +18,7 @@ Agents can run on a fast desktop, a Mac mini in the corner or a server, while yo
 2. Run `boss login` there, or sign in to its Mac app.
 3. [Approve it](/computers/devices) when you are asked.
 
-Its sessions then appear in your list. Two computers are free, and [Cloud](/computers/plans) has no limit.
+With [Cloud](/computers/plans), its sessions then appear in your list. The free plan shows one computer at a time, and you can [switch](/computers/plans#second-computer).
 
 <Screenshot src="computers" alt="The list of computers with their state and version" />
 

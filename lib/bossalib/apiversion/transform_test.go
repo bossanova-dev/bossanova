@@ -4109,43 +4109,31 @@ func abandonedCheckoutStatusResponses() []struct {
 		(&pb.CloudAccessStatus{}).ProtoReflect().Descriptor().FullName(),
 		"OrchestratorService",
 	) {
+		var build func(*pb.CloudAccessStatus) any
 		switch procedure {
 		case bossanovav1connect.OrchestratorServiceGetCloudAccessStatusProcedure:
-			cases = append(cases, responseCase{
-				name:   "GetCloudAccessStatus",
-				method: procedure,
-				build: func(st *pb.CloudAccessStatus) any {
-					return &pb.GetCloudAccessStatusResponse{Status: st}
-				},
-				status: func(msg any) *pb.CloudAccessStatus {
-					return msg.(*pb.GetCloudAccessStatusResponse).GetStatus()
-				},
-			})
+			build = func(st *pb.CloudAccessStatus) any { return &pb.GetCloudAccessStatusResponse{Status: st} }
 		case bossanovav1connect.OrchestratorServiceCreateCheckoutSessionProcedure:
-			cases = append(cases, responseCase{
-				name:   "CreateCheckoutSession",
-				method: procedure,
-				build: func(st *pb.CloudAccessStatus) any {
-					return &pb.CreateCheckoutSessionResponse{Url: "https://checkout.stripe.test/c/sess_1", Status: st}
-				},
-				status: func(msg any) *pb.CloudAccessStatus {
-					return msg.(*pb.CreateCheckoutSessionResponse).GetStatus()
-				},
-			})
+			build = func(st *pb.CloudAccessStatus) any {
+				return &pb.CreateCheckoutSessionResponse{Url: "https://checkout.stripe.test/c/sess_1", Status: st}
+			}
 		case bossanovav1connect.OrchestratorServiceRefreshCloudEntitlementsProcedure:
-			cases = append(cases, responseCase{
-				name:   "RefreshCloudEntitlements",
-				method: procedure,
-				build: func(st *pb.CloudAccessStatus) any {
-					return &pb.RefreshCloudEntitlementsResponse{Status: st}
-				},
-				status: func(msg any) *pb.CloudAccessStatus {
-					return msg.(*pb.RefreshCloudEntitlementsResponse).GetStatus()
-				},
-			})
+			build = func(st *pb.CloudAccessStatus) any { return &pb.RefreshCloudEntitlementsResponse{Status: st} }
+		case bossanovav1connect.OrchestratorServiceTakeFreeClientPlaceProcedure:
+			build = func(st *pb.CloudAccessStatus) any { return &pb.TakeFreeClientPlaceResponse{Status: st} }
+		case bossanovav1connect.OrchestratorServiceTakeFreeDaemonPlaceProcedure:
+			build = func(st *pb.CloudAccessStatus) any { return &pb.TakeFreeDaemonPlaceResponse{Status: st} }
 		default:
 			panic("unhandled CloudAccessStatus carrier procedure " + procedure)
 		}
+		cases = append(cases, responseCase{
+			name:   procedure[strings.LastIndex(procedure, "/")+1:],
+			method: procedure,
+			build:  build,
+			status: func(msg any) *pb.CloudAccessStatus {
+				return msg.(interface{ GetStatus() *pb.CloudAccessStatus }).GetStatus()
+			},
+		})
 	}
 	return cases
 }

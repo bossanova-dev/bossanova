@@ -340,6 +340,9 @@ type streamAuthAdapter struct {
 	// with the reactive tryReRegister path, so login and auth-failure
 	// recovery never double-register. Nil in local-only mode.
 	reRegister func(context.Context) (string, error)
+	// takePlace registers for a person who asked for this machine to take the
+	// free plan's place. Nil in the login unit tests.
+	takePlace func(context.Context) (string, error)
 	// githubCredentials is reset on logout and on every login, so no GitHub
 	// installation token minted for the previous sign-in outlives it. Nil
 	// in the login unit tests.
@@ -525,8 +528,9 @@ func (a *streamAuthAdapter) NotifyLogin(ctx context.Context, _ []string) (server
 	if refusal, ok := freetier.Refusal(registerErr); ok {
 		// The login worked; only the free plan's places are taken.
 		return server.LoginVerdict{
-			Outcome:        server.LoginOutcomeDaemonLimitReached,
-			MaxDaemonCount: refusal.GetMaxDaemonCount(),
+			Outcome:             server.LoginOutcomeDaemonLimitReached,
+			MaxDaemonCount:      refusal.GetMaxDaemonCount(),
+			PlaceHolderHostname: freetier.PlaceHolder(refusal),
 		}, nil
 	}
 	if registerErr != nil {
@@ -583,6 +587,7 @@ func (a *streamAuthAdapter) AuthState(_ context.Context) server.DaemonAuthState 
 		state.Connected = snap.Connected
 		state.AuthFailingSince = snap.AuthFailingSince
 		state.MaxDaemonCount = snap.MaxDaemonCount
+		state.PlaceHolderHostname = snap.PlaceHolderHostname
 	}
 	return state
 }
@@ -620,6 +625,23 @@ func (a *streamAuthAdapter) NotifyLogout(ctx context.Context) bool {
 		return true
 	}
 	return false
+}
+
+// TakeFreePlace registers this machine in place of the one that holds the free
+// plan's place, and reconnects at once.
+func (a *streamAuthAdapter) TakeFreePlace(ctx context.Context) error {
+	if a.takePlace == nil || a.authState != nil && a.authState.NeedsLogin() {
+		return server.ErrNotSignedIn
+	}
+	regCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	if _, err := a.takePlace(regCtx); err != nil {
+		return err
+	}
+	if a.streamClient != nil {
+		a.streamClient.Reconnect()
+	}
+	return nil
 }
 
 func (a *streamAuthAdapter) logoutCount() int {

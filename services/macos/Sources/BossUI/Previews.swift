@@ -431,6 +431,26 @@ public struct DeviceEnrolPreview: View {
   }
 }
 
+/// The merge order, or the sheet that moves a session, as either stands over the window.
+public struct StackSheetPreview: View {
+  let model: AppModel
+  let moving: Session?
+  public init(model: AppModel, moving: Session?) { (self.model, self.moving) = (model, moving) }
+
+  public var body: some View {
+    let shape = RoundedRectangle(cornerRadius: Scale.rPanel)
+    Group {
+      if let moving { MoveSessionView(session: moving, model: model) } else { MergeOrderView(model: model) }
+    }
+    .background(Palette.content)
+    .clipShape(shape)
+    .overlay(shape.strokeBorder(Token.ring, lineWidth: Scale.strokeHair))
+    .shadow(color: Palette.cardShadow, radius: 10, y: 4)
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .background(Palette.content)
+  }
+}
+
 public struct DeviceJoinPreview: View {
   let model: AppModel
   public init(model: AppModel) { self.model = model }

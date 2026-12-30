@@ -16,8 +16,9 @@ struct MachinesPage: View {
   @SharedReader(.machines) var allMachines
   @State var query = ""
   @State var opened: String?
-  /// The free plan's machine limit while the cloud is refusing this Mac.
-  @State var refusedMachineLimit: Int?
+  /// Why the cloud is refusing this Mac, while it is.
+  @State var refusal: FreePlanRefusal?
+  @State var isTakingPlace = false
   /// The registered machines that are not connected; listed outside an organization only, since
   /// a registration does not name one here.
   @State var offline: [Machine] = []
@@ -64,9 +65,21 @@ struct MachinesPage: View {
   /// clears on its own, and a machine that went off line shows as such.
   func followMachineAdmission() async {
     while !Task.isCancelled {
-      refusedMachineLimit = (try? await model.thisMachine.refusedMachineLimit()) ?? nil
+      refusal = (try? await model.thisMachine.freePlanRefusal()) ?? nil
       await readOffline()
       try? await Task.sleep(for: .seconds(15))
+    }
+  }
+
+  func takePlace() {
+    isTakingPlace = true
+    Task {
+      do {
+        try await model.thisMachine.takeFreePlace()
+        refusal = nil
+        model.banner = AppModel.Banner(text: "Your browser and phone show this Mac now", isError: false)
+      } catch { model.banner = AppModel.Banner(text: error.localizedDescription, isError: true) }
+      isTakingPlace = false
     }
   }
 
@@ -97,9 +110,10 @@ struct MachinesPage: View {
             StatusDot(text: d.phase.status, intent: d.phase == .running ? .success : .warning)
           }
           SettingsRow("Kept running by") { SettingsValue(text: d.isManagedByApp ? "This app" : "Homebrew") }
-          if let refusedMachineLimit {
-            SettingsRow("Not connected to Cloud", description: FreeTier.refusedMessage(maxMachineCount: refusedMachineLimit)) {
-              Button("Start Cloud") { model.openExternal(model.webURL("subscribe")) }.pillButton(.accent, small: true)
+          if let refusal {
+            SettingsRow(FreePlanRefusal.title, description: refusal.detail) {
+              Button("Start Cloud") { model.openExternal(model.webURL("subscribe")) }.pillButton(small: true)
+              Button("Use this Mac instead", action: takePlace).pillButton(.accent, small: true).disabled(isTakingPlace)
             }
           }
           if let setting = model.cloudAccess, let access = Binding($cloudAccess) {
@@ -238,6 +252,7 @@ struct RepoSettingsPage: View {
   @State var saved: RepoSettings?
   @State var error: String?
   @State var isSaving = false
+  @Environment(\.openWindow) var openWindow
   /// Whether this Mac trusts the repository; nil when it does not have it.
   @State var isTrusted: Bool?
 
@@ -267,7 +282,12 @@ struct RepoSettingsPage: View {
         }
       }
       if let b = Binding($settings) {
-        RepoSettingsSections(repo: repo, settings: b, trust: trustRow, updates: AnyView(GitHubUpdatesRow(model: model, repo: repo)))
+        RepoSettingsSections(
+          repo: repo, settings: b, trust: trustRow, updates: AnyView(GitHubUpdatesRow(model: model, repo: repo)),
+          openSession: {
+            model.open(sessionID: $0)
+            openWindow(id: "main")
+          }, changeRules: changeRules)
         SettingsFormButtons(error: error) {
           Button("Revert") { settings = saved }.pillButton().disabled(settings == saved)
           Button(isSaving ? "Saving…" : "Save", action: save)
@@ -301,6 +321,18 @@ struct RepoSettingsPage: View {
     }
   }
 
+  /// The rules alone changed, so what is typed elsewhere on the page stays.
+  func changeRules(_ change: MergeRuleChange) {
+    guard let m = currentMachine else { return }
+    Task {
+      guard await model.changeMergeRules(repo, machineID: m, change),
+        let fresh = try? await model.router.current.repoSettings(repo, machineID: m), m == currentMachine
+      else { return }
+      settings?.adoptMergeRules(of: fresh)
+      saved?.adoptMergeRules(of: fresh)
+    }
+  }
+
   func save() {
     guard let m = currentMachine, let s = settings else { return }
     isSaving = true
@@ -324,6 +356,9 @@ struct RepoSettingsSections: View {
   @Binding var settings: RepoSettings
   var trust = AnyView(EmptyView())
   var updates = AnyView(EmptyView())
+  var openSession: (String) -> Void = { _ in }
+  var changeRules: (MergeRuleChange) -> Void = { _ in }
+  @Dependency(\.date.now) var now
 
   var body: some View {
     SettingsSection("General") {
@@ -352,10 +387,11 @@ struct RepoSettingsSections: View {
         SettingsSelect(label: "Merge strategy", selection: $settings.mergeStrategy, options: RepoSettings.MergeStrategy.allCases.map { ($0, $0.label) })
       }
       toggle("Mark ready when checks pass", $settings.canAutoMerge)
-      toggle("Merge Dependabot updates", $settings.canAutoMergeDependabot)
       toggle("Repair automatically", $settings.canAutoRepair)
       toggle("Keep branches current", $settings.shouldKeepBranchesCurrent)
     }
+    MergeRulesSection(settings: $settings, now: now, openSession: openSession, change: changeRules)
+    if let lookAfter = Binding($settings.lookAfter) { LookAfterSection(value: lookAfter) }
     SettingsSection("After merge") {
       SettingsRow("Archive the session", description: "Once its pull request merges, unless it has work that is not in git") {
         SettingsToggle(label: "Archive the session", isOn: $settings.shouldArchiveSessionsAfterMerge)
@@ -564,6 +600,7 @@ struct MachineSettingsSections: View {
       }
     }
     .disabled(isLocked)
+    if let left = Binding($settings.planLeft) { PlanLeftSection(value: left).disabled(isLocked) }
     if let p = settings.isProofPagesEnabled {
       SettingsSection("Review pages") {
         optional("Publish review pages", p) { settings.isProofPagesEnabled = $0 }

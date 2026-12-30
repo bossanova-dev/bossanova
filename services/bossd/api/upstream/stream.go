@@ -816,6 +816,9 @@ type AuthSnapshot struct {
 	// MaxDaemonCount is set while bosso refuses this machine because the free
 	// plan's places are taken; zero otherwise.
 	MaxDaemonCount int32
+	// PlaceHolderHostname names the machine that holds a place, set with
+	// MaxDaemonCount when bosso said.
+	PlaceHolderHostname string
 }
 
 // AuthSnapshot returns the current auth-relevant stream state. Safe for
@@ -834,11 +837,15 @@ func (c *StreamClient) AuthSnapshot() AuthSnapshot {
 		// real clear when this same stream ends.
 		failingSince = time.Time{}
 	}
-	return AuthSnapshot{
+	snapshot := AuthSnapshot{
 		Connected:        c.streamOpen,
 		AuthFailingSince: failingSince,
 		MaxDaemonCount:   c.maxDaemonCountLocked(),
 	}
+	if snapshot.MaxDaemonCount > 0 {
+		snapshot.PlaceHolderHostname = freetier.PlaceHolder(c.machineLimit)
+	}
+	return snapshot
 }
 
 // streamSustainedLocked reports whether a stream is open RIGHT NOW and has

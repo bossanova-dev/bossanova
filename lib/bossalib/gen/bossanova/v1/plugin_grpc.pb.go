@@ -735,7 +735,9 @@ type AgentRunnerServiceClient interface {
 	ProbeRateLimit(ctx context.Context, in *ProbeRateLimitRequest, opts ...grpc.CallOption) (*ProbeRateLimitResponse, error)
 	// TranscriptExists reports whether a non-empty transcript file is present
 	// on disk for (work_dir, agent_session_id). Used by wake-up logic to
-	// choose between resume and fresh-start argv.
+	// choose between resume and fresh-start argv. With mention set it also says
+	// when the conversation first held that text; a plugin that cannot tell
+	// leaves mentioned_at unset.
 	TranscriptExists(ctx context.Context, in *TranscriptExistsRequest, opts ...grpc.CallOption) (*TranscriptExistsResponse, error)
 	// ReadTranscript parses the agent's on-disk transcript for a chat and returns
 	// its messages plus the derived final assistant message. Each plugin resolves
@@ -1277,7 +1279,9 @@ type AgentRunnerServiceServer interface {
 	ProbeRateLimit(context.Context, *ProbeRateLimitRequest) (*ProbeRateLimitResponse, error)
 	// TranscriptExists reports whether a non-empty transcript file is present
 	// on disk for (work_dir, agent_session_id). Used by wake-up logic to
-	// choose between resume and fresh-start argv.
+	// choose between resume and fresh-start argv. With mention set it also says
+	// when the conversation first held that text; a plugin that cannot tell
+	// leaves mentioned_at unset.
 	TranscriptExists(context.Context, *TranscriptExistsRequest) (*TranscriptExistsResponse, error)
 	// ReadTranscript parses the agent's on-disk transcript for a chat and returns
 	// its messages plus the derived final assistant message. Each plugin resolves

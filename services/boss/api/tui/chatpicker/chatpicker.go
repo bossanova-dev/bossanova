@@ -191,6 +191,7 @@ type Model struct {
 	switchAccountTable    ui.Table
 	pickingAccount        bool
 	switchSelectedAccount string
+	switchContinueAgent   string // the other agent chosen instead of an account
 	switching             bool
 	switchNotice          string
 

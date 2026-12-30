@@ -363,12 +363,13 @@ struct BillingPage: View {
           if let plan = billing.summary(now: now) {
             RowWords(title: plan.title, detail: plan.detail)
           } else {
-            RowWords(title: billing.planlessPhoneNote)
+            RowWords(title: billing.planlessPhoneNote, detail: billing.freePlan?.covers)
           }
           SetRow("Cloud access", billing.cloudFeatures) {
             StatusDot(text: billing.isCloudAccessActive ? "Included" : "Not included", intent: billing.isCloudAccessActive ? .success : .muted)
           }
         }
+        if let plan = billing.freePlan, plan.covers != nil { FreePlanPlaces(model: model, plan: plan) { await load() } }
       } else if error == nil {
         LoadingNote()
       }

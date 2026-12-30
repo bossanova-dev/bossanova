@@ -103,6 +103,7 @@ public struct SessionListView: View {
         ReadNoticeBar(model: model)
         OfflineLine(model: model, offline: offlineMachines.beside(list.sessions))
       }
+      SessionOffers(model: model)
       // Fills the pane, so an empty state centres below the header instead of pulling it down.
       content.frame(maxWidth: .infinity, maxHeight: .infinity)
       // Under the board or the list; filters that leave nothing box it in the empty state instead.
@@ -182,7 +183,10 @@ public struct SessionListView: View {
           rollup: g.family?.rollup.text, isFolded: folded.contains(g.id)) {
           if folded.contains(g.id) { folded.remove(g.id) } else { folded.insert(g.id) }
         } trailing: {
-          if isNeedsYou(g) { CatchUpButton(sessions: g.sessions, model: model) }
+          if isNeedsYou(g) {
+            MergeOrderButton(sessions: g.sessions, model: model)
+            CatchUpButton(sessions: g.sessions, model: model)
+          }
         }
         // The band is held over the rows scrolling under it, so it carries the pane's ground.
         .background(Palette.content)
@@ -211,12 +215,19 @@ public struct SessionListView: View {
   }
 
   func row(_ s: Session, crumb: SessionFamily? = nil, disclosure: Bool? = nil) -> some View {
+    VStack(alignment: .leading, spacing: 0) {
+      drawn(s, crumb: crumb, disclosure: disclosure)
+      SessionNotices(session: s, model: model, place: .row)
+    }
+    .id(s.id)
+  }
+
+  func drawn(_ s: Session, crumb: SessionFamily?, disclosure: Bool?) -> some View {
     SessionRow(
       session: s, model: model, isHighlighted: model.highlightedSessionID == s.id, crumb: crumb,
       disclosure: disclosure)
       // A click opens the session, as on the web; the keys only move the highlight.
       .pressable { model.selectedSessionID = s.id }
-      .id(s.id)
       .contextMenu { SessionMenu(session: s, model: model) }
       .modifier(SwipeableRow(session: s, swipe: swipe))
   }

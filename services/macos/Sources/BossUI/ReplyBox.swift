@@ -44,6 +44,8 @@ struct ReplyBox: View {
   var focus: FocusState<Bool>.Binding
   /// Controls at the start of the bar, as the agent to start a chat on.
   var bar: AnyView?
+  /// What comes and goes with the words, after the paperclip so that nothing moves.
+  var barEnd: AnyView?
   /// False where a Send outside the box sends, so the box has no round one.
   var showsSend = true
   /// False while the chat has no row for files to go to.
@@ -99,6 +101,7 @@ struct ReplyBox: View {
                 if case .success(let urls) = result { attach(urls) }
               }
           }
+          if let barEnd { barEnd }
           Spacer()
           if showsSend {
             RoundButton(icon: .up, label: "Send", style: focus.wrappedValue ? .lit : .resting) {

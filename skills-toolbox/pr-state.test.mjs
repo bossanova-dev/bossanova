@@ -784,7 +784,7 @@ function leaseFixture(t, { reconcileHead } = {}) {
     main(['repair-lease', action, '--pr', '7', ...(head ? ['--head', head] : [])], {
       ...deps,
       ...extra,
-      env: { ...ENV, BOSS_AGENT_SESSION_ID: holder },
+      env: { ...ENV, BOSS_SESSION_ID: 's1', BOSS_AGENT_SESSION_ID: holder },
     })
   return {
     dir,
@@ -822,6 +822,23 @@ test('repair lease: acquire refreshes, refuses peers, expires and releases only 
   assert.equal(f.run('two', 'rebaseline', OTHER).out.head, OTHER)
   f.run('two', 'release')
   assert.equal(fs.existsSync(path.join(f.dir, 'pr-7.json')), false)
+})
+
+test('repair lease: a holder whose chat has ended gives way, a live or unreadable one does not', (t) => {
+  const f = leaseFixture(t)
+  const listing = (chat) =>
+    fakeIo({
+      bossAnswer: () => ({ status: 0, stdout: JSON.stringify({ chats: chat ? [chat] : [] }) }),
+    }).deps
+  const acquire = (chat) => f.run('two', 'acquire', HEAD, listing(chat)).out.status
+  const one = { agent_session_id: 'one', reclaimed_at: '', status: 'IDLE' }
+  f.run('one', 'acquire', HEAD)
+  assert.equal(acquire(one), 'foreign')
+  assert.equal(acquire(null), 'foreign')
+  assert.equal(acquire({ ...one, status: 'STOPPED' }), 'acquired')
+  f.run('two', 'release')
+  f.run('one', 'acquire', HEAD)
+  assert.equal(acquire({ ...one, reclaimed_at: '2026-12-29T16:07:15Z' }), 'acquired')
 })
 
 test('repair lease: malformed records stay foreign until their mtime expires', (t) => {

@@ -17,6 +17,7 @@ go_library(
         "repo_settings_archive.go",
         "repo_settings_cloud.go",
         "repo_settings_github.go",
+        "repo_settings_look_after.go",
         "repo_settings_merge.go",
         "repo_settings_organization.go",
         "repo_settings_pool.go",

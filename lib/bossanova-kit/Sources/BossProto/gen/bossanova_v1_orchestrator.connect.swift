@@ -984,6 +984,18 @@ public protocol Bossanova_V1_OrchestratorServiceClientInterface: Sendable {
     @available(iOS 13, *)
     func `getCloudAccessStatus`(request: Bossanova_V1_GetCloudAccessStatusRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_GetCloudAccessStatusResponse>
 
+    /// TakeFreeClientPlace gives a free place to the calling phone or browser.
+    /// Over the limit, the one that has held its place longest loses it, and is
+    /// refused within a minute. With paid access it changes nothing.
+    @available(iOS 13, *)
+    func `takeFreeClientPlace`(request: Bossanova_V1_TakeFreeClientPlaceRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_TakeFreeClientPlaceResponse>
+
+    /// TakeFreeDaemonPlace gives a free place to one of the caller's machines.
+    /// Over the limit, the one least recently given a place loses it and is
+    /// disconnected within a minute. With paid access it changes nothing.
+    @available(iOS 13, *)
+    func `takeFreeDaemonPlace`(request: Bossanova_V1_TakeFreeDaemonPlaceRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_TakeFreeDaemonPlaceResponse>
+
     @available(iOS 13, *)
     func `createCheckoutSession`(request: Bossanova_V1_CreateCheckoutSessionRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_CreateCheckoutSessionResponse>
 
@@ -2310,6 +2322,16 @@ public final class Bossanova_V1_OrchestratorServiceClient: Bossanova_V1_Orchestr
     }
 
     @available(iOS 13, *)
+    public func `takeFreeClientPlace`(request: Bossanova_V1_TakeFreeClientPlaceRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_TakeFreeClientPlaceResponse> {
+        return await self.client.unary(path: "/bossanova.v1.OrchestratorService/TakeFreeClientPlace", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
+    public func `takeFreeDaemonPlace`(request: Bossanova_V1_TakeFreeDaemonPlaceRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_TakeFreeDaemonPlaceResponse> {
+        return await self.client.unary(path: "/bossanova.v1.OrchestratorService/TakeFreeDaemonPlace", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
     public func `createCheckoutSession`(request: Bossanova_V1_CreateCheckoutSessionRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_CreateCheckoutSessionResponse> {
         return await self.client.unary(path: "/bossanova.v1.OrchestratorService/CreateCheckoutSession", idempotencyLevel: .unknown, request: request, headers: headers)
     }
@@ -2829,6 +2851,8 @@ public final class Bossanova_V1_OrchestratorServiceClient: Bossanova_V1_Orchestr
             public static let listGitHubAppRepos = Connect.MethodSpec(name: "ListGitHubAppRepos", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let disconnectGitHubAppRepo = Connect.MethodSpec(name: "DisconnectGitHubAppRepo", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let getCloudAccessStatus = Connect.MethodSpec(name: "GetCloudAccessStatus", service: "bossanova.v1.OrchestratorService", type: .unary)
+            public static let takeFreeClientPlace = Connect.MethodSpec(name: "TakeFreeClientPlace", service: "bossanova.v1.OrchestratorService", type: .unary)
+            public static let takeFreeDaemonPlace = Connect.MethodSpec(name: "TakeFreeDaemonPlace", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let createCheckoutSession = Connect.MethodSpec(name: "CreateCheckoutSession", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let createBillingPortalSession = Connect.MethodSpec(name: "CreateBillingPortalSession", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let refreshCloudEntitlements = Connect.MethodSpec(name: "RefreshCloudEntitlements", service: "bossanova.v1.OrchestratorService", type: .unary)

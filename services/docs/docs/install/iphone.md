@@ -19,6 +19,8 @@ The phone reaches your computers through Bossanova Cloud, so at least one of the
 
 Open the app and sign in with the same account. Your computers appear under **Settings**, **Computers**.
 
+If you already use Bossanova in a browser and don't have Cloud, the app offers **Use this iPhone instead**. Free covers [one phone or browser](/computers/plans#second-device).
+
 ## 3. Wait for your computer to let the phone in {#approve}
 
 Your chats are encrypted, so the phone needs a key from one of your computers. If one is on, this takes a few seconds and you do nothing.

@@ -52,6 +52,12 @@ struct SessionsScreen: View {
     model.isFiltered ? SessionGrouping.hiddenCount(sessions, visible: visible, showIdle: true) : 0
   }
 
+  /// Also over an empty list: a computer that is left out publishes nothing, so it may be why. Not
+  /// while this iPhone has no place, as the page then says that.
+  var isLeftOutLineShown: Bool {
+    (!list.sessions.isEmpty || !list.isAwaitingAnswer) && $list.loadError as? BackendError != .deviceNeedsPlace
+  }
+
   var body: some View {
     content
       .background(Palette.content.ignoresSafeArea())
@@ -101,6 +107,7 @@ struct SessionsScreen: View {
         ReadNoticeLine(model: model)
         OfflineLine(model: model, offline: offlineMachines.beside(list.sessions))
       }
+      if isLeftOutLineShown { ComputersLeftOutLine(model: model) }
     }
     // The tabs take touches four points above and below what they draw.
     .padding(.top, Scale.sp2)
@@ -110,14 +117,20 @@ struct SessionsScreen: View {
   @ViewBuilder var content: some View {
     // Grouping a long list takes a few milliseconds, so one pass over the page does it once.
     let groups = self.groups
-    if !isLaidOut, model.selectedSessionID != nil {
+    // Over rows too: what is listed can no longer be opened.
+    if $list.loadError as? BackendError == .deviceNeedsPlace {
+      NeedsPlaceForm(model: model)
+    } else if !isLaidOut, model.selectedSessionID != nil {
       ListCover()
     } else if list.sessions.isEmpty, $list.isLoading || (list.isAwaitingAnswer && $list.loadError == nil) {
       ListCover()
     } else if list.sessions.isEmpty, let error = $list.loadError {
       LoadFailure(error: error, model: model)
     } else if list.sessions.isEmpty {
-      NoSessionsListed(model: model, offline: offlineMachines.beside(list.sessions))
+      VStack(spacing: 0) {
+        SessionOffers(model: model)
+        NoSessionsListed(model: model, offline: offlineMachines.beside(list.sessions))
+      }
     } else if groups.isEmpty {
       ScrollView {
         VStack(spacing: 0) {
@@ -154,13 +167,16 @@ struct SessionsScreen: View {
     // where the list groups by status.
     let asking = groups.first { !$0.isBare && $0.sessions.contains { $0.ask != nil } }?.id
     return List {
+      SessionOffers(model: model)
       ForEach(groups) { g in
         if !g.isBare {
           // A row rather than a section header, which a plain list pads and pins over the first card.
           GroupHeader(
             group: g, glyph: g.phoneGlyph(grouping),
             isFiltered: model.isFiltered, isFolded: folded.contains(g.id),
-            catchUp: g.id == asking ? { model.catchUp = CatchUp(groups) } : nil
+            catchUp: g.id == asking ? { model.beginCatchUp(CatchUp(groups).ids) } : nil,
+            mergeOrder: g.id == asking && model.canChangeStacks && !MergePlace.all(in: g.sessions).isEmpty
+              ? { model.isMergeOrderShown = true } : nil
           ) {
             moving { if folded.remove(g.id) == nil { folded.insert(g.id) } }
           }
@@ -200,7 +216,15 @@ struct SessionsScreen: View {
     }
   }
 
-  func row(_ s: Session, crumb: SessionFamily? = nil, isIndented: Bool = false) -> some View {
+  /// A session, and under it in a row of its own what there is to say about its code or its move.
+  @ViewBuilder func row(_ s: Session, crumb: SessionFamily? = nil, isIndented: Bool = false) -> some View {
+    sessionRow(s, crumb: crumb, isIndented: isIndented)
+    if s.hasNotice(now: now) {
+      SessionNotices(session: s, model: model).listLine(top: Scale.sp2, bottom: Scale.sp6, indent: isIndented ? Scale.sp20 : 0)
+    }
+  }
+
+  func sessionRow(_ s: Session, crumb: SessionFamily?, isIndented: Bool) -> some View {
     let gap = s.ask == nil ? 0 : Scale.sp4
     return SessionRow(session: s, model: model, crumb: crumb)
       .modifier(PressableRow { model.selectedSessionID = s.id })
@@ -438,11 +462,26 @@ struct GroupHeader: View {
   let isFolded: Bool
   /// Starts Catch up, on the one heading that offers it.
   var catchUp: (() -> Void)?
+  /// Opens the merge order, once a repository has more than one pull request to merge.
+  var mergeOrder: (() -> Void)?
   let toggle: () -> Void
 
   var body: some View {
     HStack(spacing: Scale.sp8) {
       name
+      if let mergeOrder {
+        Button(action: mergeOrder) {
+          Text("Merge order")
+            .font(Face.miniMedium)
+            .foregroundStyle(Palette.title)
+            .padding(.horizontal, Scale.sp12)
+            .frame(height: Scale.sp28)
+            .overlay(Capsule().strokeBorder(Token.border2))
+            .reach(8, 4)
+        }
+        .buttonStyle(.plain)
+        .fixedSize()
+      }
       if let catchUp {
         Button(action: catchUp) {
           Text("Catch up")

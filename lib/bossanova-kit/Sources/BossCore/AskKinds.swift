@@ -39,7 +39,8 @@ public enum AskKind: String, Sendable, CaseIterable, Codable {
 
 public enum AskAction: String, Sendable, CaseIterable, Codable {
   case answer, reply
-  case openConflict = "open-conflict"
+  /// An agent resolves the pull request's conflict in a new chat.
+  case resolve
   case openChecks = "open-checks"
   case sendToRepair = "send-to-repair"
   case resume
@@ -52,7 +53,7 @@ public enum AskAction: String, Sendable, CaseIterable, Codable {
     switch self {
     case .answer: "Answer"
     case .reply: "Reply"
-    case .openConflict: "Open conflict"
+    case .resolve: "Resolve"
     case .openChecks: "Open checks"
     case .sendToRepair: "Send to repair"
     case .resume: "Resume"
@@ -133,7 +134,7 @@ public struct AskPlan: Sendable, Equatable {
     // Resume restarts a run, which does nothing for a conflict.
     let resume = f.actions.contains(.resume) && !conflict
     let ordered: [(Bool, AskAction)] = [
-      (conflict && f.hasPr, .openConflict),
+      (conflict && f.hasPr, .resolve),
       (resume && starts(f.alertKey, with: runAlerts), .resume),
       (repairable && f.hasPr, .sendToRepair),
       (f.prState == "failing" && f.hasPr, .openChecks),
@@ -195,6 +196,8 @@ public struct RowAsk: Sendable, Equatable {
     let wanted: [AskAction] =
       switch kind {
       case .merge, .review: [.merge, .openProof, .github]
+      // Resolve repairs all that is wrong with the pull request, so a send back beside it adds nothing.
+      case .fix where primary == .resolve: [primary] + secondary.filter { ![.sendToRepair, .github].contains($0) } + [.github]
       case .fix: ([primary, .sendToRepair] + secondary).filter { $0 != .github } + [.github]
       case .question: [primary] + secondary
       }
@@ -252,7 +255,6 @@ extension Session {
   public func page(for action: AskAction) -> URL? {
     let path: String? =
       switch action {
-      case .openConflict: "/conflicts"
       case .openChecks: "/checks"
       case .github: ""
       default: nil

@@ -252,7 +252,11 @@ boss --host workstation
 
 ### A computer is missing or offline {#computer-offline}
 
-It has to be on, awake, online and signed in to the same account. Run `boss auth-status` there. A free account shows two computers. [What to do about a third](/computers/plans#third-computer).
+It has to be on, awake, online and signed in to the same account. Run `boss auth-status` there. A free account shows one computer. [Switch to another one](/computers/plans#second-computer).
+
+### "Free covers one phone or browser" {#one-device}
+
+You use Bossanova on another phone or in another browser. Choose **Use this browser instead** or **Use this iPhone instead**. [How it works](/computers/plans#second-device).
 
 ### "Encryption keys are arriving" {#keys}
 

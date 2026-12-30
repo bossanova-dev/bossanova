@@ -93,7 +93,10 @@ struct SignedInRoot: View {
   @Environment(\.scenePhase) private var phase
 
   var path: Binding<[OnePaneStep]> {
-    Binding(get: { lastSteps.or(model.steps(in: list.sessions)) }, set: { model.goBack(to: $0, in: list.sessions) })
+    Binding(
+      // The page that gives this iPhone its place back is the list's own.
+      get: { $list.loadError as? BackendError == .deviceNeedsPlace ? [] : lastSteps.or(model.steps(in: list.sessions)) },
+      set: { model.goBack(to: $0, in: list.sessions) })
   }
 
   var body: some View {
@@ -146,6 +149,7 @@ struct SignedInRoot: View {
     (model.answeringSession, model.newChatSessionID, model.sendBackSession, model.confirmingComputer) = (nil, nil, nil, nil)
     (model.historySession, model.chatTrashSession, model.labelSession, model.labelPickerSessionID) = (nil, nil, nil, nil)
     model.servicesSessionID = nil
+    (model.movingSession, model.isMergeOrderShown) = (nil, false)
   }
 
   /// What the Lock Screen card would show; nil until the sessions and machines are known.
@@ -262,6 +266,8 @@ struct SessionSheets: ViewModifier {
       .phoneSheet(item: $model.sendBackSession, detents: [.medium]) { SendBackSheet(session: $0, model: model) }
       .phoneSheet(item: $model.confirmingComputer, detents: [.large]) { ConfirmComputerSheet(device: $0, model: model) }
       .phoneSheet(item: $model.historySession) { HistorySheet(session: $0, model: model) }
+      .phoneSheet(item: $model.movingSession, detents: [.medium, .large]) { MoveSessionSheet(session: $0, model: model) }
+      .phoneSheet(isPresented: $model.isMergeOrderShown, detents: [.large]) { MergeOrderSheet(model: model) }
       .phoneSheet(item: $model.chatTrashSession) { ChatTrashSheet(session: $0, model: model) }
       .phoneSheet(item: services) { ServicesSheet(session: $0, model: model) }
       .phoneSheet(item: labelled) { LabelSheet(session: $0, model: model) }
@@ -294,7 +300,8 @@ struct BannerHost: View {
           .task(id: b.id) {
             guard isRoot else { return }
             AccessibilityNotification.Announcement(b.text).post()
-            do { try await Task.sleep(for: .seconds(b.isError || b.undo != nil ? 6 : 3)) } catch { return }
+            guard let stays = b.stays else { return }
+            do { try await Task.sleep(for: stays) } catch { return }
             close(b)
           }
       }
@@ -381,6 +388,7 @@ public struct DemoRoute: Sendable {
     let fake = FakeBackend.preview()
     if current?.parts.first == "unreachable" { fake.fail(with: BackendError(.offline, "Bossanova Cloud is unreachable")) }
     if current?.parts.first == "long" { fake.update(Self.lengthenNames) }
+    if current?.parts.first == "free" { Self.fillFreePlaces(fake, isLeftOut: current?.parts.last == "place") }
     if current?.parts.first == "views" {
       fake.update { w in
         w.savedViews = ["FreshClaim", "Bossanova", "Merging", "Uploads", "Waiting on review"].map { name in
@@ -389,6 +397,25 @@ public struct DemoRoute: Sendable {
       }
     }
     return fake
+  }
+
+  /// `free/place`: another device has the Free plan's place. Any other `free` route: two computers,
+  /// one of them left out, and the route after it. `free/empty` has no session on the other one.
+  private static func fillFreePlaces(_ fake: FakeBackend, isLeftOut: Bool) {
+    let ago = { (minutes: Double) in FakeBackend.previewNow.addingTimeInterval(-60 * minutes) }
+    let plan = FreePlan(
+      maxComputers: 1, maxDevices: 1,
+      computers: [.init(id: "studio", name: "studio-mac", isIncluded: true), .init(id: "box", name: "build-box", isIncluded: false)],
+      devices: [
+        .init(id: "web", name: "Chrome on Mac", isIncluded: isLeftOut, lastUsedAt: ago(4)),
+        .init(id: "me", name: "iPhone", isIncluded: !isLeftOut, lastUsedAt: ago(1), isIPhone: true, isThisDevice: true),
+      ], isThisDeviceLeftOut: isLeftOut)
+    fake.update { w in
+      w.freePlan = plan
+      if current?.parts.last == "empty" { w.sessions = [] }
+      for id in w.billing.keys { w.billing[id] = OrgBilling(freePlan: plan) }
+    }
+    if isLeftOut { fake.fail(with: .deviceNeedsPlace) }
   }
 
   /// Names as long as people make them, which must neither cover nor push out what sits beside them.
@@ -442,7 +469,7 @@ public struct DemoRoute: Sendable {
         model.router.readAgain()
       }
       if parts.count > 1 { DemoRoute(parts: Array(parts.dropFirst())).apply(to: model) }
-    case "long":
+    case "long", "free":
       if parts.count > 1 { DemoRoute(parts: Array(parts.dropFirst())).apply(to: model) }
     case "unreachable":
       Task {
@@ -489,6 +516,38 @@ public struct DemoRoute: Sendable {
           HeldMessage(entry: OutboxEntry(text: text, hasFiles: false, messages: []), sessionID: "s-question", chatID: "c-q1", heldAt: Date(), reason: .prompt))
       }
       if parts.count > 1 { model.open(sessionID: "s-question", tab: .chats, chatID: "c-q1") }
+    case "offers":
+      // offers, or offers/<rule|accounts>.
+      fake?.update { $0.makeOffers(now: FakeBackend.previewNow) }
+      switch parts.last {
+      case "rule":
+        model.beginCatchUp(Array((fake?.world.sessions ?? []).needIDs.prefix(1)))
+        Task {
+          while model.ruleOffer == nil { try? await Task.sleep(for: .milliseconds(20)) }
+          if let id = model.catchUp?.currentID { model.catchUp?.finish(id, .skipped) }
+        }
+      case "accounts": model.requestedSettingsPage = .agentAccounts
+      default:
+        // Both are read once a minute or less, and the first read is over.
+        Task {
+          try? await SharedReader(.repositories).load()
+          try? await SharedReader(.planLeft).load()
+        }
+      }
+    case "limit":
+      // limit, or limit/waiting: the chat's agent is at its limit.
+      fake?.update { $0.limitChat("c-q1", now: FakeBackend.previewNow, isWaiting: parts.last == "waiting") }
+      model.open(sessionID: "s-question", tab: .chats, chatID: "c-q1")
+    case "stack":
+      // stack/<chat|details|order|move>, or the list alone.
+      fake?.update { $0.stackSessions(now: FakeBackend.previewNow) }
+      switch parts.last {
+      case "chat": model.open(sessionID: "tax-report", tab: .chats, chatID: FakeBackend.World.stackedChatID)
+      case "details": DemoRoute(parts: ["session", "tax-report", "details"]).apply(to: model)
+      case "order": model.isMergeOrderShown = true
+      case "move": model.movingSession = fake?.world.sessions.first { $0.id == "export" }
+      default: break
+      }
     case "settings-security": model.requestedSettingsPage = .security
     case "settings-devices": model.requestedSettingsPage = .devices
     case "untrusted":

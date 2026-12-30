@@ -22,6 +22,7 @@ struct TranscriptBlockView: View {
     case .work(_, let rows, let startedAt, let endedAt):
       WorkFold(rows: rows, label: TranscriptFolding.workLabel(startedAt: startedAt, endedAt: endedAt, live: isLive, now: now), isLive: isLive)
     case .event(_, let source, let actor, let text, let url, let at): EventRow(source: source, actor: actor, text: text, url: url, at: at, now: now)
+    case .handover(_, let handover, let at): HandoverCard(handover: handover, at: at, now: now)
     }
   }
 }

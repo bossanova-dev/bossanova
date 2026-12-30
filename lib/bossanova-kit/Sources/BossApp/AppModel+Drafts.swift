@@ -55,12 +55,13 @@ extension AppModel {
     }
   }
 
-  /// Forgets every draft, for a person who signs out.
+  /// Forgets every draft and the files beside them, for a person who signs out.
   public func forgetDrafts() {
     isDraftStoreRead = true
     replyDrafts = [:]
     draftSave?.cancel()
     draftStore?.clear()
+    forgetReplyFiles()
   }
 
   /// Opens a session that started but whose first message did not reach its agent. The words go

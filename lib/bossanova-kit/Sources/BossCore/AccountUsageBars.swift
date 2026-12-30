@@ -13,7 +13,8 @@ public struct UsageBar: Sendable, Equatable, Identifiable {
   public var fraction: Double
   public var percent: String
   public var severity: Severity
-  /// "4h", "3d"; empty for a past or unknown reset, or a window that reads 0%.
+  /// "4h", "3d"; empty for a past or unknown reset. Set at 0% too, as it says how long there is to use
+  /// an account nobody has started on.
   public var resetsIn: String
   /// When it resets; nil whenever `resetsIn` is empty.
   public var resetsAt: Date?
@@ -64,11 +65,9 @@ extension AgentAccountInfo {
     let fraction = min(max(util, 0), 1)
     let severity: UsageBar.Severity =
       fraction >= usageCriticalFraction ? .critical : fraction >= usageWarnFraction ? .warn : .ok
-    let percent = pct(fraction)
-    // A window that reads 0% has nothing to reset, even when a sliver rounded down.
-    let resetsIn = percent == "0%" ? "" : compactTimeUntil(reset, now: now)
+    let resetsIn = compactTimeUntil(reset, now: now)
     return UsageBar(
-      id: id, label: label, longLabel: longLabel, fraction: fraction, percent: percent, severity: severity, resetsIn: resetsIn,
+      id: id, label: label, longLabel: longLabel, fraction: fraction, percent: pct(fraction), severity: severity, resetsIn: resetsIn,
       resetsAt: resetsIn.isEmpty ? nil : reset)
   }
 

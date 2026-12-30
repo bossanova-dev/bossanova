@@ -214,7 +214,7 @@ struct ChatsView: View {
     if model.detailTab == .terminal {
       TerminalPane(session: session, model: model)
     } else if let chat = selected {
-      TranscriptView(session: session, chat: chat, model: model) { isChatListFocused = true }.id(chat.id)
+      TranscriptView(session: session, chat: chat, model: model, isFirstChat: list.firstChat?.id == chat.id) { isChatListFocused = true }.id(chat.id)
     } else {
       NoChatState(why: noChat, model: model)
     }
@@ -399,6 +399,8 @@ struct TranscriptView: View {
   let session: Session
   let chat: Chat
   let model: AppModel
+  /// The session's work began in this chat, which so says what its pull request builds on.
+  let isFirstChat: Bool
   var compose: ReplyCompose?
   @SharedReader var transcript: Transcript
   /// The app's clock, so a fixed design time reaches "Working for" in previews and snapshots.
@@ -426,7 +428,10 @@ struct TranscriptView: View {
   /// Where Escape in the reply box sends the keyboard: the chat list, where there is one.
   let leave: (() -> Void)?
 
-  init(session: Session, chat: Chat, model: AppModel, compose: ReplyCompose? = nil, leave: (() -> Void)? = nil) {
+  init(
+    session: Session, chat: Chat, model: AppModel, isFirstChat: Bool = false, compose: ReplyCompose? = nil, leave: (() -> Void)? = nil
+  ) {
+    self.isFirstChat = isFirstChat
     self.session = session
     self.chat = chat
     self.model = model
@@ -440,6 +445,17 @@ struct TranscriptView: View {
   }
 
   var isOnePane: Bool { model.windowLayout == .compact }
+  /// The agent, where another one can go on with the chat, then what the page adds.
+  var bar: AnyView? {
+    let options = transcript.agentOptions
+    guard compose?.start == nil, !options.isEmpty, model.canContinueChats else { return compose?.bar }
+    return AnyView(HStack(spacing: Scale.sp6) {
+      ContinueChip(agentName: agentName, options: options, chat: chat, session: session, model: model)
+      compose?.bar
+    })
+  }
+  var agentName: String { transcript.agentName(orOf: chat) }
+  var agent: String { AgentChoice.agentLabel(agentName) }
 
   static let loadingCopy = "Loading the conversation…"
   static let emptyChatCopy = "The agent hasn't said anything yet. Type a message below to start."
@@ -487,9 +503,9 @@ struct TranscriptView: View {
   /// "Answer" only where the typed words are the answer.
   var placeholder: String {
     // A question waiting asks for an answer, as the web's box does.
-    chat.status == .question && !transcript.queuesReply(behind: openQuestion, agentName: chat.agentName, replies: pending)
+    chat.status == .question && !transcript.queuesReply(behind: openQuestion, agentName: agentName, replies: pending)
       || answering != nil
-      ? "Answer \(AgentChoice.agentLabel(chat.agentName))…" : compose?.placeholder ?? "Reply…"
+      ? "Answer \(agent)…" : compose?.placeholder ?? "Reply…"
   }
 
   var openQuestion: ChatQuestion? {
@@ -546,6 +562,7 @@ struct TranscriptView: View {
           // does, SwiftUI can go on correcting its guesses without end, which hangs the app.
           VStack(alignment: .leading, spacing: 0) {
             PlaceKeeper(isAddingOver: isAddingEarlier).frame(height: 0)
+            if isFirstChat, drawn.count == shown.count, !isLoadingConversation { StackCard(session: session, model: model) }
             if let start = compose?.start {
               start.empty
             } else if transcript.messages.isEmpty, pending.isEmpty, !isLoadingConversation {
@@ -633,15 +650,19 @@ struct TranscriptView: View {
       }
       // The reply column: what the chat is doing, a docked question, then the reply box.
       VStack(alignment: .leading, spacing: Scale.sp10) {
+        if compose == nil { SessionNotices(session: session, model: model) }
+        if compose?.start == nil, let offer = ContinueOffer(transcript, agent: agent, now: now) {
+          ContinueOfferView(offer: offer, agentName: agentName, chat: chat, session: session, model: model)
+        }
         // The conversation's own last line says that the agent is working.
         if isLoadingConversation, !isSending {
           ActivityLine(text: Self.loadingCopy, isSpinning: true)
         } else if let activity = ChatActivity.of(status: chat.status, isSending: isSending, isRecorded: isRecorded), activity != .working {
-          ActivityLine(text: activity.text(agent: AgentChoice.agentLabel(chat.agentName)), isSpinning: activity != .asleep)
+          ActivityLine(text: activity.text(agent: agent), isSpinning: activity != .asleep)
         }
         if let q = openQuestion {
           QuestionDock(
-            question: q, armed: armedAnswer, agent: AgentChoice.agentLabel(chat.agentName), canAnswer: model.capabilities.contains(.answerQuestions),
+            question: q, armed: armedAnswer, agent: agent, canAnswer: model.capabilities.contains(.answerQuestions),
             openTerminal: { model.detailTab = .terminal }
           ) { answer in give(answer, to: q) }
           .id(q.asked)
@@ -654,13 +675,10 @@ struct TranscriptView: View {
           OtherChatAsk(session: session, shownChatID: chat.id, model: model).id(chat.id)
         }
         compose?.above
-        if let task = askedTask {
-          AnswersLine(title: task.title, isOn: Binding(get: { setAside != task.id }, set: { setAside = $0 ? nil : task.id }))
-        }
         VStack(spacing: Scale.sp8) {
           ReplyBox(
             text: Binding(get: { draft }, set: { draft = $0 }), placeholder: placeholder, files: files, isSending: isSending,
-            focus: $isInputFocused, bar: compose?.bar, showsSend: compose == nil, allowsFiles: compose?.start == nil,
+            focus: $isInputFocused, bar: bar, barEnd: answersSwitch, showsSend: compose == nil, allowsFiles: compose?.start == nil,
             minHeight: compose == nil ? 128 : Scale.hComposeDesc, leave: leave, takesStrayTyping: compose == nil, send: send)
           if let compose { composeSend(compose) }
         }

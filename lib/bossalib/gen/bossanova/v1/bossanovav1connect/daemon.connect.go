@@ -338,6 +338,9 @@ const (
 	// DaemonServiceGetAuthStateProcedure is the fully-qualified name of the DaemonService's
 	// GetAuthState RPC.
 	DaemonServiceGetAuthStateProcedure = "/bossanova.v1.DaemonService/GetAuthState"
+	// DaemonServiceTakeFreePlaceProcedure is the fully-qualified name of the DaemonService's
+	// TakeFreePlace RPC.
+	DaemonServiceTakeFreePlaceProcedure = "/bossanova.v1.DaemonService/TakeFreePlace"
 	// DaemonServiceCreateCronJobProcedure is the fully-qualified name of the DaemonService's
 	// CreateCronJob RPC.
 	DaemonServiceCreateCronJobProcedure = "/bossanova.v1.DaemonService/CreateCronJob"
@@ -910,6 +913,10 @@ type DaemonServiceClient interface {
 	// 30s. Only the daemon itself is an authority on that, so a local re-read
 	// is architecturally incapable of catching it.
 	GetAuthState(context.Context, *connect.Request[v1.GetAuthStateRequest]) (*connect.Response[v1.GetAuthStateResponse], error)
+	// TakeFreePlace connects this machine to the cloud in place of the one that
+	// holds the free plan's place. The other machine keeps running locally.
+	// FailedPrecondition when this daemon is local-only or signed out.
+	TakeFreePlace(context.Context, *connect.Request[v1.TakeFreePlaceRequest]) (*connect.Response[v1.TakeFreePlaceResponse], error)
 	// CreateCronJob registers a new scheduled prompt for a repo.
 	CreateCronJob(context.Context, *connect.Request[v1.CreateCronJobRequest]) (*connect.Response[v1.CreateCronJobResponse], error)
 	// ListCronJobs returns cron jobs, optionally filtered by repo.
@@ -1852,6 +1859,12 @@ func NewDaemonServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(daemonServiceMethods.ByName("GetAuthState")),
 			connect.WithClientOptions(opts...),
 		),
+		takeFreePlace: connect.NewClient[v1.TakeFreePlaceRequest, v1.TakeFreePlaceResponse](
+			httpClient,
+			baseURL+DaemonServiceTakeFreePlaceProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("TakeFreePlace")),
+			connect.WithClientOptions(opts...),
+		),
 		createCronJob: connect.NewClient[v1.CreateCronJobRequest, v1.CreateCronJobResponse](
 			httpClient,
 			baseURL+DaemonServiceCreateCronJobProcedure,
@@ -2458,6 +2471,7 @@ type daemonServiceClient struct {
 	deliverVCSEvent                      *connect.Client[v1.DeliverVCSEventRequest, v1.DeliverVCSEventResponse]
 	notifyAuthChange                     *connect.Client[v1.NotifyAuthChangeRequest, v1.NotifyAuthChangeResponse]
 	getAuthState                         *connect.Client[v1.GetAuthStateRequest, v1.GetAuthStateResponse]
+	takeFreePlace                        *connect.Client[v1.TakeFreePlaceRequest, v1.TakeFreePlaceResponse]
 	createCronJob                        *connect.Client[v1.CreateCronJobRequest, v1.CreateCronJobResponse]
 	listCronJobs                         *connect.Client[v1.ListCronJobsRequest, v1.ListCronJobsResponse]
 	getCronJob                           *connect.Client[v1.GetCronJobRequest, v1.GetCronJobResponse]
@@ -3056,6 +3070,11 @@ func (c *daemonServiceClient) NotifyAuthChange(ctx context.Context, req *connect
 // GetAuthState calls bossanova.v1.DaemonService.GetAuthState.
 func (c *daemonServiceClient) GetAuthState(ctx context.Context, req *connect.Request[v1.GetAuthStateRequest]) (*connect.Response[v1.GetAuthStateResponse], error) {
 	return c.getAuthState.CallUnary(ctx, req)
+}
+
+// TakeFreePlace calls bossanova.v1.DaemonService.TakeFreePlace.
+func (c *daemonServiceClient) TakeFreePlace(ctx context.Context, req *connect.Request[v1.TakeFreePlaceRequest]) (*connect.Response[v1.TakeFreePlaceResponse], error) {
+	return c.takeFreePlace.CallUnary(ctx, req)
 }
 
 // CreateCronJob calls bossanova.v1.DaemonService.CreateCronJob.
@@ -3798,6 +3817,10 @@ type DaemonServiceHandler interface {
 	// 30s. Only the daemon itself is an authority on that, so a local re-read
 	// is architecturally incapable of catching it.
 	GetAuthState(context.Context, *connect.Request[v1.GetAuthStateRequest]) (*connect.Response[v1.GetAuthStateResponse], error)
+	// TakeFreePlace connects this machine to the cloud in place of the one that
+	// holds the free plan's place. The other machine keeps running locally.
+	// FailedPrecondition when this daemon is local-only or signed out.
+	TakeFreePlace(context.Context, *connect.Request[v1.TakeFreePlaceRequest]) (*connect.Response[v1.TakeFreePlaceResponse], error)
 	// CreateCronJob registers a new scheduled prompt for a repo.
 	CreateCronJob(context.Context, *connect.Request[v1.CreateCronJobRequest]) (*connect.Response[v1.CreateCronJobResponse], error)
 	// ListCronJobs returns cron jobs, optionally filtered by repo.
@@ -4736,6 +4759,12 @@ func NewDaemonServiceHandler(svc DaemonServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(daemonServiceMethods.ByName("GetAuthState")),
 		connect.WithHandlerOptions(opts...),
 	)
+	daemonServiceTakeFreePlaceHandler := connect.NewUnaryHandler(
+		DaemonServiceTakeFreePlaceProcedure,
+		svc.TakeFreePlace,
+		connect.WithSchema(daemonServiceMethods.ByName("TakeFreePlace")),
+		connect.WithHandlerOptions(opts...),
+	)
 	daemonServiceCreateCronJobHandler := connect.NewUnaryHandler(
 		DaemonServiceCreateCronJobProcedure,
 		svc.CreateCronJob,
@@ -5442,6 +5471,8 @@ func NewDaemonServiceHandler(svc DaemonServiceHandler, opts ...connect.HandlerOp
 			daemonServiceNotifyAuthChangeHandler.ServeHTTP(w, r)
 		case DaemonServiceGetAuthStateProcedure:
 			daemonServiceGetAuthStateHandler.ServeHTTP(w, r)
+		case DaemonServiceTakeFreePlaceProcedure:
+			daemonServiceTakeFreePlaceHandler.ServeHTTP(w, r)
 		case DaemonServiceCreateCronJobProcedure:
 			daemonServiceCreateCronJobHandler.ServeHTTP(w, r)
 		case DaemonServiceListCronJobsProcedure:
@@ -6027,6 +6058,10 @@ func (UnimplementedDaemonServiceHandler) NotifyAuthChange(context.Context, *conn
 
 func (UnimplementedDaemonServiceHandler) GetAuthState(context.Context, *connect.Request[v1.GetAuthStateRequest]) (*connect.Response[v1.GetAuthStateResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.GetAuthState is not implemented"))
+}
+
+func (UnimplementedDaemonServiceHandler) TakeFreePlace(context.Context, *connect.Request[v1.TakeFreePlaceRequest]) (*connect.Response[v1.TakeFreePlaceResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.TakeFreePlace is not implemented"))
 }
 
 func (UnimplementedDaemonServiceHandler) CreateCronJob(context.Context, *connect.Request[v1.CreateCronJobRequest]) (*connect.Response[v1.CreateCronJobResponse], error) {

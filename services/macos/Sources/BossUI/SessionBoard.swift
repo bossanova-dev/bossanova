@@ -55,7 +55,10 @@ struct SessionBoard: View {
         Text(group.label).fontWeight(.medium).foregroundStyle(Palette.body).padding(.leading, Scale.sp2)
         Text(SessionGrouping.groupCount(group, filtered: isFiltered)).foregroundStyle(Palette.secondary)
         Spacer(minLength: 0)
-        if grouping == .status, group.id == SessionGroup.needs.rawValue { CatchUpButton(sessions: group.sessions, model: model) }
+        if grouping == .status, group.id == SessionGroup.needs.rawValue {
+          MergeOrderButton(sessions: group.sessions, model: model)
+          CatchUpButton(sessions: group.sessions, model: model)
+        }
         if isFiltered, shownAgain.contains(group.id), group.items.isEmpty {
           Button { shownAgain.remove(group.id) } label: { Label("Hide this column", web: .x, size: Scale.iconMd) }
             .labelStyle(.iconOnly)
@@ -304,6 +307,7 @@ struct SessionCard: View {
           .frame(maxWidth: .infinity, alignment: .trailing)
           .padding(.top, Scale.sp6)
       }
+      SessionNotices(session: session, model: model, place: .card).padding(.top, Scale.sp8)
     }
     .padding(Scale.sp8)
     .frame(maxWidth: .infinity, alignment: .leading)
@@ -311,7 +315,7 @@ struct SessionCard: View {
     .contentShape(Rectangle())
     .onHover { isHovered = $0 }
     // A card with buttons keeps them reachable on their own.
-    .accessibilityElement(children: ask == nil ? .combine : .contain)
+    .accessibilityElement(children: ask == nil && !session.hasNotice(now: now) ? .combine : .contain)
     .accessibilityValue(disclosure.map { $0 ? "Expanded" : "Collapsed" } ?? "")
     .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
     .accessibilityIdentifier("session-card-\(session.id)")

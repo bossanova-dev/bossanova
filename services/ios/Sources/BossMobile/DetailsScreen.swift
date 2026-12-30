@@ -29,6 +29,7 @@ struct DetailsScreen: View {
               DetailsRow(label: row.label) { DetailsValue(value: row.value, session: session, now: now, model: model) }
             }
           }
+          if group.rows.contains(where: { $0.key == .pr }) { StackSection(session: session, model: model) }
         }
         if session.isOrchestrator, model.capabilities.contains(.machineContent) {
           SessionSchedule(session: session, model: model, chats: chats)

@@ -154,8 +154,8 @@ Bossanova Cloud lets you manage coding sessions remotely from the web and manage
 boss sessions on multiple machines in one place. Sessions are securely streamed
 to the browser so you can work from anywhere.
 
-Use up to two machines per organization from your browser and phone for free.
-Cloud is for more machines, or a team.
+Use one computer from your phone or your browser for free.
+Cloud is for more devices, or a team.
 [Compare the plans](https://bossanova.dev/pricing).
 
 <img src="https://bossanova.dev/screenshots/tour/gifs/boss-cloud-sign-in.gif" alt="signing in to Bossanova Cloud from the TUI" width="900">

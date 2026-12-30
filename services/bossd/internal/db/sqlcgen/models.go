@@ -561,6 +561,7 @@ type Session struct {
 	IsOpenedOutside                 bool
 	HasOwnClone                     bool
 	ReviewedHeadSha                 string
+	BuilderAgentSessionID           string
 }
 
 type SessionCheckSnapshot struct {

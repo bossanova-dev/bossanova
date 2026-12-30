@@ -7,6 +7,7 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 go_library(
     name = "apiversion",
     srcs = [
+        "cloud_access_carriers.go",
         "cloud_control_disabled.go",
         "daemon_lacks_command.go",
         "device_join_org_owner.go",

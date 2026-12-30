@@ -432,6 +432,12 @@ public struct LocalDaemonBackend: BossBackend {
     _ = try call(await client.switchSessionAgentAccount(request: req, headers: [:]))
   }
 
+  public func continueChat(sessionID: String, chatID: String, with agentName: String, force: Bool) async throws {
+    var req = Bossanova_V1_SwitchSessionAgentAccountRequest()
+    (req.sessionID, req.agentSessionID, req.continueWithAgent, req.force) = (sessionID, chatID, agentName, force)
+    _ = try call(await client.switchSessionAgentAccount(request: req, headers: [:]))
+  }
+
   public func favorites() async throws -> [String] { LocalFavorites().list() }
   public func setFavorite(_ target: String) async throws { LocalFavorites().add(target) }
   public func removeFavorite(_ target: String) async throws { LocalFavorites().remove(target) }
@@ -672,6 +678,7 @@ public struct LocalDaemonBackend: BossBackend {
     req.shouldCopyEnvFiles = s.shouldCopyEnvFiles
     req.canAutoDeleteBranches = s.canAutoDeleteBranches
     req.canAutoRotate = s.canAutoRotate
+    if let v = s.lookAfter, v.choice != .unanswered { req.lookAfterPrs = .init(v) }
     req.setupScript = s.setupScript
     req.serveScript = s.serveScript
     if let u = s.updatedAt { req.expectedUpdatedAt = .init(millisecondsOf: u) }

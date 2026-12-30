@@ -73,6 +73,9 @@ private struct AgentAccountsContentPage: View {
   var body: some View {
     let groups = AccountGroups(display)
     SettingsPage("Agent accounts", lede: lede) {
+      ForEach(PlanLeftOffer.all(rows.map { .init(machineID: $0.machineID, account: $0.account) }, now: now)) { offer in
+        PlanLeftCard(offer: offer, model: model, now: now) { Task { await load(refresh: false) } }
+      }
       AccountSuggestionsSection(suggestions: registry?.shownSuggestions ?? [], machines: machines, isBusy: isBusy) { s, link in
         if link && s.settingsDiffer { sheet = .link(s) } else { suggest(s, keep: link ? s.preferred : nil) }
       }

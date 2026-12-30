@@ -19,12 +19,12 @@ public struct OrgBilling: Sendable, Equatable {
   public var trialEndsAt: Date?
   /// Daemons, the scheduler, triggers, webhooks and hosted review pages.
   public var isCloudAccessActive: Bool
-  /// The free plan's machines; nil off the free plan, or on a server without one.
-  public var freeMachineCount: Int?
+  /// Nil off the Free plan, or on a server without one.
+  public var freePlan: FreePlan?
 
   public init(
     planName: String = "", seatCount: Int = 0, status: String = "", renewsAt: Date? = nil, endsAt: Date? = nil,
-    trialEndsAt: Date? = nil, isCloudAccessActive: Bool = false, freeMachineCount: Int? = nil
+    trialEndsAt: Date? = nil, isCloudAccessActive: Bool = false, freePlan: FreePlan? = nil
   ) {
     self.planName = planName
     self.seatCount = seatCount
@@ -33,30 +33,30 @@ public struct OrgBilling: Sendable, Equatable {
     self.endsAt = endsAt
     self.trialEndsAt = trialEndsAt
     self.isCloudAccessActive = isCloudAccessActive
-    self.freeMachineCount = freeMachineCount
+    self.freePlan = freePlan
   }
 
   public var hasSubscription: Bool { !status.isEmpty }
 
   /// The plan row with no subscription, as the web words it.
   public var planlessNote: String {
-    guard let freeMachineCount else {
+    guard freePlan != nil else {
       return "No subscription. Subscribe to use computers, the scheduler, triggers, webhooks and hosted review pages."
     }
-    return "Free plan. Start Cloud for more than \(freeMachineCount) computers, teams, triggers and webhooks."
+    return "Free plan. Start Cloud for more computers, phones and browsers, and for teams, triggers and webhooks."
   }
 
   /// The same row on a phone. Apple takes no app that sells a plan outside its own payments, so it
   /// neither offers one nor says where to get it.
   public var planlessPhoneNote: String {
-    guard let freeMachineCount else { return "No plan" }
-    return "Free plan, with up to \(freeMachineCount) computers"
+    freePlan == nil ? "No plan" : "Free plan"
   }
 
   /// What Cloud access covers beyond the plan the account is on.
   public var cloudFeatures: String {
-    guard let freeMachineCount else { return "Computers, scheduler, triggers, webhooks and hosted review pages" }
-    return "More than \(freeMachineCount) computers, teams, triggers and webhooks"
+    freePlan == nil
+      ? "Computers, scheduler, triggers, webhooks and hosted review pages"
+      : "As many computers, phones and browsers as you like, teams, triggers and webhooks"
   }
 
   /// The plan row's title and detail, as the web's planSummary words them; nil with no

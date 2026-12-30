@@ -16,7 +16,7 @@ import (
 // greys its text and uses the muted meter, which keeps the fill visible where
 // muting the whole cell would flatten every meter into one empty-looking grey.
 func usageWindowBarCell(u *pb.UsageSnapshot, fraction float64, reset *timestamppb.Timestamp, now time.Time, muted bool) string {
-	pct, countdown, ok := accountUtilParts(u, fraction, reset, now)
+	pct, countdown, ok := ui.AgentAccountUtilParts(u, fraction, reset, now)
 	if !ok {
 		return "—"
 	}

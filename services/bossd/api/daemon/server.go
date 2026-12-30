@@ -124,6 +124,7 @@ type Server struct {
 	pendingTrackerMerges pendingTrackerMergeStore
 	trackerMerges        trackerMergeOwing
 	attentionCache       attentionCache
+	builderReads         builderReads
 	githubCallbacks      githubCallbackStore
 	telemetry            libtelemetry.Client
 	// broadcasts persists broadcasts and their per-target deliveries (BOS-556);
@@ -689,20 +690,6 @@ type Config struct {
 	// directory.
 	ChatFiles   ChatFileReader
 	SetupProbes SetupProbes
-}
-
-// AuthNotifier is the narrow interface the NotifyAuthChange RPC
-// delegates to. Under the legacy heartbeat Manager this was the full
-// upstream.Manager; under the new StreamClient wiring it's satisfied by
-// a small adapter in cmd/main.go that toggles the stream's
-// reconnect-with-new-token path. Defined here rather than in the
-// upstream package so the server doesn't need to import upstream just
-// to depend on this one interface.
-type AuthNotifier interface {
-	NotifyLogin(ctx context.Context, repoIDs []string) (LoginVerdict, error)
-	// NotifyLogout signs out and reports whether the session token it held is
-	// still usable because it could not be revoked.
-	NotifyLogout(ctx context.Context) (hasUnrevokedSessionToken bool)
 }
 
 // PRAssociationResolver refreshes local session-to-PR links.

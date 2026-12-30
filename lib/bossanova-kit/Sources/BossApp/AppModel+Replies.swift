@@ -33,6 +33,13 @@ extension AppModel {
     return files
   }
 
+  /// Empties every chat's reply box of files and stops what still uploads, for a person who signs
+  /// out: who signs in next must not find them.
+  public func forgetReplyFiles() {
+    for box in replyFiles.values { box.files.close() }
+    replyFiles = [:]
+  }
+
   /// Sends the chat's draft with its finished files and empties the composer; where `transcript`
   /// says the daemon can, it holds the reply when the terminal cannot take it. A refused send gives
   /// the words and files back, ahead of anything typed meanwhile. Nil when there is nothing to send,

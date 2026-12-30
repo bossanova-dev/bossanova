@@ -4811,6 +4811,18 @@ public nonisolated struct Bossanova_V1_UpdateAgentAccountCommand: Sendable {
   /// Clears the value of `sealedBody`. Subsequent reads from it will return its default value.
   public mutating func clearSealedBody() {self._sealedBody = nil}
 
+  /// The answer to AgentAccount.plan_left. Additive field: older daemons ignore
+  /// it; no dated API bump. See
+  /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  public var planLeftAnswer: Bossanova_V1_PlanLeftAnswer {
+    get {_planLeftAnswer ?? Bossanova_V1_PlanLeftAnswer()}
+    set {_planLeftAnswer = newValue}
+  }
+  /// Returns true if `planLeftAnswer` has been explicitly set.
+  public var hasPlanLeftAnswer: Bool {self._planLeftAnswer != nil}
+  /// Clears the value of `planLeftAnswer`. Subsequent reads from it will return its default value.
+  public mutating func clearPlanLeftAnswer() {self._planLeftAnswer = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -4819,6 +4831,7 @@ public nonisolated struct Bossanova_V1_UpdateAgentAccountCommand: Sendable {
   fileprivate var _priority: Int32? = nil
   fileprivate var _status: String? = nil
   fileprivate var _sealedBody: Bossanova_V1_SealedBody? = nil
+  fileprivate var _planLeftAnswer: Bossanova_V1_PlanLeftAnswer? = nil
 }
 
 /// RemoveAgentAccountCommand removes an account. Replies with CommandResult{ok:true}
@@ -5120,6 +5133,24 @@ public nonisolated struct Bossanova_V1_UpdateRepoCommand: @unchecked Sendable {
   public var hasShouldCopyEnvFiles: Bool {_storage._shouldCopyEnvFiles != nil}
   /// Clears the value of `shouldCopyEnvFiles`. Subsequent reads from it will return its default value.
   public mutating func clearShouldCopyEnvFiles() {_uniqueStorage()._shouldCopyEnvFiles = nil}
+
+  public var lookAfterPrs: Bossanova_V1_LookAfterPRs {
+    get {_storage._lookAfterPrs ?? Bossanova_V1_LookAfterPRs()}
+    set {_uniqueStorage()._lookAfterPrs = newValue}
+  }
+  /// Returns true if `lookAfterPrs` has been explicitly set.
+  public var hasLookAfterPrs: Bool {_storage._lookAfterPrs != nil}
+  /// Clears the value of `lookAfterPrs`. Subsequent reads from it will return its default value.
+  public mutating func clearLookAfterPrs() {_uniqueStorage()._lookAfterPrs = nil}
+
+  public var mergeRuleChange: Bossanova_V1_MergeRuleChange {
+    get {_storage._mergeRuleChange ?? Bossanova_V1_MergeRuleChange()}
+    set {_uniqueStorage()._mergeRuleChange = newValue}
+  }
+  /// Returns true if `mergeRuleChange` has been explicitly set.
+  public var hasMergeRuleChange: Bool {_storage._mergeRuleChange != nil}
+  /// Clears the value of `mergeRuleChange`. Subsequent reads from it will return its default value.
+  public mutating func clearMergeRuleChange() {_uniqueStorage()._mergeRuleChange = nil}
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -14152,7 +14183,7 @@ nonisolated extension Bossanova_V1_RefreshAgentAccountCommand: SwiftProtobuf.Mes
 
 nonisolated extension Bossanova_V1_UpdateAgentAccountCommand: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".UpdateAgentAccountCommand"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{1}label\0\u{1}priority\0\u{1}status\0\u{3}allowed_models\0\u{3}sealed_body\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{1}label\0\u{1}priority\0\u{1}status\0\u{3}allowed_models\0\u{3}sealed_body\0\u{3}plan_left_answer\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -14166,6 +14197,7 @@ nonisolated extension Bossanova_V1_UpdateAgentAccountCommand: SwiftProtobuf.Mess
       case 4: try { try decoder.decodeSingularStringField(value: &self._status) }()
       case 5: try { try decoder.decodeRepeatedStringField(value: &self.allowedModels) }()
       case 6: try { try decoder.decodeSingularMessageField(value: &self._sealedBody) }()
+      case 7: try { try decoder.decodeSingularMessageField(value: &self._planLeftAnswer) }()
       default: break
       }
     }
@@ -14194,6 +14226,9 @@ nonisolated extension Bossanova_V1_UpdateAgentAccountCommand: SwiftProtobuf.Mess
     try { if let v = self._sealedBody {
       try visitor.visitSingularMessageField(value: v, fieldNumber: 6)
     } }()
+    try { if let v = self._planLeftAnswer {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 7)
+    } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -14204,6 +14239,7 @@ nonisolated extension Bossanova_V1_UpdateAgentAccountCommand: SwiftProtobuf.Mess
     if lhs._status != rhs._status {return false}
     if lhs.allowedModels != rhs.allowedModels {return false}
     if lhs._sealedBody != rhs._sealedBody {return false}
+    if lhs._planLeftAnswer != rhs._planLeftAnswer {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -14441,7 +14477,7 @@ nonisolated extension Bossanova_V1_RunMergeOrderCommand: SwiftProtobuf.Message, 
 
 nonisolated extension Bossanova_V1_UpdateRepoCommand: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".UpdateRepoCommand"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}repo_id\0\u{3}display_name\0\u{3}setup_script\0\u{3}merge_strategy\0\u{3}can_auto_merge\0\u{3}can_auto_merge_dependabot\0\u{3}can_auto_repair\0\u{3}sentry_org\0\u{3}linear_key\0\u{3}sentry_key\0\u{3}expected_updated_at\0\u{3}should_archive_sessions_after_merge\0\u{3}serve_script\0\u{3}should_keep_branches_current\0\u{3}can_auto_delete_branches\0\u{3}can_auto_rotate\0\u{3}default_subagent_pool\0\u{4}\u{3}should_archive_sessions_after_pr_close\0\u{3}should_archive_idle_sessions\0\u{3}should_copy_env_files\0\u{b}mark_color\0\u{b}mark_icon\0\u{c}\u{12}\u{1}\u{c}\u{13}\u{1}")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}repo_id\0\u{3}display_name\0\u{3}setup_script\0\u{3}merge_strategy\0\u{3}can_auto_merge\0\u{3}can_auto_merge_dependabot\0\u{3}can_auto_repair\0\u{3}sentry_org\0\u{3}linear_key\0\u{3}sentry_key\0\u{3}expected_updated_at\0\u{3}should_archive_sessions_after_merge\0\u{3}serve_script\0\u{3}should_keep_branches_current\0\u{3}can_auto_delete_branches\0\u{3}can_auto_rotate\0\u{3}default_subagent_pool\0\u{4}\u{3}should_archive_sessions_after_pr_close\0\u{3}should_archive_idle_sessions\0\u{3}should_copy_env_files\0\u{3}look_after_prs\0\u{3}merge_rule_change\0\u{b}mark_color\0\u{b}mark_icon\0\u{c}\u{12}\u{1}\u{c}\u{13}\u{1}")
 
   fileprivate class _StorageClass {
     var _repoID: String = String()
@@ -14464,6 +14500,8 @@ nonisolated extension Bossanova_V1_UpdateRepoCommand: SwiftProtobuf.Message, Swi
     var _shouldArchiveSessionsAfterPrClose: Bool? = nil
     var _shouldArchiveIdleSessions: Bool? = nil
     var _shouldCopyEnvFiles: Bool? = nil
+    var _lookAfterPrs: Bossanova_V1_LookAfterPRs? = nil
+    var _mergeRuleChange: Bossanova_V1_MergeRuleChange? = nil
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -14494,6 +14532,8 @@ nonisolated extension Bossanova_V1_UpdateRepoCommand: SwiftProtobuf.Message, Swi
       _shouldArchiveSessionsAfterPrClose = source._shouldArchiveSessionsAfterPrClose
       _shouldArchiveIdleSessions = source._shouldArchiveIdleSessions
       _shouldCopyEnvFiles = source._shouldCopyEnvFiles
+      _lookAfterPrs = source._lookAfterPrs
+      _mergeRuleChange = source._mergeRuleChange
     }
   }
 
@@ -14532,6 +14572,8 @@ nonisolated extension Bossanova_V1_UpdateRepoCommand: SwiftProtobuf.Message, Swi
         case 20: try { try decoder.decodeSingularBoolField(value: &_storage._shouldArchiveSessionsAfterPrClose) }()
         case 21: try { try decoder.decodeSingularBoolField(value: &_storage._shouldArchiveIdleSessions) }()
         case 22: try { try decoder.decodeSingularBoolField(value: &_storage._shouldCopyEnvFiles) }()
+        case 23: try { try decoder.decodeSingularMessageField(value: &_storage._lookAfterPrs) }()
+        case 24: try { try decoder.decodeSingularMessageField(value: &_storage._mergeRuleChange) }()
         default: break
         }
       }
@@ -14604,6 +14646,12 @@ nonisolated extension Bossanova_V1_UpdateRepoCommand: SwiftProtobuf.Message, Swi
       try { if let v = _storage._shouldCopyEnvFiles {
         try visitor.visitSingularBoolField(value: v, fieldNumber: 22)
       } }()
+      try { if let v = _storage._lookAfterPrs {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 23)
+      } }()
+      try { if let v = _storage._mergeRuleChange {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 24)
+      } }()
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -14633,6 +14681,8 @@ nonisolated extension Bossanova_V1_UpdateRepoCommand: SwiftProtobuf.Message, Swi
         if _storage._shouldArchiveSessionsAfterPrClose != rhs_storage._shouldArchiveSessionsAfterPrClose {return false}
         if _storage._shouldArchiveIdleSessions != rhs_storage._shouldArchiveIdleSessions {return false}
         if _storage._shouldCopyEnvFiles != rhs_storage._shouldCopyEnvFiles {return false}
+        if _storage._lookAfterPrs != rhs_storage._lookAfterPrs {return false}
+        if _storage._mergeRuleChange != rhs_storage._mergeRuleChange {return false}
         return true
       }
       if !storagesAreEqual {return false}

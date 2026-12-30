@@ -3,14 +3,14 @@ title: Move a session to another computer
 description: Send a session and its agents from your laptop to another of your computers, what goes along, and which sessions can't move.
 ---
 
-You are about to close your laptop, and an agent isn't done. Move its session to a computer that stays on. The agent goes on there, in the same conversation, and you find the session where it always was in the web app.
+You are about to close your laptop, and an agent isn't done. Move its session to a computer that stays on. The agent goes on there, in the same conversation, and you find the session where it always was.
 
 Both computers need Bossanova and the project, and both must be online and signed in to your account.
 
 ## Move one session {#one}
 
 <CommandTabs
-app="Open the session, then **⋯** and **Move to another computer…** in the web app."
+app="Open the session, then **⋯** and **Move to another computer…**."
 cli="boss session move <session-id> --to build-box"
 />
 

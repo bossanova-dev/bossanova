@@ -540,6 +540,12 @@ public protocol Bossanova_V1_DaemonServiceClientInterface: Sendable {
     @available(iOS 13, *)
     func `getAuthState`(request: Bossanova_V1_GetAuthStateRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_GetAuthStateResponse>
 
+    /// TakeFreePlace connects this machine to the cloud in place of the one that
+    /// holds the free plan's place. The other machine keeps running locally.
+    /// FailedPrecondition when this daemon is local-only or signed out.
+    @available(iOS 13, *)
+    func `takeFreePlace`(request: Bossanova_V1_TakeFreePlaceRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_TakeFreePlaceResponse>
+
     /// CreateCronJob registers a new scheduled prompt for a repo.
     @available(iOS 13, *)
     func `createCronJob`(request: Bossanova_V1_CreateCronJobRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_CreateCronJobResponse>
@@ -1542,6 +1548,11 @@ public final class Bossanova_V1_DaemonServiceClient: Bossanova_V1_DaemonServiceC
     }
 
     @available(iOS 13, *)
+    public func `takeFreePlace`(request: Bossanova_V1_TakeFreePlaceRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_TakeFreePlaceResponse> {
+        return await self.client.unary(path: "/bossanova.v1.DaemonService/TakeFreePlace", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
     public func `createCronJob`(request: Bossanova_V1_CreateCronJobRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_CreateCronJobResponse> {
         return await self.client.unary(path: "/bossanova.v1.DaemonService/CreateCronJob", idempotencyLevel: .unknown, request: request, headers: headers)
     }
@@ -2061,6 +2072,7 @@ public final class Bossanova_V1_DaemonServiceClient: Bossanova_V1_DaemonServiceC
             public static let deliverVcsevent = Connect.MethodSpec(name: "DeliverVCSEvent", service: "bossanova.v1.DaemonService", type: .unary)
             public static let notifyAuthChange = Connect.MethodSpec(name: "NotifyAuthChange", service: "bossanova.v1.DaemonService", type: .unary)
             public static let getAuthState = Connect.MethodSpec(name: "GetAuthState", service: "bossanova.v1.DaemonService", type: .unary)
+            public static let takeFreePlace = Connect.MethodSpec(name: "TakeFreePlace", service: "bossanova.v1.DaemonService", type: .unary)
             public static let createCronJob = Connect.MethodSpec(name: "CreateCronJob", service: "bossanova.v1.DaemonService", type: .unary)
             public static let listCronJobs = Connect.MethodSpec(name: "ListCronJobs", service: "bossanova.v1.DaemonService", type: .unary)
             public static let getCronJob = Connect.MethodSpec(name: "GetCronJob", service: "bossanova.v1.DaemonService", type: .unary)

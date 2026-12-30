@@ -16,6 +16,7 @@ import Testing
       case .prose(_, let t): "prose \(t)"
       case .work(_, let rows, _, _): "work \(rows.count)"
       case .event(_, _, let actor, let t, _, _): "event \(actor) \(t)"
+      case .handover(_, let h, _): "handover \(h.to)"
       }
     }
   }

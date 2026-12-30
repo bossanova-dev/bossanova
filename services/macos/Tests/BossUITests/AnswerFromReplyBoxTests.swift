@@ -26,10 +26,14 @@ extension KeyboardFocusTests {
     func send(_ words: String, isAnswer: Bool = true) async throws -> [String] {
       var calls: [String] = []
       try await SessionPageHost.open("s-question", width: 1100, world: Self.world, { s, m in ChatsView(session: s, model: m) }) { page in
-        if !isAnswer { #expect(try await page.pressButton("Answers: Which plan do we show first?")) }
-        page.window.makeFirstResponder(page.window.contentView.flatMap { SessionPageHost.editableFields(in: $0).last })
+        let focusBox = { _ = page.window.makeFirstResponder(page.window.contentView.flatMap { SessionPageHost.editableFields(in: $0).last }) }
+        focusBox()
         let editor = try #require(SessionPageHost.editor(in: page.window))
         editor.insertText(words, replacementRange: editor.selectedRange())
+        if !isAnswer {
+          #expect(try await page.pressButton("Send as the answer"))
+          focusBox()
+        }
         ChatListKeysTests.key(36, "\r", in: page.window)
         // A view built after the press sits outside the test's dependency scope.
         page.window.contentView?.layoutSubtreeIfNeeded()

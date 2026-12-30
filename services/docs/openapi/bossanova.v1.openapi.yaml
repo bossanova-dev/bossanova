@@ -8742,6 +8742,84 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/bossanova.v1.SyncDaemonNotesResponse'
+  /bossanova.v1.OrchestratorService/TakeFreeClientPlace:
+    post:
+      tags:
+        - bossanova.v1.OrchestratorService
+      summary: TakeFreeClientPlace
+      description: |-
+        TakeFreeClientPlace gives a free place to the calling phone or browser.
+         Over the limit, the one that has held its place longest loses it, and is
+         refused within a minute. With paid access it changes nothing.
+      operationId: bossanova.v1.OrchestratorService.TakeFreeClientPlace
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/bossanova.v1.TakeFreeClientPlaceRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/bossanova.v1.TakeFreeClientPlaceResponse'
+  /bossanova.v1.OrchestratorService/TakeFreeDaemonPlace:
+    post:
+      tags:
+        - bossanova.v1.OrchestratorService
+      summary: TakeFreeDaemonPlace
+      description: |-
+        TakeFreeDaemonPlace gives a free place to one of the caller's machines.
+         Over the limit, the one least recently given a place loses it and is
+         disconnected within a minute. With paid access it changes nothing.
+      operationId: bossanova.v1.OrchestratorService.TakeFreeDaemonPlace
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/bossanova.v1.TakeFreeDaemonPlaceRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/bossanova.v1.TakeFreeDaemonPlaceResponse'
   /bossanova.v1.OrchestratorService/TerminalStream: {}
   /bossanova.v1.OrchestratorService/TestTrigger:
     post:
@@ -12807,6 +12885,29 @@ components:
       type: object
       title: ClearRepoOrganizationResponse
       additionalProperties: false
+    bossanova.v1.ClientLimitExceeded:
+      type: object
+      properties:
+        maxClientCount:
+          type: integer
+          title: max_client_count
+          format: int32
+        clients:
+          type: array
+          items:
+            $ref: '#/components/schemas/bossanova.v1.FreeTierClient'
+          title: clients
+        upgradePath:
+          type: string
+          title: upgrade_path
+          description: App-relative path where the caller can upgrade.
+      title: ClientLimitExceeded
+      additionalProperties: false
+      description: |-
+        ClientLimitExceeded accompanies ResourceExhausted from the relay calls when
+         a caller without paid cloud access opens Bossanova on more phones and
+         browsers than the free tier covers. Upgrading, or TakeFreeClientPlace on
+         this one, fixes it.
     bossanova.v1.CloneAndRegisterRepoRequest:
       type: object
       properties:
@@ -12949,23 +13050,39 @@ components:
           title: max_daemon_count
           format: int32
           description: |-
-            How many machines the caller's organization may connect. Zero means no
-             limit, and is also what a server without the free tier sends.
+            How many machines the caller may connect. Zero means no limit, and is
+             also what a server without the free tier sends.
         daemonCount:
           type: integer
           title: daemon_count
           format: int32
-          description: |-
-            How many machines are registered to the caller's organization, including
-             parked ones and other members' machines.
+          description: How many machines the caller has registered, including parked ones.
         daemons:
           type: array
           items:
             $ref: '#/components/schemas/bossanova.v1.OrganizationDaemon'
           title: daemons
+          description: Those machines. Empty for a device still waiting for roster approval.
+        maxClientCount:
+          type: integer
+          title: max_client_count
+          format: int32
+          description: How many phones and browsers the caller may use. Zero means no limit.
+        clients:
+          type: array
+          items:
+            $ref: '#/components/schemas/bossanova.v1.FreeTierClient'
+          title: clients
           description: |-
-            The caller's own machines among them. Empty for a device still waiting for
+            The caller's phones and browsers that asked for a place, included ones
+             first. Empty when there is no limit, and for a device still waiting for
              roster approval.
+        isClientOverLimit:
+          type: boolean
+          title: is_client_over_limit
+          description: |-
+            True when the calling phone or browser is over the limit. The relay
+             refuses it with ClientLimitExceeded until TakeFreeClientPlace.
       title: CloudAccessStatus
       additionalProperties: false
     bossanova.v1.CloudControl:
@@ -15959,7 +16076,7 @@ components:
           items:
             $ref: '#/components/schemas/bossanova.v1.OrganizationDaemon'
           title: daemons
-          description: The caller's own machines among them.
+          description: The caller's machines.
         upgradePath:
           type: string
           title: upgrade_path
@@ -15968,9 +16085,10 @@ components:
       additionalProperties: false
       description: |-
         DaemonLimitExceeded accompanies ResourceExhausted from RegisterDaemon,
-         DaemonStream and PublishDaemonSnapshot when an organization without paid
-         cloud access already has its allowed machines. Upgrading, or removing a
-         machine with RemoveDaemon, fixes it.
+         DaemonStream and PublishDaemonSnapshot when a caller without paid cloud
+         access already has their allowed machines. Upgrading, giving this machine the
+         place with RegisterDaemonRequest.is_taking_place, or removing a machine with
+         RemoveDaemon, fixes it.
     bossanova.v1.DaemonOffline:
       type: object
       properties:
@@ -17840,6 +17958,38 @@ components:
           $ref: '#/components/schemas/bossanova.v1.VerifyFollowUpResult'
       title: FollowUpSessionPRNotesResponse
       additionalProperties: false
+    bossanova.v1.FreeTierClient:
+      type: object
+      properties:
+        deviceId:
+          type: string
+          title: device_id
+          description: Its signing device on the caller's roster.
+        kind:
+          title: kind
+          $ref: '#/components/schemas/bossanova.v1.FreeTierClientKind'
+        label:
+          type: string
+          title: label
+          description: The name it has on the roster.
+        lastUsedAt:
+          title: last_used_at
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+        isIncluded:
+          type: boolean
+          title: is_included
+          description: True while it holds one of the free places.
+      title: FreeTierClient
+      additionalProperties: false
+      description: FreeTierClient is one phone or browser counted against the free tier.
+    bossanova.v1.FreeTierClientKind:
+      type: string
+      title: FreeTierClientKind
+      enum:
+        - FREE_TIER_CLIENT_KIND_UNSPECIFIED
+        - FREE_TIER_CLIENT_KIND_BROWSER
+        - FREE_TIER_CLIENT_KIND_IPHONE
+      description: FreeTierClientKind is what a phone or browser is.
     bossanova.v1.GetAgentCredentialBlobRequest:
       type: object
       properties:
@@ -18003,6 +18153,12 @@ components:
           title: max_daemon_count
           format: int32
           description: 'Set with is_over_daemon_limit: how many machines the plan covers.'
+        placeHolderHostname:
+          type: string
+          title: place_holder_hostname
+          description: |-
+            Set with is_over_daemon_limit: the machine that holds a place, as the
+             cloud names it. Empty when the cloud did not say.
       title: GetAuthStateResponse
       additionalProperties: false
       description: |-
@@ -23990,6 +24146,12 @@ components:
             has_unrevoked_session_token is set on a `logout` when bossd held a session
              token and could not have the orchestrator refuse it, so the token stays
              usable until it expires. The caller should say so.
+        placeHolderHostname:
+          type: string
+          title: place_holder_hostname
+          description: |-
+            Set with OUTCOME_DAEMON_LIMIT_REACHED: the machine that holds a place, as
+             the cloud names it. Empty when the cloud did not say.
       title: NotifyAuthChangeResponse
       additionalProperties: false
     bossanova.v1.NotifyAuthChangeResponse.Outcome:
@@ -25443,11 +25605,17 @@ components:
           type: boolean
           title: is_parked
           description: |-
-            True when the machine was last refused a connection because the
-             organization is over its limit. It keeps running locally.
+            True when the machine lost its place, or was last refused a connection,
+             because its owner is over the limit. It keeps running locally.
+        isIncluded:
+          type: boolean
+          title: is_included
+          description: |-
+            True when the machine is within the limit. A caller with no limit has
+             every machine included.
       title: OrganizationDaemon
       additionalProperties: false
-      description: OrganizationDaemon is one machine holding a place in an organization.
+      description: OrganizationDaemon is one of the caller's registered machines.
     bossanova.v1.OrganizationDaemonReadFailure:
       type: object
       properties:
@@ -25890,6 +26058,30 @@ components:
           $ref: '#/components/schemas/google.protobuf.Timestamp'
       title: OutputLine
       additionalProperties: false
+    bossanova.v1.PRBuilder:
+      type: object
+      properties:
+        sessionId:
+          type: string
+          title: session_id
+        agentSessionId:
+          type: string
+          title: agent_session_id
+        sessionTitle:
+          type: string
+          title: session_title
+        chatTitle:
+          type: string
+          title: chat_title
+        finishedAt:
+          title: finished_at
+          description: |-
+            When the chat last did something. Unset while it works, waits for an answer
+             or has only just gone quiet, when its pull request is not ready to merge.
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+      title: PRBuilder
+      additionalProperties: false
+      description: PRBuilder is the chat that opened a pull request another session looks after.
     bossanova.v1.PRCheck:
       type: object
       properties:
@@ -31811,6 +32003,14 @@ components:
           description: |-
             Unix seconds the signature was made at; must be within 5 minutes of the
              server's clock.
+        isTakingPlace:
+          type: boolean
+          title: is_taking_place
+          description: |-
+            True when the person asked for this machine to take a free place from the
+             one that holds it. The other machine is disconnected and keeps running
+             locally. No dated API bump: additive input field, and absent keeps the
+             refusal it lifts.
       title: RegisterDaemonRequest
       additionalProperties: false
     bossanova.v1.RegisterDaemonResponse:
@@ -35938,6 +36138,15 @@ components:
              by itself. Set at creation. No dated API bump: additive output field older
              clients ignore. See
              docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+        prBuilder:
+          title: pr_builder
+          description: |-
+            The chat of another session that opened this one's pull request, which this
+             session only looks after. Set beside is_opened_outside; unset when no chat
+             on this machine did. While that chat works, attention reads in progress. No
+             dated API bump: additive output field older clients ignore. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+          $ref: '#/components/schemas/bossanova.v1.PRBuilder'
       title: Session
       additionalProperties: false
       description: Session represents a coding-agent session.
@@ -38470,6 +38679,45 @@ components:
           title: reason
       title: SyncedAgentAccountSuggestion
       additionalProperties: false
+    bossanova.v1.TakeFreeClientPlaceRequest:
+      type: object
+      title: TakeFreeClientPlaceRequest
+      additionalProperties: false
+      description: |-
+        TakeFreeClientPlaceRequest names no device: the place goes to the phone or
+         browser that signed the request.
+    bossanova.v1.TakeFreeClientPlaceResponse:
+      type: object
+      properties:
+        status:
+          title: status
+          $ref: '#/components/schemas/bossanova.v1.CloudAccessStatus'
+      title: TakeFreeClientPlaceResponse
+      additionalProperties: false
+    bossanova.v1.TakeFreeDaemonPlaceRequest:
+      type: object
+      properties:
+        daemonId:
+          type: string
+          title: daemon_id
+      title: TakeFreeDaemonPlaceRequest
+      additionalProperties: false
+    bossanova.v1.TakeFreeDaemonPlaceResponse:
+      type: object
+      properties:
+        status:
+          title: status
+          $ref: '#/components/schemas/bossanova.v1.CloudAccessStatus'
+      title: TakeFreeDaemonPlaceResponse
+      additionalProperties: false
+    bossanova.v1.TakeFreePlaceRequest:
+      type: object
+      title: TakeFreePlaceRequest
+      additionalProperties: false
+    bossanova.v1.TakeFreePlaceResponse:
+      type: object
+      title: TakeFreePlaceResponse
+      additionalProperties: false
     bossanova.v1.TallyAgentRunUsageRequest:
       type: object
       properties:
@@ -39435,6 +39683,18 @@ components:
         agentSessionId:
           type: string
           title: agent_session_id
+        mention:
+          type: string
+          title: mention
+          description: |-
+            A pull request's address, looked for between these two times only, so that
+             a long transcript is not read whole. A longer number does not match.
+        mentionSinceAt:
+          title: mention_since_at
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+        mentionUntilAt:
+          title: mention_until_at
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
       title: TranscriptExistsRequest
       additionalProperties: false
     bossanova.v1.TranscriptExistsResponse:
@@ -39443,6 +39703,9 @@ components:
         exists:
           type: boolean
           title: exists
+        mentionedAt:
+          title: mentioned_at
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
       title: TranscriptExistsResponse
       additionalProperties: false
     bossanova.v1.TransferCancel:
@@ -42932,11 +43195,11 @@ tags:
   - name: bossanova.v1.OrchestratorService
     description: |-
       OrchestratorService is the cloud-hosted service that coordinates multiple
-       daemons, provides remote CLI access, and handles webhook routing. RPCs marked ENTITLEMENT_FREE_RELAY work without paid cloud access. An
-       organization without it may connect two machines; RegisterDaemon and
-       DaemonStream enforce that, so the proxy calls can only reach those two.
-       No API version bump: the change only turns refusals into successes, except
-       for a third machine, which was already refused. A dated gate would keep the
-       paywall in front of already-released clients, which is the opposite of the
-       change; see
+       daemons, provides remote CLI access, and handles webhook routing. RPCs marked ENTITLEMENT_FREE_RELAY work without paid cloud access. A person
+       without it may connect one machine, or their own number; RegisterDaemon and
+       DaemonStream enforce that, so the proxy calls can only reach the machines
+       that have a place. A machine beyond them gets ResourceExhausted.
+       No API version bump: bossd, the only client of those two calls, has known
+       that refusal since the free tier began, and a dated gate would let somebody
+       keep more machines by not updating; see
        docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.

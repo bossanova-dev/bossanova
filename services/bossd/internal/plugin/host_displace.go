@@ -40,12 +40,27 @@ type DisplacePolicy struct {
 	// the daemon-side safety floor for killing a chat parked at a
 	// prompt — intentionally separate knobs.
 	QuestionIdle time.Duration
+	// BackgroundIdle, when longer than MinIdle, is the no-visible-output age for
+	// a chat whose finished turn left a command or subagent running. A repair
+	// waiting on a repository's full gate prints nothing for a quarter of an
+	// hour, and killing it throws that work away; the bound is there for a
+	// leftover shell that never ends.
+	BackgroundIdle time.Duration
 }
 
 const (
 	RepairDisplaceMinIdle      = 5 * time.Minute
 	RepairDisplaceQuestionIdle = 15 * time.Minute
+	// RepairDisplaceBackgroundIdle is no longer than the hold itself, and short
+	// enough that the refusals until then never add up to giving up on the PR.
+	RepairDisplaceBackgroundIdle = status.BackgroundWorkHoldMax
 )
+
+// RepairDisplacePolicy is the policy for killing a chat an automated run owns,
+// idle for at least minIdle.
+func RepairDisplacePolicy(minIdle time.Duration) DisplacePolicy {
+	return DisplacePolicy{MinIdle: minIdle, QuestionIdle: RepairDisplaceQuestionIdle, BackgroundIdle: RepairDisplaceBackgroundIdle}
+}
 
 // chatDisplaceable reports whether the chat identified by agentSessionID may
 // be displaced right now, per pol, using only the chat tracker as evidence.
@@ -88,10 +103,11 @@ func CheckChatDisplaceable(tracker *status.Tracker, agentSessionID string, obser
 		return nil
 	case bossanovav1.ChatStatus_CHAT_STATUS_WORKING:
 		if !tracker.BackgroundHold(agentSessionID).IsZero() {
-			if idleFor >= pol.MinIdle {
+			need := max(pol.MinIdle, pol.BackgroundIdle)
+			if idleFor >= need {
 				return nil
 			}
-			return grpcstatus.Errorf(codes.FailedPrecondition, "displace blocked: chat %s idle only %s (background hold); need %s", agentSessionID, idleFor.Round(time.Second), pol.MinIdle)
+			return grpcstatus.Errorf(codes.FailedPrecondition, "displace blocked: chat %s idle only %s (background hold); need %s", agentSessionID, idleFor.Round(time.Second), need)
 		}
 		return grpcstatus.Errorf(codes.FailedPrecondition, "displace blocked: chat %s is working", agentSessionID)
 	case bossanovav1.ChatStatus_CHAT_STATUS_QUESTION:

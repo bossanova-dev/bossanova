@@ -19,6 +19,8 @@ The iPhone app shows the same sessions as your Mac. The agents run on your compu
 
 ## Notifications {#notifications}
 
+You get a notification when an agent asks you something or a session needs a fix or your review. A session that is ready to merge waits in the app, without one. A question comes after 30 seconds, because agents often carry on by themselves. If one is settled before you look, its notification goes away.
+
 A notification shows the question itself with the agent's suggested answers as buttons. Touch and hold it to answer without opening the app. The text is encrypted on your computer and only your phone can read it.
 
 A long question ends with "…", and **Read it all** opens it. A long command has to be approved in the app, so that you see all of it.

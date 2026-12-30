@@ -35,4 +35,4 @@ If you clear your browser and lose your computer, the recovery phrase is the way
 
 ## Free and paid {#plan}
 
-You can connect two computers for free, with no card. More computers and team features need [a plan](/computers/plans).
+One computer is free, and one phone or browser to reach it from, with no card. More devices and team features need [a plan](/computers/plans). You can [switch to another browser](/computers/plans#second-device) at any time.

@@ -12,9 +12,10 @@ func TestRunDaemonDoctorReportsARefusedMachineWithoutFailing(t *testing.T) {
 
 	deps.newDaemonDoctorAuthEnv(t)
 	deps.stubDaemonAuthStateProbe(t, &pb.GetAuthStateResponse{
-		UpstreamConfigured: true,
-		IsOverDaemonLimit:  true,
-		MaxDaemonCount:     2,
+		UpstreamConfigured:  true,
+		IsOverDaemonLimit:   true,
+		MaxDaemonCount:      1,
+		PlaceHolderHostname: "studio-mac",
 	}, nil)
 
 	got, err := deps.runDaemonDoctorCapturing(t)
@@ -22,7 +23,7 @@ func TestRunDaemonDoctorReportsARefusedMachineWithoutFailing(t *testing.T) {
 	if err != nil {
 		t.Fatalf("a refused machine is not a broken daemon: %v\n%s", err, got)
 	}
-	want := "daemon auth: signed in, not connected to Cloud. Free covers 2 machines."
+	want := "daemon auth: signed in, not connected to Cloud. Free covers 1 computer, and studio-mac has the place."
 	if !strings.Contains(got, want) {
 		t.Errorf("output missing %q:\n%s", want, got)
 	}

@@ -30,6 +30,9 @@ public struct CloudTokens: Sendable, Equatable, Codable {
   /// The person's name as the sign-in provider or a later rename gave it. Absent in sign-ins
   /// stored before the app kept it.
   public var name: String?
+  /// The WorkOS organization of `accessToken`, set once a token for another organization was asked
+  /// for: WorkOS keeps a session on the last organization it issued a token for.
+  public var homeOrganization: String?
 
   public init(accessToken: String, refreshToken: String, email: String, environment: CloudEnvironment, name: String? = nil) {
     self.accessToken = accessToken
@@ -53,6 +56,9 @@ public struct CloudTokens: Sendable, Equatable, Codable {
     guard let exp = jwtClaims?["exp"] as? Double else { return nil }
     return Date(timeIntervalSince1970: exp)
   }
+
+  /// The access token's `org_id` claim, read without verifying the signature (bosso verifies it).
+  public var organization: String? { jwtClaims?["org_id"] as? String }
 
   /// The access token's `sub` claim, read without verifying the signature (bosso verifies it).
   public var subject: String? {
@@ -128,6 +134,8 @@ public actor CloudAuth {
   let session: URLSession
   let workOS = URL(string: "https://api.workos.com/user_management")!
   private var refreshing: Task<CloudTokens, Error>?
+  /// Tokens for organizations other than the one the person is signed in to, by WorkOS id.
+  private var organizationTokens: [String: CloudTokens] = [:]
   /// Bumped by each sign-out, so a refresh that was in flight then does not write tokens back.
   private nonisolated let signOuts = Mutex(0)
   /// Told the refresh token WorkOS refused, which no retry can mend.
@@ -218,12 +226,42 @@ public actor CloudAuth {
     return try await task.value.accessToken
   }
 
+  /// An access token for one organization, which bosso asks for before an owner may manage it. The
+  /// sign-in itself stays on the organization it is on.
+  public func accessToken(organization: String) async throws -> String {
+    let current = try await accessToken()
+    // Nothing may suspend between the end of this wait and setting `refreshing`: two renewals would
+    // spend the same refresh token.
+    while let r = refreshing { _ = try? await r.value }
+    let (stored, epoch) = signOuts.withLock { count in (store.load(), count) }
+    guard let t = stored else { throw BackendError(.unauthenticated, "Not signed in") }
+    if t.organization == organization { return current }
+    if let held = organizationTokens[organization], held.subject == t.subject, let exp = held.expiresAt,
+      exp.timeIntervalSinceNow > 60
+    {
+      return held.accessToken
+    }
+    let task = Task { try await refresh(t, epoch: epoch, organization: organization) }
+    refreshing = task
+    defer { refreshing = nil }
+    _ = try await task.value
+    guard let issued = organizationTokens[organization] else { throw BackendError(.unauthenticated, "Not signed in") }
+    return issued.accessToken
+  }
+
   /// Renews `t`, saving the result only while the sign-out count is still `epoch`, the count read
-  /// together with `t`.
-  func refresh(_ t: CloudTokens, epoch: Int) async throws -> CloudTokens {
-    let (status, j) = try await post("authenticate", [
+  /// together with `t`. With an `organization`, the token for it goes to `organizationTokens`, and
+  /// the sign-in keeps its access token and takes only the new refresh token.
+  func refresh(_ t: CloudTokens, epoch: Int, organization: String? = nil) async throws -> CloudTokens {
+    var form = [
       "client_id": t.environment.workOSClientID, "grant_type": "refresh_token", "refresh_token": t.refreshToken,
-    ])
+    ]
+    form["organization_id"] = organization ?? t.homeOrganization
+    let (status, j) = try await post("authenticate", form)
+    // Refused for one organization, the sign-in itself still counts.
+    if organization != nil, [400, 401, 403].contains(status), !j.isEmpty {
+      throw BackendError(.failed, "This organization could not be opened for changes. Try again.")
+    }
     // Only WorkOS itself refuses a sign-in, and it answers in JSON. A page from something on the way,
     // an outage or a rate limit passes, and the stored sign-in still counts.
     if [400, 401, 403].contains(status), !j.isEmpty {
@@ -233,14 +271,20 @@ public actor CloudAuth {
     guard status == 200, let access = j["access_token"] as? String, let refresh = j["refresh_token"] as? String else {
       throw BackendError(.offline, "Your sign-in could not be renewed just now. Try again.")
     }
-    let n = CloudTokens(
+    let issued = CloudTokens(
       accessToken: access, refreshToken: refresh, email: t.email, environment: t.environment, name: t.name)
+    var kept = issued
+    if organization != nil {
+      kept.accessToken = t.accessToken
+      kept.homeOrganization = t.homeOrganization ?? t.organization
+    }
     // Checked and saved under the lock sign-out takes, so the two cannot interleave.
     try signOuts.withLock { count in
       guard count == epoch else { throw BackendError(.unauthenticated, "Not signed in") }
-      try store.save(n)
+      try store.save(kept)
     }
-    return n
+    if let organization { organizationTokens[organization] = issued }
+    return kept
   }
 
   /// Keeps a rename with the stored sign-in, so the next launch shows it.

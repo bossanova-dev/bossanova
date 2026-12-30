@@ -1,1 +1,1 @@
-Free covers 2 machines. Start Cloud ($9 a month per seat) to add this one, or remove one of your machines with `boss daemon remove <machine>` or in the web app.
+Free covers 1 computer, and studio-mac has the place. Open boss and type i to use this one instead, or u to start Cloud ($9 a month per seat).

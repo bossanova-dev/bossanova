@@ -728,7 +728,8 @@ import Testing
       func setTrusted(repositoryID: String, _ isTrusted: Bool) async throws {}
       func agentsWantingTrust(repoID: String) async throws -> Set<String> { [] }
       func recoveryPhraseNeeded() async throws -> Bool { false }
-      func refusedMachineLimit() async throws -> Int? { nil }
+      func freePlanRefusal() async throws -> FreePlanRefusal? { nil }
+      func takeFreePlace() async throws {}
       func ownFingerprint() async throws -> String? { nil }
       func setRecoveryKey(publicKey: Data) async throws {}
 

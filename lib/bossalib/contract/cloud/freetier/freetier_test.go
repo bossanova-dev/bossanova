@@ -35,11 +35,19 @@ func TestRefusalReadsOnlyTheTypedMachineLimit(t *testing.T) {
 }
 
 func TestRefusedMessageNamesTheServersLimit(t *testing.T) {
-	if got := RefusedMessage(3); !strings.HasPrefix(got, "Free covers 3 machines.") {
-		t.Errorf("RefusedMessage(3) = %q", got)
-	}
-	if got := RefusedMessage(0); !strings.HasPrefix(got, "Free covers 2 machines.") {
-		t.Errorf("RefusedMessage(0) = %q, want the default limit", got)
+	for _, tc := range []struct {
+		limit  int32
+		holder string
+		want   string
+	}{
+		{1, "studio-mac", "Free covers 1 computer, and studio-mac has the place."},
+		{1, "", "Free covers 1 computer, and another one has the place."},
+		{3, "studio-mac", "Free covers 3 computers, and others have the places."},
+		{0, "", "Free covers 1 computer, and another one has the place."},
+	} {
+		if got := RefusedMessage(tc.limit, tc.holder); !strings.HasPrefix(got, tc.want+" ") {
+			t.Errorf("RefusedMessage(%d, %q) = %q", tc.limit, tc.holder, got)
+		}
 	}
 }
 
@@ -49,7 +57,7 @@ func TestRefusedMessageMatchesTheSharedFixture(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := RefusedMessage(2); got != string(want) {
-		t.Errorf("RefusedMessage(2) = %q, want %q", got, want)
+	if got := RefusedMessage(1, "studio-mac"); got != string(want) {
+		t.Errorf("RefusedMessage(1) = %q, want %q", got, want)
 	}
 }

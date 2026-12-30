@@ -62,3 +62,69 @@ extension FakeBackend.World {
       ]))
   }
 }
+
+extension FakeBackend.World {
+  /// The session whose chats open the pull requests of `buildPullRequests`, and the one at work.
+  public static let supervisorID = "supervisor"
+  public static let buildingChatID = "c-basket"
+
+  /// `stackSessions` with pull requests that the chats of one session opened: two finished, one not.
+  public mutating func buildPullRequests(now: Date) {
+    stackSessions(now: now)
+    guard let first = sessions.first else { return }
+    func builder(_ chat: String, _ title: String, minutes: Double? = nil) -> PRBuilder {
+      PRBuilder(
+        sessionID: Self.supervisorID, chatID: chat, sessionTitle: "Shop supervisor", chatTitle: title,
+        finishedAt: minutes.map { now.addingTimeInterval(-60 * $0) })
+    }
+    sessions = sessions.filter { ["basket", "export", "tax-rate"].contains($0.id) }.map {
+      var s = $0
+      (s.isOpenedOutside, s.sameCode, s.chatCount, s.workingChatCount) = (true, nil, 0, 0)
+      switch s.id {
+      case "basket":
+        s.prBuilder = builder(Self.buildingChatID, "basket")
+        (s.attention.statusPhrase, s.attention.progressLabel) = ("checking 1/2", "checking 1/2")
+      case "export": s.prBuilder = builder("c-export", "exports", minutes: 12)
+      default: s.prBuilder = builder("c-rate", "tax", minutes: 20)
+      }
+      if s.attention.kind == .merge { s.attention.sentence = "1 check passed" }
+      return s
+    }
+    if let basket = sessions.first(where: { $0.id == "basket" }) {
+      // Older ones of the same chat, already merged.
+      sessions += [(601, "Show the basket on a phone"), (612, "Keep the basket for a week")].map { number, title in
+        var s = basket
+        (s.id, s.prNumber, s.title, s.attention.kind) = ("merged-\(number)", number, title, .done)
+        (s.displayLabel, s.isPROpen, s.hasActiveChat) = ("✓ merged", false, false)
+        return s
+      }
+    }
+    var supervisor = Session(
+      id: Self.supervisorID, title: "Shop supervisor", repoID: first.repoID, repoDisplayName: first.repoDisplayName,
+      repoOriginURL: first.repoOriginURL, organizationID: first.organizationID, daemonID: first.daemonID, branchName: "acm/supervisor",
+      baseBranch: "main", agentName: "claude", hasActiveChat: true, chatCount: 3, workingChatCount: 1,
+      attention: Attention(kind: .inProgress, since: now, statusPhrase: "working"), createdAt: now.addingTimeInterval(-9000),
+      updatedAt: now.addingTimeInterval(-60))
+    supervisor.isPROpen = false
+    sessions.append(supervisor)
+    chats[supervisor.id] = [("c-export", "exports"), ("c-rate", "tax"), (Self.buildingChatID, "basket")].enumerated().map { at, chat in
+      Chat(
+        id: chat.0, sessionID: supervisor.id, title: chat.1, agentName: "claude", status: chat.0 == Self.buildingChatID ? .working : .idle,
+        createdAt: now.addingTimeInterval(-900 + Double(at) * 60))
+    }
+    transcripts[Self.buildingChatID] = Transcript(messages: [
+      ChatMessage(id: 0, role: .user, text: "Round the totals in the basket."),
+      ChatMessage(id: 1, role: .assistant, text: "The pull request is up. I watch its checks."),
+    ])
+    if let place = sessions.first.map(MergePlace.init(of:)) {
+      mergeOrders[place.id] = MergeOrderReading(
+        order: MergeOrder(groups: [
+          .init(
+            kind: .independent,
+            items: sessions.filter { $0.attention.kind == .merge }.map {
+              MergeOrder.Item(sessionID: $0.id, prNumber: $0.prNumber ?? 0, headSHA: $0.prHeadSHA)
+            })
+        ]))
+    }
+  }
+}

@@ -101,14 +101,16 @@ type sessionDetailJSON struct {
 	// Nil means repository hydration failed; false is known to be disabled.
 	RepoShouldArchiveSessionsAfterMerge *bool `json:"repo_should_archive_sessions_after_merge"`
 	// Nil means repository hydration failed; false is known to be disabled.
-	RepoCanAutoRepair   *bool  `json:"repo_can_auto_repair"`
-	IsAutomationEnabled bool   `json:"is_automation_enabled"`
-	IsVerifyOnly        bool   `json:"is_verify_only"`
-	IsOpenedOutside     bool   `json:"is_opened_outside"`
-	BaseBranch          string `json:"base_branch"`
-	WorktreePath        string `json:"worktree_path"`
-	AccountID           string `json:"account_id"`
-	AccountLabel        string `json:"account_label"`
+	RepoCanAutoRepair   *bool `json:"repo_can_auto_repair"`
+	IsAutomationEnabled bool  `json:"is_automation_enabled"`
+	IsVerifyOnly        bool  `json:"is_verify_only"`
+	IsOpenedOutside     bool  `json:"is_opened_outside"`
+	// PrBuilder is the chat of another session that opened the pull request.
+	PrBuilder    *prBuilderJSON `json:"pr_builder,omitempty"`
+	BaseBranch   string         `json:"base_branch"`
+	WorktreePath string         `json:"worktree_path"`
+	AccountID    string         `json:"account_id"`
+	AccountLabel string         `json:"account_label"`
 	// SubagentPool is where no-model subagents run: "" = the main pool.
 	SubagentPool  string `json:"subagent_pool"`
 	SubagentModel string `json:"subagent_model"`
@@ -224,12 +226,33 @@ func autoArchiveHoldName(hold pb.AutoArchiveHold) string {
 	return strings.TrimPrefix(hold.String(), "AUTO_ARCHIVE_HOLD_")
 }
 
+type prBuilderJSON struct {
+	SessionID      string `json:"session_id"`
+	AgentSessionID string `json:"agent_session_id"`
+	SessionTitle   string `json:"session_title"`
+	ChatTitle      string `json:"chat_title"`
+	// FinishedAt is empty while the chat still works on the pull request.
+	FinishedAt string `json:"finished_at"`
+}
+
+func newPRBuilderJSON(b *pb.PRBuilder) *prBuilderJSON {
+	if b == nil {
+		return nil
+	}
+	return &prBuilderJSON{
+		SessionID: b.GetSessionId(), AgentSessionID: b.GetAgentSessionId(),
+		SessionTitle: b.GetSessionTitle(), ChatTitle: b.GetChatTitle(),
+		FinishedAt: cliutil.Rfc3339OrEmpty(b.GetFinishedAt()),
+	}
+}
+
 func newSessionDetailJSON(s *pb.Session) sessionDetailJSON {
 	detail := sessionDetailJSON{
 		sessionJSON:            newSessionRowJSON(s),
 		RepoDisplayName:        s.GetRepoDisplayName(),
 		IsVerifyOnly:           s.GetIsVerifyOnly(),
 		IsOpenedOutside:        s.GetIsOpenedOutside(),
+		PrBuilder:              newPRBuilderJSON(s.GetPrBuilder()),
 		IsAutomationEnabled:    s.GetIsAutomationEnabled(),
 		BaseBranch:             s.GetBaseBranch(),
 		WorktreePath:           s.GetWorktreePath(),

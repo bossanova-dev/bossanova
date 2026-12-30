@@ -109,7 +109,7 @@ func (s *Server) chatWroteAt(ctx context.Context, sess *models.Session, chat *do
 }
 
 // hydratePRBuilder says which chat opened the pull request, and has the session
-// read as in progress until that chat has finished.
+// read as in progress until that chat has finished or the pull request is over.
 //
 // No dated apiversion bump, and why: has_active_chat and attention keep their
 // meaning, work going on, and a down-convert could only bring back "ready to
@@ -121,7 +121,8 @@ func (s *Server) hydratePRBuilder(ctx context.Context, p *pb.Session, row *model
 		return
 	}
 	in.HasBuilder = true
-	if p.PrBuilder.FinishedAt == nil {
+	isOver := in.PRState == attention.PRStateMerged || in.PRState == attention.PRStateClosed
+	if p.PrBuilder.FinishedAt == nil && !isOver {
 		p.HasActiveChat = true
 		in.ChatStatus, in.ChatAtWork = pb.ChatStatus_CHAT_STATUS_WORKING, true
 	}

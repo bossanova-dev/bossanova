@@ -17,10 +17,10 @@ import (
 )
 
 const (
-	proofPageKeyUnavailable = "hosted proof page keys are unavailable on this daemon"
+	proofPageKeyUnavailable = "hosted review page keys are unavailable on this daemon"
 	proofPageKeyNotSigned   = "this browser is not an approved viewer device on this machine"
 	proofPageKeyNoSealing   = "this browser has no sealing key approved on this machine"
-	noProofPageForHead      = "this daemon published no hosted proof page for that head"
+	noProofPageForHead      = "this daemon published no hosted review page for that head"
 )
 
 // ProofPageKeySessions reads the pull request a session tracks.

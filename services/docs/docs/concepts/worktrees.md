@@ -35,7 +35,7 @@ Commit something you want to keep. Your branch has only what was committed.
 Before it deletes a session's folder, Bossanova looks for things that exist nowhere else:
 
 - changes that aren't committed
-- files that aren't in git and can't be made again, even if git ignores them
+- new files that git doesn't ignore and that are kept nowhere else
 - commits that no branch has
 - a rebase or merge that isn't finished, a locked worktree, or a submodule in use
 
@@ -52,11 +52,12 @@ Archives that happen by themselves are stricter. They also keep a session with c
 
 ### What doesn't count {#ignored}
 
-- build output that git ignores, like `node_modules`, `dist`, `shell-dist`, `build`, `target` and `tsconfig.tsbuildinfo`
+- every file that git ignores. It is deleted with the folder, including a `.env` you edited there
 - files your setup command made, if nobody changed them since
-- a file that is the same in your own folder, and a `.env` whose every line is in yours
+- a file that is the same in your own folder
 - files that Bossanova wrote itself
-- paths you list under `archive.deletablePaths` in [the project file](/guides/project-config#archive)
+
+An ignored folder is deleted with everything in it. That includes another git worktree kept there, such as one in `.worktrees/`, even if it's locked, and a repository you cloned there. Their uncommitted and new files are lost. Commits on a worktree's branch stay; commits that only the clone has are lost.
 
 ## Deleting a session or a repository {#remove}
 

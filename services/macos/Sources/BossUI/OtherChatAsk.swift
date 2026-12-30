@@ -45,9 +45,11 @@ struct OtherChatAsk: View {
       askedBy: from, hasDigits: true, later: fold, isNext: task.id != pressedID)
   }
 
-  /// The card's keys work while no field has the keyboard, so the reply box gives it up.
+  /// The card's keys work while no field has the keyboard, so the reply box gives it up. What is
+  /// typed is then the card's, though the person had left the box for the shortcuts.
   func unfold(_ task: HumanTask) {
     NSApp?.keyWindow?.makeFirstResponder(nil)
+    model.hasLeftReply = false
     pressedID = task.id
     model.answeringInChatID = shownChatID
   }

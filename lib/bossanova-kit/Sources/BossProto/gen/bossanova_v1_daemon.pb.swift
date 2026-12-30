@@ -10043,7 +10043,7 @@ public nonisolated struct Bossanova_V1_UploadEvidenceResponse: Sendable {
   fileprivate var _hostedLimits: Bossanova_V1_HostedProofPageLimits? = nil
 }
 
-/// HostedProofPageLimits are bosso's page-shape limits for a hosted proof page.
+/// HostedProofPageLimits are bosso's page-shape limits for a hosted review page.
 /// A zero field is a limit bosso has not reported.
 public nonisolated struct Bossanova_V1_HostedProofPageLimits: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
@@ -11099,7 +11099,7 @@ public nonisolated struct Bossanova_V1_PostProofCheckRunResponse: Sendable {
   public init() {}
 }
 
-/// MintHostedProofViewLinkRequest names one pull request's hosted proof page.
+/// MintHostedProofViewLinkRequest names one pull request's hosted review page.
 public nonisolated struct Bossanova_V1_MintHostedProofViewLinkRequest: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -11193,7 +11193,7 @@ public nonisolated struct Bossanova_V1_GetProofPageLinkRequest: Sendable {
   public init() {}
 }
 
-/// GetProofPageLinkResponse is the newest hosted proof page this daemon
+/// GetProofPageLinkResponse is the newest hosted review page this daemon
 /// published for the pull request.
 public nonisolated struct Bossanova_V1_GetProofPageLinkResponse: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the

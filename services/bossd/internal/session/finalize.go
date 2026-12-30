@@ -1018,7 +1018,7 @@ func (l *Lifecycle) originURLIfConfigured(ctx context.Context, repo *models.Repo
 // finalizeNoChanges handles the deleted_no_changes branch: remove the
 // worktree and delete the session row. Any error demotes the outcome to
 // cleanup_failed and preserves the session row so the user can investigate. A
-// worktree holding work git status does not list, such as an ignored file,
+// worktree holding work git status does not list, such as a locked worktree,
 // stays with its row.
 func (l *Lifecycle) finalizeNoChanges(ctx context.Context, session *models.Session) *FinalizeResult {
 	l.logger.Info().

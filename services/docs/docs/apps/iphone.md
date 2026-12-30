@@ -27,6 +27,8 @@ A long question ends with "…", and **Read it all** opens it. A long command ha
 
 Turn off **Answer from the notification** in **Settings**, **Notifications**, if other people see your lock screen.
 
+The number on the app's icon is how many sessions need you, as under **Needs you**. It stays right with the app closed, and goes away when you turn notifications off.
+
 ## Live Activities {#live}
 
 While agents work, your Lock Screen and the Dynamic Island show how many are working and how many need you. Turn this off in the iOS **Settings** app, under **Bossanova**, **Live Activities**.

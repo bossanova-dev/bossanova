@@ -1061,7 +1061,7 @@ const (
 	AutoArchiveHold_AUTO_ARCHIVE_HOLD_UNCOMMITTED_CHANGES AutoArchiveHold = 1
 	// A commit that no remote has.
 	AutoArchiveHold_AUTO_ARCHIVE_HOLD_UNPUSHED_COMMITS AutoArchiveHold = 2
-	// An untracked or ignored file that nothing can rebuild.
+	// An untracked file that git does not ignore, kept nowhere else.
 	AutoArchiveHold_AUTO_ARCHIVE_HOLD_LOCAL_FILES AutoArchiveHold = 3
 	// A locked worktree, an unfinished rebase or merge, or a submodule.
 	AutoArchiveHold_AUTO_ARCHIVE_HOLD_WORKTREE_STATE AutoArchiveHold = 4
@@ -1608,7 +1608,7 @@ const (
 	// ATTENTION_ACTION_GITHUB (and ATTENTION_ACTION_VIDEO) then
 	// ATTENTION_ACTION_MERGE, where it led with ATTENTION_ACTION_APPROVE and
 	// ATTENTION_ACTION_SEND_BACK; older pins receive those back.
-	// From 2026-11-01 a proof page offers PROOF instead of VIDEO.
+	// From 2026-11-01 a review page offers PROOF instead of VIDEO.
 	AttentionKind_ATTENTION_KIND_REVIEW AttentionKind = 3
 	// The PR is open, green and mergeable, and nothing else will merge it: no
 	// enabled verify job on the daemon will reach its head, or the repo's verify
@@ -1689,13 +1689,13 @@ const (
 	// verify park's REVIEW or blocked FIX.
 	AttentionAction_ATTENTION_ACTION_SEND_BACK AttentionAction = 6
 	AttentionAction_ATTENTION_ACTION_GITHUB    AttentionAction = 7
-	// Open the legacy evidence video. From 2026-11-01 a proof page replaces
+	// Open the legacy evidence video. From 2026-11-01 a review page replaces
 	// this action with PROOF; older pins receive VIDEO when evidence_url exists.
 	AttentionAction_ATTENTION_ACTION_VIDEO AttentionAction = 8
 	AttentionAction_ATTENTION_ACTION_MERGE AttentionAction = 9
 	// Open the session's linked tracker issue (tracker_url).
 	AttentionAction_ATTENTION_ACTION_TRACKER AttentionAction = 10
-	// Open the proof page (proof_url), served from 2026-11-01.
+	// Open the review page (proof_url), served from 2026-11-01.
 	AttentionAction_ATTENTION_ACTION_PROOF AttentionAction = 11
 )
 
@@ -5161,7 +5161,7 @@ type Session struct {
 	// API bump: this is additive and older clients ignore the unknown field. See
 	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
 	CloudControl CloudControl `protobuf:"varint,91,opt,name=cloud_control,json=cloudControl,proto3,enum=bossanova.v1.CloudControl" json:"cloud_control,omitempty"`
-	// Proof page URL of the PR's latest non-legacy proof record, or empty: the
+	// Review page URL of the PR's latest non-legacy proof record, or empty: the
 	// current head's record when it has one, else the newest one on an older
 	// head, which pr_proof_head_sha then names. Served for every attention kind,
 	// unlike SessionAttention.proof_url, which only a park carries, so the web
@@ -5174,7 +5174,7 @@ type Session struct {
 	// or empty.
 	PrProofHeadSha string `protobuf:"bytes,90,opt,name=pr_proof_head_sha,json=prProofHeadSha,proto3" json:"pr_proof_head_sha,omitempty"`
 	// Markdown block of the PR's latest core proof note, set only when that
-	// record has no proof page, with the head that pr_proof_head_sha names;
+	// record has no review page, with the head that pr_proof_head_sha names;
 	// empty otherwise. No dated API bump or transform: the field is additive and
 	// older clients ignore it. See
 	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
@@ -8654,7 +8654,7 @@ type SessionAttention struct {
 	ConfidenceLevel ConfidenceLevel `protobuf:"varint,14,opt,name=confidence_level,json=confidenceLevel,proto3,enum=bossanova.v1.ConfidenceLevel" json:"confidence_level,omitempty"`
 	// Verify park ask names in park order from 2026-11-01; cleared for older pins.
 	Asks []string `protobuf:"bytes,15,rep,name=asks,proto3" json:"asks,omitempty"`
-	// Current head's proof page on a verify park from 2026-11-01; cleared for older pins.
+	// Current head's review page on a verify park from 2026-11-01; cleared for older pins.
 	ProofUrl string `protobuf:"bytes,16,opt,name=proof_url,json=proofUrl,proto3" json:"proof_url,omitempty"`
 	// Reasons the verify park is below High from 2026-11-01; cleared for older pins.
 	LoweredBy []string `protobuf:"bytes,17,rep,name=lowered_by,json=loweredBy,proto3" json:"lowered_by,omitempty"`

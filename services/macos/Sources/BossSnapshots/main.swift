@@ -84,6 +84,22 @@ func shot(_ screen: NativeScreen) -> Shot {
     }
   case .merge: return window { fake, m in open("s12644", fake, m) }
   case .stackList: return window { fake, _ in fake.update { $0.stackSessions(now: FakeBackend.designNow) } }
+  case .prBuilder:
+    return window { fake, m in
+      fake.update { $0.buildPullRequests(now: FakeBackend.designNow) }
+      m.layout = .board
+    }
+  case .prBuilderChat:
+    return window { fake, m in
+      fake.update { $0.buildPullRequests(now: FakeBackend.designNow) }
+      open(FakeBackend.World.supervisorID, fake, m)
+      m.selectedChatID = FakeBackend.World.buildingChatID
+    }
+  case .prBuilderOrder:
+    return Shot(screen: screen, size: CGSize(width: 700, height: 640)) { fake, m in
+      fake.update { $0.buildPullRequests(now: FakeBackend.designNow) }
+      return AnyView(StackSheetPreview(model: m, moving: nil))
+    }
   case .stack:
     return window { fake, m in
       fake.update { $0.stackSessions(now: FakeBackend.designNow) }

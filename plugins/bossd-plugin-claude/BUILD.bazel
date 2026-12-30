@@ -35,7 +35,6 @@ go_library(
         "tracker_mcp.go",
         "transcript.go",
         "transcript_activity.go",
-        "transcript_mention.go",
         "transcript_reads.go",
         "transcript_results.go",
         "transcript_steps.go",
@@ -117,7 +116,6 @@ go_test(
         "titleprobe_test.go",
         "tracker_mcp_test.go",
         "transcript_activity_test.go",
-        "transcript_mention_test.go",
         "transcript_reads_test.go",
         "transcript_results_test.go",
         "transcript_test.go",
@@ -143,6 +141,7 @@ go_test(
         "@org_golang_google_grpc//status",
         "@org_golang_google_grpc//test/bufconn",
         "@org_golang_google_protobuf//proto",
+        "@org_golang_google_protobuf//types/known/timestamppb",
     ],
 )
 

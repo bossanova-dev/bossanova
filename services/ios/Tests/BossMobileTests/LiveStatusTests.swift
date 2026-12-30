@@ -54,12 +54,16 @@ private final class LockScreen: LiveStatus.Cards {
 }
 
 @Test func theCardCountsAsTheServerDoes() {
-  let sessions = FakeBackend.preview().world.sessions
+  var sessions = FakeBackend.preview().world.sessions
+  // An orchestrator that asks counts, as on the app's Needs you.
+  if let asking = sessions.firstIndex(where: { $0.need == .answer }) { sessions[asking].isOrchestrator = true }
   let card = LiveCard(sessions: sessions)
   let listed = SessionGrouping.listed(sessions)
-  #expect(card.needs == listed.count { $0.group == .needs })
+  #expect(card.needs == SessionGrouping.needsYouCount(sessions))
   #expect(card.working == listed.count { $0.group == .working })
   #expect(card.rows.count == 3)
   #expect(card.rows.first?.need == "answer")
+  // It comes first, as in the app's list (the server: TestTheCardNamesAnAskingOrchestratorFirst).
+  #expect(card.rows.first?.id == sessions.first { $0.isOrchestrator }?.id)
   #expect(LiveCard.link(to: "s-1").flatMap(LiveCard.sessionID) == "s-1")
 }

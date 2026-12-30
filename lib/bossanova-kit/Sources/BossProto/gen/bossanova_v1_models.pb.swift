@@ -965,7 +965,7 @@ public nonisolated enum Bossanova_V1_AutoArchiveHold: SwiftProtobuf.Enum, Swift.
   /// A commit that no remote has.
   case unpushedCommits // = 2
 
-  /// An untracked or ignored file that nothing can rebuild.
+  /// An untracked file that git does not ignore, kept nowhere else.
   case localFiles // = 3
 
   /// A locked worktree, an unfinished rebase or merge, or a submodule.
@@ -1447,7 +1447,7 @@ public nonisolated enum Bossanova_V1_AttentionKind: SwiftProtobuf.Enum, Swift.Ca
   /// ATTENTION_ACTION_GITHUB (and ATTENTION_ACTION_VIDEO) then
   /// ATTENTION_ACTION_MERGE, where it led with ATTENTION_ACTION_APPROVE and
   /// ATTENTION_ACTION_SEND_BACK; older pins receive those back.
-  /// From 2026-11-01 a proof page offers PROOF instead of VIDEO.
+  /// From 2026-11-01 a review page offers PROOF instead of VIDEO.
   case review // = 3
 
   /// The PR is open, green and mergeable, and nothing else will merge it: no
@@ -1527,7 +1527,7 @@ public nonisolated enum Bossanova_V1_AttentionAction: SwiftProtobuf.Enum, Swift.
   case sendBack // = 6
   case github // = 7
 
-  /// Open the legacy evidence video. From 2026-11-01 a proof page replaces
+  /// Open the legacy evidence video. From 2026-11-01 a review page replaces
   /// this action with PROOF; older pins receive VIDEO when evidence_url exists.
   case video // = 8
   case merge // = 9
@@ -1535,7 +1535,7 @@ public nonisolated enum Bossanova_V1_AttentionAction: SwiftProtobuf.Enum, Swift.
   /// Open the session's linked tracker issue (tracker_url).
   case tracker // = 10
 
-  /// Open the proof page (proof_url), served from 2026-11-01.
+  /// Open the review page (proof_url), served from 2026-11-01.
   case proof // = 11
   case UNRECOGNIZED(Int)
 
@@ -4590,7 +4590,7 @@ public nonisolated struct Bossanova_V1_Session: @unchecked Sendable {
     set {_uniqueStorage()._cloudControl = newValue}
   }
 
-  /// Proof page URL of the PR's latest non-legacy proof record, or empty: the
+  /// Review page URL of the PR's latest non-legacy proof record, or empty: the
   /// current head's record when it has one, else the newest one on an older
   /// head, which pr_proof_head_sha then names. Served for every attention kind,
   /// unlike SessionAttention.proof_url, which only a park carries, so the web
@@ -4611,7 +4611,7 @@ public nonisolated struct Bossanova_V1_Session: @unchecked Sendable {
   }
 
   /// Markdown block of the PR's latest core proof note, set only when that
-  /// record has no proof page, with the head that pr_proof_head_sha names;
+  /// record has no review page, with the head that pr_proof_head_sha names;
   /// empty otherwise. No dated API bump or transform: the field is additive and
   /// older clients ignore it. See
   /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
@@ -6119,7 +6119,7 @@ public nonisolated struct Bossanova_V1_SessionAttention: @unchecked Sendable {
     set {_uniqueStorage()._asks = newValue}
   }
 
-  /// Current head's proof page on a verify park from 2026-11-01; cleared for older pins.
+  /// Current head's review page on a verify park from 2026-11-01; cleared for older pins.
   public var proofURL: String {
     get {_storage._proofURL}
     set {_uniqueStorage()._proofURL = newValue}

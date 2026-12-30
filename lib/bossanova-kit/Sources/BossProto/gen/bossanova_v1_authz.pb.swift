@@ -132,7 +132,7 @@ public nonisolated enum Bossanova_V1_Entitlement: SwiftProtobuf.Enum, Swift.Case
   /// The handler checks the requested organization after authorizing membership.
   case cloudRequestedOrganization // = 4
 
-  /// Hosted proof pages: met by any signed-in daemon owner acting for a
+  /// Hosted review pages: met by any signed-in daemon owner acting for a
   /// repository-resolved organization they belong to. Paid cloud access does
   /// not gate it. The handler resolves the organization and its owner's off
   /// switch, so the interceptor passes it through.

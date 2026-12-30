@@ -67,6 +67,17 @@ type update struct {
 
 func (r record) at() time.Time { return time.UnixMicro(r.TimestampUS).UTC() }
 
+// lineTime is the time of a transcript line, zero for one without.
+func lineTime(line []byte) time.Time {
+	var r struct {
+		TimestampUS int64 `json:"timestamp_us"`
+	}
+	if json.Unmarshal(line, &r) != nil || r.TimestampUS == 0 {
+		return time.Time{}
+	}
+	return time.UnixMicro(r.TimestampUS).UTC()
+}
+
 // timestamp keeps the microseconds: bossd matches a message it delivered
 // against the time it sent it.
 func (r record) timestamp() string { return r.at().Format(time.RFC3339Nano) }

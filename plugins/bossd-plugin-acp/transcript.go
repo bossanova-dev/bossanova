@@ -4,11 +4,54 @@ import (
 	"strings"
 	"time"
 
+	"github.com/recurser/bossalib/contract/plugin/agentruntime"
 	"github.com/recurser/bossalib/contract/plugin/userturn"
 	bossanovav1 "github.com/recurser/bossalib/gen/bossanova/v1"
 
 	"github.com/recurser/bossd-plugin-acp/internal/state"
 )
+
+// firstMention says when the chat first held text, no earlier than from and no
+// later than until; zero when it did not. A reply arrives in pieces, so the
+// pieces of one are searched joined, and dated by the first.
+func firstMention(chat state.Chat, text string, from, until time.Time) (time.Time, error) {
+	var found, repliedAt time.Time
+	var reply strings.Builder
+	message := ""
+	search := func(at time.Time, words ...string) {
+		if !found.IsZero() || at.Before(from) || at.After(until) {
+			return
+		}
+		for _, w := range words {
+			if agentruntime.Mentions([]byte(w), []byte(text)) {
+				found = at
+				return
+			}
+		}
+	}
+	searchReply := func() {
+		search(repliedAt, reply.String())
+		reply.Reset()
+	}
+	err := chat.ReadTranscript(func(r state.Record) {
+		if r.Kind == state.RecordReply {
+			if reply.Len() == 0 || r.Message != message {
+				searchReply()
+				message, repliedAt = r.Message, r.At
+			}
+			reply.WriteString(r.Text)
+			return
+		}
+		searchReply()
+		if r.Step != nil {
+			search(r.At, r.Step.Object, r.Step.Links)
+			return
+		}
+		search(r.At, r.Text)
+	})
+	searchReply()
+	return found, err
+}
 
 // conversation is what a chat's records say so far.
 type conversation struct {

@@ -19,7 +19,7 @@ type ProofPageLinks interface {
 	ListByHeads(ctx context.Context, keys []domain.ProofPageLinkKey) (map[domain.ProofPageLinkKey]domain.ProofPageLink, error)
 }
 
-const noProofPageLink = "this daemon has published no hosted proof page for that pull request"
+const noProofPageLink = "this daemon has published no hosted review page for that pull request"
 
 // GetProofPageLink returns the newest hosted proof page this daemon published
 // for the repository's pull request, with the key fragment that only this

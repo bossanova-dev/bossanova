@@ -40,10 +40,13 @@ type Record struct {
 // Step is one tool call, said the way a person would. A later record with the
 // same ID replaces an earlier one.
 type Step struct {
-	ID        string `json:"id"`
-	Verb      string `json:"verb"`
-	Object    string `json:"object,omitempty"`
-	Result    string `json:"result,omitempty"`
+	ID     string `json:"id"`
+	Verb   string `json:"verb"`
+	Object string `json:"object,omitempty"`
+	Result string `json:"result,omitempty"`
+	// Links are the pull request addresses the call's output printed, kept so
+	// that the chat that opened one can be found.
+	Links     string `json:"links,omitempty"`
 	IsRunning bool   `json:"is_running,omitempty"`
 	IsError   bool   `json:"is_error,omitempty"`
 }

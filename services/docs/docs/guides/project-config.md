@@ -194,7 +194,7 @@ The format of a webhook, such as Slack, can't be set here yet. Set it in the app
 
 ### archive {#archive}
 
-Before Bossanova [archives a session](/sessions/archive), it looks for files that exist nowhere else and keeps the worktree if it finds one. It already knows that folders such as `node_modules`, `dist` and `build` can be made again. If your project makes other files, list them here:
+When a session [moves to another computer](/computers/move), files that git ignores go along if nothing else has them. Folders such as `node_modules`, `dist` and `build` stay behind, because they can be made again. If your project makes other files like that, list them here:
 
 ```json
 {
@@ -204,7 +204,7 @@ Before Bossanova [archives a session](/sessions/archive), it looks for files tha
 }
 ```
 
-This only counts for files that git ignores. `*` stands for part of a name, and `**` for any number of folders. Only the file on your main branch counts, so a session can't add to the list.
+This only counts for files that git ignores. [Archiving](/sessions/archive) deletes all of those, listed or not. `*` stands for part of a name, and `**` for any number of folders. Only the file on your main branch counts, so a session can't add to the list.
 
 ## A whole file {#example}
 

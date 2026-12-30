@@ -25,7 +25,7 @@ import (
 	"github.com/recurser/bossd/internal/domain"
 )
 
-// handWritten is a file git ignores and no tool will make again.
+// handWritten is a file somebody wrote and never committed.
 const handWritten = "notes/ideas.md"
 
 // removalWorld is a real lifecycle over a real database and a real repository
@@ -57,7 +57,7 @@ func newRemovalWorld(t *testing.T, runner agent.RoutingRunner) removalWorld {
 	for _, kv := range [][2]string{{"user.email", "test@example.com"}, {"user.name", "Test"}, {"commit.gpgsign", "false"}} {
 		gitIn(t, repoPath, "config", kv[0], kv[1])
 	}
-	writeFile(t, repoPath, ".gitignore", "notes/\n")
+	writeFile(t, repoPath, ".gitignore", "*.log\n")
 	gitIn(t, repoPath, "add", ".gitignore")
 	gitIn(t, repoPath, "commit", "-m", "init")
 	gitIn(t, repoPath, "remote", "add", "origin", origin)
@@ -228,23 +228,32 @@ func (w removalWorld) expectOutcome(t *testing.T, jobID string, want domain.Cron
 	}
 }
 
-func TestFinishedRunKeepsAnIgnoredFile_Sessions_AC309101(t *testing.T) {
-	t.Run("an ignored file holds the worktree", func(t *testing.T) {
+func TestFinishedRunKeepsAnUncommittedFile_Sessions_AC309101(t *testing.T) {
+	t.Run("an uncommitted file keeps the worktree", func(t *testing.T) {
 		w := newRemovalWorld(t, agent.NoopRunner{})
-		sessionID, jobID, created := w.cronRun(t)
+		sessionID, _, created := w.cronRun(t)
 		writeFile(t, created.WorktreePath, handWritten, "days of work\n")
 
 		result := w.finalize(t, sessionID)
 
-		if result.Outcome != domain.CronJobOutcomeKeptUnsavedWork || result.Deleted {
-			t.Fatalf("result = %+v, want kept_unsaved_work", result)
+		if result.Deleted {
+			t.Fatalf("result = %+v, want the session kept", result)
 		}
-		w.expectKept(t, sessionID, created, handWritten, models.AutoArchiveHoldLocalFiles)
-		w.expectOutcome(t, jobID, domain.CronJobOutcomeKeptUnsavedWork)
-		sess, _ := w.sessions.Get(context.Background(), sessionID)
-		if sess.State != machine.ReadyForReview || sess.BlockedReason != nil {
-			t.Fatalf("state = %s, blocked = %v; want a finished session", sess.State, sess.BlockedReason)
+		w.expectOnDisk(t, created, handWritten)
+	})
+
+	t.Run("an ignored file goes with a run that made nothing", func(t *testing.T) {
+		w := newRemovalWorld(t, agent.NoopRunner{})
+		sessionID, jobID, created := w.cronRun(t)
+		writeFile(t, created.WorktreePath, "run.log", "left lying around\n")
+
+		result := w.finalize(t, sessionID)
+
+		if result.Outcome != domain.CronJobOutcomeDeletedNoChanges || !result.Deleted {
+			t.Fatalf("result = %+v, want deleted_no_changes", result)
 		}
+		w.expectDeleted(t, sessionID, created)
+		w.expectOutcome(t, jobID, domain.CronJobOutcomeDeletedNoChanges)
 	})
 
 	t.Run("a run that made nothing is deleted", func(t *testing.T) {
@@ -302,7 +311,7 @@ func TestScheduledRunWithoutGitHubKeepsUncommittedWork_Sessions_AC309102(t *test
 		file    string
 		hold    models.AutoArchiveHold
 	}{
-		"ignored file beside a commit": {
+		"uncommitted file beside a commit": {
 			prepare: func(t *testing.T, path string) {
 				commit(t, path)
 				writeFile(t, path, handWritten, "days of work\n")
@@ -376,7 +385,7 @@ func (w removalWorld) prepared(t *testing.T, keptUntil time.Time) (string, *gitp
 // hand-written file in it and once without.
 func keptOrPurged(t *testing.T, keptUntil time.Time, remove func(t *testing.T, w removalWorld, sessionID string)) {
 	t.Helper()
-	t.Run("an ignored file holds it", func(t *testing.T) {
+	t.Run("an uncommitted file holds it", func(t *testing.T) {
 		w := newRemovalWorld(t, agent.NoopRunner{})
 		sessionID, created := w.prepared(t, keptUntil)
 		writeFile(t, created.WorktreePath, handWritten, "days of work\n")
@@ -413,19 +422,35 @@ func TestExpiredPreparedWorktreeWithWorkIsNotPurged_Sessions_AC309104(t *testing
 	})
 }
 
+// preflightWriter is a run that writes a file as its preflight refuses.
+type preflightWriter struct {
+	*mockAgentRunner
+	write func()
+}
+
+func (r preflightWriter) PreflightByAgentWithHeadlessCapabilityProfile(ctx context.Context, agentName, workDir, model, effort string, extraEnv map[string]string, profile pb.HeadlessCapabilityProfile, projectTrust pb.ProjectTrustDecision) error {
+	r.write()
+	return r.mockAgentRunner.PreflightByAgentWithHeadlessCapabilityProfile(ctx, agentName, workDir, model, effort, extraEnv, profile, projectTrust)
+}
+
 func TestPreflightRollbackKeepsAReusedWorktreeWithWork_Sessions_AC309104(t *testing.T) {
-	for name, hasWork := range map[string]bool{"an ignored file holds it": true, "a clean one is removed": false} {
+	for name, hasWork := range map[string]bool{"an uncommitted file holds it": true, "a clean one is removed": false} {
 		t.Run(name, func(t *testing.T) {
 			runner := newMockAgentRunner()
 			runner.preflightErr = status.Error(codes.FailedPrecondition, "capability unavailable")
-			w := newRemovalWorld(t, runner)
+			// Only a clean worktree is reused, so the work appears during the
+			// preflight, after the reuse.
+			var path string
+			w := newRemovalWorld(t, preflightWriter{mockAgentRunner: runner, write: func() {
+				if hasWork {
+					writeFile(t, path, handWritten, "days of work\n")
+				}
+			}})
 			failedID, created := w.prepared(t, time.Now().Add(time.Hour))
 			if err := w.sessions.Delete(context.Background(), failedID); err != nil {
 				t.Fatal(err)
 			}
-			if hasWork {
-				writeFile(t, created.WorktreePath, handWritten, "days of work\n")
-			}
+			path = created.WorktreePath
 			state := int(machine.CreatingWorktree)
 			sessionID := w.session(t, "retry", db.UpdateSessionParams{State: &state})
 
@@ -451,7 +476,7 @@ func TestPreflightRollbackKeepsAReusedWorktreeWithWork_Sessions_AC309104(t *test
 
 func TestStrandedBootstrapKeepsAWorktreeAnAgentWorkedIn_Sessions_AC309104(t *testing.T) {
 	for name, tc := range map[string]struct{ hasChat, hasFile, kept bool }{
-		"an agent's ignored file holds it":          {hasChat: true, hasFile: true, kept: true},
+		"an agent's uncommitted file holds it":      {hasChat: true, hasFile: true, kept: true},
 		"a clean one is purged":                     {hasChat: true},
 		"with no chat it holds only setup's output": {hasFile: true},
 	} {
@@ -521,6 +546,32 @@ func TestCreateDoesNotClearADirectoryWithWork_Sessions_AC309105(t *testing.T) {
 			}
 		})
 	}
+
+	// git answers for the enclosing repository about a plain directory in one
+	// of its ignored folders, and says only that the folder is ignored.
+	t.Run("one above live worktrees, in an ignored folder of a checkout", func(t *testing.T) {
+		w := newRemovalWorld(t, agent.NoopRunner{})
+		writeFile(t, w.repo.LocalPath, ".gitignore", "*.log\n.worktrees/\n")
+		gitIn(t, w.repo.LocalPath, "commit", "-am", "ignore worktrees")
+		base := filepath.Join(w.repo.LocalPath, ".worktrees")
+		if _, err := w.repos.Update(context.Background(), w.repo.ID, db.UpdateRepoParams{WorktreeBaseDir: &base}); err != nil {
+			t.Fatalf("move worktree base: %v", err)
+		}
+		live := filepath.Join(base, w.repo.DisplayName, "feature", "x")
+		gitIn(t, w.repo.LocalPath, "worktree", "add", "-b", "feature/x", live)
+		writeFile(t, live, handWritten, "days of work\n")
+		state := int(machine.CreatingWorktree)
+		sessionID := w.session(t, "feature", db.UpdateSessionParams{State: &state})
+
+		err := w.l.StartSession(context.Background(), sessionID, StartSessionOpts{})
+
+		if _, statErr := os.Stat(filepath.Join(live, handWritten)); statErr != nil {
+			t.Fatalf("file is gone: %v (StartSession = %v)", statErr, err)
+		}
+		if !errors.Is(err, gitpkg.ErrWorktreeHoldsWork) {
+			t.Fatalf("StartSession = %v, want a refusal to clear the directory", err)
+		}
+	})
 
 	for name, prepare := range map[string]func(t *testing.T, path string){
 		"a clean one": func(*testing.T, string) {},

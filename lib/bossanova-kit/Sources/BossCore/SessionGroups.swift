@@ -255,7 +255,7 @@ extension SessionGrouping {
     let key = groupKey(grouping, families: families)
     let arrangement = RowArrangement(
       families: families, mode: subSessions, keyOf: key, byStatus: grouping == .status,
-      byParent: grouping == .parent, compare: { compare($0, $1, ordering) })
+      byColumn: layout == .board && grouping == .status && subSessions == .nested, byParent: grouping == .parent, compare: { compare($0, $1, ordering) })
     let shown = arrangement.rows(visible)
     let all = arrangement.rows(unfiltered)
     return shapes(grouping, repositories: repositories, machines: machines, families: families, sessions: unfiltered)
@@ -336,10 +336,10 @@ extension SessionGrouping {
     }
   }
 
-  /// A column's or group's count: "3", or "3 / 5" while filtered and short of its total.
+  /// A column's or group's count: "3", or "3 of 5" while filtered and short of its total.
   public static func groupCount(_ group: ListGroup, filtered: Bool) -> String {
     let shown = group.count
-    return filtered && shown != group.total ? "\(shown) / \(group.total)" : "\(shown)"
+    return filtered && shown != group.total ? "\(shown) of \(group.total)" : "\(shown)"
   }
 
   /// While filtered, a column with nothing on screen moves to Hidden columns unless the operator

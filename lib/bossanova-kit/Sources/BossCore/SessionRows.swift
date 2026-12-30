@@ -114,6 +114,8 @@ struct RowArrangement {
   var keyOf: (Session) -> String
   /// Grouped by status: a parent is one row, and Needs you takes what asks.
   var byStatus: Bool
+  /// The board by status: a sub-session is in its own status's column, not its parent's.
+  var byColumn: Bool
   /// Grouped by parent: the group's band is the parent, so no row nests.
   var byParent: Bool
   var compare: (Session, Session) -> Double
@@ -219,7 +221,7 @@ struct RowArrangement {
       } else if let parent, nests {
         blocks.update(parent.key, at: at) { $0.kids.append(s) }
       } else if let headed, nests {
-        if byStatus, s.group == .needs {
+        if byStatus, !byColumn, s.group == .needs {
           asking.removeAll { $0.key == headed.key }
           asking.append((headed.key, s, at))
         } else {
@@ -245,13 +247,32 @@ struct RowArrangement {
     }
     for key in blocks.keys {
       guard let block = blocks.byKey[key], let family = byKey[key] else { continue }
-      if byStatus {
+      if byColumn {
+        addToColumns(family, block, &rows)
+      } else if byStatus {
         add(family, block, to: statusGroup(family, block).rawValue, &rows)
       } else {
         spread(family, block, &rows)
       }
     }
     return rows.sorted()
+  }
+
+  /// A family on the board by status: the parent in its own column over the sub-sessions that share
+  /// it, the others in theirs, naming it. A parent that is only a ticket has no column, so its name
+  /// heads its sub-sessions in each.
+  private func addToColumns(_ family: SessionFamily, _ block: Block, _ rows: inout Collected) {
+    guard family.parent != nil else { return spread(family, block, &rows) }
+    let home = block.header.map(keyOf)
+    for kid in block.kids where keyOf(kid) != home {
+      rows.session(keyOf(kid), ListRow(kid, crumb: family), at: block.at)
+    }
+    guard let home else { return }
+    var part = block
+    part.kids = block.kids.filter { keyOf($0) == home }
+    // The rest are in several columns, so no note says where; the rollup counts them.
+    part.pulled = 0
+    add(family, part, to: home, &rows)
   }
 
   /// A parent's one group under Status: with the orchestrators, else by what runs in it.

@@ -17,6 +17,8 @@ public final class PushRegistration: NSObject {
   struct System {
     var status: @MainActor () async -> UNAuthorizationStatus
     var ask: @MainActor () async -> Void
+    /// Allowed before the app asked for a number on its icon. Asking again then adds it, without a prompt.
+    var lacksBadge: @MainActor () async -> Bool = { false }
     var register: @MainActor () -> Void
     var unregister: @MainActor () -> Void
     /// Leaves the notification extension the keys that open a question; none takes them back.
@@ -24,9 +26,12 @@ public final class PushRegistration: NSObject {
     /// Tells the person an answer did not go, as a notification of its own.
     var warn: @MainActor (_ title: String, _ body: String, _ sessionID: String, _ chatID: String) -> Void = { _, _, _, _ in }
 
+    var badge: @MainActor (Int) -> Void = { _ in }
+
     static let live = System(
       status: { await UNUserNotificationCenter.current().notificationSettings().authorizationStatus },
-      ask: { _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) },
+      ask: { _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) },
+      lacksBadge: { await UNUserNotificationCenter.current().notificationSettings().badgeSetting == .notSupported },
       register: { UIApplication.shared.registerForRemoteNotifications() },
       unregister: { UIApplication.shared.unregisterForRemoteNotifications() },
       share: { SharedContentKeys().save($0) },
@@ -35,7 +40,8 @@ public final class PushRegistration: NSObject {
         (content.title, content.body, content.sound) = (title, body, .default)
         content.userInfo = ["session_id": sessionID, "chat_id": chatID, "need": SessionNeed.answer.rawValue]
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "unanswered:\(sessionID)", content: content, trigger: nil))
-      })
+      },
+      badge: { UNUserNotificationCenter.current().setBadgeCount($0) })
   }
 
   /// iOS refuses this app's notifications, which only the person can change, in iOS Settings.
@@ -45,6 +51,8 @@ public final class PushRegistration: NSObject {
   @ObservationIgnored private let system: System
   @ObservationIgnored private let isSignedIn: @MainActor () -> Bool
   @ObservationIgnored private var token: String?
+  /// What the app last counted as needing the person; nil until it could tell.
+  @ObservationIgnored private var needs: Int?
   @ObservationIgnored let live: LiveStatus
 
   #if DEBUG
@@ -70,14 +78,33 @@ public final class PushRegistration: NSObject {
     guard isSignedIn() else {
       system.unregister()
       system.share([:])
+      clearBadge()
       return await live.stop()
     }
     guard model.notifyWhenNeeded else { return await withdraw() }
-    if await system.status() == .notDetermined { await system.ask() }
+    let status = await system.status()
+    if status == .notDetermined { await system.ask() } else if status != .denied, await system.lacksBadge() { await system.ask() }
     isRefused = await system.status() == .denied
+    if let needs { system.badge(needs) }
     if !isRefused { system.register() }
     await live.opened(isOn: !isRefused && model.showsLiveStatus)
     await shareKeys()
+  }
+
+  /// The app's list changed. Nil when it cannot tell what needs the person. The server counts the
+  /// same while the app is closed (services/bosso/internal/pushnotify/live.go).
+  func changed(_ card: LiveCard?) async {
+    if let card, isSignedIn(), model.notifyWhenNeeded {
+      needs = card.needs
+      system.badge(card.needs)
+    }
+    await live.changed(card)
+  }
+
+  /// With no notifications, nothing would keep the number right once the app is closed.
+  private func clearBadge() {
+    needs = nil
+    system.badge(0)
   }
 
   private func shareKeys() async {
@@ -98,6 +125,7 @@ public final class PushRegistration: NSObject {
   /// that could not be reached still stops.
   func withdraw() async {
     system.unregister()
+    clearBadge()
     system.share([:])
     let (backend, token) = (model.router.current, token)
     self.token = nil

@@ -92,7 +92,7 @@ private func shape(_ g: [ListGroup]) -> [String: [String]] {
   @Test func readsShownOverTotalOnlyWhileFilteredAndShort() throws {
     let needs = try #require(groups(visible: [merge]).first)
     let full = try #require(groups().first)
-    #expect(SessionGrouping.groupCount(needs, filtered: true) == "1 / 4")
+    #expect(SessionGrouping.groupCount(needs, filtered: true) == "1 of 4")
     #expect(SessionGrouping.groupCount(needs, filtered: false) == "1")
     #expect(SessionGrouping.groupCount(full, filtered: true) == "4")
   }

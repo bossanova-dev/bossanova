@@ -205,7 +205,7 @@ struct MergeOrderSheet: View {
     SheetFrame(title: "Ready to merge") {
       ScrollView {
         VStack(alignment: .leading, spacing: Scale.sp24) {
-          Text("The order with the fewest rebases. One that fails is left out.").foregroundStyle(Palette.secondary)
+          Text("Only what its agent has finished. One that fails is left out.").foregroundStyle(Palette.secondary)
           if places.isEmpty { Text("Nothing waits for a merge.") }
           ForEach(places) { MergePlaceSection(place: $0, sessions: list.sessions, model: model) }
         }
@@ -225,6 +225,7 @@ struct MergePlaceSection: View {
   let sessions: [Session]
   let model: AppModel
   @SharedReader private var reading: MergeOrderReading?
+  @Dependency(\.date.now) private var now
 
   init(place: MergePlace, sessions: [Session], model: AppModel) {
     (self.place, self.sessions, self.model) = (place, sessions, model)
@@ -253,10 +254,15 @@ struct MergePlaceSection: View {
         if order.isRunning {
           Button("Stop after this one") { model.stopMerging(place) }.buttonStyle(.wide)
         } else if !order.groups.isEmpty {
-          Button("Merge in this order") { model.startMerging(place, order.picks) }.buttonStyle(.widePrimary)
+          Button("Merge these \(order.picks.count)") { model.startMerging(place, order.picks) }.buttonStyle(.widePrimary)
         }
       }
       .disabled(model.isChangingStack(place.id))
+      let stillBuilt = place.stillBuilt(in: sessions)
+      if !stillBuilt.isEmpty {
+        CardTitle("Still being built. Not merged.").padding(.leading, Scale.sp16).padding(.top, Scale.sp12)
+        CardRows { ForEach(stillBuilt) { row(.init(sessionID: $0.id, prNumber: $0.prNumber ?? 0), note: "", isLater: true) } }
+      }
       if let last = reading?.lastRun {
         CardTitle("Last time").padding(.leading, Scale.sp16)
         Text("\(last.summary.text).").padding(.leading, Scale.sp16)
@@ -266,15 +272,25 @@ struct MergePlaceSection: View {
     }
   }
 
-  func row(_ item: MergeOrder.Item, note: String) -> some View {
-    let title = sessions.first { $0.id == item.sessionID }?.displayTitle
+  func row(_ item: MergeOrder.Item, note: String, isLater: Bool = false) -> some View {
+    let session = sessions.first { $0.id == item.sessionID }
+    let title = session?.displayTitle
+    let owner = session?.prBuilder?.owner(now: now) ?? ""
     return Button {
       model.isMergeOrderShown = false
       model.open(sessionID: item.sessionID)
     } label: {
       VStack(alignment: .leading, spacing: Scale.sp2) {
         Text("\(Text(verbatim: "#\(item.prNumber)").foregroundStyle(Palette.secondary)) \(title ?? "")")
-          .foregroundStyle(Palette.title).lineLimit(2)
+          .foregroundStyle(isLater ? Palette.secondary : Palette.title).lineLimit(2)
+        if !owner.isEmpty {
+          HStack(spacing: Scale.sp4) {
+            Image(web: .chat, size: Scale.iconMd)
+            Text(owner).lineLimit(1)
+          }
+          .font(Face.mini)
+          .foregroundStyle(Palette.secondary)
+        }
         if !note.isEmpty { Text(note).font(Face.mini).foregroundStyle(item.isSkipped ? Token.orange : Palette.secondary) }
       }
       .multilineTextAlignment(.leading)

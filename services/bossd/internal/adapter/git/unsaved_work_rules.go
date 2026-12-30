@@ -1,9 +1,12 @@
 package git
 
-// What removing a worktree may delete (BOS-3063): files bossd and its plugins
-// write for themselves, output git ignores that a tool will make again, and the
-// ignored paths the repository's default branch names. Everything else has to
-// be kept somewhere, or it is someone's work.
+// What removing a worktree may delete (BOS-3063): every file git ignores, files
+// bossd and its plugins write for themselves, and files that are kept somewhere
+// else. Any other untracked file is someone's work.
+//
+// A move to another computer is choosier about ignored files (ignoredWork): it
+// takes those along, except what a tool will make again and the paths the
+// repository's default branch names.
 
 import (
 	"context"
@@ -62,7 +65,8 @@ var bossdPrefixes = []string{
 	".boss/gates/",
 }
 
-// removal judges, for one check, the untracked and ignored files of a worktree.
+// removal judges, for one check or move, the untracked and ignored files of a
+// worktree.
 type removal struct {
 	q domain.UnsavedWorkQuery
 	// tracked holds every directory with a tracked file in it.
@@ -86,12 +90,11 @@ func newRemoval(ctx context.Context, q domain.UnsavedWorkQuery) *removal {
 	}
 }
 
-// firstLost names the first thing that removing path would lose, or "" when it
-// would lose nothing. A directory path ends in a slash. ignored is whether git
-// ignores path, which is what lets output inside it count as recreatable.
-func (r *removal) firstLost(path string, ignored bool) (string, error) {
+// firstLost names the first thing that removing the untracked path would lose,
+// or "" when it would lose nothing. A directory path ends in a slash.
+func (r *removal) firstLost(path string) (string, error) {
 	lost := ""
-	err := r.eachLost(path, ignored, func(file string, _ fs.DirEntry) error {
+	err := r.eachLost(path, false, func(file string, _ fs.DirEntry) error {
 		lost = file
 		return fs.SkipAll
 	})

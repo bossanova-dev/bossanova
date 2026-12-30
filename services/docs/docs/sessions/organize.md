@@ -44,7 +44,7 @@ mcp="set_session_labels"
 
 A session that belongs to a bigger piece of work is listed under it. That happens when another session started it, when its ticket has a parent, or when its pull request is stacked on another. The parent's row counts how many are merged, working and waiting for you.
 
-Click the arrow to fold it. A session that needs you is always shown under **Needs you**, folded or not. If you'd rather see one flat list, change **Sub-sessions** in **Display options**.
+Click the arrow to fold it. A session that needs you is always shown under **Needs you**, folded or not. On a board grouped by status, a session sits in the column for its own status. If that isn't its parent's column, its card names the parent. If you'd rather see one flat list, change **Sub-sessions** in **Display options**.
 
 ## Rename and reorder {#rename}
 

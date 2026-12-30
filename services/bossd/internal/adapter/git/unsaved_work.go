@@ -29,8 +29,10 @@ const maxComparedFiles = 200
 
 // FindUnsavedWork reports what removing the worktree would lose. Removal is
 // `git worktree remove --force`, which destroys untracked and ignored files.
-// A missing worktree has nothing to lose. An error means the answer is unknown,
-// and the caller must treat the worktree as holding work.
+// Untracked files can be work; ignored ones never hold a removal. A missing
+// worktree has nothing to lose. An error means the answer is unknown, and the
+// caller must treat the worktree as holding work; a directory that is not a
+// worktree root is one.
 func FindUnsavedWork(ctx context.Context, q domain.UnsavedWorkQuery) (domain.UnsavedWork, error) {
 	if _, err := os.Lstat(q.WorktreePath); errors.Is(err, fs.ErrNotExist) {
 		return domain.UnsavedWork{}, nil
@@ -49,7 +51,31 @@ func FindUnsavedWork(ctx context.Context, q domain.UnsavedWorkQuery) (domain.Uns
 	return unpushedCommits(ctx, q)
 }
 
+// requireWorktreeRoot fails unless path is the top of a git worktree. In a plain
+// directory inside another repository git answers about that repository, and
+// one of its ignored folders reads as clean whatever it holds.
+func requireWorktreeRoot(ctx context.Context, path string) error {
+	out, err := preparedGitOutput(ctx, path, "rev-parse", "--show-toplevel")
+	if err != nil {
+		return err
+	}
+	top, err := os.Stat(strings.TrimSuffix(string(out), "\n"))
+	if err != nil {
+		return fmt.Errorf("stat worktree root: %w", err)
+	}
+	// Compared as files, not names: git resolves symlinks and letter case.
+	if here, err := os.Stat(path); err != nil {
+		return fmt.Errorf("stat worktree: %w", err)
+	} else if !os.SameFile(top, here) {
+		return fmt.Errorf("%s is not the root of a git worktree", path)
+	}
+	return nil
+}
+
 func unsafeState(ctx context.Context, path string) (domain.UnsavedWork, error) {
+	if err := requireWorktreeRoot(ctx, path); err != nil {
+		return domain.UnsavedWork{}, err
+	}
 	out, err := preparedGitOutput(ctx, path, "rev-parse", "--absolute-git-dir")
 	if err != nil {
 		return domain.UnsavedWork{}, err
@@ -127,7 +153,10 @@ func unsavedFiles(ctx context.Context, q domain.UnsavedWorkQuery) (domain.Unsave
 	var files domain.UnsavedWork
 	for _, entry := range entries {
 		code, path := entry.code, entry.path
-		if code != "??" && code != "!!" {
+		if code == "!!" {
+			continue
+		}
+		if code != "??" {
 			// go.work.sum churns under any go command; setup residue is what
 			// the setup script rewrote and nobody has touched since.
 			if code == " M" && (path == "go.work.sum" || slices.Contains(residue, path)) {
@@ -138,7 +167,7 @@ func unsavedFiles(ctx context.Context, q domain.UnsavedWorkQuery) (domain.Unsave
 		if files.Kind != domain.UnsavedNone {
 			continue
 		}
-		lost, err := removal.firstLost(path, code == "!!")
+		lost, err := removal.firstLost(path)
 		if err != nil {
 			return domain.UnsavedWork{}, err
 		}

@@ -1177,12 +1177,12 @@ service OrchestratorService {
     option (bossanova.v1.entitlement) = ENTITLEMENT_NONE;
     option (bossanova.v1.permission) = "none";
   }
-  // StartProofUpload reserves one hosted proof page for a pull request head.
+  // StartProofUpload reserves one hosted review page for a pull request head.
   // Only a daemon may call it. bosso resolves the organization from the repo
   // (PermissionDenied for a non-member), refuses an organization whose owner
-  // turned hosted proof pages off (FailedPrecondition), and validates the
+  // turned hosted review pages off (FailedPrecondition), and validates the
   // manifest (InvalidArgument). Limits are ResourceExhausted with a
-  // ProofUploadLimitExceeded detail. A server with no proof page storage
+  // ProofUploadLimitExceeded detail. A server with no review page storage
   // answers Unavailable with a ProofHostingNotConfigured detail before it
   // reserves anything. Returns page identity, never a URL. Paid cloud access
   // does not affect admission (apiversion V20261108).
@@ -1191,7 +1191,7 @@ service OrchestratorService {
     option (bossanova.v1.entitlement) = ENTITLEMENT_PROOF_HOSTING;
     option (bossanova.v1.permission) = "none";
   }
-  // PutProofObject writes one file of a hosted proof page started with
+  // PutProofObject writes one file of a hosted review page started with
   // StartProofUpload. It authenticates the daemon session; a user token is
   // Unauthenticated. bosso re-resolves the organization from repo_origin_url
   // and the daemon owner's membership, and the upload must belong to that
@@ -1227,7 +1227,7 @@ service OrchestratorService {
     option (bossanova.v1.permission) = "none";
   }
   // MintProofViewLink returns a short-lived signed link to the newest
-  // completed hosted proof page of one pull request, for a signed-in user who
+  // completed hosted review page of one pull request, for a signed-in user who
   // is a member of the organization that uploaded it. Only a user scope gets a
   // link; a daemon is PermissionDenied. A malformed repository, PR number or
   // head is InvalidArgument. Every miss (another organization's page, no
@@ -1242,7 +1242,7 @@ service OrchestratorService {
     option (bossanova.v1.permission) = "sessions:read";
   }
   // GetProofPageKey relays a signed request from a browser for the key of a
-  // session's hosted proof page at one head to the session's daemon. The
+  // session's hosted review page at one head to the session's daemon. The
   // daemon answers only a viewer device it approved locally, and only with the
   // key sealed to that device and signed by its identity, so the orchestrator
   // never holds the plaintext key. A missing signature, or one naming a viewer
@@ -1258,7 +1258,7 @@ service OrchestratorService {
     option (bossanova.v1.permission) = "sessions:read";
   }
   // MintPublicProofViewLink returns a short-lived signed link to the newest
-  // completed hosted proof page of one pull request when the uploading
+  // completed hosted review page of one pull request when the uploading
   // organization has link sharing enabled. Rate-limited per client address.
   // Every miss (sharing off, no upload, incomplete or deleted upload, unknown
   // repo) returns the same NotFound.
@@ -1453,7 +1453,7 @@ service OrchestratorService {
     option (bossanova.v1.entitlement) = ENTITLEMENT_NONE;
     option (bossanova.v1.permission) = "organization:read";
   }
-  // SetOrganizationProofHosting turns hosted proof pages on or off for the
+  // SetOrganizationProofHosting turns hosted review pages on or off for the
   // caller's active organization. Owner only. Neither direction needs cloud
   // access (apiversion V20261108).
   rpc SetOrganizationProofHosting(SetOrganizationProofHostingRequest) returns (SetOrganizationProofHostingResponse) {
@@ -3843,7 +3843,7 @@ message UpsertProofCheckRunRequest {
   // The run's output summary in Markdown: non-empty, at most 65,535
   // characters (GitHub's output.summary limit).
   string summary = 4;
-  // Optional link to the proof page: empty, or an https URL of at most 2,048
+  // Optional link to the review page: empty, or an https URL of at most 2,048
   // characters.
   string details_url = 5;
 }
@@ -3913,7 +3913,7 @@ message AbortProofUploadRequest {
 
 message AbortProofUploadResponse {}
 
-// MintProofViewLinkRequest names one pull request's hosted proof page.
+// MintProofViewLinkRequest names one pull request's hosted review page.
 message MintProofViewLinkRequest {
   // The repository's origin URL, canonicalized as StartProofUpload does.
   string repo_origin_url = 1;
@@ -3950,7 +3950,7 @@ message GetProofPageKeyResponse {
   string daemon_id = 4;
 }
 
-// MintPublicProofViewLinkRequest names one pull request's hosted proof page
+// MintPublicProofViewLinkRequest names one pull request's hosted review page
 // for an unauthenticated viewer when the owning organization enables link
 // sharing.
 message MintPublicProofViewLinkRequest {
@@ -3988,7 +3988,7 @@ message ProofUploadLimitExceeded {
 }
 
 // ProofHostingNotConfigured accompanies Unavailable from the proof upload
-// RPCs when this server has no hosted proof page storage configured, so a
+// RPCs when this server has no hosted review page storage configured, so a
 // daemon can tell a server that cannot host pages from a transient outage.
 message ProofHostingNotConfigured {}
 
@@ -4563,7 +4563,7 @@ message RenameOrganizationResponse {
   Organization organization = 1;
 }
 
-// OrganizationProofHosting is an organization's hosted proof pages setting:
+// OrganizationProofHosting is an organization's hosted review pages setting:
 // on by default, off once an owner turns it off.
 message OrganizationProofHosting {
   bool is_enabled = 1;

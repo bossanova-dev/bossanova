@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -16,6 +17,12 @@ import (
 // objectMax caps a step's object in bytes; a long command keeps its start.
 const objectMax = 160
 
+// pullRequestAddress matches the web address of a pull request.
+var pullRequestAddress = regexp.MustCompile(`https://[^\s"'\\<>)\]]+/pull/[0-9]+`)
+
+// linksMax caps the addresses a step keeps, as a list of pull requests opens none.
+const linksMax = 8
+
 // toolCall is a tool call as the agent has described it so far.
 type toolCall struct {
 	id        acp.ToolCallId
@@ -25,12 +32,13 @@ type toolCall struct {
 	content   []acp.ToolCallContent
 	locations []acp.ToolCallLocation
 	input     json.RawMessage
+	output    json.RawMessage
 }
 
 func newToolCall(u *acp.SessionUpdateToolCall) *toolCall {
 	return &toolCall{
 		id: u.ToolCallId, title: u.Title, kind: u.Kind, status: u.Status,
-		content: u.Content, locations: u.Locations, input: u.RawInput,
+		content: u.Content, locations: u.Locations, input: u.RawInput, output: u.RawOutput,
 	}
 }
 
@@ -47,6 +55,7 @@ func (c *toolCall) update(u *acp.SessionToolCallUpdate) {
 	set(&c.content, u.Content)
 	set(&c.locations, u.Locations)
 	set(&c.input, u.RawInput)
+	set(&c.output, u.RawOutput)
 }
 
 // describe is the call as a permission request states it, which may be all the
@@ -66,6 +75,9 @@ func (c *toolCall) step(workDir string) state.Step {
 		ID: string(c.id), Verb: verb, Object: clip(firstLine(object)),
 		IsRunning: c.status != acp.ToolCallStatusCompleted && c.status != acp.ToolCallStatusFailed,
 		IsError:   c.status == acp.ToolCallStatusFailed,
+	}
+	if !s.IsRunning {
+		s.Links = c.links()
 	}
 	if c.kind == acp.ToolKindEdit && !s.IsRunning && !s.IsError {
 		s.Result = c.diffSize()
@@ -106,6 +118,21 @@ func (c *toolCall) pathOr(workDir, title string, verbs ...string) string {
 		return relPath(workDir, c.locations[0].Path)
 	}
 	return withoutPrefix(title, verbs...)
+}
+
+// links are the pull request addresses in the call's output, space separated.
+func (c *toolCall) links() string {
+	var output strings.Builder
+	for _, block := range c.content {
+		if block.Content != nil && block.Content.Content.Text != nil {
+			output.WriteString(block.Content.Content.Text.Text + "\n")
+		}
+	}
+	output.Write(c.output)
+	found := pullRequestAddress.FindAllString(output.String(), -1)
+	slices.Sort(found)
+	found = slices.Compact(found)
+	return strings.Join(found[:min(len(found), linksMax)], " ")
 }
 
 // diffs are the file changes the call carries.

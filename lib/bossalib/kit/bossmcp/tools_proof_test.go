@@ -118,9 +118,9 @@ func TestOpenProofPage_Sessions_AC279001(t *testing.T) {
 	})
 	t.Run("an unpublished PR is a tool error", func(t *testing.T) {
 		res := callProofTool(t, &fakeBackend{getProofPageLink: func(context.Context, *pb.GetProofPageLinkRequest) (*pb.GetProofPageLinkResponse, error) {
-			return nil, connect.NewError(connect.CodeNotFound, errors.New("this daemon has published no hosted proof page for that pull request"))
+			return nil, connect.NewError(connect.CodeNotFound, errors.New("this daemon has published no hosted review page for that pull request"))
 		}}, "open_proof_page", map[string]any{"repo_id": "repo-1", "pr_number": 7})
-		if !res.IsError || !strings.Contains(textOf(t, res), "published no hosted proof page") {
+		if !res.IsError || !strings.Contains(textOf(t, res), "published no hosted review page") {
 			t.Fatalf("isError=%v text=%s", res.IsError, textOf(t, res))
 		}
 	})

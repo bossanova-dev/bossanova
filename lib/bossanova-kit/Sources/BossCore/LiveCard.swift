@@ -31,7 +31,8 @@ public struct LiveCard: Sendable, Hashable, Codable {
   /// `sessions` are the person's own: the server cannot tell them about a teammate's.
   public init(sessions: [Session]) {
     let newestFirst = SessionGrouping.sorted(SessionGrouping.listed(sessions), by: .createdNewest)
-    let needing = SessionGrouping.sorted(newestFirst.filter { $0.group == .needs }, by: .quickest)
+    // An orchestrator's question counts too, as it does on the app's Needs you.
+    let needing = SessionGrouping.sorted(newestFirst.filter { $0.need != nil }, by: .quickest)
     let working = newestFirst.filter { $0.group == .working }
     self.init(
       needs: needing.count, working: working.count,

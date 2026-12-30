@@ -830,19 +830,19 @@ public protocol Bossanova_V1_OrchestratorServiceClientInterface: Sendable {
     @available(iOS 13, *)
     func `upsertProofCheckRun`(request: Bossanova_V1_UpsertProofCheckRunRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_UpsertProofCheckRunResponse>
 
-    /// StartProofUpload reserves one hosted proof page for a pull request head.
+    /// StartProofUpload reserves one hosted review page for a pull request head.
     /// Only a daemon may call it. bosso resolves the organization from the repo
     /// (PermissionDenied for a non-member), refuses an organization whose owner
-    /// turned hosted proof pages off (FailedPrecondition), and validates the
+    /// turned hosted review pages off (FailedPrecondition), and validates the
     /// manifest (InvalidArgument). Limits are ResourceExhausted with a
-    /// ProofUploadLimitExceeded detail. A server with no proof page storage
+    /// ProofUploadLimitExceeded detail. A server with no review page storage
     /// answers Unavailable with a ProofHostingNotConfigured detail before it
     /// reserves anything. Returns page identity, never a URL. Paid cloud access
     /// does not affect admission (apiversion V20261108).
     @available(iOS 13, *)
     func `startProofUpload`(request: Bossanova_V1_StartProofUploadRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_StartProofUploadResponse>
 
-    /// PutProofObject writes one file of a hosted proof page started with
+    /// PutProofObject writes one file of a hosted review page started with
     /// StartProofUpload. It authenticates the daemon session; a user token is
     /// Unauthenticated. bosso re-resolves the organization from repo_origin_url
     /// and the daemon owner's membership, and the upload must belong to that
@@ -874,7 +874,7 @@ public protocol Bossanova_V1_OrchestratorServiceClientInterface: Sendable {
     func `abortProofUpload`(request: Bossanova_V1_AbortProofUploadRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_AbortProofUploadResponse>
 
     /// MintProofViewLink returns a short-lived signed link to the newest
-    /// completed hosted proof page of one pull request, for a signed-in user who
+    /// completed hosted review page of one pull request, for a signed-in user who
     /// is a member of the organization that uploaded it. Only a user scope gets a
     /// link; a daemon is PermissionDenied. A malformed repository, PR number or
     /// head is InvalidArgument. Every miss (another organization's page, no
@@ -887,7 +887,7 @@ public protocol Bossanova_V1_OrchestratorServiceClientInterface: Sendable {
     func `mintProofViewLink`(request: Bossanova_V1_MintProofViewLinkRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_MintProofViewLinkResponse>
 
     /// GetProofPageKey relays a signed request from a browser for the key of a
-    /// session's hosted proof page at one head to the session's daemon. The
+    /// session's hosted review page at one head to the session's daemon. The
     /// daemon answers only a viewer device it approved locally, and only with the
     /// key sealed to that device and signed by its identity, so the orchestrator
     /// never holds the plaintext key. A missing signature, or one naming a viewer
@@ -901,7 +901,7 @@ public protocol Bossanova_V1_OrchestratorServiceClientInterface: Sendable {
     func `getProofPageKey`(request: Bossanova_V1_GetProofPageKeyRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_GetProofPageKeyResponse>
 
     /// MintPublicProofViewLink returns a short-lived signed link to the newest
-    /// completed hosted proof page of one pull request when the uploading
+    /// completed hosted review page of one pull request when the uploading
     /// organization has link sharing enabled. Rate-limited per client address.
     /// Every miss (sharing off, no upload, incomplete or deleted upload, unknown
     /// repo) returns the same NotFound.
@@ -1039,7 +1039,7 @@ public protocol Bossanova_V1_OrchestratorServiceClientInterface: Sendable {
     @available(iOS 13, *)
     func `getOrganizationProofHosting`(request: Bossanova_V1_GetOrganizationProofHostingRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_GetOrganizationProofHostingResponse>
 
-    /// SetOrganizationProofHosting turns hosted proof pages on or off for the
+    /// SetOrganizationProofHosting turns hosted review pages on or off for the
     /// caller's active organization. Owner only. Neither direction needs cloud
     /// access (apiversion V20261108).
     @available(iOS 13, *)

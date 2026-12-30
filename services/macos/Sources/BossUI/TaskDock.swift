@@ -87,6 +87,8 @@ struct TaskDock<Foot: View>: View {
     .accessibilityElement(children: .contain)
     .accessibilityLabel("Task")
     .task(id: organization) { takers = await model.taskTakers(in: organization) }
+    // What is typed here is the answer's, though the person had left the reply box for the shortcuts.
+    .onChange(of: isFocused) { if isFocused { model.hasLeftReply = false } }
     .onChange(of: takesFocus.wrappedValue) {
       guard takesFocus.wrappedValue else { return }
       isFocused = true
@@ -112,12 +114,14 @@ struct TaskDock<Foot: View>: View {
 
   /// Heard while no field has the keyboard: a number answers, Return goes to the field, Esc folds.
   func take(_ event: NSEvent) -> Bool {
+    if StrayTyping.drop(event, model: model) { return true }
     guard event.modifierFlags.isDisjoint(with: [.command, .control, .option]), !event.isARepeat else { return false }
     switch Int(event.keyCode) {
     case kVK_Escape: later?()
     case kVK_Return, kVK_ANSI_KeypadEnter: isFocused = true
     default:
-      guard hasDigits, model.capabilities.contains(.answerQuestions), let n = Int(event.charactersIgnoringModifiers ?? ""),
+      // A card over a reply box the person left for the shortcuts leaves the numbers to those.
+      guard hasDigits, later == nil || !model.hasLeftReply, model.capabilities.contains(.answerQuestions), let n = Int(event.charactersIgnoringModifiers ?? ""),
         (1...ChatQuestion.maxDigit).contains(n), n <= task.options.count
       else { return false }
       close(task.options[n - 1])
@@ -152,11 +156,11 @@ extension TaskDock where Foot == EmptyView {
     task: HumanTask, session: Session, model: AppModel, head: Text, askedBy: String? = nil, hasDigits: Bool = false, isRepliedBelow: Bool = false,
     later: (() -> Void)? = nil, isNext: Bool = false
   ) {
-    // One that opens by itself leaves the keyboard in the field the person types in.
-    let isTyping = isNext && NSApp?.keyWindow?.firstResponder is NSTextView
+    // One that opens by itself leaves the keyboard in the field the person types in, or to the shortcuts.
+    let isTaken = isNext && (model.hasLeftReply || NSApp?.keyWindow?.firstResponder is NSTextView)
     self.init(
       task: task, session: session, model: model, head: head, askedBy: askedBy, hasDigits: hasDigits, isRepliedBelow: isRepliedBelow,
-      later: later, isNext: isNext, isReadyToType: later != nil && !isTyping) {}
+      later: later, isNext: isNext, isReadyToType: later != nil && !isTaken) {}
   }
 }
 

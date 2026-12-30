@@ -26,7 +26,7 @@ struct SendBackSheet: View {
           dismiss()
         }
         .buttonStyle(.widePrimary)
-        .disabled(note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        .disabled(note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || model.sendingBack[session.id] != nil)
       }
       .padding(Phone.gutter)
       .closesKeyboard()

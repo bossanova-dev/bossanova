@@ -136,7 +136,10 @@ private struct SessionBody: View {
       .background(Palette.content.ignoresSafeArea())
       .safeAreaBar(edge: .top, spacing: 0) {
         // The terminal keeps the room, as the web's phone gives it.
-        if screen.tab != nil { SessionButtons(session: session, model: model, screen: screen, chat: shownChat, chatCount: list.chats.count { !model.leaving.contains($0.id) }) }
+        VStack(spacing: 0) {
+          if screen.tab != nil { SessionButtons(session: session, model: model, screen: screen, chat: shownChat, chatCount: list.chats.count { !model.leaving.contains($0.id) }) }
+          if case .chat(let id?) = screen { PRStrip(chatID: id, model: model).id(id) }
+        }
       }
       // Named for the back button's own menu; the two lines stand in its place.
       .navigationTitle(titles.title)
@@ -444,7 +447,13 @@ struct ChatListScreen: View {
           Group {
             if let error {
               ErrorNote(error.localizedDescription) { model.router.readAgain() }
-            } else if isLoading { LoadingNote("Loading chats…") } else { ListNote(text: "No chats yet") }
+            } else if isLoading {
+              LoadingNote("Loading chats…")
+            } else if let builder = session.prBuilder {
+              EmptyNote(title: "Another chat builds this", message: builder.name, icon: .chat) {
+                Button("Open that chat") { model.openBuilder(builder, of: session) }.buttonStyle(.pill)
+              }
+            } else { ListNote(text: "No chats yet") }
           }
             .padding(.vertical, Scale.sp32).frame(maxWidth: .infinity)
         }

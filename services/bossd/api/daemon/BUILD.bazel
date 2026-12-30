@@ -640,7 +640,6 @@ go_test(
         "//services/bossd/internal/adapter/accountcred",
         "//services/bossd/internal/adapter/dotenv",
         "//services/bossd/internal/adapter/git",
-        "//services/bossd/internal/adapter/migrate",
         "//services/bossd/internal/adapter/proofenv",
         "//services/bossd/internal/adapter/r2upload",
         "//services/bossd/internal/adapter/reposecrets",

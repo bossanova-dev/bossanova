@@ -488,7 +488,7 @@ struct CommandPalette: View {
     let more = search.more
     VStack(alignment: .leading, spacing: 0) {
       if let s = session {
-        Text(s.prNumber.map { "\(s.repoDisplayName) #\($0)" } ?? s.repoDisplayName)
+        Text(verbatim: s.prNumber.map { "\(s.repoDisplayName) #\($0)" } ?? s.repoDisplayName)
           .font(.system(size: Scale.fsMini))
           .foregroundStyle(Palette.body)
           .padding(.horizontal, Scale.sp8)

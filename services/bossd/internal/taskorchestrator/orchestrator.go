@@ -824,6 +824,12 @@ func (o *Orchestrator) handleCreateSession(ctx context.Context, task *bossanovav
 		o.dequeueNext(ctx, repo.id)
 		return
 	}
+	if o.pullRequestIsOver(ctx, task, repo) {
+		// Completed is retryable, so one that is opened again starts a session.
+		o.updateMappingStatus(ctx, mapping.ID, domain.TaskMappingStatusCompleted)
+		o.dequeueNext(ctx, repo.id)
+		return
+	}
 	// The task's base_branch is advisory: plugins that don't know the repo
 	// configuration set the repo's default branch (or "main" as a historical
 	// fallback). Always prefer the repo's configured default so repos with
@@ -906,6 +912,26 @@ func (o *Orchestrator) handleCreateSession(ctx context.Context, task *bossanovav
 		Str("external_id", task.GetExternalId()).
 		Str("title", task.GetTitle()).
 		Msg("session created for task")
+}
+
+// pullRequestIsOver reports whether the task's pull request was closed or merged
+// since it was listed: a task can wait in the queue for hours. One that cannot
+// be read counts as open.
+func (o *Orchestrator) pullRequestIsOver(ctx context.Context, task *bossanovav1.TaskItem, repo repoInfo) bool {
+	number, err := parsePRNumberFromExternalID(task.GetExternalId())
+	if err != nil || o.provider == nil {
+		return false
+	}
+	status, err := o.provider.GetPRStatus(vcs.WithoutBackgroundReads(ctx), repo.originURL, number)
+	if err != nil || status == nil {
+		o.logger.Warn().Err(err).Str("external_id", task.GetExternalId()).Msg("could not check that the pull request is still open")
+		return false
+	}
+	if status.State != vcs.PRStateClosed && status.State != vcs.PRStateMerged {
+		return false
+	}
+	o.logger.Info().Str("external_id", task.GetExternalId()).Str("repo", repo.displayName).Msg("pull request is closed, no session needed")
+	return true
 }
 
 func rebaseRepairTask(task *bossanovav1.TaskItem, repo repoInfo, mergeErr error) *bossanovav1.TaskItem {

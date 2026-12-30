@@ -49,6 +49,57 @@ import Testing
     #expect(now.needs.count == 2)
   }
 
+  /// The review said already what is wrong, so nobody is asked, and the agent still gets a note: the
+  /// daemon refuses an empty one.
+  @Test("Send to repair asks nothing and says what to do @sessions.AC567202") @MainActor
+  func sendToRepairAsksNothing() async throws {
+    let fake = FakeBackend.preview()
+    try await withDependencies { $0.backend = BackendRouter(fake) } operation: {
+      let model = AppModel()
+      model.sendBackHold = .milliseconds(1)
+      let fix = try #require(fake.world.sessions.first { $0.id == "s-fix" })
+      let number = try #require(fix.prNumber)
+      model.perform(.sendToRepair, on: fix)
+      #expect(model.sendBackSession == nil)
+      for _ in 0..<200 where !fake.calls.contains(where: { $0.hasPrefix("sendBack ") }) { try await Task.sleep(for: .milliseconds(10)) }
+      #expect(fake.calls.contains("sendBack s-fix Sent back from review: address what verify flagged on #\(number), push, and rerun the gates."))
+    }
+  }
+
+  /// A second press while the first is held would queue a second send-back, and Undo would call off
+  /// only that one.
+  @Test @MainActor
+  func aHeldSendBackTakesNoSecondPress() async throws {
+    let fake = FakeBackend.preview()
+    try await withDependencies { $0.backend = BackendRouter(fake) } operation: {
+      let model = AppModel()
+      model.sendBackHold = .seconds(60)
+      let fix = try #require(fake.world.sessions.first { $0.id == "s-fix" })
+      model.perform(.sendToRepair, on: fix)
+      let first = try #require(model.banner)
+      #expect(!model.canPerform(.sendToRepair, on: fix))
+      model.sendBack(fix, note: "And the migration")
+      #expect(model.banner == first)
+      // Undo frees it at once.
+      first.undo?()
+      #expect(model.canPerform(.sendToRepair, on: fix))
+      model.sendBackHold = .milliseconds(1)
+      model.perform(.sendToRepair, on: fix)
+      for _ in 0..<200 where !model.canPerform(.sendToRepair, on: fix) { try await Task.sleep(for: .milliseconds(10)) }
+      #expect(model.canPerform(.sendToRepair, on: fix))
+      #expect(fake.calls.filter { $0.hasPrefix("sendBack ") }.count == 1)
+
+      // Send back… is off the menus too, while a send from anywhere is held.
+      let merge = try #require(fake.world.sessions.first { $0.id == "s-merge" })
+      #expect(model.applies(.sendback, to: merge))
+      model.sendBackHold = .seconds(60)
+      model.sendBack(merge, note: "Rename it first")
+      #expect(!model.applies(.sendback, to: merge))
+      model.banner?.undo?()
+      #expect(model.applies(.sendback, to: merge))
+    }
+  }
+
   @Test @MainActor func answeringMergingAndSendingBackMoveThePassOn() async throws {
     let fake = FakeBackend.preview()
     let router = BackendRouter(fake)

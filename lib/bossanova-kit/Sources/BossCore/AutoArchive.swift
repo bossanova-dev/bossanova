@@ -5,8 +5,8 @@ public enum AutoArchiveReason: String, Codable, Sendable, CaseIterable {
 
   /// What the repository settings say under the automatic archiving switches.
   public static let settingsNote =
-    "Keeps orchestrators, sessions you replied to in the last 30 days and work that is not in git. "
-    + "To keep a chat, mark it as an orchestrator or reply to it."
+    "Keeps orchestrators, sessions you replied to in the last 30 days and uncommitted work. "
+    + "Files git ignores are deleted. To keep a chat, mark it as an orchestrator or reply to it."
 
   /// The note on the Trash row.
   public var note: String {

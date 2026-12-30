@@ -8,12 +8,12 @@ import (
 	"unicode"
 )
 
-// Archive holds what archiving a session of this repository may do.
+// Archive holds what may be left behind when a session's worktree goes.
 type Archive struct {
-	// Git-ignored paths that archiving may delete, such as generated files.
-	// Tracked files and untracked files git does not ignore are never deleted,
-	// and only the file on the repository's default branch is read. Each path
-	// is relative to the repository root, * matches within one name, ** matches
+	// Git-ignored paths a session leaves behind when it moves to another
+	// computer, such as generated files. Archiving deletes every git-ignored
+	// file, listed or not. Only the file on the repository's default branch is
+	// read. Each path is relative to the repository root, * matches within one name, ** matches
 	// any number of directories, and a directory covers everything in it. A
 	// pattern that could match everything is refused.
 	DeletablePaths []string `json:"deletablePaths,omitempty"`

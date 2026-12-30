@@ -214,7 +214,7 @@ func registerDestructiveSessionTool(server *mcp.Server, opts Options, name, desc
 // ConfirmIDArgs plus the consent to lose files, which confirm does not imply.
 type DiscardFilesArgs struct {
 	ID           string `json:"id" jsonschema:"the resource id"`
-	DiscardFiles bool   `json:"discard_files,omitempty" jsonschema:"delete files held nowhere else"`
+	DiscardFiles bool   `json:"discard_files,omitempty" jsonschema:"delete work; ignored go anyway"`
 	Confirm      bool   `json:"confirm,omitempty" jsonschema:"must be true to confirm"`
 }
 

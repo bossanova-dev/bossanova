@@ -305,7 +305,7 @@ func TestExportReviewAppURL(t *testing.T) {
 // storage: Unavailable with a ProofHostingNotConfigured detail.
 func notConfiguredRefusal(t *testing.T) error {
 	t.Helper()
-	rpcErr := connect.NewError(connect.CodeUnavailable, errors.New("hosted proof pages are not configured"))
+	rpcErr := connect.NewError(connect.CodeUnavailable, errors.New("hosted review pages are not configured"))
 	d, err := connect.NewErrorDetail(&pb.ProofHostingNotConfigured{})
 	if err != nil {
 		t.Fatal(err)

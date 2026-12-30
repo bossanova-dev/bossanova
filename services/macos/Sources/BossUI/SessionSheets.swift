@@ -13,7 +13,7 @@ struct SendBackView: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
-      Text(session.prNumber.map { "Send #\($0) back" } ?? "Send back").font(.title3.bold())
+      Text(verbatim: session.prNumber.map { "Send #\($0) back" } ?? "Send back").font(.title3.bold())
       Text("A repair agent picks it up in a new chat with your note. You can undo for a few seconds after sending.")
         .foregroundStyle(Palette.secondary)
       TextField("What should change?", text: model.draft(.sendBack(session.id)), axis: .vertical)
@@ -27,7 +27,7 @@ struct SendBackView: View {
           dismiss()
         }
         .keyboardShortcut(.defaultAction)
-        .disabled(note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        .disabled(note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || model.sendingBack[session.id] != nil)
       }
     }
     .padding(20)

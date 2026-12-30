@@ -36,10 +36,10 @@ private let all = [epic, done, asking, busy, quiet, lone]
 
 private func groups(
   _ sessions: [Session] = all, visible: [Session]? = nil, grouping: ListGrouping = .status,
-  mode: SubSessions = .nested, machines: [Machine] = []
+  mode: SubSessions = .nested, layout: SessionsLayout = .list, machines: [Machine] = []
 ) -> [ListGroup] {
   SessionGrouping.boardGroups(
-    visible: visible ?? sessions, unfiltered: sessions, grouping: grouping, ordering: .quickest, layout: .list,
+    visible: visible ?? sessions, unfiltered: sessions, grouping: grouping, ordering: .quickest, layout: layout,
     machines: machines, families: SessionFamilies(sessions), subSessions: mode)
 }
 
@@ -175,6 +175,31 @@ private func familyItem(_ group: ListGroup?) -> FamilyItem? {
   @Test func putsTheRollupOnTheParentInNeedsYouWhenItHasNothingElseToNest() {
     let sessions = [session("o", kind: .question), session("a", parent: "o", kind: .question)]
     #expect(drawing(groups(sessions)) == ["needs": ["Title o (session): ", "a in Title o"]])
+  }
+
+  @Test func theBoardPutsASubSessionInItsOwnColumnNestedOnlyWhereItsParentIs() {
+    #expect(drawing(groups(layout: .board)) == [
+      "needs": ["asking in Title epic"], "working": ["busy in Title epic", "lone"],
+      "idle": ["Title epic (session): done quiet"],
+    ])
+  }
+
+  @Test func theBoardCountsOnlyOrchestratorsUnderOrchestrator() {
+    var boss = session("boss", kind: .question)
+    boss.isOrchestrator = true
+    let found = groups([boss, session("child", parent: "boss", running: true)], layout: .board)
+    #expect(drawing(found) == ["orchestrator": ["Title boss (session): "], "working": ["child in Title boss"]])
+    #expect(found.map(\.count) == [1, 1])
+  }
+
+  @Test func theBoardHeadsEachColumnOfATicketWithNoSessionByItsKey() {
+    let sessions = [
+      session("a", ticket: "ABC-9", kind: .question), session("b", ticket: "ABC-9", running: true),
+      session("c", ticket: "ABC-9"),
+    ]
+    #expect(drawing(groups(sessions, layout: .board)) == [
+      "needs": ["a in ABC-9"], "working": ["ABC-9: b"], "idle": ["ABC-9: c"],
+    ])
   }
 
   @Test func splitsAParentAcrossMachineGroupsEachWithItsOwnSubSessions() {

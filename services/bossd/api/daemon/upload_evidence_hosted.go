@@ -39,7 +39,7 @@ func (s *Server) publishHosted(ctx context.Context, repo *domain.Repo, msg *pb.U
 	var key []byte
 	if s.sealHostedProof {
 		if key, err = proofseal.NewPageKey(); err != nil {
-			return nil, evidenceFailure(connect.CodeInternal, "seal-failed", "hosted proof page key could not be drawn", err)
+			return nil, evidenceFailure(connect.CodeInternal, "seal-failed", "hosted review page key could not be drawn", err)
 		}
 	}
 	objects := hostedObjects(files, key)
@@ -146,7 +146,7 @@ func hostedNotConfigured() error {
 }
 
 func hostedLimitError(kind string, maxValue int64) error {
-	rpcErr := evidenceReasonError(connect.CodeResourceExhausted, "over-limit", "hosted proof page is over a limit")
+	rpcErr := evidenceReasonError(connect.CodeResourceExhausted, "over-limit", "hosted review page is over a limit")
 	rpcErr.Meta().Set(EvidenceLimitHeader, kind)
 	rpcErr.Meta().Set(EvidenceLimitMaxHeader, strconv.FormatInt(maxValue, 10))
 	return rpcErr

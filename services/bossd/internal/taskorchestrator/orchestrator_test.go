@@ -231,8 +231,9 @@ type mockProvider struct {
 	allowedStrategiesFn func() ([]string, error)
 	// status and checks override the fresh pre-merge read, which by default
 	// sees testHeadSHA with one passing check.
-	status *vcs.PRStatus
-	checks []vcs.CheckResult
+	status   *vcs.PRStatus
+	statusFn func(prID int) *vcs.PRStatus
+	checks   []vcs.CheckResult
 	// mergeOpts records the options of every MergePR call, guarded by mu.
 	mu        sync.Mutex
 	mergeOpts []vcs.MergePROpts
@@ -244,7 +245,10 @@ func (m *mockProvider) CreateDraftPR(_ context.Context, _ vcs.CreatePROpts) (*vc
 	return nil, nil
 }
 
-func (m *mockProvider) GetPRStatus(_ context.Context, _ string, _ int) (*vcs.PRStatus, error) {
+func (m *mockProvider) GetPRStatus(_ context.Context, _ string, prID int) (*vcs.PRStatus, error) {
+	if m.statusFn != nil {
+		return m.statusFn(prID), nil
+	}
 	if m.status != nil {
 		return m.status, nil
 	}
@@ -3326,4 +3330,41 @@ func TestAutoMergeRebaseRepairQueuesBehindActiveSession(t *testing.T) {
 
 func (m *mockProvider) FindPRCommentsWithMarker(context.Context, string, int, string) ([]vcs.PRComment, error) {
 	return nil, nil
+}
+
+func TestQueue_ClosedPullRequestOpensNoSession_Repos_AC567301(t *testing.T) {
+	statuses := map[int]vcs.PRState{1: vcs.PRStateClosed, 2: vcs.PRStateMerged, 3: vcs.PRStateOpen}
+	var created []string
+	mappings := &mockTaskMappingStore{mappings: map[string]*domain.TaskMapping{}}
+	orch := newTestOrchestrator(func(o *Orchestrator) {
+		o.taskMappings = mappings
+		o.sessionCreator = &mockSessionCreatorOrch{
+			createFn: func(_ context.Context, opts CreateSessionOpts) (*models.Session, error) {
+				created = append(created, opts.Title)
+				return &models.Session{ID: "s" + opts.Title}, nil
+			},
+		}
+		o.provider = &mockProvider{statusFn: func(prID int) *vcs.PRStatus {
+			return &vcs.PRStatus{State: statuses[prID]}
+		}}
+	})
+
+	orch.active["r1"] = true
+	for n := 1; n <= 3; n++ {
+		orch.queues["r1"] = append(orch.queues["r1"], queuedTask{
+			task: &bossanovav1.TaskItem{
+				ExternalId: fmt.Sprintf("dep:pr:repo:%d", n),
+				Title:      fmt.Sprintf("Bump %d", n),
+				Action:     bossanovav1.TaskAction_TASK_ACTION_CREATE_SESSION,
+			},
+			repo:       repoInfo{id: "r1", originURL: "repo"},
+			pluginName: "dependabot",
+		})
+	}
+
+	orch.dequeueNext(context.Background(), "r1")
+
+	if len(created) != 1 || created[0] != "Bump 3" {
+		t.Fatalf("sessions created = %v, want only the open pull request's", created)
+	}
 }

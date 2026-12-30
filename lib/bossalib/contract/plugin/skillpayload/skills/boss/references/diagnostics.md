@@ -42,11 +42,11 @@ Report the GitHub calls each cron, stage and daemon subsystem made
 
 ### `boss proof`
 
-Hosted proof pages and the verification evidence publisher's credentials
+Hosted review pages and the verification evidence publisher's credentials
 
 ### `boss proof hosting`
 
-Show or change whether your organization hosts proof pages
+Show or change whether your organization hosts review pages
 
 ### `boss proof hosting off [flags]`
 
@@ -74,7 +74,7 @@ Show whether proof hosting is on, who turned it off, and who can view
 
 ### `boss proof open <pr> [flags]`
 
-Open a pull request's newest proof page, key included, in the browser
+Open a pull request's newest review page, key included, in the browser
 
 **Flags:**
 

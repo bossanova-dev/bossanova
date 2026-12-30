@@ -20,7 +20,7 @@ type proofLinkDaemon struct {
 func (f *proofLinkDaemon) GetProofPageLink(_ context.Context, req *connect.Request[pb.GetProofPageLinkRequest]) (*connect.Response[pb.GetProofPageLinkResponse], error) {
 	f.req = req.Msg
 	if req.Msg.GetPrNumber() == 404 {
-		return nil, connect.NewError(connect.CodeNotFound, errors.New("this daemon has published no hosted proof page for that pull request"))
+		return nil, connect.NewError(connect.CodeNotFound, errors.New("this daemon has published no hosted review page for that pull request"))
 	}
 	return connect.NewResponse(&pb.GetProofPageLinkResponse{PageUrl: "https://app.example/review/acme/widgets/7?head=bbbb#k=key", HeadSha: "bbbb", PublishedAt: timestamppb.New(time.Date(2026, 11, 27, 9, 0, 0, 0, time.UTC))}), nil
 }

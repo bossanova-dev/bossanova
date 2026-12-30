@@ -61,6 +61,7 @@ go_test(
     srcs = [
         "conformance_test.go",
         "helpers_test.go",
+        "mention_test.go",
         "pane_test.go",
         "run_test.go",
     ],
@@ -74,5 +75,6 @@ go_test(
         "@com_github_rs_zerolog//:zerolog",
         "@org_golang_google_grpc//codes",
         "@org_golang_google_grpc//status",
+        "@org_golang_google_protobuf//types/known/timestamppb",
     ],
 )

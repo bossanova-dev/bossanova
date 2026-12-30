@@ -1,22 +1,60 @@
 import BossApp
 import BossClient
 import BossCore
+import Dependencies
 import Sharing
 import SwiftUI
 
 // The order the finished pull requests should merge in (MergeOrder.tsx).
 
-/// Opens the merge order, once a repository has more than one pull request to merge.
-struct MergeOrderButton: View {
+/// Over what needs the person, once a repository has more than one pull request to merge: how many
+/// are ready, and the way to their order.
+struct MergeOrderLine: View {
   let sessions: [Session]
   let model: AppModel
+  @State var isHovered = false
 
   var body: some View {
-    if model.canChangeStacks, !MergePlace.all(in: sessions).isEmpty {
-      Button("Merge order") { model.isMergeOrderShown = true }
-        .pillButton(small: true)
-        .fixedSize()
-        .help("Merge the finished pull requests with the fewest rebases")
+    let count = MergePlace.readyCount(in: sessions)
+    if model.canChangeStacks, count > 0 {
+      Button { model.isMergeOrderShown = true } label: {
+        HStack(spacing: Scale.sp8) {
+          StatusGlyph(kind: .merge)
+          Text("\(count) ready to merge").foregroundStyle(Palette.body)
+          Spacer(minLength: 0)
+          Text("Merge order").foregroundStyle(Token.text)
+          Image(web: .caretR, size: Scale.iconMd).foregroundStyle(Token.text)
+        }
+        .font(.system(size: Scale.fsSmall))
+        .padding(.horizontal, Scale.sp12)
+        .frame(minHeight: Scale.hCtl)
+        .background(RoundedRectangle(cornerRadius: Scale.rControl).fill(isHovered ? Palette.card : .clear))
+        .overlay(RoundedRectangle(cornerRadius: Scale.rControl).strokeBorder(Token.border2))
+        .contentShape(Rectangle())
+      }
+      .buttonStyle(.plain)
+      .onHover { isHovered = $0 }
+      .help("Merge the finished pull requests with the fewest rebases")
+    }
+  }
+}
+
+/// The chat that wrote a pull request, and when it finished.
+struct BuilderLabel: View {
+  let session: Session?
+  @Dependency(\.date.now) var now
+
+  var body: some View {
+    if let builder = session?.prBuilder, !builder.name.isEmpty {
+      HStack(spacing: Scale.sp4) {
+        Image(web: .chat, size: Scale.iconMd)
+        // Capped, so a long chat name leaves the pull request's title its room. Cut in the
+        // middle to keep when it finished.
+        Text(builder.owner(now: now)).lineLimit(1).truncationMode(.middle).frame(maxWidth: 180, alignment: .trailing).fixedSize()
+      }
+      .font(.system(size: Scale.fsMini))
+      .foregroundStyle(Palette.secondary)
+      .help(builder.name)
     }
   }
 }
@@ -33,7 +71,7 @@ struct MergeOrderView: View {
     VStack(alignment: .leading, spacing: 0) {
       VStack(alignment: .leading, spacing: Scale.sp4) {
         Text("Ready to merge").font(.title3.bold())
-        Text("The order with the fewest rebases. One that fails is left out.").foregroundStyle(Palette.secondary)
+        Text("Only what its agent has finished. One that fails is left out.").foregroundStyle(Palette.secondary)
       }
       .padding(Scale.sp20)
       Divider()
@@ -82,7 +120,7 @@ struct MergePlaceView: View {
           if order.isRunning {
             Button("Stop after this one") { model.stopMerging(place) }.secondaryButton()
           } else if !order.groups.isEmpty {
-            Button("Merge in this order") { model.startMerging(place, order.picks) }.primaryButton()
+            Button("Merge these \(order.picks.count)") { model.startMerging(place, order.picks) }.primaryButton()
           }
         }
         .disabled(model.isChangingStack(place.id))
@@ -101,6 +139,11 @@ struct MergePlaceView: View {
       ForEach(Array(order.groups.enumerated()), id: \.element.id) { at, group in
         heading("\(at + 1). \(group.title)")
         ForEach(group.items) { row($0, note: group.note($0)) }
+      }
+      let stillBuilt = place.stillBuilt(in: sessions)
+      if !stillBuilt.isEmpty {
+        heading("Still being built. Not merged.")
+        ForEach(stillBuilt) { row(.init(sessionID: $0.id, prNumber: $0.prNumber ?? 0), note: "", isLater: true) }
       }
       if let last = reading?.lastRun {
         heading("Last time")
@@ -123,7 +166,7 @@ struct MergePlaceView: View {
       .accessibilityAddTraits(.isHeader)
   }
 
-  func row(_ item: MergeOrder.Item, note: String) -> some View {
+  func row(_ item: MergeOrder.Item, note: String, isLater: Bool = false) -> some View {
     let session = sessions.first { $0.id == item.sessionID }
     return HStack(alignment: .firstTextBaseline, spacing: Scale.sp12) {
       Button {
@@ -136,7 +179,7 @@ struct MergePlaceView: View {
             if session.isNameLoading {
               LoadingName(seed: session.id)
             } else {
-              Text(session.displayTitle).foregroundStyle(Token.text).lineLimit(1).truncationMode(.tail)
+              Text(session.displayTitle).foregroundStyle(isLater ? Palette.secondary : Token.text).lineLimit(1).truncationMode(.tail)
             }
           }
         }
@@ -145,12 +188,15 @@ struct MergePlaceView: View {
       .buttonStyle(.plain)
       .disabled(session == nil)
       Spacer(minLength: 0)
-      Text(note)
-        .font(.system(size: Scale.fsMini))
-        .foregroundStyle(item.isSkipped ? Token.orange : Palette.secondary)
-        .multilineTextAlignment(.trailing)
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(maxWidth: 260, alignment: .trailing)
+      BuilderLabel(session: session)
+      if !note.isEmpty {
+        Text(note)
+          .font(.system(size: Scale.fsMini))
+          .foregroundStyle(item.isSkipped ? Token.orange : Palette.secondary)
+          .multilineTextAlignment(.trailing)
+          .fixedSize(horizontal: false, vertical: true)
+          .frame(maxWidth: 260, alignment: .trailing)
+      }
     }
     .padding(.vertical, Scale.sp4)
   }

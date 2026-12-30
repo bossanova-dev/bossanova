@@ -176,7 +176,7 @@ func evidenceDestinationMissing(err error) bool {
 // publishLocal writes every object to the daemon's own bucket under prefix.
 func (s *Server) publishLocal(ctx context.Context, bucket domain.EvidenceBucket, prefix string, files []evidenceUploadFile, page bool) (*connect.Response[pb.UploadEvidenceResponse], error) {
 	if page && !bucket.PagesEnabled() {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("proof pages are not enabled for this destination"))
+		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("review pages are not enabled for this destination"))
 	}
 	keys := make([]string, 0, len(files))
 	for _, object := range files {

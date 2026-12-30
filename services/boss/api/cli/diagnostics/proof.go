@@ -34,8 +34,8 @@ var proofSecretKeys = []string{proofItemAnthropicAPIKey, proofItemCloudflareAPIT
 func proofCmd(extra ...*cobra.Command) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "proof",
-		Short: "Hosted proof pages and the verification evidence publisher's credentials",
-		Long: "Open hosted proof pages, turn proof hosting on or off, and provision the secrets\n" +
+		Short: "Hosted review pages and the verification evidence publisher's credentials",
+		Long: "Open hosted review pages, turn proof hosting on or off, and provision the secrets\n" +
 			"the verification evidence publisher (.claude/skills/verify) needs.\n" +
 			"bossd uses the Cloudflare token to upload evidence; it never enters an agent environment.\n" +
 			"The proof Anthropic key is injected into managed sessions; provisioning is an ops action.",

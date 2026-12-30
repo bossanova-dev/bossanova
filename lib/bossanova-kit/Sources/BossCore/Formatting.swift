@@ -59,6 +59,8 @@ extension Session {
   /// sessionStatus.ts computeSessionStatus): the attention board's words and colour, except where
   /// the session's own display status wins, with a spinner while any chat works.
   public var status: SessionStatus {
+    // Its chat may still push, so how far the checks are says little about it.
+    if isBeingBuilt { return SessionStatus(progress: "working") }
     var s = computedStatus
     // A daemon that ranks one limited chat over the ones at work still says "idle".
     if (workingChatCount ?? 0) > 0, s.text == "idle" || s.text == "stopped" { s = SessionStatus(progress: "working") }

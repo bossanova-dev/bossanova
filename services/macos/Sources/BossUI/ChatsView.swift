@@ -47,10 +47,11 @@ struct ChatsView: View {
         }
         VStack(spacing: 0) {
           if !isSplit { compactHeader }
-          transcript.frame(maxWidth: .infinity, maxHeight: .infinity)
+          transcript(hasList: isSplit).frame(maxWidth: .infinity, maxHeight: .infinity)
         }
       }
     }
+    .modifier(NoticesSwap(model: model, picked: [session.id, model.selectedChatID, model.coordinatorSessionID], chatID: selected?.id, isShown: model.detailTab == .chats))
   }
 
   var chatListColumn: some View {
@@ -178,7 +179,10 @@ struct ChatsView: View {
     guard !chats.isEmpty else { return .ignored }
     let at = chats.firstIndex { $0.id == selected?.id } ?? -1
     model.keepsKeyboardOnChatList = true
+    // Unlike a pick, moving along the list leaves the shortcuts as they were, as on the web.
+    let hasLeftReply = model.hasLeftReply
     model.selectedChatID = chats[min(max(at + step, 0), chats.count - 1)].id
+    model.hasLeftReply = hasLeftReply
     return .handled
   }
 
@@ -210,11 +214,20 @@ struct ChatsView: View {
 
   /// The chosen chat's conversation, or on the Terminal tab its terminal: both sit beside the same
   /// list, as on the web, so moving between chats works the same either way.
-  @ViewBuilder var transcript: some View {
+  @ViewBuilder func transcript(hasList: Bool) -> some View {
     if model.detailTab == .terminal {
       TerminalPane(session: session, model: model)
     } else if let chat = selected {
-      TranscriptView(session: session, chat: chat, model: model, isFirstChat: list.firstChat?.id == chat.id) { isChatListFocused = true }.id(chat.id)
+      VStack(spacing: 0) {
+        PRStrip(chatID: chat.id, model: model).id(chat.id)
+        // Escape hands the keyboard to the chat list only where one is drawn.
+        TranscriptView(
+          session: session, chat: chat, model: model, isFirstChat: list.firstChat?.id == chat.id,
+          leave: hasList ? { isChatListFocused = true } : nil
+        ).id(chat.id)
+      }
+    } else if noChat == .none, let builder = session.prBuilder {
+      BuiltElsewhere(session: session, builder: builder, model: model)
     } else {
       NoChatState(why: noChat, model: model)
     }
@@ -402,6 +415,8 @@ struct TranscriptView: View {
   /// The session's work began in this chat, which so says what its pull request builds on.
   let isFirstChat: Bool
   var compose: ReplyCompose?
+  /// Before the transcript, whose reads begin with it.
+  @State private var openedAt = Date()
   @SharedReader var transcript: Transcript
   /// The app's clock, so a fixed design time reaches "Working for" in previews and snapshots.
   @Dependency(\.date.now) var now
@@ -514,20 +529,30 @@ struct TranscriptView: View {
 
   var body: some View {
     transcriptBody
-      .modifier(FindsNew(chatID: chat.id, transcript: transcript, isLoading: $transcript.isLoading, since: $newSince))
+      .modifier(FindsNew(transcript: transcript, chat: chat, sessionID: session.id, router: model.router, openedAt: openedAt, since: $newSince))
       // Agent text is untrusted: its links open only when they are http, https or mailto.
       .environment(\.openURL, OpenURLAction { url in isSafeProseLink(url) ? .systemAction : .discarded })
       // Opening a chat puts the cursor in its message box, so the reader can type at once. Beside
       // a review page the page keeps the keyboard, for highlighting.
       .onChange(of: model.replyFocusRequest) { if compose == nil { isInputFocused = true } }
+      .onChange(of: isInputFocused) { if isInputFocused { model.hasLeftReply = false } }
       .task(id: chat.id) {
         if compose != nil { return }
-        if model.keepsKeyboardOnChatList {
+        if model.swappedChatID == chat.id {
+          model.swappedChatID = nil
+        } else if model.keepsKeyboardOnChatList {
           model.keepsKeyboardOnChatList = false
         } else {
+          model.hasLeftReply = false
           isInputFocused = true
         }
       }
+  }
+
+  /// Escape in the reply box: the keyboard goes to the chat list, and letters are shortcuts.
+  func leaveReply() {
+    model.hasLeftReply = true
+    if let leave { leave() } else { isInputFocused = false }
   }
 
   func pendingRow(_ entry: OutboxEntry, isAgentWorking: Bool) -> some View {
@@ -590,7 +615,7 @@ struct TranscriptView: View {
             let firstNew = TranscriptFolding.firstNew(shown, since: newSince)
             let replies = ChatOutbox.placed(pending, among: shown)
             ForEach(drawn) { block in
-              if block.id == firstNew { NewLine() }
+              if block.id == firstNew, let newSince { NewPill(since: newSince, now: now) }
               ForEach(replies.above[block.id] ?? []) { pendingRow($0, isAgentWorking: running) }
               TranscriptBlockView(block: spoken(block), isLive: block.id == liveWork, now: now, files: sentFiles(block)) { quoteInReply($0) }.id(block.id)
             }
@@ -663,7 +688,7 @@ struct TranscriptView: View {
         if let q = openQuestion {
           QuestionDock(
             question: q, armed: armedAnswer, agent: agent, canAnswer: model.capabilities.contains(.answerQuestions),
-            openTerminal: { model.detailTab = .terminal }
+            openTerminal: { model.detailTab = .terminal }, onType: { model.hasLeftReply = false }
           ) { answer in give(answer, to: q) }
           .id(q.asked)
           .disabled(isAnswering)
@@ -679,7 +704,7 @@ struct TranscriptView: View {
           ReplyBox(
             text: Binding(get: { draft }, set: { draft = $0 }), placeholder: placeholder, files: files, isSending: isSending,
             focus: $isInputFocused, bar: bar, barEnd: answersSwitch, showsSend: compose == nil, allowsFiles: compose?.start == nil,
-            minHeight: compose == nil ? 128 : Scale.hComposeDesc, leave: leave, takesStrayTyping: compose == nil, send: send)
+            minHeight: compose == nil ? 128 : Scale.hComposeDesc, leave: compose == nil ? leaveReply : leave, takesStrayTyping: compose == nil, send: send)
           if let compose { composeSend(compose) }
         }
       }
@@ -895,7 +920,10 @@ struct QuestionDock: View {
   let canAnswer: Bool
   /// Opens the chat's terminal, where a menu the app cannot answer is picked.
   var openTerminal: (() -> Void)?
+  /// Its own field took the keyboard.
+  var onType: () -> Void = {}
   let answer: (QuestionAnswer) -> Void
+  @FocusState var isTypingWords: Bool
   @Environment(\.isAnswerBoxed) var isBoxed
   @State var ticked: Set<Int>
   @State var words = ""
@@ -904,13 +932,14 @@ struct QuestionDock: View {
 
   init(
     question: ChatQuestion, armed: Int? = nil, agent: String = "The agent", canAnswer: Bool, openTerminal: (() -> Void)? = nil,
-    answer: @escaping (QuestionAnswer) -> Void
+    onType: @escaping () -> Void = {}, answer: @escaping (QuestionAnswer) -> Void
   ) {
     self.question = question
     self.armed = armed
     self.agent = agent
     self.canAnswer = canAnswer
     self.openTerminal = openTerminal
+    self.onType = onType
     self.answer = answer
     _ticked = State(initialValue: Set(question.selectedOptionIndexes))
   }
@@ -1069,6 +1098,8 @@ struct QuestionDock: View {
       .frame(height: Scale.hCtlLg)
       .overlay(RoundedRectangle(cornerRadius: Scale.rControl).strokeBorder(Token.chipBorder, lineWidth: 1))
       .disabled(!pickable || typedElsewhere)
+      .focused($isTypingWords)
+      .onChange(of: isTypingWords) { if isTypingWords { onType() } }
   }
 
   func freeText(_ send: @escaping (String) -> Void) -> some View {

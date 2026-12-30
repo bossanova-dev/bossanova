@@ -2291,7 +2291,7 @@ type OrchestratorCommand_DeviceJoinRequested struct {
 }
 
 type OrchestratorCommand_GetProofPageKey struct {
-	// bosso → daemon: seal the session's hosted proof page key at one head to
+	// bosso → daemon: seal the session's hosted review page key at one head to
 	// the approved viewer device that signed this command (viewer_signature
 	// is required). Replies CommandResult{get_proof_page_key}.
 	GetProofPageKey *GetProofPageKeyCommand `protobuf:"bytes,104,opt,name=get_proof_page_key,json=getProofPageKey,proto3,oneof"`
@@ -13321,7 +13321,7 @@ func (x *GetSessionTimelineCommand) GetSessionId() string {
 }
 
 // GetProofPageKeyCommand asks the session's daemon for the key of the hosted
-// proof page it published for the session's pull request at head_sha.
+// review page it published for the session's pull request at head_sha.
 type GetProofPageKeyCommand struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	SessionId     string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
@@ -13374,7 +13374,7 @@ func (x *GetProofPageKeyCommand) GetHeadSha() string {
 	return ""
 }
 
-// GetProofPageKeyResult carries a hosted proof page key only as an HPKE box
+// GetProofPageKeyResult carries a hosted review page key only as an HPKE box
 // sealed to the viewer device that signed the command, signed by the daemon
 // identity; the orchestrator relaying it cannot open it.
 type GetProofPageKeyResult struct {

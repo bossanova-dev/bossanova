@@ -114,6 +114,9 @@ SET state = CAST(sqlc.arg(awaiting_checks_state) AS INTEGER),
     updated_at = sqlc.arg(now)
 WHERE state = CAST(sqlc.arg(implementing_plan_state) AS INTEGER)
   AND is_quick_chat = 0
+  AND COALESCE(cron_job_id, '') = ''
+  AND is_tmux_unattended = 0
+  AND is_detached = 0
   AND NOT EXISTS (
 		       SELECT 1 FROM workflows
 WHERE workflows.session_id = sessions.id

@@ -228,8 +228,11 @@ func (g *Group) ArchiveCmd() *cobra.Command {
 		Long: "Archive a session: stop its chats, remove the worktree, keep the branch.\n\n" +
 			"If a chat in the session is still working, the archive is deferred and runs once every chat is idle; " +
 			"the command reports it as pending and exits 0. --force archives now regardless.\n" +
-			"If removing the worktree would delete files that exist nowhere else, nothing is archived, the command says " +
-			"what would be lost and exits non-zero. --discard-files archives anyway; --force does not.\n" +
+			"If removing the worktree would lose work, such as uncommitted changes or new files git does not ignore, " +
+			"nothing is archived, the command says what would be lost and exits non-zero. --discard-files archives " +
+			"anyway; --force does not.\n" +
+			"Files git ignores are deleted with the worktree without asking, including other git worktrees and clones " +
+			"inside ignored folders.\n" +
 			"Run from inside a session, the calling chat ($BOSS_AGENT_SESSION_ID) counts as working until it settles, " +
 			"so a session can safely archive itself.",
 		Args: cobra.ExactArgs(1),

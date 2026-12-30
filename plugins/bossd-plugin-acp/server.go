@@ -8,6 +8,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/rs/zerolog"
 	"google.golang.org/grpc/codes"
@@ -272,7 +273,12 @@ func (s *Server) records(id string, visit func(state.Record)) error {
 
 func (s *Server) TranscriptExists(_ context.Context, req *bossanovav1.TranscriptExistsRequest) (*bossanovav1.TranscriptExistsResponse, error) {
 	chat, ok := s.runner.dir.Chat(req.GetAgentSessionId())
-	return &bossanovav1.TranscriptExistsResponse{Exists: ok && agentruntime.NonEmptyFile(chat.TranscriptPath())}, nil
+	if !ok || !agentruntime.NonEmptyFile(chat.TranscriptPath()) {
+		return &bossanovav1.TranscriptExistsResponse{}, nil
+	}
+	return agentruntime.TranscriptFound(req, func(text string, from, until time.Time) (time.Time, error) {
+		return firstMention(chat, text, from, until)
+	})
 }
 
 func (s *Server) ReadTranscript(_ context.Context, req *bossanovav1.ReadTranscriptRequest) (*bossanovav1.ReadTranscriptResponse, error) {

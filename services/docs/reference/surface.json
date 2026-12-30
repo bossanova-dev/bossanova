@@ -4895,13 +4895,13 @@
         },
         {
           "path": "boss proof",
-          "synopsis": "Hosted proof pages and the verification evidence publisher's credentials",
+          "synopsis": "Hosted review pages and the verification evidence publisher's credentials",
           "usage": "boss proof",
           "isGroup": true
         },
         {
           "path": "boss proof hosting",
-          "synopsis": "Show or change whether your organization hosts proof pages",
+          "synopsis": "Show or change whether your organization hosts review pages",
           "usage": "boss proof hosting",
           "isGroup": true
         },
@@ -4943,7 +4943,7 @@
         },
         {
           "path": "boss proof open",
-          "synopsis": "Open a pull request's newest proof page, key included, in the browser",
+          "synopsis": "Open a pull request's newest review page, key included, in the browser",
           "usage": "boss proof open <pr> [flags]",
           "flags": [
             {
@@ -6470,7 +6470,7 @@
     },
     {
       "name": "get_proof_hosting",
-      "description": "Report an organization's hosted proof pages setting, including link sharing.",
+      "description": "Report an organization's review page hosting, including link sharing.",
       "tier": "read",
       "inputSchema": {
         "additionalProperties": false,
@@ -6488,7 +6488,7 @@
     },
     {
       "name": "open_proof_page",
-      "description": "Return the keyed URL of a PR's newest hosted proof page this daemon published.",
+      "description": "Return the keyed URL of a PR's newest hosted review page this daemon published.",
       "tier": "read",
       "inputSchema": {
         "additionalProperties": false,
@@ -8324,7 +8324,7 @@
     },
     {
       "name": "set_proof_hosting",
-      "description": "Turn an organization's hosted proof pages on or off. Owner only.",
+      "description": "Turn an organization's hosted review pages on or off. Owner only.",
       "tier": "write",
       "inputSchema": {
         "additionalProperties": false,
@@ -8464,7 +8464,7 @@
             "type": "boolean"
           },
           "discard_files": {
-            "description": "delete files held nowhere else",
+            "description": "delete work; ignored go anyway",
             "type": "boolean"
           },
           "id": {
@@ -8538,7 +8538,7 @@
             "type": "boolean"
           },
           "discard_files": {
-            "description": "delete files held nowhere else",
+            "description": "delete work; ignored go anyway",
             "type": "boolean"
           },
           "id": {
@@ -8564,7 +8564,7 @@
             "type": "boolean"
           },
           "discard_files": {
-            "description": "delete files held nowhere else",
+            "description": "delete work; ignored go anyway",
             "type": "boolean"
           },
           "id": {

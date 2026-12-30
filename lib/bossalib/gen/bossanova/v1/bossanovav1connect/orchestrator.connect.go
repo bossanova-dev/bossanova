@@ -1281,17 +1281,17 @@ type OrchestratorServiceClient interface {
 	// A new RPC is additive, so it needs no dated apiversion bump
 	// (docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff).
 	UpsertProofCheckRun(context.Context, *connect.Request[v1.UpsertProofCheckRunRequest]) (*connect.Response[v1.UpsertProofCheckRunResponse], error)
-	// StartProofUpload reserves one hosted proof page for a pull request head.
+	// StartProofUpload reserves one hosted review page for a pull request head.
 	// Only a daemon may call it. bosso resolves the organization from the repo
 	// (PermissionDenied for a non-member), refuses an organization whose owner
-	// turned hosted proof pages off (FailedPrecondition), and validates the
+	// turned hosted review pages off (FailedPrecondition), and validates the
 	// manifest (InvalidArgument). Limits are ResourceExhausted with a
-	// ProofUploadLimitExceeded detail. A server with no proof page storage
+	// ProofUploadLimitExceeded detail. A server with no review page storage
 	// answers Unavailable with a ProofHostingNotConfigured detail before it
 	// reserves anything. Returns page identity, never a URL. Paid cloud access
 	// does not affect admission (apiversion V20261108).
 	StartProofUpload(context.Context, *connect.Request[v1.StartProofUploadRequest]) (*connect.Response[v1.StartProofUploadResponse], error)
-	// PutProofObject writes one file of a hosted proof page started with
+	// PutProofObject writes one file of a hosted review page started with
 	// StartProofUpload. It authenticates the daemon session; a user token is
 	// Unauthenticated. bosso re-resolves the organization from repo_origin_url
 	// and the daemon owner's membership, and the upload must belong to that
@@ -1319,7 +1319,7 @@ type OrchestratorServiceClient interface {
 	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
 	AbortProofUpload(context.Context, *connect.Request[v1.AbortProofUploadRequest]) (*connect.Response[v1.AbortProofUploadResponse], error)
 	// MintProofViewLink returns a short-lived signed link to the newest
-	// completed hosted proof page of one pull request, for a signed-in user who
+	// completed hosted review page of one pull request, for a signed-in user who
 	// is a member of the organization that uploaded it. Only a user scope gets a
 	// link; a daemon is PermissionDenied. A malformed repository, PR number or
 	// head is InvalidArgument. Every miss (another organization's page, no
@@ -1330,7 +1330,7 @@ type OrchestratorServiceClient interface {
 	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
 	MintProofViewLink(context.Context, *connect.Request[v1.MintProofViewLinkRequest]) (*connect.Response[v1.MintProofViewLinkResponse], error)
 	// GetProofPageKey relays a signed request from a browser for the key of a
-	// session's hosted proof page at one head to the session's daemon. The
+	// session's hosted review page at one head to the session's daemon. The
 	// daemon answers only a viewer device it approved locally, and only with the
 	// key sealed to that device and signed by its identity, so the orchestrator
 	// never holds the plaintext key. A missing signature, or one naming a viewer
@@ -1342,7 +1342,7 @@ type OrchestratorServiceClient interface {
 	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
 	GetProofPageKey(context.Context, *connect.Request[v1.GetProofPageKeyRequest]) (*connect.Response[v1.GetProofPageKeyResponse], error)
 	// MintPublicProofViewLink returns a short-lived signed link to the newest
-	// completed hosted proof page of one pull request when the uploading
+	// completed hosted review page of one pull request when the uploading
 	// organization has link sharing enabled. Rate-limited per client address.
 	// Every miss (sharing off, no upload, incomplete or deleted upload, unknown
 	// repo) returns the same NotFound.
@@ -1430,7 +1430,7 @@ type OrchestratorServiceClient interface {
 	// pages (on unless an owner turned it off) and, while off, who turned it off
 	// and when.
 	GetOrganizationProofHosting(context.Context, *connect.Request[v1.GetOrganizationProofHostingRequest]) (*connect.Response[v1.GetOrganizationProofHostingResponse], error)
-	// SetOrganizationProofHosting turns hosted proof pages on or off for the
+	// SetOrganizationProofHosting turns hosted review pages on or off for the
 	// caller's active organization. Owner only. Neither direction needs cloud
 	// access (apiversion V20261108).
 	SetOrganizationProofHosting(context.Context, *connect.Request[v1.SetOrganizationProofHostingRequest]) (*connect.Response[v1.SetOrganizationProofHostingResponse], error)
@@ -5228,17 +5228,17 @@ type OrchestratorServiceHandler interface {
 	// A new RPC is additive, so it needs no dated apiversion bump
 	// (docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff).
 	UpsertProofCheckRun(context.Context, *connect.Request[v1.UpsertProofCheckRunRequest]) (*connect.Response[v1.UpsertProofCheckRunResponse], error)
-	// StartProofUpload reserves one hosted proof page for a pull request head.
+	// StartProofUpload reserves one hosted review page for a pull request head.
 	// Only a daemon may call it. bosso resolves the organization from the repo
 	// (PermissionDenied for a non-member), refuses an organization whose owner
-	// turned hosted proof pages off (FailedPrecondition), and validates the
+	// turned hosted review pages off (FailedPrecondition), and validates the
 	// manifest (InvalidArgument). Limits are ResourceExhausted with a
-	// ProofUploadLimitExceeded detail. A server with no proof page storage
+	// ProofUploadLimitExceeded detail. A server with no review page storage
 	// answers Unavailable with a ProofHostingNotConfigured detail before it
 	// reserves anything. Returns page identity, never a URL. Paid cloud access
 	// does not affect admission (apiversion V20261108).
 	StartProofUpload(context.Context, *connect.Request[v1.StartProofUploadRequest]) (*connect.Response[v1.StartProofUploadResponse], error)
-	// PutProofObject writes one file of a hosted proof page started with
+	// PutProofObject writes one file of a hosted review page started with
 	// StartProofUpload. It authenticates the daemon session; a user token is
 	// Unauthenticated. bosso re-resolves the organization from repo_origin_url
 	// and the daemon owner's membership, and the upload must belong to that
@@ -5266,7 +5266,7 @@ type OrchestratorServiceHandler interface {
 	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
 	AbortProofUpload(context.Context, *connect.Request[v1.AbortProofUploadRequest]) (*connect.Response[v1.AbortProofUploadResponse], error)
 	// MintProofViewLink returns a short-lived signed link to the newest
-	// completed hosted proof page of one pull request, for a signed-in user who
+	// completed hosted review page of one pull request, for a signed-in user who
 	// is a member of the organization that uploaded it. Only a user scope gets a
 	// link; a daemon is PermissionDenied. A malformed repository, PR number or
 	// head is InvalidArgument. Every miss (another organization's page, no
@@ -5277,7 +5277,7 @@ type OrchestratorServiceHandler interface {
 	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
 	MintProofViewLink(context.Context, *connect.Request[v1.MintProofViewLinkRequest]) (*connect.Response[v1.MintProofViewLinkResponse], error)
 	// GetProofPageKey relays a signed request from a browser for the key of a
-	// session's hosted proof page at one head to the session's daemon. The
+	// session's hosted review page at one head to the session's daemon. The
 	// daemon answers only a viewer device it approved locally, and only with the
 	// key sealed to that device and signed by its identity, so the orchestrator
 	// never holds the plaintext key. A missing signature, or one naming a viewer
@@ -5289,7 +5289,7 @@ type OrchestratorServiceHandler interface {
 	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
 	GetProofPageKey(context.Context, *connect.Request[v1.GetProofPageKeyRequest]) (*connect.Response[v1.GetProofPageKeyResponse], error)
 	// MintPublicProofViewLink returns a short-lived signed link to the newest
-	// completed hosted proof page of one pull request when the uploading
+	// completed hosted review page of one pull request when the uploading
 	// organization has link sharing enabled. Rate-limited per client address.
 	// Every miss (sharing off, no upload, incomplete or deleted upload, unknown
 	// repo) returns the same NotFound.
@@ -5377,7 +5377,7 @@ type OrchestratorServiceHandler interface {
 	// pages (on unless an owner turned it off) and, while off, who turned it off
 	// and when.
 	GetOrganizationProofHosting(context.Context, *connect.Request[v1.GetOrganizationProofHostingRequest]) (*connect.Response[v1.GetOrganizationProofHostingResponse], error)
-	// SetOrganizationProofHosting turns hosted proof pages on or off for the
+	// SetOrganizationProofHosting turns hosted review pages on or off for the
 	// caller's active organization. Owner only. Neither direction needs cloud
 	// access (apiversion V20261108).
 	SetOrganizationProofHosting(context.Context, *connect.Request[v1.SetOrganizationProofHostingRequest]) (*connect.Response[v1.SetOrganizationProofHostingResponse], error)

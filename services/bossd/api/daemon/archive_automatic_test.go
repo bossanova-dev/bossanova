@@ -56,7 +56,7 @@ func newArchiveWorld(t *testing.T, runner agent.RoutingRunner, configure func(*C
 	for _, kv := range [][2]string{{"user.email", "test@example.com"}, {"user.name", "Test"}, {"commit.gpgsign", "false"}} {
 		git(repoPath, "config", kv[0], kv[1])
 	}
-	writeAutoArchiveFile(t, repoPath, ".gitignore", "node_modules/\n.claude/scratch/\n")
+	writeAutoArchiveFile(t, repoPath, ".gitignore", "node_modules/\n*.log\n")
 	git(repoPath, "add", ".gitignore")
 	git(repoPath, "commit", "-m", "init")
 	git(repoPath, "remote", "add", "origin", origin)
@@ -142,7 +142,7 @@ func (w autoArchiveWorld) expectArchived(t *testing.T) {
 
 // Archive-after-merge and every other automatic archiver come in through
 // RequestArchiveAutomatic.
-func TestAutomaticArchiveKeepsAnIgnoredNotesFolder_Sessions_AC306324(t *testing.T) {
+func TestAutomaticArchiveKeepsAnUncommittedNotesFolder_Sessions_AC306324(t *testing.T) {
 	w := newAutoArchiveWorld(t)
 	ctx := context.Background()
 	writeAutoArchiveFile(t, w.worktree, ".claude/scratch/notes.md", "days of work\n")
@@ -152,7 +152,7 @@ func TestAutomaticArchiveKeepsAnIgnoredNotesFolder_Sessions_AC306324(t *testing.
 		t.Fatalf("RequestArchiveAutomatic: %v", err)
 	}
 	w.expectKept(t, models.AutoArchiveHoldLocalFiles)
-	// The log names the file, not just the ignored folder it is in.
+	// The log names the file, not just the new folder it is in.
 	if !strings.Contains(logged.String(), ".claude/scratch/notes.md") {
 		t.Fatalf("log does not name the file: %s", logged.String())
 	}
@@ -233,6 +233,17 @@ func TestArchiveAfterMergeArchivesAWorktreeHoldingTheSetupScript_Sessions_AC3063
 		t.Fatalf("archives started = %d, want 1", len(archives))
 	}
 	<-archives[0]
+	w.expectArchived(t)
+}
+
+// What git ignores is deleted with the worktree, hand-written or not.
+func TestAutomaticArchiveDeletesIgnoredFiles_Sessions_AC306324(t *testing.T) {
+	w := newAutoArchiveWorld(t)
+	writeAutoArchiveFile(t, w.worktree, "agent.log", "left lying around\n")
+	writeAutoArchiveFile(t, w.worktree, "node_modules/pkg/index.js", "x\n")
+	if err := w.server.RequestArchiveAutomatic(context.Background(), w.id); err != nil {
+		t.Fatalf("RequestArchiveAutomatic: %v", err)
+	}
 	w.expectArchived(t)
 }
 

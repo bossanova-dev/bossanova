@@ -8,10 +8,12 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/recurser/bossalib/contract/plugin/claudetranscript"
 	bossanovav1 "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/rs/zerolog"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 func TestGetChatTitle_FromJSONL(t *testing.T) {
@@ -957,5 +959,28 @@ func TestClaudeTranscriptLookupsRequireCanonicalUUID(t *testing.T) {
 	}
 	if title, explicit := chatTitleInDir(projectDir, valid); title != "real title" || !explicit {
 		t.Fatalf("canonical chatTitleInDir = %q, %v", title, explicit)
+	}
+}
+
+func TestTranscriptSaysWhenAChatFirstNamedAPullRequest(t *testing.T) {
+	home, work := t.TempDir(), t.TempDir()
+	t.Setenv("HOME", home)
+	const address = "https://github.com/acme/app/pull/12"
+	const id = "0199a3c1-7b2e-7d40-9c55-000000000012"
+	opened := time.Date(2026, 12, 29, 9, 0, 0, 0, time.UTC)
+	dir := filepath.Join(home, ".claude", "projects", claudetranscript.ProjectKey(work))
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	line := `{"type":"assistant","timestamp":"2026-12-29T09:00:00Z","message":{"content":"Opened ` + address + `"}}` + "\n"
+	if err := os.WriteFile(filepath.Join(dir, id+".jsonl"), []byte(line), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	resp, err := (&Server{}).TranscriptExists(t.Context(), &bossanovav1.TranscriptExistsRequest{
+		WorkDir: work, AgentSessionId: id, Mention: address,
+		MentionSinceAt: timestamppb.New(opened.Add(-time.Minute)), MentionUntilAt: timestamppb.New(opened.Add(time.Hour)),
+	})
+	if err != nil || !resp.GetExists() || !resp.GetMentionedAt().AsTime().Equal(opened) {
+		t.Fatalf("TranscriptExists = %v, %v; want the address first named at %v", resp, err, opened)
 	}
 }

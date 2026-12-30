@@ -68,6 +68,9 @@ func TestAttentionQueuedRepairSuppressesStuckWaitFix_Sessions_AC268904(t *testin
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := stuckWaitServer(t, tc.display, "none", "checks_passed_ready")
+			// The last try on this head is over, so only the queued mark says that one comes.
+			row := s.sessions.(*listSessionsSessionStoreFake).sessions[0]
+			row.LastRepairHeadSHA, row.LastRepairDisplayStatus = tc.display.HeadSHA, int32(tc.display.Status)
 			clock := time.Unix(2_000_000, 0)
 			s.repairLease = status.NewRepairLeaseManager().WithClock(0, func() time.Time { return clock })
 

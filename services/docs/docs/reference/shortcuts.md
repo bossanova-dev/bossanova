@@ -5,7 +5,7 @@ description: Every keyboard shortcut in the Mac app, the web app and the termina
 
 ## Mac and web app {#web}
 
-Press **?** to see the shortcuts for the screen you are on. Single letters work when you aren't typing in a box.
+Press **?** to see the shortcuts for the screen you are on. Single letters work when you aren't typing in a box. A chat opens with the cursor in its message box: press **Esc**, or click elsewhere on the page, and the letters work.
 
 ### Everywhere
 
@@ -29,7 +29,7 @@ Press **?** to see the shortcuts for the screen you are on. Single letters work 
 
 ### On a session
 
-These work on the highlighted session in the list and on an open one. Inside a chat, find them in the **⋯** menu.
+These work on the highlighted session in the list and on an open one.
 
 | Key   | What it does              |
 | ----- | ------------------------- |

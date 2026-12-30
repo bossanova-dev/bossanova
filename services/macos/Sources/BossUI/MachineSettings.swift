@@ -393,7 +393,7 @@ struct RepoSettingsSections: View {
     MergeRulesSection(settings: $settings, now: now, openSession: openSession, change: changeRules)
     if let lookAfter = Binding($settings.lookAfter) { LookAfterSection(value: lookAfter) }
     SettingsSection("After merge") {
-      SettingsRow("Archive the session", description: "Once its pull request merges, unless it has work that is not in git") {
+      SettingsRow("Archive the session", description: "Once its pull request merges, unless it has uncommitted work. Files git ignores are deleted") {
         SettingsToggle(label: "Archive the session", isOn: $settings.shouldArchiveSessionsAfterMerge)
       }
       toggle("Delete its branches", $settings.canAutoDeleteBranches)

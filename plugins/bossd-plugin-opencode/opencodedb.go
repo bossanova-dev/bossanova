@@ -36,6 +36,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -45,6 +46,7 @@ import (
 
 	"github.com/rs/zerolog"
 
+	"github.com/recurser/bossalib/contract/plugin/agentruntime"
 	"github.com/recurser/bossalib/contract/plugin/loginshell"
 
 	// modernc.org/sqlite is the pure-Go SQLite driver (registers the "sqlite"
@@ -126,6 +128,36 @@ func (s *opencodeStore) TranscriptExists(sessionID string) bool {
 		return false
 	}
 	return exists == 1
+}
+
+// firstMention says when the session's conversation first held text, no earlier
+// than from and no later than until; zero when it did not.
+func (s *opencodeStore) firstMention(ctx context.Context, sessionID, text string, from, until time.Time) (time.Time, error) {
+	db, closeDB, ok := s.openDB()
+	if !ok {
+		return time.Time{}, errNoDatabase
+	}
+	defer closeDB()
+	ctx, cancel := context.WithTimeout(ctx, queryTimeout)
+	defer cancel()
+	rows, err := db.QueryContext(ctx, `SELECT time_created, data FROM part
+		WHERE session_id = ? AND time_created BETWEEN ? AND ? AND instr(data, ?) > 0 ORDER BY time_created, id`,
+		sessionID, from.UnixMilli(), until.UnixMilli(), text)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("search a session's parts: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var createdAt int64
+		var data []byte
+		if err := rows.Scan(&createdAt, &data); err != nil {
+			return time.Time{}, fmt.Errorf("search a session's part: %w", err)
+		}
+		if agentruntime.Mentions(data, []byte(text)) {
+			return time.UnixMilli(createdAt).UTC(), nil
+		}
+	}
+	return time.Time{}, rows.Err()
 }
 
 // LastTurnIsUser reports whether the newest message in the session is a user

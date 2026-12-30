@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"context"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -101,5 +102,65 @@ func TestHasQuestionPromptIgnoresOtherPanes(t *testing.T) {
 		if hp.HasPrompt {
 			t.Fatalf("HasQuestionPrompt(%q) = true, want false", pane)
 		}
+	}
+}
+
+// A pane marker keeps a chat's pane alive: a working one keeps printing, an
+// idle one prints once and stays quiet.
+func TestPaneMarkerKeepsThePaneOpen(t *testing.T) {
+	for _, tc := range []struct {
+		marker string
+		want   []string
+	}{
+		{"working", []string{"stub working 1\n", "❯ \n", "stub working 2\n"}},
+		{"idle", []string{"stub idle\n"}},
+	} {
+		t.Run(tc.marker, func(t *testing.T) {
+			worktree := t.TempDir()
+			if err := os.WriteFile(filepath.Join(worktree, paneFileName), []byte(tc.marker), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			s := newServer(zerolog.Nop())
+			resp, err := s.BuildInteractiveCommand(context.Background(), &bossanovav1.BuildInteractiveCommandRequest{WorktreePath: worktree})
+			if err != nil {
+				t.Fatalf("BuildInteractiveCommand: %v", err)
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			cmd := exec.CommandContext(ctx, resp.Argv[0], resp.Argv[1:]...)
+			cmd.WaitDelay = time.Second
+			stdin, err := cmd.StdinPipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			stdout, err := cmd.StdoutPipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := cmd.Start(); err != nil {
+				t.Fatalf("start %q: %v", resp.Argv, err)
+			}
+			reader := bufio.NewReader(stdout)
+			readLine := func(want string) {
+				t.Helper()
+				line, err := reader.ReadString('\n')
+				if err != nil || line != want {
+					t.Fatalf("pane line = %q (err=%v), want %q", line, err, want)
+				}
+			}
+			for _, want := range tc.want {
+				readLine(want)
+			}
+			// Answering a sent line, as a composer does, proves the pane is still
+			// open. A working one already did by printing its second line.
+			if tc.marker == "idle" {
+				if _, err := io.WriteString(stdin, "a plan\n"); err != nil {
+					t.Fatal(err)
+				}
+				readLine("❯ \n")
+			}
+			cancel()
+			_ = cmd.Wait()
+		})
 	}
 }

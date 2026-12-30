@@ -18,7 +18,8 @@ const (
 	UnsavedChanges
 	// UnsavedCommits is a commit no remote has.
 	UnsavedCommits
-	// UnsavedFiles is an untracked or ignored file that nothing can rebuild.
+	// UnsavedFiles is an untracked file, not ignored by git, that is kept
+	// nowhere else.
 	UnsavedFiles
 	// UnsavedState is a locked worktree, an unfinished rebase, merge or
 	// bisect, or an initialized submodule, none of which can be inspected
@@ -40,7 +41,8 @@ type UnsavedWorkQuery struct {
 	WorktreePath string
 	Branch       string
 	// DefaultBranch names the branch whose .boss-project.json says which
-	// git-ignored paths removal may delete. Empty allows none.
+	// git-ignored paths a move to another computer leaves behind. Empty
+	// names none.
 	DefaultBranch string
 	// SetupScript and ServeScript are the repository's stored settings, which
 	// bossd copies into the worktree when they are shell strings.

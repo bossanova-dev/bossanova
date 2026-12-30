@@ -5,6 +5,7 @@ go_library(
     srcs = [
         "log_argv.go",
         "login_probe.go",
+        "mention.go",
         "revision.go",
         "runner.go",
         "text.go",
@@ -14,9 +15,13 @@ go_library(
     deps = [
         "//lib/bossalib/contract/plugin/childenv",
         "//lib/bossalib/contract/plugin/loginshell",
+        "//lib/bossalib/gen/bossanova/v1:bossanova",
         "//lib/bossalib/kit/safego",
         "@com_github_google_uuid//:uuid",
         "@com_github_rs_zerolog//:zerolog",
+        "@org_golang_google_grpc//codes",
+        "@org_golang_google_grpc//status",
+        "@org_golang_google_protobuf//types/known/timestamppb",
     ],
 )
 
@@ -26,6 +31,7 @@ go_test(
         "argv_env_test.go",
         "log_argv_test.go",
         "login_probe_test.go",
+        "mention_test.go",
         "runner_test.go",
         "text_test.go",
     ],

@@ -126,7 +126,7 @@ const (
 	Entitlement_ENTITLEMENT_CLOUD_ANY_MEMBER_ORGANIZATION Entitlement = 3
 	// The handler checks the requested organization after authorizing membership.
 	Entitlement_ENTITLEMENT_CLOUD_REQUESTED_ORGANIZATION Entitlement = 4
-	// Hosted proof pages: met by any signed-in daemon owner acting for a
+	// Hosted review pages: met by any signed-in daemon owner acting for a
 	// repository-resolved organization they belong to. Paid cloud access does
 	// not gate it. The handler resolves the organization and its owner's off
 	// switch, so the interceptor passes it through.

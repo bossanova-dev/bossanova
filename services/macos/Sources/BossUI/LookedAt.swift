@@ -1,4 +1,5 @@
 import AppKit
+import BossClient
 import BossCore
 import SwiftUI
 
@@ -77,19 +78,26 @@ struct NewMark: View {
   }
 }
 
-/// Over the first thing in a chat that came while the person was away.
-struct NewLine: View {
+/// `.chat-new`: over the first thing in a chat that came while the person was away. It is the
+/// agent's, so it sits at the left.
+struct NewPill: View {
+  let since: Date
+  let now: Date
+
   var body: some View {
-    HStack(spacing: Scale.sp10) {
-      rule
-      Text("New since you looked").font(.system(size: Scale.fsMini, weight: .medium)).foregroundStyle(Token.link).fixedSize()
-      rule
+    HStack(spacing: Scale.sp6) {
+      Circle().fill(Token.dot).frame(width: Scale.icon2xs, height: Scale.icon2xs)
+      Text("New since \(TranscriptFolding.rowTime(since, now: now))")
+        .font(.system(size: Scale.fsMini, weight: .medium))
+        .foregroundStyle(Palette.body)
+        .fixedSize()
     }
-    .padding(.vertical, Scale.sp16)
+    .padding(.horizontal, Scale.sp10)
+    .frame(height: Scale.hCtlSm)
+    .background(Capsule().fill(Token.card).strokeBorder(Token.border2, lineWidth: 1))
+    .padding(.bottom, Scale.sp14)
     .accessibilityElement(children: .combine)
   }
-
-  var rule: some View { Rectangle().fill(Token.accent.opacity(0.45)).frame(height: 1) }
 }
 
 /// Records that the person has the session in front of them, until they leave it or the app.
@@ -109,34 +117,79 @@ struct Looking: ViewModifier {
   func look() { if NSApp?.isActive == true { LookedAt.shared.look(sessionID) } }
 }
 
+/// One arrival at a chat, and what was new in it.
+struct Arrival {
+  /// A chat that stayed open is read in one long wait after another, so its last answer is this old
+  /// at most while it is current.
+  static let longestWait: TimeInterval = 25
+
+  let at: Date
+  /// The look before this one.
+  let looked: Date?
+  private(set) var isSettled = false
+
+  init(at: Date, looked: Date?) {
+    self.at = at
+    self.looked = looked
+  }
+
+  /// Settles once: with the first news, whose last look it answers with, or with the first read
+  /// answered since the person came, as what a chat shows until then is what they saw last.
+  mutating func settle(news: Date?, readAt: Date?) -> Date? {
+    guard !isSettled else { return nil }
+    if let looked, let news, news > looked {
+      isSettled = true
+      return looked
+    }
+    isSettled = readAt.map { $0 >= at } ?? false
+    return nil
+  }
+}
+
 /// Finds what is new in a chat as the person arrives, or comes back to the app: what is later than
 /// `since`. What comes while they watch is not new.
 struct FindsNew: ViewModifier {
-  let chatID: String
   let transcript: Transcript
-  let isLoading: Bool
+  /// The agent's role and whether it works, which decide what there is to read.
+  let chat: Chat
+  let sessionID: String
+  let router: BackendRouter
+  /// When the chat was opened, before its first read was asked for.
+  let openedAt: Date
+  var isWatching: @MainActor () -> Bool = { NSApp?.isActive == true }
   @Binding var since: Date?
-  @State private var isSettled = false
+  @State private var arrival: Arrival?
+  @State private var readAt: Date?
 
-  private var key: String { "chat:\(chatID)" }
-  private var newest: Date? { transcript.messages.last.flatMap { TranscriptFolding.time($0.timestamp) } }
+  private var key: String { "chat:\(chat.id)" }
+  private var resource: ResourceID { .transcript(sessionID, chat.id) }
 
   func body(content: Content) -> some View {
     content
-      .onChange(of: newest, initial: true) { settle() }
-      .onChange(of: isLoading) { settle() }
+      .onChange(of: transcript, initial: true) { settle() }
+      // A read that changes nothing settles it too.
+      .onChange(of: readAt) { settle() }
+      .task(id: chat.id) {
+        for await health in router.health(of: resource) { readAt = health.lastAnswer }
+      }
       .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-        isSettled = false
+        if arrival?.isSettled == true { arrive(at: Date(timeIntervalSinceNow: -Arrival.longestWait)) }
         settle()
       }
   }
 
+  private func arrive(at: Date) { arrival = Arrival(at: at, looked: LookedAt.shared.at(key)) }
+
   private func settle() {
-    guard NSApp?.isActive == true, !isLoading, let newest else { return }
-    if !isSettled {
-      isSettled = true
-      if let looked = LookedAt.shared.at(key), newest > looked { since = looked }
+    if arrival == nil { arrive(at: openedAt) }
+    // The answer is told before the chat shows it.
+    guard isWatching(), router.latest(resource, as: Transcript.self)?.value == transcript,
+      let newest = transcript.messages.last.flatMap({ TranscriptFolding.time($0.timestamp) })
+    else { return }
+    if arrival?.isSettled == false {
+      let shown = TranscriptFolding.blocks(transcript.messages, role: chat.role, running: chat.status == .working)
+      if let looked = arrival?.settle(news: TranscriptFolding.newestNews(shown), readAt: readAt) { since = looked }
     }
-    LookedAt.shared.look(key, newest)
+    if arrival?.isSettled == true { LookedAt.shared.look(key, newest) }
   }
 }

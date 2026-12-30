@@ -15,10 +15,10 @@ const orgFlagUsage = "Organization id (default: your only organization; required
 func (g *Group) hostingCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "hosting",
-		Short: "Show or change whether your organization hosts proof pages",
-		Long: "Show or change whether Bossanova hosts your organization's proof pages.\n" +
+		Short: "Show or change whether your organization hosts review pages",
+		Long: "Show or change whether Bossanova hosts your organization's review pages.\n" +
 			"Hosted pages are stored encrypted for a limited time; only an organization owner can turn hosting on or off.\n" +
-			"Who can view is changed on the organization's Proof pages settings page.",
+			"Who can view is changed on the organization's Review pages settings page.",
 	}
 	cmd.AddCommand(
 		g.hostingSubcmd("status", "Show whether proof hosting is on, who turned it off, and who can view", nil),

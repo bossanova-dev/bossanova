@@ -7,7 +7,8 @@ extension AppModel {
   /// the terminal, a web page), where a bare key is a character and never a shortcut.
   public static func isTextEntry(_ responder: NSResponder?) -> Bool {
     guard let responder else { return false }
-    if responder is NSText { return true }
+    // Words selected on the page are in a text view too, which takes no typing.
+    if let text = responder as? NSText { return text.isEditable }
     // SwiftUI's own views take input too, for the shortcuts themselves; only another view's
     // text input counts.
     return responder is NSTextInputClient && !String(describing: type(of: responder)).contains("Hosting")

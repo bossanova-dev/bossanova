@@ -3,15 +3,19 @@ package server
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	"connectrpc.com/connect"
 	"github.com/rs/zerolog"
 
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
+	"github.com/recurser/bossalib/kit/vcs"
+	"github.com/recurser/bossalib/machine"
 	"github.com/recurser/bossd/internal/db"
 	"github.com/recurser/bossd/internal/dbtest"
 	"github.com/recurser/bossd/internal/domain"
+	"github.com/recurser/bossd/internal/status"
 )
 
 type humanTaskHarness struct {
@@ -207,5 +211,52 @@ func TestHumanTask_AnAskCarriesItsWordsForTheNotification(t *testing.T) {
 	}
 	if len(asked) != 2 || len(h.published) != 1 {
 		t.Fatalf("asked %d times and published %d after an answer", len(asked), len(h.published))
+	}
+}
+
+// A pull request that is merged asks nobody to approve it any more, whether the
+// agent asked before the merge or just after it.
+func TestHumanTask_EndsWithItsPullRequest_HumanTasks_AC568701(t *testing.T) {
+	h := newHumanTaskHarness(t)
+	asker := asAgentChat(t.Context(), "asker", h.sessionID)
+	ask := func(title string) error {
+		_, err := h.srv.CreateHumanTask(asker, connect.NewRequest(&pb.CreateHumanTaskRequest{Title: title}))
+		return err
+	}
+	update := func(params db.UpdateSessionParams) {
+		if _, err := h.srv.sessions.Update(t.Context(), h.sessionID, params); err != nil {
+			t.Fatalf("update session: %v", err)
+		}
+	}
+	number := 12
+	numberPtr := &number
+	update(db.UpdateSessionParams{PRNumber: &numberPtr})
+	for _, title := range []string{"Review and approve PR #12", "Rotate the token PR #12 printed"} {
+		if err := ask(title); err != nil {
+			t.Fatalf("ask %q: %v", title, err)
+		}
+	}
+	// Stopped, with its pull request still open.
+	stopped := int(machine.Closed)
+	update(db.UpdateSessionParams{State: &stopped})
+	if err := ask("PR #12: approve it?"); err != nil || len(h.session(t).GetHumanTasks()) != 3 {
+		t.Errorf("ask in a stopped session = %v; want it asked, and the others still open", err)
+	}
+	h.srv.displayTracker = status.NewDisplayTracker()
+	h.srv.displayTracker.Set(h.sessionID, vcs.DisplayInfo{Status: vcs.DisplayStatusMerged})
+	h.srv.HandleDisplayChanged(t.Context(), h.sessionID, h.srv.displayTracker.Get(h.sessionID))
+
+	if err := ask("Approve or send back PR #12"); connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Errorf("ask to approve a merged PR = %v, want InvalidArgument", err)
+	}
+	if err := ask("PR #12 is merged without a review: file a follow-up?"); err != nil {
+		t.Errorf("ask about something after the merge: %v", err)
+	}
+	var open []string
+	for _, task := range h.session(t).GetHumanTasks() {
+		open = append(open, task.GetTitle())
+	}
+	if want := []string{"Rotate the token PR #12 printed", "PR #12 is merged without a review: file a follow-up?"}; !slices.Equal(open, want) {
+		t.Errorf("open tasks = %q, want %q", open, want)
 	}
 }

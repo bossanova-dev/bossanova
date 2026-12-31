@@ -61,6 +61,7 @@ go_test(
         "daemon_supervision_test.go",
         "group_test.go",
         "handlers_test.go",
+        "settings_reload_test.go",
         "upgrade_test.go",
     ],
     embed = [":daemon"],

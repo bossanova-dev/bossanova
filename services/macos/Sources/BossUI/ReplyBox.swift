@@ -67,19 +67,13 @@ struct ReplyBox: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: Scale.sp8) {
-      TextField("Message", text: $text, prompt: Text(placeholder).foregroundStyle(Palette.secondary), axis: .vertical)
-        .textFieldStyle(.plain)
-        .font(.system(size: Scale.fsRegular))
-        .foregroundStyle(Token.text)
-        .lineLimit(2...12)
+      // The box's name, as the web's `aria-label`; the placeholder is only its prompt.
+      GrowingField(label: "Message", text: $text, prompt: placeholder, lines: 2...12) { if !files.isUploading { send() } }
         .padding(.horizontal, Scale.sp6)
         .padding(.vertical, Scale.sp2)
         .frame(minHeight: 72, alignment: .topLeading)
-        // The box's name, as the web's `aria-label`; the placeholder is only its prompt.
-        .accessibilityLabel("Message")
         .focused(focus)
         .background { if takesStrayTyping { ReplyBoxMark() } }
-        .onSubmit { if !files.isUploading { send() } }
         .startsLineOnShiftReturn()
         .onKeyPress(.escape) {
           // An input method's own Escape takes back what it is composing, and no more.
@@ -144,9 +138,10 @@ struct ReplyBox: View {
   }
 }
 
-/// The editor of the field holding the keyboard, in the key window or else the one that has it.
+/// The editor of the field holding the keyboard, in the key window or else the open one that has it: a
+/// closed window can still hold its field's.
 @MainActor func fieldEditor() -> NSTextView? {
-  let windows = [NSApp.keyWindow].compactMap { $0 } + NSApp.windows
+  let windows = [NSApp.keyWindow].compactMap { $0 } + NSApp.windows.filter(\.isVisible)
   return windows.lazy.compactMap { $0.firstResponder as? NSTextView }.first(where: \.isFieldEditor)
 }
 

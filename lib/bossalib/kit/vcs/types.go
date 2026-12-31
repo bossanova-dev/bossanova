@@ -29,6 +29,26 @@ var ErrPRAlreadyExists = errors.New("pull request already exists")
 // only burns budget while reporting the wrong cause.
 var ErrGitHubAuthUnavailable = errors.New("the daemon's gh CLI could not authenticate to GitHub")
 
+// gitHubAuthFragments are what GitHub and gh say, in lower case, to a request
+// with no usable credentials.
+var gitHubAuthFragments = []string{
+	"http 401",
+	"requires authentication",
+	"bad credentials",
+	// The anonymous rate limit. GitHub adds this sentence only when the request
+	// carried no credentials; an authenticated one says "for user ID N".
+	"authenticated requests get a higher rate limit",
+	// gh's own logged-out banner.
+	"to get started with github cli, please run",
+}
+
+// SaysGitHubAuthFailed reports whether text is GitHub or gh refusing a request
+// for want of a sign-in.
+func SaysGitHubAuthFailed(text string) bool {
+	text = strings.ToLower(text)
+	return slices.ContainsFunc(gitHubAuthFragments, func(f string) bool { return strings.Contains(text, f) })
+}
+
 // PRState represents the state of a pull/merge request.
 type PRState int
 

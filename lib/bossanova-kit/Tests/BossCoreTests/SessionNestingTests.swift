@@ -130,7 +130,7 @@ private func familyItem(_ group: ListGroup?) -> FamilyItem? {
 }
 
 @Suite struct SessionRowsTests {
-  @Test("A parent is drawn once over its sub-sessions, with their rollup @sessions.AC306330")
+  @Test("A parent is drawn once over its sub-sessions, with their rollup @sessions.AC306330 @sessions.AC569901")
   func drawsAParentOnceWithWhatNeedsThePersonInNeedsYou() throws {
     let found = groups()
     #expect(drawing(found) == ["needs": ["asking in Title epic"], "working": ["Title epic (session): done busy quiet", "lone"]])
@@ -138,8 +138,6 @@ private func familyItem(_ group: ListGroup?) -> FamilyItem? {
     #expect(working.count == 5)
     let item = try #require(familyItem(working))
     #expect(item.canFold)
-    #expect(item.pulled == 1)
-    #expect(item.note == "1 in Needs you")
   }
 
   @Test func drawsEverySessionAsARowWhenFlatEachNamingItsParent() {

@@ -151,6 +151,14 @@ func RepairDueSentence(f Fault) string {
 	return what + ". An agent starts " + doing + " " + object + " in a few minutes."
 }
 
+// SupervisedSentence says which session looks after a fault, and what it is.
+func SupervisedSentence(supervisor, fault string) string {
+	if supervisor = strings.TrimSpace(supervisor); supervisor == "" {
+		supervisor = "The session that started this one"
+	}
+	return supervisor + " looks after this. " + strings.TrimSpace(fault)
+}
+
 // ConflictSentence names the branch the PR conflicts with.
 func ConflictSentence(base string) string {
 	return FaultSentence(Fault{IsConflict: true, Base: base}, NoFixerRunning)

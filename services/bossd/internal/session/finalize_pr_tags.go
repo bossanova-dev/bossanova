@@ -1,10 +1,20 @@
 package session
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"strings"
+
+	"github.com/recurser/bossalib/models"
 )
+
+// prBaseBranch is the branch the session's PR merges into, as last read from
+// GitHub. A session starts from its repository's default branch, but its agent
+// may open the PR against another one.
+func prBaseBranch(s *models.Session) string {
+	return cmp.Or(s.PRTargetBranch, s.BaseBranch)
+}
 
 // injectPRTagsAndPush rewrites the session's tagless commit subjects to carry
 // the resolved PR number and force-pushes the result. It replaces the work the
@@ -29,7 +39,7 @@ func (l *Lifecycle) injectPRTagsAndPush(ctx context.Context, sessionID string) e
 			Msg("finalize: no PR number resolved; skipping PR-tag injection")
 		return fmt.Errorf("no PR number resolved for PR-tag injection")
 	}
-	if cur.BranchName == "" || cur.BaseBranch == "" || cur.WorktreePath == "" {
+	if cur.BranchName == "" || prBaseBranch(cur) == "" || cur.WorktreePath == "" {
 		l.logger.Warn().Str("session", sessionID).
 			Msg("finalize: missing branch/base/worktree; skipping PR-tag injection")
 		return fmt.Errorf("missing branch/base/worktree for PR-tag injection")
@@ -74,7 +84,8 @@ func (l *Lifecycle) injectPRTagsAndPush(ctx context.Context, sessionID string) e
 
 	// Refresh the base for tag injection and the subsequent readiness diff,
 	// including Dependabot branches that preserve their commit subjects.
-	if err := l.worktrees.FetchBase(ctx, cur.WorktreePath, cur.BaseBranch); err != nil {
+	base := prBaseBranch(cur)
+	if err := l.worktrees.FetchBase(ctx, cur.WorktreePath, base); err != nil {
 		l.logger.Warn().Err(err).Str("session", sessionID).
 			Msg("finalize: fetch base before PR-tag injection failed")
 		return fmt.Errorf("fetch base before PR-tag injection: %w", err)
@@ -91,7 +102,7 @@ func (l *Lifecycle) injectPRTagsAndPush(ctx context.Context, sessionID string) e
 		return nil
 	}
 
-	baseRef := "refs/remotes/origin/" + cur.BaseBranch
+	baseRef := "refs/remotes/origin/" + base
 	if err := l.worktrees.InjectPRNumbers(ctx, cur.WorktreePath, cur.BranchName, *cur.PRNumber, baseRef); err != nil {
 		l.logger.Warn().Err(err).
 			Str("session", sessionID).

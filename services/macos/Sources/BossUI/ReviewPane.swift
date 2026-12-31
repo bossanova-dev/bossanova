@@ -365,20 +365,15 @@ struct QuoteCard: View {
           .foregroundStyle(Token.red)
           .padding(.horizontal, Scale.sp6)
       }
-      TextField(
-        "Your reply to quote \(number)", text: Binding(get: { quote.reply }, set: { replies.draft.setReply(quote.id, $0) }),
-        prompt: Text("What should we change?").foregroundStyle(Palette.secondary), axis: .vertical
+      // As on the web: Return sends the replies (Shift-Return and Option-Return start a new line),
+      // and Escape in an empty reply drops the quote.
+      GrowingField(
+        label: "Your reply to quote \(number)", text: Binding(get: { quote.reply }, set: { replies.draft.setReply(quote.id, $0) }),
+        prompt: "What should we change?", lines: 1...12, submit: send
       )
-      .textFieldStyle(.plain)
-      .font(.system(size: Scale.fsRegular))
-      .foregroundStyle(Token.text)
-      .lineLimit(1...12)
       .padding(.horizontal, Scale.sp6)
       .padding(.vertical, Scale.sp2)
       .focused(focused, equals: quote.id)
-      // As on the web: Return sends the replies (Shift-Return and Option-Return start a new line),
-      // and Escape in an empty reply drops the quote.
-      .onSubmit(send)
       .startsLineOnShiftReturn()
       .onExitCommand {
         if quote.reply.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { replies.draft.remove(quote.id) }

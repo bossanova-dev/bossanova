@@ -651,6 +651,9 @@ public struct RepoSettings: Sendable, Equatable, Codable {
   public var shouldArchiveIdleSessions: Bool = false
   /// Copy the project's .env files that are not in git into each new session.
   public var shouldCopyEnvFiles: Bool = false
+  /// Stack an agent-started session on an older one that changes the same function. nil for a
+  /// computer too old to have the switch.
+  public var shouldStackSameCode: Bool?
   public var canAutoDeleteBranches: Bool
   public var canAutoRotate: Bool
   public var isTrusted: Bool

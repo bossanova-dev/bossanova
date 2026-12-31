@@ -19,6 +19,7 @@ protocol TerminalSurface: AnyObject {
 final class SwiftTermSurface: NSObject, TerminalSurface, LocalProcessTerminalViewDelegate {
   let terminal = LocalProcessTerminalView(frame: .zero)
   var view: NSView { terminal }
+  private lazy var scroll = TerminalScroll(terminal) { [weak terminal] in terminal?.send(data: ArraySlice($0)) }
 
   override init() {
     super.init()
@@ -48,9 +49,11 @@ final class SwiftTermSurface: NSObject, TerminalSurface, LocalProcessTerminalVie
     terminal.startProcess(
       executable: tmux, args: ["attach-session", "-t", tmuxSession],
       environment: env.map { "\($0.key)=\($0.value)" })
+    scroll.start()
   }
 
   func detach() {
+    scroll.stop()
     terminal.terminate()
   }
 
@@ -91,6 +94,7 @@ final class RemoteTerminal: NSObject, TerminalViewDelegate {
   let channel: any ChatTerminalChannel
   let report: (TerminalEvent) -> Void
   var reading: Task<Void, Never>?
+  private(set) lazy var scroll = TerminalScroll(terminal) { [channel] bytes in Task { await channel.send(bytes) } }
 
   init(channel: any ChatTerminalChannel, report: @escaping (TerminalEvent) -> Void) {
     self.channel = channel
@@ -104,6 +108,7 @@ final class RemoteTerminal: NSObject, TerminalViewDelegate {
   }
 
   func start() {
+    scroll.start()
     let channel = self.channel
     reading = Task { [weak self] in
       for await event in await channel.events() {
@@ -119,6 +124,7 @@ final class RemoteTerminal: NSObject, TerminalViewDelegate {
   }
 
   func stop() {
+    scroll.stop()
     reading?.cancel()
     let channel = self.channel
     Task { await channel.close() }

@@ -116,10 +116,11 @@ type UpdateRepoArgs struct {
 	CanAutoMerge                      *bool   `json:"can_auto_merge,omitempty" jsonschema:"mark a passing draft PR ready for review (does not merge)"`
 	CanAutoMergeDependabot            *bool   `json:"can_auto_merge_dependabot,omitempty" jsonschema:"for dependabot PRs"`
 	CanAutoRepair                     *bool   `json:"can_auto_repair,omitempty" jsonschema:"fix failing checks, conflicts and review feedback"`
-	ShouldKeepBranchesCurrent         *bool   `json:"should_keep_branches_current,omitempty" jsonschema:"rebase session branches when the base advances; opt-in, re-runs CI"`
+	ShouldKeepBranchesCurrent         *bool   `json:"should_keep_branches_current,omitempty" jsonschema:"rebase when the base advances; re-runs CI"`
 	ShouldArchiveSessionsAfterPRClose *bool   `json:"should_archive_sessions_after_pr_close,omitempty" jsonschema:"1 day after PR closes unmerged"`
 	ShouldArchiveIdleSessions         *bool   `json:"should_archive_idle_sessions,omitempty" jsonschema:"after 7 idle days, no PR"`
-	ShouldCopyEnvFiles                *bool   `json:"should_copy_env_files,omitempty" jsonschema:"gitignored .env files, into new worktrees"`
+	ShouldCopyEnvFiles                *bool   `json:"should_copy_env_files,omitempty" jsonschema:".env files, into new worktrees"`
+	ShouldStackSameCode               *bool   `json:"should_stack_same_code,omitempty" jsonschema:"sessions changing the same code"`
 	LinearAPIKey                      *string `json:"linear_api_key,omitempty" jsonschema:"write-only"`
 	SentryAPIKey                      *string `json:"sentry_api_key,omitempty" jsonschema:"auth token; write-only"`
 	SentryOrg                         *string `json:"sentry_org,omitempty" jsonschema:"organization slug"`
@@ -277,7 +278,7 @@ type CreateCronJobArgs struct {
 	IsZeroOutput            *bool  `json:"zero_output,omitempty" jsonschema:"no worktree, branch or PR; omitted = false"`
 	ConcurrencyPolicy       string `json:"concurrency_policy,omitempty" jsonschema:"while the last run works: skip (default), cancel_in_progress or allow_concurrent"`
 	MaxConcurrentRunCount   int32  `json:"max_concurrent_runs,omitempty" jsonschema:"allow_concurrent; 0 = no limit"`
-	ShouldRespectSystemLoad bool   `json:"respect_system_load,omitempty" jsonschema:"scheduled runs wait while busy"`
+	ShouldRespectSystemLoad bool   `json:"respect_system_load,omitempty" jsonschema:"runs wait while busy"`
 }
 
 // SendChatMessageArgs is the typed argument struct for send_chat_message.
@@ -316,7 +317,7 @@ type UpdateCronJobArgs struct {
 	IsZeroOutput            *bool   `json:"zero_output,omitempty" jsonschema:"no worktree, branch or PR"`
 	ConcurrencyPolicy       string  `json:"concurrency_policy,omitempty" jsonschema:"skip, cancel_in_progress or allow_concurrent"`
 	MaxConcurrentRunCount   *int32  `json:"max_concurrent_runs,omitempty" jsonschema:"allow_concurrent; 0 = no limit"`
-	ShouldRespectSystemLoad *bool   `json:"respect_system_load,omitempty" jsonschema:"scheduled runs wait while busy"`
+	ShouldRespectSystemLoad *bool   `json:"respect_system_load,omitempty" jsonschema:"runs wait while busy"`
 }
 
 // AddAgentAccountArgs is the typed argument struct for add_account. It maps 1:1 onto

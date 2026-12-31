@@ -150,13 +150,11 @@ private struct NewSessionComposer: View {
         .foregroundStyle(Palette.title)
         .padding(.horizontal, 20)
         .padding(.top, 14)
-      TextField(
-        "First message to the agent", text: model.draft(.newSession),
-        prompt: Text("First message to the agent (optional)").foregroundStyle(Palette.tertiary), axis: .vertical)
-        .textFieldStyle(.plain)
-        .font(.system(size: Scale.fsRegular))
-        .foregroundStyle(Palette.body)
-        .lineLimit(3...10)
+      GrowingField(
+        label: "First message to the agent", text: model.draft(.newSession), prompt: "First message to the agent (optional)",
+        promptColor: Palette.tertiary, color: Palette.body, lines: 3...10
+      )
+        .startsLineOnShiftReturn()
         .frame(minHeight: 72, alignment: .topLeading)
         .padding(.horizontal, 20)
         .padding(.top, 10)

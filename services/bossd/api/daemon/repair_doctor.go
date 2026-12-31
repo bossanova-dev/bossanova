@@ -690,13 +690,6 @@ func githubAuthCheck(ctx context.Context) *bossanovav1.RepairDoctorCheck {
 
 // classifyGitHubAuthProbe is githubAuthCheck's pure half, split out so the
 // verdict is testable without a gh on PATH.
-//
-// The signatures mirror isGitHubAuthFailure in
-// services/bossd/internal/adapter/github/provider.go. They are duplicated rather
-// than shared: lifting ten lines of string matching into a new common package
-// would buy a gazelle target and a build-drift hop for less than it costs to
-// keep the two in step, and this copy is referenced from that one. If you change
-// either, change both.
 func classifyGitHubAuthProbe(output string, err error) *bossanovav1.RepairDoctorCheck {
 	const name = "github auth"
 
@@ -707,19 +700,8 @@ func classifyGitHubAuthProbe(output string, err error) *bossanovav1.RepairDoctor
 	// dump does not flood the check list.
 	first := firstLineOf(output)
 
-	lowered := strings.ToLower(output)
-	unauthenticated := strings.Contains(lowered, "http 401") ||
-		strings.Contains(lowered, "requires authentication") ||
-		strings.Contains(lowered, "bad credentials") ||
-		// The anonymous rate-limit tell. GitHub emits this parenthetical only
-		// when the request carried no credentials; an authenticated over-limit
-		// response says "for user ID N" instead. Reading the 403 at face value
-		// sends an operator after a quota problem that does not exist.
-		strings.Contains(lowered, "authenticated requests get a higher rate limit") ||
-		strings.Contains(lowered, "to get started with github cli, please run")
-
 	switch {
-	case unauthenticated:
+	case vcs.SaysGitHubAuthFailed(output):
 		return &bossanovav1.RepairDoctorCheck{
 			Name: name,
 			Ok:   false,

@@ -282,6 +282,8 @@ public final class AppModel {
   /// The chat over whose reply box the person answers what the session's other chats ask: each next
   /// question opens there by itself, until Later.
   public var answeringInChatID: String?
+  /// Long answers the agent has whose task is still open, by task id: trying again only closes it.
+  @ObservationIgnored private var sentAnswers: [String: String] = [:]
   /// Each chat's unsent reply by chat id, as the web's chatDrafts.ts keeps it: a reply outlives a
   /// chat switch and the chat view's layout change. `subscript(draft:)` keeps the other sheets' words here.
   public var replyDrafts: [String: String] = [:] { didSet { if replyDrafts != oldValue { saveDraftsSoon() } } }
@@ -1715,6 +1717,21 @@ public final class AppModel {
   /// `chat` names the chat that asked, for an answer given from another one.
   @discardableResult
   public func closeTask(_ task: HumanTask, of session: Session, answer: String?, askedBy chat: String? = nil) async -> Bool {
+    var answer = answer
+    if let long = answer, !HumanTask.fits(long) {
+      // The task stays, with the words in its box, until the agent is known to have them.
+      if sentAnswers[task.id] != long {
+        do {
+          let outcome = try await post(long, sessionID: session.id, chatID: task.chatID)
+          guard outcome == .delivered else { return false }
+        } catch {
+          sayNotSent(error)
+          return false
+        }
+        sentAnswers[task.id] = long
+      }
+      answer = HumanTask.sentAsMessage
+    }
     let isOurs: Bool
     do {
       isOurs = try await router.current.closeTask(task, sessionID: session.id, answer: answer)
@@ -1722,6 +1739,7 @@ public final class AppModel {
       banner = Banner(text: error.localizedDescription, isError: true)
       return false
     }
+    sentAnswers[task.id] = nil
     self[draft: .task(task.id)] = ""
     catchUp?.finish(Need.id(session.id, task: task.id), !isOurs ? .settled : answer == nil ? .dismissed : .answered)
     if !isOurs, catchUp == nil {

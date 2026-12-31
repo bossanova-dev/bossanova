@@ -69,10 +69,9 @@ struct NotesPage: View {
   var form: some View {
     SettingsStackRow {
       TextField("Title", text: $title).settingsField(width: nil)
-      TextField("What agents should know", text: $detail, axis: .vertical)
-        .lineLimit(3...8)
+      GrowingField(label: "Note", text: $detail, prompt: "What agents should know", size: Scale.fsSmall, color: Palette.title, lines: 3...8)
+        .startsLineOnShiftReturn()
         .settingsField(width: nil)
-        .accessibilityLabel("Note")
       SettingsFormButtons(error: error) {
         Button("Cancel") {
           isFormOpen = false

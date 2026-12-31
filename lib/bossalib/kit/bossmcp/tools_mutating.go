@@ -167,6 +167,7 @@ func registerMutatingTools(server *mcp.Server, backend Backend, opts Options) {
 			ShouldArchiveSessionsAfterPrClose: args.ShouldArchiveSessionsAfterPRClose,
 			ShouldArchiveIdleSessions:         args.ShouldArchiveIdleSessions,
 			ShouldCopyEnvFiles:                args.ShouldCopyEnvFiles,
+			ShouldStackSameCode:               args.ShouldStackSameCode,
 
 			// Optional *string args map straight through; nil stays unset.
 			WorktreeBaseDir:     args.WorktreeBaseDir,

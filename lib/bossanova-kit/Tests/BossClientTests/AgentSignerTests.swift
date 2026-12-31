@@ -72,7 +72,7 @@ import Testing
       ChatMessage(id: 2, role: .assistant, text: "Login expired · Please run /login", timestamp: "2026-12-28T01:27:05Z"),
     ]
     let blocks = TranscriptFolding.blocks(said, role: .unspecified)
-    #expect(blocks.last == .prose(key: "prose-2026-12-28T01:27:05Z", text: SignedOutAgent.words))
+    #expect(blocks.last == .prose(key: "prose-2026-12-28T01:27:05Z", text: SignedOutAgent.words, isComment: false))
     let message = try #require(SignedOutAgent.unanswered(blocks))
     #expect(message == "Find a bug")
     #expect(!SignedOutAgent.isSaid("The page says: Please run /login first, then carry on."))

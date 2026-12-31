@@ -847,3 +847,13 @@ func TestChatPicker_StuckWaitDoesNotNameOtherCallbackPR_ChatPicker_AC219901(t *t
 		})
 	}
 }
+
+// The daemon refuses to merge over a fault, also one that the session's
+// orchestrator looks after (sessions.AC569402).
+func TestChatPickerOffersNoMergeOverASupervisedFault(t *testing.T) {
+	m := seedChatPickerWithPassingPR()
+	m.session.Attention = &pb.SessionAttention{Kind: pb.AttentionKind_ATTENTION_KIND_IN_PROGRESS, ProgressLabel: attention.FixingSoonLabel}
+	if m.canMerge() {
+		t.Fatal("canMerge() = true over a fault")
+	}
+}

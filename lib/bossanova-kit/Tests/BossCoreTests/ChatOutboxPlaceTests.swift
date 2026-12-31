@@ -23,7 +23,7 @@ import Testing
     return blocks.flatMap { block -> [String] in
       let words =
         switch block {
-        case .user(_, let text), .prose(_, let text): text
+        case .user(_, let text), .prose(_, let text, _): text
         default: block.id
         }
       return (placed.above[block.id] ?? []).map { "[\($0.text)]" } + [words]

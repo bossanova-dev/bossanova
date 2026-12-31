@@ -87,4 +87,12 @@ import Testing
     _ = try app("com.example.other", "1.0.0", in: applications)
     #expect(throws: (any Error).self) { try AppMover.copy(new, into: applications) }
   }
+
+  @Test("Moving quits the copy it replaces and leaves a Bossanova open elsewhere alone @upgrade.AC541707")
+  func movingQuitsOnlyTheCopyItReplaces() {
+    let target = URL(fileURLWithPath: "/Applications/Bossanova.app")
+    #expect(AppMover.isSame(URL(fileURLWithPath: "/Applications/Bossanova.app/", isDirectory: true), target))
+    #expect(!AppMover.isSame(URL(fileURLWithPath: "/Users/ana/Downloads/Bossanova.app"), target))
+    #expect(!AppMover.isSame(nil, target))
+  }
 }

@@ -944,6 +944,8 @@ message UpdateRepoRequest {
   LookAfterPRs look_after_prs = 33;
   // Changes Repo.merge_rules. Absent leaves them unchanged.
   MergeRuleChange merge_rule_change = 34;
+  // See Repo.should_stack_same_code. Absent leaves it unchanged.
+  optional bool should_stack_same_code = 35;
 }
 
 // TrackerKeyUpdate sets or clears one named tracker key of a repository.

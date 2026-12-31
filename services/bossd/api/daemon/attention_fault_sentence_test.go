@@ -104,3 +104,13 @@ func TestAttentionBlockedByFailedRepairs_Sessions_AC568001(t *testing.T) {
 		t.Fatalf("actions = %v; want Open chat among them", got.GetActions())
 	}
 }
+
+func TestAttentionFailedPushIsPlain_Sessions_AC569303(t *testing.T) {
+	reason := "finalize failed (pr_failed): inject PR tags and push: git push: exit status 1: HTTP 401"
+	row := &models.Session{IsAutomationEnabled: true, ID: "s", RepoID: "r", State: machine.Blocked, BlockedReason: &reason}
+	p := SessionToProto(row)
+	(&Server{}).hydrateAttention(context.Background(), p, attentionDeps{row: row})
+	if got, want := p.GetAttention().GetSentence(), "Its agent stopped, and its last commits couldn't be sent to GitHub."; got != want {
+		t.Fatalf("sentence = %q, want %q", got, want)
+	}
+}

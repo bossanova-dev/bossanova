@@ -16,9 +16,9 @@ struct SendBackView: View {
       Text(verbatim: session.prNumber.map { "Send #\($0) back" } ?? "Send back").font(.title3.bold())
       Text("A repair agent picks it up in a new chat with your note. You can undo for a few seconds after sending.")
         .foregroundStyle(Palette.secondary)
-      TextField("What should change?", text: model.draft(.sendBack(session.id)), axis: .vertical)
-        .lineLimit(4...10)
-        .textFieldStyle(.roundedBorder)
+      GrowingField(label: "What should change?", text: model.draft(.sendBack(session.id)), prompt: "What should change?", size: Scale.fsSmall, lines: 4...10)
+        .startsLineOnShiftReturn()
+        .settingsField(width: nil)
       HStack {
         Spacer()
         Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)

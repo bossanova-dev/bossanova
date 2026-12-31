@@ -137,6 +137,7 @@ An agent can apply the file with `apply_project_config` and `"dry_run": false`. 
 | `shouldArchiveSessionsAfterPrClose` | Archive after a closed pull request           |
 | `shouldArchiveIdleSessions`         | Archive idle sessions                         |
 | `shouldCopyEnvFiles`                | Copy private settings                         |
+| `shouldStackSameCode`               | Stack sessions that change the same code      |
 
 What each of them does is under [Project settings](/reference/repository-settings).
 

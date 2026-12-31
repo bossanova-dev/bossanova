@@ -129,13 +129,9 @@ struct OwnAnswer: View {
 
   var body: some View {
     HStack(alignment: .bottom, spacing: Scale.sp6) {
-      TextField(prompt, text: $words, prompt: Text(prompt).foregroundStyle(Palette.secondary), axis: .vertical)
-        .textFieldStyle(.plain)
-        .lineLimit(1...8)
-        .font(.system(size: Scale.fs14))
-        .foregroundStyle(Token.text)
+      GrowingField(label: "Your answer", text: $words, prompt: prompt, size: Scale.fs14, submit: submit)
         .focused(isFocused)
-        .onSubmit(submit)
+        .startsLineOnShiftReturn()
         .onExitCommand { isFocused.wrappedValue = false }
         .padding(.horizontal, Scale.sp12)
         .padding(.vertical, Scale.sp8)
@@ -143,7 +139,6 @@ struct OwnAnswer: View {
         .background { ReplyBoxMark() }
         .overlay(
           RoundedRectangle(cornerRadius: Scale.rControl).strokeBorder(isFocused.wrappedValue ? Token.accent : Token.chipBorder, lineWidth: 1))
-        .accessibilityLabel("Your answer")
         .task {
           // Asked for before the field is in its window, the focus is dropped.
           for _ in 0..<20 where takesFocus && !isFocused.wrappedValue {
@@ -156,6 +151,6 @@ struct OwnAnswer: View {
   }
 
   func submit() {
-    if !typed.isEmpty { send(String(typed.prefix(HumanTask.maxAnswer))) }
+    if !typed.isEmpty { send(typed) }
   }
 }

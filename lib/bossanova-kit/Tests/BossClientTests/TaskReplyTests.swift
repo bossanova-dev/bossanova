@@ -42,6 +42,7 @@ import Testing
     #expect(!HumanTask.isAnswer("Yes", hasFiles: true))
     #expect(!HumanTask.isAnswer("", hasFiles: false))
     #expect(!HumanTask.isAnswer(String(repeating: "a", count: HumanTask.maxAnswer + 1), hasFiles: false))
+    #expect(!HumanTask.isAnswer(String(repeating: "\r\n", count: HumanTask.maxAnswer / 2 + 1), hasFiles: false), "counted as the machine counts")
   }
 
   @Test("the turn that brings an answer shows the person's words alone @human-tasks.AC553101") func shownWords() {

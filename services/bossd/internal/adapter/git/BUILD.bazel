@@ -12,6 +12,7 @@ go_library(
         "patch_ids.go",
         "pathsafety.go",
         "pr_head.go",
+        "pr_tag_range.go",
         "push_provenance.go",
         "read_ref.go",
         "redact.go",

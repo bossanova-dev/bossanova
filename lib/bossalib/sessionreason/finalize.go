@@ -15,6 +15,25 @@ func FinalizeFailure(outcome string, err error) string {
 	return fmt.Sprintf("finalize failed (%s): %s", outcome, err.Error())
 }
 
+const finalizePRFailedPrefix = "finalize failed (pr_failed)"
+
+// FinalizeFailedSentence says in one plain sentence what changes left uncommitted
+// or a failed push at the end of a run mean for a person, instead of git's own
+// output. It is false for any other reason.
+func FinalizeFailedSentence(reason *string) (string, bool) {
+	if reason == nil || !strings.HasPrefix(*reason, finalizePRFailedPrefix) {
+		return "", false
+	}
+	if strings.Contains(*reason, "uncommitted") {
+		return "Its agent stopped with changes that it didn't commit.", true
+	}
+	// Other failures come after the push, or have none, and keep their own words.
+	if strings.Contains(*reason, "git push") {
+		return "Its agent stopped, and its last commits couldn't be sent to GitHub.", true
+	}
+	return "", false
+}
+
 // FinalizeRecovered is the blocked reason for a session left stuck in
 // Finalizing after a daemon restart.
 func FinalizeRecovered() string {

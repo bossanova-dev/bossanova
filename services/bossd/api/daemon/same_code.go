@@ -132,9 +132,9 @@ func (s *Server) keepSameCode(ctx context.Context, repo *models.Repo) {
 }
 
 // findSameCode compares every unfinished session, sorted by age, with the older
-// ones. An unattended one is stacked right away, unless its pull request was
-// reviewed: moving it changes the commits the review is about. The rest wait for
-// a person.
+// ones. An unattended one is stacked right away where the repository allows it,
+// unless its pull request was reviewed: moving it changes the commits the review
+// is about. The rest wait for a person.
 func (s *Server) findSameCode(ctx context.Context, repo *models.Repo, sessions []*models.Session) {
 	byBranch := make(map[string]*models.Session, len(sessions))
 	for _, sess := range sessions {
@@ -148,12 +148,12 @@ func (s *Server) findSameCode(ctx context.Context, repo *models.Repo, sessions [
 			continue
 		}
 		pair, below, ok := s.olderWithSameCode(ctx, repo, newer, sessions[:i], byBranch)
-		if ok && session.IsUnattendedSession(newer) {
+		if ok && repo.ShouldStackSameCode && session.IsUnattendedSession(newer) {
 			reviewed, err := s.isReviewed(ctx, repo, newer)
 			if err == nil && !reviewed && below < maxOwnParts {
 				s.stackSameCode(ctx, pair, newer)
 			}
-			ok = reviewed
+			ok, pair.IsReviewed = reviewed, reviewed
 		}
 		s.setSameCodeFound(ctx, newer.ID, pair, ok)
 	}
@@ -302,6 +302,17 @@ func (s *Server) tellIfWorking(ctx context.Context, sessionID, text string) bool
 	})
 }
 
+// withdrawStacking takes back what the agent of newerID was told about going on
+// older, once it is in a turn: only then can it still act on it.
+func (s *Server) withdrawStacking(ctx context.Context, newerID string, older *models.Session) bool {
+	return s.tellChat(ctx, newerID, fmt.Sprintf(
+		"Bossanova: don't stack this session on “%s” (#%d) after all. Leave out `boss session stack-on` and go on with your task on the branch as it is. A person decides about it later.",
+		older.Title, *older.PRNumber), func(chat *domain.AgentChat) bool {
+		entry := s.chatStatus.Get(chat.AgentSessionID)
+		return entry != nil && (entry.Status == pb.ChatStatus_CHAT_STATUS_WORKING || entry.Status == pb.ChatStatus_CHAT_STATUS_QUESTION)
+	})
+}
+
 func (s *Server) tellChat(ctx context.Context, sessionID, text string, isTheOne func(*domain.AgentChat) bool) bool {
 	if s.agentChats == nil || s.chatStatus == nil || s.tellAgent == nil {
 		return false
@@ -327,24 +338,30 @@ func (s *Server) finishSameCode(ctx context.Context, repo *models.Repo, pair dom
 		s.saveSameCode(ctx, pair)
 		return
 	}
+	if !pair.IsAsked {
+		reviewed, err := s.isReviewed(ctx, repo, newer)
+		if err != nil {
+			return
+		}
+		if reviewed || !repo.ShouldStackSameCode {
+			// The review came, or the switch went off, after the decision. The pair is
+			// kept, so that a person can still decide once the session is finished.
+			if pair.IsTold && s.withdrawStacking(ctx, newer.ID, older) {
+				pair.IsTold = false
+				s.saveSameCode(ctx, pair)
+			}
+			pair.IsReviewed = reviewed && repo.ShouldStackSameCode
+			s.setSameCodeFound(ctx, newer.ID, pair, true)
+			return
+		}
+		s.setSameCodeFound(ctx, newer.ID, pair, false)
+	}
 	if reason := s.keepCurrentSkipReason(ctx, newer, repo.DefaultBaseBranch); reason != "" {
 		return
 	}
 	head := s.headOf(newer.ID)
 	if head != "" && s.sameCodeTriedAt(newer.ID) == head {
 		return
-	}
-	if !pair.IsAsked {
-		reviewed, err := s.isReviewed(ctx, repo, newer)
-		if err != nil {
-			return
-		}
-		if reviewed {
-			// The review came while the move waited for the agent. The pair is kept,
-			// so that a person can still decide once the session is finished.
-			s.setSameCodeFound(ctx, newer.ID, pair, true)
-			return
-		}
 	}
 	err := s.stackOn(ctx, repo, newer, *older.PRNumber, older.BranchName)
 	log := s.logger.With().Str("session_id", newer.ID).Str("onto_session", older.ID).Logger()
@@ -397,6 +414,8 @@ func (s *Server) sameCodeRequest(ctx context.Context, sessionID string, req *pb.
 	if err != nil {
 		return err
 	}
+	// A move that conflicted before is tried again, which tells the agent.
+	s.setSameCodeTried(sessionID, "")
 	// Typing to an agent and moving a branch both outlast a click.
 	pair.State, pair.IsAsked = domain.SameCodeStacking, true
 	s.saveSameCode(ctx, pair)
@@ -452,5 +471,6 @@ func (s *Server) hydrateSameCode(ctx context.Context, p *pb.Session, row *models
 	p.SameCode = &pb.SameCode{
 		OtherSessionId: other.ID, OtherTitle: other.Title, PrNumber: clampInt32(*other.PRNumber),
 		FunctionName: pair.FunctionName, File: pair.File, State: state, IsTold: pair.IsTold, IsOtherTold: pair.IsOtherTold,
+		IsReviewed: pair.IsReviewed && state == pb.SameCodeState_SAME_CODE_STATE_FOUND,
 	}
 }

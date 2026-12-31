@@ -11,6 +11,10 @@ import (
 // session updates costs one.
 const nestingSettle = time.Second
 
+// supervisorRecheck is how often a pass runs without a poke: an orchestrator that
+// goes quiet changes no session.
+const supervisorRecheck = 5 * time.Minute
+
 // PokeNesting reports that a session or an organization answer changed, so
 // parents may have moved. It never blocks.
 func (s *Server) PokeNesting() {
@@ -24,13 +28,15 @@ func (s *Server) PokeNesting() {
 type nesting struct {
 	at             subsession.Placement
 	archivedMerged int
+	// isSupervised is whether an orchestrator looks after its faults.
+	isSupervised bool
 }
 
-// RunNesting announces every session whose parent or archived merged count
-// changed, until ctx ends. Either can change without the session's row changing
+// RunNesting announces every session whose parent, archived merged count or
+// supervision changed, until ctx ends. Each can change without the session's row changing
 // (the parent was archived, deleted or nested itself, a session appeared on its
-// ticket, a sibling was archived, or an organization answer arrived), and
-// clients hold the last they were sent.
+// ticket, a sibling was archived, an organization answer arrived, or the
+// orchestrator went quiet), and clients hold the last they were sent.
 func (s *Server) RunNesting(ctx context.Context) {
 	if s.nesting == nil || s.onSessionUpdated == nil {
 		return
@@ -42,6 +48,7 @@ func (s *Server) RunNesting(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-s.nestingPokes:
+		case <-time.After(supervisorRecheck):
 		}
 		announced = s.announceMoved(ctx, announced)
 		select {
@@ -64,7 +71,7 @@ func (s *Server) announceMoved(ctx context.Context, announced map[string]nesting
 	current := make(map[string]nesting, len(rows))
 	for _, row := range rows {
 		at := pass.Place(ctx, row)
-		now := nesting{at: at, archivedMerged: pass.ArchivedMerged(ctx, row, at)}
+		now := nesting{at: at, archivedMerged: pass.ArchivedMerged(ctx, row, at), isSupervised: s.supervisor(ctx, row) != nil}
 		current[row.ID] = now
 		if now != announced[row.ID] {
 			s.onSessionUpdated(ctx, s.sessionProtoWithRepo(ctx, row))

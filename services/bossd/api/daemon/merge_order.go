@@ -295,7 +295,7 @@ type mergeRunRepo struct {
 
 // Look implements mergeorder.Repo.
 func (m *mergeRunRepo) Look(ctx context.Context, number int, asked string) mergeorder.Look {
-	got, err := m.server.GetSession(ctx, connect.NewRequest(&pb.GetSessionRequest{Id: m.prs[number].sessionID}))
+	got, err := m.server.GetSession(withOwnFaults(ctx), connect.NewRequest(&pb.GetSessionRequest{Id: m.prs[number].sessionID}))
 	if connect.CodeOf(err) == connect.CodeNotFound {
 		return mergeorder.Look{Skip: mergeorder.SkipClosed}
 	}

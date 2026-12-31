@@ -141,7 +141,7 @@ struct ChatScreen: View {
 
   @ViewBuilder var page: some View {
     let running = chat.status == .working
-    let blocks = TranscriptFolding.blocks(transcript.messages, role: chat.role, running: running)
+    let blocks = TranscriptFolding.blocks(transcript.messages, role: chat.role)
     let drawn = drawn(blocks)
     ScrollViewReader { proxy in
       addingEarlier(ScrollView { messages(blocks, drawn) }, blocks, drawn)
@@ -260,7 +260,7 @@ struct ChatScreen: View {
       let unanswered = model.capabilities.contains(.machineContent) ? UnansweredMessage.text(in: blocks, hasUnsent: !replies.atEnd.isEmpty || !held.isEmpty) : nil
       if let unanswered { SignedOutRow { signingIn = UnansweredMessage(text: unanswered) } }
       if chat.status == .working, live == nil, unanswered == nil {
-        WorkingLine(label: TranscriptFolding.workLabel(startedAt: askedAt, endedAt: nil, live: true, now: now))
+        WorkingLine(label: TranscriptFolding.workingLabel(since: askedAt, now: now))
       }
       waiting
       if let compose { compose.trailing(send) }

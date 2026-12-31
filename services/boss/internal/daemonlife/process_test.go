@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strconv"
 	"syscall"
 	"testing"
@@ -165,6 +166,27 @@ func TestTerminateProfileBossdProcessIgnoresExecutableMismatch(t *testing.T) {
 	}
 	if got != 0 {
 		t.Fatalf("terminateProfileBossdProcess() signalled %d processes, want 0", got)
+	}
+}
+
+// A Homebrew install on Linux starts bossd through a symlink and bossd records
+// the resolved path, so only the executable identifies it (BOS-3110).
+func TestMetadataMatchesProcessStartedThroughASymlink(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("reads procfs")
+	}
+	executable, err := os.Executable()
+	if err != nil {
+		t.Fatalf("os.Executable: %v", err)
+	}
+	m := NewProcessManager()
+	m.CommandLine = func(int) (string, error) { return "/opt/bossanova/bin/bossd", nil }
+
+	if !m.MetadataMatchesRunningProcess(daemonstate.Metadata{PID: os.Getpid(), ExecutablePath: executable}) {
+		t.Fatal("process running the recorded executable was not matched")
+	}
+	if m.MetadataMatchesRunningProcess(daemonstate.Metadata{PID: os.Getpid(), ExecutablePath: "/tmp/bossd"}) {
+		t.Fatal("process running another executable was matched")
 	}
 }
 

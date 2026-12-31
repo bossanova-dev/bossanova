@@ -209,10 +209,6 @@ public struct SessionListView: View {
         if let s = item.header { row(s, disclosure: item.canFold ? isOpen : nil) }
       }
       .id(item.rowID)
-    case .note(let text, _):
-      FamilyText(text: text)
-        .padding(.leading, Scale.sp20 * 2)
-        .padding(.bottom, Scale.sp6)
     }
   }
 

@@ -589,6 +589,7 @@ extension CloudBackend {
     req.shouldArchiveSessionsAfterPrClose = s.shouldArchiveSessionsAfterPrClose
     req.shouldArchiveIdleSessions = s.shouldArchiveIdleSessions
     req.shouldCopyEnvFiles = s.shouldCopyEnvFiles
+    if let v = s.shouldStackSameCode { req.shouldStackSameCode = v }
     req.canAutoDeleteBranches = s.canAutoDeleteBranches
     req.canAutoRotate = s.canAutoRotate
     if let v = s.lookAfter, v.choice != .unanswered { req.lookAfterPrs = .init(v) }

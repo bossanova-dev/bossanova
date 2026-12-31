@@ -28,6 +28,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/recurser/bossalib/agentcred"
+	"github.com/recurser/bossalib/attention"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/kit/telemetry"
 )
@@ -321,7 +322,8 @@ func (m Model) canMerge() bool {
 	if m.merged || m.session == nil || m.session.GetPrNumber() == 0 {
 		return false
 	}
-	if m.session.GetAttention().GetKind() == pb.AttentionKind_ATTENTION_KIND_FIX {
+	// The daemon refuses to merge over a fault, also one that somebody else fixes.
+	if a := m.session.GetAttention(); a.GetKind() == pb.AttentionKind_ATTENTION_KIND_FIX || a.GetProgressLabel() == attention.FixingSoonLabel {
 		return false
 	}
 	status := m.session.GetDisplayStatus()

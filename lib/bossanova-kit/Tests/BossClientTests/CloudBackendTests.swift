@@ -607,6 +607,7 @@ final class RenewingWorkOS: URLProtocol, @unchecked Sendable {
       } else {
         resp.settings.setupScript = "make setup"
         resp.settings.serveScript = "make serve"
+        resp.settings.shouldStackSameCode = true
       }
       return try resp.serializedData()
     }
@@ -629,6 +630,9 @@ final class RenewingWorkOS: URLProtocol, @unchecked Sendable {
     var plain = try await backend.repoSettings(repo, machineID: "d-plain")
     #expect(!plain.hasSealedScripts)
     plain.serveScript = ""
+    // The other computer is too old for the switch, so it is not sent one.
+    #expect(sealed.shouldStackSameCode == nil && plain.shouldStackSameCode == true)
+    plain.shouldStackSameCode = false
     try await backend.updateRepoSettings(repo, machineID: "d-plain", plain)
 
     let updates = try recorder.bodies(for: "ProxyUpdateRepo").map {
@@ -640,6 +644,8 @@ final class RenewingWorkOS: URLProtocol, @unchecked Sendable {
     #expect(!updates[0].hasServeScript)
     #expect(updates[1].setupScript == "make setup")
     #expect(updates[1].hasServeScript && updates[1].serveScript == "")
+    #expect(!updates[0].hasShouldStackSameCode)
+    #expect(updates[1].hasShouldStackSameCode && !updates[1].shouldStackSameCode)
   }
 
   private static func validTokens() -> CloudTokens {

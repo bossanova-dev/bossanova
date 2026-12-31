@@ -191,6 +191,7 @@ go_test(
         "failover_test.go",
         "fallback_catchup_test.go",
         "finalize_dependabot_test.go",
+        "finalize_pr_base_test.go",
         "finalize_pr_readied_test.go",
         "finalize_publish_test.go",
         "finalize_quota_resume_test.go",

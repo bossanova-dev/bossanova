@@ -1,18 +1,20 @@
 import Foundation
 
-/// One row of a folded work group: a tool call, or something the agent said between calls
-/// (services/web/src/features/chat/lib/transcript.ts WorkRow).
-public enum WorkRow: Sendable, Equatable {
-  case step(verb: String, object: String, result: String, isError: Bool)
-  case note(String)
+/// One tool call of the agent's (services/web/src/features/chat/lib/transcript.ts WorkRow).
+public struct WorkRow: Sendable, Equatable {
+  public let verb: String
+  public let object: String
+  public let result: String
+  public let isError: Bool
 }
 
 /// The transcript as a person reads it (transcript.ts TranscriptBlock): their messages, the
-/// agent's replies, the agent's work between them folded into one group, and quiet event rows.
+/// agent's replies, the tool calls between them folded into one group, and quiet event rows.
 public enum TranscriptBlock: Sendable, Equatable, Identifiable {
   case user(key: String, text: String)
-  case prose(key: String, text: String)
-  case work(key: String, rows: [WorkRow], startedAt: Date?, endedAt: Date?)
+  /// `isComment` was said between tool calls; what none follows is a reply, with actions of its own.
+  case prose(key: String, text: String, isComment: Bool)
+  case work(key: String, rows: [WorkRow], startedAt: Date?)
   /// `source` is github, bossanova, agent or automation.
   case event(key: String, source: String, actor: String, text: String, url: String, at: Date?)
   /// Another agent took the chat over.
@@ -20,7 +22,7 @@ public enum TranscriptBlock: Sendable, Equatable, Identifiable {
 
   public var id: String {
     switch self {
-    case .user(let k, _), .prose(let k, _), .work(let k, _, _, _), .event(let k, _, _, _, _, _), .handover(let k, _, _): k
+    case .user(let k, _), .prose(let k, _, _), .work(let k, _, _), .event(let k, _, _, _, _, _), .handover(let k, _, _): k
     }
   }
 }
@@ -44,11 +46,10 @@ public enum TranscriptFolding {
   }
 
   /// Folds a transcript into what the Chats view draws (transcript.ts transcriptOf). The agent's
-  /// work in a turn folds; its first words to something the person said and the newest words of a
-  /// turn still `running` show. A chat an automation runs opens with that automation's command as
+  /// calls fold; all it says shows. A chat an automation runs opens with that automation's command as
   /// an event. A repeat of the last GitHub link folds away. A question the agent still waits on
   /// docks over the reply box, so it is left out here.
-  public static func blocks(_ messages: [ChatMessage], role: ChatRole, running: Bool = false) -> [TranscriptBlock] {
+  public static func blocks(_ messages: [ChatMessage], role: ChatRole) -> [TranscriptBlock] {
     var folder = Folder(automation: automation[role])
     let last = messages.last
     for m in messages {
@@ -65,7 +66,7 @@ public enum TranscriptFolding {
       case .system: break
       }
     }
-    folder.endTurn(running: running)
+    folder.endTurn()
     return folder.blocks
   }
 
@@ -78,7 +79,6 @@ public enum TranscriptFolding {
     var blocks: [TranscriptBlock] = []
     var turn: [ChatMessage] = []
     var anchor: Date?
-    var answering = false
     var lastLink = ""
     var named: [String: Int] = [:]
     let automation: String?
@@ -92,43 +92,32 @@ public enum TranscriptFolding {
       return before == 0 ? name : "\(name)-\(before)"
     }
 
-    static func isWords(_ m: ChatMessage) -> Bool { m.role != .tool }
-
-    mutating func endTurn(running: Bool = false) {
-      var shown = Set<Int>()
-      if answering, let i = turn.firstIndex(where: Self.isWords) { shown.insert(i) }
-      if running, let i = turn.lastIndex(where: Self.isWords) { shown.insert(i) }
-      let lastCall = turn.lastIndex { $0.role == .tool } ?? -1
-      var work: [ChatMessage] = []
+    /// All the agent said in the turn, with the calls between folded.
+    mutating func endTurn() {
+      let lastStep = turn.lastIndex { $0.role == .tool } ?? -1
+      var steps: [ChatMessage] = []
       for (at, m) in turn.enumerated() {
-        if at <= lastCall && !shown.contains(at) {
-          work.append(m)
+        if m.role == .tool {
+          steps.append(m)
           continue
         }
-        fold(work, next: m)
-        work = []
-        say(m)
+        fold(steps)
+        steps = []
+        say(m, isComment: at < lastStep)
       }
-      fold(work, next: nil)
+      fold(steps)
       turn = []
-      answering = false
     }
 
-    mutating func fold(_ work: [ChatMessage], next: ChatMessage?) {
-      guard let first = work.first else { return }
-      let rows = work.map { m -> WorkRow in
-        m.role == .tool
-          ? .step(verb: m.stepVerb ?? m.text, object: m.stepObject ?? "", result: m.stepResult ?? "", isError: m.isError)
-          : .note(m.text)
-      }
-      blocks.append(
-        .work(
-          key: name("work", first), rows: rows, startedAt: anchor ?? TranscriptFolding.time(first.timestamp),
-          endedAt: TranscriptFolding.time((next ?? work.last ?? first).timestamp)))
+    mutating func fold(_ steps: [ChatMessage]) {
+      guard let first = steps.first else { return }
+      let rows = steps.map { WorkRow(verb: $0.stepVerb ?? $0.text, object: $0.stepObject ?? "", result: $0.stepResult ?? "", isError: $0.isError) }
+      blocks.append(.work(key: name("work", first), rows: rows, startedAt: anchor ?? TranscriptFolding.time(first.timestamp)))
     }
 
-    mutating func say(_ m: ChatMessage) {
-      blocks.append(.prose(key: name("prose", m), text: SignedOutAgent.isSaid(m.text) ? SignedOutAgent.words : m.text))
+    mutating func say(_ m: ChatMessage, isComment: Bool) {
+      let text = SignedOutAgent.isSaid(m.text) ? SignedOutAgent.words : m.text
+      blocks.append(.prose(key: name("prose", m), text: text, isComment: isComment))
       anchor = TranscriptFolding.time(m.timestamp)
     }
 
@@ -158,7 +147,6 @@ public enum TranscriptFolding {
       }
       blocks.append(.user(key: name("user", m), text: HumanTask.words(ofAnswer: m.text) ?? m.text))
       anchor = TranscriptFolding.time(m.timestamp)
-      answering = true
     }
 
     mutating func push(_ m: ChatMessage, source: String, actor: String, text: String, url: String) {
@@ -198,7 +186,7 @@ public enum TranscriptFolding {
     return at > 0 ? blocks[at].id : nil
   }
 
-  /// "45s", "3m 10s", "41m", "1h 05m": how long a fold of work took.
+  /// "45s", "3m 10s", "41m", "1h 05m": how long the agent has been at work.
   public static func duration(_ seconds: TimeInterval) -> String {
     let s = max(0, Int(seconds.rounded()))
     if s < 60 { return "\(s)s" }
@@ -207,11 +195,44 @@ public enum TranscriptFolding {
     return m % 60 == 0 ? "\(m / 60)h" : "\(m / 60)h \(String(format: "%02d", m % 60))m"
   }
 
-  /// "Worked for 41m" once done, "Working for 3m" while running.
-  public static func workLabel(startedAt: Date?, endedAt: Date?, live: Bool, now: Date) -> String {
-    if live { return startedAt.map { "Working for \(duration(now.timeIntervalSince($0)))" } ?? "Working" }
-    guard let startedAt, let endedAt else { return "Worked" }
-    return "Worked for \(duration(endedAt.timeIntervalSince(startedAt)))"
+  /// "Working for 3m", over the calls of an agent at work.
+  public static func workingLabel(since: Date?, now: Date) -> String {
+    since.map { "Working for \(duration(now.timeIntervalSince($0)))" } ?? "Working"
+  }
+
+  /// How a fold counts the calls of a verb. Of the files a call names, each counts once.
+  private static let counted: [(verbs: Set<String>, did: String, one: String, many: String, isFile: Bool)] = [
+    (["Read"], "read", "file", "files", true),
+    (["Edited", "Changed"], "edited", "file", "files", true),
+    (["Wrote"], "wrote", "file", "files", true),
+    (["Added"], "added", "file", "files", true),
+    (["Deleted"], "deleted", "file", "files", true),
+    (["Ran"], "ran", "command", "commands", false),
+    (["Searched"], "ran", "search", "searches", false),
+    (["Fetched"], "fetched", "page", "pages", false),
+    (["Called"], "called", "tool", "tools", false),
+  ]
+
+  /// "Read 4 files, ran 1 command": what a fold of calls holds.
+  public static func stepsLabel(_ rows: [WorkRow]) -> String {
+    var parts: [String] = []
+    var others = rows.count
+    for kind in counted {
+      let calls = rows.filter { kind.verbs.contains($0.verb) }
+      guard !calls.isEmpty else { continue }
+      others -= calls.count
+      let named = calls.filter { kind.isFile && !$0.object.isEmpty }
+      // OpenCode does not say which files a patch changed.
+      if named.contains(where: { $0.object == "files" }) {
+        parts.append("\(kind.did) \(kind.many)")
+        continue
+      }
+      let n = Set(named.map(\.object)).count + calls.count - named.count
+      parts.append("\(kind.did) \(n) \(n == 1 ? kind.one : kind.many)")
+    }
+    if others > 0 { parts.append("\(others) \(parts.isEmpty ? "" : "other ")\(others == 1 ? "step" : "steps")") }
+    let label = parts.joined(separator: ", ")
+    return label.prefix(1).uppercased() + label.dropFirst()
   }
 
   /// "09:17", "Yesterday 22:40", "Mon 10:02" or the date: an event row's time.

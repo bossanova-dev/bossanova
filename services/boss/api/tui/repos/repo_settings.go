@@ -98,6 +98,7 @@ const (
 	repoSettingsRowCanAutoMerge
 	repoSettingsRowCanAutoMergeDependabot
 	repoSettingsRowCanAutoRepair
+	repoSettingsRowShouldStackSameCode
 	repoSettingsRowLookAfterPRs
 	repoSettingsRowShouldArchiveSessionsAfterMerge
 	repoSettingsRowShouldArchiveSessionsAfterPRClose
@@ -422,6 +423,12 @@ func (m RepoSettingsModel) visibleRows() []rowID {
 		repoSettingsRowCanAutoMerge,
 		repoSettingsRowCanAutoMergeDependabot,
 		repoSettingsRowCanAutoRepair,
+	)
+	// Absent from a daemon that has no such switch.
+	if m.repo != nil && m.repo.ShouldStackSameCode != nil {
+		rows = append(rows, repoSettingsRowShouldStackSameCode)
+	}
+	rows = append(rows,
 		repoSettingsRowLookAfterPRs,
 		repoSettingsRowShouldArchiveSessionsAfterMerge,
 		repoSettingsRowShouldArchiveSessionsAfterPRClose,
@@ -920,7 +927,7 @@ func (m RepoSettingsModel) activateRow() (tea.Model, tea.Cmd) {
 		})
 	case repoSettingsRowLookAfterPRs:
 		return m.toggleLookAfterPRs()
-	case repoSettingsRowShouldCopyEnvFiles, repoSettingsRowShouldArchiveSessionsAfterMerge, repoSettingsRowShouldArchiveSessionsAfterPRClose, repoSettingsRowShouldArchiveIdleSessions, repoSettingsRowCanAutoDeleteBranches:
+	case repoSettingsRowShouldCopyEnvFiles, repoSettingsRowShouldStackSameCode, repoSettingsRowShouldArchiveSessionsAfterMerge, repoSettingsRowShouldArchiveSessionsAfterPRClose, repoSettingsRowShouldArchiveIdleSessions, repoSettingsRowCanAutoDeleteBranches:
 		return m.toggleSessionSetting()
 	case repoSettingsRowLinearHeader:
 		// UI-only expand/collapse toggle; never reads or writes credentials.
@@ -1413,12 +1420,16 @@ func (m RepoSettingsModel) View() tea.View {
 		{"Mark ready for review when checks pass", m.repo.CanAutoMerge, repoSettingsRowCanAutoMerge},
 		{"Auto-merge Dependabot PRs", m.repo.CanAutoMergeDependabot, repoSettingsRowCanAutoMergeDependabot},
 		{"Automatic repair (failing checks, conflicts, review feedback)", m.repo.CanAutoRepair, repoSettingsRowCanAutoRepair},
+		{"Stack sessions that change the same code", m.repo.GetShouldStackSameCode(), repoSettingsRowShouldStackSameCode},
 		{lookAfterLabel(m.repo.GetLookAfterPrs()), looksAfterPRs(m.repo.GetLookAfterPrs()), repoSettingsRowLookAfterPRs},
 		{"Archive sessions after merging PRs", m.repo.ShouldArchiveSessionsAfterMerge, repoSettingsRowShouldArchiveSessionsAfterMerge},
 		{"Archive sessions a day after their PR closes unmerged", m.repo.ShouldArchiveSessionsAfterPrClose, repoSettingsRowShouldArchiveSessionsAfterPRClose},
 		{"Archive sessions with no PR after 7 idle days", m.repo.ShouldArchiveIdleSessions, repoSettingsRowShouldArchiveIdleSessions},
 		{"Delete branches after archiving", m.repo.CanAutoDeleteBranches, repoSettingsRowCanAutoDeleteBranches},
 	} {
+		if cb.row == repoSettingsRowShouldStackSameCode && m.repo.ShouldStackSameCode == nil {
+			continue
+		}
 		renderCheckbox(cb)
 		b.WriteString(m.autoArchiveHintAfter(cb.row))
 	}

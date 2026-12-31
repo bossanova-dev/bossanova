@@ -1423,7 +1423,7 @@ func (m *mockWorktreeManager) CommitSubjects(_ context.Context, _ string, baseRe
 	return m.commitSubjects, m.commitSubjectsErr
 }
 
-func (m *mockWorktreeManager) HasDiffAgainstBase(_ context.Context, _ string, baseRef string) (bool, error) {
+func (m *mockWorktreeManager) HasDiffAgainstBase(_ context.Context, _, _, baseRef string) (bool, error) {
 	m.hasDiffAgainstBaseRefs = append(m.hasDiffAgainstBaseRefs, baseRef)
 	if m.hasDiffAgainstBaseErr != nil {
 		return false, m.hasDiffAgainstBaseErr

@@ -198,8 +198,10 @@ extension KeyboardFocusTests {
         shown.session = page.fake.world.sessions.first { $0.id == "s-question" }
         page.window.contentView?.layoutSubtreeIfNeeded()
         // Nothing is pressed: the next card opens with the keyboard in its field, its only answer.
-        for _ in 0..<120 where SessionPageHost.editor(in: page.window) == nil { try await Task.sleep(for: .milliseconds(25)) }
-        let editor = try #require(SessionPageHost.editor(in: page.window))
+        // The reply box can have it for a moment first, once the answered card is gone.
+        var next: NSTextView? { SessionPageHost.editor(in: page.window).flatMap { ($0.delegate as? NSTextField)?.placeholderString == "Reply" ? nil : $0 } }
+        for _ in 0..<120 where next == nil { try await Task.sleep(for: .milliseconds(25)) }
+        let editor = try #require(next)
         editor.insertText("done", replacementRange: editor.selectedRange())
         // It takes no answer until a double click on the last one is over.
         try await Task.sleep(for: .seconds(NSEvent.doubleClickInterval))

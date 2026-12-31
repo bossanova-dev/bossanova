@@ -800,6 +800,7 @@ func (a *CommandHandlerAdapter) UpdateRepo(ctx context.Context, msg *pb.UpdateRe
 		ShouldArchiveSessionsAfterPrClose: msg.ShouldArchiveSessionsAfterPrClose,
 		ShouldArchiveIdleSessions:         msg.ShouldArchiveIdleSessions,
 		ShouldCopyEnvFiles:                msg.ShouldCopyEnvFiles,
+		ShouldStackSameCode:               msg.ShouldStackSameCode,
 		LookAfterPrs:                      msg.LookAfterPrs,
 		MergeRuleChange:                   msg.MergeRuleChange,
 	}

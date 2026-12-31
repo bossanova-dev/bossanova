@@ -439,6 +439,7 @@ type Repo struct {
 	ShouldArchiveIdleSessions         bool
 	ShouldCopyEnvFiles                bool
 	LookAfterPrs                      string
+	ShouldStackSameCode               bool
 }
 
 type RotationEvent struct {

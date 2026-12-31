@@ -18,7 +18,8 @@ const StatusPhraseMaxWidth = 22
 // (Input.RepairOwned): the FIX it would otherwise be reads in progress.
 const RepairingLabel = "repairing"
 
-// FixingSoonLabel is a PR that automatic repair takes once its chat has been
+// FixingSoonLabel is a fault that the session which started this one looks after
+// (Input.Supervised), or a PR that automatic repair takes once its chat has been
 // quiet for some minutes (Input.RepairDue).
 const FixingSoonLabel = "fixing soon"
 

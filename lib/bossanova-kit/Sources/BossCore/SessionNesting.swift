@@ -56,8 +56,6 @@ public struct SessionFamily: Sendable, Equatable, Identifiable {
   public var parent: Session?
   /// Every sub-session the list holds, whatever the filters hide.
   public var children: [Session]
-  /// Merged sub-sessions that are archived, so not in the list.
-  public var archived: Int
   public var rollup: SessionRollup
 
   public var id: String { key }
@@ -170,6 +168,6 @@ public struct SessionFamilies: Sendable, Equatable {
       needs: open.count(where: \.needsPerson), working: open.count { $0.countsAsWorking && !$0.needsPerson })
     return SessionFamily(
       key: key, name: g.parent?.familyName ?? g.ticket, ticket: g.ticket, parent: g.parent,
-      children: g.children, archived: archived, rollup: rollup)
+      children: g.children, rollup: rollup)
   }
 }

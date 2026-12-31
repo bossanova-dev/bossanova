@@ -286,6 +286,7 @@ func (s *Server) UpdateRepo(ctx context.Context, req *connect.Request[pb.UpdateR
 	params.ShouldArchiveSessionsAfterPRClose = msg.ShouldArchiveSessionsAfterPrClose
 	params.ShouldArchiveIdleSessions = msg.ShouldArchiveIdleSessions
 	params.ShouldCopyEnvFiles = msg.ShouldCopyEnvFiles
+	params.ShouldStackSameCode = msg.ShouldStackSameCode
 	if params.LookAfterPRs, err = lookAfterFromProto(msg.GetLookAfterPrs()); err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	}

@@ -17,17 +17,40 @@ import (
 	"github.com/recurser/bossalib/kit/config"
 )
 
+// restartReachableDaemonForSettingsReload restarts the daemon of the current
+// profile and no other. It runs on the first launch in a new profile, where the
+// user has not asked for anything to stop (BOS-3110).
 func (deps *Group) restartReachableDaemonForSettingsReload(socketPath string) error {
 	return restartReachableDaemonForSettingsReloadWith(
 		socketPath,
-		daemon.GetStatus,
-		deps.restartTakesStandalonePath,
-		daemon.Stop,
-		daemon.EnsureRunning,
-		deps.daemonProcesses.TerminateBossdProcesses,
+		deps.daemonGetStatus,
+		func(st *daemon.Status) bool {
+			return deps.restartTakesStandalonePath(st) || deps.serviceRunsAnotherDaemon(st)
+		},
+		deps.daemonStop,
+		deps.daemonEnsureRunning,
+		deps.terminateCurrentProfileBossd,
 		deps.waitForCurrentProfileBossdExit,
-		waitForSocketGone,
+		deps.waitForDaemonSocketGone,
 	)
+}
+
+// serviceRunsAnotherDaemon reports whether the service manager's daemon is a
+// different process from the live one recorded for this profile. There is one
+// service per user, so a second profile sees the first one's service as
+// installed and running, and stopping it would stop the wrong daemon.
+// daemonStandaloneServed never says so off macOS (see standaloneServingSupported).
+func (deps *Group) serviceRunsAnotherDaemon(st *daemon.Status) bool {
+	if st == nil || st.PID <= 0 {
+		return false
+	}
+	profile, err := deps.currentDaemonProfile()
+	if err != nil {
+		return false
+	}
+	facts := deps.observedServingFacts(st, profile)
+	facts.StandaloneSupported = true
+	return daemon.ClassifyServingMode(facts) == daemon.ServingModeStandalone
 }
 
 func restartReachableDaemonForSettingsReloadWith(

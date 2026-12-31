@@ -44,6 +44,7 @@ func (s *Server) archiveUnlessAtRiskRecording(ctx context.Context, sessionID str
 		// Gone or already archived: ArchiveSessionAndNotify settles which.
 		return s.ArchiveSessionAndNotify(ctx, sessionID)
 	}
+	s.closeEndedPRTasks(ctx, sess)
 	// The session already says what it waits for, so no hold is recorded. The
 	// merged sweep and the archive rules ask again once the person has answered.
 	if len(s.openHumanTasks(ctx, sessionID)) > 0 {

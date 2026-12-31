@@ -39,6 +39,9 @@ func sameCodeNote(same *pb.SameCode) string {
 	}
 	switch same.GetState() {
 	case pb.SameCodeState_SAME_CODE_STATE_FOUND:
+		if same.GetIsReviewed() {
+			return fmt.Sprintf("Changes %s, as %s also does. It was reviewed, so it stays here unless you stack it.", same.GetFunctionName(), other)
+		}
 		return fmt.Sprintf("Changes %s, as %s also does.", same.GetFunctionName(), other)
 	case pb.SameCodeState_SAME_CODE_STATE_STACKING:
 		return fmt.Sprintf("Both change %s: this will build on %s when its agent pauses.", same.GetFunctionName(), other)

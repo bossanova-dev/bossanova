@@ -55,6 +55,7 @@ should_keep_branches_current = COALESCE(CAST(sqlc.narg(should_keep_branches_curr
 should_archive_sessions_after_pr_close = COALESCE(CAST(sqlc.narg(should_archive_sessions_after_pr_close) AS BOOLEAN), should_archive_sessions_after_pr_close),
 should_archive_idle_sessions = COALESCE(CAST(sqlc.narg(should_archive_idle_sessions) AS BOOLEAN), should_archive_idle_sessions),
 should_copy_env_files = COALESCE(CAST(sqlc.narg(should_copy_env_files) AS BOOLEAN), should_copy_env_files),
+should_stack_same_code = COALESCE(CAST(sqlc.narg(should_stack_same_code) AS BOOLEAN), should_stack_same_code),
 look_after_prs = COALESCE(sqlc.narg(look_after_prs), look_after_prs),
 merge_strategy = COALESCE(sqlc.narg(merge_strategy), merge_strategy),
 sentry_org = COALESCE(sqlc.narg(sentry_org), sentry_org),

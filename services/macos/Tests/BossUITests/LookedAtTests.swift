@@ -45,7 +45,7 @@ import Testing
     }
     let messages = [said(0, .user, "09:00"), said(1, .assistant, "09:01"), said(2, .user, "10:00"), said(3, .tool, "10:01")]
     let since = TranscriptFolding.time("2026-01-02T09:30:00Z")
-    let working = TranscriptFolding.blocks(messages, role: .person, running: true)
+    let working = TranscriptFolding.blocks(messages, role: .person)
     #expect(TranscriptFolding.newestNews(working) == TranscriptFolding.time("2026-01-02T09:01:00Z"))
     #expect(TranscriptFolding.firstNew(working, since: since) == nil)
     let answered = TranscriptFolding.blocks(messages + [said(4, .assistant, "10:02")], role: .person)

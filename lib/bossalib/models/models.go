@@ -76,6 +76,9 @@ type Repo struct {
 	// ShouldCopyEnvFiles copies the checkout's .env files that are not in git
 	// into each new session's worktree. Defaults false.
 	ShouldCopyEnvFiles bool
+	// ShouldStackSameCode stacks an unattended session on an older one that
+	// changes the same function, by itself. Defaults true.
+	ShouldStackSameCode bool
 	// LookAfterPRs is how pull requests that no session made are looked after.
 	LookAfterPRs LookAfterPRs
 	// CanAutoDeleteBranches controls whether the daemon deletes a session's git

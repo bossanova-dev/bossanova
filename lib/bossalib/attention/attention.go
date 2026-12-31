@@ -187,6 +187,9 @@ type Input struct {
 	// RepairDue is set while repair has not started yet but will by itself, and
 	// says so (RepairDueSentence). The row then reads FixingSoonLabel.
 	RepairDue string
+	// Supervised is set beside Fix while the session that started this one looks
+	// after the fault (bossd decides), and says so (SupervisedSentence).
+	Supervised string
 
 	// ProgressPhase is one of planning, building, reviewing, verifying.
 	ProgressPhase string
@@ -277,7 +280,8 @@ func computeKind(in Input) *pb.SessionAttention {
 	code, parked := decidingParkCode(codes)
 	alertTaken, parkTaken := repairTakes(in, codes)
 	working := agentAtWork(in)
-	if fixActive(in) && !alertTaken && !working {
+	isFault := fixActive(in) && !alertTaken && !working
+	if isFault && in.Supervised == "" {
 		return computeFix(in)
 	}
 	if hasQuestion(in) {
@@ -290,6 +294,17 @@ func computeKind(in Input) *pb.SessionAttention {
 	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
 	if in.Task != nil {
 		return computeTask(*in.Task)
+	}
+	// Before the verify park, whose MERGE a standing fault refuses.
+	//
+	// No dated apiversion bump: as for RepairDue below.
+	if isFault {
+		return &pb.SessionAttention{
+			Kind:          pb.AttentionKind_ATTENTION_KIND_IN_PROGRESS,
+			Sentence:      in.Supervised,
+			ProgressLabel: FixingSoonLabel,
+			Since:         timestamp(in.StateSince),
+		}
 	}
 	// An admission hold stays the operator's however busy the chat is: no
 	// turn changes the ticket selection that holds the PR out of verify.

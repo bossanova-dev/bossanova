@@ -21,12 +21,13 @@ type ProcessSignaler = processSignaler
 // Its probes can be replaced by callers that need to control process discovery.
 type ProcessManager struct {
 	CommandLine    func(int) (string, error)
+	Executable     func(int) (string, error)
 	FindPluginPIDs func() ([]int, error)
 }
 
 // NewProcessManager uses the current user's process table for discovery.
 func NewProcessManager() *ProcessManager {
-	return &ProcessManager{CommandLine: processCommandLine, FindPluginPIDs: findBossdPluginPIDsFromPgrep}
+	return &ProcessManager{CommandLine: processCommandLine, Executable: procfsExecutable, FindPluginPIDs: findBossdPluginPIDsFromPgrep}
 }
 
 func (m *ProcessManager) TerminateProfileBossdProcess(appDataDir string, findProcess func(int) (processSignaler, error)) (int, error) {
@@ -51,11 +52,31 @@ func (m *ProcessManager) MetadataMatchesRunningProcess(metadata daemonstate.Meta
 	if metadata.ExecutablePath == "" {
 		return true
 	}
+	// bossd records os.Executable, which on Linux has symlinks resolved, while
+	// its command line keeps the path it was started by. A Homebrew install
+	// starts it through a symlink, so there only the executable matches.
+	if m.Executable != nil {
+		if executable, err := m.Executable(metadata.PID); err == nil && executable == metadata.ExecutablePath {
+			return true
+		}
+	}
 	commandLine, err := m.CommandLine(metadata.PID)
 	if err != nil {
 		return false
 	}
 	return CommandLineStartsWithExecutable(commandLine, metadata.ExecutablePath)
+}
+
+// procfsExecutable reads the path of a running executable from procfs, in the
+// form os.Executable gives it to the process itself. It fails where there is no
+// procfs, as on macOS.
+func procfsExecutable(pid int) (string, error) {
+	path, err := os.Readlink(filepath.Join("/proc", strconv.Itoa(pid), "exe"))
+	if err != nil {
+		return "", err
+	}
+	// The kernel adds this once the file is gone, as after a brew upgrade.
+	return strings.TrimSuffix(path, " (deleted)"), nil
 }
 
 func processCommandLine(pid int) (string, error) {

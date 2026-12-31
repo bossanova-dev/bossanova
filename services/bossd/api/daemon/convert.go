@@ -160,6 +160,7 @@ func repoToProto(r *models.Repo) *pb.Repo {
 		ShouldArchiveSessionsAfterPrClose: r.ShouldArchiveSessionsAfterPRClose,
 		ShouldArchiveIdleSessions:         r.ShouldArchiveIdleSessions,
 		ShouldCopyEnvFiles:                r.ShouldCopyEnvFiles,
+		ShouldStackSameCode:               &r.ShouldStackSameCode,
 		LookAfterPrs:                      lookAfterToProto(r.LookAfterPRs),
 	}
 	if r.SetupScript != nil {
@@ -221,6 +222,7 @@ func repoToRepoSettings(r *models.Repo) *pb.RepoSettings {
 		ShouldArchiveSessionsAfterPrClose: r.ShouldArchiveSessionsAfterPRClose,
 		ShouldArchiveIdleSessions:         r.ShouldArchiveIdleSessions,
 		ShouldCopyEnvFiles:                r.ShouldCopyEnvFiles,
+		ShouldStackSameCode:               &r.ShouldStackSameCode,
 		LookAfterPrs:                      lookAfterToProto(r.LookAfterPRs),
 		HasLinearKey:                      r.LinearAPIKey != "",
 		HasSentryKey:                      r.SentryAPIKey != "",

@@ -280,6 +280,12 @@ message Repo {
   // Additive: older clients ignore it; no dated API bump. See
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff
   bool has_merge_rule_suggestion = 41 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // Whether the daemon stacks an unattended session on an older one that changes
+  // the same function, by itself. On by default; absent from a daemon that has
+  // no such switch and always does. Additive: older clients ignore it; no dated
+  // API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff
+  optional bool should_stack_same_code = 42 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 // MergeRules are what may merge without a person, as the base branch's
@@ -437,6 +443,7 @@ message RepoSettings {
   bool should_copy_env_files = 24 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   LookAfterPRs look_after_prs = 25 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   MergeRules merge_rules = 26 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  optional bool should_stack_same_code = 27 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   string sentry_org = 8 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   bool has_linear_key = 9 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   bool has_sentry_key = 10 [(bossanova.v1.seal) = SEAL_PART_HEADER];
@@ -1296,6 +1303,10 @@ message SameCode {
   // was not at work then is not.
   bool is_told = 7;
   bool is_other_told = 8;
+  // Whether this session would be stacked by itself, had its pull request not
+  // been reviewed. Only with FOUND. Additive: older clients ignore it; no dated
+  // API bump. See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff
+  bool is_reviewed = 9;
 }
 
 // SameCodeState is what was done about two sessions that change one function.

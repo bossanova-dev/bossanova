@@ -4,8 +4,8 @@ import BossCore
 import SwiftUI
 
 /// One block of a conversation as the web draws it (features/chat/components/TranscriptBlocks.tsx):
-/// the person's message in a bubble, the agent's reply with copy and quote, its work folded into
-/// "Worked for 41m", and quiet event rows.
+/// the person's message in a bubble, the agent's reply with copy and quote, its calls folded into
+/// "Ran 3 commands", and quiet event rows.
 struct TranscriptBlockView: View {
   let block: TranscriptBlock
   /// The fold still running, which reads "Working for".
@@ -18,9 +18,9 @@ struct TranscriptBlockView: View {
   var body: some View {
     switch block {
     case .user(_, let text): UserBubble(text: text, files: files)
-    case .prose(_, let text): AgentReply(text: text, quote: quote)
-    case .work(_, let rows, let startedAt, let endedAt):
-      WorkFold(rows: rows, label: TranscriptFolding.workLabel(startedAt: startedAt, endedAt: endedAt, live: isLive, now: now), isLive: isLive)
+    case .prose(_, let text, let isComment): AgentReply(text: text, isComment: isComment, quote: quote)
+    case .work(_, let rows, let startedAt):
+      WorkFold(rows: rows, label: isLive ? TranscriptFolding.workingLabel(since: startedAt, now: now) : TranscriptFolding.stepsLabel(rows), isLive: isLive)
     case .event(_, let source, let actor, let text, let url, let at): EventRow(source: source, actor: actor, text: text, url: url, at: at, now: now)
     case .handover(_, let handover, let at): HandoverCard(handover: handover, at: at, now: now)
     }
@@ -129,22 +129,26 @@ struct TrailingFraction: Layout {
   }
 }
 
-/// `.chat-amsg`: the agent's reply, then Copy and Quote in reply under it.
+/// `.chat-amsg`: the agent's reply, then Copy and Quote in reply under it. What it says while at work
+/// has neither.
 struct AgentReply: View {
   let text: String
+  var isComment = false
   let quote: (String) -> Void
 
   var body: some View {
     VStack(alignment: .leading, spacing: Scale.sp12) {
       MarkdownText(text: text)
-      HStack(spacing: Scale.sp2) {
-        CopyAction(words: text)
-        ReplyAction(icon: .sendback, label: "Quote in reply") { quote(text) }
+      if !isComment {
+        HStack(spacing: Scale.sp2) {
+          CopyAction(words: text)
+          ReplyAction(icon: .sendback, label: "Quote in reply") { quote(text) }
+        }
+        .padding(.leading, 3.5)
       }
-      .padding(.leading, 3.5)
     }
     .padding(.horizontal, Scale.sp10)
-    .padding(.bottom, 22)
+    .padding(.bottom, isComment ? Scale.sp16 : 22)
   }
 }
 
@@ -171,7 +175,7 @@ struct ReplyAction: View {
   }
 }
 
-/// `.chat-worked`: "Worked for 41m ▸", the turn's calls folded until opened, then each call with
+/// `.chat-worked`: "Ran 3 commands ▸", the calls between two things the agent said, folded until opened, then each call with
 /// the web's icon for its verb behind a rule.
 struct WorkFold: View {
   let rows: [WorkRow]
@@ -212,32 +216,27 @@ struct WorkFold: View {
     }
   }
 
-  @ViewBuilder func step(_ row: WorkRow) -> some View {
-    switch row {
-    case .note(let text):
-      Text(verbatim: text).font(.system(size: Scale.fsMini)).foregroundStyle(Palette.secondary).padding(.vertical, Scale.sp4)
-    case .step(let verb, let object, let result, let isError):
-      HStack(spacing: Scale.sp8) {
-        Image(web: Self.icons[verb] ?? .sparkle, size: Scale.iconLg)
-        HStack(spacing: Scale.sp4) {
-          Text(verbatim: verb)
-          if !object.isEmpty { Text(verbatim: object).font(.system(size: Scale.fsMini, design: .monospaced)) }
-        }
-        .lineLimit(1)
-        .truncationMode(.tail)
-        Spacer(minLength: Scale.sp8)
-        let shown = result.isEmpty && isError ? "failed" : result
-        if !shown.isEmpty {
-          Text(verbatim: shown)
-            .font(.system(size: Scale.fsMicro, design: .monospaced))
-            .foregroundStyle(isError ? Token.red : Palette.secondary)
-            .lineLimit(1)
-        }
+  func step(_ row: WorkRow) -> some View {
+    HStack(spacing: Scale.sp8) {
+      Image(web: Self.icons[row.verb] ?? .sparkle, size: Scale.iconLg)
+      HStack(spacing: Scale.sp4) {
+        Text(verbatim: row.verb)
+        if !row.object.isEmpty { Text(verbatim: row.object).font(.system(size: Scale.fsMini, design: .monospaced)) }
       }
-      .font(.system(size: Scale.fsMini))
-      .foregroundStyle(Palette.secondary)
-      .frame(minHeight: Scale.hCtlSm)
+      .lineLimit(1)
+      .truncationMode(.tail)
+      Spacer(minLength: Scale.sp8)
+      let shown = row.result.isEmpty && row.isError ? "failed" : row.result
+      if !shown.isEmpty {
+        Text(verbatim: shown)
+          .font(.system(size: Scale.fsMicro, design: .monospaced))
+          .foregroundStyle(row.isError ? Token.red : Palette.secondary)
+          .lineLimit(1)
+      }
     }
+    .font(.system(size: Scale.fsMini))
+    .foregroundStyle(Palette.secondary)
+    .frame(minHeight: Scale.hCtlSm)
   }
 }
 

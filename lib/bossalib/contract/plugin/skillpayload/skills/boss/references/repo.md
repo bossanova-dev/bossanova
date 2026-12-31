@@ -147,10 +147,12 @@ Update repository settings
 - `--no-copy-env-files` — Leave .env files out of new sessions
 - `--no-delete-branches` — Disable deleting local branches after archiving
 - `--no-keep-branches-current` — Disable proactively rebasing in-flight session branches when the base advances
+- `--no-stack-same-code` — Only say so when two sessions change the same function
 - `--path` — Move the repository to the checkout of the same origin at this path and repair its worktrees' links (~ and relative paths are expanded)
 - `--refresh-origin` — Re-read the checkout's origin remote and store it as the repository's origin (after a rename or transfer)
 - `--serve-script` — Set serve script (empty string to clear)
 - `--setup-script` — Set setup script (empty string to clear)
+- `--stack-same-code` — Stack an agent-started session on an older one that changes the same function (on by default; reviewed PRs stay where they are)
 - `--subagent-pool` — Set the vendor pool new sessions of this repository send their subagents to when none is chosen (empty string or anthropic to clear)
 - `--tracker-key-stdin` — Store the Linear API key read from stdin under this environment variable name, such as ISSUES_LINEAR_API_KEY; sessions and gates of the repository receive it
 - `--trusted` — Trust this repository's own configuration: Codex project trust, Claude project configuration and the tools in its .mcp.json, and proof secrets for its sessions (--trusted=false revokes)

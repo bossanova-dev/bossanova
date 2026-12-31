@@ -6,7 +6,7 @@ import Testing
 @Suite struct SignedOutRowTests {
   func offered(after answer: String, hasUnsent: Bool = false) -> String? {
     let said = [ChatMessage(id: 1, role: .user, text: "Add a test."), ChatMessage(id: 2, role: .assistant, text: answer)]
-    return UnansweredMessage.text(in: TranscriptFolding.blocks(said, role: .person, running: false), hasUnsent: hasUnsent)
+    return UnansweredMessage.text(in: TranscriptFolding.blocks(said, role: .person), hasUnsent: hasUnsent)
   }
 
   @Test("the sign-in is offered only under a signed-out answer, with nothing newer on its way @accounts.AC552801") func offer() {

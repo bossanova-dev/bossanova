@@ -136,7 +136,7 @@ private struct TerminalHost: UIViewRepresentable {
 
 @MainActor
 private final class RemoteTerminal: NSObject, @preconcurrency TerminalViewDelegate {
-  let terminal = TerminalView(frame: .zero)
+  let terminal = ScrollingTerminal(frame: .zero)
   let channel: any ChatTerminalChannel
   let report: (TerminalEvent) -> Void
   var reading: Task<Void, Never>?
@@ -146,6 +146,7 @@ private final class RemoteTerminal: NSObject, @preconcurrency TerminalViewDelega
     self.report = report
     super.init()
     terminal.terminalDelegate = self
+    terminal.sendsScrolls { bytes in Task { await channel.send(bytes) } }
     terminal.font = UIFont.monospacedSystemFont(ofSize: 11, weight: .regular)
     terminal.nativeBackgroundColor = UIColor(Token.bg)
     terminal.nativeForegroundColor = UIColor(Token.text)
@@ -169,6 +170,7 @@ private final class RemoteTerminal: NSObject, @preconcurrency TerminalViewDelega
   }
 
   func stop() {
+    terminal.settle()
     reading?.cancel()
     let channel = self.channel
     Task { await channel.close() }

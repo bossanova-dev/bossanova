@@ -3587,8 +3587,14 @@ type Repo struct {
 	// Additive: older clients ignore it; no dated API bump. See
 	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff
 	HasMergeRuleSuggestion bool `protobuf:"varint,41,opt,name=has_merge_rule_suggestion,json=hasMergeRuleSuggestion,proto3" json:"has_merge_rule_suggestion,omitempty"`
-	unknownFields          protoimpl.UnknownFields
-	sizeCache              protoimpl.SizeCache
+	// Whether the daemon stacks an unattended session on an older one that changes
+	// the same function, by itself. On by default; absent from a daemon that has
+	// no such switch and always does. Additive: older clients ignore it; no dated
+	// API bump. See
+	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff
+	ShouldStackSameCode *bool `protobuf:"varint,42,opt,name=should_stack_same_code,json=shouldStackSameCode,proto3,oneof" json:"should_stack_same_code,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *Repo) Reset() {
@@ -3855,6 +3861,13 @@ func (x *Repo) GetMergeRules() *MergeRules {
 func (x *Repo) GetHasMergeRuleSuggestion() bool {
 	if x != nil {
 		return x.HasMergeRuleSuggestion
+	}
+	return false
+}
+
+func (x *Repo) GetShouldStackSameCode() bool {
+	if x != nil && x.ShouldStackSameCode != nil {
+		return *x.ShouldStackSameCode
 	}
 	return false
 }
@@ -4432,6 +4445,7 @@ type RepoSettings struct {
 	ShouldCopyEnvFiles                bool                   `protobuf:"varint,24,opt,name=should_copy_env_files,json=shouldCopyEnvFiles,proto3" json:"should_copy_env_files,omitempty"`
 	LookAfterPrs                      *LookAfterPRs          `protobuf:"bytes,25,opt,name=look_after_prs,json=lookAfterPrs,proto3" json:"look_after_prs,omitempty"`
 	MergeRules                        *MergeRules            `protobuf:"bytes,26,opt,name=merge_rules,json=mergeRules,proto3" json:"merge_rules,omitempty"`
+	ShouldStackSameCode               *bool                  `protobuf:"varint,27,opt,name=should_stack_same_code,json=shouldStackSameCode,proto3,oneof" json:"should_stack_same_code,omitempty"`
 	SentryOrg                         string                 `protobuf:"bytes,8,opt,name=sentry_org,json=sentryOrg,proto3" json:"sentry_org,omitempty"`
 	HasLinearKey                      bool                   `protobuf:"varint,9,opt,name=has_linear_key,json=hasLinearKey,proto3" json:"has_linear_key,omitempty"`
 	HasSentryKey                      bool                   `protobuf:"varint,10,opt,name=has_sentry_key,json=hasSentryKey,proto3" json:"has_sentry_key,omitempty"`
@@ -4580,6 +4594,13 @@ func (x *RepoSettings) GetMergeRules() *MergeRules {
 		return x.MergeRules
 	}
 	return nil
+}
+
+func (x *RepoSettings) GetShouldStackSameCode() bool {
+	if x != nil && x.ShouldStackSameCode != nil {
+		return *x.ShouldStackSameCode
+	}
+	return false
 }
 
 func (x *RepoSettings) GetSentryOrg() string {
@@ -7122,8 +7143,12 @@ type SameCode struct {
 	State        SameCodeState `protobuf:"varint,6,opt,name=state,proto3,enum=bossanova.v1.SameCodeState" json:"state,omitempty"`
 	// Whether this session's agent, and the older one's, were told. An agent that
 	// was not at work then is not.
-	IsTold        bool `protobuf:"varint,7,opt,name=is_told,json=isTold,proto3" json:"is_told,omitempty"`
-	IsOtherTold   bool `protobuf:"varint,8,opt,name=is_other_told,json=isOtherTold,proto3" json:"is_other_told,omitempty"`
+	IsTold      bool `protobuf:"varint,7,opt,name=is_told,json=isTold,proto3" json:"is_told,omitempty"`
+	IsOtherTold bool `protobuf:"varint,8,opt,name=is_other_told,json=isOtherTold,proto3" json:"is_other_told,omitempty"`
+	// Whether this session would be stacked by itself, had its pull request not
+	// been reviewed. Only with FOUND. Additive: older clients ignore it; no dated
+	// API bump. See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff
+	IsReviewed    bool `protobuf:"varint,9,opt,name=is_reviewed,json=isReviewed,proto3" json:"is_reviewed,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -7210,6 +7235,13 @@ func (x *SameCode) GetIsTold() bool {
 func (x *SameCode) GetIsOtherTold() bool {
 	if x != nil {
 		return x.IsOtherTold
+	}
+	return false
+}
+
+func (x *SameCode) GetIsReviewed() bool {
+	if x != nil {
+		return x.IsReviewed
 	}
 	return false
 }
@@ -15101,7 +15133,7 @@ const file_bossanova_v1_models_proto_rawDesc = "" +
 	" \x01(\tR\x06detail\x129\n" +
 	"\n" +
 	"created_at\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAtB\v\n" +
-	"\t_reset_at\"\x96\x0f\n" +
+	"\t_reset_at\"\xf1\x0f\n" +
 	"\x04Repo\x12\x14\n" +
 	"\x02id\x18\x01 \x01(\tB\x04\x90\xf4\x18\x01R\x02id\x12'\n" +
 	"\fdisplay_name\x18\x02 \x01(\tB\x04\x90\xf4\x18\x01R\vdisplayName\x12#\n" +
@@ -15145,9 +15177,11 @@ const file_bossanova_v1_models_proto_rawDesc = "" +
 	"\x0elook_after_prs\x18' \x01(\v2\x1a.bossanova.v1.LookAfterPRsB\x04\x90\xf4\x18\x01R\flookAfterPrs\x12?\n" +
 	"\vmerge_rules\x18( \x01(\v2\x18.bossanova.v1.MergeRulesB\x04\x90\xf4\x18\x02R\n" +
 	"mergeRules\x12?\n" +
-	"\x19has_merge_rule_suggestion\x18) \x01(\bB\x04\x90\xf4\x18\x01R\x16hasMergeRuleSuggestionB\x0f\n" +
+	"\x19has_merge_rule_suggestion\x18) \x01(\bB\x04\x90\xf4\x18\x01R\x16hasMergeRuleSuggestion\x12>\n" +
+	"\x16should_stack_same_code\x18* \x01(\bB\x04\x90\xf4\x18\x01H\x02R\x13shouldStackSameCode\x88\x01\x01B\x0f\n" +
 	"\r_setup_scriptB\x0f\n" +
-	"\r_serve_scriptJ\x04\b\f\x10\rJ\x04\b\r\x10\x0eJ\x04\b\x14\x10\x15J\x04\b\x10\x10\x11J\x04\b\x13\x10\x14J\x04\b!\x10\"J\x04\b\"\x10#R\n" +
+	"\r_serve_scriptB\x19\n" +
+	"\x17_should_stack_same_codeJ\x04\b\f\x10\rJ\x04\b\r\x10\x0eJ\x04\b\x14\x10\x15J\x04\b\x10\x10\x11J\x04\b\x13\x10\x14J\x04\b!\x10\"J\x04\b\"\x10#R\n" +
 	"mark_colorR\tmark_icon\"\xd4\x01\n" +
 	"\n" +
 	"MergeRules\x12-\n" +
@@ -15196,7 +15230,7 @@ const file_bossanova_v1_models_proto_rawDesc = "" +
 	"\fSecretUpdate\x122\n" +
 	"\x06action\x18\x01 \x01(\x0e2\x1a.bossanova.v1.SecretActionR\x06action\x12\x19\n" +
 	"\x05value\x18\x02 \x01(\tH\x00R\x05value\x88\x01\x01B\b\n" +
-	"\x06_value\"\x9b\v\n" +
+	"\x06_value\"\xf6\v\n" +
 	"\fRepoSettings\x12\x14\n" +
 	"\x02id\x18\x01 \x01(\tB\x04\x90\xf4\x18\x01R\x02id\x12'\n" +
 	"\fdisplay_name\x18\x02 \x01(\tB\x04\x90\xf4\x18\x01R\vdisplayName\x12,\n" +
@@ -15211,7 +15245,8 @@ const file_bossanova_v1_models_proto_rawDesc = "" +
 	"\x15should_copy_env_files\x18\x18 \x01(\bB\x04\x90\xf4\x18\x01R\x12shouldCopyEnvFiles\x12F\n" +
 	"\x0elook_after_prs\x18\x19 \x01(\v2\x1a.bossanova.v1.LookAfterPRsB\x04\x90\xf4\x18\x01R\flookAfterPrs\x12?\n" +
 	"\vmerge_rules\x18\x1a \x01(\v2\x18.bossanova.v1.MergeRulesB\x04\x90\xf4\x18\x02R\n" +
-	"mergeRules\x12#\n" +
+	"mergeRules\x12>\n" +
+	"\x16should_stack_same_code\x18\x1b \x01(\bB\x04\x90\xf4\x18\x01H\x01R\x13shouldStackSameCode\x88\x01\x01\x12#\n" +
 	"\n" +
 	"sentry_org\x18\b \x01(\tB\x04\x90\xf4\x18\x01R\tsentryOrg\x12*\n" +
 	"\x0ehas_linear_key\x18\t \x01(\bB\x04\x90\xf4\x18\x01R\fhasLinearKey\x12*\n" +
@@ -15219,7 +15254,7 @@ const file_bossanova_v1_models_proto_rawDesc = "" +
 	" \x01(\bB\x04\x90\xf4\x18\x01R\fhasSentryKey\x12?\n" +
 	"\n" +
 	"updated_at\x18\v \x01(\v2\x1a.google.protobuf.TimestampB\x04\x90\xf4\x18\x01R\tupdatedAt\x12,\n" +
-	"\fserve_script\x18\r \x01(\tB\x04\x90\xf4\x18\x02H\x01R\vserveScript\x88\x01\x01\x12E\n" +
+	"\fserve_script\x18\r \x01(\tB\x04\x90\xf4\x18\x02H\x02R\vserveScript\x88\x01\x01\x12E\n" +
 	"\x1cshould_keep_branches_current\x18\x0e \x01(\bB\x04\x90\xf4\x18\x01R\x19shouldKeepBranchesCurrent\x12=\n" +
 	"\x18can_auto_delete_branches\x18\x0f \x01(\bB\x04\x90\xf4\x18\x01R\x15canAutoDeleteBranches\x12,\n" +
 	"\x0fcan_auto_rotate\x18\x10 \x01(\bB\x04\x90\xf4\x18\x01R\rcanAutoRotate\x12#\n" +
@@ -15228,7 +15263,8 @@ const file_bossanova_v1_models_proto_rawDesc = "" +
 	"\x15default_subagent_pool\x18\x13 \x01(\tB\x04\x90\xf4\x18\x01R\x13defaultSubagentPool\x12?\n" +
 	"\vsealed_body\x18\x12 \x01(\v2\x18.bossanova.v1.SealedBodyB\x04\x90\xf4\x18\x01R\n" +
 	"sealedBodyB\x0f\n" +
-	"\r_setup_scriptB\x0f\n" +
+	"\r_setup_scriptB\x19\n" +
+	"\x17_should_stack_same_codeB\x0f\n" +
 	"\r_serve_scriptJ\x04\b\x14\x10\x15J\x04\b\x15\x10\x16R\n" +
 	"mark_colorR\tmark_icon\"\xed\x01\n" +
 	"\x0eRepoSetupField\x12\x16\n" +
@@ -15498,7 +15534,7 @@ const file_bossanova_v1_models_proto_rawDesc = "" +
 	"headBranch\x12.\n" +
 	"\x13shared_commit_count\x18\x05 \x01(\x05R\x11sharedCommitCount\x12!\n" +
 	"\fcommit_count\x18\x06 \x01(\x05R\vcommitCount\x12$\n" +
-	"\x0eis_base_branch\x18\a \x01(\bR\fisBaseBranch\"\x9b\x02\n" +
+	"\x0eis_base_branch\x18\a \x01(\bR\fisBaseBranch\"\xbc\x02\n" +
 	"\bSameCode\x12(\n" +
 	"\x10other_session_id\x18\x01 \x01(\tR\x0eotherSessionId\x12\x1f\n" +
 	"\vother_title\x18\x02 \x01(\tR\n" +
@@ -15508,7 +15544,9 @@ const file_bossanova_v1_models_proto_rawDesc = "" +
 	"\x04file\x18\x05 \x01(\tR\x04file\x121\n" +
 	"\x05state\x18\x06 \x01(\x0e2\x1b.bossanova.v1.SameCodeStateR\x05state\x12\x17\n" +
 	"\ais_told\x18\a \x01(\bR\x06isTold\x12\"\n" +
-	"\ris_other_told\x18\b \x01(\bR\visOtherTold\"\xc9\x02\n" +
+	"\ris_other_told\x18\b \x01(\bR\visOtherTold\x12\x1f\n" +
+	"\vis_reviewed\x18\t \x01(\bR\n" +
+	"isReviewed\"\xc9\x02\n" +
 	"\n" +
 	"FixAttempt\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1d\n" +

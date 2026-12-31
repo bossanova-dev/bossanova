@@ -55,7 +55,7 @@ extension String {
 extension HumanTask {
   /// Whether a reply can go as the answer alone. An answer carries no files and has a longest length.
   public static func isAnswer(_ words: String, hasFiles: Bool) -> Bool {
-    !hasFiles && !words.isEmpty && words.count <= maxAnswer
+    !hasFiles && !words.isEmpty && fits(words)
   }
 
   /// The answer that closes a task when the reply had to go to the chat as a message.

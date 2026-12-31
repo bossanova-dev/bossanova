@@ -31081,6 +31081,11 @@ components:
         mergeRuleChange:
           title: merge_rule_change
           $ref: '#/components/schemas/bossanova.v1.MergeRuleChange'
+        shouldStackSameCode:
+          type:
+            - boolean
+            - "null"
+          title: should_stack_same_code
       title: ProxyUpdateRepoRequest
       additionalProperties: false
       description: |-
@@ -32884,6 +32889,17 @@ components:
             Whether merge_rules has a suggestion the person has not answered.
              Additive: older clients ignore it; no dated API bump. See
              docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff
+        shouldStackSameCode:
+          type:
+            - boolean
+            - "null"
+          title: should_stack_same_code
+          description: |-
+            Whether the daemon stacks an unattended session on an older one that changes
+             the same function, by itself. On by default; absent from a daemon that has
+             no such switch and always does. Additive: older clients ignore it; no dated
+             API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff
       title: Repo
       additionalProperties: false
       description: Repo represents a registered Git repository.
@@ -33111,6 +33127,11 @@ components:
         mergeRules:
           title: merge_rules
           $ref: '#/components/schemas/bossanova.v1.MergeRules'
+        shouldStackSameCode:
+          type:
+            - boolean
+            - "null"
+          title: should_stack_same_code
         sentryOrg:
           type: string
           title: sentry_org
@@ -34603,6 +34624,13 @@ components:
         isOtherTold:
           type: boolean
           title: is_other_told
+        isReviewed:
+          type: boolean
+          title: is_reviewed
+          description: |-
+            Whether this session would be stacked by itself, had its pull request not
+             been reviewed. Only with FOUND. Additive: older clients ignore it; no dated
+             API bump. See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff
       title: SameCode
       additionalProperties: false
       description: SameCode names the function a session and an older one both change.
@@ -41071,6 +41099,11 @@ components:
         mergeRuleChange:
           title: merge_rule_change
           $ref: '#/components/schemas/bossanova.v1.MergeRuleChange'
+        shouldStackSameCode:
+          type:
+            - boolean
+            - "null"
+          title: should_stack_same_code
       title: UpdateRepoCommand
       additionalProperties: false
       description: |-
@@ -41233,6 +41266,12 @@ components:
           title: merge_rule_change
           description: Changes Repo.merge_rules. Absent leaves them unchanged.
           $ref: '#/components/schemas/bossanova.v1.MergeRuleChange'
+        shouldStackSameCode:
+          type:
+            - boolean
+            - "null"
+          title: should_stack_same_code
+          description: See Repo.should_stack_same_code. Absent leaves it unchanged.
       title: UpdateRepoRequest
       additionalProperties: false
     bossanova.v1.UpdateRepoResponse:

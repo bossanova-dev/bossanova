@@ -59,10 +59,14 @@ func (w *daemonWiring) wirePlugins() error {
 		},
 		log.Logger)
 
-	// Register DisplayTracker onChange callback to notify plugins of status changes
+	// Tell the plugins and the server of status changes.
 	w.displayTracker.SetOnChange(func(sessionID string, oldEntry, newEntry *status.DisplayEntry) {
 		if newEntry != nil {
 			w.pluginHost.NotifyStatusChange(context.Background(), sessionID, newEntry.Status, newEntry.HasFailures)
+		}
+		// The server is built after this and before anything polls.
+		if w.srv != nil {
+			w.srv.HandleDisplayChanged(context.Background(), sessionID, newEntry)
 		}
 	})
 

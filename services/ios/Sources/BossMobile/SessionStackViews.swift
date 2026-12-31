@@ -177,6 +177,7 @@ struct SessionNotices: View {
             .font(Face.mini).foregroundStyle(Palette.body).multilineTextAlignment(.leading).lineLimit(2)
         }
         .buttonStyle(.plain)
+        if same.isReviewed { Text(SameCode.reviewedNote).font(Face.mini).foregroundStyle(Palette.body) }
       }
       if same.state == .found {
         HStack(spacing: Scale.sp8) {

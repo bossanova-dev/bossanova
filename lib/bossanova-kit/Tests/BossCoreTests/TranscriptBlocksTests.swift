@@ -13,8 +13,8 @@ import Testing
     blocks.map {
       switch $0 {
       case .user(_, let t): "user \(t)"
-      case .prose(_, let t): "prose \(t)"
-      case .work(_, let rows, _, _): "work \(rows.count)"
+      case .prose(_, let t, let isComment): "\(isComment ? "comment" : "prose") \(t)"
+      case .work(_, let rows, _): "work \(rows.count)"
       case .event(_, _, let actor, let t, _, _): "event \(actor) \(t)"
       case .handover(_, let h, _): "handover \(h.to)"
       }
@@ -33,7 +33,8 @@ import Testing
     #expect(before.dropFirst(2).map(\.id) == after.dropLast(2).map(\.id))
   }
 
-  @Test func theFirstAnswerShowsTheCallsFoldAndTheReplyFollows() {
+  @Test("All the agent says shows, and the calls between fold @chat.AC569801")
+  func everyCommentShowsAndTheCallsFold() {
     let messages = [
       m(0, .user, "Fix it", at: "2026-11-30T10:00:00Z"),
       m(1, .assistant, "On it.", at: "2026-11-30T10:00:05Z"),
@@ -43,10 +44,21 @@ import Testing
       m(5, .assistant, "Done.", at: "2026-11-30T10:41:00Z"),
     ]
     let blocks = TranscriptFolding.blocks(messages, role: .person)
-    #expect(kinds(blocks) == ["user Fix it", "prose On it.", "work 3", "prose Done."])
-    if case .work(_, _, let start, let end) = blocks[2] {
-      #expect(TranscriptFolding.workLabel(startedAt: start, endedAt: end, live: false, now: .now) == "Worked for 40m 55s", "from the words before it to the reply after it")
+    #expect(kinds(blocks) == ["user Fix it", "comment On it.", "work 1", "comment Found it.", "work 1", "prose Done."])
+  }
+
+  @Test("A fold says what it holds @chat.AC569801")
+  func aFoldSaysWhatItHolds() {
+    func label(_ calls: String...) -> String {
+      TranscriptFolding.stepsLabel(calls.map { call in
+        let words = call.split(separator: " ").map(String.init)
+        return WorkRow(verb: words[0], object: words[1], result: "", isError: false)
+      })
     }
+    #expect(label("Read a.go", "Read b.go", "Read a.go", "Ran make") == "Read 2 files, ran 1 command")
+    #expect(label("Ran a", "Searched b", "Asked c") == "Ran 1 command, ran 1 search, 1 other step")
+    #expect(label("Used x", "Proposed y") == "2 steps")
+    #expect(label("Edited files", "Ran make") == "Edited files, ran 1 command")
   }
 
   @Test func anAutomationsCommandOpensAsAnEventAndARepeatedLinkFolds() {

@@ -241,6 +241,7 @@ func (s *Server) hydrateAttention(ctx context.Context, p *pb.Session, d attentio
 	}
 	s.hydratePRBuilder(ctx, p, row, &in)
 	s.hydrateRepairAttention(ctx, p, d, &in)
+	s.hydrateSupervised(ctx, row, &in)
 	in.BlockerTallies, in.BlockerFiles = s.attentionBlockers(p, d, in)
 	p.Attention = attention.Compute(in)
 	p.VerifyPark = attention.SignOffPark(in)
@@ -527,6 +528,9 @@ func (s *Server) attentionFix(ctx context.Context, p *pb.Session, d attentionDep
 		}
 		if row.BlockedReason != nil && strings.TrimSpace(*row.BlockedReason) != "" {
 			sentence = "Run blocked: " + sessionreason.WithoutBlockedLabel(*row.BlockedReason)
+		}
+		if plain, ok := sessionreason.FinalizeFailedSentence(row.BlockedReason); ok {
+			sentence = plain
 		}
 		return fix(attention.BlockedStateAlertKey(row.State.String()), sentence, since)
 	}

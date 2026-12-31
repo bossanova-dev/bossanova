@@ -18,6 +18,10 @@ const stackRefPrefix = "refs/bossanova/stack/"
 // StackStarts returns, for every branch bossd stacked in repoPath, the commit
 // the branch's own work starts after.
 func (m *Manager) StackStarts(ctx context.Context, repoPath string) (map[string]string, error) {
+	return stackStarts(ctx, repoPath)
+}
+
+func stackStarts(ctx context.Context, repoPath string) (map[string]string, error) {
 	out, err := runGit(ctx, repoPath, "for-each-ref", "--format=%(objectname) %(refname)", stackRefPrefix)
 	if err != nil {
 		return nil, fmt.Errorf("read stacked branches: %w", err)

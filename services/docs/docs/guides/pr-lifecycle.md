@@ -45,14 +45,15 @@ boss merge <session-id> --yes --match-head <commit>
 
 Each repository has these switches, in **Settings**, **Repositories**.
 
-| Switch                          | What it does                                                                 | At first |
-| ------------------------------- | ---------------------------------------------------------------------------- | -------- |
-| **Repair automatically**        | Fixes failing checks, conflicts and review comments                          | On       |
-| **Merge Dependabot updates**    | Merges Dependabot's pull requests when their checks pass                     | On       |
-| **Mark ready when checks pass** | Turns a draft into a pull request that is ready for review. It doesn't merge | Off      |
-| **Keep branches current**       | Rebases open branches when the main branch moves                             | Off      |
-| **Archive the session**         | Archives after the merge                                                     | On       |
-| **Delete its branches**         | Deletes the merged branch on your computer after archiving                   | Off      |
+| Switch                                       | What it does                                                                                                                                                            | At first |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| **Repair automatically**                     | Fixes failing checks, conflicts and review comments                                                                                                                     | On       |
+| **Merge Dependabot updates**                 | Merges Dependabot's pull requests when their checks pass                                                                                                                | On       |
+| **Mark ready when checks pass**              | Turns a draft into a pull request that is ready for review. It doesn't merge                                                                                            | Off      |
+| **Keep branches current**                    | Rebases open branches when the main branch moves                                                                                                                        | Off      |
+| **Stack sessions that change the same code** | When two agents change the same function, puts the newer pull request on top of the older one. Only for sessions an agent or a schedule started, and not after a review | On       |
+| **Archive the session**                      | Archives after the merge                                                                                                                                                | On       |
+| **Delete its branches**                      | Deletes the merged branch on your computer after archiving                                                                                                              | Off      |
 
 [Repository settings](/reference/repository-settings) has the names for the command line and for agents.
 

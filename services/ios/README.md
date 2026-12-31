@@ -85,10 +85,10 @@ iPhone; those need a real watch.
 
 ## Crash reports
 
-A crash or a freeze is reported to Sentry (`CrashReports.swift`), without anything from a session: the
-place in the code, the iPhone's model and the versions. Never add what a person sees or types to a
-report. "Send crash reports" in Preferences turns it off. A build from Xcode reports nothing unless
-`BOSS_CRASH_REPORTS=1` is in its environment.
+A crash or a freeze is reported to Sentry (`BossCrash` in BossanovaKit, shared with the Mac app),
+without anything from a session: the place in the code, the iPhone's model and the versions. Never add
+what a person sees or types to a report. "Send crash reports" in Preferences turns it off. A build from
+Xcode reports nothing unless `BOSS_CRASH_REPORTS=1` is in its environment.
 
 ## Messages that wait
 

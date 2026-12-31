@@ -31309,6 +31309,7 @@ components:
       enum:
         - PUSH_PURPOSE_UNSPECIFIED
         - PUSH_PURPOSE_LIVE_STATUS
+        - PUSH_PURPOSE_LIVE_STATUS_START
       description: What a push token is for. Apple issues a separate one for each Live Activity.
     bossanova.v1.PutAgentCredentialBlobRequest:
       type: object

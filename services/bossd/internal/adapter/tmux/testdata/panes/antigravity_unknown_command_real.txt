@@ -1,0 +1,30 @@
+
+      ▄▀▀▄        Antigravity CLI 1.6.7
+     ▀▀▀▀▀▀       operator@example.com (Google AI Ultra)
+    ▀▀▀▀▀▀▀▀      Gemini Neon (High)
+   ▄▀▀    ▀▀▄     /home/operator/repo
+  ▄▀▀      ▀▀▄
+
+
+ ┃ Introducing Gemini Helium
+ ┃ The next evolution of Gemini models for efficient, fast tasks.
+ ┃ esc to dismiss
+────────────────────────────────────────────────────────────────────────────────────────────────────
+> Unknown command: /nosuchcommand
+────────────────────────────────────────────────────────────────────────────────────────────────────
+                                                                                  Gemini Neon · high
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

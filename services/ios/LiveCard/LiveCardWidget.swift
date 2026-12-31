@@ -20,11 +20,11 @@ struct LiveCardWidget: Widget {
           LiveCardView(card: card, isStale: context.isStale, title: Self.title).environment(\.colorScheme, .dark)
         }
       } compactLeading: {
-        LiveCardCount.needs(card).environment(\.colorScheme, .dark)
+        LiveCardCount(card, .sign).environment(\.colorScheme, .dark)
       } compactTrailing: {
-        LiveCardCount.working(card).environment(\.colorScheme, .dark)
+        LiveCardCount(card, .number).environment(\.colorScheme, .dark)
       } minimal: {
-        (card.needs > 0 ? LiveCardCount.needs(card) : .working(card)).environment(\.colorScheme, .dark)
+        LiveCardCount(card, .both).environment(\.colorScheme, .dark)
       }
     }
   }

@@ -799,8 +799,10 @@ type PushPurpose int32
 const (
 	// Notifications about sessions that need the person.
 	PushPurpose_PUSH_PURPOSE_UNSPECIFIED PushPurpose = 0
-	// The Lock Screen card that counts the person's sessions.
+	// One Lock Screen card that names the sessions that need the person.
 	PushPurpose_PUSH_PURPOSE_LIVE_STATUS PushPurpose = 1
+	// Starting such a card while the app is closed. One for each installation.
+	PushPurpose_PUSH_PURPOSE_LIVE_STATUS_START PushPurpose = 2
 )
 
 // Enum value maps for PushPurpose.
@@ -808,10 +810,12 @@ var (
 	PushPurpose_name = map[int32]string{
 		0: "PUSH_PURPOSE_UNSPECIFIED",
 		1: "PUSH_PURPOSE_LIVE_STATUS",
+		2: "PUSH_PURPOSE_LIVE_STATUS_START",
 	}
 	PushPurpose_value = map[string]int32{
-		"PUSH_PURPOSE_UNSPECIFIED": 0,
-		"PUSH_PURPOSE_LIVE_STATUS": 1,
+		"PUSH_PURPOSE_UNSPECIFIED":       0,
+		"PUSH_PURPOSE_LIVE_STATUS":       1,
+		"PUSH_PURPOSE_LIVE_STATUS_START": 2,
 	}
 )
 
@@ -38507,10 +38511,11 @@ const file_bossanova_v1_orchestrator_proto_rawDesc = "" +
 	"\x0fPushEnvironment\x12 \n" +
 	"\x1cPUSH_ENVIRONMENT_UNSPECIFIED\x10\x00\x12\x1f\n" +
 	"\x1bPUSH_ENVIRONMENT_PRODUCTION\x10\x01\x12\x1c\n" +
-	"\x18PUSH_ENVIRONMENT_SANDBOX\x10\x02*I\n" +
+	"\x18PUSH_ENVIRONMENT_SANDBOX\x10\x02*m\n" +
 	"\vPushPurpose\x12\x1c\n" +
 	"\x18PUSH_PURPOSE_UNSPECIFIED\x10\x00\x12\x1c\n" +
-	"\x18PUSH_PURPOSE_LIVE_STATUS\x10\x01*i\n" +
+	"\x18PUSH_PURPOSE_LIVE_STATUS\x10\x01\x12\"\n" +
+	"\x1ePUSH_PURPOSE_LIVE_STATUS_START\x10\x02*i\n" +
 	"\tUserTheme\x12\x1a\n" +
 	"\x16USER_THEME_UNSPECIFIED\x10\x00\x12\x15\n" +
 	"\x11USER_THEME_SYSTEM\x10\x01\x12\x14\n" +

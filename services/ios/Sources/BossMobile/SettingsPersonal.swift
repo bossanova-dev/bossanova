@@ -1,6 +1,7 @@
 import BossApp
 import BossClient
 import BossCore
+import BossCrash
 import Sharing
 import SwiftUI
 
@@ -138,7 +139,7 @@ struct NotificationsPage: View {
           SetToggle(
             "Answer from the notification", "Shows the question and its answers on the Lock Screen",
             isOn: $model.answersFromNotification)
-          SetToggle("Live status on the Lock Screen", "While an agent works or needs you", isOn: $model.showsLiveStatus)
+          SetToggle("Live status on the Lock Screen", "While something needs you", isOn: $model.showsLiveStatus)
         }
       }
       Section {

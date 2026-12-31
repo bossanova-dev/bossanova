@@ -45,9 +45,9 @@ struct LabelPickerView: View {
       .focused($isSearchFocused)
       .disabled(naming != nil)
       .onChange(of: query) { highlight = -1 }
-      .onKeyPress(.downArrow) { move(1) }
-      .onKeyPress(.upArrow) { move(-1) }
-      .onKeyPress(.return) { pickHighlighted() }
+      .onFieldKey(.downArrow) { move(1) }
+      .onFieldKey(.upArrow) { move(-1) }
+      .onFieldKey(.return) { pickHighlighted() }
       VStack(spacing: 0) {
         if let name = naming {
           ForEach(LabelPicker.colors, id: \.hex) { color in

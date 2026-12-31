@@ -375,7 +375,7 @@ public protocol BossBackend: StackBackend, ContinueBackend, OfferBackend {
   /// Saves the fields the patch sets.
   func updateAccountPreferences(_ patch: PreferencesPatch) async throws
   /// Sends this phone a notification when a session starts needing the person, or, for
-  /// `.liveStatus`, keeps one Lock Screen card up to date. `token` is the one Apple gave the app for
+  /// `.liveStatus`, keeps one Lock Screen card up to date and, for `.liveStatusStart`, starts one. `token` is the one Apple gave the app for
   /// it, and `isSandbox` says a development build asked.
   func registerPushDevice(token: String, isSandbox: Bool, purpose: PushPurpose) async throws
   func unregisterPushDevice(token: String) async throws

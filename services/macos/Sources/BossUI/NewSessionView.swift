@@ -504,8 +504,8 @@ struct CommandPalette: View {
         .padding(.horizontal, Scale.sp6)
         .padding(.top, Scale.sp6)
         .onChange(of: query) { highlight = 0 }
-        .onKeyPress(.downArrow) { step(1, count: flat.count) }
-        .onKeyPress(.upArrow) { step(-1, count: flat.count) }
+        .onFieldKey(.downArrow) { step(1, count: flat.count) }
+        .onFieldKey(.upArrow) { step(-1, count: flat.count) }
         .onSubmit { if flat.indices.contains(highlight) { perform(flat[highlight]) } }
       ScrollViewReader { scroll in
       ScrollView {

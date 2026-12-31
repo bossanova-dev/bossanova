@@ -1,6 +1,7 @@
 import AppKit
 import BossClient
 import BossCore
+import BossCrash
 import Dependencies
 import Sharing
 import SwiftUI
@@ -143,6 +144,7 @@ struct SessionActionsPage: View {
 
 struct PreferencesPage: View {
   @Bindable var model: AppModel
+  @State private var sendsCrashReports = CrashReports.isOn
   @Environment(\.openSettingsPage) var openPage
 
   var body: some View {
@@ -175,6 +177,14 @@ struct PreferencesPage: View {
         SettingsRow("App icon", description: "The icon in the Dock") { AppIconPicker() }
         SettingsRow("Pinned session actions", description: "The buttons in every session’s header") {
           Button("Customize") { openPage(.sessionActions) }.ghostButton()
+        }
+      }
+      SettingsSection("This Mac") {
+        SettingsRow(
+          "Send crash reports", description: "Where the app failed, the Mac’s model and its versions. Never your sessions, messages or files."
+        ) {
+          SettingsToggle(label: "Send crash reports", isOn: $sendsCrashReports)
+            .onChange(of: sendsCrashReports) { CrashReports.isOn = sendsCrashReports }
         }
       }
     }

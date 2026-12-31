@@ -352,7 +352,12 @@ extension CloudBackend {
     var req = Bossanova_V1_RegisterPushDeviceRequest()
     req.token = token
     req.environment = isSandbox ? .sandbox : .production
-    if purpose == .liveStatus { req.purpose = .liveStatus }
+    req.purpose =
+      switch purpose {
+      case .notification: .unspecified
+      case .liveStatus: .liveStatus
+      case .liveStatusStart: .liveStatusStart
+      }
     _ = try call(await client.registerPushDevice(request: req, headers: [:]))
   }
 

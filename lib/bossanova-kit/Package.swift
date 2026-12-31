@@ -48,6 +48,7 @@ let package = Package(
     .library(name: "BossProto", targets: ["BossProto"]),
     .library(name: "BossClient", targets: ["BossClient"]),
     .library(name: "BossApp", targets: ["BossApp"]),
+    .library(name: "BossCrash", targets: ["BossCrash"]),
   ],
   dependencies: portableDependencies + [
     // Keep these two in step with tools/swift-protoc-plugins, which generates BossProto.
@@ -55,6 +56,10 @@ let package = Package(
     .package(url: "https://github.com/connectrpc/connect-swift.git", exact: "1.2.3"),
     .package(url: "https://github.com/pointfreeco/swift-sharing.git", exact: "2.10.1"),
     .package(url: "https://github.com/pointfreeco/swift-dependencies.git", exact: "1.17.2"),
+    // Crash reports. Their SDK is a signed binary, which SwiftPM checks against the version's checksum.
+    // The static product won't do: Xcode copies its framework into the app without the binary, and
+    // such an app does not install.
+    .package(url: "https://github.com/getsentry/sentry-cocoa.git", exact: "9.37.0"),
   ],
   targets: portableTargets + [
     .target(
@@ -84,6 +89,8 @@ let package = Package(
         .product(name: "Dependencies", package: "swift-dependencies"),
       ]
     ),
+    .target(name: "BossCrash", dependencies: [.product(name: "Sentry-Dynamic", package: "sentry-cocoa")]),
+    .testTarget(name: "BossCrashTests", dependencies: ["BossCrash", .product(name: "Sentry-Dynamic", package: "sentry-cocoa")]),
     .testTarget(
       name: "BossClientTests",
       dependencies: [

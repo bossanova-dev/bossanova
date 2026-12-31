@@ -662,7 +662,7 @@ public struct DemoRoute: Sendable {
         @SharedReader(.sessions) var list
         try? await $list.load()
         SessionTitles.shared?.save(list.sessions)
-        SystemCards().start(LiveCard(sessions: list.sessions), now: Date()) { _ in }
+        SystemCards().start(LiveCard(sessions: list.sessions), now: Date())
       }
     case "answer", "catchup", "tasks":
       Task {

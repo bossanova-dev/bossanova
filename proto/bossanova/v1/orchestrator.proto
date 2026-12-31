@@ -5753,8 +5753,10 @@ enum PushEnvironment {
 enum PushPurpose {
   // Notifications about sessions that need the person.
   PUSH_PURPOSE_UNSPECIFIED = 0;
-  // The Lock Screen card that counts the person's sessions.
+  // One Lock Screen card that names the sessions that need the person.
   PUSH_PURPOSE_LIVE_STATUS = 1;
+  // Starting such a card while the app is closed. One for each installation.
+  PUSH_PURPOSE_LIVE_STATUS_START = 2;
 }
 message RegisterPushDeviceRequest {
   // The device token Apple gave this installation, as lowercase hex.

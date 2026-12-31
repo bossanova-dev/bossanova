@@ -14,10 +14,6 @@ let package = Package(
     .package(url: "https://github.com/pointfreeco/swift-dependencies.git", exact: "1.17.2"),
     // The version the Mac app pins, for the same reason (services/macos/Package.swift).
     .package(url: "https://github.com/migueldeicaza/SwiftTerm.git", exact: "1.11.2"),
-    // Crash reports. Their SDK is a signed binary, which SwiftPM checks against the version's checksum.
-    // The static product won't do: Xcode copies its framework into the app without the binary, and
-    // such an app does not install.
-    .package(url: "https://github.com/getsentry/sentry-cocoa.git", exact: "9.37.0"),
   ],
   targets: [
     .target(
@@ -26,12 +22,12 @@ let package = Package(
         .product(name: "BossApp", package: "bossanova-kit"),
         .product(name: "BossClient", package: "bossanova-kit"),
         .product(name: "BossCore", package: "bossanova-kit"),
+        .product(name: "BossCrash", package: "bossanova-kit"),
         .product(name: "BossCrypto", package: "bossanova-kit"),
         .product(name: "BossNotice", package: "bossanova-kit"),
         .product(name: "Sharing", package: "swift-sharing"),
         .product(name: "Dependencies", package: "swift-dependencies"),
         .product(name: "SwiftTerm", package: "SwiftTerm"),
-        .product(name: "Sentry-Dynamic", package: "sentry-cocoa"),
       ]
     ),
     .testTarget(
@@ -42,7 +38,6 @@ let package = Package(
         .product(name: "BossClient", package: "bossanova-kit"),
         .product(name: "BossCore", package: "bossanova-kit"),
         .product(name: "Dependencies", package: "swift-dependencies"),
-        .product(name: "Sentry-Dynamic", package: "sentry-cocoa"),
       ]
     ),
   ]

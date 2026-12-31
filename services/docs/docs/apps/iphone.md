@@ -31,7 +31,7 @@ The number on the app's icon is how many sessions need you, as under **Needs you
 
 ## Live Activities {#live}
 
-While agents work, your Lock Screen and the Dynamic Island show how many are working and how many need you. Turn this off in the iOS **Settings** app, under **Bossanova**, **Live Activities**.
+When something needs you, your Lock Screen and the Dynamic Island show what it is. This goes away by itself once you have answered everything. Swipe it away and it stays away until the next time. Turn it off in the app under **Settings**, **Notifications**, **Live status on the Lock Screen**.
 
 ## Talk instead of typing {#dictation}
 
@@ -65,4 +65,4 @@ Making or editing a trigger, and adding or removing a device, open the web app. 
 
 ## Privacy {#privacy}
 
-Your chats are encrypted between your devices. If the app crashes it reports where in the code, the phone model and the versions, and never anything you see or type. Turn that off with **Send crash reports** in **Settings**, **Preferences**.
+Your chats are encrypted between your devices. If the app crashes it reports where in the code, what the system says went wrong, the phone model and the versions, and never anything you see or type. Turn that off with **Send crash reports** in **Settings**, **Preferences**.

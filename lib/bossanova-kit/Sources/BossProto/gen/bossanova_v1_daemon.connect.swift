@@ -237,6 +237,11 @@ public protocol Bossanova_V1_DaemonServiceClientInterface: Sendable {
     @available(iOS 13, *)
     func `resumeSessionRun`(request: Bossanova_V1_ResumeSessionRunRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_ResumeSessionRunResponse>
 
+    /// MarkDraftReady takes the session's draft PR out of draft on GitHub.
+    /// FailedPrecondition for a session with no PR.
+    @available(iOS 13, *)
+    func `markDraftReady`(request: Bossanova_V1_MarkDraftReadyRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_MarkDraftReadyResponse>
+
     @available(iOS 13, *)
     func `retrySession`(request: Bossanova_V1_RetrySessionRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_RetrySessionResponse>
 
@@ -1258,6 +1263,11 @@ public final class Bossanova_V1_DaemonServiceClient: Bossanova_V1_DaemonServiceC
     }
 
     @available(iOS 13, *)
+    public func `markDraftReady`(request: Bossanova_V1_MarkDraftReadyRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_MarkDraftReadyResponse> {
+        return await self.client.unary(path: "/bossanova.v1.DaemonService/MarkDraftReady", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
     public func `retrySession`(request: Bossanova_V1_RetrySessionRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_RetrySessionResponse> {
         return await self.client.unary(path: "/bossanova.v1.DaemonService/RetrySession", idempotencyLevel: .unknown, request: request, headers: headers)
     }
@@ -2014,6 +2024,7 @@ public final class Bossanova_V1_DaemonServiceClient: Bossanova_V1_DaemonServiceC
             public static let pauseSession = Connect.MethodSpec(name: "PauseSession", service: "bossanova.v1.DaemonService", type: .unary)
             public static let resumeSession = Connect.MethodSpec(name: "ResumeSession", service: "bossanova.v1.DaemonService", type: .unary)
             public static let resumeSessionRun = Connect.MethodSpec(name: "ResumeSessionRun", service: "bossanova.v1.DaemonService", type: .unary)
+            public static let markDraftReady = Connect.MethodSpec(name: "MarkDraftReady", service: "bossanova.v1.DaemonService", type: .unary)
             public static let retrySession = Connect.MethodSpec(name: "RetrySession", service: "bossanova.v1.DaemonService", type: .unary)
             public static let closeSession = Connect.MethodSpec(name: "CloseSession", service: "bossanova.v1.DaemonService", type: .unary)
             public static let mergeSession = Connect.MethodSpec(name: "MergeSession", service: "bossanova.v1.DaemonService", type: .unary)

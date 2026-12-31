@@ -1537,6 +1537,10 @@ public nonisolated enum Bossanova_V1_AttentionAction: SwiftProtobuf.Enum, Swift.
 
   /// Open the review page (proof_url), served from 2026-11-01.
   case proof // = 11
+
+  /// Take the session's draft PR out of draft (MarkDraftReady). Additive: a
+  /// client that predates it shows the row's other actions.
+  case markReady // = 12
   case UNRECOGNIZED(Int)
 
   public init() {
@@ -1557,6 +1561,7 @@ public nonisolated enum Bossanova_V1_AttentionAction: SwiftProtobuf.Enum, Swift.
     case 9: self = .merge
     case 10: self = .tracker
     case 11: self = .proof
+    case 12: self = .markReady
     default: self = .UNRECOGNIZED(rawValue)
     }
   }
@@ -1575,6 +1580,7 @@ public nonisolated enum Bossanova_V1_AttentionAction: SwiftProtobuf.Enum, Swift.
     case .merge: return 9
     case .tracker: return 10
     case .proof: return 11
+    case .markReady: return 12
     case .UNRECOGNIZED(let i): return i
     }
   }
@@ -1593,6 +1599,7 @@ public nonisolated enum Bossanova_V1_AttentionAction: SwiftProtobuf.Enum, Swift.
     .merge,
     .tracker,
     .proof,
+    .markReady,
   ]
 
 }
@@ -6020,7 +6027,8 @@ public nonisolated struct Bossanova_V1_SessionAttention: @unchecked Sendable {
   }
 
   /// One human sentence saying what to do, e.g. "Review the migration, then
-  /// approve". Empty for IN_PROGRESS and DONE.
+  /// approve". Empty for DONE, and for IN_PROGRESS unless something is about to
+  /// start by itself.
   public var sentence: String {
     get {_storage._sentence}
     set {_uniqueStorage()._sentence = newValue}
@@ -9591,7 +9599,7 @@ nonisolated extension Bossanova_V1_AttentionKind: SwiftProtobuf._ProtoNameProvid
 }
 
 nonisolated extension Bossanova_V1_AttentionAction: SwiftProtobuf._ProtoNameProviding {
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0ATTENTION_ACTION_UNSPECIFIED\0\u{1}ATTENTION_ACTION_RESUME\0\u{1}ATTENTION_ACTION_DISMISS\0\u{1}ATTENTION_ACTION_OPEN_CHAT\0\u{1}ATTENTION_ACTION_ANSWER\0\u{1}ATTENTION_ACTION_APPROVE\0\u{1}ATTENTION_ACTION_SEND_BACK\0\u{1}ATTENTION_ACTION_GITHUB\0\u{1}ATTENTION_ACTION_VIDEO\0\u{1}ATTENTION_ACTION_MERGE\0\u{1}ATTENTION_ACTION_TRACKER\0\u{1}ATTENTION_ACTION_PROOF\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0ATTENTION_ACTION_UNSPECIFIED\0\u{1}ATTENTION_ACTION_RESUME\0\u{1}ATTENTION_ACTION_DISMISS\0\u{1}ATTENTION_ACTION_OPEN_CHAT\0\u{1}ATTENTION_ACTION_ANSWER\0\u{1}ATTENTION_ACTION_APPROVE\0\u{1}ATTENTION_ACTION_SEND_BACK\0\u{1}ATTENTION_ACTION_GITHUB\0\u{1}ATTENTION_ACTION_VIDEO\0\u{1}ATTENTION_ACTION_MERGE\0\u{1}ATTENTION_ACTION_TRACKER\0\u{1}ATTENTION_ACTION_PROOF\0\u{1}ATTENTION_ACTION_MARK_READY\0")
 }
 
 nonisolated extension Bossanova_V1_ConfidenceLevel: SwiftProtobuf._ProtoNameProviding {

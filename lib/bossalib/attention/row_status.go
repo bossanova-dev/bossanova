@@ -18,6 +18,10 @@ const StatusPhraseMaxWidth = 22
 // (Input.RepairOwned): the FIX it would otherwise be reads in progress.
 const RepairingLabel = "repairing"
 
+// FixingSoonLabel is a PR that automatic repair takes once its chat has been
+// quiet for some minutes (Input.RepairDue).
+const FixingSoonLabel = "fixing soon"
+
 // MergePhrase is the phrase of a PR verify passed that waits only on the
 // operator's merge, whether a MERGE or a human-merge REVIEW park serves it.
 // UnverifiedMergePhrase is a mergeable PR verify has not passed: merging it
@@ -208,7 +212,7 @@ func fixShort(key, sentence string) string {
 		switch {
 		case isConflictSentence(sentence):
 			return "conflict"
-		case strings.HasPrefix(sentence, ChangesRequestedSentence):
+		case isFindingsSentence(sentence):
 			return "findings"
 		default:
 			return "failing"
@@ -247,7 +251,7 @@ func fixShort(key, sentence string) string {
 func progressStatus(in Input, att *pb.SessionAttention) (phrase, detail string) {
 	label := att.GetProgressLabel()
 	switch {
-	case label == InitializingLabel:
+	case label == InitializingLabel, label == FixingSoonLabel:
 		return label, ""
 	case label == RepairingLabel || in.RepairOwned && label != RebasingLabel:
 		tallies := att.GetBlockerTallies()

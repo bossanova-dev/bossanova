@@ -106,6 +106,7 @@ var commandTargets = targetTable(map[protoreflect.Name]CommandTargets{
 	"run_trigger_gate":                 {Fields: []CommandTargetField{{Field: "repo_origin_url", Kind: "trigger", Optional: false}}},
 	"dismiss_session_alert":            {Fields: []CommandTargetField{{Field: "session_id", Kind: "session", Optional: false}}},
 	"resume_session_run":               {Fields: []CommandTargetField{{Field: "session_id", Kind: "session", Optional: false}}},
+	"mark_draft_ready":                 {Fields: []CommandTargetField{{Field: "session_id", Kind: "session", Optional: false}}},
 	"operator_merge_session":           {Fields: []CommandTargetField{{Field: "session_id", Kind: "session", Optional: false}}},
 	"apply_agent_account_sync":         {Fields: []CommandTargetField{{Field: "local_agent_account_id", Kind: "account"}, {Field: "synced_agent_account_id", Kind: "account"}}, Machine: true},
 	"remove_synced_agent_account":      {Fields: []CommandTargetField{{Field: "local_agent_account_id", Kind: "account"}, {Field: "synced_agent_account_id", Kind: "account"}}, Machine: true},

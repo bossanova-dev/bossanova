@@ -103,6 +103,10 @@ func (s *routerClientFixture) GetSession(context.Context, string, rpc.SessionRea
 
 func (s *routerClientFixture) ListRepos(context.Context) ([]*pb.Repo, error) { return s.repos, nil }
 
+func (s *routerClientFixture) MarkDraftReady(context.Context, string) error {
+	panic("unused")
+}
+
 func (s *routerClientFixture) ResumeSessionRun(context.Context, string) (*pb.Session, error) {
 	panic("unused")
 }

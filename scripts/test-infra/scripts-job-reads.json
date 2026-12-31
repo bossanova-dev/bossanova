@@ -329,7 +329,6 @@
   "scripts/release/notify-workflow-failure.test.mjs": "",
   "scripts/release/proof-host-worker.test.mjs": "",
   "scripts/release/proof-shim.test.mjs": "infra services/bossd",
-  "scripts/release/proof-worker.test.mjs": "infra",
   "scripts/release/public-export.test.mjs": "plugins services/boss",
   "scripts/release/public-history/public-history.test.mjs": "",
   "scripts/release/select-mirror-pr.test.mjs": "",

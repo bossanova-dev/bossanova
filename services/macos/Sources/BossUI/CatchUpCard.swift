@@ -136,7 +136,7 @@ struct CatchUpCard: View {
     case .merge: return CardAction(title: "Merge", key: SessionAction.merge.key, isEnabled: can) { confirming = .merge }
     case .resume: return CardAction(title: "Resume", key: SessionAction.resume.key, isEnabled: can) { confirming = .resume }
     case .sendToRepair:
-      return CardAction(title: "Send back", key: SessionAction.sendback.key, isEnabled: can) { model.sendBack(session, note: "") }
+      return CardAction(title: AskAction.sendToRepair.label, key: SessionAction.sendback.key, isEnabled: can) { model.sendBack(session, note: "") }
     case .reply, .openChat: return open("Reply", key: CardKeys.enter)
     case .openProof: return CardAction(title: ask.label, key: "o", isEnabled: can) { model.perform(ask, on: session) }
     default:

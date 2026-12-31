@@ -331,6 +331,9 @@ const (
 	// OrchestratorServiceProxyResumeSessionRunProcedure is the fully-qualified name of the
 	// OrchestratorService's ProxyResumeSessionRun RPC.
 	OrchestratorServiceProxyResumeSessionRunProcedure = "/bossanova.v1.OrchestratorService/ProxyResumeSessionRun"
+	// OrchestratorServiceProxyMarkDraftReadyProcedure is the fully-qualified name of the
+	// OrchestratorService's ProxyMarkDraftReady RPC.
+	OrchestratorServiceProxyMarkDraftReadyProcedure = "/bossanova.v1.OrchestratorService/ProxyMarkDraftReady"
 	// OrchestratorServiceProxyOperatorMergeSessionProcedure is the fully-qualified name of the
 	// OrchestratorService's ProxyOperatorMergeSession RPC.
 	OrchestratorServiceProxyOperatorMergeSessionProcedure = "/bossanova.v1.OrchestratorService/ProxyOperatorMergeSession"
@@ -1070,6 +1073,9 @@ type OrchestratorServiceClient interface {
 	ProxyDismissSessionAlert(context.Context, *connect.Request[v1.ProxyDismissSessionAlertRequest]) (*connect.Response[v1.ProxyDismissSessionAlertResponse], error)
 	// ProxyResumeSessionRun forwards DaemonService.ResumeSessionRun to the owning daemon.
 	ProxyResumeSessionRun(context.Context, *connect.Request[v1.ProxyResumeSessionRunRequest]) (*connect.Response[v1.ProxyResumeSessionRunResponse], error)
+	// ProxyMarkDraftReady forwards DaemonService.MarkDraftReady to the owning daemon.
+	// It needs sessions:merge because a ready PR may be reviewed and merged unattended.
+	ProxyMarkDraftReady(context.Context, *connect.Request[v1.ProxyMarkDraftReadyRequest]) (*connect.Response[v1.ProxyMarkDraftReadyResponse], error)
 	// ProxyOperatorMergeSession forwards DaemonService.OperatorMergeSession to the owning daemon.
 	ProxyOperatorMergeSession(context.Context, *connect.Request[v1.ProxyOperatorMergeSessionRequest]) (*connect.Response[v1.ProxyOperatorMergeSessionResponse], error)
 	// ProxySendBackToRepair forwards a pinned send-back to the session's owning daemon.
@@ -2285,6 +2291,12 @@ func NewOrchestratorServiceClient(httpClient connect.HTTPClient, baseURL string,
 			connect.WithSchema(orchestratorServiceMethods.ByName("ProxyResumeSessionRun")),
 			connect.WithClientOptions(opts...),
 		),
+		proxyMarkDraftReady: connect.NewClient[v1.ProxyMarkDraftReadyRequest, v1.ProxyMarkDraftReadyResponse](
+			httpClient,
+			baseURL+OrchestratorServiceProxyMarkDraftReadyProcedure,
+			connect.WithSchema(orchestratorServiceMethods.ByName("ProxyMarkDraftReady")),
+			connect.WithClientOptions(opts...),
+		),
 		proxyOperatorMergeSession: connect.NewClient[v1.ProxyOperatorMergeSessionRequest, v1.ProxyOperatorMergeSessionResponse](
 			httpClient,
 			baseURL+OrchestratorServiceProxyOperatorMergeSessionProcedure,
@@ -3307,6 +3319,7 @@ type orchestratorServiceClient struct {
 	proxyLinkSessionPR                     *connect.Client[v1.ProxyLinkSessionPRRequest, v1.ProxyLinkSessionPRResponse]
 	proxyDismissSessionAlert               *connect.Client[v1.ProxyDismissSessionAlertRequest, v1.ProxyDismissSessionAlertResponse]
 	proxyResumeSessionRun                  *connect.Client[v1.ProxyResumeSessionRunRequest, v1.ProxyResumeSessionRunResponse]
+	proxyMarkDraftReady                    *connect.Client[v1.ProxyMarkDraftReadyRequest, v1.ProxyMarkDraftReadyResponse]
 	proxyOperatorMergeSession              *connect.Client[v1.ProxyOperatorMergeSessionRequest, v1.ProxyOperatorMergeSessionResponse]
 	proxySendBackToRepair                  *connect.Client[v1.ProxySendBackToRepairRequest, v1.ProxySendBackToRepairResponse]
 	proxyStartSessionServe                 *connect.Client[v1.ProxyStartSessionServeRequest, v1.ProxyStartSessionServeResponse]
@@ -3959,6 +3972,11 @@ func (c *orchestratorServiceClient) ProxyDismissSessionAlert(ctx context.Context
 // ProxyResumeSessionRun calls bossanova.v1.OrchestratorService.ProxyResumeSessionRun.
 func (c *orchestratorServiceClient) ProxyResumeSessionRun(ctx context.Context, req *connect.Request[v1.ProxyResumeSessionRunRequest]) (*connect.Response[v1.ProxyResumeSessionRunResponse], error) {
 	return c.proxyResumeSessionRun.CallUnary(ctx, req)
+}
+
+// ProxyMarkDraftReady calls bossanova.v1.OrchestratorService.ProxyMarkDraftReady.
+func (c *orchestratorServiceClient) ProxyMarkDraftReady(ctx context.Context, req *connect.Request[v1.ProxyMarkDraftReadyRequest]) (*connect.Response[v1.ProxyMarkDraftReadyResponse], error) {
+	return c.proxyMarkDraftReady.CallUnary(ctx, req)
 }
 
 // ProxyOperatorMergeSession calls bossanova.v1.OrchestratorService.ProxyOperatorMergeSession.
@@ -5017,6 +5035,9 @@ type OrchestratorServiceHandler interface {
 	ProxyDismissSessionAlert(context.Context, *connect.Request[v1.ProxyDismissSessionAlertRequest]) (*connect.Response[v1.ProxyDismissSessionAlertResponse], error)
 	// ProxyResumeSessionRun forwards DaemonService.ResumeSessionRun to the owning daemon.
 	ProxyResumeSessionRun(context.Context, *connect.Request[v1.ProxyResumeSessionRunRequest]) (*connect.Response[v1.ProxyResumeSessionRunResponse], error)
+	// ProxyMarkDraftReady forwards DaemonService.MarkDraftReady to the owning daemon.
+	// It needs sessions:merge because a ready PR may be reviewed and merged unattended.
+	ProxyMarkDraftReady(context.Context, *connect.Request[v1.ProxyMarkDraftReadyRequest]) (*connect.Response[v1.ProxyMarkDraftReadyResponse], error)
 	// ProxyOperatorMergeSession forwards DaemonService.OperatorMergeSession to the owning daemon.
 	ProxyOperatorMergeSession(context.Context, *connect.Request[v1.ProxyOperatorMergeSessionRequest]) (*connect.Response[v1.ProxyOperatorMergeSessionResponse], error)
 	// ProxySendBackToRepair forwards a pinned send-back to the session's owning daemon.
@@ -6228,6 +6249,12 @@ func NewOrchestratorServiceHandler(svc OrchestratorServiceHandler, opts ...conne
 		connect.WithSchema(orchestratorServiceMethods.ByName("ProxyResumeSessionRun")),
 		connect.WithHandlerOptions(opts...),
 	)
+	orchestratorServiceProxyMarkDraftReadyHandler := connect.NewUnaryHandler(
+		OrchestratorServiceProxyMarkDraftReadyProcedure,
+		svc.ProxyMarkDraftReady,
+		connect.WithSchema(orchestratorServiceMethods.ByName("ProxyMarkDraftReady")),
+		connect.WithHandlerOptions(opts...),
+	)
 	orchestratorServiceProxyOperatorMergeSessionHandler := connect.NewUnaryHandler(
 		OrchestratorServiceProxyOperatorMergeSessionProcedure,
 		svc.ProxyOperatorMergeSession,
@@ -7346,6 +7373,8 @@ func NewOrchestratorServiceHandler(svc OrchestratorServiceHandler, opts ...conne
 			orchestratorServiceProxyDismissSessionAlertHandler.ServeHTTP(w, r)
 		case OrchestratorServiceProxyResumeSessionRunProcedure:
 			orchestratorServiceProxyResumeSessionRunHandler.ServeHTTP(w, r)
+		case OrchestratorServiceProxyMarkDraftReadyProcedure:
+			orchestratorServiceProxyMarkDraftReadyHandler.ServeHTTP(w, r)
 		case OrchestratorServiceProxyOperatorMergeSessionProcedure:
 			orchestratorServiceProxyOperatorMergeSessionHandler.ServeHTTP(w, r)
 		case OrchestratorServiceProxySendBackToRepairProcedure:
@@ -8055,6 +8084,10 @@ func (UnimplementedOrchestratorServiceHandler) ProxyDismissSessionAlert(context.
 
 func (UnimplementedOrchestratorServiceHandler) ProxyResumeSessionRun(context.Context, *connect.Request[v1.ProxyResumeSessionRunRequest]) (*connect.Response[v1.ProxyResumeSessionRunResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.ProxyResumeSessionRun is not implemented"))
+}
+
+func (UnimplementedOrchestratorServiceHandler) ProxyMarkDraftReady(context.Context, *connect.Request[v1.ProxyMarkDraftReadyRequest]) (*connect.Response[v1.ProxyMarkDraftReadyResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.ProxyMarkDraftReady is not implemented"))
 }
 
 func (UnimplementedOrchestratorServiceHandler) ProxyOperatorMergeSession(context.Context, *connect.Request[v1.ProxyOperatorMergeSessionRequest]) (*connect.Response[v1.ProxyOperatorMergeSessionResponse], error) {

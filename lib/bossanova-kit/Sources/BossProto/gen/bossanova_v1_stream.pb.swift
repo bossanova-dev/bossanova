@@ -1330,6 +1330,17 @@ public nonisolated struct Bossanova_V1_OrchestratorCommand: Sendable {
     set {cmd = .checkSessionMoves(newValue)}
   }
 
+  /// bosso → daemon: take the session's draft PR out of draft. Replies with a
+  /// bare ok. Additive: an older daemon answers UNIMPLEMENTED and never offers
+  /// the action. docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff
+  public var markDraftReady: Bossanova_V1_MarkDraftReadyCommand {
+    get {
+      if case .markDraftReady(let v)? = cmd {return v}
+      return Bossanova_V1_MarkDraftReadyCommand()
+    }
+    set {cmd = .markDraftReady(newValue)}
+  }
+
   /// Signed authorization from a locally approved viewer device (BOS-2511).
   public var viewerSignature: Bossanova_V1_ViewerCommandSignature {
     get {_viewerSignature ?? Bossanova_V1_ViewerCommandSignature()}
@@ -1621,6 +1632,10 @@ public nonisolated struct Bossanova_V1_OrchestratorCommand: Sendable {
     /// bosso → daemon: which sessions another computer could take. Replies
     /// CommandResult{check_session_moves}.
     case checkSessionMoves(Bossanova_V1_CheckSessionMovesCommand)
+    /// bosso → daemon: take the session's draft PR out of draft. Replies with a
+    /// bare ok. Additive: an older daemon answers UNIMPLEMENTED and never offers
+    /// the action. docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff
+    case markDraftReady(Bossanova_V1_MarkDraftReadyCommand)
 
   }
 
@@ -6845,6 +6860,18 @@ public nonisolated struct Bossanova_V1_ResumeSessionRunCommand: Sendable {
   public init() {}
 }
 
+public nonisolated struct Bossanova_V1_MarkDraftReadyCommand: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var sessionID: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
 public nonisolated struct Bossanova_V1_OperatorMergeSessionCommand: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -8005,7 +8032,7 @@ nonisolated extension Bossanova_V1_DaemonEvent: SwiftProtobuf.Message, SwiftProt
 
 nonisolated extension Bossanova_V1_OrchestratorCommand: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".OrchestratorCommand"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}command_id\0\u{1}stop\0\u{1}pause\0\u{1}resume\0\u{1}transfer\0\u{1}webhook\0\u{1}attach\0\u{4}\u{3}wake_chat\0\u{1}merge\0\u{1}archive\0\u{3}record_chat\0\u{3}delete_chat\0\u{3}create_session\0\u{3}list_repos\0\u{3}list_agents\0\u{3}list_repo_prs\0\u{3}list_tracker_issues\0\u{3}get_chat_transcript\0\u{3}send_chat_message\0\u{3}switch_account\0\u{3}list_accounts\0\u{3}get_repo\0\u{3}update_repo\0\u{3}remove_repo\0\u{3}list_cron_jobs\0\u{3}create_cron_job\0\u{3}update_cron_job\0\u{3}delete_cron_job\0\u{3}run_cron_job_now\0\u{3}add_account\0\u{3}refresh_account\0\u{3}update_account\0\u{3}remove_account\0\u{3}test_account\0\u{3}list_chats\0\u{3}get_session_statuses\0\u{3}list_check_snapshots\0\u{3}list_plugins\0\u{3}get_cron_job\0\u{3}repair_doctor\0\u{3}close_session\0\u{3}resurrect_session\0\u{3}remove_session\0\u{3}empty_trash\0\u{3}retry_session\0\u{3}update_session\0\u{3}link_session_pr\0\u{3}update_chat_title\0\u{3}report_chat_status\0\u{3}create_github_callback\0\u{3}list_github_callbacks\0\u{3}delete_github_callback\0\u{3}create_note\0\u{3}get_note\0\u{3}list_notes\0\u{3}update_note\0\u{3}delete_note\0\u{1}broadcast\0\u{3}get_chat_statuses\0\u{3}command_cancel\0\u{3}move_session\0\u{3}launch_trigger_session\0\u{3}run_trigger_gate\0\u{4}\u{3}dismiss_session_alert\0\u{3}resume_session_run\0\u{3}operator_merge_session\0\u{3}apply_agent_account_sync\0\u{3}apply_agent_account_usage\0\u{3}agent_credential_available\0\u{3}agent_credential_devices_changed\0\u{3}send_back_to_repair\0\u{3}get_session_timeline\0\u{3}get_daemon_settings\0\u{3}update_daemon_settings\0\u{3}list_agent_models\0\u{4}\u{b}answer_chat_question\0\u{3}stop_chat\0\u{3}start_session_serve\0\u{3}stop_session_serve\0\u{3}list_session_labels\0\u{3}create_session_label\0\u{3}update_session_label\0\u{3}delete_session_label\0\u{3}set_session_labels\0\u{3}list_trashed_chats\0\u{3}restore_chat\0\u{3}device_roster_changed\0\u{3}device_join_requested\0\u{3}viewer_signature\0\u{3}get_proof_page_key\0\u{3}get_repo_setup\0\u{3}organization_roster_head\0\u{3}sync_session_webhook_full_orgs\0\u{3}remove_synced_agent_account\0\u{3}withdraw_held_reply\0\u{3}list_addable_agents\0\u{3}save_agent\0\u{3}remove_agent\0\u{3}get_daemon_software\0\u{3}update_daemon_software\0\u{3}restart_daemon\0\u{3}start_agent_sign_in\0\u{3}get_agent_sign_in\0\u{3}submit_agent_sign_in_code\0\u{3}cancel_agent_sign_in\0\u{3}answer_human_task\0\u{3}cancel_human_task\0\u{3}assign_human_task\0\u{3}read_chat_file\0\u{3}get_merge_order\0\u{3}run_merge_order\0\u{3}peer_message\0\u{3}check_session_moves\0\u{b}transfer_confirmed\0\u{b}transfer_cancel\0\u{c}\u{8}\u{1}\u{c}\u{9}\u{1}")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}command_id\0\u{1}stop\0\u{1}pause\0\u{1}resume\0\u{1}transfer\0\u{1}webhook\0\u{1}attach\0\u{4}\u{3}wake_chat\0\u{1}merge\0\u{1}archive\0\u{3}record_chat\0\u{3}delete_chat\0\u{3}create_session\0\u{3}list_repos\0\u{3}list_agents\0\u{3}list_repo_prs\0\u{3}list_tracker_issues\0\u{3}get_chat_transcript\0\u{3}send_chat_message\0\u{3}switch_account\0\u{3}list_accounts\0\u{3}get_repo\0\u{3}update_repo\0\u{3}remove_repo\0\u{3}list_cron_jobs\0\u{3}create_cron_job\0\u{3}update_cron_job\0\u{3}delete_cron_job\0\u{3}run_cron_job_now\0\u{3}add_account\0\u{3}refresh_account\0\u{3}update_account\0\u{3}remove_account\0\u{3}test_account\0\u{3}list_chats\0\u{3}get_session_statuses\0\u{3}list_check_snapshots\0\u{3}list_plugins\0\u{3}get_cron_job\0\u{3}repair_doctor\0\u{3}close_session\0\u{3}resurrect_session\0\u{3}remove_session\0\u{3}empty_trash\0\u{3}retry_session\0\u{3}update_session\0\u{3}link_session_pr\0\u{3}update_chat_title\0\u{3}report_chat_status\0\u{3}create_github_callback\0\u{3}list_github_callbacks\0\u{3}delete_github_callback\0\u{3}create_note\0\u{3}get_note\0\u{3}list_notes\0\u{3}update_note\0\u{3}delete_note\0\u{1}broadcast\0\u{3}get_chat_statuses\0\u{3}command_cancel\0\u{3}move_session\0\u{3}launch_trigger_session\0\u{3}run_trigger_gate\0\u{4}\u{3}dismiss_session_alert\0\u{3}resume_session_run\0\u{3}operator_merge_session\0\u{3}apply_agent_account_sync\0\u{3}apply_agent_account_usage\0\u{3}agent_credential_available\0\u{3}agent_credential_devices_changed\0\u{3}send_back_to_repair\0\u{3}get_session_timeline\0\u{3}get_daemon_settings\0\u{3}update_daemon_settings\0\u{3}list_agent_models\0\u{4}\u{b}answer_chat_question\0\u{3}stop_chat\0\u{3}start_session_serve\0\u{3}stop_session_serve\0\u{3}list_session_labels\0\u{3}create_session_label\0\u{3}update_session_label\0\u{3}delete_session_label\0\u{3}set_session_labels\0\u{3}list_trashed_chats\0\u{3}restore_chat\0\u{3}device_roster_changed\0\u{3}device_join_requested\0\u{3}viewer_signature\0\u{3}get_proof_page_key\0\u{3}get_repo_setup\0\u{3}organization_roster_head\0\u{3}sync_session_webhook_full_orgs\0\u{3}remove_synced_agent_account\0\u{3}withdraw_held_reply\0\u{3}list_addable_agents\0\u{3}save_agent\0\u{3}remove_agent\0\u{3}get_daemon_software\0\u{3}update_daemon_software\0\u{3}restart_daemon\0\u{3}start_agent_sign_in\0\u{3}get_agent_sign_in\0\u{3}submit_agent_sign_in_code\0\u{3}cancel_agent_sign_in\0\u{3}answer_human_task\0\u{3}cancel_human_task\0\u{3}assign_human_task\0\u{3}read_chat_file\0\u{3}get_merge_order\0\u{3}run_merge_order\0\u{3}peer_message\0\u{3}check_session_moves\0\u{3}mark_draft_ready\0\u{b}transfer_confirmed\0\u{b}transfer_cancel\0\u{c}\u{8}\u{1}\u{c}\u{9}\u{1}")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -9458,6 +9485,19 @@ nonisolated extension Bossanova_V1_OrchestratorCommand: SwiftProtobuf.Message, S
           self.cmd = .checkSessionMoves(v)
         }
       }()
+      case 128: try {
+        var v: Bossanova_V1_MarkDraftReadyCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .markDraftReady(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .markDraftReady(v)
+        }
+      }()
       default: break
       }
     }
@@ -9921,6 +9961,10 @@ nonisolated extension Bossanova_V1_OrchestratorCommand: SwiftProtobuf.Message, S
     case .checkSessionMoves?: try {
       guard case .checkSessionMoves(let v)? = self.cmd else { preconditionFailure() }
       try visitor.visitSingularMessageField(value: v, fieldNumber: 127)
+    }()
+    case .markDraftReady?: try {
+      guard case .markDraftReady(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 128)
     }()
     default: break
     }
@@ -17333,6 +17377,36 @@ nonisolated extension Bossanova_V1_ResumeSessionRunCommand: SwiftProtobuf.Messag
   }
 
   public static func ==(lhs: Bossanova_V1_ResumeSessionRunCommand, rhs: Bossanova_V1_ResumeSessionRunCommand) -> Bool {
+    if lhs.sessionID != rhs.sessionID {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Bossanova_V1_MarkDraftReadyCommand: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".MarkDraftReadyCommand"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}session_id\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.sessionID) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.sessionID.isEmpty {
+      try visitor.visitSingularStringField(value: self.sessionID, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Bossanova_V1_MarkDraftReadyCommand, rhs: Bossanova_V1_MarkDraftReadyCommand) -> Bool {
     if lhs.sessionID != rhs.sessionID {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true

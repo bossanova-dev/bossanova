@@ -69,7 +69,7 @@ func TestFixGuidance(t *testing.T) {
 		{
 			name:     "a conflict",
 			a:        &pb.SessionAttention{AlertKey: MergeConflictAlertKey, Sentence: ConflictSentence("main"), Actions: resume},
-			problems: []string{"Conflicts with main."},
+			problems: []string{"It conflicts with main, and no agent is resolving it."},
 			choice:   "Ask a chat to resolve the conflict.",
 		},
 		{

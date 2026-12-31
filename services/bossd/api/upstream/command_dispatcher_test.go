@@ -19,6 +19,7 @@ import (
 type fakeCommandHandler struct {
 	sendBackReq             *pb.SendBackToRepairRequest
 	operatorMergeReq        *pb.OperatorMergeSessionRequest
+	markReadySession        string
 	operatorMergeResp       *pb.OperatorMergeSessionResponse
 	dismissSessionID        string
 	dismissAlertKey         string

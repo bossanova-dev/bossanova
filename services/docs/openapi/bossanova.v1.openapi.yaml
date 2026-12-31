@@ -5520,6 +5520,44 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/bossanova.v1.ProxyManageListAgentAccountsResponse'
+  /bossanova.v1.OrchestratorService/ProxyMarkDraftReady:
+    post:
+      tags:
+        - bossanova.v1.OrchestratorService
+      summary: ProxyMarkDraftReady
+      description: |-
+        ProxyMarkDraftReady forwards DaemonService.MarkDraftReady to the owning daemon.
+         It needs sessions:merge because a ready PR may be reviewed and merged unattended.
+      operationId: bossanova.v1.OrchestratorService.ProxyMarkDraftReady
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/bossanova.v1.ProxyMarkDraftReadyRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/bossanova.v1.ProxyMarkDraftReadyResponse'
   /bossanova.v1.OrchestratorService/ProxyMergeSession:
     post:
       tags:
@@ -11336,6 +11374,7 @@ components:
         - ATTENTION_ACTION_MERGE
         - ATTENTION_ACTION_TRACKER
         - ATTENTION_ACTION_PROOF
+        - ATTENTION_ACTION_MARK_READY
       description: |-
         AttentionAction is one operator action a client offers for a
          SessionAttention. The set per kind is fixed by lib/bossalib/attention.
@@ -22921,6 +22960,26 @@ components:
          honest answer: neither harness reports provenance, so it is derived from a
          bounded scan of that harness's own config locations and is UNKNOWN whenever the
          scan cannot attribute the server. Never inferred from tool names.
+    bossanova.v1.MarkDraftReadyCommand:
+      type: object
+      properties:
+        sessionId:
+          type: string
+          title: session_id
+      title: MarkDraftReadyCommand
+      additionalProperties: false
+    bossanova.v1.MarkDraftReadyRequest:
+      type: object
+      properties:
+        sessionId:
+          type: string
+          title: session_id
+      title: MarkDraftReadyRequest
+      additionalProperties: false
+    bossanova.v1.MarkDraftReadyResponse:
+      type: object
+      title: MarkDraftReadyResponse
+      additionalProperties: false
     bossanova.v1.MarkSetupChecksReviewedRequest:
       type: object
       properties:
@@ -24962,6 +25021,18 @@ components:
               title: list_trashed_chats
               required:
                 - listTrashedChats
+            - type: object
+              properties:
+                markDraftReady:
+                  title: mark_draft_ready
+                  description: |-
+                    bosso → daemon: take the session's draft PR out of draft. Replies with a
+                     bare ok. Additive: an older daemon answers UNIMPLEMENTED and never offers
+                     the action. docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff
+                  $ref: '#/components/schemas/bossanova.v1.MarkDraftReadyCommand'
+              title: mark_draft_ready
+              required:
+                - markDraftReady
             - type: object
               properties:
                 merge:
@@ -29578,6 +29649,18 @@ components:
              no dated API bump. See
              docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
       title: ProxyManageListAgentAccountsResponse
+      additionalProperties: false
+    bossanova.v1.ProxyMarkDraftReadyRequest:
+      type: object
+      properties:
+        id:
+          type: string
+          title: id
+      title: ProxyMarkDraftReadyRequest
+      additionalProperties: false
+    bossanova.v1.ProxyMarkDraftReadyResponse:
+      type: object
+      title: ProxyMarkDraftReadyResponse
       additionalProperties: false
     bossanova.v1.ProxyMergeSessionRequest:
       type: object
@@ -36204,7 +36287,8 @@ components:
           title: sentence
           description: |-
             One human sentence saying what to do, e.g. "Review the migration, then
-             approve". Empty for IN_PROGRESS and DONE.
+             approve". Empty for DONE, and for IN_PROGRESS unless something is about to
+             start by itself.
         actions:
           type: array
           items:

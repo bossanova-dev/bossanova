@@ -12,6 +12,8 @@ public struct CatchUp: Sendable, Equatable {
     case merged, sentBack, resumed, skipped
     /// An agent was put on its conflict.
     case resolving
+    /// Its draft pull request was marked ready for review.
+    case markedReady
     /// Put aside with Not now.
     case later
     /// It stopped needing them while it waited, as when it was answered on another device.
@@ -98,10 +100,10 @@ public struct CatchUp: Sendable, Equatable {
     }
   }
 
-  /// "1 answered, 1 merged, 1 sent back.", then on its own line "You skipped 1. It still needs you."
+  /// "1 answered, 1 merged, 1 being fixed.", then on its own line "You skipped 1. It still needs you."
   public var summary: String {
     let done: [(Outcome, String)] = [
-      (.answered, "answered"), (.dismissed, "dismissed"), (.assigned, "assigned"), (.merged, "merged"), (.sentBack, "sent back"), (.resolving, "being resolved"), (.resumed, "resumed"),
+      (.answered, "answered"), (.dismissed, "dismissed"), (.assigned, "assigned"), (.merged, "merged"), (.sentBack, "being fixed"), (.resolving, "being resolved"), (.markedReady, "marked ready"), (.resumed, "resumed"),
       (.settled, "settled elsewhere"), (.later, "for later"),
     ]
     let parts = done.compactMap { outcome, word in count(outcome) > 0 ? "\(count(outcome)) \(word)" : nil }

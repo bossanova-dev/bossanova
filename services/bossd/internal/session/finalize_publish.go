@@ -104,7 +104,7 @@ func (l *Lifecycle) publishDirtyOutput(ctx context.Context, session *models.Sess
 	if err := l.injectPRTagsAndPush(ctx, session.ID); err != nil {
 		return &FinalizeResult{Outcome: domain.CronJobOutcomePRFailed, Err: err}
 	}
-	if err := l.markFinalizePRReady(ctx, session, repo.OriginURL); err != nil {
+	if err := l.markFinalizePRReady(ctx, session, repo); err != nil {
 		return &FinalizeResult{Outcome: markReadyFailureOutcome(err), Err: err}
 	}
 

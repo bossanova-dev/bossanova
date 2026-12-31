@@ -1616,6 +1616,9 @@ enum AttentionAction {
   ATTENTION_ACTION_TRACKER = 10;
   // Open the review page (proof_url), served from 2026-11-01.
   ATTENTION_ACTION_PROOF = 11;
+  // Take the session's draft PR out of draft (MarkDraftReady). Additive: a
+  // client that predates it shows the row's other actions.
+  ATTENTION_ACTION_MARK_READY = 12;
 }
 
 // ConfidenceLevel is the verify park's confidence level or assessment state.
@@ -1632,7 +1635,8 @@ enum ConfidenceLevel {
 message SessionAttention {
   AttentionKind kind = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // One human sentence saying what to do, e.g. "Review the migration, then
-  // approve". Empty for IN_PROGRESS and DONE.
+  // approve". Empty for DONE, and for IN_PROGRESS unless something is about to
+  // start by itself.
   string sentence = 2 [(bossanova.v1.seal) = SEAL_PART_BODY];
   // The actions a client offers, in display order.
   repeated AttentionAction actions = 3 [(bossanova.v1.seal) = SEAL_PART_HEADER];

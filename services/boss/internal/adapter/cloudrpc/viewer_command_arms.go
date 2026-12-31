@@ -51,6 +51,7 @@ var viewerCommandDecisions = map[string]viewerCommandDecision{
 	bossanovav1connect.OrchestratorServiceProxyLinkSessionPRProcedure:        {arm: "link_session_pr", builder: typedCommandBuilder(buildLinkSessionPRCommand), target: targetSessionByID[*pb.ProxyLinkSessionPRRequest](), refuseUnresolved: true},
 	bossanovav1connect.OrchestratorServiceProxyDismissSessionAlertProcedure:  {arm: "dismiss_session_alert", builder: typedCommandBuilder(buildDismissSessionAlertCommand), target: targetSessionByID[*pb.ProxyDismissSessionAlertRequest](), refuseUnresolved: true},
 	bossanovav1connect.OrchestratorServiceProxyResumeSessionRunProcedure:     {arm: "resume_session_run", builder: typedCommandBuilder(buildResumeSessionRunCommand), target: targetSessionByID[*pb.ProxyResumeSessionRunRequest](), refuseUnresolved: true},
+	bossanovav1connect.OrchestratorServiceProxyMarkDraftReadyProcedure:       {arm: "mark_draft_ready", builder: typedCommandBuilder(buildMarkDraftReadyCommand), target: targetSessionByID[*pb.ProxyMarkDraftReadyRequest](), refuseUnresolved: true},
 
 	bossanovav1connect.OrchestratorServiceProxyDeleteChatProcedure:                {arm: "delete_chat", builder: typedCommandBuilder(buildDeleteChatCommand), target: targetSessionOrChat[*pb.ProxyDeleteChatRequest](), refuseUnresolved: true},
 	bossanovav1connect.OrchestratorServiceProxySwitchSessionAgentAccountProcedure: {arm: "switch_account", builder: typedCommandBuilder(buildSwitchSessionAgentAccountCommand), target: targetSessionOrChat[*pb.ProxySwitchSessionAgentAccountRequest](), refuseUnresolved: true},

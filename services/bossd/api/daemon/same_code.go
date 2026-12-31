@@ -55,13 +55,17 @@ type sameCodeState struct {
 
 	sameCodeMu sync.Mutex
 	workRead   map[string]readWork
-	// sameCodeFound holds, by newer session, what nobody decided about yet.
+	// sameCodeFound holds, by newer session, what a person is to decide about.
+	// That can be a move Bossanova had decided on, see finishSameCode.
 	sameCodeFound map[string]domain.SameCodePair
 	// sameCodePairs mirrors the store, which only this process writes; nil
 	// until it is read.
 	sameCodePairs map[sameCodeKey]domain.SameCodePair
 	// sameCodeTried holds the head a move ran into a conflict at.
 	sameCodeTried map[string]string
+	// sameCodeReviewed holds the sessions whose pull request was reviewed. That
+	// does not end, so it is read from GitHub only until it is so.
+	sameCodeReviewed map[string]bool
 }
 
 type sameCodeKey struct{ newer, older string }
@@ -128,7 +132,9 @@ func (s *Server) keepSameCode(ctx context.Context, repo *models.Repo) {
 }
 
 // findSameCode compares every unfinished session, sorted by age, with the older
-// ones. An unattended one is stacked right away; the rest wait for a person.
+// ones. An unattended one is stacked right away, unless its pull request was
+// reviewed: moving it changes the commits the review is about. The rest wait for
+// a person.
 func (s *Server) findSameCode(ctx context.Context, repo *models.Repo, sessions []*models.Session) {
 	byBranch := make(map[string]*models.Session, len(sessions))
 	for _, sess := range sessions {
@@ -138,15 +144,47 @@ func (s *Server) findSameCode(ctx context.Context, repo *models.Repo, sessions [
 		if ctx.Err() != nil {
 			return
 		}
+		if slices.ContainsFunc(s.sameCodeOf(newer.ID), isSameCodeMoving) {
+			continue
+		}
 		pair, below, ok := s.olderWithSameCode(ctx, repo, newer, sessions[:i], byBranch)
 		if ok && session.IsUnattendedSession(newer) {
-			if below < maxOwnParts {
+			reviewed, err := s.isReviewed(ctx, repo, newer)
+			if err == nil && !reviewed && below < maxOwnParts {
 				s.stackSameCode(ctx, pair, newer)
 			}
-			ok = false
+			ok = reviewed
 		}
 		s.setSameCodeFound(ctx, newer.ID, pair, ok)
 	}
+}
+
+// isReviewed reports whether somebody reviewed sess's pull request.
+func (s *Server) isReviewed(ctx context.Context, repo *models.Repo, sess *models.Session) (bool, error) {
+	reader, ok := s.provider.(vcs.ReviewedReader)
+	if !ok || sess.PRNumber == nil {
+		return false, nil
+	}
+	s.sameCodeMu.Lock()
+	known := s.sameCodeReviewed[sess.ID]
+	s.sameCodeMu.Unlock()
+	if known {
+		return true, nil
+	}
+	reviewed, err := reader.IsReviewed(ctx, repo.OriginURL, *sess.PRNumber)
+	if err != nil {
+		s.logger.Debug().Err(err).Str("session_id", sess.ID).Msg("same code: read whether a pull request was reviewed failed")
+		return false, err
+	}
+	if reviewed {
+		s.sameCodeMu.Lock()
+		if s.sameCodeReviewed == nil {
+			s.sameCodeReviewed = make(map[string]bool)
+		}
+		s.sameCodeReviewed[sess.ID] = true
+		s.sameCodeMu.Unlock()
+	}
+	return reviewed, nil
 }
 
 // olderWithSameCode returns the session newer should be stacked on, the last to
@@ -157,7 +195,7 @@ func (s *Server) olderWithSameCode(ctx context.Context, repo *models.Repo, newer
 	// An epic run orders its own tickets, and one that is stacked already is
 	// left where it was put.
 	if len(older) == 0 || newer.EpicTrackerID != nil || sessionBaseBranch(newer, repo.DefaultBaseBranch) != repo.DefaultBaseBranch ||
-		slices.ContainsFunc(s.sameCodeOf(newer.ID), isSameCodeMoving) || !s.isUnfinished(ctx, newer) {
+		!s.isUnfinished(ctx, newer) {
 		return none, 0, false
 	}
 	mine := s.ownWork(ctx, repo, newer)
@@ -296,6 +334,18 @@ func (s *Server) finishSameCode(ctx context.Context, repo *models.Repo, pair dom
 	if head != "" && s.sameCodeTriedAt(newer.ID) == head {
 		return
 	}
+	if !pair.IsAsked {
+		reviewed, err := s.isReviewed(ctx, repo, newer)
+		if err != nil {
+			return
+		}
+		if reviewed {
+			// The review came while the move waited for the agent. The pair is kept,
+			// so that a person can still decide once the session is finished.
+			s.setSameCodeFound(ctx, newer.ID, pair, true)
+			return
+		}
+	}
 	err := s.stackOn(ctx, repo, newer, *older.PRNumber, older.BranchName)
 	log := s.logger.With().Str("session_id", newer.ID).Str("onto_session", older.ID).Logger()
 	switch {
@@ -348,7 +398,7 @@ func (s *Server) sameCodeRequest(ctx context.Context, sessionID string, req *pb.
 		return err
 	}
 	// Typing to an agent and moving a branch both outlast a click.
-	pair.State = domain.SameCodeStacking
+	pair.State, pair.IsAsked = domain.SameCodeStacking, true
 	s.saveSameCode(ctx, pair)
 	safego.Go(s.logger, func() {
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), keepStacksTimeout)
@@ -386,6 +436,8 @@ func (s *Server) hydrateSameCode(ctx context.Context, p *pb.Session, row *models
 		case decided.State == domain.SameCodeIgnored:
 		case row.BaseBranch == decided.OtherBranch:
 			pair, ok, state = decided, true, pb.SameCodeState_SAME_CODE_STATE_STACKED
+		case ok && decided.OtherSessionID == pair.OtherSessionID:
+			// Decided once, and then left to a person.
 		case decided.State != domain.SameCodeStacked:
 			pair, ok, state = decided, true, pb.SameCodeState_SAME_CODE_STATE_STACKING
 		}

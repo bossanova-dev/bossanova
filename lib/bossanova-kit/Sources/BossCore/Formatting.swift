@@ -64,7 +64,7 @@ extension Session {
     var s = computedStatus
     // A daemon that ranks one limited chat over the ones at work still says "idle".
     if (workingChatCount ?? 0) > 0, s.text == "idle" || s.text == "stopped" { s = SessionStatus(progress: "working") }
-    return s.spinner || !hasActiveChat ? s : SessionStatus(text: s.text, intent: s.intent, spinner: true)
+    return s.spinner || !hasActiveChat || isFixingSoon ? s : SessionStatus(text: s.text, intent: s.intent, spinner: true)
   }
 
   var computedStatus: SessionStatus {
@@ -147,7 +147,8 @@ public struct SessionStatus: Sendable, Equatable {
   /// An in-progress label's look, as the web's progressStatus (and the TUI's renderProgressStatus).
   init(progress label: String) {
     switch label {
-    case "idle", "stopped", "verify unknown": self.init(text: label, intent: .muted)
+    // A repair that has yet to start (attention.FixingSoonLabel) asks for nothing either.
+    case "idle", "stopped", "verify unknown", "fixing soon": self.init(text: label, intent: .muted)
     case _ where Self.isVerifyHold(label): self.init(text: label, intent: .warning)
     case _ where label.hasPrefix("checking ") || label.hasPrefix("checks "):
       self.init(text: label, intent: .warning, spinner: true)

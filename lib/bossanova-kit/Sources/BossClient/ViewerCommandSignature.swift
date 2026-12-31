@@ -190,6 +190,16 @@ public enum ViewerCommand {
     return command
   }
 
+  public static func markDraftReady(
+    _ request: Bossanova_V1_ProxyMarkDraftReadyRequest
+  ) -> Bossanova_V1_OrchestratorCommand {
+    var arm = Bossanova_V1_MarkDraftReadyCommand()
+    arm.sessionID = request.id
+    var command = Bossanova_V1_OrchestratorCommand()
+    command.markDraftReady = arm
+    return command
+  }
+
   public static func setSessionLabels(
     _ request: Bossanova_V1_ProxySetSessionLabelsRequest
   ) -> Bossanova_V1_OrchestratorCommand {

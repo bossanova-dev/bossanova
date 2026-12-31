@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/recurser/bossd/internal/adapter/chatgroup"
+	"github.com/recurser/bossd/internal/adapter/hostload"
 	"github.com/recurser/bossd/internal/domain"
 
 	"github.com/recurser/bossalib/models"
@@ -161,6 +163,15 @@ func (w *daemonWiring) wireBootstrap() error {
 	w.terminalReapObserver.Bind(tmuxReaper)
 	tmuxReaper.Run(w.pollerCtx)
 	w.trackDone("tmux-reaper", tmuxReaper.Done())
+
+	chats := chatgroup.New(chatgroup.Config{
+		TotalMemory: func() (uint64, error) {
+			reading, err := hostload.Read()
+			return reading.TotalBytes, err
+		},
+		Logger: log.Logger,
+	})
+	w.trackDone("chat-group", chats.Run(w.pollerCtx))
 
 	return nil
 }

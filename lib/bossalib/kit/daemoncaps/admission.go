@@ -163,6 +163,7 @@ var commandAdmission = admissionTable(commandOneof, map[protoreflect.Name]admiss
 	"move_session":              {class: AdmitSigned},
 	"dismiss_session_alert":     {class: AdmitSigned},
 	"resume_session_run":        {class: AdmitSigned},
+	"mark_draft_ready":          {class: AdmitSigned},
 	"operator_merge_session":    {class: AdmitSigned},
 	"run_merge_order":           {class: AdmitSigned},
 	"send_back_to_repair":       {class: AdmitSigned},

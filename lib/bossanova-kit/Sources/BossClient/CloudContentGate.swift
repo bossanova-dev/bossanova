@@ -100,6 +100,7 @@ public struct CloudContentGate: Sendable, Equatable {
     "TransferSession",
     "ProxyGetSessionTimeline",
     "ProxySendBackToRepair",
+    "ProxyMarkDraftReady",
     "ProxyStartSessionServe",
     "ProxyStopSessionServe",
     "ProxyEmptyTrash",

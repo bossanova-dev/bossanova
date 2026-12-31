@@ -31,5 +31,8 @@ type SameCodePair struct {
 	// IsTold and IsOtherTold say whether the newer and the older session's
 	// agents were told. An agent that is not at work is not.
 	IsTold, IsOtherTold bool
-	CreatedAt           time.Time
+	// IsAsked says that a person asked for the move. Bossanova itself does not
+	// move a pull request that was reviewed.
+	IsAsked   bool
+	CreatedAt time.Time
 }

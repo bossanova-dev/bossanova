@@ -24,12 +24,10 @@ type Client interface {
 	GetSessionTimeline(ctx context.Context, sessionID string) ([]*pb.TimelineStep, error)
 	GetChatTranscript(ctx context.Context, req *pb.GetChatTranscriptRequest) (*pb.GetChatTranscriptResponse, error)
 	ListGitHubCallbacks(ctx context.Context, req *pb.ListGitHubCallbacksRequest) ([]*pb.GitHubCallback, error)
-	DismissSessionAlert(ctx context.Context, sessionID, alertKey string) (*pb.Session, error)
-	ResumeSessionRun(ctx context.Context, sessionID string) (*pb.Session, error)
-	OperatorMergeSession(ctx context.Context, id, head string, approve bool, waives []string) (*pb.OperatorMergeSessionResponse, error)
 	// PoolLister is ListAgentAccounts and SupportsUpstreamPool: the pool step is
 	// offered only where the daemon honours a pool named on a new chat.
 	ui.PoolLister
+	ui.AttentionClient
 	ui.BlockerAcceptClient
 	ui.ChatTrashClient
 }

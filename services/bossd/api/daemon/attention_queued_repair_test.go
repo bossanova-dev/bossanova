@@ -75,8 +75,8 @@ func TestAttentionQueuedRepairSuppressesStuckWaitFix_Sessions_AC268904(t *testin
 			s.repairLease = status.NewRepairLeaseManager().WithClock(0, func() time.Time { return clock })
 
 			before := listStuckAttention(t, s)
-			if before.GetKind() != pb.AttentionKind_ATTENTION_KIND_FIX || !strings.Contains(before.GetSentence(), "no repair is running") {
-				t.Fatalf("before queued: %v, want stuck-wait FIX mentioning no repair is running", before)
+			if before.GetKind() != pb.AttentionKind_ATTENTION_KIND_FIX || !strings.Contains(before.GetSentence(), "no agent is ") {
+				t.Fatalf("before queued: %v, want stuck-wait FIX mentioning no agent is ", before)
 			}
 
 			s.repairLease.MarkQueued("stuck-session")
@@ -84,13 +84,13 @@ func TestAttentionQueuedRepairSuppressesStuckWaitFix_Sessions_AC268904(t *testin
 			if queued.GetKind() == pb.AttentionKind_ATTENTION_KIND_FIX && strings.HasPrefix(queued.GetAlertKey(), "stuck-wait:") {
 				t.Fatalf("queued session still got stuck-wait FIX: %v", queued)
 			}
-			if strings.Contains(queued.GetSentence(), "no repair is running") {
-				t.Fatalf("queued session still mentions no repair is running: %v", queued)
+			if strings.Contains(queued.GetSentence(), "no agent is ") {
+				t.Fatalf("queued session still says that no agent is on it: %v", queued)
 			}
 
 			clock = clock.Add(status.MinRepairQueueTTL + time.Second)
 			after := listStuckAttention(t, s)
-			if after.GetKind() != pb.AttentionKind_ATTENTION_KIND_FIX || !strings.Contains(after.GetSentence(), "no repair is running") {
+			if after.GetKind() != pb.AttentionKind_ATTENTION_KIND_FIX || !strings.Contains(after.GetSentence(), "no agent is ") {
 				t.Fatalf("after queue lapse: %v, want stuck-wait FIX resuming", after)
 			}
 		})
@@ -106,8 +106,8 @@ func TestAttentionQueuedRepairSuppressesFinishedAttemptMergeConflictFix_Sessions
 	})
 
 	before := f.attention(t)
-	if before.GetKind() != pb.AttentionKind_ATTENTION_KIND_FIX || before.GetSentence() != "Merge conflict" {
-		t.Fatalf("before queued: %v, want FIX %q", before, "Merge conflict")
+	if before.GetKind() != pb.AttentionKind_ATTENTION_KIND_FIX || before.GetSentence() != "It has a merge conflict, and no agent is resolving it." {
+		t.Fatalf("before queued: %v, want FIX %q", before, "It has a merge conflict, and no agent is resolving it.")
 	}
 
 	f.srv.repairLease.MarkQueued(f.row.ID)
@@ -115,13 +115,13 @@ func TestAttentionQueuedRepairSuppressesFinishedAttemptMergeConflictFix_Sessions
 	if queued.GetKind() != pb.AttentionKind_ATTENTION_KIND_IN_PROGRESS {
 		t.Fatalf("while queued: %v, want IN_PROGRESS (no finished-attempt Merge conflict FIX)", queued)
 	}
-	if queued.GetSentence() == "Merge conflict" {
+	if queued.GetSentence() == "It has a merge conflict, and no agent is resolving it." {
 		t.Fatalf("while queued: unexpectedly got Merge conflict FIX: %v", queued)
 	}
 
 	f.clock = f.clock.Add(status.MinRepairQueueTTL + time.Second)
 	after := f.attention(t)
-	if after.GetKind() != pb.AttentionKind_ATTENTION_KIND_FIX || after.GetSentence() != "Merge conflict" {
-		t.Fatalf("after queue lapse: %v, want FIX %q", after, "Merge conflict")
+	if after.GetKind() != pb.AttentionKind_ATTENTION_KIND_FIX || after.GetSentence() != "It has a merge conflict, and no agent is resolving it." {
+		t.Fatalf("after queue lapse: %v, want FIX %q", after, "It has a merge conflict, and no agent is resolving it.")
 	}
 }

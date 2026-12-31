@@ -149,7 +149,11 @@
     document.getElementById('proof-loader-style')?.remove()
     for (const style of page.head.querySelectorAll('style'))
       document.head.append(document.adoptNode(style))
-    document.body.replaceChildren(...[...page.body.childNodes].map((n) => document.adoptNode(n)))
+    // Copied, not adopted: a video whose src was swapped in the parsed page may already have tried
+    // to load there, where the browser refuses it, and an adopted video keeps that error.
+    document.body.replaceChildren(
+      ...[...page.body.childNodes].map((n) => document.importNode(n, true)),
+    )
     for (const name of scripts) {
       const script = document.createElement('script')
       script.src = objectURL(name)

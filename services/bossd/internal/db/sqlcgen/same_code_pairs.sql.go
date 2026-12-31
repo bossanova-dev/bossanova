@@ -25,7 +25,7 @@ func (q *Queries) DeleteSameCodePair(ctx context.Context, arg DeleteSameCodePair
 }
 
 const listSameCodePairs = `-- name: ListSameCodePairs :many
-SELECT session_id, other_session_id, other_branch, state, function_name, file, is_told, is_other_told, created_at, updated_at FROM same_code_pairs ORDER BY created_at, session_id, other_session_id
+SELECT session_id, other_session_id, other_branch, state, function_name, file, is_told, is_other_told, created_at, updated_at, is_asked FROM same_code_pairs ORDER BY created_at, session_id, other_session_id
 `
 
 func (q *Queries) ListSameCodePairs(ctx context.Context) ([]SameCodePair, error) {
@@ -48,6 +48,7 @@ func (q *Queries) ListSameCodePairs(ctx context.Context) ([]SameCodePair, error)
 			&i.IsOtherTold,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.IsAsked,
 		); err != nil {
 			return nil, err
 		}
@@ -63,8 +64,8 @@ func (q *Queries) ListSameCodePairs(ctx context.Context) ([]SameCodePair, error)
 }
 
 const upsertSameCodePair = `-- name: UpsertSameCodePair :exec
-INSERT INTO same_code_pairs (session_id, other_session_id, other_branch, state, function_name, file, is_told, is_other_told)
-VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+INSERT INTO same_code_pairs (session_id, other_session_id, other_branch, state, function_name, file, is_told, is_other_told, is_asked)
+VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
 ON CONFLICT(session_id, other_session_id) DO UPDATE SET
     other_branch = excluded.other_branch,
     state = excluded.state,
@@ -72,6 +73,7 @@ ON CONFLICT(session_id, other_session_id) DO UPDATE SET
     file = excluded.file,
     is_told = excluded.is_told,
     is_other_told = excluded.is_other_told,
+    is_asked = excluded.is_asked,
     updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
 `
 
@@ -84,6 +86,7 @@ type UpsertSameCodePairParams struct {
 	File           string
 	IsTold         bool
 	IsOtherTold    bool
+	IsAsked        bool
 }
 
 func (q *Queries) UpsertSameCodePair(ctx context.Context, arg UpsertSameCodePairParams) error {
@@ -96,6 +99,7 @@ func (q *Queries) UpsertSameCodePair(ctx context.Context, arg UpsertSameCodePair
 		arg.File,
 		arg.IsTold,
 		arg.IsOtherTold,
+		arg.IsAsked,
 	)
 	return err
 }

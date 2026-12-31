@@ -279,7 +279,7 @@ struct RowArrangement {
   private func statusGroup(_ family: SessionFamily, _ block: Block) -> SessionGroup {
     if block.header?.isOrchestrator == true { return .orchestrator }
     let members = (block.header.map { [$0] } ?? []) + block.kids
-    let isWorking = members.contains(where: \.hasActiveChat) || (members.isEmpty && family.rollup.working > 0)
+    let isWorking = members.contains(where: \.countsAsWorking) || (members.isEmpty && family.rollup.working > 0)
     return isWorking ? .working : .idle
   }
 

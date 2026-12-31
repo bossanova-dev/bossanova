@@ -251,6 +251,17 @@ import Testing
     #expect(ViewerCommand.resumeSessionRun(req) == expected)
   }
 
+  @Test func markDraftReadyArmMatchesBossoProxyMarkDraftReady() {
+    var req = Bossanova_V1_ProxyMarkDraftReadyRequest()
+    req.id = "sess_draft_1"
+
+    var expected = Bossanova_V1_OrchestratorCommand()
+    expected.markDraftReady = Bossanova_V1_MarkDraftReadyCommand.with {
+      $0.sessionID = "sess_draft_1"
+    }
+    #expect(ViewerCommand.markDraftReady(req) == expected)
+  }
+
   @Test func setSessionLabelsArmMatchesBossoProxySetSessionLabels() {
     var req = Bossanova_V1_ProxySetSessionLabelsRequest()
     req.sessionID = "sess_lbl_1"

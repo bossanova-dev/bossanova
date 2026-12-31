@@ -46,6 +46,7 @@ var AttentionActionBindings = []AttentionActionBinding{
 	// footer names them: the operator asked for a shorter bar. This is the
 	// deliberate exception to "a hidden shortcut must do nothing", which
 	// guards keys whose action is unavailable, not keys left unadvertised.
+	{Action: pb.AttentionAction_ATTENTION_ACTION_MARK_READY, Key: "v", Label: "mark ready", Details: true},
 	{Action: pb.AttentionAction_ATTENTION_ACTION_DISMISS, Key: "x", Label: "dismiss", Details: true, HomeHidden: true, DetailsHidden: true},
 	{Action: pb.AttentionAction_ATTENTION_ACTION_RESUME, Key: "r", Label: "resume", Details: true, HomeHidden: true, DetailsHidden: true},
 	{Action: pb.AttentionAction_ATTENTION_ACTION_GITHUB, Key: "g", Label: "github", Details: true, HomeHidden: true},
@@ -216,6 +217,8 @@ func (a AttentionActionState) Start(ctx context.Context, c AttentionClient, s *p
 		a.Progress = fmt.Sprintf("Merging PR #%d…", captured.GetPrNumber())
 	case pb.AttentionAction_ATTENTION_ACTION_DISMISS:
 		a.Confirm = NewConfirmPrompt("Dismiss this alert? It returns only if a different failure happens.", command)
+	case pb.AttentionAction_ATTENTION_ACTION_MARK_READY:
+		a.Confirm = NewConfirmPrompt(fmt.Sprintf("Mark PR #%d ready for review?", captured.GetPrNumber()), command)
 	case pb.AttentionAction_ATTENTION_ACTION_RESUME:
 		// Both screens also bind a hidden [r]ename, so a resume must not
 		// start on a key pressed out of habit.
@@ -258,6 +261,9 @@ func AttentionActionCmd(ctx context.Context, c AttentionClient, s *pb.Session, a
 		case pb.AttentionAction_ATTENTION_ACTION_RESUME:
 			_, result.Err = c.ResumeSessionRun(ctx, s.GetId())
 			result.Text = "Run resumed"
+		case pb.AttentionAction_ATTENTION_ACTION_MARK_READY:
+			result.Err = c.MarkDraftReady(ctx, s.GetId())
+			result.Text = fmt.Sprintf("PR #%d is ready for review", s.GetPrNumber())
 		case pb.AttentionAction_ATTENTION_ACTION_GITHUB:
 			result.Err = openURL(s.GetPrUrl())
 			result.Text = "Opened GitHub"
@@ -375,5 +381,6 @@ func PlainMergeError(pr int, err error) error {
 type AttentionClient interface {
 	DismissSessionAlert(context.Context, string, string) (*pb.Session, error)
 	ResumeSessionRun(context.Context, string) (*pb.Session, error)
+	MarkDraftReady(context.Context, string) error
 	OperatorMergeSession(context.Context, string, string, bool, []string) (*pb.OperatorMergeSessionResponse, error)
 }

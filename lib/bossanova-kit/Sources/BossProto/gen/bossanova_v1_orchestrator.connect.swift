@@ -485,6 +485,11 @@ public protocol Bossanova_V1_OrchestratorServiceClientInterface: Sendable {
     @available(iOS 13, *)
     func `proxyResumeSessionRun`(request: Bossanova_V1_ProxyResumeSessionRunRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_ProxyResumeSessionRunResponse>
 
+    /// ProxyMarkDraftReady forwards DaemonService.MarkDraftReady to the owning daemon.
+    /// It needs sessions:merge because a ready PR may be reviewed and merged unattended.
+    @available(iOS 13, *)
+    func `proxyMarkDraftReady`(request: Bossanova_V1_ProxyMarkDraftReadyRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_ProxyMarkDraftReadyResponse>
+
     /// ProxyOperatorMergeSession forwards DaemonService.OperatorMergeSession to the owning daemon.
     @available(iOS 13, *)
     func `proxyOperatorMergeSession`(request: Bossanova_V1_ProxyOperatorMergeSessionRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_ProxyOperatorMergeSessionResponse>
@@ -1902,6 +1907,11 @@ public final class Bossanova_V1_OrchestratorServiceClient: Bossanova_V1_Orchestr
     }
 
     @available(iOS 13, *)
+    public func `proxyMarkDraftReady`(request: Bossanova_V1_ProxyMarkDraftReadyRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_ProxyMarkDraftReadyResponse> {
+        return await self.client.unary(path: "/bossanova.v1.OrchestratorService/ProxyMarkDraftReady", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
     public func `proxyOperatorMergeSession`(request: Bossanova_V1_ProxyOperatorMergeSessionRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_ProxyOperatorMergeSessionResponse> {
         return await self.client.unary(path: "/bossanova.v1.OrchestratorService/ProxyOperatorMergeSession", idempotencyLevel: .unknown, request: request, headers: headers)
     }
@@ -2767,6 +2777,7 @@ public final class Bossanova_V1_OrchestratorServiceClient: Bossanova_V1_Orchestr
             public static let proxyLinkSessionPr = Connect.MethodSpec(name: "ProxyLinkSessionPR", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let proxyDismissSessionAlert = Connect.MethodSpec(name: "ProxyDismissSessionAlert", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let proxyResumeSessionRun = Connect.MethodSpec(name: "ProxyResumeSessionRun", service: "bossanova.v1.OrchestratorService", type: .unary)
+            public static let proxyMarkDraftReady = Connect.MethodSpec(name: "ProxyMarkDraftReady", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let proxyOperatorMergeSession = Connect.MethodSpec(name: "ProxyOperatorMergeSession", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let proxySendBackToRepair = Connect.MethodSpec(name: "ProxySendBackToRepair", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let proxyStartSessionServe = Connect.MethodSpec(name: "ProxyStartSessionServe", service: "bossanova.v1.OrchestratorService", type: .unary)

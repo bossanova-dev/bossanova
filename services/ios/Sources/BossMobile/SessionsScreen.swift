@@ -584,7 +584,11 @@ struct SessionRow: View {
     } detail: {
       if session.isBeingBuilt, let builder = session.prBuilder {
         Text("Being built in \(builder.chatName)").font(Face.mini).foregroundStyle(Palette.secondary).lineLimit(1)
-      } else if session.hasActiveChat { LastStepLine(sessionID: session.id, model: model) }
+      } else if session.hasActiveChat, !session.isFixingSoon {
+        LastStepLine(sessionID: session.id, model: model)
+      } else if !session.needLine.isEmpty {
+        Text(session.needLine).font(Face.mini).foregroundStyle(Palette.secondary).lineLimit(2)
+      }
       if let crumb { ParentCrumb(family: crumb) }
       waiting
     }

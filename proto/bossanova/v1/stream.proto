@@ -361,6 +361,10 @@ message OrchestratorCommand {
     // bosso → daemon: which sessions another computer could take. Replies
     // CommandResult{check_session_moves}.
     CheckSessionMovesCommand check_session_moves = 127;
+    // bosso → daemon: take the session's draft PR out of draft. Replies with a
+    // bare ok. Additive: an older daemon answers UNIMPLEMENTED and never offers
+    // the action. docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff
+    MarkDraftReadyCommand mark_draft_ready = 128;
   }
   // Signed authorization from a locally approved viewer device (BOS-2511).
   ViewerCommandSignature viewer_signature = 103;
@@ -2226,6 +2230,7 @@ message TerminalServerMessage {
 
 message DismissSessionAlertCommand { string session_id = 1; string alert_key = 2; }
 message ResumeSessionRunCommand { string session_id = 1; }
+message MarkDraftReadyCommand { string session_id = 1; }
 
 message OperatorMergeSessionCommand {
   string session_id = 1;

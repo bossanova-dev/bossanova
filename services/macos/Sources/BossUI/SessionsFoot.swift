@@ -125,7 +125,7 @@ struct NothingNeedsYou: View {
   }
 
   var body: some View {
-    EmptyState(title: "Nothing needs you", message: Self.message(working: sessions.count(where: \.hasActiveChat)))
+    EmptyState(title: "Nothing needs you", message: Self.message(working: sessions.count(where: \.countsAsWorking)))
   }
 }
 

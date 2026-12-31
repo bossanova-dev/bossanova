@@ -41,6 +41,7 @@
         "ProxyListReviewQueue": "List the pull requests in one repository that are parked for a person.",
         "ProxyMergeSession": "Merge the pull request of a session.",
         "ProxyOperatorMergeSession": "Merge a parked pull request as the person who reviewed it, pinned to the commit they saw.",
+        "ProxyMarkDraftReady": "Take the draft pull request of a session out of draft, so its review can start.",
         "ProxySendBackToRepair": "Send a parked pull request back to the agent, pinned to the commit you reviewed.",
         "MintProofViewLink": "Get a short-lived link to the newest review page of a pull request."
       }

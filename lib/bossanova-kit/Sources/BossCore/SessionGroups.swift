@@ -73,12 +73,18 @@ extension Session {
   }
 
   /// Orchestrator when designated one, whatever it needs; Needs you when something is asked of
-  /// the operator; Working while a chat runs; else Idle.
+  /// the operator; Working while a chat runs or a repair is about to; else Idle.
   public var group: SessionGroup {
     if isOrchestrator { return .orchestrator }
     if need != nil { return .needs }
-    return hasActiveChat ? .working : .idle
+    return countsAsWorking ? .working : .idle
   }
+
+  /// A repair starts on it by itself (attention.FixingSoonLabel).
+  public var isFixingSoon: Bool { attention.kind == .inProgress && attention.progressLabel == "fixing soon" }
+
+  /// Its work goes on without the person: a chat runs, or a repair is about to start one.
+  public var countsAsWorking: Bool { hasActiveChat || isFixingSoon }
 
   /// Size bucket by changed lines: under 300, up to 1,000, over 1,000.
   public var sizeBucket: String? {

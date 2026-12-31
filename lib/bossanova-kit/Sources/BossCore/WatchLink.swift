@@ -31,7 +31,7 @@ public struct WatchState: Codable, Sendable, Equatable {
   public static func sorted(_ sessions: [Session]) -> (needs: [Session], working: [Session]) {
     let newestFirst = SessionGrouping.sorted(SessionGrouping.listed(sessions), by: .createdNewest)
     return (
-      SessionGrouping.sorted(newestFirst.filter { $0.group == .needs }, by: .quickest), newestFirst.filter { $0.group == .working }
+      SessionGrouping.sorted(newestFirst.filter { $0.group == .needs }, by: .quickest), newestFirst.filter { $0.group == .working && $0.hasActiveChat }
     )
   }
 

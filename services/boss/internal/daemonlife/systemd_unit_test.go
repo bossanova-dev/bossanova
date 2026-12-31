@@ -150,6 +150,11 @@ func TestRestartAfterHomebrewUpgradeStartsTheNewDaemonAndKeepsChats(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
+	for _, want := range []string{"OOMPolicy=continue", "CPUWeight=1000"} {
+		if strings.Count(string(unit), "\n"+want+"\n") != 1 {
+			t.Errorf("unit = %s\nwant one %s, so busy chats cannot starve or stop the daemon", unit, want)
+		}
+	}
 	if got, _ := unitEnvironmentPath(string(unit)); got != "/only/in/the/install/shell:/usr/bin" {
 		t.Errorf("unit PATH = %q; a restart must keep the PATH the install recorded", got)
 	}
@@ -247,7 +252,7 @@ func TestRestartLeavesTheOperatorsOwnUnitChoicesAlone(t *testing.T) {
 	if err := os.WriteFile(bossd, nil, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	unit := "[Service]\nExecStart=" + bossd + "\nKillMode=mixed\n"
+	unit := "[Service]\nExecStart=" + bossd + "\nKillMode=mixed\nOOMPolicy=stop\nCPUWeight=50\n"
 	path := writeUnit(t, ServiceName, unit)
 	original := runSystemctl
 	t.Cleanup(func() { runSystemctl = original })
@@ -324,5 +329,8 @@ func TestInstallWritesAUnitThatSurvivesTheNextUpgrade(t *testing.T) {
 	}
 	if !strings.Contains(systemd.loaded[ServiceName], "\nKillMode=process\n") {
 		t.Errorf("installed unit would kill running chats on restart:\n%s", systemd.loaded[ServiceName])
+	}
+	if unit := systemd.loaded[ServiceName]; addMissingDirectives(unit) != unit {
+		t.Errorf("a fresh install lacks a line that a restart would add:\n%s", unit)
 	}
 }

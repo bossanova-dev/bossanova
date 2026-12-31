@@ -30,7 +30,7 @@ var processExecutable = func(pid int) (string, error) {
 func refreshBossdUnit() {
 	path, err := platformServicePath()
 	if err == nil {
-		err = refreshUnit(path, func(unit string) string { return keepChatsOnStop(stableExecStart(unit)) })
+		err = refreshUnit(path, func(unit string) string { return addMissingDirectives(stableExecStart(unit)) })
 	}
 	if err != nil {
 		warnUnitRefreshFailed(ServiceName, err)
@@ -94,12 +94,20 @@ func execStartBinary(unit string) string {
 	return ""
 }
 
-// keepChatsOnStop adds KillMode=process, leaving a KillMode the operator chose.
-func keepChatsOnStop(unit string) string {
-	if strings.Contains(unit, "\nKillMode=") {
-		return unit
+// chatSafetyDirectives are the [Service] lines a unit installed by an older boss
+// may lack; unitTemplate says what each is for.
+var chatSafetyDirectives = []string{"KillMode=process", "OOMPolicy=continue", "CPUWeight=1000"}
+
+// addMissingDirectives adds chatSafetyDirectives, leaving any the operator chose.
+func addMissingDirectives(unit string) string {
+	var missing strings.Builder
+	for _, directive := range chatSafetyDirectives {
+		name, _, _ := strings.Cut(directive, "=")
+		if !strings.Contains(unit, "\n"+name+"=") {
+			missing.WriteString(directive + "\n")
+		}
 	}
-	return strings.Replace(unit, "[Service]\n", "[Service]\nKillMode=process\n", 1)
+	return strings.Replace(unit, "[Service]\n", "[Service]\n"+missing.String(), 1)
 }
 
 // restartOutdatedMcp moves a running MCP server onto the installed binary after

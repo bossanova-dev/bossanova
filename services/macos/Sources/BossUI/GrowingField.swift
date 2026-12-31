@@ -38,10 +38,13 @@ struct GrowingField: NSViewRepresentable {
     field.lines = lines
     field.placeholderAttributedString = NSAttributedString(
       string: prompt, attributes: [.font: NSFont.systemFont(ofSize: size), .foregroundColor: Token.appKit(promptColor)])
-    guard field.stringValue != text else { return }
+    // Words an input method is composing are not in `text` yet, and writing over them ends the
+    // composition, so that the Return meant for the input method submits.
+    let editor = field.currentEditor() as? NSTextView
+    guard editor?.hasMarkedText() != true, field.stringValue != text else { return }
     field.stringValue = text
     // Words put there from elsewhere, as a quote is, are typed on from their end.
-    field.currentEditor()?.selectedRange = NSRange(location: (text as NSString).length, length: 0)
+    editor?.selectedRange = NSRange(location: (text as NSString).length, length: 0)
   }
 
   func sizeThatFits(_ proposal: ProposedViewSize, nsView field: Field, context: Context) -> CGSize? {

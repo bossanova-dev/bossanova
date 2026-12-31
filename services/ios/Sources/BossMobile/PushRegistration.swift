@@ -67,7 +67,8 @@ public final class PushRegistration: NSObject {
 
   init(model: AppModel, system: System, cards: any LiveStatus.Cards = SystemCards(), isSignedIn: @escaping @MainActor () -> Bool) {
     self.model = model
-    live = LiveStatus(model: model, cards: cards, isSandbox: Self.isSandbox)
+    live = LiveStatus(
+      model: model, cards: cards, isSandbox: Self.isSandbox, isWanted: { isSignedIn() && model.notifyWhenNeeded && model.showsLiveStatus })
     self.system = system
     self.isSignedIn = isSignedIn
   }
@@ -176,6 +177,11 @@ public final class PushRegistration: NSObject {
       Task { @MainActor in done() }
     }
   }
+
+  /// The push that takes the number off the app's icon.
+  public static func saysNothingNeedsYou(_ info: [AnyHashable: Any]) -> Bool { (info["aps"] as? [String: Any])?["badge"] as? Int == 0 }
+
+  public func endCard() async { await live.nothingNeedsYou() }
 
   /// Opens what a notification is about: the devices for one that was let in, a question on the chat that asked it, anything else where
   /// its session opens.

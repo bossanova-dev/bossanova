@@ -4,7 +4,8 @@
 # Signs the app `make macos-release` built, on Linux with rcodesign (.github/workflows/sign-macos-app.yml).
 # First it puts in boss, bossd and the plugins from the release's own darwin binaries, so the app runs the
 # code Homebrew installs. The tmux and git that build-tmux.sh and
-# build-git.sh made on the Mac stay, and are signed here.
+# build-git.sh made on the Mac stay, and are signed here, as is Sentry's framework, which arrives with
+# Sentry's own signature: the app opens a framework only when both have the same team.
 set -euo pipefail
 
 fail() {
@@ -15,7 +16,7 @@ fail() {
 app=$1 binaries=$2 p12=$3 password=$4
 repo=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 [ -f "$app/Contents/Info.plist" ] || fail "$app is not an app"
-[ ! -d "$app/Contents/Frameworks" ] || fail "the app carries frameworks, which this script does not sign"
+[ "$(ls "$app/Contents/Frameworks")" = Sentry.framework ] || fail "the app carries other frameworks than Sentry's"
 
 for sum in "$binaries"/*.sha256; do
   (cd "$binaries" && sha256sum --check --strict --quiet "$(basename "$sum")") || fail "$sum does not match"

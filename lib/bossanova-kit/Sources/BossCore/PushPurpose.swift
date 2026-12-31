@@ -4,4 +4,6 @@ public enum PushPurpose: Sendable {
   case notification
   /// Updates to one Lock Screen card.
   case liveStatus
+  /// Starting such a card while the app is closed.
+  case liveStatusStart
 }

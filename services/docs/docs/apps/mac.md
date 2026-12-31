@@ -61,7 +61,11 @@ Press **⌘,**. The first group is about you: **Preferences**, **Profile**, **No
 
 ## Without an account {#local}
 
-You don't have to sign in. Without an account the app works with this Mac only, and nothing is sent to Bossanova. Sign in to add your iPhone, the web app, other computers or an organization.
+You don't have to sign in. Without an account the app works with this Mac only, and nothing is sent to Bossanova except [crash reports](#crashes), which you can turn off. Sign in to add your iPhone, the web app, other computers or an organization.
+
+## Crash reports {#crashes}
+
+If the app crashes or freezes, it reports where in the code, what the system says went wrong, the Mac's model and the versions, and never anything you see or type. Turn that off with **Send crash reports** in **Settings**, **Preferences**.
 
 ## Keyboard {#keyboard}
 

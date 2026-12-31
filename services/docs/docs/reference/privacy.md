@@ -4,7 +4,7 @@ description: What stays on your computer, what reaches our server, what we can r
 slug: /reference/privacy
 ---
 
-- **Without an account, nothing reaches us.**
+- **Without an account, nothing reaches us** but [crash reports from the apps](#apps), which you can turn off.
 - **With an account,** your chats, terminals, prompts and titles are encrypted on your computer. Only your approved devices can read them.
 - **Your code isn't uploaded.** Pieces of it are in chats and review pages, which are encrypted.
 - **Agents talk to their own provider.** Claude Code talks to Anthropic and Codex to OpenAI, directly from your computer.
@@ -51,7 +51,7 @@ The link also passes through our server, together with a short summary that can 
 
 ## The apps {#apps}
 
-- **The iPhone app** sends a report when it crashes: where in our code, the model of the phone and the versions. It has no content and no name. Turn it off under **Settings**, **Preferences**, **Send crash reports**.
+- **The iPhone app and the Mac app** send a report when they crash or freeze, also without an account: where in our code, what the system says went wrong, the model of the device and the versions. Text in quotes, addresses and file paths are taken out first. It has no content and no name. Turn it off under **Settings**, **Preferences**, **Send crash reports**.
 - **The web app** uses no analytics apart from Cloudflare's count of page loads. A cookie remembers how you first found us.
 
 ### The terminal app and the service {#telemetry}
@@ -104,7 +104,7 @@ Nothing goes to such a company unless you add the account and choose it.
 
 ## Send nothing {#off}
 
-`boss logout` is enough. To make sure that a computer never connects, even if somebody signs in, set [`BOSSD_ORCHESTRATOR_URL`](/reference/environment#service) to an empty value. Everything on that computer still works.
+`boss logout` is enough for the computer. In the Mac app, also turn off **Send crash reports** under **Settings**, **Preferences**. To make sure that a computer never connects, even if somebody signs in, set [`BOSSD_ORCHESTRATOR_URL`](/reference/environment#service) to an empty value. Everything on that computer still works.
 
 ## Delete your account {#delete}
 

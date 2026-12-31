@@ -1592,12 +1592,6 @@ func (c *Client) SendMessageWithModal(ctx context.Context, sessionName, text str
 // mutate tmux state.
 type SendHooks = domain.SendHooks
 
-// SendMessageWithHooks is SendMessageWithModal with the caller's SendHooks
-// bound to this one delivery.
-func (c *Client) SendMessageWithHooks(ctx context.Context, sessionName, text string, submit bool, readyMarker string, detector ModalDetector, hooks SendHooks) error {
-	return c.sendMessageWithDeliveryHooks(ctx, sessionName, text, submit, readyMarker, detector, hooks)
-}
-
 // typesLine reports whether a single-line payload is typed rather than
 // pasted: always for an agent that does not take pasted free text, and for
 // Claude only a slash command, which prose never is.

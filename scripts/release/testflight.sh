@@ -8,7 +8,7 @@
 #   ASC_API_ISSUER_ID   the key's issuer
 #   ASC_API_KEY_PATH    the .p8 file, kept outside the repository
 # SENTRY_AUTH_TOKEN, an organization token, lets it send Sentry the symbols that name the functions in
-# an iPhone crash report.
+# a crash report (sentry-symbols.sh).
 # APPLE_TEAM_ID overrides the team that owns dev.bossanova.ios. The version is that of the latest
 # production release, the same as the downloaded Mac app's, unless MARKETING_VERSION names another.
 # The build number is the commit count, so each upload must come from a later commit than the last.
@@ -60,20 +60,7 @@ xcodebuild -project "$project" -scheme "$scheme" -configuration Release -destina
   -archivePath "$archive" -derivedDataPath "$work/derived" \
   -packageAuthorizationProvider netrc -skipMacroValidation -skipPackagePluginValidation -quiet "${settings[@]}" archive
 
-# Without this build's symbols Sentry shows an iPhone crash as bare addresses, and they cannot be made
-# again later, so a build whose upload did not work leaves them behind.
-if [ "$1" = ios ]; then
-  symbols="$archive/dSYMs"
-  if [ -n "${SENTRY_AUTH_TOKEN:-}" ] && npx --yes @sentry/cli@3.8.4 --url https://de.sentry.io debug-files upload \
-    --org bossanova --project bossanova-ios "$symbols"; then
-    echo "testflight: Sentry has this build's symbols"
-  else
-    kept="$HOME/Library/Developer/Bossanova/symbols/$version-$(git rev-list --count HEAD)"
-    mkdir -p "$kept"
-    cp -R "$symbols/." "$kept/"
-    echo "testflight: Sentry did not get this build's symbols; they are in $kept" >&2
-  fi
-fi
+scripts/release/sentry-symbols.sh "bossanova-$1" "$archive/dSYMs" "$version-$(git rev-list --count HEAD)"
 
 # The export keeps the entitlements it finds in the app, and an unsigned app has none.
 app="$archive/Products/Applications/Bossanova.app"

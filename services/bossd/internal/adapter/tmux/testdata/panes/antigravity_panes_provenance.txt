@@ -3,4 +3,6 @@ slash_menu: 160x40 pane after one turn ("Reply with the single word ok."), "/age
 approval_modal, idle_after_turn, paste_multiline_stuck: 200x50 pane, the "Create a file named
 hello.txt" turn: the approval menu before an answer, the idle pane after the turn, and the
 three-line prompt bracket-pasted before Enter.
-Scrubbed: the account email is replaced with operator@example.com; nothing else edited.
+unknown_command: agy 1.6.7, 100x30 pane, "/nosuchcommand" entered right after the start.
+Scrubbed: the account email is replaced with operator@example.com, and in
+unknown_command the folder with /home/operator/repo; nothing else edited.

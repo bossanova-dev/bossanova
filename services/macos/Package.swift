@@ -44,6 +44,7 @@ let package = Package(
         .product(name: "BossApp", package: "bossanova-kit"),
         .product(name: "BossClient", package: "bossanova-kit"),
         .product(name: "BossCore", package: "bossanova-kit"),
+        .product(name: "BossCrash", package: "bossanova-kit"),
         .product(name: "BossCrypto", package: "bossanova-kit"),
         .product(name: "BossNotice", package: "bossanova-kit"),
         .product(name: "Sharing", package: "swift-sharing"),

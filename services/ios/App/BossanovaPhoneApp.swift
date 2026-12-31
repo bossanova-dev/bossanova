@@ -1,6 +1,7 @@
 import BossApp
 import BossClient
 import BossCore
+import BossCrash
 import BossMobile
 import Dependencies
 import SwiftUI
@@ -18,8 +19,12 @@ final class PhoneAppDelegate: NSObject, UIApplicationDelegate {
     _ application: UIApplication, didReceiveRemoteNotification info: [AnyHashable: Any],
     fetchCompletionHandler done: @escaping (UIBackgroundFetchResult) -> Void
   ) {
-    guard let gone = info[PushRegistration.goneKey] as? String else { return done(.noData) }
-    PushRegistration.takeBack(gone) { done(.newData) }
+    if let gone = info[PushRegistration.goneKey] as? String { return PushRegistration.takeBack(gone) { done(.newData) } }
+    guard let push, PushRegistration.saysNothingNeedsYou(info), application.applicationState == .background else { return done(.noData) }
+    Task {
+      await push.endCard()
+      done(.newData)
+    }
   }
 }
 

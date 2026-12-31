@@ -54,9 +54,9 @@ struct PickPanel: View {
       FilterSearchField(placeholder: placeholder, label: placeholder, text: $query)
         .focused($isFocused)
         .onChange(of: query) { highlight = -1 }
-        .onKeyPress(.downArrow) { move(by: 1, count: rows.count) }
-        .onKeyPress(.upArrow) { move(by: -1, count: rows.count) }
-        .onKeyPress(.return) {
+        .onFieldKey(.downArrow) { move(by: 1, count: rows.count) }
+        .onFieldKey(.upArrow) { move(by: -1, count: rows.count) }
+        .onFieldKey(.return) {
           let at = highlight >= 0 ? highlight : (rows.firstIndex(where: \.isEnabled) ?? -1)
           guard rows.indices.contains(at), rows[at].isEnabled else { return .ignored }
           pick(rows[at].value)

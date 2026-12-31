@@ -64,13 +64,13 @@ func theIconCountsWhatNeedsThePerson() async {
     await push.refresh()
     #expect(!phone.lacksBadge)
 
-    await push.changed(LiveCard(needs: 18, working: 1, rows: []))
+    await push.changed(LiveCard(needs: 18, rows: []))
     await push.changed(nil)
     #expect(phone.badges == [18])
 
     model.notifyWhenNeeded = false
     await push.refresh()
-    await push.changed(LiveCard(needs: 17, working: 1, rows: []))
+    await push.changed(LiveCard(needs: 17, rows: []))
     #expect(phone.badges == [18, 0])
     model.notifyWhenNeeded = true
   }

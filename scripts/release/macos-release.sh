@@ -17,7 +17,8 @@
 # fetches production, checks out its latest release tag, builds it, and always switches back and
 # restores the stash, even when a step fails.
 #
-# Needs: Xcode, and gh signed in with write access to both repositories.
+# Needs: Xcode, and gh signed in with write access to both repositories. SENTRY_AUTH_TOKEN, an
+# organization token, lets it send Sentry the app's symbols (sentry-symbols.sh).
 set -euo pipefail
 
 PRIVATE_REPO=recurser/bossanova
@@ -93,6 +94,8 @@ xcodebuild -project services/macos/Bossanova.xcodeproj -scheme Bossanova -config
   ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO \
   MARKETING_VERSION="${version#v}" CURRENT_PROJECT_VERSION="$(git rev-list --count HEAD)" \
   BOSS_HELPERS_DIR="$work/none" build
+# Signing leaves the identity Sentry finds the symbols by as it is.
+scripts/release/sentry-symbols.sh bossanova-macos "$work/derived/Build/Products/Release" "${version#v}-$(git rev-list --count HEAD)"
 contents="$work/derived/Build/Products/Release/Bossanova.app/Contents"
 mkdir -p "$contents/Helpers"
 cp "$work/tmux" "$work"/git/bin/* "$contents/Helpers/"
@@ -125,7 +128,7 @@ mv "$work/signed/Bossanova.zip" "$zip"
 ditto -x -k "$zip" "$work/check"
 app="$work/check/Bossanova.app"
 codesign --verify --deep --strict --all-architectures --verbose=2 "$app"
-for code in "$app" "$app"/Contents/Helpers/boss "$app"/Contents/Helpers/bossd "$app"/Contents/Helpers/tmux "$app"/Contents/Helpers/git* "$app"/Contents/Helpers/plugins/*; do
+for code in "$app" "$app"/Contents/Frameworks/* "$app"/Contents/Helpers/boss "$app"/Contents/Helpers/bossd "$app"/Contents/Helpers/tmux "$app"/Contents/Helpers/git* "$app"/Contents/Helpers/plugins/*; do
   # Read it all before matching: grep -q closing the pipe early would fail codesign under pipefail.
   details=$(codesign -dvv "$code" 2>&1)
   grep -q "^TeamIdentifier=$TEAM$" <<<"$details" || fail "${code#"$work/check/"} is not signed by team $TEAM"

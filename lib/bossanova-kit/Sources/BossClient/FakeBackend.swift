@@ -776,7 +776,7 @@ public final class FakeBackend: BossBackend, Sendable {
   }
 
   public func registerPushDevice(token: String, isSandbox: Bool, purpose: PushPurpose) async throws {
-    record("push on \(token)\(isSandbox ? " sandbox" : "")\(purpose == .liveStatus ? " live" : "")")
+    record("push on \(token)\(isSandbox ? " sandbox" : "")\(purpose == .liveStatus ? " live" : purpose == .liveStatusStart ? " live start" : "")")
   }
 
   public func unregisterPushDevice(token: String) async throws { record("push off \(token)") }

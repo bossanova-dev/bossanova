@@ -12,8 +12,7 @@ public struct LiveCardAttributes: ActivityAttributes {
   public init(startedAt: Date) { self.startedAt = startedAt }
 }
 
-/// The Lock Screen card: how many sessions need the person, how many are working, and the first few
-/// by name. Tapping a session opens it.
+/// The Lock Screen card: how many sessions need the person, and the first few by name. Tapping a session opens it.
 public struct LiveCardView: View {
   let card: LiveCard
   let isStale: Bool
@@ -30,7 +29,7 @@ public struct LiveCardView: View {
         BrandMark().frame(width: 22, height: 22).clipShape(.rect(cornerRadius: Scale.rSm)).accessibilityHidden(true)
         Text(card.needsWords).font(Font.subheadline.weight(.semibold)).foregroundStyle(Palette.title)
         Spacer(minLength: Scale.sp8)
-        Text(isStale ? "May be out of date" : card.workingWords).font(Font.footnote).foregroundStyle(Palette.secondary)
+        if isStale { Text("May be out of date").font(Font.footnote).foregroundStyle(Palette.secondary) }
       }
       ForEach(card.rows) { row in
         if let link = LiveCard.link(to: row.id) { Link(destination: link) { LiveCardRow(row: row, title: title(row.id)) } }
@@ -46,7 +45,7 @@ struct LiveCardRow: View {
 
   var body: some View {
     HStack(spacing: Scale.sp8) {
-      StatusGlyph(kind: row.sessionNeed?.glyph ?? .working)
+      StatusGlyph(kind: row.sessionNeed?.glyph ?? .answer)
       Text(title ?? "A session").font(Font.footnote).foregroundStyle(Palette.body).lineLimit(1)
       Spacer(minLength: Scale.sp8)
       Text(row.label).font(Font.caption).foregroundStyle(Palette.secondary)
@@ -55,22 +54,23 @@ struct LiveCardRow: View {
   }
 }
 
-/// One of the Dynamic Island's two numbers.
+/// How many sessions need the person, in the Dynamic Island: the sign on one side of the camera and
+/// the number on the other, or both together where there is only one place.
 public struct LiveCardCount: View {
-  let glyph: StatusGlyph.Kind
-  let count: Int
-  let words: String
+  public enum Part { case sign, number, both }
+  let card: LiveCard
+  let part: Part
 
-  public static func needs(_ card: LiveCard) -> LiveCardCount { .init(glyph: .answer, count: card.needs, words: card.needsWords) }
-  public static func working(_ card: LiveCard) -> LiveCardCount { .init(glyph: .working, count: card.working, words: card.workingWords) }
+  public init(_ card: LiveCard, _ part: Part) { (self.card, self.part) = (card, part) }
 
   public var body: some View {
     HStack(spacing: Scale.sp4) {
-      StatusGlyph(kind: glyph)
-      Text("\(count)").font(Font.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Palette.title)
+      if part != .number { StatusGlyph(kind: .answer) }
+      if part != .sign { Text("\(card.needs)").font(Font.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Palette.title) }
     }
     .accessibilityElement(children: .ignore)
-    .accessibilityLabel(words)
+    .accessibilityLabel(card.needsWords)
+    .accessibilityHidden(part == .sign)
   }
 }
 #endif

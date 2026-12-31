@@ -703,8 +703,11 @@ public nonisolated enum Bossanova_V1_PushPurpose: SwiftProtobuf.Enum, Swift.Case
   /// Notifications about sessions that need the person.
   case unspecified // = 0
 
-  /// The Lock Screen card that counts the person's sessions.
+  /// One Lock Screen card that names the sessions that need the person.
   case liveStatus // = 1
+
+  /// Starting such a card while the app is closed. One for each installation.
+  case liveStatusStart // = 2
   case UNRECOGNIZED(Int)
 
   public init() {
@@ -715,6 +718,7 @@ public nonisolated enum Bossanova_V1_PushPurpose: SwiftProtobuf.Enum, Swift.Case
     switch rawValue {
     case 0: self = .unspecified
     case 1: self = .liveStatus
+    case 2: self = .liveStatusStart
     default: self = .UNRECOGNIZED(rawValue)
     }
   }
@@ -723,6 +727,7 @@ public nonisolated enum Bossanova_V1_PushPurpose: SwiftProtobuf.Enum, Swift.Case
     switch self {
     case .unspecified: return 0
     case .liveStatus: return 1
+    case .liveStatusStart: return 2
     case .UNRECOGNIZED(let i): return i
     }
   }
@@ -731,6 +736,7 @@ public nonisolated enum Bossanova_V1_PushPurpose: SwiftProtobuf.Enum, Swift.Case
   public static let allCases: [Bossanova_V1_PushPurpose] = [
     .unspecified,
     .liveStatus,
+    .liveStatusStart,
   ]
 
 }
@@ -15507,7 +15513,7 @@ nonisolated extension Bossanova_V1_PushEnvironment: SwiftProtobuf._ProtoNameProv
 }
 
 nonisolated extension Bossanova_V1_PushPurpose: SwiftProtobuf._ProtoNameProviding {
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0PUSH_PURPOSE_UNSPECIFIED\0\u{1}PUSH_PURPOSE_LIVE_STATUS\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0PUSH_PURPOSE_UNSPECIFIED\0\u{1}PUSH_PURPOSE_LIVE_STATUS\0\u{1}PUSH_PURPOSE_LIVE_STATUS_START\0")
 }
 
 nonisolated extension Bossanova_V1_UserTheme: SwiftProtobuf._ProtoNameProviding {

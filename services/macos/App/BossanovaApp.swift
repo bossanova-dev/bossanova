@@ -1,5 +1,6 @@
 import AppKit
 import BossClient
+import BossCrash
 import BossDaemon
 import BossUI
 import BossUpdate
@@ -32,11 +33,13 @@ struct BossanovaApp: App {
   static let launchesInBackground = ProcessInfo.processInfo.environment["BOSS_LAUNCH_IN_BACKGROUND"] == "1"
 
   init() {
+    // UI tests and demos run against the fixed preview world with a pinned clock.
+    let fake = ProcessInfo.processInfo.environment["BOSS_FAKE_BACKEND"] != nil
+    // First, so that a crash in anything below is reported too.
+    if !fake { MainActor.assumeIsolated { CrashReports.start() } }
     KeychainScope.neverAsk()
     if Self.launchesInBackground { MainActor.assumeIsolated { _ = NSApplication.shared.setActivationPolicy(.accessory) } }
     MainActor.assumeIsolated { Palette.paintWindowGrounds() }
-    // UI tests and demos run against the fixed preview world with a pinned clock.
-    let fake = ProcessInfo.processInfo.environment["BOSS_FAKE_BACKEND"] != nil
     isFake = fake
     if !fake { MainActor.assumeIsolated { LookedAt.shared = LookedAt(.standard) } }
     let account = MainActor.assumeIsolated {

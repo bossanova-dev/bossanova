@@ -53,6 +53,14 @@ views that change under Increase Contrast read beside `colorSchemeContrast`.
 To add a screen, add a `NativeScreen` case: the screenshot driver will not compile until it can
 draw it. Then run `make macos-screens` and name the screen in its feature's `macos:` list.
 
+## Crash reports
+
+A crash or a freeze is reported to Sentry (`BossCrash` in BossanovaKit, shared with the iPhone app),
+without anything from a session: the place in the code, the Mac's model and the versions. Never add
+what a person sees or types to a report. "Send crash reports" in Preferences turns it off. A debug
+build reports nothing unless `BOSS_CRASH_REPORTS=1` is in its environment, and the preview world never
+does. Bundled `bossd` and `boss` have settings of their own.
+
 ## Design
 
 The layout follows the web app: a breadcrumb row and view tabs at the top of each pane, the open

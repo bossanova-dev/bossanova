@@ -75,9 +75,7 @@ struct ReplyBox: View {
         .focused(focus)
         .background { if takesStrayTyping { ReplyBoxMark() } }
         .startsLineOnShiftReturn()
-        .onKeyPress(.escape) {
-          // An input method's own Escape takes back what it is composing, and no more.
-          if fieldEditor()?.hasMarkedText() == true { return .ignored }
+        .onFieldKey(.escape) {
           // Focus moves once: unfocusing the box as well as focusing the list leaves it on nothing.
           if let leave { leave() } else { focus.wrappedValue = false }
           return .handled
@@ -146,6 +144,12 @@ struct ReplyBox: View {
 }
 
 extension View {
+  /// A key of the text field this is on, except while an input method composes in it: Return and the
+  /// arrows then pick a candidate, and Escape takes back what is composed.
+  func onFieldKey(_ key: KeyEquivalent, perform action: @escaping () -> KeyPress.Result) -> some View {
+    onKeyPress(key) { fieldEditor()?.hasMarkedText() == true ? .ignored : action() }
+  }
+
   /// Shift-Return starts a line at the cursor, as on the web. A multi-line field's editor turns it
   /// into the same insert-newline command as Return, which SwiftUI answers with `onSubmit`, so the
   /// key is answered here first; Option-Return already reaches the editor as a line break. The key

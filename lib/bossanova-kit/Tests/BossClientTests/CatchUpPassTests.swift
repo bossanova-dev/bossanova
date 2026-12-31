@@ -100,6 +100,22 @@ import Testing
     }
   }
 
+  @Test("Mark ready takes the draft out of draft once, however often it is pressed @sessions.AC568004") @MainActor
+  func markReadyMarksOnce() async throws {
+    let fake = FakeBackend.preview()
+    try await withDependencies { $0.backend = BackendRouter(fake) } operation: {
+      let model = AppModel()
+      let fix = try #require(fake.world.sessions.first { $0.id == "s-fix" })
+      let number = try #require(fix.prNumber)
+      model.perform(.markReady, on: fix)
+      #expect(!model.canPerform(.markReady, on: fix))
+      model.perform(.markReady, on: fix)
+      for _ in 0..<200 where model.banner == nil { try await Task.sleep(for: .milliseconds(10)) }
+      #expect(model.banner?.text == "#\(number) is ready for review")
+      #expect(fake.calls.filter { $0.hasPrefix("markReady ") } == ["markReady s-fix"])
+    }
+  }
+
   @Test @MainActor func answeringMergingAndSendingBackMoveThePassOn() async throws {
     let fake = FakeBackend.preview()
     let router = BackendRouter(fake)

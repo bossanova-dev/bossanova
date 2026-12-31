@@ -698,6 +698,13 @@ service OrchestratorService {
     option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
     option (bossanova.v1.permission) = "sessions:write";
   }
+  // ProxyMarkDraftReady forwards DaemonService.MarkDraftReady to the owning daemon.
+  // It needs sessions:merge because a ready PR may be reviewed and merged unattended.
+  rpc ProxyMarkDraftReady(ProxyMarkDraftReadyRequest) returns (ProxyMarkDraftReadyResponse) {
+    option (bossanova.v1.authz_level) = AUTHZ_LEVEL_ORG_MEMBER;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_FREE_RELAY;
+    option (bossanova.v1.permission) = "sessions:merge";
+  }
   // ProxyOperatorMergeSession forwards DaemonService.OperatorMergeSession to the owning daemon.
   rpc ProxyOperatorMergeSession(ProxyOperatorMergeSessionRequest) returns (ProxyOperatorMergeSessionResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_ORG_MEMBER;
@@ -5489,6 +5496,8 @@ message ProxyDismissSessionAlertRequest { string id = 1; string alert_key = 2; }
 message ProxyDismissSessionAlertResponse { Session session = 1; }
 message ProxyResumeSessionRunRequest { string id = 1; }
 message ProxyResumeSessionRunResponse { Session session = 1; }
+message ProxyMarkDraftReadyRequest { string id = 1; }
+message ProxyMarkDraftReadyResponse {}
 
 // ProxyOperatorMergeSession mirrors OperatorMergeSession's request and response
 // field for field. Additive, so no version bump:

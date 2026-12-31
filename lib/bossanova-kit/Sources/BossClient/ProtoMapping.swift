@@ -89,6 +89,7 @@ extension AskFactAction {
     case .merge: self = .merge
     case .resume: self = .resume
     case .openChat: self = .openChat
+    case .markReady: self = .markReady
     default: return nil
     }
   }

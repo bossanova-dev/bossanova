@@ -82,3 +82,29 @@ func TestFinalizeSession_OnceReadyPreservesDraft_Sessions_AC218002(t *testing.T)
 		})
 	}
 }
+
+// A repository that does not let Bossanova mark drafts ready keeps its draft at
+// the end of a run too, not only when checks pass.
+func TestFinalizeSession_LeavesDraftWhereMarkingReadyIsOff_Sessions_AC568402(t *testing.T) {
+	sessions, repos := newMockSessionStore(), newMockRepoStore()
+	wt := &mockWorktreeManager{commitSubjects: []string{"feat(x): real change"}, hasDiffAgainstBase: true, hasDiffAgainstBaseOK: true}
+	vp := newMockVCSProvider()
+	vp.nextOpenPRs = []vcs.PRSummary{{Number: 93, HeadBranch: "real-change", State: vcs.PRStateOpen}}
+	repos.repos["repo-1"] = &models.Repo{ID: "repo-1", LocalPath: "/tmp/repo-main", OriginURL: "git@github.com:owner/repo.git"}
+	sessions.sessions["sess-1"] = &models.Session{
+		ID: "sess-1", RepoID: "repo-1", WorktreePath: "/tmp/wt-sess1", BranchName: "real-change", BaseBranch: "main", State: machine.ImplementingPlan,
+	}
+
+	lc := newFinalizeChatLifecycle(t, sessions, repos, &recordingAgentChatStore{}, &recordingCronJobStore{}, wt, vp, zerolog.Nop())
+	res, err := lc.FinalizeSession(context.Background(), "sess-1")
+	if err != nil || res.Outcome != domain.CronJobOutcomePRCreated {
+		t.Fatalf("FinalizeSession = %+v, %v; want %q", res, err, domain.CronJobOutcomePRCreated)
+	}
+	if len(vp.markReadyCalls) != 0 {
+		t.Fatalf("MarkReadyForReview calls = %v, want none", vp.markReadyCalls)
+	}
+	// Repair looks after a draft only while its session is on the way to ready.
+	if got := sessions.sessions["sess-1"].State; got != machine.AwaitingChecks {
+		t.Fatalf("state = %v, want %v", got, machine.AwaitingChecks)
+	}
+}

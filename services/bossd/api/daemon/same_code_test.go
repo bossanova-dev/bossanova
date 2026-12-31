@@ -25,6 +25,12 @@ type sameCodeWorld struct {
 	srv  *Server
 	repo *models.Repo
 	told []string
+	// reviewed is the pull request somebody reviewed.
+	reviewed int
+}
+
+func (w *sameCodeWorld) IsReviewed(_ context.Context, _ string, pr int) (bool, error) {
+	return pr == w.reviewed, nil
 }
 
 func (w *sameCodeWorld) OwnWork(_ context.Context, _, branch, _ string) (samecode.Work, error) {
@@ -57,6 +63,7 @@ func newSameCodeWorld(t *testing.T) *sameCodeWorld {
 	w.sessions["b"].CreatedAt = w.sessions["a"].CreatedAt.Add(time.Hour)
 	srv.agentChats = &chatPerSession{}
 	srv.SetSameCode(w, noPairs{})
+	srv.provider = w
 	srv.tellAgent = func(_ context.Context, chat, text string) bool {
 		w.told = append(w.told, chat+": "+text)
 		return true
@@ -178,6 +185,43 @@ func TestSameCode_Unattended_Sessions_AC559905(t *testing.T) {
 	w.assertTold(t, "b: the two conflict")
 	if want := []string{"move b main>a", "move b main>a", "move b main>a"}; !slices.Equal(w.did, want) {
 		t.Errorf("did %q; want one try for each new commit", w.did)
+	}
+}
+
+// Moving a reviewed pull request changes the commits the review is about, so it
+// waits for a person, also when the review comes after the decision.
+func TestSameCode_ReviewedWaitsForAPerson_Sessions_AC568401(t *testing.T) {
+	for name, isLate := range map[string]bool{"reviewed before": false, "reviewed while the move waits": true} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				w := newSameCodeWorld(t)
+				w.sessions["b"].IsTmuxUnattended = true
+				if isLate {
+					w.srv.keepSameCode(t.Context(), w.repo)
+					w.assertTold(t, "b: stack-on", "a: Push once your change")
+				}
+				w.reviewed = 2
+				if isLate {
+					// Its agent is done too, so nothing would find the pair again.
+					w.at("b", pb.ChatStatus_CHAT_STATUS_IDLE)
+				}
+				w.srv.keepSameCode(t.Context(), w.repo)
+				w.srv.keepSameCode(t.Context(), w.repo)
+				w.assertDid(t)
+				w.assertTold(t)
+				if got := w.served(t); got.GetState() != pb.SameCodeState_SAME_CODE_STATE_FOUND {
+					t.Fatalf("served %v; want it left to a person", got)
+				}
+
+				if err := w.decide(t, false); err != nil {
+					t.Fatal(err)
+				}
+				synctest.Wait()
+				w.at("b", pb.ChatStatus_CHAT_STATUS_IDLE)
+				w.srv.keepSameCode(t.Context(), w.repo)
+				w.assertDid(t, "move b main>a", "base #2 a", "link #2 on #1")
+			})
+		})
 	}
 }
 

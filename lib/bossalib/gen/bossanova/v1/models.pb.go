@@ -1697,6 +1697,9 @@ const (
 	AttentionAction_ATTENTION_ACTION_TRACKER AttentionAction = 10
 	// Open the review page (proof_url), served from 2026-11-01.
 	AttentionAction_ATTENTION_ACTION_PROOF AttentionAction = 11
+	// Take the session's draft PR out of draft (MarkDraftReady). Additive: a
+	// client that predates it shows the row's other actions.
+	AttentionAction_ATTENTION_ACTION_MARK_READY AttentionAction = 12
 )
 
 // Enum value maps for AttentionAction.
@@ -1714,6 +1717,7 @@ var (
 		9:  "ATTENTION_ACTION_MERGE",
 		10: "ATTENTION_ACTION_TRACKER",
 		11: "ATTENTION_ACTION_PROOF",
+		12: "ATTENTION_ACTION_MARK_READY",
 	}
 	AttentionAction_value = map[string]int32{
 		"ATTENTION_ACTION_UNSPECIFIED": 0,
@@ -1728,6 +1732,7 @@ var (
 		"ATTENTION_ACTION_MERGE":       9,
 		"ATTENTION_ACTION_TRACKER":     10,
 		"ATTENTION_ACTION_PROOF":       11,
+		"ATTENTION_ACTION_MARK_READY":  12,
 	}
 )
 
@@ -8615,7 +8620,8 @@ type SessionAttention struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Kind  AttentionKind          `protobuf:"varint,1,opt,name=kind,proto3,enum=bossanova.v1.AttentionKind" json:"kind,omitempty"`
 	// One human sentence saying what to do, e.g. "Review the migration, then
-	// approve". Empty for IN_PROGRESS and DONE.
+	// approve". Empty for DONE, and for IN_PROGRESS unless something is about to
+	// start by itself.
 	Sentence string `protobuf:"bytes,2,opt,name=sentence,proto3" json:"sentence,omitempty"`
 	// The actions a client offers, in display order.
 	Actions []AttentionAction `protobuf:"varint,3,rep,packed,name=actions,proto3,enum=bossanova.v1.AttentionAction" json:"actions,omitempty"`
@@ -16454,7 +16460,7 @@ const file_bossanova_v1_models_proto_rawDesc = "" +
 	"\x15ATTENTION_KIND_REVIEW\x10\x03\x12\x18\n" +
 	"\x14ATTENTION_KIND_MERGE\x10\x04\x12\x1e\n" +
 	"\x1aATTENTION_KIND_IN_PROGRESS\x10\x05\x12\x17\n" +
-	"\x13ATTENTION_KIND_DONE\x10\x06*\xf8\x02\n" +
+	"\x13ATTENTION_KIND_DONE\x10\x06*\x99\x03\n" +
 	"\x0fAttentionAction\x12 \n" +
 	"\x1cATTENTION_ACTION_UNSPECIFIED\x10\x00\x12\x1b\n" +
 	"\x17ATTENTION_ACTION_RESUME\x10\x01\x12\x1c\n" +
@@ -16468,7 +16474,8 @@ const file_bossanova_v1_models_proto_rawDesc = "" +
 	"\x16ATTENTION_ACTION_MERGE\x10\t\x12\x1c\n" +
 	"\x18ATTENTION_ACTION_TRACKER\x10\n" +
 	"\x12\x1a\n" +
-	"\x16ATTENTION_ACTION_PROOF\x10\v*\xc9\x01\n" +
+	"\x16ATTENTION_ACTION_PROOF\x10\v\x12\x1f\n" +
+	"\x1bATTENTION_ACTION_MARK_READY\x10\f*\xc9\x01\n" +
 	"\x0fConfidenceLevel\x12 \n" +
 	"\x1cCONFIDENCE_LEVEL_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15CONFIDENCE_LEVEL_HIGH\x10\x01\x12\x1d\n" +

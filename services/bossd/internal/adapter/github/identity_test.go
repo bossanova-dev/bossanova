@@ -143,6 +143,7 @@ var routedInvocations = map[string]func(context.Context, *Provider){
 	"FindPRCommentsWithMarker": func(ctx context.Context, p *Provider) {
 		_, _ = p.FindPRCommentsWithMarker(ctx, testOrigin, 7, "<!-- m -->")
 	},
+	"IsReviewed":          func(ctx context.Context, p *Provider) { _, _ = p.IsReviewed(ctx, testOrigin, 7) },
 	"ListOpenPRs":         func(ctx context.Context, p *Provider) { _, _ = p.ListOpenPRs(ctx, testOrigin) },
 	"ListClosedPRs":       func(ctx context.Context, p *Provider) { _, _ = p.ListClosedPRs(ctx, testOrigin) },
 	"SearchPRsByTitleTag": func(ctx context.Context, p *Provider) { _, _ = p.SearchPRsByTitleTag(ctx, testOrigin, "BOS-1") },

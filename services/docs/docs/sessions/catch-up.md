@@ -45,6 +45,6 @@ It comes back earlier if something new happens. The bottom of the list says how 
 
 **Skip** only moves on. The card is there again next time.
 
-## Send back {#send-back}
+## Fix it {#send-back}
 
-**Send back** returns the work to the agent. Add a note that says what is wrong, or leave it empty to have the agent fix what the review found.
+**Fix it** returns the work to the agent. Add a note that says what is wrong, or leave it empty to have the agent fix what the review found.

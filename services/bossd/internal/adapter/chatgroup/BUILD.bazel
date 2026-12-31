@@ -1,0 +1,19 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "chatgroup",
+    srcs = ["chatgroup.go"],
+    importpath = "github.com/recurser/bossd/internal/adapter/chatgroup",
+    visibility = ["//services/bossd:__subpackages__"],
+    deps = [
+        "//lib/bossalib/kit/safego",
+        "@com_github_rs_zerolog//:zerolog",
+    ],
+)
+
+go_test(
+    name = "chatgroup_test",
+    srcs = ["chatgroup_test.go"],
+    embed = [":chatgroup"],
+    deps = ["@com_github_rs_zerolog//:zerolog"],
+)

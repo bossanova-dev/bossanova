@@ -885,8 +885,8 @@ func TestAttentionConflictNoRepairWillTake(t *testing.T) {
 			if got.GetKind() != tc.want {
 				t.Fatalf("attention = %v, want kind %v", got, tc.want)
 			}
-			if tc.want == fix && got.GetSentence() != "Merge conflict" {
-				t.Fatalf("sentence = %q, want %q", got.GetSentence(), "Merge conflict")
+			if tc.want == fix && got.GetSentence() != "It has a merge conflict, and no agent is resolving it." {
+				t.Fatalf("sentence = %q, want %q", got.GetSentence(), "It has a merge conflict, and no agent is resolving it.")
 			}
 		})
 	}
@@ -1172,7 +1172,7 @@ func TestListSessions_Sessions_AC163_ConflictWithdrawsPark(t *testing.T) {
 			if len(got.GetParkCodes()) != 0 || slices.Contains(got.GetActions(), pb.AttentionAction_ATTENTION_ACTION_MERGE) {
 				t.Fatalf("conflict still serves park or merge: %v", got)
 			}
-			if got.GetKind() == pb.AttentionKind_ATTENTION_KIND_FIX && got.GetSentence() != "Merge conflict" {
+			if got.GetKind() == pb.AttentionKind_ATTENTION_KIND_FIX && got.GetSentence() != "It has a merge conflict, and no agent is resolving it." {
 				t.Fatalf("fix = %v", got)
 			}
 			if tc.name == "live retry on failed head" {

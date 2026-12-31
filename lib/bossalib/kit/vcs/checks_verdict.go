@@ -302,6 +302,21 @@ const BuildReceiptContext = "boss/build"
 // carried receipt repeats it.
 const ReviewDisabledReceipt = "review disabled (BOSS_BS_REVIEW=0)"
 
+// VerifyProblems counts what the verify stage found wrong with the head, or 0
+// when its failure gives no count.
+func VerifyProblems(checks []CheckResult) int {
+	for _, c := range checks {
+		if c.Name != VerifyStatusContext {
+			continue
+		}
+		var n int
+		if _, err := fmt.Sscanf(strings.TrimPrefix(c.Description, verifyDefectPrefix), "%d finding", &n); err == nil && n > 0 {
+			return n
+		}
+	}
+	return 0
+}
+
 // VerifyStatusContext is the commit-status context the verify stage
 // (skills-toolbox/verify/verify-gate.mjs VERIFY_CONTEXT) writes on a PR head. GitHub
 // contexts are case-sensitive, so it is matched exactly.

@@ -75,7 +75,7 @@ In the web app, three more work:
 | **Enter**      | Reply                                    |
 | **O**          | Open the chat, or what the card is about |
 | **M**          | Merge, then **Enter** to confirm         |
-| **S**          | Send back                                |
+| **S**          | Fix it                                   |
 | **Z**          | Not now                                  |
 | **J**          | Skip                                     |
 | **K**          | Go back to the last one you skipped      |

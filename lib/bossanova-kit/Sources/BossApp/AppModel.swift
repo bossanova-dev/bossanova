@@ -561,12 +561,14 @@ public final class AppModel {
   public func startFollowingBackend() {
     guard preferenceSync == nil else { return }
     let router = router
+    // Read now: a change of backend before the task runs must count as one.
+    let current = router.generation
     preferenceSync = Task { [weak self] in
-      var followed: Int?
+      var followed = current
       for await (backend, generation) in router.backends() {
         // The open session and chat belong to the backend that listed them. Coming back to the app
         // sends the same one again, and must leave the person where they were.
-        if let followed, followed != generation { self?.leaveBackend() }
+        if followed != generation { self?.leaveBackend() }
         followed = generation
         guard let p = try? await backend.accountPreferences(), p.isSaved else { continue }
         self?.adopt(p)
@@ -823,6 +825,7 @@ public final class AppModel {
     case .merge: return applies(.merge, to: s)
     case .sendToRepair: return capabilities.contains(.machineContent) && s.prNumber != nil && sendingBack[s.id] == nil
     case .resolve: return capabilities.contains(.machineContent) && s.prNumber != nil && !resolving.contains(s.id)
+    case .markReady: return capabilities.contains(.machineContent) && s.prNumber != nil && !markingReady.contains(s.id)
     case .resume: return applies(.resume, to: s)
     case .openChecks, .github: return s.page(for: action) != nil
     case .answer, .reply, .openChat, .openProof, .open: return true
@@ -837,6 +840,7 @@ public final class AppModel {
     // What is wrong is known already, so nothing is asked, as on the web.
     case .sendToRepair: sendBack(s, note: "")
     case .resolve: resolveConflict(s)
+    case .markReady: markReady(s)
     case .resume: askResume(s)
     case .merge: askMerge(s)
     case .open: open(sessionID: s.id)
@@ -1513,7 +1517,9 @@ public final class AppModel {
 
   /// The sessions an agent was just put on the conflict of.
   public private(set) var resolving: Set<String> = []
-  /// How long Resolve stays off once its agent has started.
+  /// The sessions whose draft was just marked ready.
+  public private(set) var markingReady: Set<String> = []
+  /// How long Resolve stays off once its agent has started, and Mark ready once the draft is ready.
   @ObservationIgnored public var resolveHold: Duration = .seconds(30)
 
   /// The sessions whose send-back is held for Undo or on its way, each with that send's banner. A
@@ -1534,7 +1540,7 @@ public final class AppModel {
     let backend = router.current
     let hold = sendBackHold
     var sent = Banner(
-      text: s.prNumber.map { "Sent #\($0) back · Working in a new chat" } ?? "Sent back · Working in a new chat", isError: false)
+      text: "An agent is fixing \(s.prNumber.map { "#\($0)" } ?? "the pull request")", isError: false)
     let sentID = sent.id
     let isBlank = note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     sendingBack[s.id] = sentID
@@ -1590,6 +1596,26 @@ public final class AppModel {
         banner = Banner(text: error.localizedDescription, isError: true)
       }
       resolving.remove(s.id)
+    }
+  }
+
+  /// Takes the session's draft out of draft, so its review starts.
+  public func markReady(_ s: Session) {
+    guard capabilities.contains(.machineContent), let pr = s.prNumber, markingReady.insert(s.id).inserted else { return }
+    let backend = router.current
+    catchUp?.finish(s.id, .markedReady)
+    Task {
+      do {
+        try await backend.markPullRequestReady(sessionID: s.id)
+        banner = Banner(text: "#\(pr) is ready for review", isError: false)
+        await refreshSessions()
+        // The row asks until its machine reads the change.
+        try? await Task.sleep(for: resolveHold)
+      } catch {
+        catchUp?.undo(s.id)
+        banner = Banner(text: error.localizedDescription, isError: true)
+      }
+      markingReady.remove(s.id)
     }
   }
 

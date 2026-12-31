@@ -166,6 +166,9 @@ const (
 	// DaemonServiceResumeSessionRunProcedure is the fully-qualified name of the DaemonService's
 	// ResumeSessionRun RPC.
 	DaemonServiceResumeSessionRunProcedure = "/bossanova.v1.DaemonService/ResumeSessionRun"
+	// DaemonServiceMarkDraftReadyProcedure is the fully-qualified name of the DaemonService's
+	// MarkDraftReady RPC.
+	DaemonServiceMarkDraftReadyProcedure = "/bossanova.v1.DaemonService/MarkDraftReady"
 	// DaemonServiceRetrySessionProcedure is the fully-qualified name of the DaemonService's
 	// RetrySession RPC.
 	DaemonServiceRetrySessionProcedure = "/bossanova.v1.DaemonService/RetrySession"
@@ -726,6 +729,9 @@ type DaemonServiceClient interface {
 	// ResumeSessionRun restarts a stopped agent in the existing session.
 	// Daemon-local; ResumeSession separately controls automation.
 	ResumeSessionRun(context.Context, *connect.Request[v1.ResumeSessionRunRequest]) (*connect.Response[v1.ResumeSessionRunResponse], error)
+	// MarkDraftReady takes the session's draft PR out of draft on GitHub.
+	// FailedPrecondition for a session with no PR.
+	MarkDraftReady(context.Context, *connect.Request[v1.MarkDraftReadyRequest]) (*connect.Response[v1.MarkDraftReadyResponse], error)
 	RetrySession(context.Context, *connect.Request[v1.RetrySessionRequest]) (*connect.Response[v1.RetrySessionResponse], error)
 	CloseSession(context.Context, *connect.Request[v1.CloseSessionRequest]) (*connect.Response[v1.CloseSessionResponse], error)
 	MergeSession(context.Context, *connect.Request[v1.MergeSessionRequest]) (*connect.Response[v1.MergeSessionResponse], error)
@@ -1509,6 +1515,12 @@ func NewDaemonServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			httpClient,
 			baseURL+DaemonServiceResumeSessionRunProcedure,
 			connect.WithSchema(daemonServiceMethods.ByName("ResumeSessionRun")),
+			connect.WithClientOptions(opts...),
+		),
+		markDraftReady: connect.NewClient[v1.MarkDraftReadyRequest, v1.MarkDraftReadyResponse](
+			httpClient,
+			baseURL+DaemonServiceMarkDraftReadyProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("MarkDraftReady")),
 			connect.WithClientOptions(opts...),
 		),
 		retrySession: connect.NewClient[v1.RetrySessionRequest, v1.RetrySessionResponse](
@@ -2413,6 +2425,7 @@ type daemonServiceClient struct {
 	pauseSession                         *connect.Client[v1.PauseSessionRequest, v1.PauseSessionResponse]
 	resumeSession                        *connect.Client[v1.ResumeSessionRequest, v1.ResumeSessionResponse]
 	resumeSessionRun                     *connect.Client[v1.ResumeSessionRunRequest, v1.ResumeSessionRunResponse]
+	markDraftReady                       *connect.Client[v1.MarkDraftReadyRequest, v1.MarkDraftReadyResponse]
 	retrySession                         *connect.Client[v1.RetrySessionRequest, v1.RetrySessionResponse]
 	closeSession                         *connect.Client[v1.CloseSessionRequest, v1.CloseSessionResponse]
 	mergeSession                         *connect.Client[v1.MergeSessionRequest, v1.MergeSessionResponse]
@@ -2780,6 +2793,11 @@ func (c *daemonServiceClient) ResumeSession(ctx context.Context, req *connect.Re
 // ResumeSessionRun calls bossanova.v1.DaemonService.ResumeSessionRun.
 func (c *daemonServiceClient) ResumeSessionRun(ctx context.Context, req *connect.Request[v1.ResumeSessionRunRequest]) (*connect.Response[v1.ResumeSessionRunResponse], error) {
 	return c.resumeSessionRun.CallUnary(ctx, req)
+}
+
+// MarkDraftReady calls bossanova.v1.DaemonService.MarkDraftReady.
+func (c *daemonServiceClient) MarkDraftReady(ctx context.Context, req *connect.Request[v1.MarkDraftReadyRequest]) (*connect.Response[v1.MarkDraftReadyResponse], error) {
+	return c.markDraftReady.CallUnary(ctx, req)
 }
 
 // RetrySession calls bossanova.v1.DaemonService.RetrySession.
@@ -3630,6 +3648,9 @@ type DaemonServiceHandler interface {
 	// ResumeSessionRun restarts a stopped agent in the existing session.
 	// Daemon-local; ResumeSession separately controls automation.
 	ResumeSessionRun(context.Context, *connect.Request[v1.ResumeSessionRunRequest]) (*connect.Response[v1.ResumeSessionRunResponse], error)
+	// MarkDraftReady takes the session's draft PR out of draft on GitHub.
+	// FailedPrecondition for a session with no PR.
+	MarkDraftReady(context.Context, *connect.Request[v1.MarkDraftReadyRequest]) (*connect.Response[v1.MarkDraftReadyResponse], error)
 	RetrySession(context.Context, *connect.Request[v1.RetrySessionRequest]) (*connect.Response[v1.RetrySessionResponse], error)
 	CloseSession(context.Context, *connect.Request[v1.CloseSessionRequest]) (*connect.Response[v1.CloseSessionResponse], error)
 	MergeSession(context.Context, *connect.Request[v1.MergeSessionRequest]) (*connect.Response[v1.MergeSessionResponse], error)
@@ -4409,6 +4430,12 @@ func NewDaemonServiceHandler(svc DaemonServiceHandler, opts ...connect.HandlerOp
 		DaemonServiceResumeSessionRunProcedure,
 		svc.ResumeSessionRun,
 		connect.WithSchema(daemonServiceMethods.ByName("ResumeSessionRun")),
+		connect.WithHandlerOptions(opts...),
+	)
+	daemonServiceMarkDraftReadyHandler := connect.NewUnaryHandler(
+		DaemonServiceMarkDraftReadyProcedure,
+		svc.MarkDraftReady,
+		connect.WithSchema(daemonServiceMethods.ByName("MarkDraftReady")),
 		connect.WithHandlerOptions(opts...),
 	)
 	daemonServiceRetrySessionHandler := connect.NewUnaryHandler(
@@ -5355,6 +5382,8 @@ func NewDaemonServiceHandler(svc DaemonServiceHandler, opts ...connect.HandlerOp
 			daemonServiceResumeSessionHandler.ServeHTTP(w, r)
 		case DaemonServiceResumeSessionRunProcedure:
 			daemonServiceResumeSessionRunHandler.ServeHTTP(w, r)
+		case DaemonServiceMarkDraftReadyProcedure:
+			daemonServiceMarkDraftReadyHandler.ServeHTTP(w, r)
 		case DaemonServiceRetrySessionProcedure:
 			daemonServiceRetrySessionHandler.ServeHTTP(w, r)
 		case DaemonServiceCloseSessionProcedure:
@@ -5826,6 +5855,10 @@ func (UnimplementedDaemonServiceHandler) ResumeSession(context.Context, *connect
 
 func (UnimplementedDaemonServiceHandler) ResumeSessionRun(context.Context, *connect.Request[v1.ResumeSessionRunRequest]) (*connect.Response[v1.ResumeSessionRunResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.ResumeSessionRun is not implemented"))
+}
+
+func (UnimplementedDaemonServiceHandler) MarkDraftReady(context.Context, *connect.Request[v1.MarkDraftReadyRequest]) (*connect.Response[v1.MarkDraftReadyResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.MarkDraftReady is not implemented"))
 }
 
 func (UnimplementedDaemonServiceHandler) RetrySession(context.Context, *connect.Request[v1.RetrySessionRequest]) (*connect.Response[v1.RetrySessionResponse], error) {

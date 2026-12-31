@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"context"
 	"slices"
 	"strings"
 	"testing"
@@ -100,5 +101,36 @@ func TestProofStandsWhereTheDaemonListedIt_Sessions_AC208902(t *testing.T) {
 		if got, want := AttentionFooter(tc.session, true), []string{"[g] github", "[p] review page"}; !slices.Equal(got[:min(2, len(got))], want) {
 			t.Errorf("%s: details footer = %v, want it to open %v", tc.name, got, want)
 		}
+	}
+}
+
+type markReadyStub struct {
+	AttentionClient
+	marked string
+}
+
+func (s *markReadyStub) MarkDraftReady(_ context.Context, id string) error {
+	s.marked = id
+	return nil
+}
+
+func TestMarkReadyTakesTheDraftOutOfDraftOnceConfirmed_Sessions_AC568004(t *testing.T) {
+	pr := int32(7)
+	sess := &pb.Session{Id: "s1", PrNumber: &pr, Attention: &pb.SessionAttention{
+		Kind: pb.AttentionKind_ATTENTION_KIND_FIX, Actions: []pb.AttentionAction{pb.AttentionAction_ATTENTION_ACTION_MARK_READY},
+	}}
+	stub := &markReadyStub{}
+	for _, details := range []bool{false, true} {
+		if got := AttentionFooter(sess, details); !slices.Contains(got, "[v] mark ready") {
+			t.Errorf("details=%v footer = %v", details, got)
+		}
+	}
+	state, _, ok := AttentionActionState{}.Start(t.Context(), stub, sess, "v", false, nil)
+	if !ok || !state.Confirm.Active || stub.marked != "" {
+		t.Fatalf("start = %+v, %v, marked %q", state, ok, stub.marked)
+	}
+	msg, _ := AttentionActionCmd(t.Context(), stub, sess, state.Action, nil)().(AttentionActionResultMsg)
+	if stub.marked != "s1" || msg.Text != "PR #7 is ready for review" || msg.Err != nil {
+		t.Fatalf("marked %q, result %+v", stub.marked, msg)
 	}
 }

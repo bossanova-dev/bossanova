@@ -141,6 +141,8 @@ public protocol BossBackend: StackBackend, ContinueBackend, OfferBackend {
   func pauseSession(id: String) async throws
   func resumeSession(id: String) async throws
   func resumeSessionRun(id: String) async throws
+  /// Takes the session's draft pull request out of draft.
+  func markPullRequestReady(sessionID: String) async throws
   /// Snoozes until the session changes, or at most for `term`. Returns the term the server
   /// stored, which an older one may not have limited as asked.
   @discardableResult

@@ -14,7 +14,7 @@ import Testing
     #expect(pass.currentID == "c")
     pass.finish("c", .sentBack)
     #expect(pass.isDone)
-    #expect(pass.summary == "1 answered, 1 merged, 1 sent back.\nYou skipped 1. It still needs you.")
+    #expect(pass.summary == "1 answered, 1 merged, 1 being fixed.\nYou skipped 1. It still needs you.")
     pass.undo("c")
     #expect(pass.isDone)
     #expect(pass.summary == "1 answered, 1 merged.\nYou skipped 2. They still need you.")
@@ -56,6 +56,15 @@ import Testing
     var asks = Session(id: "s", title: "s", attention: Attention(kind: .question, sentence: "Which plan?", humanTaskID: "t1"))
     asks.humanTasks = [HumanTask(id: "t1", chatID: "c", title: "Which plan?"), HumanTask(id: "t2", chatID: "c", title: "Pay once")]
     #expect(asks.needs.map(\.id) == ["s/t1", "s/t2"] && asks.needLine == "Which plan? · 1 more")
+    let toCome = "The review found 1 problem. An agent starts fixing it in a few minutes."
+    let soon = Session(id: "f", title: "F", attention: Attention(kind: .inProgress, sentence: toCome, progressLabel: "fixing soon"))
+    #expect(soon.needs.isEmpty && soon.needLine == toCome && !soon.status.spinner && soon.status.intent == .muted)
+    // Under Working, and never with a spinner, also while its chat waits for something.
+    var waits = soon
+    waits.hasActiveChat = true
+    #expect(soon.group == .working && waits.group == .working && !waits.status.spinner)
+    // Where the server counts what runs, only a running chat does.
+    #expect(LiveCard(sessions: [soon]).isEmpty && WatchState.sorted([soon]).working.isEmpty)
     var fix = asks
     fix.id = "f"
     fix.attention = Attention(kind: .fix, sentence: "Two checks fail.")

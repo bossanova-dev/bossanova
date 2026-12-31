@@ -27,6 +27,7 @@ type fakeSessionCommandServer struct {
 	lastOperatorMergeReq       *pb.OperatorMergeSessionRequest
 	lastDismissReq             *pb.DismissSessionAlertRequest
 	lastResumeRunReq           *pb.ResumeSessionRunRequest
+	lastMarkReadySession       string
 	lastUpdateRepo             *pb.UpdateRepoRequest
 	lastRecordChat             *pb.RecordChatRequest
 	lastTranscript             *pb.GetChatTranscriptRequest

@@ -228,6 +228,12 @@ public struct LocalDaemonBackend: BossBackend {
     _ = try call(await client.resumeSessionRun(request: req, headers: [:]))
   }
 
+  public func markPullRequestReady(sessionID: String) async throws {
+    var req = Bossanova_V1_MarkDraftReadyRequest()
+    req.sessionID = sessionID
+    _ = try call(await client.markDraftReady(request: req, headers: [:]))
+  }
+
   public func snoozeSession(id: String, term: SnoozeTerm) async throws -> SnoozeTerm {
     throw BackendError.unsupported("Snooze")
   }

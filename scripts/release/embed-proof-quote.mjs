@@ -16,10 +16,7 @@ export const BEGIN_MARKER =
   '// BEGIN generated proof-quote: node scripts/release/embed-proof-quote.mjs (source: skills-toolbox/verify/verify-proof-quote.mjs)'
 export const END_MARKER = '// END generated proof-quote'
 
-export const DEFAULT_TARGETS = Object.freeze([
-  'infra/modules/cf-user-uploads/worker.mjs',
-  'infra/modules/cf-proof-host/worker.mjs',
-])
+export const DEFAULT_TARGETS = Object.freeze(['infra/modules/cf-user-uploads/worker.mjs'])
 
 /** The Mac app's copy: it loads review pages itself and runs the helper beside them. */
 export const SWIFT_TARGET = 'lib/bossanova-kit/Sources/BossApp/ProofQuote.generated.swift'

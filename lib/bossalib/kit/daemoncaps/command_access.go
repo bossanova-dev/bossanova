@@ -109,6 +109,7 @@ var commandAccess = accessTable(commandOneof, map[protoreflect.Name]CommandAcces
 	"run_trigger_gate":                 AccessControl,
 	"dismiss_session_alert":            AccessControl,
 	"resume_session_run":               AccessControl,
+	"mark_draft_ready":                 AccessControl,
 	"operator_merge_session":           AccessControl,
 	"run_merge_order":                  AccessControl,
 	"apply_agent_account_sync":         AccessControl,

@@ -692,6 +692,13 @@ public struct CloudBackend: BossBackend {
     _ = try call(await client.proxyResumeSessionRun(request: req, headers: headers))
   }
 
+  public func markPullRequestReady(sessionID: String) async throws {
+    var req = Bossanova_V1_ProxyMarkDraftReadyRequest()
+    req.id = sessionID
+    let headers = try await signed(ViewerCommand.markDraftReady(req), for: .session(sessionID))
+    _ = try call(await client.proxyMarkDraftReady(request: req, headers: headers))
+  }
+
   public func snoozeSession(id: String, term: SnoozeTerm) async throws -> SnoozeTerm {
     var req = Bossanova_V1_SnoozeSessionRequest()
     req.sessionID = id

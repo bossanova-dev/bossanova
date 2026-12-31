@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { after, before, test } from 'node:test'
+import { setTimeout as delay } from 'node:timers/promises'
 import {
   contentSecurityPolicy,
   contentTypeFor,
@@ -31,6 +32,20 @@ const PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
   'base64',
 )
+// Two blue 16x16 VP8 frames, small but playable.
+const WEBM = Buffer.from(
+  [
+    'GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAAHbEU2bdLpNu4tTq4QVSalmU6yB',
+    'oU27i1OrhBZUrmtTrIHGTbuMU6uEElTDZ1OsggETTbuMU6uEHFO7a1OsggHF7AEAAAAAAABZAAAAAAAAAAAAAAAA',
+    'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+    'AAAAAAAAAAAAAAAVSalmoCrXsYMPQkBNgIRMYXZmV0GETGF2ZkSJiEB5AAAAAAAAFlSua8iuAQAAAAAAAD/XgQFz',
+    'xYgAAAAAAAAAAZyBACK1nIN1bmSIgQCGhVZfVlA4g4EBI+ODhAvrwgDgkLCBELqBEJqBAlWwhFW5gQESVMNn0HNz',
+    'zWPAi2PFiAAAAAAAAAABZ8iYRaOHRU5DT0RFUkSHi0xhdmMgbGlidnB4Z8ihRaOIRFVSQVRJT05Eh5MwMDowMDow',
+    'MC40MDAwMDAwMDAAH0O2ddjngQCjvIEAAICwAgCdASoQABAAAEcIhYWIhYSIAgICdaoD+AIM/SgA/v9NEv/8WFfx',
+    'YV/FhX/xYV/8/M7txfzmAKOVgQDIALEBAAEQEAAYABhYL/QACAAAHFO7a5G7j7OBALeK94EB8YIBaPCBAw==',
+  ].join(''),
+  'base64',
+)
 const MISSING_KEY = 'This link is missing its key'
 
 let browser
@@ -54,15 +69,16 @@ function seal(key, name, plain) {
   ])
 }
 
-async function openPage(objects, fragment, { colorScheme = 'dark', stall = [] } = {}) {
+async function openPage(objects, fragment, { colorScheme = 'dark', stall = [], slow = [] } = {}) {
   const stored = { 'index.html': LOADER, 'proof-shim.js': SHIM, ...objects }
   const context = await browser.newContext({ colorScheme })
   const requested = []
-  await context.route(`${HOST}/**`, (route) => {
+  await context.route(`${HOST}/**`, async (route) => {
     const url = new URL(route.request().url())
     requested.push(url.href)
     const name = decodeURIComponent(url.pathname.slice(PAGE_DIR.length)) || 'index.html'
     if (stall.includes(name)) return
+    if (slow.includes(name)) await delay(250)
     const body = url.pathname.startsWith(PAGE_DIR) ? stored[name] : undefined
     const headers = {
       'Content-Security-Policy': contentSecurityPolicy(FRAME_ANCESTORS),
@@ -182,6 +198,27 @@ test('@sessions.AC278801 a full page renders under the Worker CSP with its media
     ['proof-shim.js', 'player.js'],
   )
   assert.deepEqual(await page.evaluate(() => window.proofViolations), [])
+})
+
+test('a video still plays when another file on the page opens after it', async (t) => {
+  const key = randomBytes(32)
+  const html = `<!doctype html><html><head><title>Slow</title></head><body>
+<video src="media/clip.webm" preload="metadata"></video><img src="screenshots/a.png"></body></html>`
+  const objects = {
+    'page.html.enc': seal(key, 'page.html.enc', html),
+    'media/clip.webm.enc': seal(key, 'media/clip.webm.enc', WEBM),
+    'screenshots/a.png.enc': seal(key, 'screenshots/a.png.enc', PNG),
+  }
+  const { page, close } = await openPage(objects, `#k=${key.toString('base64url')}`, {
+    slow: ['screenshots/a.png.enc'],
+  })
+  t.after(close)
+  await page.waitForSelector('video', { state: 'attached' })
+  await page.waitForFunction(() => {
+    const video = document.querySelector('video')
+    return video.error || video.readyState >= HTMLMediaElement.HAVE_METADATA
+  })
+  assert.equal(await page.$eval('video', (video) => video.error?.message ?? null), null)
 })
 
 for (const [name, fragment] of [

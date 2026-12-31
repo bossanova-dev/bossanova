@@ -69,7 +69,7 @@ const (
 	// injection guard to no operator benefit.
 	//
 	// Reach: NEW INSTALLS ONLY. refreshBossdUnit repairs an existing unit's
-	// ExecStart and KillMode and nothing else, so an existing install keeps
+	// ExecStart and chatSafetyDirectives and nothing else, so an existing install keeps
 	// whatever TimeoutStopSec it was written with until
 	// `boss daemon install --force`.
 	//
@@ -77,6 +77,10 @@ const (
 	// started by bossd and so lives in its cgroup: systemd's default would kill
 	// all of them on each restart. Plugins do not need the cgroup kill, since
 	// they exit once their bossd is gone.
+	//
+	// OOMPolicy=continue, because systemd otherwise restarts bossd when Linux
+	// stops any process in its cgroup for memory. CPUWeight=1000 puts bossd ahead
+	// of the chats, which bossd moves into a group of weight 100 (chatgroup).
 	unitTemplate = `[Unit]
 Description=Bossanova Daemon
 After=network.target
@@ -88,6 +92,8 @@ Restart=always
 RestartSec=5
 TimeoutStopSec=90
 KillMode=process
+OOMPolicy=continue
+CPUWeight=1000
 Environment="PATH={{.Path}}"
 Environment=LC_CTYPE=C.UTF-8
 {{- if .SettingsPath}}

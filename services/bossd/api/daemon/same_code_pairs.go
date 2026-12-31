@@ -47,6 +47,7 @@ func (s *Server) forgetSameCode(ctx context.Context, p domain.SameCodePair) {
 	}
 	s.sameCodeMu.Lock()
 	delete(s.sameCodePairs, sameCodeKey{p.SessionID, p.OtherSessionID})
+	delete(s.sameCodeFound, p.SessionID)
 	s.sameCodeMu.Unlock()
 	s.notifySessionUpdated(ctx, p.SessionID)
 }

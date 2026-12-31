@@ -23,7 +23,7 @@ func (s *SameCodeStore) Upsert(ctx context.Context, p domain.SameCodePair) error
 	err := sqlcgen.New(s.db).UpsertSameCodePair(ctx, sqlcgen.UpsertSameCodePairParams{
 		SessionID: p.SessionID, OtherSessionID: p.OtherSessionID, OtherBranch: p.OtherBranch,
 		State: string(p.State), FunctionName: p.FunctionName, File: p.File,
-		IsTold: p.IsTold, IsOtherTold: p.IsOtherTold,
+		IsTold: p.IsTold, IsOtherTold: p.IsOtherTold, IsAsked: p.IsAsked,
 	})
 	if err != nil {
 		return fmt.Errorf("save same-code pair: %w", err)
@@ -41,7 +41,7 @@ func (s *SameCodeStore) List(ctx context.Context) ([]domain.SameCodePair, error)
 		return domain.SameCodePair{
 			SessionID: row.SessionID, OtherSessionID: row.OtherSessionID, OtherBranch: row.OtherBranch,
 			State: domain.SameCodeState(row.State), FunctionName: row.FunctionName, File: row.File,
-			IsTold: row.IsTold, IsOtherTold: row.IsOtherTold, CreatedAt: textTime(row.CreatedAt),
+			IsTold: row.IsTold, IsOtherTold: row.IsOtherTold, IsAsked: row.IsAsked, CreatedAt: textTime(row.CreatedAt),
 		}
 	}), nil
 }

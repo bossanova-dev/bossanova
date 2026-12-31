@@ -461,6 +461,7 @@ import Testing
     let calls: [(String, () async throws -> Void)] = [
       ("ProxyGetSessionTimeline", { _ = try await backend.timeline(sessionID: "s1") }),
       ("ProxySendBackToRepair", { try await backend.sendBack(session, note: "n") }),
+      ("ProxyMarkDraftReady", { try await backend.markPullRequestReady(sessionID: "s1") }),
       ("ProxyStartSessionServe", { try await backend.setServing(sessionID: "s1", on: true) }),
       ("ProxyEmptyTrash", { _ = try await backend.emptyTrash() }),
       ("ProxyResurrectSession", { _ = try await backend.restoreSession(id: "s1") }),
@@ -737,7 +738,7 @@ import Testing
     let enrolment = DeviceEnrolment(deviceID: keys.deviceID, registryID: "11111111-2222-3333-4444-555555555555")
     let enrolled = CloudContentGate.enrolled(enrolment, keys: keys)
 
-    #expect(CloudContentGate.enrolledContentProcedures.count == 62)
+    #expect(CloudContentGate.enrolledContentProcedures.count == 63)
     for procedure in CloudContentGate.enrolledContentProcedures {
       #expect(enrolled.admits(procedure: procedure), "expected enrolled gate to admit \(procedure)")
       #expect(!CloudContentGate.keyless.admits(procedure: procedure), "expected keyless gate to refuse \(procedure)")

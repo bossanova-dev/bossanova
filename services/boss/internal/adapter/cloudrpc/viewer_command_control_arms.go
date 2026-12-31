@@ -112,6 +112,12 @@ func buildResumeSessionRunCommand(req *pb.ProxyResumeSessionRunRequest) *pb.Orch
 	}}}
 }
 
+func buildMarkDraftReadyCommand(req *pb.ProxyMarkDraftReadyRequest) *pb.OrchestratorCommand {
+	return &pb.OrchestratorCommand{Cmd: &pb.OrchestratorCommand_MarkDraftReady{MarkDraftReady: &pb.MarkDraftReadyCommand{
+		SessionId: req.GetId(),
+	}}}
+}
+
 func buildDeleteChatCommand(req *pb.ProxyDeleteChatRequest) *pb.OrchestratorCommand {
 	return &pb.OrchestratorCommand{Cmd: &pb.OrchestratorCommand_DeleteChat{DeleteChat: &pb.DeleteChatCommand{
 		SessionId:      req.GetSessionId(),

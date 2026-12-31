@@ -466,6 +466,7 @@ type SameCodePair struct {
 	IsOtherTold    bool
 	CreatedAt      string
 	UpdatedAt      string
+	IsAsked        bool
 }
 
 type Session struct {

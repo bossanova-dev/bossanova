@@ -112,6 +112,12 @@ type CheckReadLog struct {
 	Site         string
 }
 
+// ReviewedReader is an optional capability: whether somebody has reviewed a
+// PR. Rewriting its commits then makes that review worthless.
+type ReviewedReader interface {
+	IsReviewed(ctx context.Context, repoPath string, prID int) (bool, error)
+}
+
 // CommitStatusPoster is an optional capability: post one commit status on a
 // SHA. Like CheckSetReader it does not widen Provider; callers type-assert or
 // receive it explicitly and skip the write when it is absent.

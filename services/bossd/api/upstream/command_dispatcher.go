@@ -71,6 +71,8 @@ func (c *StreamClient) dispatchCommand(
 		return c.dispatchResumeSessionRun(ctx, cmdID, cmd.GetResumeSessionRun())
 	case *pb.OrchestratorCommand_SendBackToRepair:
 		return c.dispatchSendBackToRepair(ctx, cmdID, cmd.GetSendBackToRepair(), outbound)
+	case *pb.OrchestratorCommand_MarkDraftReady:
+		return c.dispatchMarkDraftReady(ctx, cmdID, cmd.GetMarkDraftReady(), outbound)
 	case *pb.OrchestratorCommand_OperatorMergeSession:
 		return c.dispatchOperatorMergeSession(ctx, cmdID, cmd.GetOperatorMergeSession(), outbound)
 	case *pb.OrchestratorCommand_Transfer, *pb.OrchestratorCommand_CheckSessionMoves, *pb.OrchestratorCommand_PeerMessage:

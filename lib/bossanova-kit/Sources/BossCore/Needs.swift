@@ -94,9 +94,12 @@ extension Session {
   /// One of the session's needs by its id, nil once it is no longer one.
   public func need(_ id: String) -> Need? { needs.first { $0.id == id } }
 
-  /// What a row says it needs the person for, and how much more there is.
+  /// What a row says it needs the person for, and how much more there is; for one that needs
+  /// nobody, what happens next by itself.
   public var needLine: String {
-    guard let ask else { return "" }
+    guard let ask else {
+      return attention.kind == .inProgress ? attention.sentence.trimmingCharacters(in: .whitespacesAndNewlines) : ""
+    }
     let more = needs.count - 1
     return [ask.reason, more > 0 ? "\(more) more" : ""].filter { !$0.isEmpty }.joined(separator: " · ")
   }

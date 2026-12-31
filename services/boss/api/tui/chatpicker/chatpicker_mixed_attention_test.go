@@ -50,6 +50,7 @@ func TestChatPickerFooterActionsNeverShareAKey(t *testing.T) {
 	mergeable := true
 	inputs := map[string]*attention.Input{
 		"fix":         {Fix: &attention.FixFact{AlertKey: "alert", Sentence: "broken"}},
+		"draft":       {HasPR: true, PRState: attention.PRStateOpen, PRDraft: true, Fix: &attention.FixFact{AlertKey: "stuck-wait:draft:abc", Sentence: "still a draft"}},
 		"question":    {QuestionText: "which one?"},
 		"review":      {ParkCodes: []string{"human-review:ui"}, Evidence: &attention.Evidence{URL: "https://example.com/proof.mp4"}},
 		"proof":       {ParkCodes: []string{"human-review:ui"}, Proof: &attention.Proof{URL: "https://example.com/proof"}},

@@ -41,6 +41,14 @@ func (s *attentionStub) DismissSessionAlert(_ context.Context, id, key string) (
 	s.calls = append(s.calls, "dismiss:"+id+":"+key)
 	return nil, nil
 }
+func (s *chatPickerStub) MarkDraftReady(context.Context, string) error {
+	panic("unused")
+}
+func (s *attentionStub) MarkDraftReady(_ context.Context, id string) error {
+	s.calls = append(s.calls, "mark-ready:"+id)
+	return nil
+}
+
 func (s *attentionStub) ResumeSessionRun(_ context.Context, id string) (*pb.Session, error) {
 	s.calls = append(s.calls, "resume:"+id)
 	return nil, nil

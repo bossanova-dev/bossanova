@@ -58,6 +58,8 @@ type attentionDeps struct {
 	batch        *attentionBatch
 	// failingChecks names the failed checks of the head the display reads.
 	failingChecks []string
+	// reviewProblems counts what verify found on that head.
+	reviewProblems int
 }
 
 // SessionAttention returns the current RPC attention for daemon policies.
@@ -153,7 +155,7 @@ func (s *Server) hydrateAttention(ctx context.Context, p *pb.Session, d attentio
 	if e := d.display; e != nil {
 		p.PrProofDigest = s.proofDigest(row.ID, e.HeadSHA)
 		checks := s.latestSnapshotChecks(ctx, row.ID, e.HeadSHA, d.batch)
-		d.failingChecks = failedCheckNames(checks)
+		d.failingChecks, d.reviewProblems = failedCheckNames(checks), vcs.VerifyProblems(checks)
 		in = sessionattention.Derive(sessionattention.Facts{HasPR: in.HasPR, IsPartial: e.IsPartial, PR: &sessionattention.PR{HeadSHA: e.HeadSHA, Status: e.Status, Checks: checks}, DismissedAlertKey: row.DismissedAlertKey}).Input
 		in.StateSince = row.UpdatedAt
 		if row.StateEnteredAt != nil {
@@ -506,10 +508,22 @@ func (s *Server) attentionFix(ctx context.Context, p *pb.Session, d attentionDep
 			WorktreeGone: true,
 		}
 	}
+	if row.State == machine.Blocked && !staleBlocked {
+		// The repair plugin blocks the session on its last failed attempt. It is
+		// the state the repair-exhausted leg below reports, so it reads the same.
+		//
+		// No dated apiversion bump: the version-skewed TUI and web already take this
+		// key and sentence from the same row until the block lands, and only show
+		// the words, so no transform is needed. See
+		// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+		if attempts, ok := sessionreason.ParseRepairGaveUp(row.BlockedReason); ok {
+			return fix(attention.RepairExhaustedAlertKey, attention.RepairExhaustedSentence(repairFault(p, d), attempts), since)
+		}
+	}
 	if (row.State == machine.Blocked && !staleBlocked) || row.State == machine.Orphaned {
 		sentence := "Run stopped and recorded no reason"
 		if row.State == machine.Orphaned {
-			sentence = "Run lost its agent"
+			sentence = attention.LostAgentSentence
 		}
 		if row.BlockedReason != nil && strings.TrimSpace(*row.BlockedReason) != "" {
 			sentence = "Run blocked: " + sessionreason.WithoutBlockedLabel(*row.BlockedReason)
@@ -575,6 +589,9 @@ func (s *Server) hydrateRepairAttention(ctx context.Context, p *pb.Session, d at
 	}
 	in.RepairOwned = s.repairOwned(p, d)
 	in.Fix = s.attentionFix(ctx, p, d, in.StateSince, in.ChatStatus == pb.ChatStatus_CHAT_STATUS_WORKING)
+	if in.Fix == nil && in.ChatStatus != pb.ChatStatus_CHAT_STATUS_WORKING && !s.repairUnderWay(p, d) && d.repairLoaded && s.repairArmed(d) {
+		in.RepairDue = attention.RepairDueSentence(repairFault(p, d))
+	}
 	if in.Fix != nil || !conflictRebaseOwned(d) {
 		return
 	}
@@ -600,10 +617,12 @@ const repairExhaustedAttempts = 5
 // repair lease, a live queued mark, or a repair the display reports.
 // attention.Compute moves a fault repair owns from FIX to in progress.
 func (s *Server) repairOwned(p *pb.Session, d attentionDeps) bool {
-	if s.repairLease.Active(d.row.ID) || s.repairQueued(d.row.ID) || p.GetDisplayIsRepairing() || d.display != nil && d.display.IsRepairing {
-		return true
-	}
-	return s.repairArmed(d)
+	return s.repairUnderWay(p, d) || s.repairArmed(d)
+}
+
+// repairUnderWay reports a repair that runs or waits for a host repair slot.
+func (s *Server) repairUnderWay(p *pb.Session, d attentionDeps) bool {
+	return s.repairLease.Active(d.row.ID) || s.repairQueued(d.row.ID) || p.GetDisplayIsRepairing() || d.display != nil && d.display.IsRepairing
 }
 
 // No dated apiversion bump: Session.repair_queued_at is an additive optional

@@ -678,7 +678,7 @@ func TestFinalizeSession_CleanWorktreeExistingBranchPR_AttachesPR(t *testing.T) 
 	cron := &recordingCronJobStore{}
 
 	repos.repos["repo-1"] = &models.Repo{
-		ID:        "repo-1",
+		ID: "repo-1", CanAutoMerge: true,
 		LocalPath: "/tmp/repo-main",
 		OriginURL: "git@github.com:owner/repo.git",
 	}
@@ -968,7 +968,7 @@ func TestFinalizeSession_HeadlessNonCronRealWork_CreatesPR(t *testing.T) {
 	cron := &recordingCronJobStore{}
 
 	repos.repos["repo-1"] = &models.Repo{
-		ID:        "repo-1",
+		ID: "repo-1", CanAutoMerge: true,
 		LocalPath: "/tmp/repo-main",
 		OriginURL: "git@github.com:owner/repo.git",
 	}
@@ -1394,7 +1394,7 @@ func TestFinalizeSession_MarkReadyBackstop_AllowsNonEmptyDiff(t *testing.T) {
 	cron := &recordingCronJobStore{}
 
 	repos.repos["repo-1"] = &models.Repo{
-		ID:        "repo-1",
+		ID: "repo-1", CanAutoMerge: true,
 		LocalPath: "/tmp/repo-main",
 		OriginURL: "git@github.com:owner/repo.git",
 	}
@@ -1464,7 +1464,7 @@ func TestFinalizeSession_MarkReadyProviderFailure_IsPRFailedNotNoChanges(t *test
 	cron := &recordingCronJobStore{}
 
 	repos.repos["repo-1"] = &models.Repo{
-		ID:        "repo-1",
+		ID: "repo-1", CanAutoMerge: true,
 		LocalPath: "/tmp/repo-main",
 		OriginURL: "git@github.com:owner/repo.git",
 	}
@@ -1519,7 +1519,7 @@ func TestFinalizeSession_MarkReadyBackstop_DiffErrorFailsOpen(t *testing.T) {
 	cron := &recordingCronJobStore{}
 
 	repos.repos["repo-1"] = &models.Repo{
-		ID:        "repo-1",
+		ID: "repo-1", CanAutoMerge: true,
 		LocalPath: "/tmp/repo-main",
 		OriginURL: "git@github.com:owner/repo.git",
 	}
@@ -1576,7 +1576,7 @@ func TestFinalizeSession_CronCleanBranchRealWork_BackstopLeavesFlowUnchanged(t *
 	cron := &recordingCronJobStore{}
 
 	repos.repos["repo-1"] = &models.Repo{
-		ID:        "repo-1",
+		ID: "repo-1", CanAutoMerge: true,
 		LocalPath: "/tmp/repo-main",
 		OriginURL: "git@github.com:owner/repo.git",
 	}
@@ -2000,7 +2000,7 @@ func TestFinalizeSession_CleanCommittedBranchNoPR_CreatesPR(t *testing.T) {
 	chats := &recordingAgentChatStore{}
 
 	repos.repos["repo-1"] = &models.Repo{
-		ID:        "repo-1",
+		ID: "repo-1", CanAutoMerge: true,
 		LocalPath: "/tmp/repo-main",
 		OriginURL: "git@github.com:owner/repo.git",
 	}
@@ -2086,7 +2086,7 @@ func TestFinalizeSession_CleanCommittedBranchEmptyOrigin_RedetectsBeforeCreating
 	chats := &recordingAgentChatStore{}
 
 	repos.repos["repo-1"] = &models.Repo{
-		ID:        "repo-1",
+		ID: "repo-1", CanAutoMerge: true,
 		LocalPath: "/tmp/repo-main",
 		OriginURL: "",
 	}
@@ -2969,7 +2969,7 @@ func TestFinalizeSession_UntrackedOnlyLeftovers_InjectsTagsAndMarksReady(t *test
 	chats := &recordingAgentChatStore{}
 
 	repos.repos["repo-1"] = &models.Repo{
-		ID:        "repo-1",
+		ID: "repo-1", CanAutoMerge: true,
 		LocalPath: "/tmp/repo-main",
 		OriginURL: "git@github.com:owner/repo.git",
 	}
@@ -3180,7 +3180,7 @@ func TestFinalizeSession_PRCreated(t *testing.T) {
 	chats := &recordingAgentChatStore{}
 
 	repos.repos["repo-1"] = &models.Repo{
-		ID:        "repo-1",
+		ID: "repo-1", CanAutoMerge: true,
 		LocalPath: "/tmp/repo-main",
 		OriginURL: "git@github.com:owner/repo.git",
 	}
@@ -3722,7 +3722,7 @@ func TestFinalizeSession_DirtyOutput_PRNumberSetAfterEnsurePRRace(t *testing.T) 
 	chats := &recordingAgentChatStore{}
 
 	repos.repos["repo-1"] = &models.Repo{
-		ID:        "repo-1",
+		ID: "repo-1", CanAutoMerge: true,
 		LocalPath: "/tmp/repo-main",
 		OriginURL: "git@github.com:owner/repo.git",
 	}
@@ -4240,7 +4240,7 @@ func newRunBlockedFixture() *runBlockedFixture {
 		chats:    &recordingAgentChatStore{},
 	}
 	f.vp.nextOpenPRs = []vcs.PRSummary{{Number: 77, HeadBranch: "cron-br-1", State: vcs.PRStateOpen}}
-	f.repos.repos["repo-1"] = &models.Repo{ID: "repo-1", LocalPath: "/tmp/repo-main", OriginURL: "git@github.com:owner/repo.git"}
+	f.repos.repos["repo-1"] = &models.Repo{CanAutoMerge: true, ID: "repo-1", LocalPath: "/tmp/repo-main", OriginURL: "git@github.com:owner/repo.git"}
 	cronJobID := "cron-1"
 	agentSessionID := "agent-1"
 	f.sessions.sessions["sess-1"] = &models.Session{

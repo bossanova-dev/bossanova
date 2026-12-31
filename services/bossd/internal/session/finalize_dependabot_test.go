@@ -27,7 +27,7 @@ func TestFinalizeSession_CleanWorktreeExistingBranchPR_DependabotSkipsTags_Sessi
 	vp := newMockVCSProvider()
 	const branch = "dependabot/npm/react-18.1.0"
 	vp.nextOpenPRs = []vcs.PRSummary{{Number: 77, HeadBranch: branch, State: vcs.PRStateOpen}}
-	repos.repos["repo-1"] = &models.Repo{ID: "repo-1", LocalPath: "/tmp/repo-main", OriginURL: "git@github.com:owner/repo.git"}
+	repos.repos["repo-1"] = &models.Repo{CanAutoMerge: true, ID: "repo-1", LocalPath: "/tmp/repo-main", OriginURL: "git@github.com:owner/repo.git"}
 	token := "hook-token"
 	sessions.sessions["sess-1"] = &models.Session{
 		ID: "sess-1", RepoID: "repo-1", WorktreePath: "/tmp/wt-sess1",

@@ -25,8 +25,9 @@
     "answer": "Answer",
     "reply": "Reply",
     "resolve": "Resolve",
+    "mark-ready": "Mark ready",
     "open-checks": "Open checks",
-    "send-to-repair": "Send to repair",
+    "send-to-repair": "Fix it",
     "resume": "Resume",
     "open-proof": "Review page",
     "merge": "Merge",
@@ -132,6 +133,34 @@
       },
       "primary": "send-to-repair",
       "secondary": ["open-checks", "resume", "github"]
+    },
+    {
+      "name": "repair exhausted, with a chat to tell",
+      "facts": {
+        "kind": "fix",
+        "actions": ["resume", "open-chat"],
+        "alertKey": "repair-exhausted",
+        "hasParkCodes": false,
+        "hasPr": true,
+        "hasChat": false,
+        "prState": "failing"
+      },
+      "primary": "open-chat",
+      "secondary": ["send-to-repair", "open-checks", "resume", "github"]
+    },
+    {
+      "name": "a finished pull request still in draft",
+      "facts": {
+        "kind": "fix",
+        "actions": ["resume", "open-chat", "mark-ready"],
+        "alertKey": "stuck-wait:draft:abc",
+        "hasParkCodes": false,
+        "hasPr": true,
+        "hasChat": true,
+        "prState": ""
+      },
+      "primary": "mark-ready",
+      "secondary": ["resume", "open-chat", "github"]
     },
     {
       "name": "a blocked verify park",

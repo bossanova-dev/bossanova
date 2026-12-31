@@ -41,6 +41,8 @@ public enum AskAction: String, Sendable, CaseIterable, Codable {
   case answer, reply
   /// An agent resolves the pull request's conflict in a new chat.
   case resolve
+  /// Takes the draft pull request out of draft, so its review starts.
+  case markReady = "mark-ready"
   case openChecks = "open-checks"
   case sendToRepair = "send-to-repair"
   case resume
@@ -54,8 +56,9 @@ public enum AskAction: String, Sendable, CaseIterable, Codable {
     case .answer: "Answer"
     case .reply: "Reply"
     case .resolve: "Resolve"
+    case .markReady: "Mark ready"
     case .openChecks: "Open checks"
-    case .sendToRepair: "Send to repair"
+    case .sendToRepair: "Fix it"
     case .resume: "Resume"
     case .openProof: "Review page"
     case .merge: "Merge"
@@ -70,6 +73,7 @@ public enum AskAction: String, Sendable, CaseIterable, Codable {
 public enum AskFactAction: String, Sendable, CaseIterable, Codable {
   case answer, merge, resume
   case openChat = "open-chat"
+  case markReady = "mark-ready"
 }
 
 /// What a session says about itself that decides its actions.
@@ -134,7 +138,10 @@ public struct AskPlan: Sendable, Equatable {
     // Resume restarts a run, which does nothing for a conflict.
     let resume = f.actions.contains(.resume) && !conflict
     let ordered: [(Bool, AskAction)] = [
+      // Repair gave up on the PR, so the next step is a person's words to the agent.
+      (f.alertKey == "repair-exhausted" && f.actions.contains(.openChat), .openChat),
       (conflict && f.hasPr, .resolve),
+      (f.actions.contains(.markReady) && f.hasPr, .markReady),
       (resume && starts(f.alertKey, with: runAlerts), .resume),
       (repairable && f.hasPr, .sendToRepair),
       (f.prState == "failing" && f.hasPr, .openChecks),

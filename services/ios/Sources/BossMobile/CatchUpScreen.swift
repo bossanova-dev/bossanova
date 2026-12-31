@@ -74,11 +74,11 @@ private struct CatchUpScreen: View {
     }
   }
 
-  /// One tap for each step. A merge, a send back and a resolve are felt as their banner shows, and an answer as
+  /// One tap for each step. A merge, a send back, a resolve and Mark ready are felt as their banner shows, and an answer as
   /// it is given.
   func feel(from old: CatchUp, to new: CatchUp) -> SensoryFeedback? {
     let last = new.outcomes.first { old.outcomes[$0.key] != $0.value }?.value
-    if last == .merged || last == .sentBack || last == .resolving { return nil }
+    if last == .merged || last == .sentBack || last == .resolving || last == .markedReady { return nil }
     if new.isDone, !old.isDone { return .success }
     return last == .answered ? nil : .selection
   }
@@ -338,7 +338,7 @@ private struct CatchUpCard: View {
         .allowsHitTesting(false)
       } else {
         ForEach(actions, id: \.self) { a in
-          Button(a == .sendToRepair ? "Send back" : a.label) { run(a) }.buttonStyle(a == actions.last ? .widePrimary : .wide)
+          Button(a.label) { run(a) }.buttonStyle(a == actions.last ? .widePrimary : .wide)
         }
       }
     }

@@ -18,14 +18,19 @@ func failedCheckNames(checks []vcs.CheckResult) []string {
 }
 
 // repairFault is what the PR shows that repair answers.
-func repairFault(p *pb.Session, d attentionDeps) attention.RepairFault {
-	return attention.RepairFault{
+func repairFault(p *pb.Session, d attentionDeps) attention.Fault {
+	fault := attention.Fault{
 		IsConflict:         p.DisplayStatus == pb.DisplayStatus_DISPLAY_STATUS_CONFLICT,
 		IsChangesRequested: p.DisplayStatus == pb.DisplayStatus_DISPLAY_STATUS_REJECTED,
 		IsFailing:          p.DisplayStatus == pb.DisplayStatus_DISPLAY_STATUS_FAILING,
 		Base:               prBase(d.row),
 		FailingChecks:      d.failingChecks,
 	}
+	fault.IsReview = len(d.failingChecks) == 1 && d.failingChecks[0] == vcs.VerifyStatusContext
+	if fault.IsReview {
+		fault.ReviewProblems = d.reviewProblems
+	}
+	return fault
 }
 
 // pausedRepairSentence names what a session with paused repair is stuck on,
@@ -35,25 +40,18 @@ func pausedRepairSentence(p *pb.Session, d attentionDeps) string {
 	if row.IsAutomationEnabled || row.PRNumber == nil || row.IsVerifyOnly || !repairActsOn(row.State) {
 		return ""
 	}
-	var problem string
-	switch p.DisplayStatus {
-	case pb.DisplayStatus_DISPLAY_STATUS_FAILING:
-		problem = attention.FailingSentence(d.failingChecks)
-	case pb.DisplayStatus_DISPLAY_STATUS_REJECTED:
-		problem = attention.ChangesRequestedSentence
-	case pb.DisplayStatus_DISPLAY_STATUS_CONFLICT:
-		problem = attention.ConflictSentence(prBase(row))
-	default:
+	fault := repairFault(p, d)
+	if !fault.IsConflict && !fault.IsChangesRequested && !fault.IsFailing {
 		return ""
 	}
-	why := "auto-repair is paused"
+	why := attention.NoFixerPaused
 	switch {
 	case d.repo != nil && !d.repo.CanRepair(row):
-		why = "auto-repair is off for this repo"
+		why = attention.NoFixerInRepo
 	case !d.repairLoaded:
-		why = "no repair plugin is loaded"
+		why = attention.NoFixerRunning
 	}
-	return problem + " · " + why
+	return attention.FaultSentence(fault, why)
 }
 
 // prBase is the branch the PR merges into: the one last observed, else the

@@ -238,7 +238,8 @@ func TestRepairQueueStreamDelta(t *testing.T) {
 		t.Fatal("expected queued mark to expire")
 	}
 	expiredDelta := requireSessionDelta(t, nextStreamEvent(t, events))
-	if got := expiredDelta.GetAttention(); got.GetKind() != bossanovav1.AttentionKind_ATTENTION_KIND_FIX || got.GetSentence() != "Conflicts with main" {
-		t.Fatalf("expired delta attention = %v, want FIX %q", got, "Conflicts with main")
+	want := "It conflicts with main, and no agent is resolving it."
+	if got := expiredDelta.GetAttention(); got.GetKind() != bossanovav1.AttentionKind_ATTENTION_KIND_FIX || got.GetSentence() != want {
+		t.Fatalf("expired delta attention = %v, want FIX %q", got, want)
 	}
 }

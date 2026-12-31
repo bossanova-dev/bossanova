@@ -31,6 +31,8 @@ mcpArgs={`{
 
 To turn one off in the terminal, put `no-` in front: `--no-auto-repair`.
 
+While **Mark ready when checks pass** is off, a pull request stays a draft until you or its agent marks it ready, also when the agent has finished.
+
 ## Merges without you {#merge-rules}
 
 | In the app                   | What it does                                                       |

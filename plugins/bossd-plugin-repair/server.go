@@ -17,6 +17,7 @@ import (
 	sharedplugin "github.com/recurser/bossalib/contract/plugin/plugin"
 	bossanovav1 "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/kit/vcs"
+	"github.com/recurser/bossalib/sessionreason"
 )
 
 // repairCommand is the boss command the repair plugin asks the active coding
@@ -662,8 +663,7 @@ func repairExhaustedReason(info sessionInfo) (string, bool) {
 	if last == "" {
 		last = info.LastRepairRunnerError
 	}
-	return fmt.Sprintf("automatic repair failed %d times in a row on %s; last error: %s; fix the PR by hand or send it back to repair",
-		info.LastRepairAttemptCount, shortSHA(info.HeadSHA), firstLine(last)), true
+	return sessionreason.RepairGaveUp(int(info.LastRepairAttemptCount), shortSHA(info.HeadSHA), last), true
 }
 
 type refusalStreak struct {

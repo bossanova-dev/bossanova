@@ -118,7 +118,11 @@ func TestE2E_BlockedRunReadsInProgressAndMovesOnlyOnItsOwnFinish(t *testing.T) {
 	h := testharness.New(t)
 	defer h.Close()
 	ctx := h.Ctx()
-	r := seedBlockedRun(t, h, ctx, h.SeedRepo(t, "https://github.com/test/repo.git"), 6655)
+	repoID, marksReady := h.SeedRepo(t, "https://github.com/test/repo.git"), true
+	if _, err := h.Repos.Update(ctx, repoID, db.UpdateRepoParams{CanAutoMerge: &marksReady}); err != nil {
+		t.Fatal(err)
+	}
+	r := seedBlockedRun(t, h, ctx, repoID, 6655)
 
 	if got := r.served(t, h, ctx).GetAttention().GetKind(); got != pb.AttentionKind_ATTENTION_KIND_FIX {
 		t.Fatalf("blocked run attention = %v, want FIX", got)

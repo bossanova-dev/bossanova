@@ -151,8 +151,11 @@ func TestAttentionRepairOwned_Sessions_AC233502_ArmedRepair(t *testing.T) {
 			if got.GetKind() != pb.AttentionKind_ATTENTION_KIND_IN_PROGRESS {
 				t.Fatalf("kind = %v, want in progress: %v", got.GetKind(), got)
 			}
-			if repaired := got.GetStatusPhrase() == "repairing"; repaired != tc.repaired {
-				t.Fatalf("status phrase = %q, want repairing=%v", got.GetStatusPhrase(), tc.repaired)
+			if repaired := got.GetStatusPhrase() == attention.FixingSoonLabel; repaired != tc.repaired {
+				t.Fatalf("status phrase = %q, want fixing soon=%v", got.GetStatusPhrase(), tc.repaired)
+			}
+			if says := strings.HasSuffix(got.GetSentence(), " in a few minutes."); says != tc.repaired {
+				t.Fatalf("sentence = %q, want one that names the repair to come=%v", got.GetSentence(), tc.repaired)
 			}
 		})
 	}
@@ -188,14 +191,14 @@ func TestAttentionRepairPaused_Sessions_AC291102(t *testing.T) {
 		phrase string
 		fault  string
 	}{
-		{"failing", vcs.DisplayInfo{Status: vcs.DisplayStatusFailing, HasFailures: true}, "⨯ failing", "Checks failing"},
-		{"rejected", vcs.DisplayInfo{Status: vcs.DisplayStatusRejected, HasChangesRequested: true}, "⨯ findings", "Review requested changes"},
-		{"conflict", vcs.DisplayInfo{Status: vcs.DisplayStatusConflict}, "⨯ conflict", "Merge conflict"},
+		{"failing", vcs.DisplayInfo{Status: vcs.DisplayStatusFailing, HasFailures: true}, "⨯ failing", "Its checks fail"},
+		{"rejected", vcs.DisplayInfo{Status: vcs.DisplayStatusRejected, HasChangesRequested: true}, "⨯ findings", "Its review asked for changes"},
+		{"conflict", vcs.DisplayInfo{Status: vcs.DisplayStatusConflict}, "⨯ conflict", "It has a merge conflict"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newRepairOwnedFixture(t, tc.info, true, func(r *models.Session) { r.IsAutomationEnabled = false })
 			got := f.attention(t)
-			if got.GetKind() != pb.AttentionKind_ATTENTION_KIND_FIX || got.GetAlertKey() != "repair-paused" || got.GetSentence() != tc.fault+" · auto-repair is paused" || got.GetStatusPhrase() != tc.phrase {
+			if got.GetKind() != pb.AttentionKind_ATTENTION_KIND_FIX || got.GetAlertKey() != "repair-paused" || got.GetSentence() != tc.fault+". Automatic fixes are paused for this session." || got.GetStatusPhrase() != tc.phrase {
 				t.Fatalf("paused: %v, want FIX repair-paused %q", got, tc.phrase)
 			}
 			for _, source := range []string{"lease", "queued", "display"} {
@@ -240,9 +243,9 @@ func TestAttentionRepairPausedUnavailableRepair(t *testing.T) {
 				if got.GetKind() != pb.AttentionKind_ATTENTION_KIND_FIX || got.GetAlertKey() != "repair-paused" {
 					t.Fatalf("attention = %v, want paused FIX", got)
 				}
-				cause := "auto-repair is off for this repo"
+				cause := "Agents don’t fix that by themselves in this repository."
 				if unavailable == "workflow" {
-					cause = "no repair plugin is loaded"
+					cause = "no agent is"
 				}
 				if !strings.Contains(got.GetSentence(), cause) {
 					t.Fatalf("sentence = %q, want cause %q", got.GetSentence(), cause)

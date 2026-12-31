@@ -184,6 +184,9 @@ type Input struct {
 	// on it (bossd decides). A repairable fault it owns reads in progress,
 	// RepairingLabel, rather than a FIX.
 	RepairOwned bool
+	// RepairDue is set while repair has not started yet but will by itself, and
+	// says so (RepairDueSentence). The row then reads FixingSoonLabel.
+	RepairDue string
 
 	// ProgressPhase is one of planning, building, reviewing, verifying.
 	ProgressPhase string
@@ -322,8 +325,15 @@ func computeKind(in Input) *pb.SessionAttention {
 	if alertTaken || parkTaken {
 		label = RepairingLabel
 	}
+	// No dated apiversion bump: a client that predates the label shows it as any
+	// other progress label, and one that predates the sentence draws none.
+	sentence := ""
+	if in.RepairDue != "" && !working && !in.IsInitializing {
+		label, sentence = FixingSoonLabel, in.RepairDue
+	}
 	return &pb.SessionAttention{
 		Kind:          pb.AttentionKind_ATTENTION_KIND_IN_PROGRESS,
+		Sentence:      sentence,
 		ProgressLabel: label,
 		Since:         timestamp(in.StateSince),
 	}
@@ -431,6 +441,9 @@ func computeFix(in Input) *pb.SessionAttention {
 	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
 	if in.Fix.ChatID != "" {
 		actions = append(actions, pb.AttentionAction_ATTENTION_ACTION_OPEN_CHAT)
+	}
+	if strings.HasPrefix(in.Fix.AlertKey, stuckWaitPrefix+"draft:") {
+		actions = append(actions, pb.AttentionAction_ATTENTION_ACTION_MARK_READY)
 	}
 	if in.Fix.WorktreeGone {
 		actions = []pb.AttentionAction{pb.AttentionAction_ATTENTION_ACTION_DISMISS}

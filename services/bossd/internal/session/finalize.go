@@ -242,9 +242,9 @@ func (l *Lifecycle) finalizeAdvanced(ctx context.Context, sessionID string, trig
 
 	// Step 5: clear hook_token on the terminal-success outcomes only, so a
 	// replayed Stop event can no longer authenticate as this session. The PR was
-	// already marked ready by the classifier, so move the session out of
-	// Finalizing before daemon startup recovery can mistake it for an
-	// interrupted finalize.
+	// already marked ready by the classifier, or left a draft where the repository
+	// says so, so move the session out of Finalizing before daemon startup recovery
+	// can mistake it for an interrupted finalize.
 	//
 	// pr_skipped_no_github joins pr_created here for the PRESERVED case (an
 	// interactive session, or a cron session holding unsaved work): finalize
@@ -259,10 +259,10 @@ func (l *Lifecycle) finalizeAdvanced(ctx context.Context, sessionID string, trig
 		result.Outcome == domain.CronJobOutcomeKeptUnsavedWork ||
 		(result.Outcome == domain.CronJobOutcomePRSkippedNoGitHub && !result.Deleted) {
 		var nilToken *string
-		readyState := int(machine.ReadyForReview)
+		finalizedState := int(l.stateAfterFinalize(ctx, sessionID, result.Outcome))
 		if _, err := l.sessions.Update(ctx, sessionID, db.UpdateSessionParams{
 			HookToken: &nilToken,
-			State:     &readyState,
+			State:     &finalizedState,
 		}); err != nil {
 			l.logger.Error().Err(err).
 				Str("session", sessionID).
@@ -346,12 +346,31 @@ func (l *Lifecycle) finalizeAdvanced(ctx context.Context, sessionID string, trig
 	return result, nil
 }
 
+// stateAfterFinalize is the state of a session whose run ended well. A draft that
+// Bossanova may not mark ready still waits for its checks: ReadyForReview would
+// say that somebody took it back to draft, and then nothing repairs it.
+func (l *Lifecycle) stateAfterFinalize(ctx context.Context, sessionID string, outcome domain.CronJobOutcome) machine.State {
+	if outcome != domain.CronJobOutcomePRCreated {
+		return machine.ReadyForReview
+	}
+	cur, err := l.sessions.Get(ctx, sessionID)
+	if err != nil || cur.PRReadiedAt != nil {
+		return machine.ReadyForReview
+	}
+	repo, err := l.repos.Get(ctx, cur.RepoID)
+	if err != nil || repo.CanAutoMerge {
+		return machine.ReadyForReview
+	}
+	return machine.AwaitingChecks
+}
+
 // markFinalizePRReady marks the session's PR ready for review, unless the run
-// reported itself BLOCKED or its PR was ready once: its draft state is preserved.
+// reported itself BLOCKED, its PR was ready once, or the repository does not let
+// Bossanova mark drafts ready: its draft state is preserved.
 // session is the snapshot finalizeSessionFrom read, so the blocked-run decision
 // and the run_blocked outcome come from the same read. Ready history comes from
 // the refreshed session.
-func (l *Lifecycle) markFinalizePRReady(ctx context.Context, session *models.Session, originURL string) error {
+func (l *Lifecycle) markFinalizePRReady(ctx context.Context, session *models.Session, repo *models.Repo) error {
 	sessionID := session.ID
 	cur, err := l.sessions.Get(ctx, sessionID)
 	if err != nil {
@@ -377,7 +396,16 @@ func (l *Lifecycle) markFinalizePRReady(ctx context.Context, session *models.Ses
 			Msg("finalize: PR was ready once; preserving externally chosen draft state")
 		return nil
 	}
-	if err := l.provider.MarkReadyForReview(ctx, originURL, *cur.PRNumber); err != nil {
+	// The same switch as when checks pass (handleChecksPassed). Whoever turned it
+	// off, or their agent, says when the PR is ready.
+	if !repo.CanAutoMerge {
+		l.logger.Info().
+			Str("session", sessionID).
+			Int("pr", *cur.PRNumber).
+			Msg("finalize: marking PRs ready is off for the repository; leaving PR draft")
+		return nil
+	}
+	if err := l.provider.MarkReadyForReview(ctx, repo.OriginURL, *cur.PRNumber); err != nil {
 		l.logger.Warn().Err(err).
 			Str("session", sessionID).
 			Int("pr", *cur.PRNumber).
@@ -837,7 +865,7 @@ func (l *Lifecycle) attachExistingPRIfCleanBranchHasOne(ctx context.Context, ses
 	if err := l.injectPRTagsAndPush(ctx, session.ID); err != nil {
 		return &FinalizeResult{Outcome: domain.CronJobOutcomePRFailed, Err: err}
 	}
-	if err := l.markFinalizePRReady(ctx, session, repo.OriginURL); err != nil {
+	if err := l.markFinalizePRReady(ctx, session, repo); err != nil {
 		return &FinalizeResult{Outcome: markReadyFailureOutcome(err), Err: err}
 	}
 	return &FinalizeResult{Outcome: domain.CronJobOutcomePRCreated}
@@ -936,7 +964,7 @@ func (l *Lifecycle) createPRIfCleanBranchHasCommittedWork(ctx context.Context, s
 	if err := l.injectPRTagsAndPush(ctx, session.ID); err != nil {
 		return &FinalizeResult{Outcome: domain.CronJobOutcomePRFailed, Err: err}
 	}
-	if err := l.markFinalizePRReady(ctx, session, repo.OriginURL); err != nil {
+	if err := l.markFinalizePRReady(ctx, session, repo); err != nil {
 		return &FinalizeResult{Outcome: markReadyFailureOutcome(err), Err: err}
 	}
 

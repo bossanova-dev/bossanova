@@ -167,7 +167,7 @@ public struct SessionFamilies: Sendable, Equatable {
     let open = g.children.filter { !$0.isMerged }
     let rollup = SessionRollup(
       total: g.children.count + archived, merged: g.children.count - open.count + archived,
-      needs: open.count(where: \.needsPerson), working: open.count { $0.hasActiveChat && !$0.needsPerson })
+      needs: open.count(where: \.needsPerson), working: open.count { $0.countsAsWorking && !$0.needsPerson })
     return SessionFamily(
       key: key, name: g.parent?.familyName ?? g.ticket, ticket: g.ticket, parent: g.parent,
       children: g.children, archived: archived, rollup: rollup)

@@ -10042,6 +10042,12 @@
       "entitlement": "FREE_RELAY"
     },
     {
+      "name": "ProxyMarkDraftReady",
+      "level": "ORG_MEMBER",
+      "permission": "sessions:merge",
+      "entitlement": "FREE_RELAY"
+    },
+    {
       "name": "ProxyOperatorMergeSession",
       "level": "ORG_MEMBER",
       "permission": "sessions:merge",

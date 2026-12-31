@@ -8,6 +8,7 @@ go_library(
         "cron_target.go",
         "device_signing.go",
         "human_tasks.go",
+        "mark_draft_ready.go",
         "org_roster.go",
         "proof_hosting.go",
         "remote.go",

@@ -16,7 +16,7 @@ extension Session {
   /// A search result's state, in the list's own words.
   public var searchState: String {
     if let note = snoozeNote(now: Date()) { return note }
-    return need?.label ?? (hasActiveChat ? "Working" : "Idle")
+    return need?.label ?? (countsAsWorking ? "Working" : "Idle")
   }
 }
 

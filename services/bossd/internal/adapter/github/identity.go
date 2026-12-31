@@ -90,6 +90,7 @@ var methodRoutes = map[string]methodRoute{
 	"GetReviewObservation":      readRoute("pull_requests"),
 	"GetReviewInlineComments":   readRoute("pull_requests"),
 	"FindPRCommentsWithMarker":  {kind: routeOperator}, // repo-scoped installation tokens omit org members: read, hiding private org membership in author_association; conditional ETags keep unchanged polls free of user core quota
+	"IsReviewed":                {kind: routeOperator}, // as FindPRCommentsWithMarker: author_association
 	"ListOpenPRs":               readRoute("pull_requests"),
 	"ListClosedPRs":             readRoute("pull_requests"),
 	"SearchPRsByTitleTag":       readRoute("pull_requests"),

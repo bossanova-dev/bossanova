@@ -44,7 +44,7 @@ import Testing
     #expect(try got == Self.table().actionLabels)
   }
 
-  @Test func everyCasePlansAsTheSharedTableSays() throws {
+  @Test("every case plans as the shared table says @sessions.AC568002") func everyCasePlansAsTheSharedTableSays() throws {
     let cases = try Self.table().cases
     #expect(!cases.isEmpty)
     for c in cases {

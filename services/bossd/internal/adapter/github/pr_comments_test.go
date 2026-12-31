@@ -3,6 +3,7 @@ package github
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -151,5 +152,45 @@ func TestPostPRComment_Sessions_AC248204(t *testing.T) {
 	p = New(zerolog.Nop(), WithRunGH(func(context.Context, ...string) (string, error) { return "", errors.New("offline") }))
 	if err := p.PostPRComment(t.Context(), "owner/repo", 42, "@dependabot rebase"); err == nil {
 		t.Fatal("write error lost")
+	}
+}
+
+func TestIsReviewed(t *testing.T) {
+	t.Parallel()
+	const head = "1ee2bf6574ab67092b0305bb5e5a6fea7151f263"
+	review := func(state, association string) string {
+		return `[{"state":"` + state + `","user":{"login":"ana"},"author_association":"` + association + `"}]`
+	}
+	comment := func(body string) string {
+		return `[{"body":"` + body + `","user":{"login":"owner"},"author_association":"OWNER"}]`
+	}
+	for name, tc := range map[string]struct {
+		reviews, comments string
+		want              bool
+	}{
+		"nobody looked at it":                 {"[]", comment("I start on this now"), false},
+		"a review on GitHub":                  {review("APPROVED", "MEMBER"), "[]", true},
+		"a review that is not sent yet":       {review("PENDING", "MEMBER"), "[]", false},
+		"a stranger's review":                 {review("COMMENTED", "NONE"), "[]", false},
+		"a review written as a comment":       {"[]", comment("Review of head " + head + ": SHIP"), true},
+		"a bot's comment about a commit":      {"[]", `[{"body":"No secrets in ` + head + `","user":{"login":"scanner[bot]"},"author_association":"NONE"}]`, false},
+		"a comment that names a short commit": {"[]", comment("rebased on 1ee2bf6"), false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			p := New(zerolog.Nop(), WithRunGH(func(_ context.Context, args ...string) (string, error) {
+				body := tc.comments
+				if strings.Contains(strings.Join(args, " "), "/reviews") {
+					body = tc.reviews
+				}
+				if slices.Contains(args, "-i") {
+					return "HTTP/2.0 200 OK\n\n" + body, nil
+				}
+				return body, nil
+			}))
+			if got, err := p.IsReviewed(t.Context(), "https://github.com/owner/repo", 7); err != nil || got != tc.want {
+				t.Errorf("IsReviewed = %v, %v; want %v", got, err, tc.want)
+			}
+		})
 	}
 }

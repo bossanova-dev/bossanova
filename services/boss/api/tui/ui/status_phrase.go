@@ -73,7 +73,7 @@ func phraseProgressKey(a *pb.SessionAttention) string {
 func ProgressStatusStyle(label string) (style lipgloss.Style, spin bool) {
 	switch {
 	// Idle asks for nothing, so it never takes an ask's colour.
-	case label == StatusIdle, label == StatusStopped, label == attention.VerifyUnknownLabel:
+	case label == StatusIdle, label == StatusStopped, label == attention.VerifyUnknownLabel, label == attention.FixingSoonLabel:
 		return StyleStatusMuted, false
 	case attention.IsVerifyHoldLabel(label):
 		return StyleStatusWarning, false

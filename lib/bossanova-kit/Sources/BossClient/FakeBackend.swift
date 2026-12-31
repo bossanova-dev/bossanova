@@ -311,6 +311,7 @@ public final class FakeBackend: BossBackend, Sendable {
   }
 
   public func resumeSessionRun(id: String) async throws { record("resume \(id)") }
+  public func markPullRequestReady(sessionID: String) async throws { record("markReady \(sessionID)") }
 
   public func snoozeSession(id: String, term: SnoozeTerm) async throws -> SnoozeTerm {
     let kind = term.isUntilPush ? " until push" : term.expiresAt == nil ? "" : " timed"
@@ -1041,6 +1042,7 @@ public struct UnconfiguredBackend: BossBackend {
   public func pauseSession(id: String) async throws { throw Self.error }
   public func resumeSession(id: String) async throws { throw Self.error }
   public func resumeSessionRun(id: String) async throws { throw Self.error }
+  public func markPullRequestReady(sessionID: String) async throws { throw Self.error }
   public func snoozeSession(id: String, term: SnoozeTerm) async throws -> SnoozeTerm { throw Self.error }
   public func unsnoozeSession(id: String) async throws { throw Self.error }
   public func sendMessage(

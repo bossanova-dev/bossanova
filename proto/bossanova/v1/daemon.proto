@@ -158,6 +158,9 @@ service DaemonService {
   // ResumeSessionRun restarts a stopped agent in the existing session.
   // Daemon-local; ResumeSession separately controls automation.
   rpc ResumeSessionRun(ResumeSessionRunRequest) returns (ResumeSessionRunResponse);
+  // MarkDraftReady takes the session's draft PR out of draft on GitHub.
+  // FailedPrecondition for a session with no PR.
+  rpc MarkDraftReady(MarkDraftReadyRequest) returns (MarkDraftReadyResponse);
   rpc RetrySession(RetrySessionRequest) returns (RetrySessionResponse);
   rpc CloseSession(CloseSessionRequest) returns (CloseSessionResponse);
   rpc MergeSession(MergeSessionRequest) returns (MergeSessionResponse);
@@ -1377,6 +1380,12 @@ message ResumeSessionRunRequest {
 message ResumeSessionRunResponse {
   Session session = 1;
 }
+
+message MarkDraftReadyRequest {
+  string session_id = 1;
+}
+
+message MarkDraftReadyResponse {}
 
 message RetrySessionRequest {
   string id = 1;

@@ -157,7 +157,7 @@ public struct WatchItem: Codable, Sendable, Hashable, Identifiable {
     let since = s.attention.since ?? s.updatedAt
     let said = Self.paragraphs(transcript?.lastSaid ?? "")
     guard let ask = s.ask else {
-      guard s.group == .working else { return nil }
+      guard s.group == .working, s.hasActiveChat else { return nil }
       self.init(kind: .working, sessionID: s.id, chatID: chat, session: s.displayTitle, agent: agent, since: s.updatedAt)
       text = Self.cut(said.joined(separator: "\n"), Self.textLimit)
       takesWords = !chat.isEmpty

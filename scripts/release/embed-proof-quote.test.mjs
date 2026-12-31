@@ -8,10 +8,6 @@ import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 import {
-  PROOF_QUOTE_SCRIPT as PROOF_HOST_SCRIPT,
-  PROOF_QUOTE_VERSION as PROOF_HOST_VERSION,
-} from '../../infra/modules/cf-proof-host/worker.mjs'
-import {
   PROOF_QUOTE_SCRIPT as USER_UPLOADS_SCRIPT,
   PROOF_QUOTE_VERSION as USER_UPLOADS_VERSION,
 } from '../../infra/modules/cf-user-uploads/worker.mjs'
@@ -43,12 +39,6 @@ test('cf-user-uploads worker embeds the current proofQuote script and version', 
   const { script, version } = expectedProofQuote()
   assert.equal(USER_UPLOADS_VERSION, version)
   assert.equal(USER_UPLOADS_SCRIPT, script)
-})
-
-test('cf-proof-host worker embeds the current proofQuote script and version', () => {
-  const { script, version } = expectedProofQuote()
-  assert.equal(PROOF_HOST_VERSION, version)
-  assert.equal(PROOF_HOST_SCRIPT, script)
 })
 
 test('generator --check flags a stale fixture without modifying it, and write mode fixes it', async () => {

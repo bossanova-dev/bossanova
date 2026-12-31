@@ -107,6 +107,7 @@ var teammateCommandDecisions = map[bool][]protoreflect.Name{
 		"run_trigger_gate",
 		"dismiss_session_alert",
 		"resume_session_run",
+		"mark_draft_ready",
 		"send_back_to_repair",
 		"start_session_serve",
 		"stop_session_serve",

@@ -460,7 +460,7 @@ func (m *MockWorktreeManager) CommitSubjects(ctx context.Context, worktreePath, 
 	return nil, nil
 }
 
-func (m *MockWorktreeManager) HasDiffAgainstBase(ctx context.Context, worktreePath, baseRef string) (bool, error) {
+func (m *MockWorktreeManager) HasDiffAgainstBase(ctx context.Context, worktreePath, _, baseRef string) (bool, error) {
 	if m.HasDiffAgainstBaseFunc != nil {
 		return m.HasDiffAgainstBaseFunc(ctx, worktreePath, baseRef)
 	}

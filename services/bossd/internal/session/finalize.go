@@ -459,23 +459,9 @@ func markReadyFailureOutcome(err error) domain.CronJobOutcome {
 // The caller guarantees cur.PRNumber is non-nil and positive (markFinalizePRReady
 // validates it immediately above); this function dereferences it unguarded.
 //
-// Known limitation: it compares against the SESSION's base branch, not the PR's
-// current base on GitHub. attachExistingPRIfCleanBranchHasOne attaches whatever
-// open PR GitHub reports for the branch, and libvcs.PRSummary does not carry the
-// PR's base at all (decodePRList never asks `gh pr list` for baseRefName), so
-// there is nothing to sync session.BaseBranch from. A PR retargeted on GitHub is
-// therefore evaluated against the wrong ref, and it breaks BOTH ways: a branch
-// empty against the PR's real base but differing from the session's slips
-// through, and — the user-visible direction — a branch empty against the
-// session's stale base but carrying real work against the PR's live base is
-// wrongly refused and Blocked.
-//
-// This is pre-existing and consistent with injectPRTagsAndPush, which
-// merge-bases against session.BaseBranch too. Closing it is not a one-line
-// assignment: the live base only comes from a GetPRStatus round-trip
-// (vcs.PRStatus.BaseBranch), plus a second FetchBase for a base ref that may not
-// exist locally — two network hops on a path that deliberately avoids even one.
-// Wider than BOS-591. Do not read this backstop as base-retarget-proof.
+// The base is prBaseBranch: the PR's own as last read from GitHub, or the
+// session's before the first read. A PR retargeted since that read is compared
+// with its earlier base; reading it live would cost a request on every finalize.
 //
 // It deliberately does NOT fetch the base: injectPRTagsAndPush runs immediately
 // before markFinalizePRReady at every call site and already calls FetchBase (see
@@ -489,7 +475,8 @@ func markReadyFailureOutcome(err error) domain.CronJobOutcome {
 // Missing base/worktree fields are likewise skipped rather than refused — they
 // have their own validation in injectPRTagsAndPush.
 func (l *Lifecycle) assertPRHasDiffBeforeMarkReady(ctx context.Context, cur *models.Session) error {
-	if cur.BaseBranch == "" || cur.WorktreePath == "" {
+	base := prBaseBranch(cur)
+	if base == "" || cur.WorktreePath == "" {
 		l.logger.Warn().
 			Str("session", cur.ID).
 			Str("branch", cur.BranchName).
@@ -497,8 +484,8 @@ func (l *Lifecycle) assertPRHasDiffBeforeMarkReady(ctx context.Context, cur *mod
 			Msg("finalize: missing base/worktree; skipping empty-diff check before mark ready")
 		return nil
 	}
-	baseRef := "refs/remotes/origin/" + cur.BaseBranch
-	hasDiff, err := l.worktrees.HasDiffAgainstBase(ctx, cur.WorktreePath, baseRef)
+	baseRef := "refs/remotes/origin/" + base
+	hasDiff, err := l.worktrees.HasDiffAgainstBase(ctx, cur.WorktreePath, cur.BranchName, baseRef)
 	if err != nil {
 		l.logger.Warn().Err(err).
 			Str("session", cur.ID).
@@ -1014,17 +1001,18 @@ func (l *Lifecycle) cleanBranchHasCommittedWork(ctx context.Context, session *mo
 // realCount is the number of non-placeholder commits the check counted; the
 // caller logs it so a future guard bypass is diagnosable from the log alone.
 func (l *Lifecycle) branchHasRealCommits(ctx context.Context, session *models.Session) (hasReal bool, realCount int, err error) {
-	if session.BaseBranch == "" {
+	base := prBaseBranch(session)
+	if base == "" {
 		return false, 0, fmt.Errorf("base branch is empty for branch %q", session.BranchName)
 	}
 	// NOTE: this now starts with FetchBase, and a fetch is a ref WRITE. An empty
 	// worktree path is rejected by git.Manager.FetchBase itself (guarded there
 	// so every call site is covered, not just this one); the error surfaces
 	// here and the caller's fail-open contract treats the run as real work.
-	if err := l.worktrees.FetchBase(ctx, session.WorktreePath, session.BaseBranch); err != nil {
+	if err := l.worktrees.FetchBase(ctx, session.WorktreePath, base); err != nil {
 		return false, 0, fmt.Errorf("fetch base branch: %w", err)
 	}
-	baseRef := "refs/remotes/origin/" + session.BaseBranch
+	baseRef := "refs/remotes/origin/" + base
 	subjects, err := l.worktrees.CommitSubjects(ctx, session.WorktreePath, baseRef)
 	if err != nil {
 		return false, 0, fmt.Errorf("read commit subjects: %w", err)

@@ -91,7 +91,10 @@ extension AppModel {
     }
   }
 
-  func post(_ text: String, sessionID: String, chatID: String, uploadIDs: [String]) async throws {
-    say(try await router.current.sendMessage(sessionID: sessionID, chatID: chatID, text: text, uploadIDs: uploadIDs))
+  @discardableResult
+  func post(_ text: String, sessionID: String, chatID: String, uploadIDs: [String] = []) async throws -> SendOutcome {
+    let outcome = try await router.current.sendMessage(sessionID: sessionID, chatID: chatID, text: text, uploadIDs: uploadIDs)
+    say(outcome)
+    return outcome
   }
 }

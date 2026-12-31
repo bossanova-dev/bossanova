@@ -3481,7 +3481,7 @@ func TestHasDiffAgainstBase(t *testing.T) {
 		t.Fatalf("empty commit: %v", err)
 	}
 
-	hasDiff, err := mgr.HasDiffAgainstBase(ctx, repo, "refs/heads/main")
+	hasDiff, err := mgr.HasDiffAgainstBase(ctx, repo, "", "refs/heads/main")
 	if err != nil {
 		t.Fatalf("HasDiffAgainstBase(empty): %v", err)
 	}
@@ -3505,7 +3505,7 @@ func TestHasDiffAgainstBase(t *testing.T) {
 	if _, err := runGit(ctx, repo, "checkout", "empty-branch"); err != nil {
 		t.Fatalf("checkout empty-branch: %v", err)
 	}
-	hasDiff, err = mgr.HasDiffAgainstBase(ctx, repo, "refs/heads/main")
+	hasDiff, err = mgr.HasDiffAgainstBase(ctx, repo, "", "refs/heads/main")
 	if err != nil {
 		t.Fatalf("HasDiffAgainstBase(empty, advanced base): %v", err)
 	}
@@ -3522,7 +3522,7 @@ func TestHasDiffAgainstBase(t *testing.T) {
 			t.Fatalf("git %s: %v", strings.Join(args, " "), err)
 		}
 	}
-	hasDiff, err = mgr.HasDiffAgainstBase(ctx, repo, "refs/heads/main")
+	hasDiff, err = mgr.HasDiffAgainstBase(ctx, repo, "", "refs/heads/main")
 	if err != nil {
 		t.Fatalf("HasDiffAgainstBase(real): %v", err)
 	}
@@ -3530,7 +3530,7 @@ func TestHasDiffAgainstBase(t *testing.T) {
 		t.Error("HasDiffAgainstBase(branch with a real change) = false, want true")
 	}
 
-	if _, err := mgr.HasDiffAgainstBase(ctx, repo, "  "); err == nil {
+	if _, err := mgr.HasDiffAgainstBase(ctx, repo, "", "  "); err == nil {
 		t.Error("HasDiffAgainstBase with a blank base ref should error")
 	}
 }
@@ -3562,7 +3562,7 @@ func TestHasDiffAgainstBase_WhitespaceOnlyPathIsStillADiff(t *testing.T) {
 		}
 	}
 
-	hasDiff, err := mgr.HasDiffAgainstBase(ctx, repo, "refs/heads/main")
+	hasDiff, err := mgr.HasDiffAgainstBase(ctx, repo, "", "refs/heads/main")
 	if err != nil {
 		t.Fatalf("HasDiffAgainstBase(whitespace-only path): %v", err)
 	}

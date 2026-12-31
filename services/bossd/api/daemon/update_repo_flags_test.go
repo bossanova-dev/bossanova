@@ -21,6 +21,7 @@ func TestUpdateRepo_FlagsReachTheWebRead(t *testing.T) {
 		{"should_keep_branches_current", func(r *pb.UpdateRepoRequest, v *bool) { r.ShouldKeepBranchesCurrent = v }, (*pb.RepoSettings).GetShouldKeepBranchesCurrent},
 		{"can_auto_delete_branches", func(r *pb.UpdateRepoRequest, v *bool) { r.CanAutoDeleteBranches = v }, (*pb.RepoSettings).GetCanAutoDeleteBranches},
 		{"can_auto_rotate", func(r *pb.UpdateRepoRequest, v *bool) { r.CanAutoRotate = v }, (*pb.RepoSettings).GetCanAutoRotate},
+		{"should_stack_same_code", func(r *pb.UpdateRepoRequest, v *bool) { r.ShouldStackSameCode = v }, (*pb.RepoSettings).GetShouldStackSameCode},
 	}
 	ctx := context.Background()
 	store := dbpkg.NewRepoStore(setupServerTestDB(t))
@@ -32,6 +33,9 @@ func TestUpdateRepo_FlagsReachTheWebRead(t *testing.T) {
 			t.Fatalf("GetRepoSettings: %v", err)
 		}
 		return resp.Msg.GetSettings()
+	}
+	if !read().GetShouldStackSameCode() {
+		t.Fatal("should_stack_same_code is off for a new repo, want on")
 	}
 	for _, flag := range flags {
 		for _, want := range []bool{true, false} {

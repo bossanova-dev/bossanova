@@ -126,10 +126,6 @@ struct SessionBoard: View {
         if let s = item.header { card(s, isSurfaced: false, disclosure: item.canFold ? isOpen : nil) }
       }
       .id(item.rowID)
-    case .note(let text, _):
-      FamilyText(text: text)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.leading, Scale.sp20 + Scale.sp12)
     }
   }
 

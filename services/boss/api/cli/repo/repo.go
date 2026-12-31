@@ -64,6 +64,8 @@ other flags.`,
 	update.Flags().Bool("no-delete-branches", false, "Disable deleting local branches after archiving")
 	update.Flags().Bool("keep-branches-current", false, "Enable proactively rebasing in-flight session branches when the base advances")
 	update.Flags().Bool("no-keep-branches-current", false, "Disable proactively rebasing in-flight session branches when the base advances")
+	update.Flags().Bool("stack-same-code", false, "Stack an agent-started session on an older one that changes the same function (on by default; reviewed PRs stay where they are)")
+	update.Flags().Bool("no-stack-same-code", false, "Only say so when two sessions change the same function")
 	addTrackerKeyFlags(update)
 	addLookAfterFlags(update)
 	update.Flags().Bool("archive-closed-pr", false, "Archive sessions 24 hours after their PR closes unmerged; orchestrators and sessions replied to in the last 30 days are kept")

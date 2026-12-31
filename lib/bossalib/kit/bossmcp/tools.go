@@ -784,7 +784,7 @@ func registerOrganizationNoteReadTools(server *mcp.Server, backend Backend, opts
 // field is an optional filter; an unset field is not constrained. The message
 // body is a secret and is never a filter or an output field.
 type ListBroadcastsArgs struct {
-	State        string `json:"state,omitempty" jsonschema:"only broadcasts in this lifecycle state (pending, resolved, completed, expired, canceled); an unrecognised value is rejected, not treated as matching nothing"`
+	State        string `json:"state,omitempty" jsonschema:"only broadcasts in this lifecycle state (pending, resolved, completed, expired, canceled); others are rejected"`
 	OriginChatID string `json:"origin_chat_id,omitempty" jsonschema:"only broadcasts sent from this chat id; operator-issued broadcasts carry no origin and never match"`
 	TargetChatID string `json:"target_chat_id,omitempty" jsonschema:"only broadcasts addressed to this chat id — what this chat has been sent"`
 	Limit        int32  `json:"limit,omitempty" jsonschema:"max broadcasts to return (zero or negative = unlimited)"`

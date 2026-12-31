@@ -29,6 +29,34 @@ import Testing
     }
   }
 
+  @Test("An answer over the longest one goes whole, as a message @chat.AC569702") @MainActor func aVeryLongAnswerIsNotCut() async throws {
+    var world = FakeBackend.World.preview
+    let i = try #require(world.sessions.firstIndex { $0.id == "s-question" })
+    let task = HumanTask(id: "t1", chatID: "c-q1", title: "What does the log say?")
+    world.sessions[i].humanTasks = [task]
+    let session = world.sessions[i]
+    let fake = FakeBackend(world)
+    let log = String(repeating: "refreshing state\n", count: 600)
+    await withDependencies { $0.backend = BackendRouter(fake) } operation: {
+      let model = AppModel()
+      model[draft: .task("t1")] = log
+      fake.update { $0.sendOutcome = .unconfirmed }
+      #expect(await !model.closeTask(task, of: session, answer: log), "nobody knows whether the agent has it")
+      #expect(model[draft: .task("t1")] == log && model.banner?.text == SendOutcome.unconfirmedText)
+      fake.update {
+        $0.sendOutcome = .delivered
+        $0.closeTaskError = BackendError(.failed, "the task could not be closed")
+      }
+      #expect(await !model.closeTask(task, of: session, answer: log))
+      #expect(model[draft: .task("t1")] == log)
+      fake.update { $0.closeTaskError = nil }
+      #expect(await model.closeTask(task, of: session, answer: log))
+      #expect(fake.calls.filter { $0.contains(log) }.count == 2, "once unconfirmed and once delivered, never again")
+      let closing = "answer task t1 \(HumanTask.sentAsMessage)"
+      #expect(fake.calls.filter { $0.contains("task") } == [closing, closing])
+    }
+  }
+
   /// @human-tasks.AC544101
   @Test @MainActor func aTaskHandedToAMemberIsTheirsToAnswer() async throws {
     var world = FakeBackend.World.preview

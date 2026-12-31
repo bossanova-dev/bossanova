@@ -21,7 +21,7 @@ func (m RepoSettingsModel) autoArchiveHintAfter(row rowID) string {
 }
 
 // toggleSessionSetting flips the switch under the cursor, one about a session's
-// private files or its archiving, and saves it.
+// private files, its stacking or its archiving, and saves it.
 func (m RepoSettingsModel) toggleSessionSetting() (RepoSettingsModel, tea.Cmd) {
 	req := &pb.UpdateRepoRequest{Id: m.repoID}
 	switch m.currentRow() {
@@ -29,6 +29,10 @@ func (m RepoSettingsModel) toggleSessionSetting() (RepoSettingsModel, tea.Cmd) {
 		v := !m.repo.ShouldCopyEnvFiles
 		m.repo.ShouldCopyEnvFiles = v
 		req.ShouldCopyEnvFiles = &v
+	case repoSettingsRowShouldStackSameCode:
+		v := !m.repo.GetShouldStackSameCode()
+		m.repo.ShouldStackSameCode = &v
+		req.ShouldStackSameCode = &v
 	case repoSettingsRowShouldArchiveSessionsAfterMerge:
 		v := !m.repo.ShouldArchiveSessionsAfterMerge
 		m.repo.ShouldArchiveSessionsAfterMerge = v

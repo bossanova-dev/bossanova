@@ -190,7 +190,7 @@ extension SameCode {
     }
     self.init(
       otherSessionID: p.otherSessionID, otherTitle: p.otherTitle, prNumber: Int(p.prNumber), functionName: p.functionName,
-      file: p.file, state: state, isTold: p.isTold, isOtherTold: p.isOtherTold)
+      file: p.file, state: state, isTold: p.isTold, isOtherTold: p.isOtherTold, isReviewed: p.isReviewed)
   }
 }
 
@@ -425,6 +425,7 @@ extension RepoSettings {
     shouldArchiveSessionsAfterPrClose = r.shouldArchiveSessionsAfterPrClose
     shouldArchiveIdleSessions = r.shouldArchiveIdleSessions
     shouldCopyEnvFiles = r.shouldCopyEnvFiles
+    shouldStackSameCode = r.hasShouldStackSameCode ? r.shouldStackSameCode : nil
     lookAfter = r.hasLookAfterPrs ? LookAfter(r.lookAfterPrs) : nil
     mergeRules = r.hasMergeRules ? MergeRules(r.mergeRules) : nil
   }

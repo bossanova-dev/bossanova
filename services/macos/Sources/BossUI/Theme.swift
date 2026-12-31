@@ -83,8 +83,6 @@ public enum Typography {
   public static let chatHeading = Font.system(size: 16, weight: .semibold)
   /// Code and tool steps in a conversation, a step under the text as the web sets them.
   public static let chatMono = Font.system(size: 13, design: .monospaced)
-  /// A new chat's message, as large as the web composer's.
-  public static let composeMessage = Font.system(size: 18)
   /// Things' to-do rows: 14pt regular, matched against their titles' widths.
   public static let row = Font.system(size: 14)
   public static let rowSecondary = Font.system(size: 12)

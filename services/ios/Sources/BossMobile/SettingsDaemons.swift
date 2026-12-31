@@ -353,9 +353,12 @@ private struct RepositoryPage: View {
     }
     Section(titled: "Pull requests") {
       SetPicker("Merge strategy", selection: s.mergeStrategy, options: RepoSettings.MergeStrategy.allCases.map { ($0, $0.label) })
-      SetToggle("Mark ready when checks pass", isOn: s.canAutoMerge)
+      SetToggle("Mark ready when checks pass", "While off, it stays a draft until you or its agent says it’s ready", isOn: s.canAutoMerge)
       SetToggle("Repair automatically", isOn: s.canAutoRepair)
       SetToggle("Keep branches current", isOn: s.shouldKeepBranchesCurrent)
+      if let stacks = Binding(s.shouldStackSameCode) {
+        SetToggle("Stack sessions that change the same code", "Leaves reviewed ones, and sessions you started yourself, where they are", isOn: stacks)
+      }
     }
     MergeRulesSection(settings: s, now: now, openSession: { model.open(sessionID: $0) }, change: changeRules)
     if let lookAfter = Binding(s.lookAfter) { LookAfterSection(value: lookAfter) }

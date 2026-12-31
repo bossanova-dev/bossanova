@@ -211,10 +211,6 @@ struct SessionsScreen: View {
       let isOpen = model.isFamilyOpen(item.family.key)
       FamilyRollup(item: item, isOpen: isOpen) { moving { model.setFamily(item, open: !isOpen) } }
         .listLine()
-    case .note(let text, _):
-      Text(text).font(Face.mini).monospacedDigit().foregroundStyle(Palette.secondary)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .listLine(top: Scale.sp4, bottom: Scale.sp8, indent: Scale.sp20 + Scale.sp16)
     }
   }
 

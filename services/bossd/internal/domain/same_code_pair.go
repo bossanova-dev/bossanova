@@ -33,6 +33,9 @@ type SameCodePair struct {
 	IsTold, IsOtherTold bool
 	// IsAsked says that a person asked for the move. Bossanova itself does not
 	// move a pull request that was reviewed.
-	IsAsked   bool
-	CreatedAt time.Time
+	IsAsked bool
+	// IsReviewed says that only a review kept the newer session from being
+	// stacked. It is known of a pair nobody decided about, and not stored.
+	IsReviewed bool
+	CreatedAt  time.Time
 }

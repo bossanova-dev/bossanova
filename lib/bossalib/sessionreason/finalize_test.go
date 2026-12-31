@@ -73,3 +73,20 @@ func TestFinalizeQuotaWait(t *testing.T) {
 		}
 	}
 }
+
+func TestFinalizeFailedSentence_Sessions_AC569303(t *testing.T) {
+	for reason, want := range map[string]string{
+		FinalizeFailure("pr_failed", errors.New("inject PR tags and push: git push: exit status 1: HTTP 401")):   "Its agent stopped, and its last commits couldn't be sent to GitHub.",
+		FinalizeFailure("pr_failed", errors.New("worktree has uncommitted tracked changes; nothing was pushed")): "Its agent stopped with changes that it didn't commit.",
+		FinalizeFailure("chat_spawn_failed", errors.New("tmux missing")):                                         "",
+		FinalizeFailure("pr_failed", errors.New("mark PR ready: HTTP 403")):                                      "",
+		RunBlocked("needs a rerun"): "",
+	} {
+		if got, ok := FinalizeFailedSentence(&reason); got != want || ok != (want != "") {
+			t.Errorf("FinalizeFailedSentence(%q) = %q, %v, want %q", reason, got, ok, want)
+		}
+	}
+	if _, ok := FinalizeFailedSentence(nil); ok {
+		t.Error("no reason has a sentence")
+	}
+}

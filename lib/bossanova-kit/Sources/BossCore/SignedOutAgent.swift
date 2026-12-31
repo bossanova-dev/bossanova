@@ -16,7 +16,7 @@ public enum SignedOutAgent {
 
   /// The last thing the person said, when all the agent has said since is that it is signed out.
   public static func unanswered(_ blocks: [TranscriptBlock]) -> String? {
-    guard case .prose(_, words) = blocks.last else { return nil }
+    guard case .prose(_, words, _) = blocks.last else { return nil }
     for block in blocks.reversed() { if case .user(_, let text) = block { return text } }
     return nil
   }

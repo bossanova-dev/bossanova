@@ -200,8 +200,10 @@ struct JobEditor: View {
       }
       SettingsStackRow {
         SettingsRowText(title: { Text("Prompt") }, description: promptWords)
-        TextField("Prompt", text: $job.prompt, prompt: Text("/boss-plan, or what the agent should do"), axis: .vertical)
-          .lineLimit(3...8)
+        GrowingField(
+          label: "Prompt", text: $job.prompt, prompt: "/boss-plan, or what the agent should do", size: Scale.fsSmall, color: Palette.title, lines: 3...8
+        )
+          .startsLineOnShiftReturn()
           .settingsField(width: nil)
       }
     }

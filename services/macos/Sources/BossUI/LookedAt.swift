@@ -187,7 +187,7 @@ struct FindsNew: ViewModifier {
       let newest = transcript.messages.last.flatMap({ TranscriptFolding.time($0.timestamp) })
     else { return }
     if arrival?.isSettled == false {
-      let shown = TranscriptFolding.blocks(transcript.messages, role: chat.role, running: chat.status == .working)
+      let shown = TranscriptFolding.blocks(transcript.messages, role: chat.role)
       if let looked = arrival?.settle(news: TranscriptFolding.newestNews(shown), readAt: readAt) { since = looked }
     }
     if arrival?.isSettled == true { LookedAt.shared.look(key, newest) }

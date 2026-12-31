@@ -3177,6 +3177,7 @@ message ProxyUpdateRepoRequest {
   optional bool should_copy_env_files = 23;
   LookAfterPRs look_after_prs = 24;
   MergeRuleChange merge_rule_change = 25;
+  optional bool should_stack_same_code = 26;
 }
 message ProxyUpdateRepoResponse { RepoSettings settings = 1; }
 

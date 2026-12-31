@@ -62,6 +62,9 @@ func (s *Server) CreateHumanTask(ctx context.Context, req *connect.Request[pb.Cr
 	if chatID == "" {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("agent_session_id is required: name the chat that asks"))
 	}
+	if err := s.checkPRStillOpen(ctx, chatID, msg.GetTitle()); err != nil {
+		return nil, humanTaskError(err)
+	}
 	assignee, err := s.humanTaskAssigneeForChat(ctx, chatID, msg.GetAssignee())
 	if err != nil {
 		return nil, err

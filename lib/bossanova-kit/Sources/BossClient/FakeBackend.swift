@@ -58,6 +58,8 @@ public final class FakeBackend: BossBackend, Sendable {
     public var githubLogin: String?
     public var accountDeletion = AccountDeletion.preview
     public var accountDeletionError: BackendError?
+    /// What closing a task throws.
+    public var closeTaskError: BackendError?
     public var triggers: [OrgTrigger] = []
     public var triggerRuns: [String: [TriggerRun]] = [:]
     public var apiTokens: [APIToken] = []
@@ -452,6 +454,7 @@ public final class FakeBackend: BossBackend, Sendable {
 
   public func closeTask(_ task: HumanTask, sessionID: String, answer: String?) async throws -> Bool {
     record("\(answer == nil ? "dismiss" : "answer") task \(task.id)\(answer.map { " \($0)" } ?? "")")
+    if let error = world.closeTaskError { throw error }
     var wasOpen = false
     update { w in
       guard let i = w.sessions.firstIndex(where: { $0.id == sessionID }) else { return }
@@ -850,7 +853,12 @@ public final class FakeBackend: BossBackend, Sendable {
   }
 
   public func repoSettings(_ repo: Repository, machineID: String) async throws -> RepoSettings {
-    try read { $0.repoSettings[repo.id] ?? RepoSettings(displayName: repo.displayName, mergeStrategy: .squash, canAutoRepair: true, isTrusted: true) }
+    try read {
+      if let settings = $0.repoSettings[repo.id] { return settings }
+      var settings = RepoSettings(displayName: repo.displayName, mergeStrategy: .squash, canAutoRepair: true, isTrusted: true)
+      settings.shouldStackSameCode = true
+      return settings
+    }
   }
 
   public func updateRepoSettings(_ repo: Repository, machineID: String, _ settings: RepoSettings) async throws {

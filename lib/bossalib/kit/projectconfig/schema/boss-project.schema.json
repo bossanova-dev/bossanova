@@ -257,6 +257,9 @@
         },
         "shouldCopyEnvFiles": {
           "type": "boolean"
+        },
+        "shouldStackSameCode": {
+          "type": "boolean"
         }
       },
       "additionalProperties": false,

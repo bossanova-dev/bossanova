@@ -1362,22 +1362,7 @@ func isGitHubAuthFailure(err error) bool {
 	if err == nil {
 		return false
 	}
-	msg := strings.ToLower(ghResponseText(err))
-	authFragments := []string{
-		"http 401",
-		"requires authentication",
-		"bad credentials",
-		// The anonymous rate-limit tell. See the comment above.
-		"authenticated requests get a higher rate limit",
-		// gh's own logged-out banner.
-		"to get started with github cli, please run",
-	}
-	for _, fragment := range authFragments {
-		if strings.Contains(msg, fragment) {
-			return true
-		}
-	}
-	return false
+	return vcs.SaysGitHubAuthFailed(ghResponseText(err))
 }
 
 func isGitHubTransient(err error) bool {

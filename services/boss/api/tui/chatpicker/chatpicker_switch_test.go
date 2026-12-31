@@ -547,4 +547,10 @@ func TestStandingNotes_ChatPicker_AC563502(t *testing.T) {
 			t.Errorf("missing %q in:\n%s", want, view)
 		}
 	}
+
+	m.session.SameCode.IsReviewed = true
+	m.width = 200
+	if view := strings.Join(m.statusFooterLines(), "\n"); !strings.Contains(view, "It was reviewed, so it stays here unless you stack it.") {
+		t.Errorf("no reason why it waits in:\n%s", view)
+	}
 }

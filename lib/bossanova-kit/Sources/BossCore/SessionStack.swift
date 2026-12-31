@@ -197,10 +197,12 @@ public struct SameCode: Sendable, Equatable, Codable {
   /// This session's agent, and the older one's, were told.
   public var isTold: Bool
   public var isOtherTold: Bool
+  /// It would have moved by itself, had its pull request not been reviewed.
+  public var isReviewed: Bool
 
   public init(
     otherSessionID: String, otherTitle: String, prNumber: Int, functionName: String, file: String, state: State,
-    isTold: Bool = false, isOtherTold: Bool = false
+    isTold: Bool = false, isOtherTold: Bool = false, isReviewed: Bool = false
   ) {
     self.otherSessionID = otherSessionID
     self.otherTitle = otherTitle
@@ -210,9 +212,13 @@ public struct SameCode: Sendable, Equatable, Codable {
     self.state = state
     self.isTold = isTold
     self.isOtherTold = isOtherTold
+    self.isReviewed = isReviewed
   }
 
   public var fileName: String { file.split(separator: "/").last.map(String.init) ?? file }
+
+  /// Why it waits for a person, after where the other change is.
+  public static let reviewedNote = "It was reviewed, so it stays here unless you stack it."
 
   /// The head of the card of a session that was stacked on one that changes the same function.
   public var stackedHead: String { isTold && isOtherTold ? "Bossanova told both agents" : "This builds on #\(prNumber)" }

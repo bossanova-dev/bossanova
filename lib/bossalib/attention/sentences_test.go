@@ -3,6 +3,8 @@ package attention
 import (
 	"testing"
 	"unicode/utf8"
+
+	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 )
 
 // sentenceMaxRunes is what a list row can show of a reason without losing
@@ -58,6 +60,29 @@ func TestPausedRepairPhraseFollowsTheSentence(t *testing.T) {
 	} {
 		if got := fixShort(RepairPausedAlertKey, sentence); got != want {
 			t.Errorf("fixShort(%q) = %q, want %q", sentence, got, want)
+		}
+	}
+}
+
+func TestSupervisedKeepsWhatAsksThePerson_Sessions_AC569402(t *testing.T) {
+	supervised := SupervisedSentence("SO Supervisor", "It conflicts with next.")
+	if want := "SO Supervisor looks after this. It conflicts with next."; supervised != want {
+		t.Fatalf("sentence = %q, want %q", supervised, want)
+	}
+	fault := &FixFact{AlertKey: MergeConflictAlertKey, Sentence: "It conflicts with next."}
+	for name, tc := range map[string]struct {
+		in   Input
+		want pb.AttentionKind
+	}{
+		"nothing asked": {Input{Fix: fault, Supervised: supervised}, pb.AttentionKind_ATTENTION_KIND_IN_PROGRESS},
+		"a question":    {Input{Fix: fault, Supervised: supervised, QuestionChatID: "c", QuestionText: "Which?"}, pb.AttentionKind_ATTENTION_KIND_QUESTION},
+		"a task":        {Input{Fix: fault, Supervised: supervised, Task: &TaskFact{}}, pb.AttentionKind_ATTENTION_KIND_QUESTION},
+		// Its MERGE would be refused while the fault stands.
+		"a sign-off": {Input{Fix: fault, Supervised: supervised, ParkCodes: []string{"human-merge"}}, pb.AttentionKind_ATTENTION_KIND_IN_PROGRESS},
+		"a sign-in":  {Input{Fix: &FixFact{AlertKey: AuthWedgeAlertKey}}, pb.AttentionKind_ATTENTION_KIND_FIX},
+	} {
+		if got := Compute(tc.in); got.GetKind() != tc.want {
+			t.Errorf("%s: %v, want %v", name, got, tc.want)
 		}
 	}
 }

@@ -273,7 +273,7 @@ func (s *Server) logOperatorMergeOutcome(id string, pr int, operatorLeft bool, r
 }
 
 func (s *Server) refuseFixAttention(ctx context.Context, id string, pr int) error {
-	got, err := s.GetSession(ctx, connect.NewRequest(&pb.GetSessionRequest{Id: id}))
+	got, err := s.GetSession(withOwnFaults(ctx), connect.NewRequest(&pb.GetSessionRequest{Id: id}))
 	if err != nil {
 		return err
 	}

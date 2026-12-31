@@ -361,6 +361,7 @@ extension ViewerCommand {
     }
     if request.hasShouldArchiveIdleSessions { arm.shouldArchiveIdleSessions = request.shouldArchiveIdleSessions }
     if request.hasShouldCopyEnvFiles { arm.shouldCopyEnvFiles = request.shouldCopyEnvFiles }
+    if request.hasShouldStackSameCode { arm.shouldStackSameCode = request.shouldStackSameCode }
     if request.hasShouldKeepBranchesCurrent { arm.shouldKeepBranchesCurrent = request.shouldKeepBranchesCurrent }
     if request.hasCanAutoDeleteBranches { arm.canAutoDeleteBranches = request.canAutoDeleteBranches }
     if request.hasCanAutoRotate { arm.canAutoRotate = request.canAutoRotate }

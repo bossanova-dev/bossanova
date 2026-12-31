@@ -18,6 +18,7 @@ import (
 	"github.com/recurser/bossd/internal/agent"
 	"github.com/recurser/bossd/internal/db"
 	"github.com/recurser/bossd/internal/dbtest"
+	"github.com/recurser/bossd/internal/domain"
 	"github.com/recurser/bossd/internal/session"
 )
 
@@ -89,6 +90,7 @@ func newArchiveWorld(t *testing.T, runner agent.RoutingRunner, configure func(*C
 		configure(&config)
 	}
 	server := New(config)
+	server.SetHumanTasks(db.NewHumanTaskStore(database))
 	return autoArchiveWorld{server: server, repos: repos, sessions: sessions, id: sess.ID, worktree: worktree}
 }
 
@@ -172,6 +174,26 @@ func TestAutomaticArchiveRemovesAWorktreeWithOnlyNodeModules_Sessions_AC306324(t
 	w := newAutoArchiveWorld(t)
 	writeAutoArchiveFile(t, w.worktree, "node_modules/pkg/index.js", "x\n")
 	if err := w.server.RequestArchiveAutomatic(context.Background(), w.id); err != nil {
+		t.Fatalf("RequestArchiveAutomatic: %v", err)
+	}
+	w.expectArchived(t)
+}
+
+// The session was merged before the daemon closed such questions by itself.
+func TestAutomaticArchiveClosesTheQuestionAboutAMergedPullRequest_HumanTasks_AC568702(t *testing.T) {
+	w := newAutoArchiveWorld(t)
+	if _, err := w.server.agentChats.Create(t.Context(), db.CreateAgentChatParams{SessionID: w.id, AgentSessionID: "asker"}); err != nil {
+		t.Fatalf("create chat: %v", err)
+	}
+	if _, _, err := w.server.humanTasks.Create(t.Context(), domain.CreateHumanTaskParams{AgentSessionID: "asker", Title: "Review and approve PR #12"}); err != nil {
+		t.Fatalf("create task: %v", err)
+	}
+	number, merged := 12, int(machine.Merged)
+	numberPtr := &number
+	if _, err := w.sessions.Update(t.Context(), w.id, db.UpdateSessionParams{PRNumber: &numberPtr, State: &merged}); err != nil {
+		t.Fatalf("update session: %v", err)
+	}
+	if err := w.server.RequestArchiveAutomatic(t.Context(), w.id); err != nil {
 		t.Fatalf("RequestArchiveAutomatic: %v", err)
 	}
 	w.expectArchived(t)

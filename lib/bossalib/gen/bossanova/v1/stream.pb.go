@@ -8472,6 +8472,7 @@ type UpdateRepoCommand struct {
 	ShouldCopyEnvFiles                *bool            `protobuf:"varint,22,opt,name=should_copy_env_files,json=shouldCopyEnvFiles,proto3,oneof" json:"should_copy_env_files,omitempty"`
 	LookAfterPrs                      *LookAfterPRs    `protobuf:"bytes,23,opt,name=look_after_prs,json=lookAfterPrs,proto3" json:"look_after_prs,omitempty"`
 	MergeRuleChange                   *MergeRuleChange `protobuf:"bytes,24,opt,name=merge_rule_change,json=mergeRuleChange,proto3" json:"merge_rule_change,omitempty"`
+	ShouldStackSameCode               *bool            `protobuf:"varint,25,opt,name=should_stack_same_code,json=shouldStackSameCode,proto3,oneof" json:"should_stack_same_code,omitempty"`
 	unknownFields                     protoimpl.UnknownFields
 	sizeCache                         protoimpl.SizeCache
 }
@@ -8658,6 +8659,13 @@ func (x *UpdateRepoCommand) GetMergeRuleChange() *MergeRuleChange {
 		return x.MergeRuleChange
 	}
 	return nil
+}
+
+func (x *UpdateRepoCommand) GetShouldStackSameCode() bool {
+	if x != nil && x.ShouldStackSameCode != nil {
+		return *x.ShouldStackSameCode
+	}
+	return false
 }
 
 // RemoveRepoCommand asks the daemon to remove a repo. Successful responses
@@ -15956,7 +15964,7 @@ const file_bossanova_v1_stream_proto_rawDesc = "" +
 	"\arepo_id\x18\x01 \x01(\tR\x06repoId\x12-\n" +
 	"\x05picks\x18\x02 \x03(\v2\x17.bossanova.v1.MergePickR\x05picks\x12\x1f\n" +
 	"\vshould_stop\x18\x03 \x01(\bR\n" +
-	"shouldStop\"\xc2\r\n" +
+	"shouldStop\"\x97\x0e\n" +
 	"\x11UpdateRepoCommand\x12\x17\n" +
 	"\arepo_id\x18\x01 \x01(\tR\x06repoId\x12&\n" +
 	"\fdisplay_name\x18\x02 \x01(\tH\x00R\vdisplayName\x88\x01\x01\x12&\n" +
@@ -15984,7 +15992,8 @@ const file_bossanova_v1_stream_proto_rawDesc = "" +
 	"\x1cshould_archive_idle_sessions\x18\x15 \x01(\bH\x0eR\x19shouldArchiveIdleSessions\x88\x01\x01\x126\n" +
 	"\x15should_copy_env_files\x18\x16 \x01(\bH\x0fR\x12shouldCopyEnvFiles\x88\x01\x01\x12@\n" +
 	"\x0elook_after_prs\x18\x17 \x01(\v2\x1a.bossanova.v1.LookAfterPRsR\flookAfterPrs\x12I\n" +
-	"\x11merge_rule_change\x18\x18 \x01(\v2\x1d.bossanova.v1.MergeRuleChangeR\x0fmergeRuleChangeB\x0f\n" +
+	"\x11merge_rule_change\x18\x18 \x01(\v2\x1d.bossanova.v1.MergeRuleChangeR\x0fmergeRuleChange\x128\n" +
+	"\x16should_stack_same_code\x18\x19 \x01(\bH\x10R\x13shouldStackSameCode\x88\x01\x01B\x0f\n" +
 	"\r_display_nameB\x0f\n" +
 	"\r_setup_scriptB\x11\n" +
 	"\x0f_merge_strategyB\x11\n" +
@@ -16000,7 +16009,8 @@ const file_bossanova_v1_stream_proto_rawDesc = "" +
 	"\x16_default_subagent_poolB)\n" +
 	"'_should_archive_sessions_after_pr_closeB\x1f\n" +
 	"\x1d_should_archive_idle_sessionsB\x18\n" +
-	"\x16_should_copy_env_filesJ\x04\b\x12\x10\x13J\x04\b\x13\x10\x14R\n" +
+	"\x16_should_copy_env_filesB\x19\n" +
+	"\x17_should_stack_same_codeJ\x04\b\x12\x10\x13J\x04\b\x13\x10\x14R\n" +
 	"mark_colorR\tmark_icon\"^\n" +
 	"\x11RemoveRepoCommand\x12\x17\n" +
 	"\arepo_id\x18\x01 \x01(\tR\x06repoId\x120\n" +

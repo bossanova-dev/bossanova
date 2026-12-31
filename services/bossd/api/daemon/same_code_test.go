@@ -64,6 +64,7 @@ func newSameCodeWorld(t *testing.T) *sameCodeWorld {
 	srv.agentChats = &chatPerSession{}
 	srv.SetSameCode(w, noPairs{})
 	srv.provider = w
+	repo.ShouldStackSameCode = true
 	srv.tellAgent = func(_ context.Context, chat, text string) bool {
 		w.told = append(w.told, chat+": "+text)
 		return true
@@ -209,8 +210,8 @@ func TestSameCode_ReviewedWaitsForAPerson_Sessions_AC568401(t *testing.T) {
 				w.srv.keepSameCode(t.Context(), w.repo)
 				w.assertDid(t)
 				w.assertTold(t)
-				if got := w.served(t); got.GetState() != pb.SameCodeState_SAME_CODE_STATE_FOUND {
-					t.Fatalf("served %v; want it left to a person", got)
+				if got := w.served(t); got.GetState() != pb.SameCodeState_SAME_CODE_STATE_FOUND || !got.GetIsReviewed() {
+					t.Fatalf("served %v; want it left to a person because it was reviewed", got)
 				}
 
 				if err := w.decide(t, false); err != nil {
@@ -243,4 +244,75 @@ func TestSameCode_LeftAlone_Sessions_AC559906(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Where the repository's switch is off nothing moves by itself, also what was
+// decided before. A person can still stack the two.
+func TestSameCode_SwitchedOffWaitsForAPerson_Sessions_AC568801(t *testing.T) {
+	for name, isLate := range map[string]bool{"off before": false, "switched off while the move waits": true} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				w := newSameCodeWorld(t)
+				w.sessions["b"].IsTmuxUnattended = true
+				if isLate {
+					w.srv.keepSameCode(t.Context(), w.repo)
+					w.assertTold(t, "b: stack-on", "a: Push once your change")
+				}
+				w.repo.ShouldStackSameCode = false
+				if isLate {
+					w.at("b", pb.ChatStatus_CHAT_STATUS_IDLE)
+				}
+				w.srv.keepSameCode(t.Context(), w.repo)
+				w.srv.keepSameCode(t.Context(), w.repo)
+				w.assertDid(t)
+				w.assertTold(t)
+				if got := w.served(t); got.GetState() != pb.SameCodeState_SAME_CODE_STATE_FOUND || got.GetIsReviewed() {
+					t.Fatalf("served %v; want it left to a person, without a word about a review", got)
+				}
+			})
+		})
+	}
+}
+
+// An agent still at work on being told to stack is told not to, once.
+func TestSameCode_SwitchedOffWithdrawsTheRequest_Sessions_AC568801(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newSameCodeWorld(t)
+		w.sessions["b"].IsTmuxUnattended = true
+		w.srv.keepSameCode(t.Context(), w.repo)
+		w.assertTold(t, "b: stack-on", "a: Push once your change")
+		w.repo.ShouldStackSameCode = false
+		w.srv.keepSameCode(t.Context(), w.repo)
+		w.srv.keepSameCode(t.Context(), w.repo)
+		w.assertTold(t, "b: don't stack this session")
+		w.assertDid(t)
+	})
+}
+
+// A move that conflicted is left to a person too, and is tried again when they
+// ask for it.
+func TestSameCode_SwitchedOffAfterAConflict_Sessions_AC568801(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newSameCodeWorld(t)
+		w.sessions["b"].IsTmuxUnattended = true
+		w.moveErr = domain.ErrRebaseConflict
+		w.results["b"] = prstack.Result{PRNumber: 2, HeadSHA: "head"}
+		w.srv.keepSameCode(t.Context(), w.repo)
+		w.at("b", pb.ChatStatus_CHAT_STATUS_IDLE)
+		w.srv.keepSameCode(t.Context(), w.repo)
+		w.assertTold(t, "b: stack-on", "a: Push once your change", "b: the two conflict")
+
+		w.repo.ShouldStackSameCode = false
+		w.srv.keepSameCode(t.Context(), w.repo)
+		if got := w.served(t); got.GetState() != pb.SameCodeState_SAME_CODE_STATE_FOUND {
+			t.Fatalf("served %v; want it left to a person", got)
+		}
+		if err := w.decide(t, false); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		w.srv.keepSameCode(t.Context(), w.repo)
+		w.assertTold(t, "a: Push once your change", "b: the two conflict")
+		w.assertDid(t, "move b main>a", "move b main>a")
+	})
 }

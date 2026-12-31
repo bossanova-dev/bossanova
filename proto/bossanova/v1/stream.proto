@@ -1548,6 +1548,7 @@ message UpdateRepoCommand {
   optional bool should_copy_env_files = 22;
   LookAfterPRs look_after_prs = 23;
   MergeRuleChange merge_rule_change = 24;
+  optional bool should_stack_same_code = 25;
 }
 
 // RemoveRepoCommand asks the daemon to remove a repo. Successful responses

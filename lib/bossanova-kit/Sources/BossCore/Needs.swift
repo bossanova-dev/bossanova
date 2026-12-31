@@ -18,6 +18,9 @@ public struct HumanTask: Sendable, Equatable, Codable, Identifiable {
   /// The longest answer a machine takes, in characters.
   public static let maxAnswer = 8000
 
+  /// Whether a machine takes words this long. It counts code points, so "\r\n" and many emoji are more than one.
+  public static func fits(_ words: String) -> Bool { words.unicodeScalars.count <= maxAnswer }
+
   public init(
     id: String, chatID: String, title: String, body: String = "", options: [String] = [], createdAt: Date? = nil,
     assigneeUserID: String = "", assigneeName: String = ""

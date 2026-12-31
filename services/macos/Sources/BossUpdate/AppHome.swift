@@ -104,12 +104,18 @@ public enum AppMover {
     clearQuarantine(copy)
     if fm.fileExists(atPath: target.path) {
       guard UpdateInstaller.info("CFBundleIdentifier", of: target) == UpdateInstaller.bundleID else { throw CocoaError(.fileWriteFileExists) }
-      for other in NSRunningApplication.runningApplications(withBundleIdentifier: UpdateInstaller.bundleID) where other != .current { other.terminate() }
+      for other in NSRunningApplication.runningApplications(withBundleIdentifier: UpdateInstaller.bundleID)
+      where other != .current && isSame(other.bundleURL, target) { other.terminate() }
       try UpdateInstaller.swap(copy, with: target)
     } else {
       try fm.moveItem(at: copy, to: target)
     }
     return target
+  }
+
+  /// Whether an open app runs from the copy about to be replaced. Any other copy stays open.
+  nonisolated static func isSame(_ running: URL?, _ target: URL) -> Bool {
+    running?.resolvingSymlinksInPath().path == target.resolvingSymlinksInPath().path
   }
 
   /// The person has opened the app, so macOS has asked its question; a copy still marked as a

@@ -22,16 +22,19 @@ mcpArgs={`{
 
 ## Pull requests {#pull-requests}
 
-| In the app                      | What it does                                                    | At first | `boss repo update`        | For agents                     |
-| ------------------------------- | --------------------------------------------------------------- | -------- | ------------------------- | ------------------------------ |
-| **Merge strategy**              | `merge`, `rebase` or `squash`                                   | `merge`  | `--merge-strategy`        | `merge_strategy`               |
-| **Repair automatically**        | [Fixes](/sessions/repair) failed checks, conflicts and comments | On       | `--auto-repair`           | `can_auto_repair`              |
-| **Mark ready when checks pass** | Ends the draft. It doesn't merge                                | Off      | `--auto-merge`            | `can_auto_merge`               |
-| **Keep branches current**       | Rebases open branches when the main branch moves                | Off      | `--keep-branches-current` | `should_keep_branches_current` |
+| In the app                                   | What it does                                                    | At first | `boss repo update`        | For agents                     |
+| -------------------------------------------- | --------------------------------------------------------------- | -------- | ------------------------- | ------------------------------ |
+| **Merge strategy**                           | `merge`, `rebase` or `squash`                                   | `merge`  | `--merge-strategy`        | `merge_strategy`               |
+| **Repair automatically**                     | [Fixes](/sessions/repair) failed checks, conflicts and comments | On       | `--auto-repair`           | `can_auto_repair`              |
+| **Mark ready when checks pass**              | Ends the draft. It doesn't merge                                | Off      | `--auto-merge`            | `can_auto_merge`               |
+| **Keep branches current**                    | Rebases open branches when the main branch moves                | Off      | `--keep-branches-current` | `should_keep_branches_current` |
+| **Stack sessions that change the same code** | Puts the newer pull request on top of the older one             | On       | `--stack-same-code`       | `should_stack_same_code`       |
 
 To turn one off in the terminal, put `no-` in front: `--no-auto-repair`.
 
 While **Mark ready when checks pass** is off, a pull request stays a draft until you or its agent marks it ready, also when the agent has finished.
+
+**Stack sessions that change the same code** moves only sessions that an agent, a schedule or `boss new --prompt` started. In one you started in the app or the terminal, and in every session while the setting is off, nothing moves by itself: the newer session says which function both change, and you choose **Stack on** or **Ignore**. A pull request that was reviewed also waits for you, because moving it changes the commits the review is about.
 
 ## Merges without you {#merge-rules}
 

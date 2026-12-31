@@ -24,8 +24,6 @@ public struct FamilyItem: Sendable, Equatable {
   /// The sub-sessions drawn under it while it is open.
   public var rows: [ListRow]
   public var canFold: Bool
-  /// Sub-sessions drawn in Needs you instead of here.
-  public var pulled: Int
   /// Stands for the parent's name where no session row does; one per group it is drawn in.
   public var nameID: String
 
@@ -35,14 +33,6 @@ public struct FamilyItem: Sendable, Equatable {
   /// The sub-sessions drawn: folded, only those that need the person.
   public func shownRows(isOpen: Bool) -> [ListRow] {
     !canFold || isOpen ? rows : rows.filter { $0.session.needsPerson }
-  }
-
-  /// Why an open parent draws fewer rows than its rollup counts; empty when it draws them all.
-  public var note: String {
-    [
-      pulled > 0 ? "\(pulled) in Needs you" : "",
-      family.archived > 0 ? "\(family.archived) merged and archived" : "",
-    ].filter { !$0.isEmpty }.joined(separator: " · ")
   }
 
   /// The line under the parent: its ticket, unless that is its name or `ticketShown` already by
@@ -72,15 +62,12 @@ public enum ListLine: Sendable, Equatable, Identifiable {
   case row(ListRow, isIndented: Bool)
   /// A parent's row with its rollup.
   case parent(FamilyItem)
-  /// Under an open parent: why it draws fewer rows than it counts.
-  case note(String, parentID: String)
 
   /// The session the line draws a row for.
   public var session: Session? {
     switch self {
     case .row(let row, _): row.session
     case .parent(let item): item.header
-    case .note: nil
     }
   }
 
@@ -89,7 +76,6 @@ public enum ListLine: Sendable, Equatable, Identifiable {
     switch self {
     case .row(let row, _): row.session.id
     case .parent(let item): item.rowID
-    case .note(_, let parentID): "note:\(parentID)"
     }
   }
 }
@@ -137,7 +123,6 @@ struct RowArrangement {
   private struct Block {
     var header: Session?
     var kids: [Session] = []
-    var pulled = 0
     var at: Int
   }
 
@@ -217,7 +202,8 @@ struct RowArrangement {
       let row = ListRow(s, crumb: parent)
       if let parent, nests, byStatus, s.needsPerson {
         rows.session(SessionGroup.needs.rawValue, row, at: at)
-        blocks.update(parent.key, at: at) { $0.pulled += 1 }
+        // The parent is still drawn, with its rollup.
+        blocks.update(parent.key, at: at) { _ in }
       } else if let parent, nests {
         blocks.update(parent.key, at: at) { $0.kids.append(s) }
       } else if let headed, nests {
@@ -239,10 +225,9 @@ struct RowArrangement {
         rows.session(SessionGroup.needs.rawValue, ListRow(session), at: at)
         continue
       }
-      let pulled = blocks.byKey[key]?.pulled ?? 0
       blocks.byKey[key] = nil
       if let family = byKey[key] {
-        add(family, Block(header: session, pulled: pulled, at: at), to: SessionGroup.needs.rawValue, &rows)
+        add(family, Block(header: session, at: at), to: SessionGroup.needs.rawValue, &rows)
       }
     }
     for key in blocks.keys {
@@ -270,8 +255,6 @@ struct RowArrangement {
     guard let home else { return }
     var part = block
     part.kids = block.kids.filter { keyOf($0) == home }
-    // The rest are in several columns, so no note says where; the rollup counts them.
-    part.pulled = 0
     add(family, part, to: home, &rows)
   }
 
@@ -288,7 +271,7 @@ struct RowArrangement {
     let item = FamilyItem(
       family: family, header: block.header,
       rows: drawn.map { ListRow($0, crumb: $0.needsPerson ? family : nil) },
-      canFold: mode == .nested && !drawn.isEmpty, pulled: block.pulled, nameID: "parent:\(key):\(family.key)")
+      canFold: mode == .nested && !drawn.isEmpty, nameID: "parent:\(key):\(family.key)")
     rows.add(key, .family(item), (block.header.map { [$0] } ?? []) + block.kids, at: block.at)
   }
 
@@ -326,8 +309,7 @@ extension SessionGrouping {
       case .family(let family):
         let open = isOpen(family.family.key)
         let rows = family.shownRows(isOpen: open).map { ListLine.row($0, isIndented: true) }
-        let note = open ? family.note : ""
-        return [.parent(family)] + rows + (note.isEmpty ? [] : [.note(note, parentID: family.rowID)])
+        return [.parent(family)] + rows
       }
     }
   }
@@ -341,7 +323,6 @@ extension SessionGrouping {
       switch line {
       case .row(let row, _): row.session.id
       case .parent(let item): item.header?.id ?? (includesParentNames && item.canFold ? item.nameID : nil)
-      case .note: nil
       }
     }
   }

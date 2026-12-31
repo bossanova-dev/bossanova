@@ -253,6 +253,9 @@ func printRepoSettings(w io.Writer, c Client, repo *pb.Repo) {
 	_, _ = fmt.Fprintf(w, "  Sentry org:            %s\n  Linear API key:        %s\n  Sentry auth token:     %s\n", repo.SentryOrg, secretPresence(repo.LinearApiKey), secretPresence(repo.SentryApiKey))
 	printTrackerKeyNames(w, c, repo)
 	_, _ = fmt.Fprintf(w, "  Keep branches current:  %v\n", repo.ShouldKeepBranchesCurrent)
+	if repo.ShouldStackSameCode != nil {
+		_, _ = fmt.Fprintf(w, "  Stack same code:        %v\n", repo.GetShouldStackSameCode())
+	}
 	if _, remote := c.(*cloudrpc.RemoteClient); !remote {
 		_, _ = fmt.Fprintf(w, "  Trusted:                %v\n", repo.IsTrusted)
 		_, _ = fmt.Fprintln(w, "    Codex trust is written per worktree when a chat or run launches; Claude loads project MCP servers and settings only when trusted")
@@ -319,6 +322,7 @@ func buildRepoUpdateRequest(cmd *cobra.Command, repoID string) (*pb.UpdateRepoRe
 		{"auto-repair", "no-auto-repair", func(v bool) { req.CanAutoRepair = &v }},
 		{"delete-branches", "no-delete-branches", func(v bool) { req.CanAutoDeleteBranches = &v }},
 		{"keep-branches-current", "no-keep-branches-current", func(v bool) { req.ShouldKeepBranchesCurrent = &v }},
+		{"stack-same-code", "no-stack-same-code", func(v bool) { req.ShouldStackSameCode = &v }},
 		{"archive-closed-pr", "no-archive-closed-pr", func(v bool) { req.ShouldArchiveSessionsAfterPrClose = &v }},
 		{"archive-idle", "no-archive-idle", func(v bool) { req.ShouldArchiveIdleSessions = &v }},
 		{"copy-env-files", "no-copy-env-files", func(v bool) { req.ShouldCopyEnvFiles = &v }},

@@ -32,15 +32,13 @@ struct LiveDaemonTests {
 
 extension LiveDaemonTests {
   /// A server stream round-trips: bossd parses the enveloped request and the client reads the
-  /// end-of-stream frame. A settled session has no setup in flight, so bossd ends the stream with
-  /// NotFound, which proves the error inside the end-stream envelope is decoded too.
+  /// end-of-stream frame. A session that isn't there has no setup in flight, so bossd ends the stream
+  /// with NotFound, which proves the error inside the end-stream envelope is decoded too.
   @Test func streamsSessionSetupEndOfStream() async throws {
     let client = DaemonEndpoint.resolve().client()
-    let list = await client.listSessions(request: .init(), headers: [:])
-    let id = try #require(list.message?.sessions.first?.id)
     let stream = client.watchSessionSetup(headers: [:])
     var req = Bossanova_V1_WatchSessionSetupRequest()
-    req.sessionID = id
+    req.sessionID = UUID().uuidString
     try stream.send(req)
     var sawHeaders = false
     var end: (Code, ConnectError?)?
@@ -67,16 +65,17 @@ extension LiveDaemonTests {
   @Test func chatsKeyStreamsFromTheLocalDaemon() async throws {
     let backend = LocalDaemonBackend()
     let sessions = try await backend.sessions().sessions
-    let session = try #require(sessions.first { ($0.chatCount ?? 0) > 0 } ?? sessions.first)
+    // A daemon with no sessions still answers for one, with no chats.
+    let session = sessions.first { ($0.chatCount ?? 0) > 0 } ?? sessions.first
     try await withDependencies { $0.backend = BackendRouter(backend) } operation: {
-      @SharedReader(.chats(session.id)) var list
+      @SharedReader(.chats(session?.id ?? UUID().uuidString)) var list
       let clock = ContinuousClock()
       let end = clock.now.advanced(by: .seconds(6))
       while clock.now < end && list.chats.isEmpty && $list.loadError == nil {
         try await Task.sleep(for: .milliseconds(50))
       }
       #expect($list.loadError == nil)
-      if (session.chatCount ?? 0) > 0 { #expect(!list.chats.isEmpty) }
+      if (session?.chatCount ?? 0) > 0 { #expect(!list.chats.isEmpty) }
     }
   }
 

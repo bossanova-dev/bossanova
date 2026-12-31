@@ -4,7 +4,7 @@ import BossCore
 import SwiftUI
 
 /// One block of a conversation: the person's message in a bubble, the agent's reply with copy and
-/// quote, its work folded into "Worked for 41m", and quiet event rows.
+/// quote, its calls folded into "Ran 3 commands", and quiet event rows.
 struct BlockView: View, Equatable {
   let block: TranscriptBlock
   let isLive: Bool
@@ -24,26 +24,30 @@ struct BlockView: View, Equatable {
   var body: some View {
     switch block {
     case .user(_, let text): UserBubble(text: RecordedFiles(text).words, files: files)
-    case .prose(_, let text):
+    case .prose(_, let text, let isComment):
       VStack(alignment: .leading, spacing: Scale.sp4) {
         Markdown(text: text, copy: copy)
-        HStack(spacing: 0) {
-          CopyButton { copy(text) } label: { CopyIcon(isCopied: $0, color: Palette.tertiary).actionSize() }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Copy")
-          Button { quote(text) } label: { Image(web: .sendback, size: Scale.iconLg).foregroundStyle(Palette.tertiary).actionSize() }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Quote in reply")
-        }
-        .padding(.leading, -Scale.sp10)
+        if !isComment { actions(on: text) }
       }
       .padding(.bottom, Scale.sp12)
-    case .work(_, let rows, let startedAt, let endedAt):
-      WorkFold(rows: rows, label: TranscriptFolding.workLabel(startedAt: startedAt, endedAt: endedAt, live: isLive, now: now), isLive: isLive)
+    case .work(_, let rows, let startedAt):
+      WorkFold(rows: rows, label: isLive ? TranscriptFolding.workingLabel(since: startedAt, now: now) : TranscriptFolding.stepsLabel(rows), isLive: isLive)
     case .event(_, let source, let actor, let text, let url, let at):
       event(source, Text(verbatim: actor).fontWeight(.medium).foregroundStyle(Palette.body) + Text(verbatim: " \(text)"), url, at)
     case .handover(_, let handover, let at): HandoverCard(handover: handover, at: at, now: now)
     }
+  }
+
+  func actions(on text: String) -> some View {
+    HStack(spacing: 0) {
+      CopyButton { copy(text) } label: { CopyIcon(isCopied: $0, color: Palette.tertiary).actionSize() }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Copy")
+      Button { quote(text) } label: { Image(web: .sendback, size: Scale.iconLg).foregroundStyle(Palette.tertiary).actionSize() }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Quote in reply")
+    }
+    .padding(.leading, -Scale.sp10)
   }
 
   func event(_ source: String, _ line: Text, _ url: String, _ at: Date?) -> some View {
@@ -193,7 +197,7 @@ struct WorkingLine: View {
   }
 }
 
-/// "Worked for 41m", which opens to each call the agent made.
+/// "Ran 3 commands", which opens to each call the agent made.
 struct WorkFold: View {
   let rows: [WorkRow]
   let label: String
@@ -231,21 +235,17 @@ struct WorkFold: View {
     .padding(.bottom, Scale.sp10)
   }
 
-  @ViewBuilder func step(_ row: WorkRow) -> some View {
-    switch row {
-    case .note(let text): Text(verbatim: text).font(Face.mini).foregroundStyle(Palette.secondary)
-    case .step(let verb, let object, let result, let isError):
-      HStack(spacing: Scale.sp8) {
-        Image(web: Self.icons[verb] ?? .sparkle, size: Scale.iconMd)
-        Text(verbatim: verb).fixedSize()
-        if !object.isEmpty { Text(verbatim: object).font(Face.monoMini).lineLimit(1).truncationMode(.middle) }
-        Spacer(minLength: Scale.sp4)
-        let shown = result.isEmpty && isError ? "failed" : result
-        if !shown.isEmpty { Text(verbatim: shown).font(Face.monoMini).foregroundStyle(isError ? Token.red : Palette.secondary).lineLimit(1).frame(maxWidth: 110, alignment: .trailing) }
-      }
-      .font(Face.mini)
-      .foregroundStyle(Palette.secondary)
+  func step(_ row: WorkRow) -> some View {
+    HStack(spacing: Scale.sp8) {
+      Image(web: Self.icons[row.verb] ?? .sparkle, size: Scale.iconMd)
+      Text(verbatim: row.verb).fixedSize()
+      if !row.object.isEmpty { Text(verbatim: row.object).font(Face.monoMini).lineLimit(1).truncationMode(.middle) }
+      Spacer(minLength: Scale.sp4)
+      let shown = row.result.isEmpty && row.isError ? "failed" : row.result
+      if !shown.isEmpty { Text(verbatim: shown).font(Face.monoMini).foregroundStyle(row.isError ? Token.red : Palette.secondary).lineLimit(1).frame(maxWidth: 110, alignment: .trailing) }
     }
+    .font(Face.mini)
+    .foregroundStyle(Palette.secondary)
   }
 }
 

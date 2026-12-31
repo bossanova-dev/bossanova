@@ -577,7 +577,7 @@ struct TranscriptView: View {
 
   @ViewBuilder var transcriptBody: some View {
     let running = chat.status == .working
-    let shown = TranscriptFolding.blocks(transcript.messages, role: chat.role, running: running)
+    let shown = TranscriptFolding.blocks(transcript.messages, role: chat.role)
     let drawn = drawn(shown)
     VStack(spacing: 0) {
       ScrollViewReader { proxy in
@@ -611,7 +611,7 @@ struct TranscriptView: View {
                 .frame(maxWidth: .infinity)
                 .padding(.bottom, Scale.sp18)
             }
-            let liveWork = running ? shown.last { if case .work = $0 { true } else { false } }?.id : nil
+            let liveWork = running ? shown.last.flatMap { if case .work = $0 { $0.id } else { nil } } : nil
             let firstNew = TranscriptFolding.firstNew(shown, since: newSince)
             let replies = ChatOutbox.placed(pending, among: shown)
             ForEach(drawn) { block in
@@ -895,16 +895,11 @@ struct WorkingRow: View {
   @Dependency(\.date) var date
 
   var body: some View {
-    TimelineView(.periodic(from: .now, by: 1)) { _ in
-      HStack(spacing: Scale.sp3) {
-        SpinningIcon(name: .sparkle, size: Scale.iconSm, color: Token.chatText3).padding(Scale.sp3)
-        Text(TranscriptFolding.workLabel(startedAt: since, endedAt: nil, live: true, now: date.now)).monospacedDigit()
-      }
-      .font(.system(size: Scale.fsRegular))
-      .foregroundStyle(Token.chatText3)
-      .padding(.vertical, Scale.sp2)
-      .accessibilityElement(children: .combine)
+    HStack(spacing: Scale.sp3) {
+      SpinningIcon(name: .sparkle, size: Scale.iconSm, color: Token.chatText3).padding(Scale.sp3)
+      CountingText(size: Scale.fsRegular, color: Token.chatText3) { TranscriptFolding.workingLabel(since: since, now: date.now) }
     }
+    .padding(.vertical, Scale.sp2)
     .padding(.bottom, Scale.sp16)
   }
 }
@@ -1179,14 +1174,11 @@ struct NewChatView: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       if isInWindow { CloseOnEscape { dismiss() } } else { heading }
-      TextField(
-        "First message to the agent", text: $message,
-        prompt: Text("Ask \(agentName) to…").foregroundStyle(Palette.tertiary), axis: .vertical
+      GrowingField(
+        label: "First message to the agent", text: $message, prompt: "Ask \(agentName) to…", promptColor: Palette.tertiary, size: 18,
+        color: Palette.title, lines: 4...12
       )
-      .textFieldStyle(.plain)
-      .font(Typography.composeMessage)
-      .foregroundStyle(Palette.title)
-      .lineLimit(4...12)
+      .startsLineOnShiftReturn()
       .frame(minHeight: 110, alignment: .topLeading)
       .padding(.horizontal, 20)
       .padding(.top, 18)

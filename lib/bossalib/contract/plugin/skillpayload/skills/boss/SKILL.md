@@ -235,7 +235,8 @@ A question left in a transcript is easily missed among many chats. A human task 
 
 - **Register every point where you need a person**, as you meet it: a decision, an answer, or something only they can do (sign in, pay, press a button, test on a phone). One task for each thing. Then go on with whatever does not depend on it.
 - **Do not poll.** The answer arrives here as a message. Cancel a task as soon as it no longer matters.
-- **Do not register what already shows.** A permission prompt, or a question your own question tool is holding open, is already in Needs you.
+- **Do not register what already shows.** A permission prompt, or a question your own question tool is holding open, is already in Needs you. So is a pull request that only waits to be approved or merged: ready for review, with checks that all passed and, where Bossanova verifies pull requests, verified. A draft, or one with no checks, is not: if a person has to look at it, register that.
+- **A merged or closed pull request needs nobody.** Check its state before you ask about it. When a task asks only to approve, review, fix or merge your session's pull request, title it like "Review and approve PR #12", with nothing after the number, and say why in its text: such a task closes by itself when the pull request is merged or closed, and is refused once it is merged. A title that says more stays open. For anything else that is still open then, say in the title that the pull request is merged.
 - **Answer for a person only when you are sure what they want**: they said so, or a written rule decides it. Give that as the reason. Otherwise leave it. You cannot answer your own chat's task.
 - **An answer is not an approval.** It never counts for a merge, a verify sign-off, a device approval or a permission prompt; those keep their own controls.
 - **No secrets**, in the question or in the answer. Ask the person to put a credential where it belongs instead.

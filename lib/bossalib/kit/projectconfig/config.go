@@ -164,6 +164,7 @@ type RepoSettings struct {
 	ShouldArchiveSessionsAfterPRClose *bool `json:"shouldArchiveSessionsAfterPrClose,omitempty"`
 	ShouldArchiveIdleSessions         *bool `json:"shouldArchiveIdleSessions,omitempty"`
 	ShouldCopyEnvFiles                *bool `json:"shouldCopyEnvFiles,omitempty"`
+	ShouldStackSameCode               *bool `json:"shouldStackSameCode,omitempty"`
 }
 
 // RepoSecrets references the repo's credentials by environment variable.

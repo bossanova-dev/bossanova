@@ -6,7 +6,6 @@ import SwiftUI
 struct FirstRunTask: View {
   @Bindable var run: FirstRun
   @FocusState var isTyping: Bool
-  @State var selection: TextSelection?
 
   var body: some View {
     let agent = run.agent
@@ -20,24 +19,17 @@ struct FirstRunTask: View {
             Button(s.title) {
               run.task = s.task
               isTyping = true
-              toEnd()
             }
             .pillButton(run.task == s.task ? .accent : .plain)
           }
         }
         VStack(alignment: .leading, spacing: Scale.sp8) {
-          TextField("Task", text: $run.task, selection: $selection, prompt: Text(run.isNew ? "A page that…" : "Fix the…").foregroundStyle(Palette.secondary), axis: .vertical)
-            .textFieldStyle(.plain)
-            .font(.system(size: Scale.fsLarge))
-            .foregroundStyle(Palette.title)
-            .lineLimit(3...8)
+          GrowingField(
+            label: "Task", text: $run.task, prompt: run.isNew ? "A page that…" : "Fix the…", size: Scale.fsLarge, color: Palette.title, lines: 3...8
+          ) { Task { await run.start() } }
             .frame(minHeight: 84, alignment: .topLeading)
             .focused($isTyping)
             .startsLineOnShiftReturn()
-            .onSubmit {
-              toEnd()
-              Task { await run.start() }
-            }
           HStack(spacing: Scale.sp6) {
             ForEach(run.shelf.ready) { a in
               AgentChip(agent: a, isPicked: a == agent, isAlone: run.shelf.ready.count == 1) { run.agentID = a.id }
@@ -70,12 +62,6 @@ struct FirstRunTask: View {
         .disabled(run.isStarting || run.task.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
     }
     .onAppear { isTyping = true }
-    .onChange(of: isTyping) { if isTyping { toEnd() } }
-  }
-
-  /// A field takes the keyboard with all its words selected, which the next key would wipe.
-  func toEnd() {
-    Task { selection = TextSelection(insertionPoint: run.task.endIndex) }
   }
 }
 

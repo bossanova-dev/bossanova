@@ -232,6 +232,7 @@ struct SessionNotices: View {
       }
       .font(.system(size: Scale.fsMini))
       .foregroundStyle(Palette.body)
+      if same.isReviewed { Text(SameCode.reviewedNote).font(.system(size: Scale.fsMini)).foregroundStyle(Palette.body) }
     }
   }
 

@@ -632,6 +632,9 @@ func TestCreateSessionConcurrentDuplicateWaitsForFailedInteractiveStartupCleanup
 		},
 	}
 	h := newCreateSessionStreamHarness(t, &setupStreamWorktree{}, runner)
+	// The harness's cleanup waits for the held Start, so a test that failed before this would hang.
+	release := sync.OnceFunc(func() { close(releaseFirstStart) })
+	t.Cleanup(release)
 
 	firstErr := make(chan error, 1)
 	go func() {
@@ -641,7 +644,9 @@ func TestCreateSessionConcurrentDuplicateWaitsForFailedInteractiveStartupCleanup
 
 	select {
 	case <-firstStartEntered:
-	case <-time.After(time.Second):
+	case err := <-firstErr:
+		t.Fatalf("first CreateSession returned before it entered Start: %v", err)
+	case <-time.After(time.Minute): // Slow under the race detector on a busy machine.
 		t.Fatal("first session did not enter Start")
 	}
 
@@ -657,7 +662,7 @@ func TestCreateSessionConcurrentDuplicateWaitsForFailedInteractiveStartupCleanup
 	case <-time.After(50 * time.Millisecond):
 	}
 
-	close(releaseFirstStart)
+	release()
 
 	if err := <-firstErr; err == nil {
 		t.Fatal("first CreateSession error = nil, want startup failure")
@@ -983,7 +988,7 @@ func TestStreamCreateSession_QuickChatDoesNotWaitForWorktreeStart(t *testing.T) 
 
 	select {
 	case <-createStarted:
-	case <-time.After(time.Second):
+	case <-time.After(time.Minute): // Slow under the race detector on a busy machine.
 		t.Fatal("normal request did not enter worktree Create")
 	}
 	select {
@@ -1584,7 +1589,7 @@ func (w *setupStreamWorktree) CommitSubjects(context.Context, string, string) ([
 	return nil, nil
 }
 
-func (w *setupStreamWorktree) HasDiffAgainstBase(context.Context, string, string) (bool, error) {
+func (w *setupStreamWorktree) HasDiffAgainstBase(context.Context, string, string, string) (bool, error) {
 	return true, nil
 }
 

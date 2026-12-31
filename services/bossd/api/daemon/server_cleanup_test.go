@@ -498,7 +498,7 @@ func (m *cleanupWorktreeManager) CommitSubjects(context.Context, string, string)
 	return nil, nil
 }
 
-func (m *cleanupWorktreeManager) HasDiffAgainstBase(context.Context, string, string) (bool, error) {
+func (m *cleanupWorktreeManager) HasDiffAgainstBase(context.Context, string, string, string) (bool, error) {
 	return true, nil
 }
 

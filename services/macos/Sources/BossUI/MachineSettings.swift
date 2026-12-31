@@ -386,9 +386,16 @@ struct RepoSettingsSections: View {
       SettingsRow("Merge strategy") {
         SettingsSelect(label: "Merge strategy", selection: $settings.mergeStrategy, options: RepoSettings.MergeStrategy.allCases.map { ($0, $0.label) })
       }
-      toggle("Mark ready when checks pass", $settings.canAutoMerge)
+      SettingsRow("Mark ready when checks pass", description: "Moves a draft pull request to ready for review. While off, it stays a draft until you or its agent says it’s ready") {
+        SettingsToggle(label: "Mark ready when checks pass", isOn: $settings.canAutoMerge)
+      }
       toggle("Repair automatically", $settings.canAutoRepair)
       toggle("Keep branches current", $settings.shouldKeepBranchesCurrent)
+      if let stacks = Binding($settings.shouldStackSameCode) {
+        SettingsRow("Stack sessions that change the same code", description: "Puts the newer pull request on top of the older one, so the two don’t conflict. Leaves reviewed ones, and sessions you started yourself, where they are") {
+          SettingsToggle(label: "Stack sessions that change the same code", isOn: stacks)
+        }
+      }
     }
     MergeRulesSection(settings: $settings, now: now, openSession: openSession, change: changeRules)
     if let lookAfter = Binding($settings.lookAfter) { LookAfterSection(value: lookAfter) }

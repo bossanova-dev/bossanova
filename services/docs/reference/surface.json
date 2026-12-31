@@ -1270,6 +1270,11 @@
               "usage": "Disable proactively rebasing in-flight session branches when the base advances"
             },
             {
+              "name": "no-stack-same-code",
+              "type": "",
+              "usage": "Only say so when two sessions change the same function"
+            },
+            {
               "name": "path",
               "type": "string",
               "usage": "Move the repository to the checkout of the same origin at this path and repair its worktrees' links (~ and relative paths are expanded)"
@@ -1288,6 +1293,11 @@
               "name": "setup-script",
               "type": "string",
               "usage": "Set setup script (empty string to clear)"
+            },
+            {
+              "name": "stack-same-code",
+              "type": "",
+              "usage": "Stack an agent-started session on an older one that changes the same function (on by default; reviewed PRs stay where they are)"
             },
             {
               "name": "subagent-pool",
@@ -6154,7 +6164,7 @@
             "type": "string"
           },
           "state": {
-            "description": "only broadcasts in this lifecycle state (pending, resolved, completed, expired, canceled); an unrecognised value is rejected, not treated as matching nothing",
+            "description": "only broadcasts in this lifecycle state (pending, resolved, completed, expired, canceled); others are rejected",
             "type": "string"
           },
           "target_chat_id": {
@@ -6737,14 +6747,21 @@
             ]
           },
           "should_copy_env_files": {
-            "description": "gitignored .env files, into new worktrees",
+            "description": ".env files, into new worktrees",
             "type": [
               "null",
               "boolean"
             ]
           },
           "should_keep_branches_current": {
-            "description": "rebase session branches when the base advances; opt-in, re-runs CI",
+            "description": "rebase when the base advances; re-runs CI",
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "should_stack_same_code": {
+            "description": "sessions changing the same code",
             "type": [
               "null",
               "boolean"
@@ -7304,7 +7321,7 @@
             "type": "string"
           },
           "respect_system_load": {
-            "description": "scheduled runs wait while busy",
+            "description": "runs wait while busy",
             "type": "boolean"
           },
           "run_setup_command": {
@@ -7417,7 +7434,7 @@
             ]
           },
           "respect_system_load": {
-            "description": "scheduled runs wait while busy",
+            "description": "runs wait while busy",
             "type": [
               "null",
               "boolean"

@@ -76,7 +76,7 @@ struct OwnAnswer: View {
             .strokeBorder(isFocused.wrappedValue ? Token.accent : Token.fieldBorder, lineWidth: 1))
         .accessibilityLabel("Your answer")
       if !typed.isEmpty {
-        Button("Send") { send(String(typed.prefix(HumanTask.maxAnswer))) }.buttonStyle(.pillPrimary)
+        Button("Send") { send(typed) }.buttonStyle(.pillPrimary)
           .frame(minHeight: 50)
           .accessibilityLabel("Send answer")
       }

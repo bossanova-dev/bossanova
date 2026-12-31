@@ -65,8 +65,6 @@ func (s *Server) prBuilder(ctx context.Context, row *models.Session) *pb.PRBuild
 // chatFinishedAt is when the chat last did something; zero while it works, asks,
 // is out of usage or has only just gone quiet.
 func (s *Server) chatFinishedAt(ctx context.Context, sess *models.Session, chat *domain.AgentChat) time.Time {
-	var at time.Time
-	isSeeded := false
 	if s.chatStatus != nil {
 		if e := s.chatStatus.Get(chat.AgentSessionID); e != nil {
 			// One that waits for a callback counts as quiet: it may wait for this
@@ -77,13 +75,23 @@ func (s *Server) chatFinishedAt(ctx context.Context, sess *models.Session, chat 
 			default:
 			}
 		}
+	}
+	at := s.chatLastActive(ctx, sess, chat)
+	if time.Since(at) < builderQuiet {
+		return time.Time{}
+	}
+	return at
+}
+
+// chatLastActive is when the chat last did something, whatever it does now.
+func (s *Server) chatLastActive(ctx context.Context, sess *models.Session, chat *domain.AgentChat) time.Time {
+	var at time.Time
+	isSeeded := false
+	if s.chatStatus != nil {
 		_, at, isSeeded = s.chatStatus.Liveness(chat.AgentSessionID)
 	}
 	if at.IsZero() || isSeeded {
 		at = s.chatWroteAt(ctx, sess, chat)
-	}
-	if time.Since(at) < builderQuiet {
-		return time.Time{}
 	}
 	return at
 }

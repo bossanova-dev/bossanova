@@ -23,6 +23,7 @@ func remoteSettingsToRepo(s *pb.RepoSettings) *pb.Repo {
 		ShouldArchiveSessionsAfterPrClose: s.GetShouldArchiveSessionsAfterPrClose(),
 		ShouldArchiveIdleSessions:         s.GetShouldArchiveIdleSessions(),
 		ShouldCopyEnvFiles:                s.GetShouldCopyEnvFiles(),
+		ShouldStackSameCode:               s.ShouldStackSameCode,
 		LookAfterPrs:                      s.GetLookAfterPrs(),
 		MergeRules:                        s.GetMergeRules(),
 		SentryOrg:                         s.GetSentryOrg(),

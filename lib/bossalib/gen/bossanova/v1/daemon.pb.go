@@ -2528,8 +2528,10 @@ type UpdateRepoRequest struct {
 	LookAfterPrs *LookAfterPRs `protobuf:"bytes,33,opt,name=look_after_prs,json=lookAfterPrs,proto3" json:"look_after_prs,omitempty"`
 	// Changes Repo.merge_rules. Absent leaves them unchanged.
 	MergeRuleChange *MergeRuleChange `protobuf:"bytes,34,opt,name=merge_rule_change,json=mergeRuleChange,proto3" json:"merge_rule_change,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// See Repo.should_stack_same_code. Absent leaves it unchanged.
+	ShouldStackSameCode *bool `protobuf:"varint,35,opt,name=should_stack_same_code,json=shouldStackSameCode,proto3,oneof" json:"should_stack_same_code,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *UpdateRepoRequest) Reset() {
@@ -2749,6 +2751,13 @@ func (x *UpdateRepoRequest) GetMergeRuleChange() *MergeRuleChange {
 		return x.MergeRuleChange
 	}
 	return nil
+}
+
+func (x *UpdateRepoRequest) GetShouldStackSameCode() bool {
+	if x != nil && x.ShouldStackSameCode != nil {
+		return *x.ShouldStackSameCode
+	}
+	return false
 }
 
 // TrackerKeyUpdate sets or clears one named tracker key of a repository.
@@ -28924,7 +28933,7 @@ const file_bossanova_v1_daemon_proto_rawDesc = "" +
 	"\x11RemoveRepoRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x120\n" +
 	"\x14should_discard_files\x18\x02 \x01(\bR\x12shouldDiscardFiles\"\x14\n" +
-	"\x12RemoveRepoResponse\"\x80\x10\n" +
+	"\x12RemoveRepoResponse\"\xd5\x10\n" +
 	"\x11UpdateRepoRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12&\n" +
 	"\fdisplay_name\x18\x02 \x01(\tH\x00R\vdisplayName\x88\x01\x01\x12)\n" +
@@ -28957,7 +28966,8 @@ const file_bossanova_v1_daemon_proto_rawDesc = "" +
 	"\x13tracker_key_updates\x18\x1f \x03(\v2\x1e.bossanova.v1.TrackerKeyUpdateR\x11trackerKeyUpdates\x126\n" +
 	"\x15should_copy_env_files\x18  \x01(\bH\x13R\x12shouldCopyEnvFiles\x88\x01\x01\x12@\n" +
 	"\x0elook_after_prs\x18! \x01(\v2\x1a.bossanova.v1.LookAfterPRsR\flookAfterPrs\x12I\n" +
-	"\x11merge_rule_change\x18\" \x01(\v2\x1d.bossanova.v1.MergeRuleChangeR\x0fmergeRuleChangeB\x0f\n" +
+	"\x11merge_rule_change\x18\" \x01(\v2\x1d.bossanova.v1.MergeRuleChangeR\x0fmergeRuleChange\x128\n" +
+	"\x16should_stack_same_code\x18# \x01(\bH\x14R\x13shouldStackSameCode\x88\x01\x01B\x0f\n" +
 	"\r_display_nameB\x11\n" +
 	"\x0f_can_auto_mergeB\x1c\n" +
 	"\x1a_can_auto_merge_dependabotB\x11\n" +
@@ -28977,7 +28987,8 @@ const file_bossanova_v1_daemon_proto_rawDesc = "" +
 	"\x16_default_subagent_poolB)\n" +
 	"'_should_archive_sessions_after_pr_closeB\x1f\n" +
 	"\x1d_should_archive_idle_sessionsB\x18\n" +
-	"\x16_should_copy_env_filesJ\x04\b\x05\x10\x06J\x04\b\x06\x10\aJ\x04\b\x0e\x10\x0fJ\x04\b\n" +
+	"\x16_should_copy_env_filesB\x19\n" +
+	"\x17_should_stack_same_codeJ\x04\b\x05\x10\x06J\x04\b\x06\x10\aJ\x04\b\x0e\x10\x0fJ\x04\b\n" +
 	"\x10\vJ\x04\b\r\x10\x0eJ\x04\b\x1b\x10\x1cJ\x04\b\x1c\x10\x1dR\n" +
 	"mark_colorR\tmark_icon\"T\n" +
 	"\x10TrackerKeyUpdate\x12\x12\n" +

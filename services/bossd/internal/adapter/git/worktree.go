@@ -534,13 +534,13 @@ type WorktreeManager interface {
 	// change context instead of only the last commit.
 	CommitSubjects(ctx context.Context, worktreePath, baseRef string) ([]string, error)
 
-	// HasDiffAgainstBase reports whether HEAD has a non-empty diff against
-	// baseRef, using three-dot (merge-base) semantics so it matches what
+	// HasDiffAgainstBase reports whether branch (blank: HEAD) has a non-empty
+	// diff against baseRef, using three-dot (merge-base) semantics so it matches what
 	// GitHub shows as the PR's diff. False means the branch changes nothing
 	// relative to the base — the shape of a branch carrying only bossd's
 	// empty draft-PR bootstrap commit. Finalize uses it as the last line of
 	// defence before marking a PR ready for review (BOS-591).
-	HasDiffAgainstBase(ctx context.Context, worktreePath, baseRef string) (bool, error)
+	HasDiffAgainstBase(ctx context.Context, worktreePath, branch, baseRef string) (bool, error)
 
 	// BranchDebugSnapshot captures branch state used to diagnose draft PR
 	// creation failures.
@@ -2901,8 +2901,8 @@ func (m *Manager) CommitSubjects(ctx context.Context, worktreePath, baseRef stri
 	return strings.Split(out, "\n"), nil
 }
 
-// HasDiffAgainstBase reports whether HEAD has a non-empty diff against
-// baseRef. It uses three-dot (`<baseRef>...HEAD`) semantics so the comparison
+// HasDiffAgainstBase reports whether branch has a non-empty diff against
+// baseRef. It uses three-dot (`<baseRef>...<branch>`) semantics so the comparison
 // is against the merge base — exactly the diff GitHub renders for a PR — and
 // so a base that has independently advanced never makes an otherwise-empty
 // branch look changed.
@@ -2917,11 +2917,18 @@ func (m *Manager) CommitSubjects(ctx context.Context, worktreePath, baseRef stri
 // be misread as "no diff" — refusing to mark a legitimate PR ready. The NUL
 // terminator `-z` appends is not whitespace, so it survives the trim and any
 // non-empty result stays non-empty.
-func (m *Manager) HasDiffAgainstBase(ctx context.Context, worktreePath, baseRef string) (bool, error) {
+//
+// branch is compared and not HEAD, because the worktree may have moved on to
+// another one; blank means HEAD.
+func (m *Manager) HasDiffAgainstBase(ctx context.Context, worktreePath, branch, baseRef string) (bool, error) {
 	if strings.TrimSpace(baseRef) == "" {
 		return false, fmt.Errorf("diff against base: empty base ref")
 	}
-	out, err := runGit(ctx, worktreePath, "diff", "--name-only", "-z", baseRef+"...HEAD")
+	rev := "HEAD"
+	if branch != "" {
+		rev = "refs/heads/" + branch
+	}
+	out, err := runGit(ctx, worktreePath, "diff", "--name-only", "-z", baseRef+"..."+rev)
 	if err != nil {
 		return false, fmt.Errorf("diff against base %s: %w", baseRef, err)
 	}
@@ -3037,10 +3044,11 @@ func IsDraftPRPlaceholderSubject(subject string) bool {
 
 // InjectPRNumbers ports the boss-finalize skill's add-pr-numbers.sh into the
 // daemon so cron runs satisfy the commit-message PR-tag policy without spawning
-// a separate finalize chat. It rebases the branch onto its merge-base with
-// baseRef and, via a per-commit --exec, inserts "[#<prNumber>]" into each
-// subject that carries no PR tag (anyPRTagPattern), then force-pushes the
-// rewrite. Subjects already tagged for any PR, including another PR's commits
+// a separate finalize chat. It rebases the branch's own commits in place (see
+// tagRewriteUpstream) and, via a per-commit --exec, inserts "[#<prNumber>]" into
+// each subject that carries no PR tag (anyPRTagPattern), then force-pushes the
+// rewrite. A worktree that moved on to another branch is fine when this one is
+// already on origin with its tags. Subjects already tagged for any PR, including another PR's commits
 // on a stacked branch, stay byte-identical.
 //
 // All git hooks are disabled for the rewrite — the husky commit-msg hook is
@@ -3052,53 +3060,31 @@ func (m *Manager) InjectPRNumbers(ctx context.Context, worktreePath, branch stri
 	if prNumber <= 0 {
 		return fmt.Errorf("invalid PR number %d", prNumber)
 	}
-	if err := m.verifyCurrentBranch(ctx, worktreePath, branch); err != nil {
-		return fmt.Errorf("verify branch before PR-number injection: %w", err)
-	}
-
 	remoteHead, err := remoteBranchHead(ctx, worktreePath, branch)
 	if err != nil {
 		return err
 	}
-
-	baseSHA, err := runGit(ctx, worktreePath, "merge-base", "HEAD", baseRef)
-	if err != nil {
-		return fmt.Errorf("merge-base HEAD %s: %w", baseRef, err)
+	if err := m.verifyCurrentBranch(ctx, worktreePath, branch); err != nil {
+		if published, readErr := branchIsPublished(ctx, worktreePath, branch, remoteHead, baseRef); readErr == nil && published {
+			return nil
+		}
+		return fmt.Errorf("verify branch before PR-number injection: %w", err)
 	}
 
 	tag := "[#" + strconv.Itoa(prNumber) + "]"
 
-	// Pre-scan the subjects: skip the rebase entirely when every commit already
-	// carries a PR tag (this PR's or another's). A no-op `--exec` rebase still
-	// rewrites committer dates (new SHAs), so this guard keeps a re-run, and a
-	// stacked branch whose commits are all tagged, a true no-op.
-	subjects, err := runGit(ctx, worktreePath, "log", "--format=%s", baseSHA+"..HEAD")
+	// Skip the rebase entirely when no commit of this branch needs a tag. A no-op
+	// `--exec` rebase still rewrites committer dates (new SHAs), so this keeps a
+	// re-run, and a stacked branch whose commits are all tagged, a true no-op.
+	upstream, left, err := tagRewriteUpstream(ctx, worktreePath, "HEAD", branch, baseRef)
 	if err != nil {
-		return fmt.Errorf("list commit subjects since base: %w", err)
+		return err
 	}
-	needsTag := false
-	for s := range strings.SplitSeq(subjects, "\n") {
-		trimmed := strings.TrimSpace(s)
-		// bossd never tags the placeholder (see injectPRTagExec), so it must
-		// never make needsTag true either: a branch whose only commit is the
-		// placeholder must be a true no-op here. It is skipped by
-		// classification rather than by exact match precisely because it CAN
-		// arrive already tagged from older boss-finalize payloads, and those
-		// tags stack (see draftPRPlaceholderTagRE). Skipping it keeps the
-		// rebase itself from running — git does preserve the SHA of a commit
-		// its --exec leaves untouched, so this is not the only thing standing
-		// between a placeholder-only branch and a new SHA, but it is what
-		// keeps the run free of any rewrite, force-push, or lease check at
-		// all. TestInjectPRNumbers_OnlyPlaceholderCommitSkipsRebase pins that.
-		if trimmed == "" || IsDraftPRPlaceholderSubject(trimmed) {
-			continue
-		}
-		if !anyPRTagRE.MatchString(s) {
-			needsTag = true
-			break
-		}
+	if left > 0 {
+		m.logger.Warn().Str("branch", branch).Int("commits", left).
+			Msg("finalize: commits without a PR number stay as they are, because another branch on origin also holds them")
 	}
-	if !needsTag {
+	if upstream == "" {
 		if _, err := runGit(ctx, worktreePath, "push", "-u", "origin", "HEAD:refs/heads/"+branch); err != nil {
 			return fmt.Errorf("push already-tagged commits: %w", err)
 		}
@@ -3108,13 +3094,17 @@ func (m *Manager) InjectPRNumbers(ctx context.Context, worktreePath, branch stri
 	if _, err := runGit(ctx, worktreePath, "merge-base", "--is-ancestor", remoteHead, "HEAD"); err != nil {
 		return fmt.Errorf("remote branch head %s is not integrated in local branch before PR-number injection", remoteHead)
 	}
+	headBefore, err := runGit(ctx, worktreePath, "rev-parse", "HEAD")
+	if err != nil {
+		return fmt.Errorf("resolve HEAD before PR-number injection: %w", err)
+	}
 
 	if _, err := runGit(ctx, worktreePath,
 		"-c", "core.hooksPath=/dev/null",
 		"-c", "core.editor=true",
 		"-c", "sequence.editor=true",
 		"-c", "commit.gpgsign=false",
-		"rebase", baseSHA, "--exec", injectPRTagExec(tag),
+		"rebase", upstream, "--exec", injectPRTagExec(tag),
 	); err != nil {
 		// Leave the worktree usable: abort any partial rebase before returning.
 		_, _ = runGit(ctx, worktreePath, "rebase", "--abort")
@@ -3126,8 +3116,13 @@ func (m *Manager) InjectPRNumbers(ctx context.Context, worktreePath, branch stri
 	// local commits on an existing PR branch can be tagged and pushed without
 	// depending on stale remote-tracking refs.
 	lease := "--force-with-lease=refs/heads/" + branch + ":" + remoteHead
-	if _, err := runGit(ctx, worktreePath, "push", lease, "origin", "HEAD:refs/heads/"+branch); err != nil {
-		return fmt.Errorf("force-push rewritten commits: %w", err)
+	rewritten, err := runGit(ctx, worktreePath, "rev-parse", "refs/heads/"+branch)
+	if err != nil {
+		return fmt.Errorf("resolve %s after PR-number injection: %w", branch, err)
+	}
+	if _, err := runGit(ctx, worktreePath, "push", lease, "origin", strings.TrimSpace(rewritten)+":refs/heads/"+branch); err != nil {
+		err = fmt.Errorf("force-push rewritten commits: %w", err)
+		return errors.Join(err, undoTagRewrite(context.WithoutCancel(ctx), worktreePath, branch, headBefore, rewritten))
 	}
 	return nil
 }

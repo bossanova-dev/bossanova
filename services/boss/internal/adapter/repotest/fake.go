@@ -69,6 +69,9 @@ func applyArchiveRules(r *pb.Repo, req *pb.UpdateRepoRequest) {
 	if req.ShouldCopyEnvFiles != nil {
 		r.ShouldCopyEnvFiles = *req.ShouldCopyEnvFiles
 	}
+	if req.ShouldStackSameCode != nil {
+		r.ShouldStackSameCode = req.ShouldStackSameCode
+	}
 }
 
 func applyTrackerKeyNames(r *pb.Repo, req *pb.UpdateRepoRequest) {

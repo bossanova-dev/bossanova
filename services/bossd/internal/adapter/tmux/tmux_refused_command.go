@@ -44,6 +44,9 @@ func (c *Client) SendMessageWithHooks(ctx context.Context, sessionName, text str
 // busy computer, and a command sent in between leaves the box as an accepted
 // one does.
 func (c *Client) resendRefusedCommand(ctx context.Context, sessionName, text string, resend func() error) error {
+	// agy refuses an unknown command only in a message of one line. With more
+	// lines it goes to the model as a prompt, so there is nothing to send again
+	// (agy 1.6.7).
 	command, _, _ := strings.Cut(strings.TrimSpace(text), " ")
 	if !strings.HasPrefix(command, "/") || strings.ContainsAny(command, "\r\n") {
 		return nil

@@ -5,9 +5,7 @@ description: Sign in on your iPhone, approve it, turn on notifications and add B
 
 The iPhone app shows the sessions on your computers. You can answer questions, start work, review and merge from it. The agents keep running on your computers. It needs iOS 26 or later.
 
-:::note
-The app is on its way to the App Store. [The iPhone page](https://bossanova.dev/iphone) says when it is out.
-:::
+[Get Bossanova on the App Store](https://apps.apple.com/app/id6852305056). It is free, and the Apple Watch app comes with it.
 
 ## 1. Sign in on a computer first {#computer}
 

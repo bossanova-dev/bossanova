@@ -7519,6 +7519,9 @@ public nonisolated struct Bossanova_V1_UsageSnapshot: Sendable {
 ///   step      one tool call the agent made; step is set, role is assistant
 ///   event     a notice from outside the conversation; event is set
 ///   question  a structured question the agent is waiting on; question is set
+///   agents    a stretch of the conversation between agents, folded into one
+///             entry; agent_turns is set. Only a read that sets
+///             should_fold_agent_turns gets it.
 ///
 /// A read without it keeps the flat text-only stream.
 public nonisolated struct Bossanova_V1_ChatMessage: @unchecked Sendable {
@@ -7577,11 +7580,88 @@ public nonisolated struct Bossanova_V1_ChatMessage: @unchecked Sendable {
   /// Clears the value of `question`. Subsequent reads from it will return its default value.
   public mutating func clearQuestion() {_uniqueStorage()._question = nil}
 
+  /// Who sent a user turn that no person wrote: another agent's chat, or a
+  /// script. Unset for a person's own. Additive field: a client that does not
+  /// know it shows the turn as before; no dated API bump. See
+  /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  public var sender: Bossanova_V1_ChatSender {
+    get {_storage._sender ?? Bossanova_V1_ChatSender()}
+    set {_uniqueStorage()._sender = newValue}
+  }
+  /// Returns true if `sender` has been explicitly set.
+  public var hasSender: Bool {_storage._sender != nil}
+  /// Clears the value of `sender`. Subsequent reads from it will return its default value.
+  public mutating func clearSender() {_uniqueStorage()._sender = nil}
+
+  public var agentTurns: Bossanova_V1_ChatAgentTurns {
+    get {_storage._agentTurns ?? Bossanova_V1_ChatAgentTurns()}
+    set {_uniqueStorage()._agentTurns = newValue}
+  }
+  /// Returns true if `agentTurns` has been explicitly set.
+  public var hasAgentTurns: Bool {_storage._agentTurns != nil}
+  /// Clears the value of `agentTurns`. Subsequent reads from it will return its default value.
+  public mutating func clearAgentTurns() {_uniqueStorage()._agentTurns = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
 
   fileprivate var _storage = _StorageClass.defaultInstance
+}
+
+/// ChatSender is who sent a user turn that no person wrote.
+public nonisolated struct Bossanova_V1_ChatSender: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// The sending chat's agent session id. Empty for a script of no known chat,
+  /// and for a Claude session that Bossanova did not start.
+  public var chatID: String = String()
+
+  /// The sending chat's title, or the session's own name for itself. Empty when
+  /// it is not known.
+  public var name: String = String()
+
+  /// A script that the receiving chat runs, or one of no known chat, sent it.
+  public var isScript: Bool = false
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// ChatAgentTurns stands for consecutive turns that other agents began: their
+/// messages, and what the chat's own agent did and said about them.
+public nonisolated struct Bossanova_V1_ChatAgentTurns: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// Names the stretch in a later read's agent_turns_id. It stays the same while
+  /// the stretch grows.
+  public var id: String = String()
+
+  /// messages from other agents
+  public var messageCount: Int32 = 0
+
+  /// how many different senders they have
+  public var senderCount: Int32 = 0
+
+  /// RFC3339, of the last thing in the stretch
+  public var endedTimestamp: String = String()
+
+  /// what the chat's agent said last, one line, cut
+  public var lastText: String = String()
+
+  /// content_bytes changes with everything in the stretch. A reply can grow in
+  /// place, which none of the above need show, and whoever has the stretch open
+  /// then reads it again.
+  public var contentBytes: Int64 = 0
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
 }
 
 /// ChatStep is one tool call, named for a person: "Read" and the file, "Ran"
@@ -15210,7 +15290,7 @@ nonisolated extension Bossanova_V1_UsageSnapshot: SwiftProtobuf.Message, SwiftPr
 
 nonisolated extension Bossanova_V1_ChatMessage: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".ChatMessage"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}role\0\u{1}text\0\u{1}timestamp\0\u{1}kind\0\u{1}step\0\u{1}event\0\u{1}question\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}role\0\u{1}text\0\u{1}timestamp\0\u{1}kind\0\u{1}step\0\u{1}event\0\u{1}question\0\u{1}sender\0\u{3}agent_turns\0")
 
   fileprivate class _StorageClass {
     var _role: String = String()
@@ -15220,6 +15300,8 @@ nonisolated extension Bossanova_V1_ChatMessage: SwiftProtobuf.Message, SwiftProt
     var _step: Bossanova_V1_ChatStep? = nil
     var _event: Bossanova_V1_ChatEvent? = nil
     var _question: Bossanova_V1_ChatQuestion? = nil
+    var _sender: Bossanova_V1_ChatSender? = nil
+    var _agentTurns: Bossanova_V1_ChatAgentTurns? = nil
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -15237,6 +15319,8 @@ nonisolated extension Bossanova_V1_ChatMessage: SwiftProtobuf.Message, SwiftProt
       _step = source._step
       _event = source._event
       _question = source._question
+      _sender = source._sender
+      _agentTurns = source._agentTurns
     }
   }
 
@@ -15262,6 +15346,8 @@ nonisolated extension Bossanova_V1_ChatMessage: SwiftProtobuf.Message, SwiftProt
         case 5: try { try decoder.decodeSingularMessageField(value: &_storage._step) }()
         case 6: try { try decoder.decodeSingularMessageField(value: &_storage._event) }()
         case 7: try { try decoder.decodeSingularMessageField(value: &_storage._question) }()
+        case 8: try { try decoder.decodeSingularMessageField(value: &_storage._sender) }()
+        case 9: try { try decoder.decodeSingularMessageField(value: &_storage._agentTurns) }()
         default: break
         }
       }
@@ -15295,6 +15381,12 @@ nonisolated extension Bossanova_V1_ChatMessage: SwiftProtobuf.Message, SwiftProt
       try { if let v = _storage._question {
         try visitor.visitSingularMessageField(value: v, fieldNumber: 7)
       } }()
+      try { if let v = _storage._sender {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 8)
+      } }()
+      try { if let v = _storage._agentTurns {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 9)
+      } }()
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -15311,10 +15403,107 @@ nonisolated extension Bossanova_V1_ChatMessage: SwiftProtobuf.Message, SwiftProt
         if _storage._step != rhs_storage._step {return false}
         if _storage._event != rhs_storage._event {return false}
         if _storage._question != rhs_storage._question {return false}
+        if _storage._sender != rhs_storage._sender {return false}
+        if _storage._agentTurns != rhs_storage._agentTurns {return false}
         return true
       }
       if !storagesAreEqual {return false}
     }
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Bossanova_V1_ChatSender: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ChatSender"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}chat_id\0\u{1}name\0\u{3}is_script\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.chatID) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.name) }()
+      case 3: try { try decoder.decodeSingularBoolField(value: &self.isScript) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.chatID.isEmpty {
+      try visitor.visitSingularStringField(value: self.chatID, fieldNumber: 1)
+    }
+    if !self.name.isEmpty {
+      try visitor.visitSingularStringField(value: self.name, fieldNumber: 2)
+    }
+    if self.isScript != false {
+      try visitor.visitSingularBoolField(value: self.isScript, fieldNumber: 3)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Bossanova_V1_ChatSender, rhs: Bossanova_V1_ChatSender) -> Bool {
+    if lhs.chatID != rhs.chatID {return false}
+    if lhs.name != rhs.name {return false}
+    if lhs.isScript != rhs.isScript {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Bossanova_V1_ChatAgentTurns: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ChatAgentTurns"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}message_count\0\u{3}sender_count\0\u{3}ended_timestamp\0\u{3}last_text\0\u{3}content_bytes\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.id) }()
+      case 2: try { try decoder.decodeSingularInt32Field(value: &self.messageCount) }()
+      case 3: try { try decoder.decodeSingularInt32Field(value: &self.senderCount) }()
+      case 4: try { try decoder.decodeSingularStringField(value: &self.endedTimestamp) }()
+      case 5: try { try decoder.decodeSingularStringField(value: &self.lastText) }()
+      case 6: try { try decoder.decodeSingularInt64Field(value: &self.contentBytes) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.id.isEmpty {
+      try visitor.visitSingularStringField(value: self.id, fieldNumber: 1)
+    }
+    if self.messageCount != 0 {
+      try visitor.visitSingularInt32Field(value: self.messageCount, fieldNumber: 2)
+    }
+    if self.senderCount != 0 {
+      try visitor.visitSingularInt32Field(value: self.senderCount, fieldNumber: 3)
+    }
+    if !self.endedTimestamp.isEmpty {
+      try visitor.visitSingularStringField(value: self.endedTimestamp, fieldNumber: 4)
+    }
+    if !self.lastText.isEmpty {
+      try visitor.visitSingularStringField(value: self.lastText, fieldNumber: 5)
+    }
+    if self.contentBytes != 0 {
+      try visitor.visitSingularInt64Field(value: self.contentBytes, fieldNumber: 6)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Bossanova_V1_ChatAgentTurns, rhs: Bossanova_V1_ChatAgentTurns) -> Bool {
+    if lhs.id != rhs.id {return false}
+    if lhs.messageCount != rhs.messageCount {return false}
+    if lhs.senderCount != rhs.senderCount {return false}
+    if lhs.endedTimestamp != rhs.endedTimestamp {return false}
+    if lhs.lastText != rhs.lastText {return false}
+    if lhs.contentBytes != rhs.contentBytes {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

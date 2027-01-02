@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/recurser/bossalib/contract/plugin/agentturns"
 	"github.com/recurser/bossalib/contract/plugin/userturn"
 	bossanovav1 "github.com/recurser/bossalib/gen/bossanova/v1"
 )
@@ -17,6 +18,7 @@ type activityLine struct {
 	IsMeta           bool   `json:"isMeta"`
 	IsSidechain      bool   `json:"isSidechain"`
 	IsCompactSummary bool   `json:"isCompactSummary"`
+	Origin           origin `json:"origin"`
 	Message          struct {
 		Role    string          `json:"role"`
 		Content json.RawMessage `json:"content"`
@@ -30,10 +32,16 @@ type activityLine struct {
 		// Prompt is a string, or content blocks when it carries a picture.
 		Prompt            json.RawMessage `json:"prompt"`
 		InlinedImagePaths []string        `json:"inlinedImagePaths"`
-		Origin            struct {
-			Kind string `json:"kind"`
-		} `json:"origin"`
+		Origin            origin          `json:"origin"`
 	} `json:"attachment"`
+}
+
+// origin is who Claude Code says a turn came from. A "peer" is another Claude
+// session on the same computer, with its name and its words.
+type origin struct {
+	Kind string `json:"kind"`
+	Name string `json:"name"`
+	Body string `json:"body"`
 }
 
 // contentBlock is one block of a message's content array.
@@ -71,20 +79,35 @@ type openCall struct {
 // reads: what was said, each tool call as a step, notices as events, a link
 // each time the session's PR changes, and a question still waiting on its
 // answer. Harness wrappers never appear as
-// user text. maxMessages and the final assistant text follow readTranscript.
-func readActivity(path, workDir string, maxMessages int32) (messages []*bossanovav1.ChatMessage, finalAssistant string, exists bool, err error) {
-	a := &activity{workDir: workDir, calls: map[string]openCall{}}
-	exists, err = scanTranscript(path, a.add)
-	if !exists || err != nil {
-		return nil, "", exists, err
+// user text. agentturns says which messages req gets.
+func readActivity(path string, req *bossanovav1.ReadTranscriptRequest) (read transcriptRead, err error) {
+	a := &activity{workDir: req.GetWorkDir(), calls: map[string]openCall{}}
+	read.exists, err = scanTranscript(path, a.add)
+	if !read.exists || err != nil {
+		return read, err
 	}
-	messages, finalAssistant = tailTranscript(a.messages, maxMessages)
-	return messages, finalAssistant, true, nil
+	_, read.final = tailTranscript(a.messages, 0)
+	read.Read = agentturns.Answer(a.messages, req)
+	return read, nil
+}
+
+// transcriptRead is what a read of a transcript found.
+type transcriptRead struct {
+	agentturns.Read
+	// final is the last thing the agent said in the whole transcript.
+	final  string
+	exists bool
 }
 
 func (a *activity) add(raw []byte) {
 	var line activityLine
-	if json.Unmarshal(raw, &line) != nil || line.IsSidechain || line.IsMeta {
+	if json.Unmarshal(raw, &line) != nil || line.IsSidechain {
+		return
+	}
+	if line.Type == "user" && a.peer(line.Origin, line.Timestamp) {
+		return
+	}
+	if line.IsMeta {
 		return
 	}
 	switch line.Type {
@@ -155,7 +178,22 @@ func (a *activity) addQueued(line activityLine) {
 	if line.Attachment.Type != "queued_command" {
 		return
 	}
+	if a.peer(line.Attachment.Origin, line.Timestamp) {
+		return
+	}
 	a.userTurn(queuedText(line.Attachment.Prompt, line.Attachment.InlinedImagePaths), line.Timestamp, line.Attachment.Origin.Kind == "human")
+}
+
+// peer shows a message from another Claude session, which Claude Code itself
+// wraps in a note to the agent.
+func (a *activity) peer(from origin, timestamp string) bool {
+	if from.Kind != "peer" {
+		return false
+	}
+	if text := strings.TrimSpace(from.Body); text != "" {
+		a.push(&bossanovav1.ChatMessage{Role: "user", Kind: "text", Text: text, Timestamp: timestamp, Sender: &bossanovav1.ChatSender{Name: from.Name}})
+	}
+	return true
 }
 
 // imageMark is what Claude Code leaves in the words where a picture's path was.
@@ -194,7 +232,7 @@ func (a *activity) userTurn(text, timestamp string, fromPerson bool) {
 	switch turn.Kind {
 	case userturn.Message:
 		if fromPerson {
-			a.push(&bossanovav1.ChatMessage{Role: "user", Kind: "text", Text: userturn.UnquoteLeadingPath(turn.Text), Timestamp: timestamp})
+			a.push(&bossanovav1.ChatMessage{Role: "user", Kind: "text", Text: userturn.UnquoteLeadingPath(turn.Text), Timestamp: timestamp, Sender: agentturns.SenderOf(turn)})
 		}
 	case userturn.Command:
 		if fromPerson {
@@ -247,7 +285,7 @@ func (a *activity) settle(result contentBlock, record json.RawMessage) {
 	msg := open.msg
 	if msg.Kind == "question" {
 		msg.Kind = "step"
-		msg.Step = &bossanovav1.ChatStep{Verb: "Asked", Object: msg.GetQuestion().GetText()}
+		msg.Step = &bossanovav1.ChatStep{Verb: agentturns.VerbAsked, Object: msg.GetQuestion().GetText()}
 		msg.Text = stepText(msg.Step)
 		msg.Question = nil
 	}

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/recurser/bossalib/contract/plugin/agentturns"
 	"github.com/recurser/bossalib/contract/plugin/jsonlscan"
 	"github.com/recurser/bossalib/contract/plugin/userturn"
 	bossanovav1 "github.com/recurser/bossalib/gen/bossanova/v1"
@@ -37,6 +38,7 @@ type activityItem struct {
 	Tool      string                `json:"tool"`
 	Kind      string                `json:"kind"`
 	AgentPath string                `json:"agent_path"`
+	Phase     string                `json:"phase"`
 }
 
 // parseRolloutActivity reads a rollout as the conversation a person reads:
@@ -79,7 +81,7 @@ func parseRolloutActivity(path, workDir string) ([]*bossanovav1.ChatMessage, str
 		case "user_message":
 			legacy = append(legacy, userMessages(message, env.Timestamp)...)
 		case "agent_message":
-			legacy = append(legacy, assistantText(message, env.Timestamp)...)
+			legacy = append(legacy, assistantText(message, p.Phase, env.Timestamp)...)
 		}
 	}
 	if err := scanner.Err(); err != nil {
@@ -97,7 +99,7 @@ func itemMessages(it activityItem, at, workDir string) []*bossanovav1.ChatMessag
 	case "UserMessage":
 		return userMessages(itemText(it), at)
 	case "AgentMessage":
-		return assistantText(itemText(it), at)
+		return assistantText(itemText(it), it.Phase, at)
 	case "CommandExecution":
 		failed := it.Status == "failed" || (it.ExitCode != nil && *it.ExitCode != 0)
 		step := commandStep(it, workDir)
@@ -134,7 +136,7 @@ func userMessages(text, at string) []*bossanovav1.ChatMessage {
 	turn := userturn.Classify(text)
 	switch turn.Kind {
 	case userturn.Message:
-		return []*bossanovav1.ChatMessage{{Role: "user", Kind: "text", Text: turn.Text, Timestamp: at}}
+		return []*bossanovav1.ChatMessage{{Role: "user", Kind: "text", Text: turn.Text, Timestamp: at, Sender: agentturns.SenderOf(turn)}}
 	case userturn.Command:
 		return []*bossanovav1.ChatMessage{{Role: "user", Kind: "command", Text: turn.Text, Timestamp: at}}
 	case userturn.Event:
@@ -144,11 +146,17 @@ func userMessages(text, at string) []*bossanovav1.ChatMessage {
 	return nil
 }
 
-func assistantText(text, at string) []*bossanovav1.ChatMessage {
+// assistantText is what codex said. It marks what it says on the way to an
+// answer as commentary.
+func assistantText(text, phase, at string) []*bossanovav1.ChatMessage {
 	if text = strings.TrimSpace(text); text == "" {
 		return nil
 	}
-	return []*bossanovav1.ChatMessage{{Role: "assistant", Kind: "text", Text: text, Timestamp: at}}
+	kind := "text"
+	if phase == "commentary" {
+		kind = agentturns.KindProgress
+	}
+	return []*bossanovav1.ChatMessage{{Role: "assistant", Kind: kind, Text: text, Timestamp: at}}
 }
 
 // commandStep names a command by what codex parsed it as: a file read, a
@@ -216,7 +224,7 @@ func eventMessage(n userturn.Notice, at string) *bossanovav1.ChatMessage {
 
 func finalAssistantText(msgs []*bossanovav1.ChatMessage) string {
 	for i := len(msgs) - 1; i >= 0; i-- {
-		if msgs[i].GetRole() == "assistant" && msgs[i].GetKind() == "text" {
+		if msgs[i].GetRole() == "assistant" && (msgs[i].GetKind() == "text" || msgs[i].GetKind() == agentturns.KindProgress) {
 			return msgs[i].GetText()
 		}
 	}

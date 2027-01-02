@@ -90,5 +90,10 @@ import Testing
     #expect(asked.lastSaid == "Two ways fit." && asked.lastQuestion?.id == "q")
     // Words from before the person last spoke are not what led to the question.
     #expect(Transcript(messages: [said(0, .assistant, "Old news"), said(1, .user, "Go"), question]).lastSaid == "")
+    // Nor are those from before a stretch between agents, which says its own last words.
+    var agents = ChatMessage(id: 1, role: .system, text: "")
+    agents.agentTurns = AgentTurns(id: "t", messageCount: 2, senderCount: 1, lastText: "Both are green.")
+    #expect(Transcript(messages: [said(0, .assistant, "Merge it?"), agents, question]).lastSaid == "Both are green.")
+    #expect(Transcript(messages: [said(0, .assistant, "Merge it?"), agents]).askedInWords == nil)
   }
 }

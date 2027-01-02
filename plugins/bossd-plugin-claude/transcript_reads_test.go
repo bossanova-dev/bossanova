@@ -25,11 +25,11 @@ func TestActivityReadsFollowAGrowingTranscript(t *testing.T) {
 		if err := os.WriteFile(path, content, 0o600); err != nil {
 			t.Fatal(err)
 		}
-		want, wantFinal, _, err := readActivity(path, activityWorkDir, 5)
+		want, wantFinal, _, err := readNewest(path, 5)
 		if err != nil {
 			t.Fatal(err)
 		}
-		got, final, exists, err := reads.read(path, activityWorkDir, 5)
+		got, final, exists, err := parts(reads.read(path, newest(5)))
 		if err != nil || !exists || final != wantFinal || len(got) != len(want) {
 			t.Fatalf("at %d bytes: %d messages, final %q, exists %v, err %v; want %d and %q", len(content), len(got), final, exists, err, len(want), wantFinal)
 		}
@@ -52,7 +52,7 @@ func TestActivityReadsFollowAGrowingTranscript(t *testing.T) {
 	if err := os.Remove(path); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, exists, err := reads.read(path, activityWorkDir, 5); exists || err != nil {
+	if _, _, exists, err := parts(reads.read(path, newest(5))); exists || err != nil {
 		t.Fatalf("a removed transcript: exists %v, err %v", exists, err)
 	}
 }

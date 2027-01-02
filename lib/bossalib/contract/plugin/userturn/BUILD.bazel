@@ -4,16 +4,19 @@ go_library(
     name = "userturn",
     srcs = [
         "leading_path.go",
+        "sender.go",
         "userturn.go",
     ],
     importpath = "github.com/recurser/bossalib/contract/plugin/userturn",
     visibility = ["//visibility:public"],
+    deps = ["//lib/bossalib/contract/plugin/agentruntime"],
 )
 
 go_test(
     name = "userturn_test",
     srcs = [
         "leading_path_test.go",
+        "sender_test.go",
         "userturn_test.go",
     ],
     embed = [":userturn"],

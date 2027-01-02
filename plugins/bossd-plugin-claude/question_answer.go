@@ -165,11 +165,11 @@ func (s *Server) recordedQuestion(req *bossanovav1.PlanQuestionAnswerRequest) (*
 	if err != nil {
 		return nil, nil
 	}
-	messages, _, exists, err := readActivity(path, req.GetWorkDir(), 0)
-	if err != nil || !exists || len(messages) == 0 {
+	read, err := readActivity(path, &bossanovav1.ReadTranscriptRequest{WorkDir: req.GetWorkDir()})
+	if err != nil || len(read.Messages) == 0 {
 		return nil, err
 	}
-	last := messages[len(messages)-1]
+	last := read.Messages[len(read.Messages)-1]
 	if last.GetKind() != "question" || last.GetQuestion().GetId() != req.GetQuestionId() {
 		return nil, nil
 	}

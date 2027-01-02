@@ -308,6 +308,9 @@ func TestMutatingTools(t *testing.T) {
 				if req.GetAgentSessionId() != "agent-scm" || req.GetMessage() != "hello bot" || !req.GetWakeIfAsleep() {
 					t.Errorf("send_chat_message args not forwarded: %+v", req)
 				}
+				if req.GetIsScript() != (req.GetRequesterAgentSessionId() == "") {
+					t.Errorf("send_chat_message does not say who sent it: %+v", req)
+				}
 				return &pb.SendChatMessageResponse{TmuxSessionName: "tmux-scm", Delivered: true}, nil
 			}},
 			sentinel: "tmux-scm",

@@ -2281,6 +2281,9 @@ message UsageSnapshot {
 //   step      one tool call the agent made; step is set, role is assistant
 //   event     a notice from outside the conversation; event is set
 //   question  a structured question the agent is waiting on; question is set
+//   agents    a stretch of the conversation between agents, folded into one
+//             entry; agent_turns is set. Only a read that sets
+//             should_fold_agent_turns gets it.
 //
 // A read without it keeps the flat text-only stream.
 message ChatMessage {
@@ -2291,6 +2294,40 @@ message ChatMessage {
   ChatStep step = 5;
   ChatEvent event = 6;
   ChatQuestion question = 7;
+  // Who sent a user turn that no person wrote: another agent's chat, or a
+  // script. Unset for a person's own. Additive field: a client that does not
+  // know it shows the turn as before; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  ChatSender sender = 8;
+  ChatAgentTurns agent_turns = 9;
+}
+
+// ChatSender is who sent a user turn that no person wrote.
+message ChatSender {
+  // The sending chat's agent session id. Empty for a script of no known chat,
+  // and for a Claude session that Bossanova did not start.
+  string chat_id = 1;
+  // The sending chat's title, or the session's own name for itself. Empty when
+  // it is not known.
+  string name = 2;
+  // A script that the receiving chat runs, or one of no known chat, sent it.
+  bool is_script = 3;
+}
+
+// ChatAgentTurns stands for consecutive turns that other agents began: their
+// messages, and what the chat's own agent did and said about them.
+message ChatAgentTurns {
+  // Names the stretch in a later read's agent_turns_id. It stays the same while
+  // the stretch grows.
+  string id = 1;
+  int32 message_count = 2;  // messages from other agents
+  int32 sender_count = 3;   // how many different senders they have
+  string ended_timestamp = 4;  // RFC3339, of the last thing in the stretch
+  string last_text = 5;     // what the chat's agent said last, one line, cut
+  // content_bytes changes with everything in the stretch. A reply can grow in
+  // place, which none of the above need show, and whoever has the stretch open
+  // then reads it again.
+  int64 content_bytes = 6;
 }
 
 // ChatStep is one tool call, named for a person: "Read" and the file, "Ran"

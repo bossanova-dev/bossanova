@@ -353,7 +353,7 @@ func (s *Server) SendChatMessage(ctx context.Context, req *connect.Request[pb.Se
 
 	return s.sendOrHold(ctx, req.Msg, paneSend{
 		chat: chat, sess: sess, attachmentPaths: attachmentPaths,
-		text: req.Msg.GetMessage(), submit: req.Msg.GetSubmit(),
+		text: s.sentText(ctx, req.Msg, chat.AgentSessionID), submit: req.Msg.GetSubmit(),
 		shouldWakeIfAsleep: req.Msg.GetWakeIfAsleep(), shouldObserveTurnStart: req.Msg.GetShouldObserveTurnStart(),
 	})
 }
@@ -367,7 +367,8 @@ type paneSend struct {
 	// the pane already.
 	turn            session.ChatTurn
 	attachmentPaths []string
-	// text is the message as the person typed it.
+	// text is the message as it was sent, under its sender's name when that is
+	// another agent.
 	text                   string
 	submit                 bool
 	shouldWakeIfAsleep     bool

@@ -1254,7 +1254,8 @@ func (c *StreamClient) dispatchSendChatMessage(ctx context.Context, cmdID string
 		ctx, cancel := context.WithTimeout(ctx, sendChatMessageBudget)
 		defer cancel()
 		out, err := c.commandHandler.SendChatMessage(ctx, req.GetAgentSessionId(), req.GetMessage(), req.GetWakeIfAsleep(), req.GetSubmit(),
-			ChatSendOptions{UploadIDs: req.GetAttachmentUploadIds(), ActingUserID: req.GetActingUserId(), ShouldHoldIfBlocked: req.GetShouldHoldIfBlocked()})
+			ChatSendOptions{UploadIDs: req.GetAttachmentUploadIds(), ActingUserID: req.GetActingUserId(), ShouldHoldIfBlocked: req.GetShouldHoldIfBlocked(),
+				RequesterChatID: req.GetRequesterAgentSessionId(), IsScript: req.GetIsScript()})
 		if err != nil {
 			return commandErrCode(cmdID, err.Error(), classifyCommandError(err))
 		}

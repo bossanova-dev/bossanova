@@ -184,7 +184,7 @@ struct FindsNew: ViewModifier {
     if arrival == nil { arrive(at: openedAt) }
     // The answer is told before the chat shows it.
     guard isWatching(), router.latest(resource, as: Transcript.self)?.value == transcript,
-      let newest = transcript.messages.last.flatMap({ TranscriptFolding.time($0.timestamp) })
+      let newest = transcript.messages.last.flatMap(\.writtenAt)
     else { return }
     if arrival?.isSettled == false {
       let shown = TranscriptFolding.blocks(transcript.messages, role: chat.role)

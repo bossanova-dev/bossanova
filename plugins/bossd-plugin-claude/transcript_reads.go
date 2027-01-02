@@ -13,6 +13,7 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	"github.com/recurser/bossalib/contract/plugin/agentturns"
 	bossanovav1 "github.com/recurser/bossalib/gen/bossanova/v1"
 )
 
@@ -48,12 +49,16 @@ type activityRead struct {
 	mark     []byte
 	// final is the last assistant text seen before older messages were dropped.
 	final string
+	// older folds the messages dropped, so that a chat of many agents still has
+	// what its person wrote long ago.
+	older agentturns.Folder
 }
 
 // read answers what readActivity does, from memory and the lines added since.
-func (r *activityReads) read(path, workDir string, maxMessages int32) ([]*bossanovav1.ChatMessage, string, bool, error) {
-	if maxMessages <= 0 || maxMessages > activityKept {
-		return readActivity(path, workDir, maxMessages)
+func (r *activityReads) read(path string, req *bossanovav1.ReadTranscriptRequest) (transcriptRead, error) {
+	workDir := req.GetWorkDir()
+	if most := req.GetMaxMessages(); most <= 0 || most > activityKept {
+		return readActivity(path, req)
 	}
 	key := path + "\x00" + workDir
 	chat := r.chat(key)
@@ -63,20 +68,26 @@ func (r *activityReads) read(path, workDir string, maxMessages int32) ([]*bossan
 		chat.activity = nil
 		r.forget(key)
 		if os.IsNotExist(err) {
-			return nil, "", false, nil
+			return transcriptRead{}, nil
 		}
-		return nil, "", true, err
+		return transcriptRead{exists: true}, err
 	}
-	messages, final := tailTranscript(chat.activity.messages, maxMessages)
-	if final == "" {
-		final = chat.final
+	if id := req.GetAgentTurnsId(); id != "" && chat.older.Holds(id) {
+		return readActivity(path, req)
 	}
+	read := transcriptRead{exists: true}
+	_, read.final = tailTranscript(chat.activity.messages, 0)
+	if read.final == "" {
+		read.final = chat.final
+	}
+	read.Read = chat.older.Answer(chat.activity.messages, req)
 	// A later line can change a message already read, such as a step's result.
-	copies := make([]*bossanovav1.ChatMessage, len(messages))
-	for i, m := range messages {
-		copies[i] = proto.CloneOf(m)
+	messages := make([]*bossanovav1.ChatMessage, len(read.Messages))
+	for i, m := range read.Messages {
+		messages[i] = proto.CloneOf(m)
 	}
-	return copies, final, true, nil
+	read.Messages = messages
+	return read, nil
 }
 
 func (r *activityReads) chat(key string) *activityRead {
@@ -126,7 +137,7 @@ func (c *activityRead) catchUp(path, workDir string) error {
 	}
 	if c.activity == nil || !os.SameFile(c.file, info) || !c.isUnchanged(f) {
 		c.activity = &activity{workDir: workDir, calls: map[string]openCall{}}
-		c.offset, c.mark, c.final = 0, nil, ""
+		c.offset, c.mark, c.final, c.older = 0, nil, "", agentturns.Folder{}
 	}
 	c.file = info
 	if _, err := f.Seek(c.offset, io.SeekStart); err != nil {
@@ -177,5 +188,9 @@ func (c *activityRead) drop() {
 	if _, final := tailTranscript(all, 0); final != "" {
 		c.final = final
 	}
+	for _, m := range all[:len(all)-activityKept] {
+		c.older.Add(m)
+	}
+	c.older.Trim(activityKept)
 	c.activity.messages = append([]*bossanovav1.ChatMessage(nil), all[len(all)-activityKept:]...)
 }

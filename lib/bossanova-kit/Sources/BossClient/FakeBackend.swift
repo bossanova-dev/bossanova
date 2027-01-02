@@ -12,6 +12,10 @@ public final class FakeBackend: BossBackend, Sendable {
     public var chats: [String: [Chat]] = [:]
     public var trashedChats: [String: [Chat]] = [:]
     public var transcripts: [String: Transcript] = [:]
+    /// What is inside each stretch between agents, by the stretch's id.
+    public var agentTurns: [String: [ChatMessage]] = [:]
+    /// How long a read of one takes.
+    public var agentTurnsTake: Duration = .zero
     /// How many answers find the prompt's id moved on, as one that counts down does each second.
     public var movedPrompts = 0
     /// The files other devices sent, by the name in the transcript's path, and the most a read gives.
@@ -205,6 +209,11 @@ public final class FakeBackend: BossBackend, Sendable {
   public func transcript(sessionID: String, chatID: String) async throws -> Transcript {
     state.withLock { $0.transcriptReads += 1 }
     return try read { $0.transcripts[chatID] ?? Transcript(messages: [], exists: false, reason: "No transcript yet") }
+  }
+
+  public func agentTurns(sessionID: String, chatID: String, id: String) async throws -> Transcript {
+    try await Task.sleep(for: read { $0.agentTurnsTake })
+    return try read { Transcript(messages: $0.agentTurns[id] ?? []) }
   }
 
   public func machines() async throws -> [Machine] { try read(\.machines) }

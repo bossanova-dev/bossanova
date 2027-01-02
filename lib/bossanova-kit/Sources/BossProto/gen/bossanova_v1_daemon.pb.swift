@@ -4574,6 +4574,15 @@ public nonisolated struct Bossanova_V1_GetChatTranscriptRequest: Sendable {
 
   public var maxWaitMs: Int32 = 0
 
+  /// should_fold_agent_turns asks for each stretch between agents as one entry
+  /// (ChatMessage kind "agents"), so the newest max_messages reach further back.
+  /// A signing client sets either field only after an answer said
+  /// has_agent_turns, as with known_revision.
+  public var shouldFoldAgentTurns: Bool = false
+
+  /// agent_turns_id asks for the messages of one such stretch instead.
+  public var agentTurnsID: String = String()
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -4685,6 +4694,16 @@ public nonisolated struct Bossanova_V1_GetChatTranscriptResponse: @unchecked Sen
   public var hasAgentLimit: Bool {_storage._agentLimit != nil}
   /// Clears the value of `agentLimit`. Subsequent reads from it will return its default value.
   public mutating func clearAgentLimit() {_uniqueStorage()._agentLimit = nil}
+
+  /// The chat has messages from other agents, and the caller may set
+  /// should_fold_agent_turns and agent_turns_id. Copied field by field, so it is
+  /// false unless both the daemon and bosso know those. Additive field: older
+  /// clients ignore it; no dated API bump. See
+  /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  public var hasAgentTurns_p: Bool {
+    get {_storage._hasAgentTurns_p}
+    set {_uniqueStorage()._hasAgentTurns_p = newValue}
+  }
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -5152,6 +5171,10 @@ public nonisolated struct Bossanova_V1_SendChatMessageRequest: Sendable {
   /// false. Additive: a caller that leaves it unset keeps the refusal, and a
   /// daemon older than the field ignores it and refuses.
   public var shouldHoldIfBlocked: Bool = false
+
+  /// is_script says that no person sent this, when requester_agent_session_id
+  /// is not known: the caller runs without a terminal. The message then says so.
+  public var isScript: Bool = false
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -18319,7 +18342,7 @@ nonisolated extension Bossanova_V1_DescribeChatMCPResponse: SwiftProtobuf.Messag
 
 nonisolated extension Bossanova_V1_GetChatTranscriptRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".GetChatTranscriptRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}agent_session_id\0\u{3}session_id\0\u{3}max_messages\0\u{3}should_include_activity\0\u{3}known_revision\0\u{3}max_wait_ms\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}agent_session_id\0\u{3}session_id\0\u{3}max_messages\0\u{3}should_include_activity\0\u{3}known_revision\0\u{3}max_wait_ms\0\u{3}should_fold_agent_turns\0\u{3}agent_turns_id\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -18333,6 +18356,8 @@ nonisolated extension Bossanova_V1_GetChatTranscriptRequest: SwiftProtobuf.Messa
       case 4: try { try decoder.decodeSingularBoolField(value: &self.shouldIncludeActivity) }()
       case 5: try { try decoder.decodeSingularStringField(value: &self.knownRevision) }()
       case 6: try { try decoder.decodeSingularInt32Field(value: &self.maxWaitMs) }()
+      case 7: try { try decoder.decodeSingularBoolField(value: &self.shouldFoldAgentTurns) }()
+      case 8: try { try decoder.decodeSingularStringField(value: &self.agentTurnsID) }()
       default: break
       }
     }
@@ -18357,6 +18382,12 @@ nonisolated extension Bossanova_V1_GetChatTranscriptRequest: SwiftProtobuf.Messa
     if self.maxWaitMs != 0 {
       try visitor.visitSingularInt32Field(value: self.maxWaitMs, fieldNumber: 6)
     }
+    if self.shouldFoldAgentTurns != false {
+      try visitor.visitSingularBoolField(value: self.shouldFoldAgentTurns, fieldNumber: 7)
+    }
+    if !self.agentTurnsID.isEmpty {
+      try visitor.visitSingularStringField(value: self.agentTurnsID, fieldNumber: 8)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -18367,6 +18398,8 @@ nonisolated extension Bossanova_V1_GetChatTranscriptRequest: SwiftProtobuf.Messa
     if lhs.shouldIncludeActivity != rhs.shouldIncludeActivity {return false}
     if lhs.knownRevision != rhs.knownRevision {return false}
     if lhs.maxWaitMs != rhs.maxWaitMs {return false}
+    if lhs.shouldFoldAgentTurns != rhs.shouldFoldAgentTurns {return false}
+    if lhs.agentTurnsID != rhs.agentTurnsID {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -18374,7 +18407,7 @@ nonisolated extension Bossanova_V1_GetChatTranscriptRequest: SwiftProtobuf.Messa
 
 nonisolated extension Bossanova_V1_GetChatTranscriptResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".GetChatTranscriptResponse"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}messages\0\u{3}final_assistant_text\0\u{1}exists\0\u{1}reason\0\u{3}sealed_body\0\u{3}held_replies\0\u{3}can_hold_replies\0\u{1}revision\0\u{3}dropped_message_count\0\u{3}kept_message_count\0\u{3}agent_options\0\u{3}agent_limit\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}messages\0\u{3}final_assistant_text\0\u{1}exists\0\u{1}reason\0\u{3}sealed_body\0\u{3}held_replies\0\u{3}can_hold_replies\0\u{1}revision\0\u{3}dropped_message_count\0\u{3}kept_message_count\0\u{3}agent_options\0\u{3}agent_limit\0\u{3}has_agent_turns\0")
 
   fileprivate class _StorageClass {
     var _messages: [Bossanova_V1_ChatMessage] = []
@@ -18389,6 +18422,7 @@ nonisolated extension Bossanova_V1_GetChatTranscriptResponse: SwiftProtobuf.Mess
     var _keptMessageCount: Int32 = 0
     var _agentOptions: [Bossanova_V1_ChatAgentOption] = []
     var _agentLimit: Bossanova_V1_ChatAgentLimit? = nil
+    var _hasAgentTurns_p: Bool = false
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -18411,6 +18445,7 @@ nonisolated extension Bossanova_V1_GetChatTranscriptResponse: SwiftProtobuf.Mess
       _keptMessageCount = source._keptMessageCount
       _agentOptions = source._agentOptions
       _agentLimit = source._agentLimit
+      _hasAgentTurns_p = source._hasAgentTurns_p
     }
   }
 
@@ -18441,6 +18476,7 @@ nonisolated extension Bossanova_V1_GetChatTranscriptResponse: SwiftProtobuf.Mess
         case 10: try { try decoder.decodeSingularInt32Field(value: &_storage._keptMessageCount) }()
         case 11: try { try decoder.decodeRepeatedMessageField(value: &_storage._agentOptions) }()
         case 12: try { try decoder.decodeSingularMessageField(value: &_storage._agentLimit) }()
+        case 13: try { try decoder.decodeSingularBoolField(value: &_storage._hasAgentTurns_p) }()
         default: break
         }
       }
@@ -18489,6 +18525,9 @@ nonisolated extension Bossanova_V1_GetChatTranscriptResponse: SwiftProtobuf.Mess
       try { if let v = _storage._agentLimit {
         try visitor.visitSingularMessageField(value: v, fieldNumber: 12)
       } }()
+      if _storage._hasAgentTurns_p != false {
+        try visitor.visitSingularBoolField(value: _storage._hasAgentTurns_p, fieldNumber: 13)
+      }
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -18510,6 +18549,7 @@ nonisolated extension Bossanova_V1_GetChatTranscriptResponse: SwiftProtobuf.Mess
         if _storage._keptMessageCount != rhs_storage._keptMessageCount {return false}
         if _storage._agentOptions != rhs_storage._agentOptions {return false}
         if _storage._agentLimit != rhs_storage._agentLimit {return false}
+        if _storage._hasAgentTurns_p != rhs_storage._hasAgentTurns_p {return false}
         return true
       }
       if !storagesAreEqual {return false}
@@ -19277,7 +19317,7 @@ nonisolated extension Bossanova_V1_AssignHumanTaskResponse: SwiftProtobuf.Messag
 
 nonisolated extension Bossanova_V1_SendChatMessageRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".SendChatMessageRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}agent_session_id\0\u{1}message\0\u{3}wake_if_asleep\0\u{1}submit\0\u{3}should_observe_turn_start\0\u{3}attachment_upload_ids\0\u{3}acting_user_id\0\u{3}requester_agent_session_id\0\u{3}should_hold_if_blocked\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}agent_session_id\0\u{1}message\0\u{3}wake_if_asleep\0\u{1}submit\0\u{3}should_observe_turn_start\0\u{3}attachment_upload_ids\0\u{3}acting_user_id\0\u{3}requester_agent_session_id\0\u{3}should_hold_if_blocked\0\u{3}is_script\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -19294,6 +19334,7 @@ nonisolated extension Bossanova_V1_SendChatMessageRequest: SwiftProtobuf.Message
       case 7: try { try decoder.decodeSingularStringField(value: &self.actingUserID) }()
       case 8: try { try decoder.decodeSingularStringField(value: &self.requesterAgentSessionID) }()
       case 9: try { try decoder.decodeSingularBoolField(value: &self.shouldHoldIfBlocked) }()
+      case 10: try { try decoder.decodeSingularBoolField(value: &self.isScript) }()
       default: break
       }
     }
@@ -19327,6 +19368,9 @@ nonisolated extension Bossanova_V1_SendChatMessageRequest: SwiftProtobuf.Message
     if self.shouldHoldIfBlocked != false {
       try visitor.visitSingularBoolField(value: self.shouldHoldIfBlocked, fieldNumber: 9)
     }
+    if self.isScript != false {
+      try visitor.visitSingularBoolField(value: self.isScript, fieldNumber: 10)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -19340,6 +19384,7 @@ nonisolated extension Bossanova_V1_SendChatMessageRequest: SwiftProtobuf.Message
     if lhs.actingUserID != rhs.actingUserID {return false}
     if lhs.requesterAgentSessionID != rhs.requesterAgentSessionID {return false}
     if lhs.shouldHoldIfBlocked != rhs.shouldHoldIfBlocked {return false}
+    if lhs.isScript != rhs.isScript {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

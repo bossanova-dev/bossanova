@@ -547,10 +547,13 @@ func registerMutatingTools(server *mcp.Server, backend Backend, opts Options) {
 		if args.Submit != nil {
 			submit = *args.Submit
 		}
+		// Set by the local server running inside an agent chat, so its message
+		// is not taken for a person's reply. A person never types into a tool
+		// call, so without a chat it still says that an agent sent it.
+		requester := os.Getenv("BOSS_AGENT_SESSION_ID")
 		req := &pb.SendChatMessageRequest{
-			// Set by the local server running inside an agent chat, so its
-			// message is not taken for a person's reply.
-			RequesterAgentSessionId: os.Getenv("BOSS_AGENT_SESSION_ID"),
+			RequesterAgentSessionId: requester,
+			IsScript:                requester == "",
 			AgentSessionId:          args.AgentSessionID,
 			Message:                 args.Message,
 			WakeIfAsleep:            wakeIfAsleep,

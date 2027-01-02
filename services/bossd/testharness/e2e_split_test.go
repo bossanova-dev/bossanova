@@ -3,10 +3,12 @@ package testharness_test
 import (
 	"context"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/kit/vcs"
+	"github.com/recurser/bossalib/machine"
 	"github.com/recurser/bossalib/models"
 	"github.com/recurser/bossd/internal/domain"
 	"github.com/recurser/bossd/testharness"
@@ -86,6 +88,11 @@ func TestE2E_SplitAndFold_Sessions_AC559802(t *testing.T) {
 	if len(h.VCS.MarkReadyForReviewCalls) != 1 || h.VCS.MarkReadyForReviewCalls[0].PRID != *before.PRNumber {
 		t.Errorf("put up for review: %v; want the finished PR", h.VCS.MarkReadyForReviewCalls)
 	}
+
+	// Its worktree is made in the background, and a part without one is not folded.
+	h.WaitForSession(t, part.ID, "a worktree", 10*time.Second, func(sess *models.Session) bool {
+		return sess.WorktreePath != "" && sess.State != machine.CreatingWorktree
+	})
 
 	h.VCS.OpenPRs = []vcs.PRSummary{{Number: *before.PRNumber, HeadBranch: before.BranchName, BaseBranch: "main", State: vcs.PRStateOpen}}
 	if err := update(&pb.UpdateSessionRequest{Fold: &pb.FoldSessionRequest{}}); err != nil {

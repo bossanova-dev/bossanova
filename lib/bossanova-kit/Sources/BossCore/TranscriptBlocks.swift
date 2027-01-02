@@ -19,10 +19,16 @@ public enum TranscriptBlock: Sendable, Equatable, Identifiable {
   case event(key: String, source: String, actor: String, text: String, url: String, at: Date?)
   /// Another agent took the chat over.
   case handover(key: String, ChatHandover, at: Date?)
+  /// What other agents sent while the chat's agent was at work.
+  case sent(key: String, [AgentMessage])
+  /// A stretch between agents, folded by the chat's computer.
+  case agents(key: String, AgentTurns, startedAt: Date?, endedAt: Date?)
 
   public var id: String {
     switch self {
-    case .user(let k, _), .prose(let k, _, _), .work(let k, _, _), .event(let k, _, _, _, _, _), .handover(let k, _, _): k
+    case .user(let k, _), .prose(let k, _, _), .work(let k, _, _), .event(let k, _, _, _, _, _), .handover(let k, _, _), .sent(let k, _),
+      .agents(let k, _, _, _):
+      k
     }
   }
 }
@@ -53,13 +59,17 @@ public enum TranscriptFolding {
     var folder = Folder(automation: automation[role])
     let last = messages.last
     for m in messages {
+      if let turns = m.agentTurns {
+        folder.agents(m, turns)
+        continue
+      }
       if m.kind == "event" {
         folder.event(m)
         continue
       }
       switch m.role {
       case .event: folder.event(m)
-      case .user: folder.person(m)
+      case .user: if m.isPersons { folder.person(m) } else { folder.agent(m) }
       case .assistant, .tool:
         if m.question != nil, m.id == last?.id { continue }
         folder.agent(m)
@@ -92,21 +102,39 @@ public enum TranscriptFolding {
       return before == 0 ? name : "\(name)-\(before)"
     }
 
-    /// All the agent said in the turn, with the calls between folded.
+    /// All the agent said in the turn, with the calls between folded and what other agents sent over them.
     mutating func endTurn() {
       let lastStep = turn.lastIndex { $0.role == .tool } ?? -1
       var steps: [ChatMessage] = []
+      var sent: [ChatMessage] = []
       for (at, m) in turn.enumerated() {
+        if m.sender != nil {
+          sent.append(m)
+          continue
+        }
         if m.role == .tool {
           steps.append(m)
           continue
         }
+        send(sent)
         fold(steps)
-        steps = []
+        (steps, sent) = ([], [])
         say(m, isComment: at < lastStep)
       }
+      send(sent)
       fold(steps)
       turn = []
+    }
+
+    mutating func send(_ messages: [ChatMessage]) {
+      guard let first = messages.first else { return }
+      blocks.append(.sent(key: name("sent", first), messages.map(AgentMessage.init)))
+    }
+
+    mutating func agents(_ m: ChatMessage, _ turns: AgentTurns) {
+      endTurn()
+      anchor = m.writtenAt
+      blocks.append(.agents(key: name("agents", m), turns, startedAt: TranscriptFolding.time(m.timestamp), endedAt: anchor))
     }
 
     mutating func fold(_ steps: [ChatMessage]) {
@@ -121,7 +149,15 @@ public enum TranscriptFolding {
       anchor = TranscriptFolding.time(m.timestamp)
     }
 
-    mutating func agent(_ m: ChatMessage) { turn.append(m) }
+    /// What another agent sends after the agent has answered begins a turn, and during its work does
+    /// not.
+    mutating func agent(_ m: ChatMessage) {
+      if m.sender != nil, let last = turn.last, last.role == .assistant {
+        endTurn()
+        anchor = TranscriptFolding.time(m.timestamp)
+      }
+      turn.append(m)
+    }
 
     mutating func event(_ m: ChatMessage) {
       if let handover = m.handover {
@@ -163,10 +199,11 @@ public enum TranscriptFolding {
   }
 
   /// When a block that can be news was written. What the person said is not news to them, and a
-  /// fold of work shows nothing to read yet.
+  /// fold of work, or what other agents sent, shows nothing to read yet.
   static func newsAt(_ block: TranscriptBlock) -> Date? {
     switch block {
-    case .user, .work: nil
+    case .user, .work, .sent: nil
+    case .agents(_, _, _, let endedAt): endedAt
     default: writtenAt(block)
     }
   }
@@ -286,9 +323,11 @@ extension Transcript {
   /// waits without one waits on something its terminal shows (the web's `questionLine`).
   public var asksInWords: Bool { askedInWords != nil }
 
-  /// The question in the agent's last reply, and the rest of what it said.
+  /// The question in the agent's last reply, and the rest of what it said. A reply that asks is
+  /// never folded into a stretch between agents, so one from before the stretch is not the last.
   public var askedInWords: (question: String, rest: String)? {
-    guard let said = messages.last(where: { $0.role == .assistant && !$0.text.isEmpty })?.text else { return nil }
+    guard let last = messages.last(where: { $0.agentTurns != nil || $0.role == .assistant && !$0.text.isEmpty }), last.agentTurns == nil else { return nil }
+    let said = last.text
     let marks = CharacterSet.whitespaces.union(["*", "_"])
     var lines = said.split(separator: "\n", omittingEmptySubsequences: false)
     guard let at = lines.lastIndex(where: { $0.trimmingCharacters(in: marks).hasSuffix("?") }) else { return nil }

@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/recurser/bossalib/contract/plugin/agentruntime"
+	"github.com/recurser/bossalib/contract/plugin/agentturns"
 	"github.com/recurser/bossalib/contract/plugin/userturn"
 	bossanovav1 "github.com/recurser/bossalib/gen/bossanova/v1"
 
@@ -96,7 +97,7 @@ func (c *conversation) add(r state.Record) {
 		c.addStep(*r.Step, at)
 	case state.RecordQuestion:
 		c.activity(&bossanovav1.ChatMessage{Role: "assistant", Kind: "step", Timestamp: at}, &bossanovav1.ChatStep{
-			Verb: "Asked", Object: r.Question.Text, Result: r.Answer,
+			Verb: agentturns.VerbAsked, Object: r.Question.Text, Result: r.Answer,
 		})
 	case state.RecordNotice:
 		c.event(userturn.Notice{Source: userturn.SourceAgent, Text: r.Text}, at)
@@ -112,7 +113,7 @@ func (c *conversation) addUser(text, at string) {
 	turn := userturn.Classify(text)
 	switch turn.Kind {
 	case userturn.Message:
-		c.push(&bossanovav1.ChatMessage{Role: "user", Kind: "text", Text: turn.Text, Timestamp: at})
+		c.push(&bossanovav1.ChatMessage{Role: "user", Kind: "text", Text: turn.Text, Timestamp: at, Sender: agentturns.SenderOf(turn)})
 	case userturn.Command:
 		kind := "text"
 		if c.isDetailed {

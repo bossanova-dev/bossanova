@@ -110,7 +110,7 @@ public struct OutboxEntry: Sendable, Equatable, Identifiable {
   }
 
   static func newest(_ messages: some Sequence<ChatMessage>) -> Date? {
-    messages.compactMap { TranscriptFolding.time($0.timestamp) }.max()
+    messages.compactMap(\.writtenAt).max()
   }
 
   /// Whether the reply came before what the person said at `time`. One still to be typed did not.
@@ -169,7 +169,7 @@ public struct OutboxEntry: Sendable, Equatable, Identifiable {
   /// drops its oldest turns as new ones come; one that does not say is marked by its place.
   func turns(in messages: [ChatMessage]) -> [(offset: Int, mark: String)] {
     messages.enumerated()
-      .filter { $0.element.role == .user && RecordedReply.matches($0.element.text, words: text, attachments: attachments) }
+      .filter { $0.element.isPersons && RecordedReply.matches($0.element.text, words: text, attachments: attachments) }
       .enumerated()
       .map { ($1.offset, $1.element.timestamp.isEmpty ? "\($0)" : $1.element.timestamp) }
   }

@@ -5536,8 +5536,11 @@ type ProxyGetChatTranscriptRequest struct {
 	// See GetChatTranscriptRequest.known_revision.
 	KnownRevision string `protobuf:"bytes,5,opt,name=known_revision,json=knownRevision,proto3" json:"known_revision,omitempty"`
 	MaxWaitMs     int32  `protobuf:"varint,6,opt,name=max_wait_ms,json=maxWaitMs,proto3" json:"max_wait_ms,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// See GetChatTranscriptRequest.should_fold_agent_turns and agent_turns_id.
+	ShouldFoldAgentTurns bool   `protobuf:"varint,7,opt,name=should_fold_agent_turns,json=shouldFoldAgentTurns,proto3" json:"should_fold_agent_turns,omitempty"`
+	AgentTurnsId         string `protobuf:"bytes,8,opt,name=agent_turns_id,json=agentTurnsId,proto3" json:"agent_turns_id,omitempty"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
 }
 
 func (x *ProxyGetChatTranscriptRequest) Reset() {
@@ -5612,6 +5615,20 @@ func (x *ProxyGetChatTranscriptRequest) GetMaxWaitMs() int32 {
 	return 0
 }
 
+func (x *ProxyGetChatTranscriptRequest) GetShouldFoldAgentTurns() bool {
+	if x != nil {
+		return x.ShouldFoldAgentTurns
+	}
+	return false
+}
+
+func (x *ProxyGetChatTranscriptRequest) GetAgentTurnsId() string {
+	if x != nil {
+		return x.AgentTurnsId
+	}
+	return ""
+}
+
 // ProxyGetChatTranscriptResponse mirrors daemon.proto's GetChatTranscriptResponse
 // shape so the gateway can forward it field-for-field. ChatMessage is defined in
 // daemon.proto (already imported).
@@ -5648,8 +5665,14 @@ type ProxyGetChatTranscriptResponse struct {
 	// agent is at, if any. Additive fields: older clients ignore them; no dated
 	// API bump. See
 	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
-	AgentOptions  []*ChatAgentOption `protobuf:"bytes,11,rep,name=agent_options,json=agentOptions,proto3" json:"agent_options,omitempty"`
-	AgentLimit    *ChatAgentLimit    `protobuf:"bytes,12,opt,name=agent_limit,json=agentLimit,proto3" json:"agent_limit,omitempty"`
+	AgentOptions []*ChatAgentOption `protobuf:"bytes,11,rep,name=agent_options,json=agentOptions,proto3" json:"agent_options,omitempty"`
+	AgentLimit   *ChatAgentLimit    `protobuf:"bytes,12,opt,name=agent_limit,json=agentLimit,proto3" json:"agent_limit,omitempty"`
+	// The chat has messages from other agents, and the caller may set
+	// should_fold_agent_turns and agent_turns_id. Copied field by field, so it is
+	// false unless both the daemon and bosso know those. Additive field: older
+	// clients ignore it; no dated API bump. See
+	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+	HasAgentTurns bool `protobuf:"varint,13,opt,name=has_agent_turns,json=hasAgentTurns,proto3" json:"has_agent_turns,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -5768,6 +5791,13 @@ func (x *ProxyGetChatTranscriptResponse) GetAgentLimit() *ChatAgentLimit {
 	return nil
 }
 
+func (x *ProxyGetChatTranscriptResponse) GetHasAgentTurns() bool {
+	if x != nil {
+		return x.HasAgentTurns
+	}
+	return false
+}
+
 // ProxySendChatMessageRequest carries only agent_session_id (the MCP send tool
 // has no session_id), so bosso routes via FindDaemonForChat rather than
 // FindSessionDaemon.
@@ -5809,8 +5839,14 @@ type ProxySendChatMessageRequest struct {
 	// dated API bump. See
 	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
 	ShouldHoldIfBlocked bool `protobuf:"varint,10,opt,name=should_hold_if_blocked,json=shouldHoldIfBlocked,proto3" json:"should_hold_if_blocked,omitempty"`
-	unknownFields       protoimpl.UnknownFields
-	sizeCache           protoimpl.SizeCache
+	// See SendChatMessageRequest.requester_agent_session_id and is_script. They
+	// only say who wrote the message and grant nothing. Additive fields: unset
+	// means a person; no dated API bump. See
+	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+	RequesterAgentSessionId string `protobuf:"bytes,11,opt,name=requester_agent_session_id,json=requesterAgentSessionId,proto3" json:"requester_agent_session_id,omitempty"`
+	IsScript                bool   `protobuf:"varint,12,opt,name=is_script,json=isScript,proto3" json:"is_script,omitempty"`
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
 }
 
 func (x *ProxySendChatMessageRequest) Reset() {
@@ -5909,6 +5945,20 @@ func (x *ProxySendChatMessageRequest) GetSealedBody() *SealedBody {
 func (x *ProxySendChatMessageRequest) GetShouldHoldIfBlocked() bool {
 	if x != nil {
 		return x.ShouldHoldIfBlocked
+	}
+	return false
+}
+
+func (x *ProxySendChatMessageRequest) GetRequesterAgentSessionId() string {
+	if x != nil {
+		return x.RequesterAgentSessionId
+	}
+	return ""
+}
+
+func (x *ProxySendChatMessageRequest) GetIsScript() bool {
+	if x != nil {
+		return x.IsScript
 	}
 	return false
 }
@@ -36221,7 +36271,7 @@ const file_bossanova_v1_orchestrator_proto_rawDesc = "" +
 	"\aresumed\x18\x01 \x01(\bR\aresumed\x12!\n" +
 	"\ftarget_label\x18\x02 \x01(\tR\vtargetLabel\x12\x1f\n" +
 	"\vnotice_text\x18\x03 \x01(\tR\n" +
-	"noticeText\"\x8a\x02\n" +
+	"noticeText\"\xe7\x02\n" +
 	"\x1dProxyGetChatTranscriptRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12(\n" +
@@ -36229,7 +36279,9 @@ const file_bossanova_v1_orchestrator_proto_rawDesc = "" +
 	"\fmax_messages\x18\x03 \x01(\x05R\vmaxMessages\x126\n" +
 	"\x17should_include_activity\x18\x04 \x01(\bR\x15shouldIncludeActivity\x12%\n" +
 	"\x0eknown_revision\x18\x05 \x01(\tR\rknownRevision\x12\x1e\n" +
-	"\vmax_wait_ms\x18\x06 \x01(\x05R\tmaxWaitMs\"\xa3\x05\n" +
+	"\vmax_wait_ms\x18\x06 \x01(\x05R\tmaxWaitMs\x125\n" +
+	"\x17should_fold_agent_turns\x18\a \x01(\bR\x14shouldFoldAgentTurns\x12$\n" +
+	"\x0eagent_turns_id\x18\b \x01(\tR\fagentTurnsId\"\xd1\x05\n" +
 	"\x1eProxyGetChatTranscriptResponse\x12;\n" +
 	"\bmessages\x18\x01 \x03(\v2\x19.bossanova.v1.ChatMessageB\x04\x90\xf4\x18\x02R\bmessages\x126\n" +
 	"\x14final_assistant_text\x18\x02 \x01(\tB\x04\x90\xf4\x18\x02R\x12finalAssistantText\x12\x1c\n" +
@@ -36245,7 +36297,8 @@ const file_bossanova_v1_orchestrator_proto_rawDesc = "" +
 	" \x01(\x05B\x04\x90\xf4\x18\x01R\x10keptMessageCount\x12H\n" +
 	"\ragent_options\x18\v \x03(\v2\x1d.bossanova.v1.ChatAgentOptionB\x04\x90\xf4\x18\x02R\fagentOptions\x12C\n" +
 	"\vagent_limit\x18\f \x01(\v2\x1c.bossanova.v1.ChatAgentLimitB\x04\x90\xf4\x18\x02R\n" +
-	"agentLimit\"\xfd\x03\n" +
+	"agentLimit\x12,\n" +
+	"\x0fhas_agent_turns\x18\r \x01(\bB\x04\x90\xf4\x18\x01R\rhasAgentTurns\"\xe3\x04\n" +
 	"\x1bProxySendChatMessageRequest\x12.\n" +
 	"\x10agent_session_id\x18\x01 \x01(\tB\x04\x90\xf4\x18\x01R\x0eagentSessionId\x12\x1e\n" +
 	"\amessage\x18\x02 \x01(\tB\x04\x90\xf4\x18\x02R\amessage\x12*\n" +
@@ -36259,7 +36312,9 @@ const file_bossanova_v1_orchestrator_proto_rawDesc = "" +
 	"\vsealed_body\x18\t \x01(\v2\x18.bossanova.v1.SealedBodyB\x04\x90\xf4\x18\x01R\n" +
 	"sealedBody\x129\n" +
 	"\x16should_hold_if_blocked\x18\n" +
-	" \x01(\bB\x04\x90\xf4\x18\x01R\x13shouldHoldIfBlockedB\t\n" +
+	" \x01(\bB\x04\x90\xf4\x18\x01R\x13shouldHoldIfBlocked\x12A\n" +
+	"\x1arequester_agent_session_id\x18\v \x01(\tB\x04\x90\xf4\x18\x01R\x17requesterAgentSessionId\x12!\n" +
+	"\tis_script\x18\f \x01(\bB\x04\x90\xf4\x18\x01R\bisScriptB\t\n" +
 	"\a_submit\"\x89\x02\n" +
 	"\x1cProxySendChatMessageResponse\x12*\n" +
 	"\x11tmux_session_name\x18\x01 \x01(\tR\x0ftmuxSessionName\x12\x1c\n" +

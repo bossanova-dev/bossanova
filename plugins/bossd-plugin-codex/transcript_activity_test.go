@@ -1,10 +1,14 @@
 package main
 
 import (
+	"encoding/json"
+	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/recurser/bossalib/contract/plugin/agentturns"
 	"github.com/recurser/bossalib/contract/plugin/userturn"
 	bossanovav1 "github.com/recurser/bossalib/gen/bossanova/v1"
 	"google.golang.org/protobuf/proto"
@@ -32,7 +36,7 @@ func TestParseRolloutActivityStructuresTheConversation(t *testing.T) {
 	}
 	want := []*bossanovav1.ChatMessage{
 		{Role: "user", Kind: "command", Text: "$boss-build BOS-2547", Timestamp: "2026-11-19T04:00:01.000Z"},
-		{Role: "assistant", Kind: "text", Text: "I'll read the protocol, then implement.", Timestamp: "2026-11-19T04:00:03.000Z"},
+		{Role: "assistant", Kind: agentturns.KindProgress, Text: "I'll read the protocol, then implement.", Timestamp: "2026-11-19T04:00:03.000Z"},
 		codexStep("Read", "skills/boss-build/SKILL.md", "2026-11-19T04:00:04.000Z"),
 		codexStep("Searched", "levelAreasFor", "2026-11-19T04:00:05.000Z"),
 		codexStep("Called", "bossanova-linear get_issue", "2026-11-19T04:00:06.000Z"),
@@ -79,4 +83,49 @@ func TestParseRolloutMessagesStaysFlat(t *testing.T) {
 
 func noticeOf(source, text string) userturn.Notice {
 	return userturn.Notice{Source: source, Text: text}
+}
+
+// Codex says what it is doing between its steps, and some of those leave none in
+// the record. An agent's message after such a note must not fold the answer that
+// the person still waits for.
+func TestAnAgentsMessageAfterCommentaryLeavesTheAnswerInView(t *testing.T) {
+	sent, _ := json.Marshal(userturn.SentBy(userturn.Sender{ChatID: "c2", Name: "Builder"}, "c1", "The build is green"))
+	turn := func(text string) string { return fmt.Sprintf(`{"type":"user_message","message":%s}`, text) }
+	formats := map[string]func(text, phase string) string{
+		"events": func(text, phase string) string {
+			return fmt.Sprintf(`{"type":"agent_message","message":%q,"phase":%q}`, text, phase)
+		},
+		"items": func(text, phase string) string {
+			return fmt.Sprintf(`{"type":"item_completed","item":{"type":"AgentMessage","content":[{"type":"Text","text":%q}],"phase":%q}}`, text, phase)
+		},
+	}
+	for name, says := range formats {
+		t.Run(name, func(t *testing.T) {
+			if name == "items" {
+				turn = func(text string) string {
+					return fmt.Sprintf(`{"type":"item_completed","item":{"type":"UserMessage","content":[{"type":"text","text":%s}]}}`, text)
+				}
+			}
+			var lines []string
+			for i, payload := range []string{
+				turn(`"Start"`), says("Started.", "final_answer"),
+				turn(`"Is it live?"`), says("I am looking.", "commentary"), turn(string(sent)), says("Yes, since this morning.", "final_answer"),
+				turn(string(sent)), says("Noted.", "final_answer"),
+			} {
+				lines = append(lines, fmt.Sprintf(`{"timestamp":"2026-11-19T04:00:%02d.000Z","type":"event_msg","payload":%s}`, i, payload))
+			}
+			all, _, _, _, err := parseRolloutActivity(writeRollout(t, lines...), "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []string
+			for _, m := range agentturns.Answer(all, &bossanovav1.ReadTranscriptRequest{ShouldFoldAgentTurns: true}).Messages {
+				got = append(got, m.GetKind()+" "+m.GetText()+m.GetAgentTurns().GetLastText())
+			}
+			want := []string{"text Start", "text Started.", "text Is it live?", "text I am looking.", "text The build is green", "text Yes, since this morning.", "agents Noted."}
+			if !slices.Equal(got, want) {
+				t.Errorf("got  %q\nwant %q", got, want)
+			}
+		})
+	}
 }

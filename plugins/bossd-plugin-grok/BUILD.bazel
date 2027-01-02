@@ -32,6 +32,7 @@ go_library(
         "//lib/bossalib/contract/plugin/agenterr",
         "//lib/bossalib/contract/plugin/agentruntime",
         "//lib/bossalib/contract/plugin/agentsession",
+        "//lib/bossalib/contract/plugin/agentturns",
         "//lib/bossalib/contract/plugin/answertext",
         "//lib/bossalib/contract/plugin/childenv",
         "//lib/bossalib/contract/plugin/jsonlscan",

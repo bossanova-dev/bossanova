@@ -1957,6 +1957,7 @@ func TestCommandHandlerAdapter_GetChatTranscript(t *testing.T) {
 		adapter := &CommandHandlerAdapter{Commands: fake}
 		resp, err := adapter.GetChatTranscript(context.Background(), &pb.GetChatTranscriptCommand{
 			SessionId: "s1", AgentSessionId: "agent-9", MaxMessages: 3, ShouldIncludeActivity: true, KnownRevision: "r1", MaxWaitMs: 9,
+			ShouldFoldAgentTurns: true, AgentTurnsId: "t-1",
 		})
 		if err != nil {
 			t.Fatalf("GetChatTranscript returned error: %v", err)
@@ -1964,7 +1965,7 @@ func TestCommandHandlerAdapter_GetChatTranscript(t *testing.T) {
 		if resp == nil || !resp.GetExists() || resp.GetFinalAssistantText() != "final" {
 			t.Fatalf("unexpected response: %+v", resp)
 		}
-		if got := fake.lastTranscript; got.GetAgentSessionId() != "agent-9" || !got.GetShouldIncludeActivity() {
+		if got := fake.lastTranscript; got.GetAgentSessionId() != "agent-9" || !got.GetShouldIncludeActivity() || !got.GetShouldFoldAgentTurns() || got.GetAgentTurnsId() != "t-1" {
 			t.Fatalf("request not forwarded: %+v", got)
 		}
 	})
@@ -2496,7 +2497,7 @@ func TestCommandHandlerAdapter_SendChatMessage(t *testing.T) {
 		t.Parallel()
 		fake := &fakeSessionCommandServer{}
 		adapter := &CommandHandlerAdapter{Commands: fake}
-		resp, err := adapter.SendChatMessage(context.Background(), "agent-9", "hello", true, true, ChatSendOptions{UploadIDs: []string{"up-1", "up-2"}, ActingUserID: "user-9", ShouldHoldIfBlocked: true})
+		resp, err := adapter.SendChatMessage(context.Background(), "agent-9", "hello", true, true, ChatSendOptions{UploadIDs: []string{"up-1", "up-2"}, ActingUserID: "user-9", ShouldHoldIfBlocked: true, RequesterChatID: "agent-3", IsScript: true})
 		if err != nil {
 			t.Fatalf("SendChatMessage returned error: %v", err)
 		}
@@ -2505,7 +2506,8 @@ func TestCommandHandlerAdapter_SendChatMessage(t *testing.T) {
 		}
 		got := fake.lastSendReq
 		if got.GetAgentSessionId() != "agent-9" || got.GetMessage() != "hello" || !got.GetWakeIfAsleep() || !got.GetSubmit() ||
-			strings.Join(got.GetAttachmentUploadIds(), ",") != "up-1,up-2" || got.GetActingUserId() != "user-9" || !got.GetShouldHoldIfBlocked() {
+			strings.Join(got.GetAttachmentUploadIds(), ",") != "up-1,up-2" || got.GetActingUserId() != "user-9" || !got.GetShouldHoldIfBlocked() ||
+			got.GetRequesterAgentSessionId() != "agent-3" || !got.GetIsScript() {
 			t.Fatalf("send fields not forwarded: %+v", got)
 		}
 	})

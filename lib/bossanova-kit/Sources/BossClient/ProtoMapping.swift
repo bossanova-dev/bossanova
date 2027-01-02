@@ -297,7 +297,17 @@ extension ChatMessage {
       timestamp: m.timestamp, stepVerb: m.hasStep ? m.step.verb : nil, stepObject: m.hasStep ? m.step.object : nil,
       isError: m.hasStep && m.step.isError, question: question, kind: m.kind,
       stepResult: m.hasStep ? m.step.result : nil, eventSource: m.hasEvent ? m.event.source : nil,
-      eventURL: m.hasEvent ? m.event.url : nil, handover: m.hasEvent && m.event.hasHandover ? ChatHandover(m.event.handover) : nil)
+      eventURL: m.hasEvent ? m.event.url : nil, handover: m.hasEvent && m.event.hasHandover ? ChatHandover(m.event.handover) : nil,
+      sender: m.hasSender ? ChatSender(chatID: m.sender.chatID, name: m.sender.name, isScript: m.sender.isScript) : nil,
+      agentTurns: m.hasAgentTurns ? AgentTurns(m.agentTurns) : nil)
+  }
+}
+
+extension AgentTurns {
+  init(_ t: Bossanova_V1_ChatAgentTurns) {
+    self.init(
+      id: t.id, messageCount: Int(t.messageCount), senderCount: Int(t.senderCount), endedAt: t.endedTimestamp, lastText: t.lastText,
+      contentBytes: t.contentBytes)
   }
 }
 

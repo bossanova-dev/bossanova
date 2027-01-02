@@ -1038,6 +1038,12 @@ message ReadTranscriptRequest {
   // known_revision is the revision of the last answer to this same request. The
   // plugin answers with nothing but the same revision while it still holds.
   string known_revision = 5;
+  // See GetChatTranscriptRequest.should_fold_agent_turns and agent_turns_id.
+  bool should_fold_agent_turns = 6;
+  string agent_turns_id = 7;
+  // has_person_turns says that the person wrote in a part of this chat that
+  // another agent recorded, so this part folds even if they wrote nothing in it.
+  bool has_person_turns = 8;
 }
 message ReadTranscriptResponse {
   repeated ChatMessage messages = 1;
@@ -1048,6 +1054,10 @@ message ReadTranscriptResponse {
   // revision changes whenever the transcript may have. Empty when the plugin
   // cannot tell without reading it.
   string revision = 5;
+  // See GetChatTranscriptResponse.has_agent_turns.
+  bool has_agent_turns = 6;
+  // has_person_turns says that the person wrote here after the first message.
+  bool has_person_turns = 7;
 }
 
 // AgentProgressPhase classifies what the agent's most recent transcript record

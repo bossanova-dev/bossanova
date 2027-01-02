@@ -388,6 +388,7 @@ public struct DemoRoute: Sendable {
     let fake = FakeBackend.preview()
     if current?.parts.first == "unreachable" { fake.fail(with: BackendError(.offline, "Bossanova Cloud is unreachable")) }
     if current?.parts.first == "long" { fake.update(Self.lengthenNames) }
+    if current?.parts.first == "store" { fake.update { $0.openShop(now: FakeBackend.previewNow) } }
     if current?.parts.first == "free" { Self.fillFreePlaces(fake, isLeftOut: current?.parts.last == "place") }
     if current?.parts.first == "views" {
       fake.update { w in
@@ -469,6 +470,18 @@ public struct DemoRoute: Sendable {
         model.router.readAgain()
       }
       if parts.count > 1 { DemoRoute(parts: Array(parts.dropFirst())).apply(to: model) }
+    case "store":
+      // The App Store pictures: store/<list|question|review|markup|terminal|new|schedules>, in the made-up shop.
+      switch parts.last {
+      case "question": model.open(sessionID: "coupon", tab: .chats, chatID: FakeBackend.World.storeQuestionChatID)
+      case "review", "markup": model.open(sessionID: "delivery", tab: .proof)
+      case "terminal": model.open(sessionID: "promo", tab: .terminal, chatID: FakeBackend.World.storeTerminalChatID)
+      case "new":
+        model[draft: .newSession] = "Let shoppers reorder from a past order. Keep the sizes, and say so when something is sold out."
+        model.isNewSessionShown = true
+      case "schedules": model.requestedSettingsPage = .scheduler
+      default: break
+      }
     case "long", "free":
       if parts.count > 1 { DemoRoute(parts: Array(parts.dropFirst())).apply(to: model) }
     case "unreachable":

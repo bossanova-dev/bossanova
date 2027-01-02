@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/recurser/bossalib/contract/plugin/agentturns"
 	"github.com/recurser/bossalib/contract/plugin/jsonlscan"
 	"github.com/recurser/bossalib/contract/plugin/userturn"
 	bossanovav1 "github.com/recurser/bossalib/gen/bossanova/v1"
@@ -192,7 +193,7 @@ func (c *conversation) addUser(text, timestamp string) {
 	turn := userturn.Classify(text)
 	switch turn.Kind {
 	case userturn.Message:
-		c.push(&bossanovav1.ChatMessage{Role: "user", Kind: "text", Text: turn.Text, Timestamp: timestamp})
+		c.push(&bossanovav1.ChatMessage{Role: "user", Kind: "text", Text: turn.Text, Timestamp: timestamp, Sender: agentturns.SenderOf(turn)})
 	case userturn.Command:
 		kind := "text"
 		if c.isDetailed {
@@ -257,7 +258,7 @@ func (c *conversation) settle(u update) {
 func (o *openCall) close() {
 	if q := o.msg.GetQuestion(); q != nil {
 		o.msg.Kind, o.msg.Question = "step", nil
-		o.msg.Step = &bossanovav1.ChatStep{Verb: "Asked", Object: q.GetText()}
+		o.msg.Step = &bossanovav1.ChatStep{Verb: agentturns.VerbAsked, Object: q.GetText()}
 		o.msg.Text = stepText(o.msg.Step)
 	}
 }

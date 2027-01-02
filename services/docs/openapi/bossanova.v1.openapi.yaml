@@ -12243,6 +12243,48 @@ components:
       title: ChatAgentOption
       additionalProperties: false
       description: ChatAgentOption is an agent that can take a chat over now.
+    bossanova.v1.ChatAgentTurns:
+      type: object
+      properties:
+        id:
+          type: string
+          title: id
+          description: |-
+            Names the stretch in a later read's agent_turns_id. It stays the same while
+             the stretch grows.
+        messageCount:
+          type: integer
+          title: message_count
+          format: int32
+          description: messages from other agents
+        senderCount:
+          type: integer
+          title: sender_count
+          format: int32
+          description: how many different senders they have
+        endedTimestamp:
+          type: string
+          title: ended_timestamp
+          description: RFC3339, of the last thing in the stretch
+        lastText:
+          type: string
+          title: last_text
+          description: what the chat's agent said last, one line, cut
+        contentBytes:
+          type:
+            - integer
+            - string
+          title: content_bytes
+          format: int64
+          description: |-
+            content_bytes changes with everything in the stretch. A reply can grow in
+             place, which none of the above need show, and whoever has the stretch open
+             then reads it again.
+      title: ChatAgentTurns
+      additionalProperties: false
+      description: |-
+        ChatAgentTurns stands for consecutive turns that other agents began: their
+         messages, and what the chat's own agent did and said about them.
     bossanova.v1.ChatDelta:
       type: object
       properties:
@@ -12393,6 +12435,17 @@ components:
         question:
           title: question
           $ref: '#/components/schemas/bossanova.v1.ChatQuestion'
+        sender:
+          title: sender
+          description: |-
+            Who sent a user turn that no person wrote: another agent's chat, or a
+             script. Unset for a person's own. Additive field: a client that does not
+             know it shows the turn as before; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+          $ref: '#/components/schemas/bossanova.v1.ChatSender'
+        agentTurns:
+          title: agent_turns
+          $ref: '#/components/schemas/bossanova.v1.ChatAgentTurns'
       title: ChatMessage
       additionalProperties: false
       description: |-
@@ -12411,6 +12464,9 @@ components:
            step      one tool call the agent made; step is set, role is assistant
            event     a notice from outside the conversation; event is set
            question  a structured question the agent is waiting on; question is set
+           agents    a stretch of the conversation between agents, folded into one
+                     entry; agent_turns is set. Only a read that sets
+                     should_fold_agent_turns gets it.
 
          A read without it keeps the flat text-only stream.
     bossanova.v1.ChatQuestion:
@@ -12562,6 +12618,28 @@ components:
         ChatRole is the purpose a chat was created for. Automation may replace an
          idle BUILD, REPAIR or VERIFY chat; it never replaces an OPERATOR or
          COORDINATOR chat or a legacy UNSPECIFIED one.
+    bossanova.v1.ChatSender:
+      type: object
+      properties:
+        chatId:
+          type: string
+          title: chat_id
+          description: |-
+            The sending chat's agent session id. Empty for a script of no known chat,
+             and for a Claude session that Bossanova did not start.
+        name:
+          type: string
+          title: name
+          description: |-
+            The sending chat's title, or the session's own name for itself. Empty when
+             it is not known.
+        isScript:
+          type: boolean
+          title: is_script
+          description: A script that the receiving chat runs, or one of no known chat, sent it.
+      title: ChatSender
+      additionalProperties: false
+      description: ChatSender is who sent a user turn that no person wrote.
     bossanova.v1.ChatStatus:
       type: string
       title: ChatStatus
@@ -18313,6 +18391,13 @@ components:
           type: integer
           title: max_wait_ms
           format: int32
+        shouldFoldAgentTurns:
+          type: boolean
+          title: should_fold_agent_turns
+          description: See GetChatTranscriptRequest.should_fold_agent_turns and agent_turns_id.
+        agentTurnsId:
+          type: string
+          title: agent_turns_id
       title: GetChatTranscriptCommand
       additionalProperties: false
       description: |-
@@ -18354,6 +18439,18 @@ components:
           type: integer
           title: max_wait_ms
           format: int32
+        shouldFoldAgentTurns:
+          type: boolean
+          title: should_fold_agent_turns
+          description: |-
+            should_fold_agent_turns asks for each stretch between agents as one entry
+             (ChatMessage kind "agents"), so the newest max_messages reach further back.
+             A signing client sets either field only after an answer said
+             has_agent_turns, as with known_revision.
+        agentTurnsId:
+          type: string
+          title: agent_turns_id
+          description: agent_turns_id asks for the messages of one such stretch instead.
       title: GetChatTranscriptRequest
       additionalProperties: false
     bossanova.v1.GetChatTranscriptResponse:
@@ -18444,6 +18541,15 @@ components:
         agentLimit:
           title: agent_limit
           $ref: '#/components/schemas/bossanova.v1.ChatAgentLimit'
+        hasAgentTurns:
+          type: boolean
+          title: has_agent_turns
+          description: |-
+            The chat has messages from other agents, and the caller may set
+             should_fold_agent_turns and agent_turns_id. Copied field by field, so it is
+             false unless both the daemon and bosso know those. Additive field: older
+             clients ignore it; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
       title: GetChatTranscriptResponse
       additionalProperties: false
     bossanova.v1.GetCheckResultsRequest:
@@ -28529,6 +28635,13 @@ components:
           type: integer
           title: max_wait_ms
           format: int32
+        shouldFoldAgentTurns:
+          type: boolean
+          title: should_fold_agent_turns
+          description: See GetChatTranscriptRequest.should_fold_agent_turns and agent_turns_id.
+        agentTurnsId:
+          type: string
+          title: agent_turns_id
       title: ProxyGetChatTranscriptRequest
       additionalProperties: false
       description: |-
@@ -28607,6 +28720,15 @@ components:
         agentLimit:
           title: agent_limit
           $ref: '#/components/schemas/bossanova.v1.ChatAgentLimit'
+        hasAgentTurns:
+          type: boolean
+          title: has_agent_turns
+          description: |-
+            The chat has messages from other agents, and the caller may set
+             should_fold_agent_turns and agent_turns_id. Copied field by field, so it is
+             false unless both the daemon and bosso know those. Additive field: older
+             clients ignore it; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
       title: ProxyGetChatTranscriptResponse
       additionalProperties: false
       description: |-
@@ -30358,6 +30480,17 @@ components:
              daemon reads the signed copy. Additive field: unset keeps the refusal; no
              dated API bump. See
              docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+        requesterAgentSessionId:
+          type: string
+          title: requester_agent_session_id
+          description: |-
+            See SendChatMessageRequest.requester_agent_session_id and is_script. They
+             only say who wrote the message and grant nothing. Additive fields: unset
+             means a person; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+        isScript:
+          type: boolean
+          title: is_script
       title: ProxySendChatMessageRequest
       additionalProperties: false
       description: |-
@@ -31582,6 +31715,19 @@ components:
           description: |-
             known_revision is the revision of the last answer to this same request. The
              plugin answers with nothing but the same revision while it still holds.
+        shouldFoldAgentTurns:
+          type: boolean
+          title: should_fold_agent_turns
+          description: See GetChatTranscriptRequest.should_fold_agent_turns and agent_turns_id.
+        agentTurnsId:
+          type: string
+          title: agent_turns_id
+        hasPersonTurns:
+          type: boolean
+          title: has_person_turns
+          description: |-
+            has_person_turns says that the person wrote in a part of this chat that
+             another agent recorded, so this part folds even if they wrote nothing in it.
       title: ReadTranscriptRequest
       additionalProperties: false
     bossanova.v1.ReadTranscriptResponse:
@@ -31610,6 +31756,14 @@ components:
           description: |-
             revision changes whenever the transcript may have. Empty when the plugin
              cannot tell without reading it.
+        hasAgentTurns:
+          type: boolean
+          title: has_agent_turns
+          description: See GetChatTranscriptResponse.has_agent_turns.
+        hasPersonTurns:
+          type: boolean
+          title: has_person_turns
+          description: has_person_turns says that the person wrote here after the first message.
       title: ReadTranscriptResponse
       additionalProperties: false
     bossanova.v1.RecentWorkDir:
@@ -35098,6 +35252,17 @@ components:
             See SendChatMessageRequest.should_hold_if_blocked. Additive field: older
              daemons ignore it and refuse a blocked send; no dated API bump. See
              docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+        requesterAgentSessionId:
+          type: string
+          title: requester_agent_session_id
+          description: |-
+            See SendChatMessageRequest.requester_agent_session_id and is_script.
+             Additive fields: older daemons ignore them and take the message for a
+             person's; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+        isScript:
+          type: boolean
+          title: is_script
       title: SendChatMessageCommand
       additionalProperties: false
       description: |-
@@ -35165,6 +35330,12 @@ components:
              is then DELIVERY_STATE_HELD instead of an error. Ignored when submit is
              false. Additive: a caller that leaves it unset keeps the refusal, and a
              daemon older than the field ignores it and refuses.
+        isScript:
+          type: boolean
+          title: is_script
+          description: |-
+            is_script says that no person sent this, when requester_agent_session_id
+             is not known: the caller runs without a terminal. The message then says so.
       title: SendChatMessageRequest
       additionalProperties: false
     bossanova.v1.SendChatMessageResponse:

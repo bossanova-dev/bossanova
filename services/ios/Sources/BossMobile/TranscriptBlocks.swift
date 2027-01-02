@@ -11,6 +11,10 @@ struct BlockView: View, Equatable {
   let now: Date
   /// The files of the person's own message.
   var files: [ShownFile] = []
+  /// In an opened box of messages between agents, where a reply has no actions.
+  var isInside = false
+  /// A jump just went to it.
+  var isFound = false
   let copy: @MainActor (String) -> Void
   let quote: (String) -> Void
 
@@ -18,16 +22,16 @@ struct BlockView: View, Equatable {
   /// the time on live work, and by the hour the day an event names.
   nonisolated static func == (a: Self, b: Self) -> Bool {
     func hour(_ d: Date) -> Int { Int(d.timeIntervalSinceReferenceDate / 3600) }
-    return a.block == b.block && a.files == b.files && a.isLive == b.isLive && (a.isLive ? a.now == b.now : hour(a.now) == hour(b.now))
+    return a.block == b.block && a.files == b.files && a.isFound == b.isFound && a.isLive == b.isLive && (a.isLive ? a.now == b.now : hour(a.now) == hour(b.now))
   }
 
   var body: some View {
     switch block {
-    case .user(_, let text): UserBubble(text: RecordedFiles(text).words, files: files)
+    case .user(_, let text): UserBubble(text: RecordedFiles(text).words, files: files, isFound: isFound)
     case .prose(_, let text, let isComment):
       VStack(alignment: .leading, spacing: Scale.sp4) {
         Markdown(text: text, copy: copy)
-        if !isComment { actions(on: text) }
+        if !isComment, !isInside { actions(on: text) }
       }
       .padding(.bottom, Scale.sp12)
     case .work(_, let rows, let startedAt):
@@ -35,6 +39,8 @@ struct BlockView: View, Equatable {
     case .event(_, let source, let actor, let text, let url, let at):
       event(source, Text(verbatim: actor).fontWeight(.medium).foregroundStyle(Palette.body) + Text(verbatim: " \(text)"), url, at)
     case .handover(_, let handover, let at): HandoverCard(handover: handover, at: at, now: now)
+    case .sent(_, let messages): AgentLines(messages: messages, now: now, isInside: isInside, copy: copy)
+    case .agents(_, let turns, let startedAt, let endedAt): AgentsBox(turns: turns, startedAt: startedAt, endedAt: endedAt, now: now, copy: copy)
     }
   }
 
@@ -77,6 +83,8 @@ private extension View {
 struct UserBubble: View {
   let text: String
   var files: [ShownFile] = []
+  /// A jump just went to it, which a short ring says.
+  var isFound = false
   @State private var isExpanded = false
 
   var isLong: Bool { text.utf8.count > 4_000 || text.utf8.lazy.filter { $0 == UInt8(ascii: "\n") }.count >= 40 }
@@ -114,6 +122,7 @@ struct UserBubble: View {
       .padding(.vertical, Scale.sp10)
       .padding(.horizontal, Scale.sp16)
       .background(RoundedRectangle(cornerRadius: Phone.card, style: .continuous).fill(Token.bubble))
+      .overlay(RoundedRectangle(cornerRadius: Phone.card, style: .continuous).stroke(Token.accent, lineWidth: 2).opacity(isFound ? 1 : 0))
     }
   }
 }

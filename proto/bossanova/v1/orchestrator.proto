@@ -2589,6 +2589,9 @@ message ProxyGetChatTranscriptRequest {
   // See GetChatTranscriptRequest.known_revision.
   string known_revision = 5;
   int32 max_wait_ms = 6;
+  // See GetChatTranscriptRequest.should_fold_agent_turns and agent_turns_id.
+  bool should_fold_agent_turns = 7;
+  string agent_turns_id = 8;
 }
 // ProxyGetChatTranscriptResponse mirrors daemon.proto's GetChatTranscriptResponse
 // shape so the gateway can forward it field-for-field. ChatMessage is defined in
@@ -2627,6 +2630,12 @@ message ProxyGetChatTranscriptResponse {
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
   repeated ChatAgentOption agent_options = 11 [(bossanova.v1.seal) = SEAL_PART_BODY];
   ChatAgentLimit agent_limit = 12 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  // The chat has messages from other agents, and the caller may set
+  // should_fold_agent_turns and agent_turns_id. Copied field by field, so it is
+  // false unless both the daemon and bosso know those. Additive field: older
+  // clients ignore it; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  bool has_agent_turns = 13 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 // ProxySendChatMessageRequest carries only agent_session_id (the MCP send tool
@@ -2669,6 +2678,12 @@ message ProxySendChatMessageRequest {
   // dated API bump. See
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
   bool should_hold_if_blocked = 10 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // See SendChatMessageRequest.requester_agent_session_id and is_script. They
+  // only say who wrote the message and grant nothing. Additive fields: unset
+  // means a person; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  string requester_agent_session_id = 11 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  bool is_script = 12 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 // ProxySendChatMessageResponse mirrors daemon.proto's SendChatMessageResponse.
 message ProxySendChatMessageResponse {

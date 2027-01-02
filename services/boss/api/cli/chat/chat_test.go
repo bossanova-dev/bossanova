@@ -241,6 +241,21 @@ func TestChatSendWakeIfAsleepFlag(t *testing.T) {
 	})
 }
 
+// A test has no terminal, as a script started on its own has none.
+func TestChatSendSaysThatNoPersonSent(t *testing.T) {
+	t.Setenv("BOSS_AGENT_SESSION_ID", "")
+	c := &chatSendRecorder{}
+	runChatSendArgs(t, c)
+	if !c.req.GetIsScript() || c.req.GetRequesterAgentSessionId() != "" {
+		t.Errorf("outside a chat: script %v, requester %q", c.req.GetIsScript(), c.req.GetRequesterAgentSessionId())
+	}
+	t.Setenv("BOSS_AGENT_SESSION_ID", "agent-9")
+	runChatSendArgs(t, c)
+	if c.req.GetIsScript() || c.req.GetRequesterAgentSessionId() != "agent-9" {
+		t.Errorf("in a chat: script %v, requester %q", c.req.GetIsScript(), c.req.GetRequesterAgentSessionId())
+	}
+}
+
 // TestChatSendSubmitFlag pins the BOS-1270 CLI half of the submit contract:
 // `boss chat send TARGET MESSAGE` sends the message, and --submit=false is the
 // deliberate opt-out that only stages it in the composer.

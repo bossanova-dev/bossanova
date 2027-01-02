@@ -34,6 +34,8 @@ make ios-test    # runs the tests on a simulator; IOS_SIMULATOR names another on
 `BOSS_FAKE_BACKEND=1` in the app's environment runs it against the fixed preview world, and
 `BOSS_DEMO` opens that world on one screen, such as `session/s-question` or `settings/preferences`.
 
+The App Store pictures and words are made by [`tools/store-screenshots`](tools/store-screenshots/README.md).
+
 ## Notifications
 
 The phone is notified when a session on one of the person's own machines starts needing them, and once

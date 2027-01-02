@@ -24,6 +24,7 @@ import (
 
 	"github.com/recurser/bossalib/contract/plugin/agenterr"
 	"github.com/recurser/bossalib/contract/plugin/agentruntime"
+	"github.com/recurser/bossalib/contract/plugin/agentturns"
 	"github.com/recurser/bossalib/contract/plugin/loginshell"
 	"github.com/recurser/bossalib/contract/plugin/plugin/hostclient"
 	bossanovav1 "github.com/recurser/bossalib/gen/bossanova/v1"
@@ -338,12 +339,14 @@ func (s *Server) ReadTranscript(ctx context.Context, req *bossanovav1.ReadTransc
 	if revision != "" && revision == req.GetKnownRevision() {
 		return &bossanovav1.ReadTranscriptResponse{Revision: revision}, nil
 	}
-	c, err := s.store.readConversation(ctx, id, req.GetWorkDir(), req.GetShouldIncludeActivity(), int(req.GetMaxMessages()))
+	c, err := s.store.readConversation(ctx, id, req.GetWorkDir(), req.GetShouldIncludeActivity(), 0)
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "read transcript: %v", err)
 	}
+	read := agentturns.Answer(c.messages, req)
 	return &bossanovav1.ReadTranscriptResponse{
-		Messages: c.messages, FinalAssistantText: c.finalAssistant, Exists: true, Revision: revision, LastTurnErrorMessage: c.turnError,
+		Messages: read.Messages, FinalAssistantText: c.finalAssistant, Exists: true, Revision: revision, LastTurnErrorMessage: c.turnError,
+		HasAgentTurns: read.HasAgentTurns, HasPersonTurns: read.HasPersonTurns,
 	}, nil
 }
 

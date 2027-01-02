@@ -125,10 +125,13 @@ func setOrNil(value string) *string {
 }
 
 // ChatSendOptions names the files a send attaches, the upload ids and the user
-// who must have uploaded them, and whether the daemon may keep the message
-// while the terminal cannot take it.
+// who must have uploaded them, whether the daemon may keep the message while
+// the terminal cannot take it, and the chat or script that sends it when no
+// person does.
 type ChatSendOptions struct {
 	UploadIDs           []string
 	ActingUserID        string
 	ShouldHoldIfBlocked bool
+	RequesterChatID     string
+	IsScript            bool
 }

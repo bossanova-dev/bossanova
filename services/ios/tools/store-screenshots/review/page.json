@@ -1,0 +1,158 @@
+{
+  "commits": [
+    {
+      "message": "feat: add the checkout summary",
+      "files": {
+        "src/checkout/Summary.tsx": [
+          "import { Price } from '../ui/Price'",
+          "import type { Order } from './order'",
+          "",
+          "export function Summary({ order }: { order: Order }) {",
+          "  return (",
+          "    <section>",
+          "      <Price label=\"Total\" value={order.total} />",
+          "    </section>",
+          "  )",
+          "}"
+        ]
+      }
+    },
+    {
+      "message": "feat: show the delivery date at checkout",
+      "files": {
+        "src/checkout/Summary.tsx": [
+          "import { Price } from '../ui/Price'",
+          "import { arrivalDate } from './arrivalDate'",
+          "import type { Order } from './order'",
+          "",
+          "export function Summary({ order }: { order: Order }) {",
+          "  const arrives = arrivalDate(order.speed, order.timeZone)",
+          "  return (",
+          "    <section>",
+          "      <Price label=\"Total\" value={order.total} />",
+          "      {arrives && <p>Arrives {arrives}</p>}",
+          "    </section>",
+          "  )",
+          "}"
+        ],
+        "src/checkout/arrivalDate.ts": [
+          "import { addWorkingDays, isPastCutoff } from '../lib/calendar'",
+          "",
+          "const days = { express: 1, standard: 3 }",
+          "",
+          "export function arrivalDate(speed: keyof typeof days, timeZone: string, now = new Date()) {",
+          "  const start = isPastCutoff(now, timeZone) ? 1 : 0",
+          "  return addWorkingDays(now, days[speed] + start, timeZone)",
+          "}"
+        ],
+        "src/checkout/arrivalDate.test.ts": [
+          "import { expect, test } from 'vitest'",
+          "import { arrivalDate } from './arrivalDate'",
+          "",
+          "const on = (time: string) => new Date(time)",
+          "",
+          "test('an order before the cutoff counts today', () => {",
+          "  expect(arrivalDate('standard', 'UTC', on('2026-12-15T09:00:00Z'))).toBe('Friday, 18 December')",
+          "})",
+          "",
+          "test('an order after the cutoff arrives a working day later', () => {",
+          "  expect(arrivalDate('standard', 'UTC', on('2026-12-14T18:30:00Z'))).toBe('Friday, 18 December')",
+          "})",
+          "",
+          "test('a weekend is not a working day', () => {",
+          "  expect(arrivalDate('express', 'UTC', on('2026-12-18T09:00:00Z'))).toBe('Monday, 21 December')",
+          "})"
+        ]
+      }
+    }
+  ],
+  "intent": {
+    "source": "pr-body",
+    "bullets": ["Shows shoppers the day their order arrives before they pay"]
+  },
+  "judge": {
+    "verdict": "pass",
+    "reasons": [],
+    "label": "",
+    "ticket": {
+      "id": "ACM-214",
+      "url": "https://linear.app/acme/issue/ACM-214"
+    },
+    "confidence": {
+      "level": "high",
+      "asks": [],
+      "loweredBy": [],
+      "health": []
+    },
+    "facts": {
+      "receipt": {
+        "verdict": "present",
+        "state": "success"
+      },
+      "areas": [
+        {
+          "area": "ui",
+          "label": "UI",
+          "paths": ["src/checkout/Summary.tsx"],
+          "defaultAsk": "unless-proven",
+          "source": "builtin",
+          "items": ["Changes component Summary"]
+        }
+      ]
+    }
+  },
+  "spec": {
+    "schema": "proof-spec/1",
+    "title": "Show delivery date at checkout",
+    "lead": {
+      "kind": "feature",
+      "text": "Shoppers now see the day their order arrives before they pay. The date sits under the total, follows the shipping speed, and matches the one in the confirmation email."
+    },
+    "signals": [
+      {
+        "key": "ui",
+        "summary": "One new line under the order total, just above the Pay button.",
+        "pill": "proven"
+      },
+      {
+        "key": "tests",
+        "summary": "3 new tests cover the cutoff, weekends and express orders.",
+        "pill": "proven"
+      },
+      {
+        "key": "checks",
+        "summary": "All 6 checks pass.",
+        "pill": "safe"
+      }
+    ],
+    "risks": [],
+    "waiting": [],
+    "areas": [
+      {
+        "id": "ui",
+        "name": "UI",
+        "summary": "The order summary says which day the order arrives.",
+        "facts": [
+          {
+            "text": "The date sits between the total and the button",
+            "flag": false
+          }
+        ],
+        "snippets": [
+          {
+            "path": "src/checkout/Summary.tsx",
+            "start": 5,
+            "end": 13,
+            "pinLine": 10
+          }
+        ]
+      }
+    ],
+    "checklist": {
+      "after": []
+    },
+    "notes": [],
+    "evidencePlan": [],
+    "uncertain": []
+  }
+}

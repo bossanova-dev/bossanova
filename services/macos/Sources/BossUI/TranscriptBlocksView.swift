@@ -13,16 +13,22 @@ struct TranscriptBlockView: View {
   let now: Date
   /// The files a message of the person's went with.
   var files: [ShownFile] = []
+  /// In an opened box of messages between agents, where a reply has no actions.
+  var isInside = false
+  /// A jump just went to it.
+  var isFound = false
   let quote: (String) -> Void
 
   var body: some View {
     switch block {
-    case .user(_, let text): UserBubble(text: text, files: files)
-    case .prose(_, let text, let isComment): AgentReply(text: text, isComment: isComment, quote: quote)
+    case .user(_, let text): UserBubble(text: text, files: files, isFound: isFound)
+    case .prose(_, let text, let isComment): AgentReply(text: text, isComment: isComment || isInside, quote: quote)
     case .work(_, let rows, let startedAt):
       WorkFold(rows: rows, label: isLive ? TranscriptFolding.workingLabel(since: startedAt, now: now) : TranscriptFolding.stepsLabel(rows), isLive: isLive)
     case .event(_, let source, let actor, let text, let url, let at): EventRow(source: source, actor: actor, text: text, url: url, at: at, now: now)
     case .handover(_, let handover, let at): HandoverCard(handover: handover, at: at, now: now)
+    case .sent(_, let messages): AgentLines(messages: messages, now: now, isInside: isInside)
+    case .agents(_, let turns, let startedAt, let endedAt): AgentsBox(turns: turns, startedAt: startedAt, endedAt: endedAt, now: now)
     }
   }
 }
@@ -34,6 +40,8 @@ struct UserBubble: View {
   var files: [ShownFile] = []
   /// The space under it, before the next turn.
   var gap: CGFloat = Scale.sp24
+  /// A jump just went to it, which a short ring says.
+  var isFound = false
   @State var isExpanded = false
 
   /// A message this long folds to `foldedLines` lines until the reader opens it. The transcript's
@@ -76,6 +84,7 @@ struct UserBubble: View {
       .padding(.vertical, Scale.sp8)
       .padding(.horizontal, Scale.sp12)
       .background(RoundedRectangle(cornerRadius: Scale.rControl).fill(Token.bubble))
+      .overlay(RoundedRectangle(cornerRadius: Scale.rControl).inset(by: -1).stroke(Token.accent, lineWidth: 2).opacity(isFound ? 1 : 0))
     }
   }
 }

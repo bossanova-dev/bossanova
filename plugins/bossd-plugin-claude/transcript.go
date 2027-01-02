@@ -259,7 +259,7 @@ func extractText(raw json.RawMessage) string {
 	// Try as a plain string first.
 	var s string
 	if err := json.Unmarshal(raw, &s); err == nil {
-		return agentruntime.TruncateSummary(agentruntime.FirstLine(agentruntime.StripXMLTags(s)))
+		return userturn.Title(s)
 	}
 
 	// Try as array of content blocks.
@@ -270,7 +270,7 @@ func extractText(raw json.RawMessage) string {
 	if err := json.Unmarshal(raw, &blocks); err == nil {
 		for _, b := range blocks {
 			if b.Type == "text" {
-				if t := agentruntime.TruncateSummary(agentruntime.FirstLine(agentruntime.StripXMLTags(b.Text))); t != "" {
+				if t := userturn.Title(b.Text); t != "" {
 					return t
 				}
 			}

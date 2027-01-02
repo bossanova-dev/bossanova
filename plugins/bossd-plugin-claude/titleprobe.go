@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/recurser/bossalib/contract/plugin/agentruntime"
+	"github.com/recurser/bossalib/contract/plugin/userturn"
 )
 
 // titleCacheLimit bounds the memo map. One entry per live chat is the real
@@ -46,12 +46,12 @@ func (st *titleState) consume(lineBytes []byte) {
 		// Claude Code appends a fresh custom-title line on every explicit
 		// rename and never writes an empty one, so keeping the last
 		// non-empty value tracks the user's most recent chosen title.
-		if t := agentruntime.TruncateSummary(agentruntime.FirstLine(agentruntime.StripXMLTags(line.CustomTitle))); t != "" {
+		if t := userturn.Title(line.CustomTitle); t != "" {
 			st.customTitle = t
 		}
 	}
 	if line.Type == "summary" {
-		if t := agentruntime.TruncateSummary(agentruntime.FirstLine(agentruntime.StripXMLTags(line.Summary))); t != "" {
+		if t := userturn.Title(line.Summary); t != "" {
 			st.renameSummary = t
 		}
 	}

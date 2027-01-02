@@ -639,21 +639,22 @@ func (s *Server) ReadTranscript(_ context.Context, req *bossanovav1.ReadTranscri
 	if revision != "" && revision == req.GetKnownRevision() {
 		return &bossanovav1.ReadTranscriptResponse{Revision: revision}, nil
 	}
-	read := readTranscript
+	var read transcriptRead
 	if req.GetShouldIncludeActivity() {
-		read = func(path string, maxMessages int32) ([]*bossanovav1.ChatMessage, string, bool, error) {
-			return s.activities.read(path, req.GetWorkDir(), maxMessages)
-		}
+		read, err = s.activities.read(path, req)
+	} else {
+		read.Messages, read.final, read.exists, err = readTranscript(path, req.GetMaxMessages())
 	}
-	msgs, finalAssistant, exists, err := read(path, req.MaxMessages)
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "read transcript: %v", err)
 	}
 	return &bossanovav1.ReadTranscriptResponse{
-		Messages:           msgs,
-		FinalAssistantText: finalAssistant,
-		Exists:             exists,
+		Messages:           read.Messages,
+		FinalAssistantText: read.final,
+		Exists:             read.exists,
 		Revision:           revision,
+		HasAgentTurns:      read.HasAgentTurns,
+		HasPersonTurns:     read.HasPersonTurns,
 	}, nil
 }
 

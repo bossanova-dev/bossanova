@@ -102,6 +102,7 @@ private struct ReviewWithReplies: View {
     // A highlight opens the replies, as on the web's narrow layout.
     .onChange(of: replies.draftCount) { old, new in if new > old { isOpen = true } }
     .fullScreenCover(item: $replies.marking) { MarkupScreen(marked: $0, done: replies.add) }
+    .task { if let marked = MarkupDemo.picture() { replies.marking = marked } }
     .moves(.snappy(duration: 0.3), value: isOpen)
   }
 

@@ -23,6 +23,7 @@ struct ChatScreen: View {
   @State private var isSending = false
   /// The reader has scrolled up, so nothing new may move the page under them.
   @State private var isAway = false
+  @State private var kept = KeptEarlier()
   /// The first block drawn. Earlier ones are laid out as the reader nears them: a long chat's all at
   /// once would hold up its opening.
   @State private var firstDrawn: (chatID: String, block: String)?
@@ -30,6 +31,9 @@ struct ChatScreen: View {
   @State private var isNearTop = false
   static let page = 10
   @State private var pageEnd = PageEnd()
+  @State private var resizing = RowResizing()
+  /// The message a jump just went to.
+  @State private var found: TranscriptBlock.ID?
   /// Counts the times the bars over the page's end changed height.
   @State private var roomChanges = 0
   @FocusState private var isFocused: Bool
@@ -141,11 +145,18 @@ struct ChatScreen: View {
 
   @ViewBuilder var page: some View {
     let running = chat.status == .working
-    let blocks = TranscriptFolding.blocks(transcript.messages, role: chat.role)
+    // None goes under a finger, nor on the way to the end, either.
+    let shown = kept.messages(transcript.messages, in: chat.id, isAway: isAway || pageEnd.isMoving || pageEnd.isArriving)
+    let blocks = TranscriptFolding.blocks(shown, role: chat.role)
     let drawn = drawn(blocks)
+    let own = TranscriptFolding.turns(blocks).map(\.key)
     ScrollViewReader { proxy in
       addingEarlier(ScrollView { messages(blocks, drawn) }, blocks, drawn)
       .environment(\.bringFile, FileBringer(model: model, sessionID: session.id, chatID: chat.id))
+      .environment(\.readAgentTurns, AgentTurnsReader(model: model, sessionID: session.id, chatID: chat.id))
+      .environment(\.rowResizing, resizing)
+      .onAppear { resizing.watch(isAway: $isAway) { [pageEnd] in pageEnd.isShort } }
+      .onDisappear { resizing.stop() }
       .scrollDismissesKeyboard(.interactively)
       .defaultScrollAnchor(.top, for: .alignment)
       .defaultScrollAnchor(.bottom, for: .initialOffset)
@@ -161,25 +172,27 @@ struct ChatScreen: View {
       }
       // Read as a finger's scroll ends, and not from every change of the page.
       .onScrollPhaseChange { old, new, context in
+        if new == .interacting { pageEnd.own.last = nil }
         guard new == .decelerating || new == .idle else { return }
-        let g = context.geometry
-        // The container's height leaves out the bars over the page, which the offset counts.
-        let isShort = g.contentOffset.y + g.contentInsets.top + g.containerSize.height < g.contentSize.height - 160
-        isAway = isShort && (isAway || old == .interacting || old == .decelerating)
+        isAway = Self.isShort(context.geometry) && (isAway || old == .interacting || old == .decelerating)
       }
+      // Under the finger too: a message that came meanwhile would take them back to the end.
+      .onScrollGeometryChange(for: Bool.self, of: Self.isShort) { if pageEnd.isMoving, $1 { isAway = true } }
       .overlay(alignment: .bottomTrailing) {
-        if isAway {
-          GlassIconButton(icon: .down, label: "Jump to the latest") {
-            isAway = false
-            pageEnd.scroll()
+        HStack(spacing: Scale.sp8) {
+          if own.count > 1, !isFocused { JumpButtons { jump(isNext: $0, own: own, among: blocks, drawn: drawn) } }
+          if isAway {
+            GlassIconButton(icon: .down, label: "Jump to the latest", action: toLatest)
+              .transition(reduceMotion ? .opacity : .scale(scale: 0.6).combined(with: .opacity))
           }
-            .padding(Scale.sp12)
-            .transition(reduceMotion ? .opacity : .scale(scale: 0.6).combined(with: .opacity))
         }
+        .padding(.horizontal, Scale.sp12)
+        .padding(.bottom, Scale.sp8)
       }
       .animation(.snappy(duration: 0.25), value: isAway)
       .onChange(of: pending.count + held.count) {
         isAway = false
+        pageEnd.own.last = nil
         moving { proxy.scrollTo("end", anchor: .bottom) }
       }
       // The keyboard, more lines or a question over the reply box took room from the end of the chat.
@@ -219,6 +232,44 @@ struct ChatScreen: View {
     .onDisappear { files.leave() }
   }
 
+  func toLatest() {
+    pageEnd.own.last = nil
+    isAway = false
+    pageEnd.scroll()
+  }
+
+  /// To the person's message before what is on screen, or to the next, over all that agents wrote.
+  func jump(isNext: Bool, own: [String], among blocks: [TranscriptBlock], drawn: ArraySlice<TranscriptBlock>) {
+    guard let step = pageEnd.own.step(own, pageTop: pageEnd.top, isAtEnd: !pageEnd.isShort, isNext: isNext) else { return }
+    guard case .message(let id) = step else { return toLatest() }
+    pageEnd.own.last = id
+    isAway = true
+    found = id
+    Task {
+      if let at = blocks.firstIndex(where: { $0.id == id }), at < drawn.startIndex {
+        isAddingEarlier = true
+        firstDrawn = (chat.id, blocks[max(0, at - 1)].id)
+        _ = await pageEnd.own.top(of: id)
+        // The rows over it can still change their height.
+        try? await Task.sleep(for: .milliseconds(50))
+        isAddingEarlier = false
+      }
+      if let top = await pageEnd.own.top(of: id) { pageEnd.scroll(to: top - Scale.sp12) }
+      try? await Task.sleep(for: .milliseconds(450))
+      // Once more when it should be there: near the top of the page, rows were added over it on the way.
+      if pageEnd.own.last == id, !pageEnd.isMoving, let top = pageEnd.own.tops[id] { pageEnd.scroll(to: top - Scale.sp12, isAnimated: false) }
+      isAway = pageEnd.isShort
+      try? await Task.sleep(for: .milliseconds(750))
+      if found == id { found = nil }
+    }
+  }
+
+  /// The page shows less than its end. The container's height leaves out the bars over the page,
+  /// which the offset counts.
+  nonisolated private static func isShort(_ page: ScrollGeometry) -> Bool {
+    page.contentOffset.y + page.contentInsets.top + page.containerSize.height < page.contentSize.height - 160
+  }
+
   /// Adds the page before the first block drawn as the reader nears it.
   func addingEarlier(_ page: some View, _ blocks: [TranscriptBlock], _ drawn: ArraySlice<TranscriptBlock>) -> some View {
     page
@@ -248,13 +299,14 @@ struct ChatScreen: View {
       }
       if drawn.count == blocks.count, !transcript.isAwaitingAnswer {
         if transcript.messages.count >= Transcript.readLimit { stamp("Earlier turns are not shown here. Open the terminal for all of them.") }
-        if let at = TranscriptFolding.stamp(transcript.messages, now: now) { stamp(at) }
+        if let at = TranscriptFolding.stamp(kept.shown, now: now) { stamp(at) }
       }
       let live = chat.status == .working ? blocks.last.flatMap { if case .work = $0 { $0.id } else { nil } } : nil
       let replies = ChatOutbox.placed(pending, among: blocks)
       ForEach(drawn) { b in
         ForEach(replies.above[b.id] ?? []) { UserBubble(text: $0.text, files: model.sentFiles.files(of: $0.id)) }
-        BlockView(block: b, isLive: b.id == live, now: now, files: files(of: b), copy: model.copy, quote: quote).equatable().id(b.id)
+        BlockView(block: b, isLive: b.id == live, now: now, files: files(of: b), isFound: b.id == found, copy: model.copy, quote: quote).equatable()
+          .keepsPlace(of: b, in: pageEnd.own).id(b.id)
       }
       ForEach(replies.atEnd) { UserBubble(text: $0.text, files: model.sentFiles.files(of: $0.id)) }
       let unanswered = model.capabilities.contains(.machineContent) ? UnansweredMessage.text(in: blocks, hasUnsent: !replies.atEnd.isEmpty || !held.isEmpty) : nil
@@ -264,12 +316,13 @@ struct ChatScreen: View {
       }
       waiting
       if let compose { compose.trailing(send) }
-      Color.clear.frame(height: Scale.sp16).id("end")
+      Color.clear.frame(height: TranscriptFolding.turns(blocks).count > 1 ? JumpButtons.room : Scale.sp16).id("end")
     }
     .padding(.horizontal, Phone.gutter)
     .padding(.top, Scale.sp12)
     .frame(maxWidth: Scale.panelWChat)
     .frame(maxWidth: .infinity)
+    .coordinateSpace(.named(OwnMessagePlaces.space))
   }
 
   /// When the person asked for the work that has no step to show yet. No time after the agent's own
@@ -472,14 +525,39 @@ private struct FootFade: View {
 @MainActor final class PageEnd {
   fileprivate(set) weak var page: UIScrollView?
   private var arriving: Task<Void, Never>?
+  private(set) var isArriving = false
+  /// A swipe has the page, or it still coasts from one.
+  var isMoving: Bool { page.map { $0.isTracking || $0.isDecelerating } ?? false }
+  let own = OwnMessagePlaces()
+
+  /// The first line of the page under what covers its top.
+  var top: CGFloat { page.map { $0.contentOffset.y + $0.adjustedContentInset.top } ?? 0 }
+  var isShort: Bool {
+    guard let page else { return false }
+    return page.contentOffset.y + page.bounds.height - page.adjustedContentInset.bottom < page.contentSize.height - 160
+  }
+
+  /// To what is `top` under the start of the chat.
+  func scroll(to top: CGFloat, isAnimated: Bool = true) {
+    guard let page else { return }
+    arriving?.cancel()
+    isArriving = false
+    let inset = page.adjustedContentInset
+    let end = max(page.contentSize.height + inset.bottom - page.bounds.height, -inset.top)
+    page.setContentOffset(
+      CGPoint(x: page.contentOffset.x, y: min(max(top - inset.top, -inset.top), end)), animated: isAnimated && !UIAccessibility.isReduceMotionEnabled)
+  }
 
   func scroll() {
+    isArriving = true
     move(animated: !UIAccessibility.isReduceMotionEnabled)
     arriving?.cancel()
     // Once more when it should be there, as the chat can grow on the way. Not under a new swipe.
     arriving = Task {
       try? await Task.sleep(for: .milliseconds(450))
-      if !Task.isCancelled, let page, !page.isTracking, !page.isDecelerating { move(animated: false) }
+      guard !Task.isCancelled else { return }
+      isArriving = false
+      if !isMoving { move(animated: false) }
     }
   }
 

@@ -874,6 +874,8 @@ func (a *CommandHandlerAdapter) GetChatTranscript(ctx context.Context, read *pb.
 		ShouldIncludeActivity: read.GetShouldIncludeActivity(),
 		KnownRevision:         read.GetKnownRevision(),
 		MaxWaitMs:             read.GetMaxWaitMs(),
+		ShouldFoldAgentTurns:  read.GetShouldFoldAgentTurns(),
+		AgentTurnsId:          read.GetAgentTurnsId(),
 	}))
 	if err != nil {
 		return nil, fmt.Errorf("get chat transcript: %w", err)
@@ -892,6 +894,7 @@ func (a *CommandHandlerAdapter) SendChatMessage(ctx context.Context, agentSessio
 		WakeIfAsleep:        wakeIfAsleep,
 		Submit:              submit,
 		AttachmentUploadIds: options.UploadIDs, ActingUserId: options.ActingUserID, ShouldHoldIfBlocked: options.ShouldHoldIfBlocked,
+		RequesterAgentSessionId: options.RequesterChatID, IsScript: options.IsScript,
 	}))
 	if err != nil {
 		return nil, fmt.Errorf("send chat message: %w", err)

@@ -162,7 +162,7 @@ extension KeyboardFocusTests {
     }
 
     /// A chat as long as a read asks for keeps its number of messages as new ones come.
-    @Test("A full chat follows its new turns until the reader scrolls up @chat.AC561102")
+    @Test("A full chat follows its new turns until the reader scrolls up @chat.AC561102 @chat.AC572202")
     func aFullChatFollowsItsNewTurnsUntilTheReaderScrollsUp() async throws {
       var world = FakeBackend.World.preview
       world.transcripts["c-w1"] = Self.fullChat()
@@ -197,18 +197,40 @@ extension KeyboardFocusTests {
         #expect(toEnd() < 40, "the newest turn is in view: \(Int(toEnd())) points to the end")
 
         // As a person's own scroll begins and ends.
-        NotificationCenter.default.post(name: NSScrollView.willStartLiveScrollNotification, object: scroller)
-        scroller.contentView.scroll(to: NSPoint(x: 0, y: scroller.contentView.bounds.origin.y - 900))
-        scroller.reflectScrolledClipView(scroller.contentView)
-        NotificationCenter.default.post(name: NSScrollView.didLiveScrollNotification, object: scroller)
-        try await Task.sleep(for: .milliseconds(50))
-        NotificationCenter.default.post(name: NSScrollView.didEndLiveScrollNotification, object: scroller)
-        try await Task.sleep(for: .milliseconds(200))
+        @MainActor func back(to y: CGFloat) async throws {
+          NotificationCenter.default.post(name: NSScrollView.willStartLiveScrollNotification, object: scroller)
+          scroller.contentView.scroll(to: NSPoint(x: 0, y: min(y, document.frame.height - scroller.contentView.bounds.height)))
+          scroller.reflectScrolledClipView(scroller.contentView)
+          NotificationCenter.default.post(name: NSScrollView.didLiveScrollNotification, object: scroller)
+          try await Task.sleep(for: .milliseconds(50))
+          NotificationCenter.default.post(name: NSScrollView.didEndLiveScrollNotification, object: scroller)
+          try await Task.sleep(for: .milliseconds(300))
+        }
+        try await back(to: scroller.contentView.bounds.origin.y - 900)
         let reading = scroller.contentView.bounds.origin.y
         before = document.frame.height
         try await say(15)
         #expect(document.frame.height > before, "the new turns show")
         #expect(abs(scroller.contentView.bounds.origin.y - reading) < 2, "a reader who scrolled up stays where they were")
+
+        // The turns they read, and all drawn over them, are no longer among the newest.
+        for first in [200, 395] { try await say(first) }
+        #expect(abs(scroller.contentView.bounds.origin.y - reading) < 2, "nor does a turn that is no longer read move them")
+
+        // On the way up, with the scroll not ended.
+        try await back(to: document.frame.height)
+        #expect(toEnd() < 40, "back at the end: \(Int(toEnd())) points to it")
+        NotificationCenter.default.post(name: NSScrollView.willStartLiveScrollNotification, object: scroller)
+        for step in [20.0, 880.0] {
+          scroller.contentView.scroll(to: NSPoint(x: 0, y: scroller.contentView.bounds.origin.y - step))
+          scroller.reflectScrolledClipView(scroller.contentView)
+          NotificationCenter.default.post(name: NSScrollView.didLiveScrollNotification, object: scroller)
+          try await Task.sleep(for: .milliseconds(100))
+        }
+        let onTheWay = scroller.contentView.bounds.origin.y
+        try await say(401)
+        #expect(abs(scroller.contentView.bounds.origin.y - onTheWay) < 2, "a new turn does not take them back to the end")
+        NotificationCenter.default.post(name: NSScrollView.didEndLiveScrollNotification, object: scroller)
       }
     }
 

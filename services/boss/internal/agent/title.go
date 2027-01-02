@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/recurser/bossalib/contract/plugin/claudetranscript"
+	"github.com/recurser/bossalib/contract/plugin/userturn"
 )
 
 const maxScanLines = 50
@@ -160,7 +161,7 @@ func extractText(raw json.RawMessage) string {
 	// Try as a plain string first.
 	var s string
 	if err := json.Unmarshal(raw, &s); err == nil {
-		return truncate(firstLine(stripXMLTags(s)))
+		return truncate(firstLine(userturn.WithoutSentBy(stripXMLTags(s))))
 	}
 
 	// Try as array of content blocks.
@@ -171,7 +172,7 @@ func extractText(raw json.RawMessage) string {
 	if err := json.Unmarshal(raw, &blocks); err == nil {
 		for _, b := range blocks {
 			if b.Type == "text" {
-				if t := truncate(firstLine(stripXMLTags(b.Text))); t != "" {
+				if t := truncate(firstLine(userturn.WithoutSentBy(stripXMLTags(b.Text)))); t != "" {
 					return t
 				}
 			}

@@ -1,0 +1,20 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "agentturns",
+    srcs = ["agentturns.go"],
+    importpath = "github.com/recurser/bossalib/contract/plugin/agentturns",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//lib/bossalib/contract/plugin/userturn",
+        "//lib/bossalib/gen/bossanova/v1:bossanova",
+        "@org_golang_google_protobuf//proto",
+    ],
+)
+
+go_test(
+    name = "agentturns_test",
+    srcs = ["agentturns_test.go"],
+    embed = [":agentturns"],
+    deps = ["//lib/bossalib/gen/bossanova/v1:bossanova"],
+)

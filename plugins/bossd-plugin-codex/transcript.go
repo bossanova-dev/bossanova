@@ -17,7 +17,9 @@ import (
 
 	"github.com/recurser/bossalib/contract/plugin/agentruntime"
 	"github.com/recurser/bossalib/contract/plugin/agentsession"
+	"github.com/recurser/bossalib/contract/plugin/agentturns"
 	"github.com/recurser/bossalib/contract/plugin/jsonlscan"
+	"github.com/recurser/bossalib/contract/plugin/userturn"
 	bossanovav1 "github.com/recurser/bossalib/gen/bossanova/v1"
 )
 
@@ -679,6 +681,7 @@ func resolveLegacyInteractiveSessionIDAt(root, workDir string, chatCreatedAt, no
 type codexEventMsgPayload struct {
 	Type    string          `json:"type"`
 	Message string          `json:"message"`
+	Phase   string          `json:"phase"`
 	Error   json.RawMessage `json:"error"`
 	// Item is the turn on codex builds that record it as an item_completed
 	// event instead of user_message/agent_message (0.160 onward).
@@ -879,7 +882,7 @@ func sessionIndexThreadName(agentSessionID string) string {
 		// new entry each time it names or renames a thread. An empty
 		// thread_name never overwrites a real name and leaves title "", so
 		// chatTitle falls back to the rollout title.
-		if t := agentruntime.TruncateSummary(agentruntime.FirstLine(agentruntime.StripXMLTags(entry.ThreadName))); t != "" {
+		if t := userturn.Title(entry.ThreadName); t != "" {
 			title = t
 		}
 	}
@@ -943,7 +946,7 @@ func chatTitleAtPathWithLimits(path string, chunkBytes, maxLineBytes int) string
 				continue
 			}
 			if typ, msg := p.turn(); typ == "user_message" {
-				if t := agentruntime.TruncateSummary(agentruntime.FirstLine(agentruntime.StripXMLTags(msg))); t != "" {
+				if t := userturn.Title(msg); t != "" {
 					return t
 				}
 			}
@@ -980,7 +983,7 @@ func extractResponseItemUserText(raw json.RawMessage) string {
 		if c.Type != "input_text" {
 			continue
 		}
-		if t := agentruntime.TruncateSummary(agentruntime.FirstLine(agentruntime.StripXMLTags(c.Text))); t != "" {
+		if t := userturn.Title(c.Text); t != "" {
 			return t
 		}
 	}
@@ -1073,14 +1076,13 @@ func readRolloutAt(root string, req *bossanovav1.ReadTranscriptRequest, parse ro
 			Int("max_line_bytes", jsonlscan.MaxLineBytes).
 			Msg("codex rollout: skipped records over the parse budget")
 	}
-	if most := int(req.GetMaxMessages()); most > 0 && most < len(msgs) {
-		msgs = msgs[len(msgs)-most:]
-	}
+	read := agentturns.Answer(msgs, req)
 	return &bossanovav1.ReadTranscriptResponse{
 		Exists:               true,
-		Messages:             msgs,
+		Messages:             read.Messages,
 		FinalAssistantText:   finalAssistant,
 		LastTurnErrorMessage: lastTurnError,
 		Revision:             revision,
+		HasAgentTurns:        read.HasAgentTurns, HasPersonTurns: read.HasPersonTurns,
 	}, nil
 }

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/recurser/bossalib/contract/plugin/agentturns"
 	bossanovav1 "github.com/recurser/bossalib/gen/bossanova/v1"
 )
 
@@ -121,7 +122,7 @@ func stepFor(tool string, in toolInput, workDir string) *bossanovav1.ChatStep {
 	case "todowrite":
 		verb, object = "Updated", "the todo list"
 	case toolQuestion:
-		verb, object = "Asked", ""
+		verb, object = agentturns.VerbAsked, ""
 		if len(in.Questions) > 0 {
 			object = in.Questions[0].Question
 		}

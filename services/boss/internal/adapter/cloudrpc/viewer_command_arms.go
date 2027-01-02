@@ -154,14 +154,16 @@ func buildSendChatMessageCommand(msg proto.Message) (*pb.OrchestratorCommand, bo
 		actingUserID = req.GetActingUserId()
 	}
 	return &pb.OrchestratorCommand{Cmd: &pb.OrchestratorCommand_SendChatMessage{SendChatMessage: &pb.SendChatMessageCommand{
-		AgentSessionId:      req.GetAgentSessionId(),
-		Message:             req.GetMessage(),
-		WakeIfAsleep:        req.GetWakeIfAsleep(),
-		Submit:              submit,
-		AttachmentUploadIds: req.GetAttachmentUploadIds(),
-		ActingUserId:        actingUserID,
-		SealedBody:          req.GetSealedBody(),
-		ShouldHoldIfBlocked: req.GetShouldHoldIfBlocked(),
+		AgentSessionId:          req.GetAgentSessionId(),
+		Message:                 req.GetMessage(),
+		WakeIfAsleep:            req.GetWakeIfAsleep(),
+		Submit:                  submit,
+		AttachmentUploadIds:     req.GetAttachmentUploadIds(),
+		ActingUserId:            actingUserID,
+		SealedBody:              req.GetSealedBody(),
+		ShouldHoldIfBlocked:     req.GetShouldHoldIfBlocked(),
+		RequesterAgentSessionId: req.GetRequesterAgentSessionId(),
+		IsScript:                req.GetIsScript(),
 	}}}, true
 }
 
@@ -177,6 +179,8 @@ func buildGetChatTranscriptCommand(msg proto.Message) (*pb.OrchestratorCommand, 
 		ShouldIncludeActivity: req.GetShouldIncludeActivity(),
 		KnownRevision:         req.GetKnownRevision(),
 		MaxWaitMs:             req.GetMaxWaitMs(),
+		ShouldFoldAgentTurns:  req.GetShouldFoldAgentTurns(),
+		AgentTurnsId:          req.GetAgentTurnsId(),
 	}}}, true
 }
 

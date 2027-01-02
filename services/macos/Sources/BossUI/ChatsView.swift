@@ -439,6 +439,11 @@ struct TranscriptView: View {
   @State private var isNearTop = false
   /// The reader has scrolled up from the end.
   @State private var isAway = false
+  @State private var kept = KeptEarlier()
+  @State private var page = ConversationPage()
+  @State private var resizing = RowResizing()
+  /// The message a jump just went to.
+  @State private var found: TranscriptBlock.ID?
   @FocusState var isInputFocused: Bool
   /// Where Escape in the reply box sends the keyboard: the chat list, where there is one.
   let leave: (() -> Void)?
@@ -577,8 +582,10 @@ struct TranscriptView: View {
 
   @ViewBuilder var transcriptBody: some View {
     let running = chat.status == .working
-    let shown = TranscriptFolding.blocks(transcript.messages, role: chat.role)
+    let messages = kept.messages(transcript.messages, in: chat.id, isAway: isAway)
+    let shown = TranscriptFolding.blocks(messages, role: chat.role)
     let drawn = drawn(shown)
+    let own = TranscriptFolding.turns(shown).map(\.key)
     VStack(spacing: 0) {
       ScrollViewReader { proxy in
         ScrollView {
@@ -586,7 +593,7 @@ struct TranscriptView: View {
           // heights of the rows out of sight, and with a row that opens and closes, as the folded work
           // does, SwiftUI can go on correcting its guesses without end, which hangs the app.
           VStack(alignment: .leading, spacing: 0) {
-            PlaceKeeper(isAddingOver: isAddingEarlier).frame(height: 0)
+            PlaceKeeper(isAddingOver: isAddingEarlier, page: page).frame(height: 0)
             if isFirstChat, drawn.count == shown.count, !isLoadingConversation { StackCard(session: session, model: model) }
             if let start = compose?.start {
               start.empty
@@ -604,7 +611,7 @@ struct TranscriptView: View {
                 .padding(.bottom, Scale.sp18)
             }
             // `.chat-tx-stamp`: when the conversation began, over its first message.
-            if drawn.count == shown.count, let stamp = TranscriptFolding.stamp(transcript.messages, now: now) {
+            if drawn.count == shown.count, let stamp = TranscriptFolding.stamp(messages, now: now) {
               Text(stamp)
                 .font(.system(size: Scale.fsMini, weight: .medium))
                 .foregroundStyle(Palette.tertiary)
@@ -617,15 +624,19 @@ struct TranscriptView: View {
             ForEach(drawn) { block in
               if block.id == firstNew, let newSince { NewPill(since: newSince, now: now) }
               ForEach(replies.above[block.id] ?? []) { pendingRow($0, isAgentWorking: running) }
-              TranscriptBlockView(block: spoken(block), isLive: block.id == liveWork, now: now, files: sentFiles(block)) { quoteInReply($0) }.id(block.id)
+              TranscriptBlockView(
+                block: spoken(block), isLive: block.id == liveWork, now: now, files: sentFiles(block), isFound: block.id == found
+              ) { quoteInReply($0) }
+              .keepsPlace(of: block, in: page.own)
+              .id(block.id)
             }
             let unanswered = replies.atEnd.isEmpty ? SignedOutAgent.unanswered(shown) : nil
             if let unanswered { SignedOutRow(model: model, session: session, chatID: chat.id, message: unanswered) }
             // At work before its next step shows, where that step will show.
-            if running, unanswered == nil, liveWork == nil, !isLoadingConversation { WorkingRow(since: transcript.messages.last.flatMap { TranscriptFolding.time($0.timestamp) }) }
+            if running, unanswered == nil, liveWork == nil, !isLoadingConversation { WorkingRow(since: transcript.messages.last.flatMap(\.writtenAt)) }
             ForEach(replies.atEnd) { pendingRow($0, isAgentWorking: running) }
             if let compose { compose.trailing(send) }
-            Color.clear.frame(height: 1).id("end")
+            Color.clear.frame(height: own.count > 1 ? JumpButtons.room : 1).id("end")
           }
           .font(Typography.chat)
           // The web's reading column: long lines lose the eye on its way back to the next one.
@@ -635,7 +646,15 @@ struct TranscriptView: View {
           .padding(.top, inset.top)
           .padding(.horizontal, inset.side)
           .padding(.bottom, inset.bottom)
+          .coordinateSpace(.named(OwnMessagePlaces.space))
         }
+        .overlay(alignment: .bottomTrailing) {
+          if own.count > 1 { JumpButtons { jump(isNext: $0, own: own, among: shown, drawn: drawn, proxy: proxy) } }
+        }
+        .environment(\.readAgentTurns, AgentTurnsReader(model: model, sessionID: session.id, chatID: chat.id))
+        .environment(\.rowResizing, resizing)
+        .onAppear { resizing.watch(isAway: $isAway) { [page] in !page.isAtEnd } }
+        .onDisappear { resizing.stop() }
         .overlay(alignment: .top) {
           if isLoadingConversation { ChatSkeleton().padding(.top, inset.top).padding(.horizontal, inset.side) }
         }
@@ -645,7 +664,7 @@ struct TranscriptView: View {
         .defaultScrollAnchor(.bottom, for: .initialOffset)
         // The end stays in view as the conversation grows, unless the reader has left it.
         .defaultScrollAnchor(isAddingEarlier || isAway ? .top : .bottom, for: .sizeChanges)
-        .modifier(StaysAtEnd(proxy: proxy, chatID: chat.id, arrivals: model.sentFiles.arrivals, isAway: $isAway))
+        .modifier(StaysAtEnd(proxy: proxy, chatID: chat.id, arrivals: model.sentFiles.arrivals, page: page, isAway: $isAway))
         .onChange(of: drawn.first?.id, initial: true) { _, id in firstDrawn = id.map { (chat.id, $0) } }
         .onScrollGeometryChange(for: Bool.self, of: { $0.contentOffset.y < $0.containerSize.height * 1.5 }) { isNearTop = $1 }
         .task(id: isNearTop ? drawn.first?.id : nil) {
@@ -662,6 +681,7 @@ struct TranscriptView: View {
         .onChange(of: transcript.messages) { if !isAway { proxy.scrollTo("end", anchor: .bottom) } }
         .onChange(of: pending.count) {
           isAway = false
+          page.own.last = nil
           proxy.scrollTo("end", anchor: .bottom)
         }
         .tracksReplies(
@@ -714,6 +734,34 @@ struct TranscriptView: View {
       .padding(.bottom, Scale.sp12)
     }
     .onDisappear { files.leave() }
+  }
+
+  /// To the person's message before what is on screen, or to the next, over all that agents wrote.
+  func jump(isNext: Bool, own: [String], among shown: [TranscriptBlock], drawn: ArraySlice<TranscriptBlock>, proxy: ScrollViewProxy) {
+    guard let step = page.own.step(own, pageTop: page.top, isAtEnd: page.isAtEnd, isNext: isNext) else { return }
+    guard case .message(let id) = step else {
+      page.own.last = nil
+      isAway = false
+      proxy.scrollTo("end", anchor: .bottom)
+      return
+    }
+    page.own.last = id
+    isAway = true
+    found = id
+    Task {
+      if let at = shown.firstIndex(where: { $0.id == id }), at < drawn.startIndex {
+        isAddingEarlier = true
+        firstDrawn = (chat.id, shown[max(0, at - 1)].id)
+        _ = await page.own.top(of: id)
+        // The rows over it can still change their height.
+        try? await Task.sleep(for: .milliseconds(50))
+        isAddingEarlier = false
+      }
+      if let top = await page.own.top(of: id) { page.scroll(to: top - Scale.sp20) }
+      isAway = !page.isAtEnd
+      try? await Task.sleep(for: .seconds(1.2))
+      if found == id { found = nil }
+    }
   }
 
   /// A message without the paths and marks its files show as.
@@ -805,13 +853,34 @@ struct TranscriptView: View {
   }
 }
 
+/// The scroll view of a conversation, for what SwiftUI cannot ask it or tell it.
+@MainActor final class ConversationPage {
+  fileprivate(set) weak var scroll: NSScrollView?
+  let own = OwnMessagePlaces()
+
+  var top: CGFloat { scroll?.contentView.bounds.minY ?? 0 }
+  var isAtEnd: Bool {
+    guard let scroll, let page = scroll.documentView else { return true }
+    return page.frame.height - scroll.contentView.bounds.maxY <= 96
+  }
+
+  func scroll(to top: CGFloat) {
+    guard let scroll, let page = scroll.documentView else { return }
+    let clip = scroll.contentView
+    clip.scroll(to: NSPoint(x: clip.bounds.minX, y: min(max(0, top), max(0, page.frame.height - clip.bounds.height))))
+    scroll.reflectScrolledClipView(clip)
+  }
+}
+
 /// Keeps what is on screen where it is while blocks are added over it, which SwiftUI's own anchors do
 /// not.
 private struct PlaceKeeper: NSViewRepresentable {
   let isAddingOver: Bool
+  let page: ConversationPage
 
   final class Marker: NSView {
     var isAddingOver = false
+    var conversation: ConversationPage?
     private var height: CGFloat = 0
     private var sizes: NSObjectProtocol?
 
@@ -820,6 +889,7 @@ private struct PlaceKeeper: NSViewRepresentable {
       if let sizes { NotificationCenter.default.removeObserver(sizes) }
       sizes = nil
       guard window != nil, let page = enclosingScrollView?.documentView else { return }
+      conversation?.scroll = enclosingScrollView
       height = page.frame.height
       page.postsFrameChangedNotifications = true
       sizes = NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: page, queue: nil) { [weak self] _ in
@@ -838,7 +908,11 @@ private struct PlaceKeeper: NSViewRepresentable {
     }
   }
 
-  func makeNSView(context: Context) -> Marker { Marker() }
+  func makeNSView(context: Context) -> Marker {
+    let marker = Marker()
+    marker.conversation = page
+    return marker
+  }
   func updateNSView(_ marker: Marker, context: Context) { marker.isAddingOver = isAddingOver }
 }
 
@@ -850,18 +924,32 @@ private struct StaysAtEnd: ViewModifier {
   let chatID: String
   /// Changes as files from other devices come, whose rows then grow or shrink.
   let arrivals: Int
+  let page: ConversationPage
   @Binding var isAway: Bool
+  @State private var isScrolling = false
 
   func body(content: Content) -> some View {
     content
-      // Read as the person's own scroll ends, and not from every change of the page, which grows by itself.
+      // Read from the person's own scroll, and not from every change of the page, which grows by itself.
       .onScrollPhaseChange { before, now, context in
+        isScrolling = now == .tracking || now == .interacting || now == .decelerating
+        if isScrolling { page.own.last = nil }
+        if isScrolling, Self.isAway(context.geometry) { isAway = true }
         guard now == .idle, before != .animating else { return }
-        isAway = context.geometry.contentSize.height - context.geometry.visibleRect.maxY > Scale.sp48 * 2
+        isAway = Self.isAway(context.geometry)
       }
-      .onChange(of: chatID) { isAway = false }
+      // Before it ends too: a message that came meanwhile would take them back to the end.
+      .onScrollGeometryChange(for: Bool.self, of: Self.isAway) { if isScrolling, $1 { isAway = true } }
+      .onChange(of: chatID) {
+        isAway = false
+        page.own.last = nil
+      }
       .onChange(of: arrivals) { stay() }
       .onScrollGeometryChange(for: CGFloat.self, of: \.containerSize.height) { _, _ in stay() }
+  }
+
+  nonisolated private static func isAway(_ page: ScrollGeometry) -> Bool {
+    page.contentSize.height - page.visibleRect.maxY > 96
   }
 
   private func stay() {

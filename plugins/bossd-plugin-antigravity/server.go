@@ -12,6 +12,7 @@ import (
 
 	"github.com/recurser/bossalib/contract/plugin/agenterr"
 	"github.com/recurser/bossalib/contract/plugin/agentruntime"
+	"github.com/recurser/bossalib/contract/plugin/agentturns"
 	sharedplugin "github.com/recurser/bossalib/contract/plugin/plugin"
 	"github.com/recurser/bossalib/contract/plugin/plugin/hostclient"
 	"github.com/recurser/bossalib/contract/plugin/workdirs"
@@ -277,8 +278,11 @@ func (s *Server) ReadTranscript(_ context.Context, req *bossanovav1.ReadTranscri
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "read transcript: %v", err)
 	}
-	msgs, final := transcriptMessages(steps, int(req.GetMaxMessages()))
-	return &bossanovav1.ReadTranscriptResponse{Messages: msgs, FinalAssistantText: final, Exists: true, Revision: revision}, nil
+	all, final := transcriptMessages(steps, 0)
+	read := agentturns.Answer(all, req)
+	return &bossanovav1.ReadTranscriptResponse{
+		Messages: read.Messages, FinalAssistantText: final, Exists: true, Revision: revision, HasAgentTurns: read.HasAgentTurns, HasPersonTurns: read.HasPersonTurns,
+	}, nil
 }
 
 func (s *Server) ProbeProgressLiveness(_ context.Context, req *bossanovav1.ProbeProgressLivenessRequest) (*bossanovav1.ProbeProgressLivenessResponse, error) {

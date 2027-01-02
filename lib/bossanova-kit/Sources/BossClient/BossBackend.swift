@@ -118,6 +118,8 @@ public protocol BossBackend: StackBackend, ContinueBackend, OfferBackend {
   /// The transcript for a reader that stays. A read that names the answer before it is held until
   /// there is something newer, `TranscriptPage.hold` at most, and is then sent only that.
   func transcript(sessionID: String, chatID: String, after last: TranscriptPage?) async throws -> TranscriptPage
+  /// The newest messages of one stretch between agents, which the transcript has as one entry.
+  func agentTurns(sessionID: String, chatID: String, id: String) async throws -> Transcript
   func machines() async throws -> [Machine]
   /// The caller's registered machines that are not connected, which only a cloud records.
   func offlineMachines() async throws -> [Machine]
@@ -762,5 +764,9 @@ extension BossBackend {
 
   public func transcript(sessionID: String, chatID: String, after last: TranscriptPage?) async throws -> TranscriptPage {
     TranscriptPage(try await transcript(sessionID: sessionID, chatID: chatID))
+  }
+
+  public func agentTurns(sessionID: String, chatID: String, id: String) async throws -> Transcript {
+    throw BackendError.unsupported("This part of the chat")
   }
 }

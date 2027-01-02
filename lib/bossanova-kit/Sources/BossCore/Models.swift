@@ -229,12 +229,16 @@ public struct ChatMessage: Sendable, Equatable, Identifiable, Codable {
   public var eventURL: String?
   /// For an event that another agent took the chat over.
   public var handover: ChatHandover?
+  /// For a user turn that no person wrote.
+  public var sender: ChatSender?
+  /// For a stretch between agents, folded into this one entry.
+  public var agentTurns: AgentTurns?
 
   public init(
     id: Int, role: Role, text: String, timestamp: String = "", stepVerb: String? = nil,
     stepObject: String? = nil, isError: Bool = false, question: ChatQuestion? = nil, kind: String? = nil,
     stepResult: String? = nil, eventSource: String? = nil, eventURL: String? = nil,
-    handover: ChatHandover? = nil
+    handover: ChatHandover? = nil, sender: ChatSender? = nil, agentTurns: AgentTurns? = nil
   ) {
     self.id = id
     self.role = role
@@ -249,6 +253,8 @@ public struct ChatMessage: Sendable, Equatable, Identifiable, Codable {
     self.eventSource = eventSource
     self.eventURL = eventURL
     self.handover = handover
+    self.sender = sender
+    self.agentTurns = agentTurns
   }
 }
 
@@ -298,10 +304,15 @@ public struct Transcript: Sendable, Equatable, Codable {
   public var lastQuestion: ChatQuestion? { messages.last { $0.question != nil }?.question }
 
   /// The agent's last words, leaving out the question itself, for whoever answers without
-  /// opening the chat; empty where it said none since the person last spoke.
+  /// opening the chat; empty where it said none since the person last spoke. After a stretch
+  /// between agents they are in it, and only their first line is here.
   public var lastSaid: String {
-    let turn = messages.reversed().prefix { $0.role != .user }
-    return turn.first { $0.role == .assistant && $0.question == nil && !$0.text.isEmpty }?.text ?? ""
+    for message in messages.reversed() {
+      if let turns = message.agentTurns { return turns.lastText }
+      if message.role == .user { return "" }
+      if message.role == .assistant, message.question == nil, !message.text.isEmpty { return message.text }
+    }
+    return ""
   }
 
   /// The value a chat's transcript holds before its first read answers.

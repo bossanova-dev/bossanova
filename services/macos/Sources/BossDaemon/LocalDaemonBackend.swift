@@ -14,6 +14,7 @@ public struct LocalDaemonBackend: BossBackend {
   let endpoint: DaemonEndpoint
   let client: Bossanova_V1_DaemonServiceClient
   var pace = WatchPace()
+  private(set) var sharedChats = SharedChats()
 
   public init(endpoint: DaemonEndpoint = .resolve()) {
     self.init(endpoint: endpoint, client: endpoint.client())
@@ -93,18 +94,27 @@ public struct LocalDaemonBackend: BossBackend {
   }
 
   public func transcript(sessionID: String, chatID: String, after last: TranscriptPage?) async throws -> TranscriptPage {
-    let req = Self.transcriptRequest(sessionID: sessionID, chatID: chatID, after: last)
-    return TranscriptPage(try call(await client.getChatTranscript(request: req, headers: [:])), after: last)
+    try await sharedChats.read(chatID, after: last) { last, isFolded in
+      let req = Self.transcriptRequest(sessionID: sessionID, chatID: chatID, after: last, isFolded: isFolded)
+      return TranscriptPage(try call(await client.getChatTranscript(request: req, headers: [:])), after: last)
+    }
+  }
+
+  public func agentTurns(sessionID: String, chatID: String, id: String) async throws -> Transcript {
+    let req = Self.transcriptRequest(sessionID: sessionID, chatID: chatID, agentTurnsID: id)
+    return TranscriptPage(try call(await client.getChatTranscript(request: req, headers: [:]))).transcript
   }
 
   static func transcriptRequest(
-    sessionID: String, chatID: String, after last: TranscriptPage? = nil
+    sessionID: String, chatID: String, after last: TranscriptPage? = nil, isFolded: Bool = false, agentTurnsID: String = ""
   ) -> Bossanova_V1_GetChatTranscriptRequest {
     var req = Bossanova_V1_GetChatTranscriptRequest()
     req.sessionID = sessionID
     req.agentSessionID = chatID
     req.maxMessages = Int32(Transcript.readLimit)
     req.shouldIncludeActivity = true
+    req.shouldFoldAgentTurns = isFolded
+    req.agentTurnsID = agentTurnsID
     if let last, !last.revision.isEmpty {
       req.knownRevision = last.revision
       req.maxWaitMs = TranscriptPage.holdMilliseconds

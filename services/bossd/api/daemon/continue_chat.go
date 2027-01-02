@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"connectrpc.com/connect"
@@ -34,9 +35,11 @@ type chatHandoverReader interface {
 // handoverState lets another agent go on with a chat.
 type handoverState struct {
 	chatHandovers chatHandoverReader
-	changedFiles  changedFileReader
-	agentOptions  agentOptionCache
-	limitWaits    limitWaitStore
+	// earlierTurns holds a turnsOf for each handover; see sendersBefore.
+	earlierTurns sync.Map
+	changedFiles changedFileReader
+	agentOptions agentOptionCache
+	limitWaits   limitWaitStore
 	// goOnAfterLimit replaces restartAfterLimit in tests.
 	goOnAfterLimit func(context.Context, domain.ChatLimitWait) error
 }

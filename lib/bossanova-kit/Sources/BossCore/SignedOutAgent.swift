@@ -14,10 +14,20 @@ public enum SignedOutAgent {
     return line.firstMatch(of: #/(^|· ?)Please run /login\.?$/#.ignoresCase()) != nil
   }
 
-  /// The last thing the person said, when all the agent has said since is that it is signed out.
+  /// The last thing the person said, when all the agent has said since is that it is signed out. Nil
+  /// when it was another agent's message that it could not answer.
   public static func unanswered(_ blocks: [TranscriptBlock]) -> String? {
     guard case .prose(_, words, _) = blocks.last else { return nil }
-    for block in blocks.reversed() { if case .user(_, let text) = block { return text } }
+    var before = blocks.dropLast()
+    while let block = before.popLast() {
+      switch block {
+      case .user(_, let text): return text
+      case .agents: return nil
+      // One that came after an answer began a turn of its own.
+      case .sent: if case .prose(_, _, isComment: false) = before.last { return nil }
+      default: break
+      }
+    }
     return nil
   }
 }

@@ -22,6 +22,10 @@ type readTranscript struct {
 // transcriptOfAllAgents reads a chat's conversation. A chat that another agent
 // took over has it in parts, one in each agent's own record: they are joined
 // here, with a notice of each handover between them, so the chat reads as one.
+//
+// Each agent folds its own part (agentturns), and does so only once the person
+// wrote to it. What they wrote in one part counts for all, so the parts are then
+// read once more.
 func (s *Server) transcriptOfAllAgents(ctx context.Context, req *pb.GetChatTranscriptRequest, last *lastPluginRead) (readTranscript, error) {
 	resp, source, err := s.readChatTranscript(ctx, connect.NewRequest(req), last)
 	read := readTranscript{resp, source}
@@ -40,6 +44,26 @@ func (s *Server) transcriptOfAllAgents(ctx context.Context, req *pb.GetChatTrans
 	if len(handovers) == 0 {
 		return read, nil
 	}
+	if req.GetAgentTurnsId() != "" {
+		// One stretch is in one agent's record.
+		for _, h := range slices.Backward(handovers) {
+			if len(resp.Msg.GetMessages()) > 0 {
+				break
+			}
+			inside := s.earlierAgentMessages(ctx, req, source, h, last)
+			if limit := int(req.GetMaxMessages()); limit > 0 {
+				inside = inside[max(0, len(inside)-limit):]
+			}
+			resp.Msg.Messages, resp.Msg.Exists, resp.Msg.Reason = inside, true, ""
+		}
+		return read, nil
+	}
+	hasAgentTurns, hasPersonTurns := s.sendersBefore(ctx, req, source, handovers, last)
+	if req.GetShouldFoldAgentTurns() && !last.hasPersonTurns && (hasPersonTurns || source.hasPersonTurns) {
+		*last = lastPluginRead{hasPersonTurns: true}
+		return s.transcriptOfAllAgents(ctx, req, last)
+	}
+	resp.Msg.HasAgentTurns = resp.Msg.GetHasAgentTurns() || hasAgentTurns
 	limit := int(req.GetMaxMessages())
 	messages := withoutBriefing(between(resp.Msg.GetMessages(), handovers[len(handovers)-1].CreatedAt, time.Time{}))
 	for i, h := range slices.Backward(handovers) {
@@ -63,6 +87,25 @@ func (s *Server) transcriptOfAllAgents(ctx context.Context, req *pb.GetChatTrans
 	return read, nil
 }
 
+// turnsOf says whose turns one agent's record holds.
+type turnsOf struct{ agents, person bool }
+
+// sendersBefore says whether other agents and the person wrote in the parts
+// before the chat's own agent. A part does not change once it was handed over,
+// so each is read for this once.
+func (s *Server) sendersBefore(ctx context.Context, req *pb.GetChatTranscriptRequest, source transcriptSource, handovers []domain.ChatHandover, last *lastPluginRead) (hasAgentTurns, hasPersonTurns bool) {
+	for _, h := range handovers {
+		if _, isKnown := s.earlierTurns.Load(h.ID); !isKnown {
+			s.earlierAgentMessages(ctx, req, source, h, last)
+		}
+		known, _ := s.earlierTurns.Load(h.ID)
+		if turns, ok := known.(turnsOf); ok {
+			hasAgentTurns, hasPersonTurns = hasAgentTurns || turns.agents, hasPersonTurns || turns.person
+		}
+	}
+	return hasAgentTurns, hasPersonTurns
+}
+
 // earlierAgentMessages reads what the agent h took the chat from recorded. It
 // cannot change any more, so one waiting read asks for it once.
 func (s *Server) earlierAgentMessages(ctx context.Context, req *pb.GetChatTranscriptRequest, source transcriptSource, h domain.ChatHandover, last *lastPluginRead) []*pb.ChatMessage {
@@ -76,6 +119,8 @@ func (s *Server) earlierAgentMessages(ctx context.Context, req *pb.GetChatTransc
 	messages := s.recordedMessages(ctx, client, &pb.ReadTranscriptRequest{
 		WorkDir: source.workDir, AgentSessionId: req.GetAgentSessionId(),
 		MaxMessages: req.GetMaxMessages(), ShouldIncludeActivity: req.GetShouldIncludeActivity(),
+		ShouldFoldAgentTurns: req.GetShouldFoldAgentTurns(), AgentTurnsId: req.GetAgentTurnsId(),
+		HasPersonTurns: last.hasPersonTurns,
 	}, h)
 	if last.earlier == nil {
 		last.earlier = map[int64][]*pb.ChatMessage{}
@@ -95,6 +140,9 @@ func (s *Server) recordedMessages(ctx context.Context, client agent.RunnerClient
 	if err != nil {
 		s.logger.Warn().Err(err).Str("agent", h.FromAgentName).Msg("read an earlier agent's part of a chat failed")
 		return nil
+	}
+	if req.GetShouldIncludeActivity() {
+		s.earlierTurns.Store(h.ID, turnsOf{agents: resp.GetHasAgentTurns(), person: resp.GetHasPersonTurns()})
 	}
 	return resp.GetMessages()
 }

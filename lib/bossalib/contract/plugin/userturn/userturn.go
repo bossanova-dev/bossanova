@@ -47,6 +47,8 @@ type Turn struct {
 	Kind  Kind
 	Text  string
 	Event Notice
+	// Sender is set on a Message that no person wrote.
+	Sender *Sender
 }
 
 var (
@@ -127,6 +129,9 @@ func Classify(raw string) Turn {
 	if !typedAfterPaste(unwrapped) {
 		if turn, ok := bossdNotice(text); ok {
 			return turn
+		}
+		if sender, rest := sentBy(text); sender != nil {
+			return Turn{Kind: Message, Text: strings.TrimSpace(rest), Sender: sender}
 		}
 	}
 	if harness(text) {

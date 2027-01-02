@@ -147,11 +147,12 @@ func (t *transcriptChanges) revisionOf(req *pb.GetChatTranscriptRequest, resp *p
 	rest := &pb.GetChatTranscriptResponse{
 		FinalAssistantText: resp.GetFinalAssistantText(), Exists: resp.GetExists(), Reason: resp.GetReason(),
 		HeldReplies: resp.GetHeldReplies(), CanHoldReplies: resp.GetCanHoldReplies(),
-		AgentOptions: resp.GetAgentOptions(), AgentLimit: resp.GetAgentLimit(),
+		AgentOptions: resp.GetAgentOptions(), AgentLimit: resp.GetAgentLimit(), HasAgentTurns: resp.GetHasAgentTurns(),
 	}
 	asked := &pb.GetChatTranscriptRequest{
 		SessionId: req.GetSessionId(), AgentSessionId: req.GetAgentSessionId(),
 		MaxMessages: req.GetMaxMessages(), ShouldIncludeActivity: req.GetShouldIncludeActivity(),
+		ShouldFoldAgentTurns: req.GetShouldFoldAgentTurns(), AgentTurnsId: req.GetAgentTurnsId(),
 	}
 	for _, sum := range append([]uint64{t.hash(asked), t.hash(rest)}, hashes...) {
 		_, _ = h.Write(binary.LittleEndian.AppendUint64(nil, sum))
@@ -200,6 +201,9 @@ type lastPluginRead struct {
 	resp           *pb.ReadTranscriptResponse
 	// earlier holds, by handover, what the agents before recorded.
 	earlier map[int64][]*pb.ChatMessage
+	// hasPersonTurns is what every part of the chat is asked with; see
+	// ReadTranscriptRequest.has_person_turns.
+	hasPersonTurns bool
 }
 
 func (l *lastPluginRead) read(ctx context.Context, client agent.RunnerClient, req *pb.ReadTranscriptRequest) (*pb.ReadTranscriptResponse, error) {

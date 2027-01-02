@@ -42,6 +42,9 @@ func (s *Server) wholeTranscript(ctx context.Context, req *connect.Request[pb.Ge
 		return nil, err
 	}
 	resp, source := read.resp, read.source
+	if req.Msg.GetAgentTurnsId() != "" {
+		return resp, nil
+	}
 	if req.Msg.GetShouldIncludeActivity() {
 		s.withMenuQuestion(ctx, resp.Msg, source)
 	}
@@ -60,6 +63,8 @@ type transcriptSource struct {
 	agentSessionID string
 	// chat is nil for a run that has no row yet.
 	chat *domain.AgentChat
+	// hasPersonTurns is ReadTranscriptResponse.has_person_turns.
+	hasPersonTurns bool
 }
 
 func (s *Server) readChatTranscript(ctx context.Context, req *connect.Request[pb.GetChatTranscriptRequest], last *lastPluginRead) (*connect.Response[pb.GetChatTranscriptResponse], transcriptSource, error) {
@@ -121,11 +126,15 @@ func (s *Server) readChatTranscript(ctx context.Context, req *connect.Request[pb
 		AgentSessionId:        agentSessionID,
 		MaxMessages:           req.Msg.GetMaxMessages(),
 		ShouldIncludeActivity: req.Msg.GetShouldIncludeActivity(),
+		ShouldFoldAgentTurns:  req.Msg.GetShouldFoldAgentTurns(),
+		AgentTurnsId:          req.Msg.GetAgentTurnsId(),
+		HasPersonTurns:        last.hasPersonTurns,
 	})
 	if err != nil {
 		return nil, transcriptSource{}, connect.NewError(connect.CodeInternal, fmt.Errorf("read transcript: %w", err))
 	}
 	if pluginResp.GetExists() {
+		source.hasPersonTurns = pluginResp.GetHasPersonTurns()
 		return transcriptResponse(pluginResp, ""), source, nil
 	}
 	if providerSessionID == "" {
@@ -146,11 +155,15 @@ func (s *Server) readChatTranscript(ctx context.Context, req *connect.Request[pb
 			AgentSessionId:        providerSessionID,
 			MaxMessages:           req.Msg.GetMaxMessages(),
 			ShouldIncludeActivity: req.Msg.GetShouldIncludeActivity(),
+			ShouldFoldAgentTurns:  req.Msg.GetShouldFoldAgentTurns(),
+			AgentTurnsId:          req.Msg.GetAgentTurnsId(),
+			HasPersonTurns:        last.hasPersonTurns,
 		})
 		if retryErr != nil {
 			return nil, transcriptSource{}, connect.NewError(connect.CodeInternal, fmt.Errorf("read transcript by provider session id: %w", retryErr))
 		}
 		if retryResp.GetExists() {
+			source.hasPersonTurns = retryResp.GetHasPersonTurns()
 			return transcriptResponse(retryResp, ""), source, nil
 		}
 		// Provider id known but the rollout file is still absent on disk.
@@ -182,6 +195,7 @@ func transcriptResponse(pluginResp *pb.ReadTranscriptResponse, reason string) *c
 		FinalAssistantText: pluginResp.GetFinalAssistantText(),
 		Exists:             pluginResp.GetExists(),
 		Reason:             reason,
+		HasAgentTurns:      pluginResp.GetHasAgentTurns(),
 	})
 }
 

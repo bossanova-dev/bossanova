@@ -8854,8 +8854,11 @@ type GetChatTranscriptCommand struct {
 	// See GetChatTranscriptRequest.known_revision.
 	KnownRevision string `protobuf:"bytes,5,opt,name=known_revision,json=knownRevision,proto3" json:"known_revision,omitempty"`
 	MaxWaitMs     int32  `protobuf:"varint,6,opt,name=max_wait_ms,json=maxWaitMs,proto3" json:"max_wait_ms,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// See GetChatTranscriptRequest.should_fold_agent_turns and agent_turns_id.
+	ShouldFoldAgentTurns bool   `protobuf:"varint,7,opt,name=should_fold_agent_turns,json=shouldFoldAgentTurns,proto3" json:"should_fold_agent_turns,omitempty"`
+	AgentTurnsId         string `protobuf:"bytes,8,opt,name=agent_turns_id,json=agentTurnsId,proto3" json:"agent_turns_id,omitempty"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
 }
 
 func (x *GetChatTranscriptCommand) Reset() {
@@ -8928,6 +8931,20 @@ func (x *GetChatTranscriptCommand) GetMaxWaitMs() int32 {
 		return x.MaxWaitMs
 	}
 	return 0
+}
+
+func (x *GetChatTranscriptCommand) GetShouldFoldAgentTurns() bool {
+	if x != nil {
+		return x.ShouldFoldAgentTurns
+	}
+	return false
+}
+
+func (x *GetChatTranscriptCommand) GetAgentTurnsId() string {
+	if x != nil {
+		return x.AgentTurnsId
+	}
+	return ""
 }
 
 // ListChatsCommand asks the daemon for a session's chats. Replies with
@@ -10398,8 +10415,14 @@ type SendChatMessageCommand struct {
 	// daemons ignore it and refuse a blocked send; no dated API bump. See
 	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
 	ShouldHoldIfBlocked bool `protobuf:"varint,8,opt,name=should_hold_if_blocked,json=shouldHoldIfBlocked,proto3" json:"should_hold_if_blocked,omitempty"`
-	unknownFields       protoimpl.UnknownFields
-	sizeCache           protoimpl.SizeCache
+	// See SendChatMessageRequest.requester_agent_session_id and is_script.
+	// Additive fields: older daemons ignore them and take the message for a
+	// person's; no dated API bump. See
+	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+	RequesterAgentSessionId string `protobuf:"bytes,9,opt,name=requester_agent_session_id,json=requesterAgentSessionId,proto3" json:"requester_agent_session_id,omitempty"`
+	IsScript                bool   `protobuf:"varint,10,opt,name=is_script,json=isScript,proto3" json:"is_script,omitempty"`
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
 }
 
 func (x *SendChatMessageCommand) Reset() {
@@ -10484,6 +10507,20 @@ func (x *SendChatMessageCommand) GetSealedBody() *SealedBody {
 func (x *SendChatMessageCommand) GetShouldHoldIfBlocked() bool {
 	if x != nil {
 		return x.ShouldHoldIfBlocked
+	}
+	return false
+}
+
+func (x *SendChatMessageCommand) GetRequesterAgentSessionId() string {
+	if x != nil {
+		return x.RequesterAgentSessionId
+	}
+	return ""
+}
+
+func (x *SendChatMessageCommand) GetIsScript() bool {
+	if x != nil {
+		return x.IsScript
 	}
 	return false
 }
@@ -16022,7 +16059,7 @@ const file_bossanova_v1_stream_proto_rawDesc = "" +
 	"\arepo_id\x18\x01 \x01(\tR\x06repoId\x12\x14\n" +
 	"\x05query\x18\x02 \x01(\tR\x05query\x12\x1b\n" +
 	"\x06source\x18\x03 \x01(\tH\x00R\x06source\x88\x01\x01B\t\n" +
-	"\a_source\"\x85\x02\n" +
+	"\a_source\"\xe2\x02\n" +
 	"\x18GetChatTranscriptCommand\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12(\n" +
@@ -16030,7 +16067,9 @@ const file_bossanova_v1_stream_proto_rawDesc = "" +
 	"\fmax_messages\x18\x03 \x01(\x05R\vmaxMessages\x126\n" +
 	"\x17should_include_activity\x18\x04 \x01(\bR\x15shouldIncludeActivity\x12%\n" +
 	"\x0eknown_revision\x18\x05 \x01(\tR\rknownRevision\x12\x1e\n" +
-	"\vmax_wait_ms\x18\x06 \x01(\x05R\tmaxWaitMs\"1\n" +
+	"\vmax_wait_ms\x18\x06 \x01(\x05R\tmaxWaitMs\x125\n" +
+	"\x17should_fold_agent_turns\x18\a \x01(\bR\x14shouldFoldAgentTurns\x12$\n" +
+	"\x0eagent_turns_id\x18\b \x01(\tR\fagentTurnsId\"1\n" +
 	"\x10ListChatsCommand\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\"8\n" +
@@ -16169,7 +16208,7 @@ const file_bossanova_v1_stream_proto_rawDesc = "" +
 	"\x05_bodyB\a\n" +
 	"\x05_tags\"#\n" +
 	"\x11DeleteNoteCommand\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\tR\x02id\"\x94\x03\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\"\xfa\x03\n" +
 	"\x16SendChatMessageCommand\x12.\n" +
 	"\x10agent_session_id\x18\x01 \x01(\tB\x04\x90\xf4\x18\x01R\x0eagentSessionId\x12\x1e\n" +
 	"\amessage\x18\x02 \x01(\tB\x04\x90\xf4\x18\x02R\amessage\x12*\n" +
@@ -16179,7 +16218,10 @@ const file_bossanova_v1_stream_proto_rawDesc = "" +
 	"\x0eacting_user_id\x18\x06 \x01(\tB\x04\x90\xf4\x18\x01R\factingUserId\x12?\n" +
 	"\vsealed_body\x18\a \x01(\v2\x18.bossanova.v1.SealedBodyB\x04\x90\xf4\x18\x01R\n" +
 	"sealedBody\x129\n" +
-	"\x16should_hold_if_blocked\x18\b \x01(\bB\x04\x90\xf4\x18\x01R\x13shouldHoldIfBlocked\"\x87\x01\n" +
+	"\x16should_hold_if_blocked\x18\b \x01(\bB\x04\x90\xf4\x18\x01R\x13shouldHoldIfBlocked\x12A\n" +
+	"\x1arequester_agent_session_id\x18\t \x01(\tB\x04\x90\xf4\x18\x01R\x17requesterAgentSessionId\x12!\n" +
+	"\tis_script\x18\n" +
+	" \x01(\bB\x04\x90\xf4\x18\x01R\bisScript\"\x87\x01\n" +
 	"\x18WithdrawHeldReplyCommand\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12(\n" +

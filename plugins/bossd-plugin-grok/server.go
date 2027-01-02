@@ -13,8 +13,10 @@ import (
 
 	"github.com/recurser/bossalib/contract/plugin/agenterr"
 	"github.com/recurser/bossalib/contract/plugin/agentruntime"
+	"github.com/recurser/bossalib/contract/plugin/agentturns"
 	sharedplugin "github.com/recurser/bossalib/contract/plugin/plugin"
 	"github.com/recurser/bossalib/contract/plugin/plugin/hostclient"
+	"github.com/recurser/bossalib/contract/plugin/userturn"
 	"github.com/recurser/bossalib/contract/plugin/workdirs"
 	bossanovav1 "github.com/recurser/bossalib/gen/bossanova/v1"
 )
@@ -171,7 +173,7 @@ func (s *Server) GetChatTitle(_ context.Context, req *bossanovav1.GetChatTitleRe
 			title = firstUserMessage(path)
 		}
 	}
-	resp.Title = agentruntime.TruncateSummary(agentruntime.FirstLine(agentruntime.StripXMLTags(title)))
+	resp.Title = userturn.Title(title)
 	return resp, nil
 }
 
@@ -250,16 +252,18 @@ func (s *Server) ReadTranscript(_ context.Context, req *bossanovav1.ReadTranscri
 	if revision != "" && revision == req.GetKnownRevision() {
 		return &bossanovav1.ReadTranscriptResponse{Revision: revision}, nil
 	}
-	c, err := readConversation(path, req.GetWorkDir(), req.GetShouldIncludeActivity(), int(req.GetMaxMessages()))
+	c, err := readConversation(path, req.GetWorkDir(), req.GetShouldIncludeActivity(), 0)
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "read transcript: %v", err)
 	}
+	read := agentturns.Answer(c.messages, req)
 	return &bossanovav1.ReadTranscriptResponse{
-		Messages:             c.messages,
+		Messages:             read.Messages,
 		FinalAssistantText:   c.finalAssistant,
 		Exists:               true,
 		LastTurnErrorMessage: c.turnError,
 		Revision:             revision,
+		HasAgentTurns:        read.HasAgentTurns, HasPersonTurns: read.HasPersonTurns,
 	}, nil
 }
 

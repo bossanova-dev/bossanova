@@ -919,7 +919,7 @@ func TestDispatch_SendChatMessage(t *testing.T) {
 		CommandId: "sm1",
 		Cmd: &pb.OrchestratorCommand_SendChatMessage{SendChatMessage: &pb.SendChatMessageCommand{
 			AgentSessionId: "agent-1", Message: "hello", WakeIfAsleep: true, Submit: true,
-			AttachmentUploadIds: []string{"up-1"}, ActingUserId: "user-1", ShouldHoldIfBlocked: true,
+			AttachmentUploadIds: []string{"up-1"}, ActingUserId: "user-1", ShouldHoldIfBlocked: true, RequesterAgentSessionId: "agent-9", IsScript: true,
 		}},
 	}, out); ev != nil {
 		t.Fatalf("expected nil synchronous result for async command, got %+v", ev)
@@ -934,7 +934,8 @@ func TestDispatch_SendChatMessage(t *testing.T) {
 	if sm == nil || !sm.GetDelivered() || sm.GetTmuxSessionName() != "boss-x" {
 		t.Fatalf("unexpected send payload: %+v", sm)
 	}
-	if fake.sendAgentID != "agent-1" || fake.sendMessage != "hello" || !fake.sendSubmit || len(fake.sendOptions.UploadIDs) != 1 || fake.sendOptions.UploadIDs[0] != "up-1" || fake.sendOptions.ActingUserID != "user-1" || !fake.sendOptions.ShouldHoldIfBlocked {
+	if fake.sendAgentID != "agent-1" || fake.sendMessage != "hello" || !fake.sendSubmit || len(fake.sendOptions.UploadIDs) != 1 || fake.sendOptions.UploadIDs[0] != "up-1" || fake.sendOptions.ActingUserID != "user-1" || !fake.sendOptions.ShouldHoldIfBlocked ||
+		fake.sendOptions.RequesterChatID != "agent-9" || !fake.sendOptions.IsScript {
 		t.Fatalf("send fields not forwarded: agent=%q msg=%q submit=%v options=%+v", fake.sendAgentID, fake.sendMessage, fake.sendSubmit, fake.sendOptions)
 	}
 }

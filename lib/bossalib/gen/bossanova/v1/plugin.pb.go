@@ -5008,8 +5008,14 @@ type ReadTranscriptRequest struct {
 	// known_revision is the revision of the last answer to this same request. The
 	// plugin answers with nothing but the same revision while it still holds.
 	KnownRevision string `protobuf:"bytes,5,opt,name=known_revision,json=knownRevision,proto3" json:"known_revision,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// See GetChatTranscriptRequest.should_fold_agent_turns and agent_turns_id.
+	ShouldFoldAgentTurns bool   `protobuf:"varint,6,opt,name=should_fold_agent_turns,json=shouldFoldAgentTurns,proto3" json:"should_fold_agent_turns,omitempty"`
+	AgentTurnsId         string `protobuf:"bytes,7,opt,name=agent_turns_id,json=agentTurnsId,proto3" json:"agent_turns_id,omitempty"`
+	// has_person_turns says that the person wrote in a part of this chat that
+	// another agent recorded, so this part folds even if they wrote nothing in it.
+	HasPersonTurns bool `protobuf:"varint,8,opt,name=has_person_turns,json=hasPersonTurns,proto3" json:"has_person_turns,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *ReadTranscriptRequest) Reset() {
@@ -5077,6 +5083,27 @@ func (x *ReadTranscriptRequest) GetKnownRevision() string {
 	return ""
 }
 
+func (x *ReadTranscriptRequest) GetShouldFoldAgentTurns() bool {
+	if x != nil {
+		return x.ShouldFoldAgentTurns
+	}
+	return false
+}
+
+func (x *ReadTranscriptRequest) GetAgentTurnsId() string {
+	if x != nil {
+		return x.AgentTurnsId
+	}
+	return ""
+}
+
+func (x *ReadTranscriptRequest) GetHasPersonTurns() bool {
+	if x != nil {
+		return x.HasPersonTurns
+	}
+	return false
+}
+
 type ReadTranscriptResponse struct {
 	state              protoimpl.MessageState `protogen:"open.v1"`
 	Messages           []*ChatMessage         `protobuf:"bytes,1,rep,name=messages,proto3" json:"messages,omitempty"`
@@ -5086,9 +5113,13 @@ type ReadTranscriptResponse struct {
 	LastTurnErrorMessage string `protobuf:"bytes,4,opt,name=last_turn_error_message,json=lastTurnErrorMessage,proto3" json:"last_turn_error_message,omitempty"`
 	// revision changes whenever the transcript may have. Empty when the plugin
 	// cannot tell without reading it.
-	Revision      string `protobuf:"bytes,5,opt,name=revision,proto3" json:"revision,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Revision string `protobuf:"bytes,5,opt,name=revision,proto3" json:"revision,omitempty"`
+	// See GetChatTranscriptResponse.has_agent_turns.
+	HasAgentTurns bool `protobuf:"varint,6,opt,name=has_agent_turns,json=hasAgentTurns,proto3" json:"has_agent_turns,omitempty"`
+	// has_person_turns says that the person wrote here after the first message.
+	HasPersonTurns bool `protobuf:"varint,7,opt,name=has_person_turns,json=hasPersonTurns,proto3" json:"has_person_turns,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *ReadTranscriptResponse) Reset() {
@@ -5154,6 +5185,20 @@ func (x *ReadTranscriptResponse) GetRevision() string {
 		return x.Revision
 	}
 	return ""
+}
+
+func (x *ReadTranscriptResponse) GetHasAgentTurns() bool {
+	if x != nil {
+		return x.HasAgentTurns
+	}
+	return false
+}
+
+func (x *ReadTranscriptResponse) GetHasPersonTurns() bool {
+	if x != nil {
+		return x.HasPersonTurns
+	}
+	return false
 }
 
 type ProbeProgressLivenessRequest struct {
@@ -7417,19 +7462,24 @@ const file_bossanova_v1_plugin_proto_rawDesc = "" +
 	"\x10mention_until_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\x0ementionUntilAt\"q\n" +
 	"\x18TranscriptExistsResponse\x12\x16\n" +
 	"\x06exists\x18\x01 \x01(\bR\x06exists\x12=\n" +
-	"\fmentioned_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\vmentionedAt\"\xde\x01\n" +
+	"\fmentioned_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\vmentionedAt\"\xe5\x02\n" +
 	"\x15ReadTranscriptRequest\x12\x19\n" +
 	"\bwork_dir\x18\x01 \x01(\tR\aworkDir\x12(\n" +
 	"\x10agent_session_id\x18\x02 \x01(\tR\x0eagentSessionId\x12!\n" +
 	"\fmax_messages\x18\x03 \x01(\x05R\vmaxMessages\x126\n" +
 	"\x17should_include_activity\x18\x04 \x01(\bR\x15shouldIncludeActivity\x12%\n" +
-	"\x0eknown_revision\x18\x05 \x01(\tR\rknownRevision\"\xec\x01\n" +
+	"\x0eknown_revision\x18\x05 \x01(\tR\rknownRevision\x125\n" +
+	"\x17should_fold_agent_turns\x18\x06 \x01(\bR\x14shouldFoldAgentTurns\x12$\n" +
+	"\x0eagent_turns_id\x18\a \x01(\tR\fagentTurnsId\x12(\n" +
+	"\x10has_person_turns\x18\b \x01(\bR\x0ehasPersonTurns\"\xbe\x02\n" +
 	"\x16ReadTranscriptResponse\x125\n" +
 	"\bmessages\x18\x01 \x03(\v2\x19.bossanova.v1.ChatMessageR\bmessages\x120\n" +
 	"\x14final_assistant_text\x18\x02 \x01(\tR\x12finalAssistantText\x12\x16\n" +
 	"\x06exists\x18\x03 \x01(\bR\x06exists\x125\n" +
 	"\x17last_turn_error_message\x18\x04 \x01(\tR\x14lastTurnErrorMessage\x12\x1a\n" +
-	"\brevision\x18\x05 \x01(\tR\brevision\"c\n" +
+	"\brevision\x18\x05 \x01(\tR\brevision\x12&\n" +
+	"\x0fhas_agent_turns\x18\x06 \x01(\bR\rhasAgentTurns\x12(\n" +
+	"\x10has_person_turns\x18\a \x01(\bR\x0ehasPersonTurns\"c\n" +
 	"\x1cProbeProgressLivenessRequest\x12\x19\n" +
 	"\bwork_dir\x18\x01 \x01(\tR\aworkDir\x12(\n" +
 	"\x10agent_session_id\x18\x02 \x01(\tR\x0eagentSessionId\"\x8f\x02\n" +

@@ -150,6 +150,42 @@ func TestGetChatTranscript_JoinsEveryAgentsPart_Chat_AC560406(t *testing.T) {
 	}
 }
 
+// Each agent folds its own part, so what the daemon knows of the whole chat has
+// to reach them: that the person wrote in it, and that agents did.
+func TestGetChatTranscript_FoldsAcrossAHandover_Chat_AC572302(t *testing.T) {
+	s, _ := newContinueServer(t)
+	claude, _ := s.agentClients.Lookup("claude")
+	codex, _ := s.agentClients.Lookup("codex")
+	codex.(*transcriptAgentClient).resp.HasAgentTurns, codex.(*transcriptAgentClient).resp.HasPersonTurns = true, true
+	resp, err := s.GetChatTranscript(t.Context(), connect.NewRequest(&pb.GetChatTranscriptRequest{
+		AgentSessionId: "agent-1", MaxMessages: 1, ShouldIncludeActivity: true, ShouldFoldAgentTurns: true,
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !resp.Msg.GetHasAgentTurns() {
+		t.Error("the answer does not say that agents wrote before the handover")
+	}
+	if last := claude.(*transcriptAgentClient).lastReq; !last.GetHasPersonTurns() {
+		t.Errorf("the new agent was asked %v, want it told that the person wrote", last)
+	}
+}
+
+func TestGetChatTranscript_OpensAnEarlierAgentsStretchToItsLimit_Chat_AC572302(t *testing.T) {
+	s, _ := newContinueServer(t)
+	claude, _ := s.agentClients.Lookup("claude")
+	claude.(*transcriptAgentClient).resp = &pb.ReadTranscriptResponse{Exists: true}
+	resp, err := s.GetChatTranscript(t.Context(), connect.NewRequest(&pb.GetChatTranscriptRequest{
+		AgentSessionId: "agent-1", MaxMessages: 1, ShouldIncludeActivity: true, AgentTurnsId: "t1",
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := resp.Msg.GetMessages(); len(got) != 1 || got[0].GetText() != "The coupon works" {
+		t.Errorf("messages = %v, want the newest of Codex's", got)
+	}
+}
+
 func TestBriefing_SaysWhereTheWorkStands_Chat_AC560407(t *testing.T) {
 	s, _ := newContinueServer(t)
 	text, facts := s.briefing(t.Context(), session.ContinueChatParams{SessionID: "s1", AgentSessionID: "agent-1"}, false)

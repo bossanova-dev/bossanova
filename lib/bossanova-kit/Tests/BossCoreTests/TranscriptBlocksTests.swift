@@ -17,6 +17,8 @@ import Testing
       case .work(_, let rows, _): "work \(rows.count)"
       case .event(_, _, let actor, let t, _, _): "event \(actor) \(t)"
       case .handover(_, let h, _): "handover \(h.to)"
+      case .sent(_, let messages): "sent \(messages.map { "\($0.from): \($0.text)" })"
+      case .agents(_, let turns, _, _): "agents \(turns.messageCount)"
       }
     }
   }
@@ -45,6 +47,71 @@ import Testing
     ]
     let blocks = TranscriptFolding.blocks(messages, role: .person)
     #expect(kinds(blocks) == ["user Fix it", "comment On it.", "work 1", "comment Found it.", "work 1", "prose Done."])
+  }
+
+  @Test("What other agents sent gathers over the work, and a stretch between agents is one box @chat.AC572501")
+  func whatOtherAgentsSentIsApart() {
+    func sent(_ id: Int, _ name: String, _ text: String, at: String) -> ChatMessage {
+      ChatMessage(id: id, role: .user, text: text, timestamp: at, kind: "text", sender: ChatSender(name: name))
+    }
+    let messages = [
+      m(0, .user, "Is it out?", at: "2026-11-30T10:00:00Z"),
+      m(1, .tool, "Ran", at: "2026-11-30T10:01:00Z", kind: "step", verb: "Ran"),
+      sent(2, "Builder", "Done.", at: "2026-11-30T10:02:00Z"),
+      m(3, .tool, "Ran", at: "2026-11-30T10:03:00Z", kind: "step", verb: "Ran"),
+      sent(4, "", "Also done.", at: "2026-11-30T10:04:00Z"),
+      m(5, .assistant, "Yes, since ten.", at: "2026-11-30T10:05:00Z"),
+      ChatMessage(
+        id: 6, role: .assistant, text: "", timestamp: "2026-11-30T10:06:00Z", kind: "agents",
+        agentTurns: AgentTurns(id: "a", messageCount: 212, senderCount: 14, endedAt: "2026-11-30T12:00:00Z", lastText: "All merged.")),
+    ]
+    let blocks = TranscriptFolding.blocks(messages, role: .person)
+    #expect(
+      kinds(blocks) == [
+        "user Is it out?", #"sent ["Builder: Done.", "Another agent: Also done."]"#, "work 2", "prose Yes, since ten.", "agents 212",
+      ])
+    #expect(TranscriptFolding.turns(blocks).map(\.text) == ["Is it out?"])
+    #expect(TranscriptFolding.newestNews(blocks) == TranscriptFolding.time("2026-11-30T12:00:00Z"))
+    #expect(AgentTurns.label(messages: 212, senders: 14) == "212 messages from 14 other agents")
+  }
+
+  @Test("What another agent sends after a reply begins a turn @chat.AC572501")
+  func anotherAgentsMessageBeginsATurn() {
+    let messages = [
+      m(0, .assistant, "Ready.", at: "2026-11-30T09:00:00Z"),
+      ChatMessage(
+        id: 1, role: .user, text: "Green.", timestamp: "2026-11-30T12:00:00Z", kind: "text", sender: ChatSender(name: "Checks")),
+      m(2, .tool, "Ran", at: "2026-11-30T12:01:00Z", kind: "step", verb: "Ran"),
+      m(3, .assistant, "Pushed.", at: "2026-11-30T12:02:00Z"),
+    ]
+    let blocks = TranscriptFolding.blocks(messages, role: .person)
+    #expect(kinds(blocks) == ["prose Ready.", #"sent ["Checks: Green."]"#, "work 1", "prose Pushed."])
+    guard case .work(_, _, let startedAt) = blocks[2] else { return }
+    #expect(startedAt == TranscriptFolding.time("2026-11-30T12:00:00Z"))
+  }
+
+  @Test("Only what the person said goes again after a sign-in @chat.AC572501")
+  func anotherAgentsMessageIsNotSentAgain() {
+    let signedOut = TranscriptBlock.prose(key: "e", text: SignedOutAgent.words, isComment: false)
+    let asked = TranscriptBlock.user(key: "a", text: "Do X")
+    let sent = TranscriptBlock.sent(key: "c", [])
+    #expect(SignedOutAgent.unanswered([asked, sent, signedOut]) == "Do X")
+    #expect(SignedOutAgent.unanswered([asked, .prose(key: "b", text: "Done.", isComment: false), sent, signedOut]) == nil)
+  }
+
+  @Test("A jump goes to the person's own message before or after what is on screen @chat.AC572502")
+  func aJumpGoesToTheNextOwnMessage() {
+    let own = ["a", "b", "c"]
+    func go(_ isNext: Bool, last: String? = nil, _ places: [String: Double], isAtEnd: Bool = false) -> OwnMessageStep? {
+      OwnMessageStep.from(last: last, own: own, places: places, isAtEnd: isAtEnd, isNext: isNext)
+    }
+    #expect(go(false, ["c": 300], isAtEnd: true) == .message("c"), "from the end, the last")
+    #expect(go(false, last: "c", ["c": 300], isAtEnd: true) == .message("b"), "then the one before it")
+    #expect(go(false, ["b": -50, "c": 300]) == .message("b"))
+    #expect(go(false, ["b": 50, "c": 300]) == .message("a"), "one not drawn yet is over the page")
+    #expect(go(true, ["b": -50, "c": 300]) == .message("c"))
+    #expect(go(true, last: "c", ["c": 300]) == .end)
+    #expect(OwnMessageStep.from(last: nil, own: [], places: [:], isAtEnd: true, isNext: false) == nil)
   }
 
   @Test("A fold says what it holds @chat.AC569801")

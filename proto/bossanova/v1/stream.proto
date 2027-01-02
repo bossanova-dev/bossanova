@@ -1588,6 +1588,9 @@ message GetChatTranscriptCommand {
   // See GetChatTranscriptRequest.known_revision.
   string known_revision = 5;
   int32 max_wait_ms = 6;
+  // See GetChatTranscriptRequest.should_fold_agent_turns and agent_turns_id.
+  bool should_fold_agent_turns = 7;
+  string agent_turns_id = 8;
 }
 
 // ListChatsCommand asks the daemon for a session's chats. Replies with
@@ -1814,6 +1817,12 @@ message SendChatMessageCommand {
   // daemons ignore it and refuse a blocked send; no dated API bump. See
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
   bool should_hold_if_blocked = 8 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // See SendChatMessageRequest.requester_agent_session_id and is_script.
+  // Additive fields: older daemons ignore them and take the message for a
+  // person's; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  string requester_agent_session_id = 9 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  bool is_script = 10 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 // WithdrawHeldReplyCommand takes back a reply the daemon holds for a chat; see

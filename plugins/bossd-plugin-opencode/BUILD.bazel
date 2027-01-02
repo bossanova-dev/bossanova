@@ -25,6 +25,7 @@ go_library(
     deps = [
         "//lib/bossalib/contract/plugin/agenterr",
         "//lib/bossalib/contract/plugin/agentruntime",
+        "//lib/bossalib/contract/plugin/agentturns",
         "//lib/bossalib/contract/plugin/loginshell",
         "//lib/bossalib/contract/plugin/plugin",
         "//lib/bossalib/contract/plugin/plugin/hostclient",

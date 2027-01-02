@@ -1986,6 +1986,13 @@ message GetChatTranscriptRequest {
   // answer carried a revision, as with can_hold_replies.
   string known_revision = 5;
   int32 max_wait_ms = 6;
+  // should_fold_agent_turns asks for each stretch between agents as one entry
+  // (ChatMessage kind "agents"), so the newest max_messages reach further back.
+  // A signing client sets either field only after an answer said
+  // has_agent_turns, as with known_revision.
+  bool should_fold_agent_turns = 7;
+  // agent_turns_id asks for the messages of one such stretch instead.
+  string agent_turns_id = 8;
 }
 message GetChatTranscriptResponse {
   repeated ChatMessage messages = 1 [(bossanova.v1.seal) = SEAL_PART_BODY];
@@ -2034,6 +2041,12 @@ message GetChatTranscriptResponse {
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
   repeated ChatAgentOption agent_options = 11 [(bossanova.v1.seal) = SEAL_PART_BODY];
   ChatAgentLimit agent_limit = 12 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  // The chat has messages from other agents, and the caller may set
+  // should_fold_agent_turns and agent_turns_id. Copied field by field, so it is
+  // false unless both the daemon and bosso know those. Additive field: older
+  // clients ignore it; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  bool has_agent_turns = 13 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 // HeldReplyState is where a held reply stands. Only WAITING replies are sent
@@ -2217,6 +2230,9 @@ message SendChatMessageRequest {
   // false. Additive: a caller that leaves it unset keeps the refusal, and a
   // daemon older than the field ignores it and refuses.
   bool should_hold_if_blocked = 9;
+  // is_script says that no person sent this, when requester_agent_session_id
+  // is not known: the caller runs without a terminal. The message then says so.
+  bool is_script = 10;
 }
 message SendChatMessageResponse {
   string tmux_session_name = 1;

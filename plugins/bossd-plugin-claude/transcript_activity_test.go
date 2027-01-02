@@ -34,8 +34,20 @@ func say(role, kind, text, at string) *bossanovav1.ChatMessage {
 	return &bossanovav1.ChatMessage{Role: role, Kind: kind, Text: text, Timestamp: at}
 }
 
+func newest(most int32) *bossanovav1.ReadTranscriptRequest {
+	return &bossanovav1.ReadTranscriptRequest{WorkDir: activityWorkDir, MaxMessages: most}
+}
+
+func readNewest(path string, most int32) ([]*bossanovav1.ChatMessage, string, bool, error) {
+	return parts(readActivity(path, newest(most)))
+}
+
+func parts(read transcriptRead, err error) ([]*bossanovav1.ChatMessage, string, bool, error) {
+	return read.Messages, read.final, read.exists, err
+}
+
 func TestReadActivityStructuresTheConversation(t *testing.T) {
-	got, final, exists, err := readActivity(filepath.Join("testdata", "activity.jsonl"), activityWorkDir, 0)
+	got, final, exists, err := readNewest(filepath.Join("testdata", "activity.jsonl"), 0)
 	if err != nil || !exists {
 		t.Fatalf("readActivity: exists=%v err=%v", exists, err)
 	}
@@ -78,7 +90,7 @@ func TestReadActivityStructuresTheConversation(t *testing.T) {
 
 // No user turn carries harness XML: every wrapper is either classified or dropped.
 func TestReadActivityNeverShowsHarnessXMLAsUserText(t *testing.T) {
-	got, _, _, err := readActivity(filepath.Join("testdata", "activity.jsonl"), activityWorkDir, 0)
+	got, _, _, err := readNewest(filepath.Join("testdata", "activity.jsonl"), 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +105,7 @@ func TestReadActivityNeverShowsHarnessXMLAsUserText(t *testing.T) {
 }
 
 func TestReadActivityTailKeepsTheNewest(t *testing.T) {
-	got, final, _, err := readActivity(filepath.Join("testdata", "activity.jsonl"), activityWorkDir, 2)
+	got, final, _, err := readNewest(filepath.Join("testdata", "activity.jsonl"), 2)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -170,7 +182,7 @@ func TestReadActivityUnquotesThePathInALongMessage_Chat_AC556502(t *testing.T) {
 	if err := os.WriteFile(path, []byte(lines), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	got, _, _, err := readActivity(path, activityWorkDir, 0)
+	got, _, _, err := readNewest(path, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -184,7 +196,7 @@ func TestReadActivityUnquotesThePathInALongMessage_Chat_AC556502(t *testing.T) {
 // user line. A person's shows as theirs where it arrived; a background task's
 // notice never does.
 func TestReadActivityShowsMessagesQueuedMidTurn(t *testing.T) {
-	got, _, _, err := readActivity(filepath.Join("testdata", "queued.jsonl"), activityWorkDir, 0)
+	got, _, _, err := readNewest(filepath.Join("testdata", "queued.jsonl"), 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -224,7 +236,7 @@ func TestReadActivityShowsAPictureQueuedMidTurn(t *testing.T) {
 	if err := os.WriteFile(path, []byte(lines), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	got, _, _, err := readActivity(path, activityWorkDir, 0)
+	got, _, _, err := readNewest(path, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -239,7 +251,7 @@ func TestReadActivityShowsAPictureQueuedMidTurn(t *testing.T) {
 // record with no PR number, then A again: six records, and a link shows only
 // when the PR changes from the one last shown.
 func TestReadActivityShowsALinkOnlyWhenThePRChanges_Chat_AC277101(t *testing.T) {
-	got, _, _, err := readActivity(filepath.Join("testdata", "pr_links.jsonl"), activityWorkDir, 0)
+	got, _, _, err := readNewest(filepath.Join("testdata", "pr_links.jsonl"), 0)
 	if err != nil {
 		t.Fatal(err)
 	}

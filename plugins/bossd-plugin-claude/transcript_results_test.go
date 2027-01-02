@@ -64,7 +64,7 @@ func TestResultSummaryReadsOnlyWhatTheRecordStates(t *testing.T) {
 // testdata/results.jsonl pairs tool calls with result lines in Claude Code's
 // shape, including one line that carries two results under one record.
 func TestReadActivitySetsStepResults(t *testing.T) {
-	got, _, _, err := readActivity(filepath.Join("testdata", "results.jsonl"), activityWorkDir, 0)
+	got, _, _, err := readNewest(filepath.Join("testdata", "results.jsonl"), 0)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -234,6 +234,8 @@ public enum ViewerCommand {
     arm.shouldIncludeActivity = request.shouldIncludeActivity
     arm.knownRevision = request.knownRevision
     arm.maxWaitMs = request.maxWaitMs
+    arm.shouldFoldAgentTurns = request.shouldFoldAgentTurns
+    arm.agentTurnsID = request.agentTurnsID
     var command = Bossanova_V1_OrchestratorCommand()
     command.getChatTranscript = arm
     return command

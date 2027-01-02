@@ -1,4 +1,4 @@
-.PHONY: build build-all build-docs build-drift-check build-mcp plugins plugins-all macos-project macos-build macos-dev macos-tokens macos-design-world macos-parity macos-test macos-snapshots macos-ui-test macos-screens macos-icons bossanova-kit-ios ios-project ios-build ios-test
+.PHONY: build build-all build-docs build-drift-check build-mcp plugins plugins-all macos-project macos-build macos-dev macos-tokens macos-design-world macos-parity macos-test macos-snapshots macos-ui-test macos-screens macos-icons bossanova-kit-ios ios-project ios-build ios-test ios-store-captures ios-store-pictures ios-store-upload
 
 ## build-drift-check: Fail if committed BUILD.bazel files drift from gazelle, or if
 ## scripts/bazel/binary-inventory.json / ledger.json no longer match the live graph.
@@ -211,6 +211,23 @@ ios-build: ios-project
 ## ios-test: Run the iPhone app's tests on the simulator named by IOS_SIMULATOR
 ios-test: ios-project
 	$(IOS_XCODEBUILD) -destination 'platform=iOS Simulator,name=$(IOS_SIMULATOR)' ARCHS=arm64 test
+
+IOS_STORE = services/ios/tools/store-screenshots
+
+## ios-store-captures: Take the captures the App Store pictures are made from, on simulators of its own
+ios-store-captures: ios-build
+	node $(IOS_STORE)/review/build.mjs $(IOS_STORE)/captures/review
+	$(IOS_STORE)/capture.sh $(IOS_STORE)/captures/review $(IOS_STORE)/captures
+
+## ios-store-pictures: Draw the App Store pictures from the captures, and check them and the listing
+ios-store-pictures:
+	node $(IOS_STORE)/compose.mjs
+	node $(IOS_STORE)/check.mjs
+
+## ios-store-upload: Fill in the next App Store version with the words and pictures; VERSION=1.254.0 [BUILD=22489]
+ios-store-upload:
+	node $(IOS_STORE)/check.mjs
+	node $(IOS_STORE)/upload.mjs --version "$(VERSION)" $(if $(BUILD),--build "$(BUILD)")
 
 ## bossanova-kit-ios: Build the shared Swift package for iOS, which it must always support
 IOS_SDK = $(shell xcrun --sdk iphoneos --show-sdk-path 2>/dev/null)

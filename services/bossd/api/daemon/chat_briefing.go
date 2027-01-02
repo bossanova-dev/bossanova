@@ -208,6 +208,9 @@ func briefTalk(messages []*pb.ChatMessage, from string) (fact, body string) {
 		if who == "" || (m.GetKind() != "text" && m.GetKind() != "command" && m.GetKind() != "question") || strings.TrimSpace(m.GetText()) == "" {
 			continue
 		}
+		if m.GetSender() != nil {
+			who = "Another agent"
+		}
 		text := clipMiddle(m.GetText(), briefMessageBytes)
 		if len(quoted) == briefMessages || bytes+len(text) > briefTalkBytes {
 			isAll = false

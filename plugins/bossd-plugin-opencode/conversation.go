@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/recurser/bossalib/contract/plugin/agentturns"
 	"github.com/recurser/bossalib/contract/plugin/userturn"
 	bossanovav1 "github.com/recurser/bossalib/gen/bossanova/v1"
 )
@@ -152,7 +153,7 @@ func (c *conversation) addUser(t turnParts) {
 		if c.isDetailed && turn.Kind == userturn.Command {
 			kind = "command"
 		}
-		c.push(&bossanovav1.ChatMessage{Role: "user", Kind: kind, Text: turn.Text, Timestamp: at})
+		c.push(&bossanovav1.ChatMessage{Role: "user", Kind: kind, Text: turn.Text, Timestamp: at, Sender: agentturns.SenderOf(turn)})
 	case userturn.Event:
 		c.event(at, turn.Event)
 	case userturn.Harness:

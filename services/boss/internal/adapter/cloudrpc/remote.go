@@ -644,10 +644,10 @@ func (c *RemoteClient) SendChatMessage(ctx context.Context, req *pb.SendChatMess
 		AgentSessionId: req.GetAgentSessionId(),
 		Message:        req.GetMessage(),
 		WakeIfAsleep:   req.GetWakeIfAsleep(),
-		// Carry the BOS-242 submit intent through the proxy; always set it
-		// (present) so an explicit --submit=false (prefill) survives rather than
-		// being defaulted to submit=true server-side.
+		// Always set, so that an explicit --submit=false (prefill, BOS-242) is not
+		// taken for an omitted one, which bosso defaults to true.
 		Submit: proto.Bool(req.GetSubmit()), ShouldHoldIfBlocked: req.GetShouldHoldIfBlocked(),
+		RequesterAgentSessionId: req.GetRequesterAgentSessionId(), IsScript: req.GetIsScript(),
 	}))
 	if err != nil {
 		return nil, rpcerror.WrapError(err)

@@ -24,6 +24,7 @@ public struct CloudBackend: BossBackend {
   let auth: CloudAuth
   var presence = MachinePresence()
   private(set) var heldSessions = HeldSessions()
+  private(set) var sharedChats = SharedChats()
   private(set) var awaitedNames = AwaitedNames()
   /// When a read was answered; a test sets it.
   var now: @Sendable () -> Date = { Date() }
@@ -405,17 +406,25 @@ public struct CloudBackend: BossBackend {
   }
 
   public func transcript(sessionID: String, chatID: String, after last: TranscriptPage?) async throws -> TranscriptPage {
-    try await transcript(sessionID: sessionID, chatID: chatID, limit: Transcript.readLimit, after: last)
+    try await sharedChats.read(chatID, after: last) {
+      try await transcript(sessionID: sessionID, chatID: chatID, limit: Transcript.readLimit, after: $0, isFolded: $1)
+    }
+  }
+
+  public func agentTurns(sessionID: String, chatID: String, id: String) async throws -> Transcript {
+    try await transcript(sessionID: sessionID, chatID: chatID, limit: Transcript.readLimit, after: nil, agentTurnsID: id).transcript
   }
 
   private func transcript(
-    sessionID: String, chatID: String, limit: Int, after last: TranscriptPage?
+    sessionID: String, chatID: String, limit: Int, after last: TranscriptPage?, isFolded: Bool = false, agentTurnsID: String = ""
   ) async throws -> TranscriptPage {
     var req = Bossanova_V1_ProxyGetChatTranscriptRequest()
     req.sessionID = sessionID
     req.agentSessionID = chatID
     req.maxMessages = Int32(limit)
     req.shouldIncludeActivity = true
+    req.shouldFoldAgentTurns = isFolded
+    req.agentTurnsID = agentTurnsID
     // Both are signed, and a server that does not know them refuses the signature, so they go only
     // to one that has named an answer.
     if let last, !last.revision.isEmpty {

@@ -57,6 +57,24 @@ import Testing
       #expect(try mac.statement(of: request).command == ViewerCommand.getChatTranscript(sent))
     }
   }
+
+  @Test("A chat that agents write in is read again folded, and a stretch by its name @chat.AC572501")
+  func aSharedChatIsReadFolded() async throws {
+    var shared = answer(["a"], revision: "r1")
+    shared.hasAgentTurns_p = true
+    let mac = try SignedMac(responses: ["ProxyGetChatTranscript": try shared.serializedData()])
+    let first = try await mac.backend.transcript(sessionID: "sess_1", chatID: "chat_1", after: nil)
+    _ = try await mac.backend.transcript(sessionID: "sess_1", chatID: "chat_1", after: first)
+    _ = try await mac.backend.agentTurns(sessionID: "sess_1", chatID: "chat_1", id: "stretch")
+    let requests = mac.requests("ProxyGetChatTranscript")
+    let sent = try requests.map { try mac.sent(Bossanova_V1_ProxyGetChatTranscriptRequest.self, $0) }
+    #expect(sent.map(\.shouldFoldAgentTurns) == [false, true, true, false])
+    #expect(sent.map(\.knownRevision) == ["", "", "r1", ""], "the folded read does not build on the plain one")
+    #expect(sent.map(\.agentTurnsID) == ["", "", "", "stretch"])
+    for (request, sent) in zip(requests, sent) {
+      #expect(try mac.statement(of: request).command == ViewerCommand.getChatTranscript(sent))
+    }
+  }
 }
 
 private struct Page: Sendable {

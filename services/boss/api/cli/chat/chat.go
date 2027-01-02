@@ -16,6 +16,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/recurser/boss/internal/domain/rpcerr"
 	"github.com/spf13/cobra"
+	"golang.org/x/term"
 
 	"github.com/recurser/bossalib/contract/daemon/chatdelivery"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
@@ -168,10 +169,13 @@ func chatSend(ctx context.Context, c chatSendClient, cmd *cobra.Command, chatID,
 	// an existing caller that never passes it keeps today's wake-then-deliver
 	// behaviour.
 	wake, _ := cmd.Flags().GetBool("wake-if-asleep")
+	requester := os.Getenv("BOSS_AGENT_SESSION_ID")
 	resp, err := c.SendChatMessage(ctx, &pb.SendChatMessageRequest{
 		// Names the agent chat this runs in, so its message is not taken for a
-		// person's reply.
-		RequesterAgentSessionId: os.Getenv("BOSS_AGENT_SESSION_ID"),
+		// person's reply. A script can outlive that chat's environment, and then
+		// says at least that no person is at a terminal here.
+		RequesterAgentSessionId: requester,
+		IsScript:                requester == "" && !term.IsTerminal(int(os.Stdin.Fd())), // #nosec G115 -- a file descriptor fits an int
 		AgentSessionId:          target.AgentSessionID,
 		Message:                 message,
 		WakeIfAsleep:            wake,

@@ -361,13 +361,17 @@ func TestRemoteClient_SendChatMessage_PropagatesSubmit(t *testing.T) {
 
 	for _, submit := range []bool{true, false} {
 		if _, err := c.SendChatMessage(context.Background(), &pb.SendChatMessageRequest{
-			AgentSessionId: "agent-9",
-			Message:        "hello",
-			Submit:         submit,
+			AgentSessionId:          "agent-9",
+			Message:                 "hello",
+			Submit:                  submit,
+			RequesterAgentSessionId: "agent-3", IsScript: true,
 		}); err != nil {
 			t.Fatalf("SendChatMessage(submit=%v): %v", submit, err)
 		}
 		got := fake.sendReq
+		if got.GetRequesterAgentSessionId() != "agent-3" || !got.GetIsScript() {
+			t.Fatalf("the sender is not forwarded: %v", got)
+		}
 		if got.Submit == nil {
 			t.Fatalf("submit=%v: expected submit set (present), got nil", submit)
 		}

@@ -9,8 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/recurser/bossalib/contract/plugin/agentruntime"
+	"github.com/recurser/bossalib/contract/plugin/agentturns"
 	"github.com/recurser/bossalib/contract/plugin/jsonlscan"
+	"github.com/recurser/bossalib/contract/plugin/userturn"
 	bossanovav1 "github.com/recurser/bossalib/gen/bossanova/v1"
 )
 
@@ -111,7 +112,11 @@ func transcriptMessages(steps []transcriptStep, maxMessages int) (msgs []*bossan
 	for _, step := range steps {
 		switch step.kind() {
 		case stepUser:
-			msgs = append(msgs, &bossanovav1.ChatMessage{Role: "user", Text: step.userRequest(), Timestamp: step.CreatedAt, Kind: "text"})
+			said := &bossanovav1.ChatMessage{Role: "user", Text: step.userRequest(), Timestamp: step.CreatedAt, Kind: "text"}
+			if turn := userturn.Classify(said.GetText()); turn.Sender != nil {
+				said.Text, said.Sender = turn.Text, agentturns.SenderOf(turn)
+			}
+			msgs = append(msgs, said)
 		case stepAssistantText:
 			text := strings.TrimSpace(step.Content)
 			msgs = append(msgs, &bossanovav1.ChatMessage{Role: "assistant", Text: text, Timestamp: step.CreatedAt, Kind: "text"})
@@ -198,7 +203,7 @@ func firstUserAt(steps []transcriptStep) (time.Time, bool) {
 }
 
 func chatTitleFromRequest(request string) string {
-	return agentruntime.TruncateSummary(agentruntime.FirstLine(agentruntime.StripXMLTags(request)))
+	return userturn.Title(request)
 }
 
 const progressTailBytes = 64 * 1024

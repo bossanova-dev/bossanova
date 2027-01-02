@@ -2894,6 +2894,11 @@ public nonisolated struct Bossanova_V1_ProxyGetChatTranscriptRequest: Sendable {
 
   public var maxWaitMs: Int32 = 0
 
+  /// See GetChatTranscriptRequest.should_fold_agent_turns and agent_turns_id.
+  public var shouldFoldAgentTurns: Bool = false
+
+  public var agentTurnsID: String = String()
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -2996,6 +3001,16 @@ public nonisolated struct Bossanova_V1_ProxyGetChatTranscriptResponse: @unchecke
   /// Clears the value of `agentLimit`. Subsequent reads from it will return its default value.
   public mutating func clearAgentLimit() {_uniqueStorage()._agentLimit = nil}
 
+  /// The chat has messages from other agents, and the caller may set
+  /// should_fold_agent_turns and agent_turns_id. Copied field by field, so it is
+  /// false unless both the daemon and bosso know those. Additive field: older
+  /// clients ignore it; no dated API bump. See
+  /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  public var hasAgentTurns_p: Bool {
+    get {_storage._hasAgentTurns_p}
+    set {_uniqueStorage()._hasAgentTurns_p = newValue}
+  }
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -3006,77 +3021,114 @@ public nonisolated struct Bossanova_V1_ProxyGetChatTranscriptResponse: @unchecke
 /// ProxySendChatMessageRequest carries only agent_session_id (the MCP send tool
 /// has no session_id), so bosso routes via FindDaemonForChat rather than
 /// FindSessionDaemon.
-public nonisolated struct Bossanova_V1_ProxySendChatMessageRequest: Sendable {
+public nonisolated struct Bossanova_V1_ProxySendChatMessageRequest: @unchecked Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  public var agentSessionID: String = String()
+  public var agentSessionID: String {
+    get {_storage._agentSessionID}
+    set {_uniqueStorage()._agentSessionID = newValue}
+  }
 
-  public var message: String = String()
+  public var message: String {
+    get {_storage._message}
+    set {_uniqueStorage()._message = newValue}
+  }
 
-  public var wakeIfAsleep: Bool = false
+  public var wakeIfAsleep: Bool {
+    get {_storage._wakeIfAsleep}
+    set {_uniqueStorage()._wakeIfAsleep = newValue}
+  }
 
   /// when true, submit the message (BOS-242); when false, prefill only.
   /// optional so an omitting (pre-BOS-242) client is treated as submit=true
   /// server-side, preserving the prior always-submit proxy behavior.
   public var submit: Bool {
-    get {_submit ?? false}
-    set {_submit = newValue}
+    get {_storage._submit ?? false}
+    set {_uniqueStorage()._submit = newValue}
   }
   /// Returns true if `submit` has been explicitly set.
-  public var hasSubmit: Bool {self._submit != nil}
+  public var hasSubmit: Bool {_storage._submit != nil}
   /// Clears the value of `submit`. Subsequent reads from it will return its default value.
-  public mutating func clearSubmit() {self._submit = nil}
+  public mutating func clearSubmit() {_uniqueStorage()._submit = nil}
 
   /// session_id, when set, routes by the (session, chat) pair. Either form
   /// finds a chat whose daemon is claimed in another of the caller's
   /// organizations (the chat-only form from API version 2026-11-08), so
   /// callers without a session (the MCP send tool) leave it empty.
-  public var sessionID: String = String()
+  public var sessionID: String {
+    get {_storage._sessionID}
+    set {_uniqueStorage()._sessionID = newValue}
+  }
 
   /// attachment_upload_ids names files this chat's upload-only attach
   /// (ATTACH_SCOPE_UPLOAD) already finished. The daemon types each file's
   /// path ahead of the message, separated by spaces, and fails the send when
   /// an id is unknown, expired or belongs to another chat. A send may carry
   /// attachments and an empty message. Additive: empty keeps the prior send.
-  public var attachmentUploadIds: [String] = []
+  public var attachmentUploadIds: [String] {
+    get {_storage._attachmentUploadIds}
+    set {_uniqueStorage()._attachmentUploadIds = newValue}
+  }
 
   /// The uploads' owner, as IssueAttachTokenResponse.acting_user_id reported it.
   /// Bosso refuses a value different from the authenticated caller and never
   /// takes ownership from this declaration. Empty preserves older clients.
-  public var actingUserID: String = String()
+  public var actingUserID: String {
+    get {_storage._actingUserID}
+    set {_uniqueStorage()._actingUserID = newValue}
+  }
 
   /// The organization whose content key sealed sealed_body. Required with
   /// sealed_body; bosso refuses one that differs from the resolved target.
-  public var organizationID: String = String()
+  public var organizationID: String {
+    get {_storage._organizationID}
+    set {_uniqueStorage()._organizationID = newValue}
+  }
 
   /// Set when the sender sealed this message's body fields; bossd opens it
   /// under the content key of the organization it records for the target.
   /// Additive field: older clients ignore it; no dated API bump. See
   /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
   public var sealedBody: Bossanova_V1_SealedBody {
-    get {_sealedBody ?? Bossanova_V1_SealedBody()}
-    set {_sealedBody = newValue}
+    get {_storage._sealedBody ?? Bossanova_V1_SealedBody()}
+    set {_uniqueStorage()._sealedBody = newValue}
   }
   /// Returns true if `sealedBody` has been explicitly set.
-  public var hasSealedBody: Bool {self._sealedBody != nil}
+  public var hasSealedBody: Bool {_storage._sealedBody != nil}
   /// Clears the value of `sealedBody`. Subsequent reads from it will return its default value.
-  public mutating func clearSealedBody() {self._sealedBody = nil}
+  public mutating func clearSealedBody() {_uniqueStorage()._sealedBody = nil}
 
   /// should_hold_if_blocked mirrors SendChatMessageRequest.should_hold_if_blocked.
   /// A signing client sets it on the signed SendChatMessageCommand too; the
   /// daemon reads the signed copy. Additive field: unset keeps the refusal; no
   /// dated API bump. See
   /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
-  public var shouldHoldIfBlocked: Bool = false
+  public var shouldHoldIfBlocked: Bool {
+    get {_storage._shouldHoldIfBlocked}
+    set {_uniqueStorage()._shouldHoldIfBlocked = newValue}
+  }
+
+  /// See SendChatMessageRequest.requester_agent_session_id and is_script. They
+  /// only say who wrote the message and grant nothing. Additive fields: unset
+  /// means a person; no dated API bump. See
+  /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  public var requesterAgentSessionID: String {
+    get {_storage._requesterAgentSessionID}
+    set {_uniqueStorage()._requesterAgentSessionID = newValue}
+  }
+
+  public var isScript: Bool {
+    get {_storage._isScript}
+    set {_uniqueStorage()._isScript = newValue}
+  }
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
 
-  fileprivate var _submit: Bool? = nil
-  fileprivate var _sealedBody: Bossanova_V1_SealedBody? = nil
+  fileprivate var _storage = _StorageClass.defaultInstance
 }
 
 /// ProxySendChatMessageResponse mirrors daemon.proto's SendChatMessageResponse.
@@ -18371,7 +18423,7 @@ nonisolated extension Bossanova_V1_ProxySwitchSessionAgentAccountResponse: Swift
 
 nonisolated extension Bossanova_V1_ProxyGetChatTranscriptRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".ProxyGetChatTranscriptRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}session_id\0\u{3}agent_session_id\0\u{3}max_messages\0\u{3}should_include_activity\0\u{3}known_revision\0\u{3}max_wait_ms\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}session_id\0\u{3}agent_session_id\0\u{3}max_messages\0\u{3}should_include_activity\0\u{3}known_revision\0\u{3}max_wait_ms\0\u{3}should_fold_agent_turns\0\u{3}agent_turns_id\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -18385,6 +18437,8 @@ nonisolated extension Bossanova_V1_ProxyGetChatTranscriptRequest: SwiftProtobuf.
       case 4: try { try decoder.decodeSingularBoolField(value: &self.shouldIncludeActivity) }()
       case 5: try { try decoder.decodeSingularStringField(value: &self.knownRevision) }()
       case 6: try { try decoder.decodeSingularInt32Field(value: &self.maxWaitMs) }()
+      case 7: try { try decoder.decodeSingularBoolField(value: &self.shouldFoldAgentTurns) }()
+      case 8: try { try decoder.decodeSingularStringField(value: &self.agentTurnsID) }()
       default: break
       }
     }
@@ -18409,6 +18463,12 @@ nonisolated extension Bossanova_V1_ProxyGetChatTranscriptRequest: SwiftProtobuf.
     if self.maxWaitMs != 0 {
       try visitor.visitSingularInt32Field(value: self.maxWaitMs, fieldNumber: 6)
     }
+    if self.shouldFoldAgentTurns != false {
+      try visitor.visitSingularBoolField(value: self.shouldFoldAgentTurns, fieldNumber: 7)
+    }
+    if !self.agentTurnsID.isEmpty {
+      try visitor.visitSingularStringField(value: self.agentTurnsID, fieldNumber: 8)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -18419,6 +18479,8 @@ nonisolated extension Bossanova_V1_ProxyGetChatTranscriptRequest: SwiftProtobuf.
     if lhs.shouldIncludeActivity != rhs.shouldIncludeActivity {return false}
     if lhs.knownRevision != rhs.knownRevision {return false}
     if lhs.maxWaitMs != rhs.maxWaitMs {return false}
+    if lhs.shouldFoldAgentTurns != rhs.shouldFoldAgentTurns {return false}
+    if lhs.agentTurnsID != rhs.agentTurnsID {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -18426,7 +18488,7 @@ nonisolated extension Bossanova_V1_ProxyGetChatTranscriptRequest: SwiftProtobuf.
 
 nonisolated extension Bossanova_V1_ProxyGetChatTranscriptResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".ProxyGetChatTranscriptResponse"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}messages\0\u{3}final_assistant_text\0\u{1}exists\0\u{1}reason\0\u{3}sealed_body\0\u{3}held_replies\0\u{3}can_hold_replies\0\u{1}revision\0\u{3}dropped_message_count\0\u{3}kept_message_count\0\u{3}agent_options\0\u{3}agent_limit\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}messages\0\u{3}final_assistant_text\0\u{1}exists\0\u{1}reason\0\u{3}sealed_body\0\u{3}held_replies\0\u{3}can_hold_replies\0\u{1}revision\0\u{3}dropped_message_count\0\u{3}kept_message_count\0\u{3}agent_options\0\u{3}agent_limit\0\u{3}has_agent_turns\0")
 
   fileprivate class _StorageClass {
     var _messages: [Bossanova_V1_ChatMessage] = []
@@ -18441,6 +18503,7 @@ nonisolated extension Bossanova_V1_ProxyGetChatTranscriptResponse: SwiftProtobuf
     var _keptMessageCount: Int32 = 0
     var _agentOptions: [Bossanova_V1_ChatAgentOption] = []
     var _agentLimit: Bossanova_V1_ChatAgentLimit? = nil
+    var _hasAgentTurns_p: Bool = false
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -18463,6 +18526,7 @@ nonisolated extension Bossanova_V1_ProxyGetChatTranscriptResponse: SwiftProtobuf
       _keptMessageCount = source._keptMessageCount
       _agentOptions = source._agentOptions
       _agentLimit = source._agentLimit
+      _hasAgentTurns_p = source._hasAgentTurns_p
     }
   }
 
@@ -18493,6 +18557,7 @@ nonisolated extension Bossanova_V1_ProxyGetChatTranscriptResponse: SwiftProtobuf
         case 10: try { try decoder.decodeSingularInt32Field(value: &_storage._keptMessageCount) }()
         case 11: try { try decoder.decodeRepeatedMessageField(value: &_storage._agentOptions) }()
         case 12: try { try decoder.decodeSingularMessageField(value: &_storage._agentLimit) }()
+        case 13: try { try decoder.decodeSingularBoolField(value: &_storage._hasAgentTurns_p) }()
         default: break
         }
       }
@@ -18541,6 +18606,9 @@ nonisolated extension Bossanova_V1_ProxyGetChatTranscriptResponse: SwiftProtobuf
       try { if let v = _storage._agentLimit {
         try visitor.visitSingularMessageField(value: v, fieldNumber: 12)
       } }()
+      if _storage._hasAgentTurns_p != false {
+        try visitor.visitSingularBoolField(value: _storage._hasAgentTurns_p, fieldNumber: 13)
+      }
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -18562,6 +18630,7 @@ nonisolated extension Bossanova_V1_ProxyGetChatTranscriptResponse: SwiftProtobuf
         if _storage._keptMessageCount != rhs_storage._keptMessageCount {return false}
         if _storage._agentOptions != rhs_storage._agentOptions {return false}
         if _storage._agentLimit != rhs_storage._agentLimit {return false}
+        if _storage._hasAgentTurns_p != rhs_storage._hasAgentTurns_p {return false}
         return true
       }
       if !storagesAreEqual {return false}
@@ -18573,78 +18642,146 @@ nonisolated extension Bossanova_V1_ProxyGetChatTranscriptResponse: SwiftProtobuf
 
 nonisolated extension Bossanova_V1_ProxySendChatMessageRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".ProxySendChatMessageRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}agent_session_id\0\u{1}message\0\u{3}wake_if_asleep\0\u{1}submit\0\u{3}session_id\0\u{3}attachment_upload_ids\0\u{3}acting_user_id\0\u{3}organization_id\0\u{3}sealed_body\0\u{3}should_hold_if_blocked\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}agent_session_id\0\u{1}message\0\u{3}wake_if_asleep\0\u{1}submit\0\u{3}session_id\0\u{3}attachment_upload_ids\0\u{3}acting_user_id\0\u{3}organization_id\0\u{3}sealed_body\0\u{3}should_hold_if_blocked\0\u{3}requester_agent_session_id\0\u{3}is_script\0")
+
+  fileprivate class _StorageClass {
+    var _agentSessionID: String = String()
+    var _message: String = String()
+    var _wakeIfAsleep: Bool = false
+    var _submit: Bool? = nil
+    var _sessionID: String = String()
+    var _attachmentUploadIds: [String] = []
+    var _actingUserID: String = String()
+    var _organizationID: String = String()
+    var _sealedBody: Bossanova_V1_SealedBody? = nil
+    var _shouldHoldIfBlocked: Bool = false
+    var _requesterAgentSessionID: String = String()
+    var _isScript: Bool = false
+
+      // This property is used as the initial default value for new instances of the type.
+      // The type itself is protecting the reference to its storage via CoW semantics.
+      // This will force a copy to be made of this reference when the first mutation occurs;
+      // hence, it is safe to mark this as `nonisolated(unsafe)`.
+      static nonisolated(unsafe) let defaultInstance = _StorageClass()
+
+    private init() {}
+
+    init(copying source: _StorageClass) {
+      _agentSessionID = source._agentSessionID
+      _message = source._message
+      _wakeIfAsleep = source._wakeIfAsleep
+      _submit = source._submit
+      _sessionID = source._sessionID
+      _attachmentUploadIds = source._attachmentUploadIds
+      _actingUserID = source._actingUserID
+      _organizationID = source._organizationID
+      _sealedBody = source._sealedBody
+      _shouldHoldIfBlocked = source._shouldHoldIfBlocked
+      _requesterAgentSessionID = source._requesterAgentSessionID
+      _isScript = source._isScript
+    }
+  }
+
+  fileprivate mutating func _uniqueStorage() -> _StorageClass {
+    if !isKnownUniquelyReferenced(&_storage) {
+      _storage = _StorageClass(copying: _storage)
+    }
+    return _storage
+  }
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
-    while let fieldNumber = try decoder.nextFieldNumber() {
-      // The use of inline closures is to circumvent an issue where the compiler
-      // allocates stack space for every case branch when no optimizations are
-      // enabled. https://github.com/apple/swift-protobuf/issues/1034
-      switch fieldNumber {
-      case 1: try { try decoder.decodeSingularStringField(value: &self.agentSessionID) }()
-      case 2: try { try decoder.decodeSingularStringField(value: &self.message) }()
-      case 3: try { try decoder.decodeSingularBoolField(value: &self.wakeIfAsleep) }()
-      case 4: try { try decoder.decodeSingularBoolField(value: &self._submit) }()
-      case 5: try { try decoder.decodeSingularStringField(value: &self.sessionID) }()
-      case 6: try { try decoder.decodeRepeatedStringField(value: &self.attachmentUploadIds) }()
-      case 7: try { try decoder.decodeSingularStringField(value: &self.actingUserID) }()
-      case 8: try { try decoder.decodeSingularStringField(value: &self.organizationID) }()
-      case 9: try { try decoder.decodeSingularMessageField(value: &self._sealedBody) }()
-      case 10: try { try decoder.decodeSingularBoolField(value: &self.shouldHoldIfBlocked) }()
-      default: break
+    _ = _uniqueStorage()
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      while let fieldNumber = try decoder.nextFieldNumber() {
+        // The use of inline closures is to circumvent an issue where the compiler
+        // allocates stack space for every case branch when no optimizations are
+        // enabled. https://github.com/apple/swift-protobuf/issues/1034
+        switch fieldNumber {
+        case 1: try { try decoder.decodeSingularStringField(value: &_storage._agentSessionID) }()
+        case 2: try { try decoder.decodeSingularStringField(value: &_storage._message) }()
+        case 3: try { try decoder.decodeSingularBoolField(value: &_storage._wakeIfAsleep) }()
+        case 4: try { try decoder.decodeSingularBoolField(value: &_storage._submit) }()
+        case 5: try { try decoder.decodeSingularStringField(value: &_storage._sessionID) }()
+        case 6: try { try decoder.decodeRepeatedStringField(value: &_storage._attachmentUploadIds) }()
+        case 7: try { try decoder.decodeSingularStringField(value: &_storage._actingUserID) }()
+        case 8: try { try decoder.decodeSingularStringField(value: &_storage._organizationID) }()
+        case 9: try { try decoder.decodeSingularMessageField(value: &_storage._sealedBody) }()
+        case 10: try { try decoder.decodeSingularBoolField(value: &_storage._shouldHoldIfBlocked) }()
+        case 11: try { try decoder.decodeSingularStringField(value: &_storage._requesterAgentSessionID) }()
+        case 12: try { try decoder.decodeSingularBoolField(value: &_storage._isScript) }()
+        default: break
+        }
       }
     }
   }
 
   public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
-    // The use of inline closures is to circumvent an issue where the compiler
-    // allocates stack space for every if/case branch local when no optimizations
-    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
-    // https://github.com/apple/swift-protobuf/issues/1182
-    if !self.agentSessionID.isEmpty {
-      try visitor.visitSingularStringField(value: self.agentSessionID, fieldNumber: 1)
-    }
-    if !self.message.isEmpty {
-      try visitor.visitSingularStringField(value: self.message, fieldNumber: 2)
-    }
-    if self.wakeIfAsleep != false {
-      try visitor.visitSingularBoolField(value: self.wakeIfAsleep, fieldNumber: 3)
-    }
-    try { if let v = self._submit {
-      try visitor.visitSingularBoolField(value: v, fieldNumber: 4)
-    } }()
-    if !self.sessionID.isEmpty {
-      try visitor.visitSingularStringField(value: self.sessionID, fieldNumber: 5)
-    }
-    if !self.attachmentUploadIds.isEmpty {
-      try visitor.visitRepeatedStringField(value: self.attachmentUploadIds, fieldNumber: 6)
-    }
-    if !self.actingUserID.isEmpty {
-      try visitor.visitSingularStringField(value: self.actingUserID, fieldNumber: 7)
-    }
-    if !self.organizationID.isEmpty {
-      try visitor.visitSingularStringField(value: self.organizationID, fieldNumber: 8)
-    }
-    try { if let v = self._sealedBody {
-      try visitor.visitSingularMessageField(value: v, fieldNumber: 9)
-    } }()
-    if self.shouldHoldIfBlocked != false {
-      try visitor.visitSingularBoolField(value: self.shouldHoldIfBlocked, fieldNumber: 10)
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every if/case branch local when no optimizations
+      // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+      // https://github.com/apple/swift-protobuf/issues/1182
+      if !_storage._agentSessionID.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._agentSessionID, fieldNumber: 1)
+      }
+      if !_storage._message.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._message, fieldNumber: 2)
+      }
+      if _storage._wakeIfAsleep != false {
+        try visitor.visitSingularBoolField(value: _storage._wakeIfAsleep, fieldNumber: 3)
+      }
+      try { if let v = _storage._submit {
+        try visitor.visitSingularBoolField(value: v, fieldNumber: 4)
+      } }()
+      if !_storage._sessionID.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._sessionID, fieldNumber: 5)
+      }
+      if !_storage._attachmentUploadIds.isEmpty {
+        try visitor.visitRepeatedStringField(value: _storage._attachmentUploadIds, fieldNumber: 6)
+      }
+      if !_storage._actingUserID.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._actingUserID, fieldNumber: 7)
+      }
+      if !_storage._organizationID.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._organizationID, fieldNumber: 8)
+      }
+      try { if let v = _storage._sealedBody {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 9)
+      } }()
+      if _storage._shouldHoldIfBlocked != false {
+        try visitor.visitSingularBoolField(value: _storage._shouldHoldIfBlocked, fieldNumber: 10)
+      }
+      if !_storage._requesterAgentSessionID.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._requesterAgentSessionID, fieldNumber: 11)
+      }
+      if _storage._isScript != false {
+        try visitor.visitSingularBoolField(value: _storage._isScript, fieldNumber: 12)
+      }
     }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Bossanova_V1_ProxySendChatMessageRequest, rhs: Bossanova_V1_ProxySendChatMessageRequest) -> Bool {
-    if lhs.agentSessionID != rhs.agentSessionID {return false}
-    if lhs.message != rhs.message {return false}
-    if lhs.wakeIfAsleep != rhs.wakeIfAsleep {return false}
-    if lhs._submit != rhs._submit {return false}
-    if lhs.sessionID != rhs.sessionID {return false}
-    if lhs.attachmentUploadIds != rhs.attachmentUploadIds {return false}
-    if lhs.actingUserID != rhs.actingUserID {return false}
-    if lhs.organizationID != rhs.organizationID {return false}
-    if lhs._sealedBody != rhs._sealedBody {return false}
-    if lhs.shouldHoldIfBlocked != rhs.shouldHoldIfBlocked {return false}
+    if lhs._storage !== rhs._storage {
+      let storagesAreEqual: Bool = withExtendedLifetime((lhs._storage, rhs._storage)) { (_args: (_StorageClass, _StorageClass)) in
+        let _storage = _args.0
+        let rhs_storage = _args.1
+        if _storage._agentSessionID != rhs_storage._agentSessionID {return false}
+        if _storage._message != rhs_storage._message {return false}
+        if _storage._wakeIfAsleep != rhs_storage._wakeIfAsleep {return false}
+        if _storage._submit != rhs_storage._submit {return false}
+        if _storage._sessionID != rhs_storage._sessionID {return false}
+        if _storage._attachmentUploadIds != rhs_storage._attachmentUploadIds {return false}
+        if _storage._actingUserID != rhs_storage._actingUserID {return false}
+        if _storage._organizationID != rhs_storage._organizationID {return false}
+        if _storage._sealedBody != rhs_storage._sealedBody {return false}
+        if _storage._shouldHoldIfBlocked != rhs_storage._shouldHoldIfBlocked {return false}
+        if _storage._requesterAgentSessionID != rhs_storage._requesterAgentSessionID {return false}
+        if _storage._isScript != rhs_storage._isScript {return false}
+        return true
+      }
+      if !storagesAreEqual {return false}
+    }
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

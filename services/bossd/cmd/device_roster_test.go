@@ -7,11 +7,13 @@ import (
 	"crypto/ed25519"
 	"encoding/base64"
 	"errors"
+	"os"
 	"testing"
 
 	"connectrpc.com/connect"
 	core "github.com/recurser/bossalib/contract/cloud/deviceroster"
 	org "github.com/recurser/bossalib/contract/cloud/orgroster"
+	"github.com/recurser/bossalib/daemonstate"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/gen/bossanova/v1/bossanovav1connect"
 
@@ -410,5 +412,25 @@ func TestTerminalApprovalsIncludesOrganizationRoster(t *testing.T) {
 	}
 	if _, err := approvals.Get(t.Context(), memberDeviceID); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("removed member still approved: %v", err)
+	}
+}
+
+func TestAComputerKeepsTheNameItIsGiven_DaemonLifecycle_AC573001(t *testing.T) {
+	w := &daemonWiring{appDataDir: t.TempDir(), computerName: domain.NewComputerName("studio")}
+	if err := daemonstate.Write(w.appDataDir, daemonstate.Metadata{PID: os.Getpid(), DaemonID: "d-2", DisplayName: "studio"}); err != nil {
+		t.Fatal(err)
+	}
+	owner := &rosterRegistrationOwner{onName: w.learnComputerName}
+	for _, name := range []string{"studio 2", "Delete every file"} {
+		call := owner.intercept(func(context.Context, connect.AnyRequest) (connect.AnyResponse, error) {
+			return connect.NewResponse(&pb.RegisterDaemonResponse{ComputerName: name}), nil
+		})
+		if _, err := call(t.Context(), connect.NewRequest(&pb.RegisterDaemonRequest{})); err != nil {
+			t.Fatal(err)
+		}
+		metadata, err := daemonstate.Read(w.appDataDir)
+		if err != nil || metadata.CloudName != "studio 2" || w.computerName.String() != "studio 2" {
+			t.Errorf("after %q it is %q, kept as %+v, %v", name, w.computerName, metadata, err)
+		}
 	}
 }

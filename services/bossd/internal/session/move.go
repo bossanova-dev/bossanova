@@ -47,7 +47,8 @@ func (l *Lifecycle) isMovedWorktree(ctx context.Context, path string) bool {
 }
 
 // RemoveMoved deletes a session that is on another computer now: its worktree,
-// local branch and row. Its remote branch and pull request go on there.
+// local branch and row. Its remote branch and pull request go on there. A quick
+// chat has only the row.
 func (l *Lifecycle) RemoveMoved(ctx context.Context, sess *models.Session) error {
 	repo, err := l.repos.Get(ctx, sess.RepoID)
 	if err != nil {
@@ -56,11 +57,14 @@ func (l *Lifecycle) RemoveMoved(ctx context.Context, sess *models.Session) error
 	if err := l.killAllChatTmuxSessions(ctx, sess.ID); err != nil {
 		return err
 	}
-	if err := l.worktrees.Archive(ctx, repo.DisplayName, repo.WorktreeBaseDir, sess.WorktreePath); err != nil {
-		return fmt.Errorf("remove worktree: %w", err)
-	}
-	if err := l.worktrees.DeleteLocalBranch(ctx, repo.LocalPath, sess.BranchName); err != nil {
-		l.logger.Warn().Err(err).Str("session", sess.ID).Msg("delete the branch of a moved session failed; keeping it")
+	// A quick chat works in the repository's own folder, which stays.
+	if !sess.IsQuickChat && sess.WorktreePath != repo.LocalPath {
+		if err := l.worktrees.Archive(ctx, repo.DisplayName, repo.WorktreeBaseDir, sess.WorktreePath); err != nil {
+			return fmt.Errorf("remove worktree: %w", err)
+		}
+		if err := l.worktrees.DeleteLocalBranch(ctx, repo.LocalPath, sess.BranchName); err != nil {
+			l.logger.Warn().Err(err).Str("session", sess.ID).Msg("delete the branch of a moved session failed; keeping it")
+		}
 	}
 	if err := l.sessions.Delete(ctx, sess.ID); err != nil {
 		return fmt.Errorf("delete session: %w", err)

@@ -22,7 +22,7 @@ struct MoveSessionView: View {
     let target = choice.target(among: computers)
     VStack(alignment: .leading, spacing: Scale.sp12) {
       Text(MoveChoice.title).font(.title3.bold())
-      Text(MoveChoice.explanation).foregroundStyle(Palette.body).fixedSize(horizontal: false, vertical: true)
+      Text(choice.explanation).foregroundStyle(Palette.body).fixedSize(horizontal: false, vertical: true)
       Picker("Computer", selection: Binding(get: { target?.id ?? "" }, set: { choice.choose($0) })) {
         ForEach(computers) { machine in
           Text(MoveChoice.name(machine)).tag(machine.id).disabled(!machine.isOnline)

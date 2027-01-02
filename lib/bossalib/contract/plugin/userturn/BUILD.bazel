@@ -4,6 +4,7 @@ go_library(
     name = "userturn",
     srcs = [
         "leading_path.go",
+        "own_prompt.go",
         "sender.go",
         "userturn.go",
     ],
@@ -16,6 +17,7 @@ go_test(
     name = "userturn_test",
     srcs = [
         "leading_path_test.go",
+        "own_prompt_test.go",
         "sender_test.go",
         "userturn_test.go",
     ],

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/recurser/bossalib/contract/plugin/userturn"
 	bossanovav1 "github.com/recurser/bossalib/gen/bossanova/v1"
 )
 
@@ -38,6 +39,20 @@ func TestReadTranscript(t *testing.T) {
 	tail, err := s.ReadTranscript(context.Background(), &bossanovav1.ReadTranscriptRequest{AgentSessionId: conversationA, MaxMessages: 1})
 	if err != nil || len(tail.GetMessages()) != 1 || tail.GetMessages()[0].GetText() != "done" {
 		t.Fatalf("max_messages=1 gave %v, %v; want only the newest message", tail.GetMessages(), err)
+	}
+}
+
+func TestWhatBossanovaTypesIsAnEvent_Chat_AC573101(t *testing.T) {
+	steps := []transcriptStep{
+		{Type: "USER_INPUT", Source: "USER_EXPLICIT", Content: "<USER_REQUEST>\n" + userturn.LimitEnded + "\n</USER_REQUEST>"},
+		{Type: "USER_INPUT", Source: "USER_EXPLICIT", Content: "<USER_REQUEST>\nIs it live?\n</USER_REQUEST>"},
+	}
+	all, _ := transcriptMessages(steps, 0, true)
+	if len(all) != 2 || all[0].GetKind() != "event" || all[0].GetEvent().GetText() == "" || all[1].GetRole() != "user" {
+		t.Errorf("detailed read = %v, want an event and the person's question", all)
+	}
+	if said, _ := transcriptMessages(steps, 0, false); len(said) != 1 || said[0].GetText() != "Is it live?" {
+		t.Errorf("plain read = %v, want the person's question alone", said)
 	}
 }
 

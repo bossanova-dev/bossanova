@@ -532,6 +532,7 @@ func (c *Client) NewSession(ctx context.Context, opts NewSessionOpts) error {
 
 	// Bind Ctrl+X and Ctrl+] as additional detach keys scoped to this session.
 	c.bindDetachKeys(ctx, opts.Name)
+	c.keepServer(ctx)
 
 	// Arm remain-on-exit so a pane whose process exits stays present (pane_dead)
 	// with its final screen intact, letting bossd capture a fast-exiting agent's

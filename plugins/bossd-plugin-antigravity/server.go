@@ -278,7 +278,7 @@ func (s *Server) ReadTranscript(_ context.Context, req *bossanovav1.ReadTranscri
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "read transcript: %v", err)
 	}
-	all, final := transcriptMessages(steps, 0)
+	all, final := transcriptMessages(steps, 0, req.GetShouldIncludeActivity())
 	read := agentturns.Answer(all, req)
 	return &bossanovav1.ReadTranscriptResponse{
 		Messages: read.Messages, FinalAssistantText: final, Exists: true, Revision: revision, HasAgentTurns: read.HasAgentTurns, HasPersonTurns: read.HasPersonTurns,

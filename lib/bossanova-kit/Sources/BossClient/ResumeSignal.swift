@@ -58,10 +58,19 @@ public final class ResumeSignal: Sendable {
     let (stream, continuation) = AsyncStream<ResumeCause>.makeStream(bufferingPolicy: .bufferingNewest(8))
     let id = UUID()
     state.withLock { $0.listeners[id] = continuation }
-    continuation.onTermination = { [weak self] _ in
+    continuation.onLeaving { [weak self] in
       self?.state.withLock { _ = $0.listeners.removeValue(forKey: id) }
     }
     return stream
+  }
+}
+
+extension AsyncStream.Continuation {
+  /// Runs `forget` once the reader has left, for streams whose values are yielded under a lock that
+  /// `forget` takes too. It must not run in `onTermination` itself: a task being cancelled stays locked
+  /// while that runs, and a yield waits for the task it wakes, so each could wait for the other for good.
+  func onLeaving(_ forget: @escaping @Sendable () -> Void) {
+    onTermination = { _ in Task.detached { forget() } }
   }
 }
 

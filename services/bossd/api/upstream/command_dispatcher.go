@@ -262,7 +262,7 @@ func (c *StreamClient) dispatchCommand(
 		c.logger.Warn().
 			Str("command_id", cmdID).
 			Msgf("unknown orchestrator command: %T", cmd.GetCmd())
-		return commandErrCode(cmdID, daemoncaps.UnsupportedCommandText(c.hostname), pb.CommandResult_ERROR_CODE_UNIMPLEMENTED)
+		return commandErrCode(cmdID, daemoncaps.UnsupportedCommandText(c.name()), pb.CommandResult_ERROR_CODE_UNIMPLEMENTED)
 	}
 }
 

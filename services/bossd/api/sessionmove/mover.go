@@ -128,7 +128,7 @@ type Config struct {
 	// Dir holds files on their way in and out.
 	Dir string
 	// ComputerName is what this computer is called.
-	ComputerName string
+	ComputerName *domain.ComputerName
 	HasXcode     func() bool
 	// Standby is what the person chose for when this computer sleeps.
 	Standby func() Standby
@@ -168,6 +168,8 @@ func New(life context.Context, cfg Config) *Mover {
 	return &Mover{Config: cfg, life: life, busy: map[string]bool{}, copies: map[string]*keptCopy{}, homeAt: map[string]time.Time{}, pause: pause}
 }
 
+func (m *Mover) name() string { return m.ComputerName.String() }
+
 // Wait returns once everything that was started has ended.
 func (m *Mover) Wait() { m.work.Wait() }
 
@@ -205,7 +207,7 @@ func (m *Mover) Resume(ctx context.Context) {
 func (m *Mover) resume(ctx context.Context, move domain.SessionMove) {
 	switch move.State {
 	case domain.SessionMoving:
-		m.turnBack(ctx, move, &Refusal{Reason: m.ComputerName + " restarted Bossanova before the session was ready to go."})
+		m.turnBack(ctx, move, &Refusal{Reason: m.name() + " restarted Bossanova before the session was ready to go."})
 	case domain.SessionHandingOver:
 		m.handOver(ctx, move)
 	case domain.SessionGone:

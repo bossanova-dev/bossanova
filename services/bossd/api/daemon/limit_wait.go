@@ -8,15 +8,13 @@ import (
 
 	"connectrpc.com/connect"
 
+	"github.com/recurser/bossalib/contract/plugin/userturn"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossd/internal/domain"
 )
 
-const (
-	// limitSlack is how long after its end a limit is taken to be over.
-	limitSlack = time.Minute
-	limitEnded = "Your usage limit has ended. Go on from where you stopped."
-)
+// limitSlack is how long after its end a limit is taken to be over.
+const limitSlack = time.Minute
 
 // limitWaitStore keeps the chats that go on once their usage limit ends.
 type limitWaitStore interface {
@@ -115,7 +113,7 @@ func (s *Server) restartAfterLimit(ctx context.Context, w domain.ChatLimitWait) 
 	if err := s.StopChat(ctx, &pb.StopChatCommand{SessionId: w.SessionID, AgentSessionId: w.AgentSessionID}); err != nil {
 		return err
 	}
-	if !s.typeToAgent(ctx, w.AgentSessionID, limitEnded) {
+	if !s.typeToAgent(ctx, w.AgentSessionID, userturn.LimitEnded) {
 		return errors.New("the message to go on was not delivered")
 	}
 	return nil

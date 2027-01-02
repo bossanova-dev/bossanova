@@ -87,6 +87,7 @@ go_test(
         "//lib/bossalib/contract/plugin/agenterr",
         "//lib/bossalib/contract/plugin/agentruntime",
         "//lib/bossalib/contract/plugin/plugin/agentrunnertest",
+        "//lib/bossalib/contract/plugin/userturn",
         "//lib/bossalib/gen/bossanova/v1:bossanova",
         "@com_github_rs_zerolog//:zerolog",
         "@org_golang_google_grpc//codes",

@@ -77,7 +77,7 @@ func (c *StreamClient) admitEncryptedCommand(ctx context.Context, cmd *pb.Orches
 func (c *StreamClient) admitLegacyCommand(ctx context.Context, cmd *pb.OrchestratorCommand) (context.Context, *pb.OrchestratorCommand, *pb.DaemonEvent) {
 	cmdID := cmd.GetCommandId()
 	if cmd.GetCmd() == nil && cloudControlMode(c.cloudControl) == config.CloudControlFull {
-		return ctx, cmd, commandErrCode(cmdID, daemoncaps.UnsupportedCommandText(c.hostname), pb.CommandResult_ERROR_CODE_UNIMPLEMENTED)
+		return ctx, cmd, commandErrCode(cmdID, daemoncaps.UnsupportedCommandText(c.name()), pb.CommandResult_ERROR_CODE_UNIMPLEMENTED)
 	}
 	ctx, refused := c.authorizeTargetAndAccess(ctx, cmd, true)
 	if refused != nil {
@@ -107,7 +107,7 @@ func (c *StreamClient) authorizeTargetAndAccess(ctx context.Context, cmd *pb.Orc
 				Str("command_type", fmt.Sprintf("%T", cmd.GetCmd())).
 				Str("cause", viewerSignatureCause(err)).
 				Msg("signed cloud control refused")
-			return ctx, commandErrCode(cmdID, daemoncaps.DeviceVerificationRequiredText(c.hostname)+"; "+viewerSignatureCause(err), pb.CommandResult_ERROR_CODE_CLOUD_CONTROL_DISABLED)
+			return ctx, commandErrCode(cmdID, daemoncaps.DeviceVerificationRequiredText(c.name())+"; "+viewerSignatureCause(err), pb.CommandResult_ERROR_CODE_CLOUD_CONTROL_DISABLED)
 		}
 		d := signerDecisionFor(verified.Approval)
 		if !signerMayRunCommand(d, cmd) {
@@ -135,7 +135,7 @@ func (c *StreamClient) hasEnrolledDevice() bool {
 }
 
 func (c *StreamClient) deviceVerificationRefusal(cmdID string) *pb.DaemonEvent {
-	return commandErrCode(cmdID, daemoncaps.DeviceVerificationRequiredText(c.hostname), pb.CommandResult_ERROR_CODE_DEVICE_VERIFICATION_REQUIRED)
+	return commandErrCode(cmdID, daemoncaps.DeviceVerificationRequiredText(c.name()), pb.CommandResult_ERROR_CODE_DEVICE_VERIFICATION_REQUIRED)
 }
 
 func viewerSignatureCause(err error) string {

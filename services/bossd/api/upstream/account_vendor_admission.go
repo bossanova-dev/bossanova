@@ -33,7 +33,7 @@ func (c *StreamClient) admitVendorCredential(ctx context.Context, credential []b
 		return ctx, daemoncaps.UpstreamAddUnsealedText
 	}
 	if c.cloudControl == nil || !encryptionRequired(c.cloudControl) {
-		return ctx, daemoncaps.UpstreamAddNeedsEncryptionText(c.hostname)
+		return ctx, daemoncaps.UpstreamAddNeedsEncryptionText(c.name())
 	}
 	return context.WithValue(ctx, vendorCredentialAllowedKey{}, true), ""
 }

@@ -108,7 +108,7 @@ func (w *daemonWiring) wireUpstream() {
 		// signs it out, and the transport then sends nothing to the orchestrator.
 		sessionTokenHolder := upstream.NewSessionTokenHolder("")
 		httpClient.Transport = upstream.NewSignInTransport(sessionTokenHolder, httpClient.Transport)
-		rosterOwner := &rosterRegistrationOwner{onRegistration: w.onRosterRegistration}
+		rosterOwner := &rosterRegistrationOwner{onRegistration: w.onRosterRegistration, onName: w.learnComputerName}
 		client := bossanovav1connect.NewOrchestratorServiceClient(
 			httpClient,
 			cfg.OrchestratorURL,
@@ -515,8 +515,9 @@ func (w *daemonWiring) wireUpstream() {
 			// sender rebinds to the current state. terminalStreamClient is
 			// assigned just below; CycleStream is nil-safe and no
 			// handshake can complete before the Run loops start.
-			OnHandshake: w.onUpstreamHandshake,
-			Logger:      log.Logger,
+			OnHandshake:  w.onUpstreamHandshake,
+			ComputerName: w.computerName,
+			Logger:       log.Logger,
 		})
 		// Periodic read-model reconciliation. The bidi DaemonStream is the
 		// primary feed, but delta delivery is best-effort (forwardEvent drops

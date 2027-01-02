@@ -1435,7 +1435,11 @@ type RegisterDaemonResponse struct {
 	// Additive output only: older clients ignore it and token/registration semantics
 	// stay unchanged, so no transform or version gate is needed. See
 	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
-	UserId        string `protobuf:"bytes,3,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	UserId string `protobuf:"bytes,3,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	// What the cloud calls this computer: the hostname it sent, with a number when
+	// another one of the person's has that name, such as "studio 2". Additive like
+	// user_id. An older daemon ignores it and uses its own name in what it says.
+	ComputerName  string `protobuf:"bytes,4,opt,name=computer_name,json=computerName,proto3" json:"computer_name,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1487,6 +1491,13 @@ func (x *RegisterDaemonResponse) GetSessionToken() string {
 func (x *RegisterDaemonResponse) GetUserId() string {
 	if x != nil {
 		return x.UserId
+	}
+	return ""
+}
+
+func (x *RegisterDaemonResponse) GetComputerName() string {
+	if x != nil {
+		return x.ComputerName
 	}
 	return ""
 }
@@ -35956,11 +35967,12 @@ const file_bossanova_v1_orchestrator_proto_rawDesc = "" +
 	"\x14possession_signature\x18\a \x01(\fR\x13possessionSignature\x12$\n" +
 	"\x0esigned_at_unix\x18\b \x01(\x03R\fsignedAtUnix\x12&\n" +
 	"\x0fis_taking_place\x18\t \x01(\bR\risTakingPlaceB\v\n" +
-	"\t_endpoint\"s\n" +
+	"\t_endpoint\"\x98\x01\n" +
 	"\x16RegisterDaemonResponse\x12\x1b\n" +
 	"\tdaemon_id\x18\x01 \x01(\tR\bdaemonId\x12#\n" +
 	"\rsession_token\x18\x02 \x01(\tR\fsessionToken\x12\x17\n" +
-	"\auser_id\x18\x03 \x01(\tR\x06userId\"X\n" +
+	"\auser_id\x18\x03 \x01(\tR\x06userId\x12#\n" +
+	"\rcomputer_name\x18\x04 \x01(\tR\fcomputerName\"X\n" +
 	"\x1cPublishDaemonSnapshotRequest\x128\n" +
 	"\bsnapshot\x18\x01 \x01(\v2\x1c.bossanova.v1.DaemonSnapshotR\bsnapshot\"\x1f\n" +
 	"\x1dPublishDaemonSnapshotResponse\"V\n" +

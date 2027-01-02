@@ -64,6 +64,9 @@ func (m *SessionMove) HasLeft() bool {
 // SessionPlace is where a moved session is on this computer.
 type SessionPlace struct {
 	RepoID, WorktreePath string
+	// IsRepoFolder means that WorktreePath is the repository's own folder, which
+	// was not made for the session and must outlive it.
+	IsRepoFolder bool
 	// SetupError is why the setup script failed, "" when it did not.
 	SetupError string
 }

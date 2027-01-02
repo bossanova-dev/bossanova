@@ -2,6 +2,6 @@
      Rewrite them in the PR that changes something a person would notice. make macos-release sends them
      to installed apps, once, with the first version after they change. -->
 
-- What agents write to each other in a chat is folded into one box, so your own questions and the answers stand out
-- Two arrows at the bottom of a chat take you from one of your own messages to the next
-- Reading further up in a chat, the page stays where it is when new messages come in
+- A quick chat can move to another of your computers
+- Two computers with the same name now have a number, such as "MacBook 2"
+- What Bossanova and scripts write into a chat no longer looks as if you wrote it

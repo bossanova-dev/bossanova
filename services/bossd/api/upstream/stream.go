@@ -728,6 +728,7 @@ type StreamClient struct {
 	onHandshake        func()
 	daemonID           string
 	hostname           string
+	computerName       fmt.Stringer
 	logger             zerolog.Logger
 	metrics            Metrics
 	clock              Clock
@@ -819,6 +820,14 @@ type AuthSnapshot struct {
 	// PlaceHolderHostname names the machine that holds a place, set with
 	// MaxDaemonCount when bosso said.
 	PlaceHolderHostname string
+}
+
+// name is what this computer is called to the person.
+func (c *StreamClient) name() string {
+	if c.computerName == nil {
+		return c.hostname
+	}
+	return c.computerName.String()
 }
 
 // AuthSnapshot returns the current auth-relevant stream state. Safe for
@@ -1007,7 +1016,11 @@ type StreamClientConfig struct {
 	SessionToken *SessionTokenHolder
 
 	DaemonID string
+	// Hostname is what this computer calls itself, which is what the cloud gets.
 	Hostname string
+	// ComputerName is what it is called in a refusal a person reads. Without one
+	// that is Hostname.
+	ComputerName fmt.Stringer
 
 	Stores        StreamStores
 	Events        EventSource
@@ -1142,6 +1155,7 @@ func NewStreamClient(cfg StreamClientConfig) *StreamClient {
 		onHandshake:      cfg.OnHandshake,
 		daemonID:         cfg.DaemonID,
 		hostname:         cfg.Hostname,
+		computerName:     cfg.ComputerName,
 		logger:           cfg.Logger.With().Str("component", "stream-client").Logger(),
 		metrics:          metrics,
 		clock:            clock,

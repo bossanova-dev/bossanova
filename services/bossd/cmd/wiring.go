@@ -129,7 +129,7 @@ type daemonWiring struct {
 	sessionMover  *sessionmove.Mover
 	// peerRelay is nil without the cloud.
 	peerRelay                      sessionmove.Relay
-	computerName                   string
+	computerName                   *domain.ComputerName
 	chatLimitWaits                 *db.ChatLimitWaitStore
 	proxyTokens                    db.ProxyTokenStore
 	triggerLaunches                db.TriggerLaunchStore

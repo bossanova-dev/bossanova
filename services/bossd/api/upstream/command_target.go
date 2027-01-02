@@ -279,7 +279,7 @@ func localModeProto(mode config.CloudControlMode) pb.CloudControl {
 
 func (c *StreamClient) targetRefusal(target *authorizedTarget, cmd *pb.OrchestratorCommand) string {
 	if target.repoName != "" {
-		return fmt.Sprintf("cloud control is %s for %s on %s; change it in Bossanova's settings on that computer", target.mode, target.repoName, c.hostname)
+		return fmt.Sprintf("cloud control is %s for %s on %s; change it in Bossanova's settings on that computer", target.mode, target.repoName, c.name())
 	}
 	return c.cloudControlCommandRefusal(localModeProto(target.mode), cmd)
 }

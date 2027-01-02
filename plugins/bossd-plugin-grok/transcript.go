@@ -199,7 +199,7 @@ func (c *conversation) addUser(text, timestamp string) {
 		if c.isDetailed {
 			kind = "command"
 		}
-		c.push(&bossanovav1.ChatMessage{Role: "user", Kind: kind, Text: turn.Text, Timestamp: timestamp})
+		c.push(&bossanovav1.ChatMessage{Role: "user", Kind: kind, Text: turn.Text, Timestamp: timestamp, Sender: agentturns.SenderOf(turn)})
 	case userturn.Event:
 		c.event(timestamp, turn.Event)
 	case userturn.Harness:

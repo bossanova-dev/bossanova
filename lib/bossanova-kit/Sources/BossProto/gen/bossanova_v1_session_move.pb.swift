@@ -378,6 +378,10 @@ public nonisolated struct Bossanova_V1_MoveCandidate: Sendable {
   /// Its work includes files that only Xcode builds.
   public var isXcodeNeeded: Bool = false
 
+  /// It has no branch and works in the repository's own folder, so only its
+  /// chats move. branch_name is empty.
+  public var isQuickChat: Bool = false
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -392,6 +396,9 @@ public nonisolated struct Bossanova_V1_MoveCandidateAnswer: Sendable {
 
   /// Empty when it can take the session.
   public var refusal: String = String()
+
+  /// It knows what a quick chat is. An older version would look for its branch.
+  public var isQuickChatKnown: Bool = false
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -940,7 +947,7 @@ nonisolated extension Bossanova_V1_MoveCheck: SwiftProtobuf.Message, SwiftProtob
 
 nonisolated extension Bossanova_V1_MoveCandidate: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".MoveCandidate"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}session_id\0\u{3}repo_origin_url\0\u{3}branch_name\0\u{3}agent_names\0\u{3}is_xcode_needed\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}session_id\0\u{3}repo_origin_url\0\u{3}branch_name\0\u{3}agent_names\0\u{3}is_xcode_needed\0\u{3}is_quick_chat\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -953,6 +960,7 @@ nonisolated extension Bossanova_V1_MoveCandidate: SwiftProtobuf.Message, SwiftPr
       case 3: try { try decoder.decodeSingularStringField(value: &self.branchName) }()
       case 4: try { try decoder.decodeRepeatedStringField(value: &self.agentNames) }()
       case 5: try { try decoder.decodeSingularBoolField(value: &self.isXcodeNeeded) }()
+      case 6: try { try decoder.decodeSingularBoolField(value: &self.isQuickChat) }()
       default: break
       }
     }
@@ -974,6 +982,9 @@ nonisolated extension Bossanova_V1_MoveCandidate: SwiftProtobuf.Message, SwiftPr
     if self.isXcodeNeeded != false {
       try visitor.visitSingularBoolField(value: self.isXcodeNeeded, fieldNumber: 5)
     }
+    if self.isQuickChat != false {
+      try visitor.visitSingularBoolField(value: self.isQuickChat, fieldNumber: 6)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -983,6 +994,7 @@ nonisolated extension Bossanova_V1_MoveCandidate: SwiftProtobuf.Message, SwiftPr
     if lhs.branchName != rhs.branchName {return false}
     if lhs.agentNames != rhs.agentNames {return false}
     if lhs.isXcodeNeeded != rhs.isXcodeNeeded {return false}
+    if lhs.isQuickChat != rhs.isQuickChat {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -990,7 +1002,7 @@ nonisolated extension Bossanova_V1_MoveCandidate: SwiftProtobuf.Message, SwiftPr
 
 nonisolated extension Bossanova_V1_MoveCandidateAnswer: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".MoveCandidateAnswer"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}session_id\0\u{1}refusal\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}session_id\0\u{1}refusal\0\u{3}is_quick_chat_known\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -1000,6 +1012,7 @@ nonisolated extension Bossanova_V1_MoveCandidateAnswer: SwiftProtobuf.Message, S
       switch fieldNumber {
       case 1: try { try decoder.decodeSingularStringField(value: &self.sessionID) }()
       case 2: try { try decoder.decodeSingularStringField(value: &self.refusal) }()
+      case 3: try { try decoder.decodeSingularBoolField(value: &self.isQuickChatKnown) }()
       default: break
       }
     }
@@ -1012,12 +1025,16 @@ nonisolated extension Bossanova_V1_MoveCandidateAnswer: SwiftProtobuf.Message, S
     if !self.refusal.isEmpty {
       try visitor.visitSingularStringField(value: self.refusal, fieldNumber: 2)
     }
+    if self.isQuickChatKnown != false {
+      try visitor.visitSingularBoolField(value: self.isQuickChatKnown, fieldNumber: 3)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Bossanova_V1_MoveCandidateAnswer, rhs: Bossanova_V1_MoveCandidateAnswer) -> Bool {
     if lhs.sessionID != rhs.sessionID {return false}
     if lhs.refusal != rhs.refusal {return false}
+    if lhs.isQuickChatKnown != rhs.isQuickChatKnown {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

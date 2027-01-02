@@ -165,7 +165,7 @@ func (s *SessionRowStore) Create(ctx context.Context, sessionID string, encoded 
 		return errors.New("read the moved session: it is not the one that was asked for")
 	}
 	set := map[string]map[string]any{
-		"sessions":    {"repo_id": place.RepoID, "worktree_path": place.WorktreePath, "setup_error": place.SetupError, "worktree_created_at": sqlutil.FormatTime(time.Now())},
+		"sessions":    {"repo_id": place.RepoID, "worktree_path": place.WorktreePath, "setup_error": place.SetupError, "worktree_created_at": folderMadeAt(place)},
 		"agent_chats": {"session_id": sessionID},
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -210,6 +210,15 @@ func (s *SessionRowStore) Create(ctx context.Context, sessionID string, encoded 
 		return fmt.Errorf("commit: %w", err)
 	}
 	return nil
+}
+
+// folderMadeAt is when the session's folder was made for it, or nil when it
+// works in the repository's own.
+func folderMadeAt(place domain.SessionPlace) any {
+	if place.IsRepoFolder {
+		return nil
+	}
+	return sqlutil.FormatTime(time.Now())
 }
 
 // localAccounts finds this computer's own id of each synced account.

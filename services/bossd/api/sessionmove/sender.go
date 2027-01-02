@@ -32,6 +32,10 @@ const (
 	maxAsks = 6
 )
 
+// errQuickChatStays is for the moves nobody asked for: the files a quick chat
+// changed would stay behind.
+var errQuickChatStays = refusef("It works in the project's own folder.")
+
 // Check says why each of the sessions could not go on on another computer, ""
 // for one that could, and what that computer is called.
 func (m *Mover) Check(ctx context.Context, to string, sessions []*models.Session) (computer string, refusals []string, err error) {
@@ -56,6 +60,9 @@ func (m *Mover) Check(ctx context.Context, to string, sessions []*models.Session
 	for _, candidate := range answer.GetCandidates() {
 		if i, ok := at[candidate.GetSessionId()]; ok {
 			refusals[i] = candidate.GetRefusal()
+			if sessions[i].IsQuickChat && !candidate.GetIsQuickChatKnown() {
+				refusals[i] = answer.GetComputerName() + " needs the newest version of Bossanova to take a quick chat."
+			}
 			delete(at, candidate.GetSessionId())
 		}
 	}
@@ -75,6 +82,8 @@ func (m *Mover) candidate(ctx context.Context, sess *models.Session) (*pb.MoveCa
 	switch {
 	case sess.ArchivedAt != nil:
 		return nil, "It is archived."
+	case sess.IsQuickChat && sess.WorktreePath == repo.LocalPath:
+		// Its files are the repository's, which the other computer has too.
 	case sess.IsQuickChat || sess.WorktreePath == "" || sess.WorktreePath == repo.LocalPath || sess.BranchName == "":
 		return nil, "It has no branch of its own."
 	}
@@ -87,12 +96,15 @@ func (m *Mover) candidate(ctx context.Context, sess *models.Session) (*pb.MoveCa
 		return nil, reasonFor(err, "Its conversations could not be read.")
 	}
 	out := &pb.MoveCandidate{SessionId: sess.ID, RepoOriginUrl: repo.OriginURL, BranchName: sess.BranchName}
+	if sess.IsQuickChat {
+		out.BranchName, out.IsQuickChat = "", true
+	}
 	for _, talk := range talks {
 		if !slices.Contains(out.AgentNames, talk.agent) {
 			out.AgentNames = append(out.AgentNames, talk.agent)
 		}
 	}
-	if m.HasXcode() {
+	if m.HasXcode() && !sess.IsQuickChat {
 		changed, uncommitted, err := m.Worktrees.ChangedFiles(ctx, sess.WorktreePath, sess.BranchName, sess.BaseBranch)
 		if err != nil {
 			m.Logger.Warn().Err(err).Str("session", sess.ID).Msg("read a session's changed files failed")
@@ -188,6 +200,9 @@ func (m *Mover) begin(ctx context.Context, sess *models.Session, to string, isBy
 	if last.IsLeaving() {
 		return domain.SessionMove{}, refusef("It is being moved already.")
 	}
+	if isBySleep && sess.IsQuickChat {
+		return domain.SessionMove{}, errQuickChatStays
+	}
 	name, refusals, err := m.Check(ctx, to, []*models.Session{sess})
 	if err != nil {
 		return domain.SessionMove{}, err
@@ -215,7 +230,7 @@ func (m *Mover) send(ctx context.Context, move domain.SessionMove, awake context
 	defer stop()
 	if err := m.deliver(limited, move); err != nil {
 		if move.IsBySleep && awake.Err() != nil {
-			err = refusef("%s woke up before it was on its way.", m.ComputerName)
+			err = refusef("%s woke up before it was on its way.", m.name())
 		}
 		m.turnBack(ctx, move, err)
 		return
@@ -302,6 +317,9 @@ func (m *Mover) newPacker(ctx context.Context, sess *models.Session) (*packer, e
 func (p *packer) close() { _ = os.RemoveAll(p.dir) }
 
 func (p *packer) work(ctx context.Context) (domain.PackedWork, error) {
+	if p.sess.IsQuickChat {
+		return domain.PackedWork{}, nil
+	}
 	return p.m.Worktrees.PackWork(ctx, p.query, p.sess.ID, p.bundle)
 }
 
@@ -330,7 +348,7 @@ func (m *Mover) manifest(ctx context.Context, sess *models.Session, work domain.
 		return nil, err
 	}
 	out := &pb.MovedSession{
-		Candidate: candidate, ComputerName: m.ComputerName, WorktreePath: sess.WorktreePath,
+		Candidate: candidate, ComputerName: m.name(), WorktreePath: sess.WorktreePath,
 		HeadSha: work.Head, UncommittedSha: work.Uncommitted, StackStartSha: work.StackStart, RowsJson: rows,
 	}
 	if work.HasBundle {
@@ -493,7 +511,7 @@ func (m *Mover) turnBack(ctx context.Context, move domain.SessionMove, cause err
 	m.save(ctx, move)
 	m.Host.Changed(ctx, move.SessionID)
 	for _, chat := range working {
-		m.Host.Tell(ctx, chat, stayedMessage(m.ComputerName, move.PeerName))
+		m.Host.Tell(ctx, chat, stayedMessage(m.name(), move.PeerName))
 	}
 	m.drop(ctx, move)
 }
@@ -516,13 +534,17 @@ const (
 	checkFirst   = "You may have been stopped in the middle of a step, so check whether the last one finished before you go on. If running it twice could do harm, such as sending, deploying or deleting something, ask first."
 )
 
-func movedMessage(from, to, oldPath, newPath string) string {
+func movedMessage(from, to string, session *pb.MovedSession, newPath string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s%s to %s, and you go on here.", movedPrefix, from, to)
-	if oldPath != newPath {
+	if oldPath := session.GetWorktreePath(); oldPath != newPath {
 		fmt.Fprintf(&b, " Its folder was %s and is %s now, so use the new one in every path.", oldPath, newPath)
 	}
-	b.WriteString(" The uncommitted files came along, but programs you had started did not. ")
+	if session.GetCandidate().GetIsQuickChat() {
+		b.WriteString(" The files there are the ones " + to + " had: what you changed and did not push stayed behind, and so did programs you had started. ")
+	} else {
+		b.WriteString(" The uncommitted files came along, but programs you had started did not. ")
+	}
 	b.WriteString(checkFirst)
 	return b.String()
 }

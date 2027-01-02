@@ -241,6 +241,20 @@ func TestChatSendWakeIfAsleepFlag(t *testing.T) {
 	})
 }
 
+// agy and Codex run their commands in a terminal, as a person does.
+func TestACommandOfAnAgentIsNoPersons_Chat_AC573301(t *testing.T) {
+	for _, name := range []string{"ANTIGRAVITY_AGENT", "CLAUDECODE", "CODEX_THREAD_ID"} {
+		t.Setenv(name, "")
+	}
+	if isAgentCommand() {
+		t.Error("a command in a person's terminal counts as an agent's")
+	}
+	t.Setenv("ANTIGRAVITY_AGENT", "1")
+	if !isAgentCommand() {
+		t.Error("a command that agy runs counts as a person's")
+	}
+}
+
 // A test has no terminal, as a script started on its own has none.
 func TestChatSendSaysThatNoPersonSent(t *testing.T) {
 	t.Setenv("BOSS_AGENT_SESSION_ID", "")

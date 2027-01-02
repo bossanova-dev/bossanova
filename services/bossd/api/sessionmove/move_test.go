@@ -112,7 +112,7 @@ func newComputer(t *testing.T, c *cloud, name, origin string) *computer {
 		Sessions: db.NewSessionStore(database), Repos: db.NewRepoStore(database),
 		Chats: db.NewAgentChatStore(database), Handovers: db.NewChatHandoverStore(database),
 		Worktrees: gitpkg.NewManager(zerolog.Nop()), Dir: filepath.Join(base, "moves"),
-		ComputerName: name, HasXcode: func() bool { return false }, Logger: zerolog.Nop(),
+		ComputerName: domain.NewComputerName(name), HasXcode: func() bool { return false }, Logger: zerolog.Nop(),
 		Standby: func() Standby { return out.standby },
 	})
 	out.pause = func(ctx context.Context, _ time.Duration) error { return pause(ctx, time.Millisecond) }
@@ -131,6 +131,9 @@ func (c *computer) Tell(_ context.Context, chat, text string) bool {
 	return true
 }
 func (c *computer) Remove(ctx context.Context, sess *models.Session) error {
+	if sess.IsQuickChat {
+		return db.NewSessionStore(c.db).Delete(ctx, sess.ID)
+	}
 	if err := c.Worktrees.Archive(ctx, c.repo.DisplayName, c.repo.WorktreeBaseDir, sess.WorktreePath); err != nil {
 		return err
 	}
@@ -274,6 +277,94 @@ func TestASessionMovesThereAndBack_Sessions_AC561001(t *testing.T) {
 	}
 	if got := git(t, back.WorktreePath, "log", "-1", "--format=%s"); got != "done there" {
 		t.Errorf("last commit = %q", got)
+	}
+}
+
+func TestAQuickChatMovesWithoutItsFiles_Sessions_AC573201(t *testing.T) {
+	_, macbook, buildBox, _ := twoComputers(t)
+	isQuick, none := true, ""
+	sessions := db.NewSessionStore(macbook.db)
+	made, err := sessions.Create(t.Context(), db.CreateSessionParams{
+		RepoID: macbook.repo.ID, Title: "Plans", WorktreePath: macbook.repo.LocalPath, BaseBranch: "main", AgentName: "claude",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sessions.Update(t.Context(), made.ID, db.UpdateSessionParams{IsQuickChat: &isQuick, BranchName: &none}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.NewAgentChatStore(macbook.db).Create(t.Context(), db.CreateAgentChatParams{SessionID: made.ID, AgentSessionID: "plans", AgentName: "claude"}); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(macbook.memory, "plans"), "we planned\n")
+	macbook.working = []string{"plans"}
+	// Each computer has files of its own in the folder, and a quick chat in it.
+	write(t, filepath.Join(macbook.repo.LocalPath, "mine.txt"), "macbook\n")
+	write(t, filepath.Join(buildBox.repo.LocalPath, "mine.txt"), "build box\n")
+	other, err := db.NewSessionStore(buildBox.db).Create(t.Context(), db.CreateSessionParams{RepoID: buildBox.repo.ID, Title: "Other", WorktreePath: buildBox.repo.LocalPath, AgentName: "claude"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	sess := macbook.session(made.ID)
+	if err := macbook.begunBySleep(sess); err == nil {
+		t.Error("it left although nobody asked")
+	}
+	if err := macbook.Start(t.Context(), sess, "build-box"); err != nil {
+		t.Fatal(err)
+	}
+	macbook.Wait()
+	buildBox.Wait()
+	there := buildBox.session(sess.ID)
+	if there == nil || macbook.session(sess.ID) != nil {
+		t.Fatalf("it is not on the build box alone: %+v", macbook.Move(t.Context(), sess.ID))
+	}
+	if there.WorktreePath != buildBox.repo.LocalPath || there.BranchName != "" || !there.IsQuickChat || there.WorktreeCreatedAt != nil || buildBox.session(other.ID) == nil {
+		t.Errorf("session = %+v", there)
+	}
+	if got := buildBox.read(buildBox.memory, "plans"); got != "we planned\n" {
+		t.Errorf("conversation = %q", got)
+	}
+	for c, want := range map[*computer]string{macbook: "macbook\n", buildBox: "build box\n"} {
+		if got := c.read(c.repo.LocalPath, "mine.txt"); got != want {
+			t.Errorf("a file in the folder is %q, want %q", got, want)
+		}
+	}
+	if len(buildBox.told) != 1 || !strings.Contains(buildBox.told[0], "did not push stayed behind") || !strings.Contains(buildBox.told[0], there.WorktreePath) ||
+		userturn.Classify(strings.TrimPrefix(buildBox.told[0], "plans: ")).Event.Text != "Moved from macbook to build-box" {
+		t.Errorf("told = %q", buildBox.told)
+	}
+}
+
+// begunBySleep starts a move as a computer that goes to sleep does.
+func (c *computer) begunBySleep(sess *models.Session) error {
+	asleep, wake := context.WithCancel(c.life)
+	defer wake()
+	return c.startSending(c.t.Context(), sess, "build-box", asleep, func() {})
+}
+
+// Two computers of one name have a number, which the cloud gives them.
+func TestAMoveUsesTheNamesOfTheCloud_DaemonLifecycle_AC573001(t *testing.T) {
+	cloud, macbook, buildBox, sess := twoComputers(t)
+	cloud.lose = 0
+	macbook.ComputerName, buildBox.ComputerName = domain.NewComputerName("studio"), domain.NewComputerName("studio")
+	buildBox.ComputerName.Learn("studio 2")
+	if name, _, err := macbook.Check(t.Context(), "build-box", []*models.Session{sess}); err != nil || name != "studio 2" {
+		t.Errorf("checked with %q, %v", name, err)
+	}
+	if err := macbook.Start(t.Context(), sess, "build-box"); err != nil {
+		t.Fatal(err)
+	}
+	macbook.Wait()
+	buildBox.Wait()
+	if move := macbook.Move(t.Context(), sess.ID); move == nil || move.PeerName != "studio 2" {
+		t.Errorf("the macbook sent it to %+v", move)
+	}
+	if move := buildBox.Move(t.Context(), sess.ID); move == nil || move.PeerName != "studio" {
+		t.Errorf("the build box got it from %+v", move)
+	}
+	if len(buildBox.told) != 1 || !strings.Contains(buildBox.told[0], "moved from studio to studio 2") {
+		t.Errorf("told = %q", buildBox.told)
 	}
 }
 

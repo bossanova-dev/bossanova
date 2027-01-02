@@ -207,6 +207,9 @@ func (m *Mover) endCopy(sessionID, id string, err error) {
 // copyTo brings the session's copy up to date without stopping anything, and
 // returns that copy's id. Only the sending ends with sending: git is let finish.
 func (m *Mover) copyTo(ctx, sending context.Context, sess *models.Session, peer string) (string, error) {
+	if sess.IsQuickChat {
+		return "", errQuickChatStays
+	}
 	packer, err := m.newPacker(ctx, sess)
 	if err != nil {
 		return "", err

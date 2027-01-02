@@ -602,6 +602,9 @@ type MoveCandidate struct {
 	AgentNames    []string               `protobuf:"bytes,4,rep,name=agent_names,json=agentNames,proto3" json:"agent_names,omitempty"`
 	// Its work includes files that only Xcode builds.
 	IsXcodeNeeded bool `protobuf:"varint,5,opt,name=is_xcode_needed,json=isXcodeNeeded,proto3" json:"is_xcode_needed,omitempty"`
+	// It has no branch and works in the repository's own folder, so only its
+	// chats move. branch_name is empty.
+	IsQuickChat   bool `protobuf:"varint,6,opt,name=is_quick_chat,json=isQuickChat,proto3" json:"is_quick_chat,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -671,13 +674,22 @@ func (x *MoveCandidate) GetIsXcodeNeeded() bool {
 	return false
 }
 
+func (x *MoveCandidate) GetIsQuickChat() bool {
+	if x != nil {
+		return x.IsQuickChat
+	}
+	return false
+}
+
 type MoveCandidateAnswer struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
 	SessionId string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
 	// Empty when it can take the session.
-	Refusal       string `protobuf:"bytes,2,opt,name=refusal,proto3" json:"refusal,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Refusal string `protobuf:"bytes,2,opt,name=refusal,proto3" json:"refusal,omitempty"`
+	// It knows what a quick chat is. An older version would look for its branch.
+	IsQuickChatKnown bool `protobuf:"varint,3,opt,name=is_quick_chat_known,json=isQuickChatKnown,proto3" json:"is_quick_chat_known,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *MoveCandidateAnswer) Reset() {
@@ -722,6 +734,13 @@ func (x *MoveCandidateAnswer) GetRefusal() string {
 		return x.Refusal
 	}
 	return ""
+}
+
+func (x *MoveCandidateAnswer) GetIsQuickChatKnown() bool {
+	if x != nil {
+		return x.IsQuickChatKnown
+	}
+	return false
 }
 
 type MovePiece struct {
@@ -1216,7 +1235,7 @@ const file_bossanova_v1_session_move_proto_rawDesc = "" +
 	"\tMoveCheck\x12;\n" +
 	"\n" +
 	"candidates\x18\x01 \x03(\v2\x1b.bossanova.v1.MoveCandidateR\n" +
-	"candidates\"\xc0\x01\n" +
+	"candidates\"\xe4\x01\n" +
 	"\rMoveCandidate\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12&\n" +
@@ -1225,11 +1244,13 @@ const file_bossanova_v1_session_move_proto_rawDesc = "" +
 	"branchName\x12\x1f\n" +
 	"\vagent_names\x18\x04 \x03(\tR\n" +
 	"agentNames\x12&\n" +
-	"\x0fis_xcode_needed\x18\x05 \x01(\bR\risXcodeNeeded\"N\n" +
+	"\x0fis_xcode_needed\x18\x05 \x01(\bR\risXcodeNeeded\x12\"\n" +
+	"\ris_quick_chat\x18\x06 \x01(\bR\visQuickChat\"}\n" +
 	"\x13MoveCandidateAnswer\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x18\n" +
-	"\arefusal\x18\x02 \x01(\tR\arefusal\"V\n" +
+	"\arefusal\x18\x02 \x01(\tR\arefusal\x12-\n" +
+	"\x13is_quick_chat_known\x18\x03 \x01(\bR\x10isQuickChatKnown\"V\n" +
 	"\tMovePiece\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x16\n" +

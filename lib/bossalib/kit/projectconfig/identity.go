@@ -19,7 +19,12 @@ import (
 // daemonId then never match until bossd restarts and records an id.
 func LocalIdentityFromState(md daemonstate.Metadata, readErr error, socketPath, fallbackName string) (DaemonIdentity, string) {
 	if readErr == nil && md.DaemonID != "" && sameSocket(md.SocketPath, socketPath) {
-		name := md.DisplayName
+		// The fleet lists this computer by the name the cloud gave it, so the
+		// same entry has to match here and there.
+		name := md.CloudName
+		if name == "" {
+			name = md.DisplayName
+		}
 		if strings.TrimSpace(name) == "" {
 			name = fallbackName
 		}

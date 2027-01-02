@@ -31,7 +31,8 @@ func (g *Group) sessionMoveCmd() *cobra.Command {
 		Use:   "move <session-id>",
 		Short: "Move a session to another of your computers",
 		Long: "Move a session, with its chats and its uncommitted work, to another of your computers. " +
-			"Its agents stop here and go on there. Local daemon only.",
+			"Its agents stop here and go on there. A quick chat moves without files: what it changed " +
+			"and did not push stays here. Local daemon only.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if to == "" {

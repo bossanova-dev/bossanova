@@ -90,7 +90,6 @@ func noticeOf(source, text string) userturn.Notice {
 // the person still waits for.
 func TestAnAgentsMessageAfterCommentaryLeavesTheAnswerInView(t *testing.T) {
 	sent, _ := json.Marshal(userturn.SentBy(userturn.Sender{ChatID: "c2", Name: "Builder"}, "c1", "The build is green"))
-	turn := func(text string) string { return fmt.Sprintf(`{"type":"user_message","message":%s}`, text) }
 	formats := map[string]func(text, phase string) string{
 		"events": func(text, phase string) string {
 			return fmt.Sprintf(`{"type":"agent_message","message":%q,"phase":%q}`, text, phase)
@@ -101,6 +100,7 @@ func TestAnAgentsMessageAfterCommentaryLeavesTheAnswerInView(t *testing.T) {
 	}
 	for name, says := range formats {
 		t.Run(name, func(t *testing.T) {
+			turn := func(text string) string { return fmt.Sprintf(`{"type":"user_message","message":%s}`, text) }
 			if name == "items" {
 				turn = func(text string) string {
 					return fmt.Sprintf(`{"type":"item_completed","item":{"type":"UserMessage","content":[{"type":"text","text":%s}]}}`, text)

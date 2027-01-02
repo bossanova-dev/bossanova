@@ -9,6 +9,15 @@ import (
 	"github.com/recurser/bossalib/daemonstate"
 )
 
+func TestTheLocalComputerHasTheNameTheFleetUses_DaemonLifecycle_AC573001(t *testing.T) {
+	md := daemonstate.Metadata{DaemonID: "d-2", DisplayName: "studio", CloudName: "studio 2"}
+	entries := []Daemon{{Name: "studio"}, {Name: "studio 2"}}
+	local, _ := LocalIdentityFromState(md, nil, "", "studio")
+	if i, verdict := MatchDaemon(entries, local); i != 1 || verdict != MatchByName {
+		t.Errorf("matched entry %d, %s", i, verdict)
+	}
+}
+
 func TestLocalIdentityFromState(t *testing.T) {
 	const socket = "/tmp/boss-test.sock"
 

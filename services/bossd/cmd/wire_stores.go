@@ -130,14 +130,15 @@ func (w *daemonWiring) wireStores() error {
 			Msg("stable daemon id unavailable for tmux pane ownership; using fallback")
 	}
 
-	w.computerName = config.DaemonDisplayName(w.settings, config.DefaultDisplayHostname(tmuxHostname))
+	ownName := config.DaemonDisplayName(w.settings, config.DefaultDisplayHostname(tmuxHostname))
+	w.computerName = domain.NewComputerName(ownName)
 	w.daemonMetadata = daemonstate.Metadata{
 		PID:                 os.Getpid(),
 		ExecutablePath:      w.executablePath,
 		SettingsPath:        settingsPath,
 		SocketPath:          w.socketPath,
 		DaemonID:            w.tmuxDaemonID,
-		DisplayName:         w.computerName,
+		DisplayName:         ownName,
 		DisplayNameOverride: strings.TrimSpace(w.settings.DaemonName) != "",
 		StartedAt:           time.Now().UTC(),
 		FileLimitSoft:       achievedFileLimitSoft,

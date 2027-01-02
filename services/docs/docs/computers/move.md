@@ -27,7 +27,7 @@ Bossanova can move working sessions by itself when you close the lid of your Mac
 - **Keep a copy ready** sends uncommitted changes and chats there while the agents work, encrypted. A closing lid leaves only about 25 seconds, so leave this on.
 - **Come back when it wakes** takes the sessions home when you open the lid. Each one stays where it is until its agent pauses.
 
-Only sessions with an agent at work move. You get one notification on your phone, without sound, that says how many moved and where. A session that didn't get away in time stops, as it does today, and goes on when the Mac wakes.
+Only sessions with an agent at work move, and quick chats stay. You get one notification on your phone, without sound, that says how many moved and where. A session that didn't get away in time stops, as it does today, and goes on when the Mac wakes.
 
 The Mac app has to be open for this, because it is what notices that your Mac goes to sleep.
 
@@ -35,11 +35,12 @@ The Mac app has to be open for this, because it is what notices that your Mac go
 
 - The branch with its commits, and the changes that aren't committed yet.
 - Every chat of the session.
+- From a [quick chat](/concepts/glossary), only the chats. It works in the project's own folder, so push what it changed there before you move it.
 - Files that Git ignores, but only when they exist nowhere else, such as a `.env` you wrote in the session's folder. What a tool makes again, such as `node_modules`, is made again there.
 
 Everything is encrypted between your two computers. We can't read it.
 
-The agents stop for a few seconds. On the other computer each one is told that it moved, and that it should ask before it repeats a step that could do harm, such as a deploy. Programs an agent had started, such as a test server, don't go along.
+The agents stop for a few seconds. On the other computer each one that was at work is told that it moved, and that it should ask before it repeats a step that could do harm, such as a deploy. Programs an agent had started, such as a test server, don't go along.
 
 ## What can't move {#cannot}
 

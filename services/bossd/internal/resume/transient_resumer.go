@@ -15,6 +15,7 @@ import (
 
 	"github.com/rs/zerolog"
 
+	"github.com/recurser/bossalib/contract/plugin/userturn"
 	bossanovav1 "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/kit/safego"
 )
@@ -33,7 +34,7 @@ import (
 // exact text verified by hand during the BOS-890 investigation, which recovered
 // 3/3 stalled panes — so it is what an agent has actually been observed to act
 // on correctly, not a plausible rewrite.
-const ResumeMessage = "Transient API error detected (connection lost mid-response). Resume the interrupted work: continue from committed state; do not restart completed work."
+const ResumeMessage = userturn.ResumeLost
 
 const (
 	// DefaultSettleWindow is the wait before the FIRST attempt, and also the

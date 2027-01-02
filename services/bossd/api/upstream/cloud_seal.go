@@ -147,7 +147,7 @@ func (r *cloudRedactor) sealResultError(ctx context.Context, result *pb.CommandR
 		return
 	}
 	promoteNotFoundCode(result, rawErr)
-	result.Error = redactedCommandErrorText(r.client.hostname)
+	result.Error = redactedCommandErrorText(r.client.name())
 	result.SealedError = nil
 }
 

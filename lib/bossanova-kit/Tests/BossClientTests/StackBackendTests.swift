@@ -100,6 +100,10 @@ import Testing
       await choice.check(target)
       #expect(await choice.start(to: target))
       #expect(fake.calls.contains("move \(s.id) other"))
+      #expect(choice.explanation.contains("uncommitted changes"))
+      var quick = s
+      quick.branchName = ""
+      #expect(MoveChoice(quick, model: m).explanation.contains("did not push stays here"))
     }
   }
 }

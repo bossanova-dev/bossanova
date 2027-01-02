@@ -107,13 +107,22 @@ func readTranscriptSteps(path string) ([]transcriptStep, error) {
 }
 
 // transcriptMessages flattens steps into the user and assistant text turns
-// bossd shows, keeping the newest maxMessages when maxMessages > 0.
-func transcriptMessages(steps []transcriptStep, maxMessages int) (msgs []*bossanovav1.ChatMessage, finalAssistant string) {
+// bossd shows, keeping the newest maxMessages when maxMessages > 0. What bossd
+// told the agent is an event for a detailed read and nothing for another, as
+// the readers of the other agents have it.
+func transcriptMessages(steps []transcriptStep, maxMessages int, isDetailed bool) (msgs []*bossanovav1.ChatMessage, finalAssistant string) {
 	for _, step := range steps {
 		switch step.kind() {
 		case stepUser:
 			said := &bossanovav1.ChatMessage{Role: "user", Text: step.userRequest(), Timestamp: step.CreatedAt, Kind: "text"}
-			if turn := userturn.Classify(said.GetText()); turn.Sender != nil {
+			turn := userturn.Classify(said.GetText())
+			switch {
+			case turn.Kind == userturn.Event && !isDetailed:
+				continue
+			case turn.Kind == userturn.Event:
+				said.Role, said.Kind, said.Text = "system", "event", turn.Event.Text
+				said.Event = &bossanovav1.ChatEvent{Source: turn.Event.Source, Text: turn.Event.Text, Url: turn.Event.URL}
+			case turn.Sender != nil:
 				said.Text, said.Sender = turn.Text, agentturns.SenderOf(turn)
 			}
 			msgs = append(msgs, said)

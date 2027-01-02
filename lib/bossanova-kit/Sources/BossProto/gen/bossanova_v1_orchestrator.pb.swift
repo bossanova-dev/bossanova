@@ -1204,6 +1204,11 @@ public nonisolated struct Bossanova_V1_RegisterDaemonResponse: Sendable {
   /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
   public var userID: String = String()
 
+  /// What the cloud calls this computer: the hostname it sent, with a number when
+  /// another one of the person's has that name, such as "studio 2". Additive like
+  /// user_id. An older daemon ignores it and uses its own name in what it says.
+  public var computerName: String = String()
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -15676,7 +15681,7 @@ nonisolated extension Bossanova_V1_RegisterDaemonRequest: SwiftProtobuf.Message,
 
 nonisolated extension Bossanova_V1_RegisterDaemonResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".RegisterDaemonResponse"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}daemon_id\0\u{3}session_token\0\u{3}user_id\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}daemon_id\0\u{3}session_token\0\u{3}user_id\0\u{3}computer_name\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -15687,6 +15692,7 @@ nonisolated extension Bossanova_V1_RegisterDaemonResponse: SwiftProtobuf.Message
       case 1: try { try decoder.decodeSingularStringField(value: &self.daemonID) }()
       case 2: try { try decoder.decodeSingularStringField(value: &self.sessionToken) }()
       case 3: try { try decoder.decodeSingularStringField(value: &self.userID) }()
+      case 4: try { try decoder.decodeSingularStringField(value: &self.computerName) }()
       default: break
       }
     }
@@ -15702,6 +15708,9 @@ nonisolated extension Bossanova_V1_RegisterDaemonResponse: SwiftProtobuf.Message
     if !self.userID.isEmpty {
       try visitor.visitSingularStringField(value: self.userID, fieldNumber: 3)
     }
+    if !self.computerName.isEmpty {
+      try visitor.visitSingularStringField(value: self.computerName, fieldNumber: 4)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -15709,6 +15718,7 @@ nonisolated extension Bossanova_V1_RegisterDaemonResponse: SwiftProtobuf.Message
     if lhs.daemonID != rhs.daemonID {return false}
     if lhs.sessionToken != rhs.sessionToken {return false}
     if lhs.userID != rhs.userID {return false}
+    if lhs.computerName != rhs.computerName {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

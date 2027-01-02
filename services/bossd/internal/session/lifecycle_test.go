@@ -5081,6 +5081,23 @@ func TestStartSession_ClearsInitializingOnEveryFailure(t *testing.T) {
 	}
 }
 
+// The folder a quick chat works in is the repository's, so a move that takes the
+// chat away leaves it.
+func TestAMovedQuickChatLeavesTheRepository_Sessions_AC573201(t *testing.T) {
+	sessions, repos, wt := newMockSessionStore(), newMockRepoStore(), &mockWorktreeManager{}
+	repos.repos["repo-1"] = &models.Repo{ID: "repo-1", LocalPath: "/tmp/repo", DefaultBaseBranch: "main", WorktreeBaseDir: "/tmp/worktrees"}
+	for id, isQuick := range map[string]bool{"quick": true, "no-output": false} {
+		sessions.sessions[id] = &models.Session{ID: id, RepoID: "repo-1", WorktreePath: "/tmp/repo", IsQuickChat: isQuick, State: machine.ImplementingPlan}
+		lc := newTestLifecycle(sessions, repos, nil, nil, wt, newMockAgentRunner(), nil, newMockVCSProvider(), zerolog.Nop())
+		if err := lc.RemoveMoved(t.Context(), sessions.sessions[id]); err != nil {
+			t.Fatal(err)
+		}
+		if sessions.sessions[id] != nil || len(wt.archived) != 0 || len(wt.deletedLocalBranches) != 0 {
+			t.Errorf("%s: archived %v, deleted %v, session %v", id, wt.archived, wt.deletedLocalBranches, sessions.sessions[id])
+		}
+	}
+}
+
 func TestStartQuickChatSession(t *testing.T) {
 	ctx := context.Background()
 	sessions := newMockSessionStore()

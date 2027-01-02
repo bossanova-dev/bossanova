@@ -25,7 +25,7 @@ func (m *Mover) handle(ctx context.Context, from string, req *pb.PeerRequest) *p
 		answer = &pb.PeerAnswer{}
 		for _, candidate := range kind.Check.GetCandidates() {
 			_, refusal := m.accept(ctx, candidate)
-			answer.Candidates = append(answer.Candidates, &pb.MoveCandidateAnswer{SessionId: candidate.GetSessionId(), Refusal: refusal})
+			answer.Candidates = append(answer.Candidates, &pb.MoveCandidateAnswer{SessionId: candidate.GetSessionId(), Refusal: refusal, IsQuickChatKnown: true})
 		}
 	case *pb.PeerRequest_Prepare:
 		answer, err = m.prepare(ctx, from, kind.Prepare)
@@ -43,13 +43,13 @@ func (m *Mover) handle(ctx context.Context, from string, req *pb.PeerRequest) *p
 		answer = &pb.PeerAnswer{}
 		m.wantedBack(ctx, from, kind.ComeBack.GetSessionIds())
 	default:
-		err = refusef("%s needs a newer version of Bossanova.", m.ComputerName)
+		err = refusef("%s needs a newer version of Bossanova.", m.name())
 	}
 	if err != nil {
 		m.Logger.Warn().Err(err).Msg("a session from another computer could not be taken")
-		answer = &pb.PeerAnswer{Refusal: reasonFor(err, "Something went wrong on "+m.ComputerName+".")}
+		answer = &pb.PeerAnswer{Refusal: reasonFor(err, "Something went wrong on "+m.name()+".")}
 	}
-	answer.ComputerName = m.ComputerName
+	answer.ComputerName = m.name()
 	return answer
 }
 
@@ -70,7 +70,7 @@ func (m *Mover) accept(ctx context.Context, c *pb.MoveCandidate) (repo *models.R
 	repos, err := m.Repos.List(ctx)
 	if err != nil {
 		m.Logger.Warn().Err(err).Msg("list repositories for a moving session failed")
-		return nil, m.ComputerName + " could not read its repositories."
+		return nil, m.name() + " could not read its repositories."
 	}
 	origin := vcs.NormalizeRepoURL(c.GetRepoOriginUrl())
 	for _, known := range repos {
@@ -80,27 +80,27 @@ func (m *Mover) accept(ctx context.Context, c *pb.MoveCandidate) (repo *models.R
 		}
 	}
 	if repo == nil {
-		return nil, m.ComputerName + " doesn't have this repository."
+		return nil, m.name() + " doesn't have this repository."
 	}
 	for _, name := range c.GetAgentNames() {
 		if refusal := m.Agents.Refusal(ctx, name); refusal != "" {
-			return nil, m.ComputerName + " " + refusal + "."
+			return nil, m.name() + " " + refusal + "."
 		}
 	}
 	if c.GetIsXcodeNeeded() && !m.HasXcode() {
-		return nil, m.ComputerName + " has no Xcode."
+		return nil, m.name() + " has no Xcode."
 	}
 	if _, err := m.Sessions.Get(ctx, c.GetSessionId()); !errors.Is(err, domain.ErrNotFound) {
-		return nil, m.ComputerName + " has this session already."
+		return nil, m.name() + " has this session already."
 	}
 	others, err := m.Sessions.ListActive(ctx, repo.ID)
 	if err != nil {
 		m.Logger.Warn().Err(err).Msg("list sessions for a moving session failed")
-		return nil, m.ComputerName + " could not read its sessions."
+		return nil, m.name() + " could not read its sessions."
 	}
 	for _, other := range others {
-		if other.BranchName == c.GetBranchName() {
-			return nil, "Another session on " + m.ComputerName + " works on the same branch."
+		if !c.GetIsQuickChat() && other.BranchName == c.GetBranchName() {
+			return nil, "Another session on " + m.name() + " works on the same branch."
 		}
 	}
 	return repo, ""
@@ -175,7 +175,7 @@ func (m *Mover) setUp(ctx context.Context, move domain.SessionMove, before, mani
 	m.Logger.Warn().Err(err).Str("session", move.SessionID).Msg("a session from another computer could not be set up")
 	m.forget(ctx, move)
 	move.State, move.Manifest, move.WorktreePath = domain.SessionUnprepared, nil, ""
-	move.Error = reasonFor(err, m.ComputerName+" could not set it up.")
+	move.Error = reasonFor(err, m.name()+" could not set it up.")
 	m.save(ctx, move)
 }
 
@@ -196,16 +196,23 @@ func (m *Mover) unpack(ctx context.Context, move *domain.SessionMove, before, ma
 		}
 	}
 	var err error
-	if before != nil {
+	path := repo.LocalPath
+	switch {
+	case manifest.GetCandidate().GetIsQuickChat():
+		// It works in the repository's own folder, which is never a move's to make
+		// or clear away, so move.WorktreePath stays empty.
+	case before != nil:
 		err = m.Worktrees.RefreshMoved(ctx, repo, move.WorktreePath, manifest.GetCandidate().GetBranchName(), move.SessionID, bundle, workOf(before), workOf(manifest))
-	} else {
+		path = move.WorktreePath
+	default:
 		err = m.open(ctx, move, repo, bundle, manifest)
+		path = move.WorktreePath
 	}
 	if err != nil {
 		return err
 	}
 	for i, talk := range manifest.GetConversations() {
-		if err := m.importConversation(ctx, filepath.Join(dir, "conversation-"+strconv.Itoa(i)), move.WorktreePath, manifest.GetWorktreePath(), talk, pieces); err != nil {
+		if err := m.importConversation(ctx, filepath.Join(dir, "conversation-"+strconv.Itoa(i)), path, manifest.GetWorktreePath(), talk, pieces); err != nil {
 			return err
 		}
 	}
@@ -346,9 +353,11 @@ func (m *Mover) adopt(ctx context.Context, move domain.SessionMove) error {
 	if refusal != "" {
 		return &Refusal{Reason: refusal}
 	}
-	return m.Rows.Create(ctx, move.SessionID, manifest.GetRowsJson(), domain.SessionPlace{
-		RepoID: repo.ID, WorktreePath: move.WorktreePath, SetupError: move.Error,
-	})
+	place := domain.SessionPlace{RepoID: repo.ID, WorktreePath: move.WorktreePath, SetupError: move.Error}
+	if manifest.GetCandidate().GetIsQuickChat() {
+		place.WorktreePath, place.IsRepoFolder = repo.LocalPath, true
+	}
+	return m.Rows.Create(ctx, move.SessionID, manifest.GetRowsJson(), place)
 }
 
 // tellArrived has the agents that were at work go on, and clears away what the
@@ -361,8 +370,12 @@ func (m *Mover) tellArrived(ctx context.Context, move domain.SessionMove) {
 	if err := proto.Unmarshal(move.Manifest, &manifest); err != nil {
 		m.Logger.Warn().Err(err).Str("session", move.SessionID).Msg("read where a session came from failed")
 	}
+	path := move.WorktreePath
+	if sess, err := m.Sessions.Get(ctx, move.SessionID); err == nil {
+		path = sess.WorktreePath
+	}
 	for _, chat := range move.WorkingChats {
-		m.Host.Tell(ctx, chat, movedMessage(move.PeerName, m.ComputerName, manifest.GetWorktreePath(), move.WorktreePath))
+		m.Host.Tell(ctx, chat, movedMessage(move.PeerName, m.name(), &manifest, path))
 	}
 	if ctx.Err() != nil {
 		return

@@ -196,17 +196,17 @@ func encryptionRequired(policy CloudControlPolicy) bool {
 
 func (c *StreamClient) cloudControlCommandRefusal(mode pb.CloudControl, cmd *pb.OrchestratorCommand) string {
 	if mode == pb.CloudControl_CLOUD_CONTROL_SIGNED {
-		return daemoncaps.DeviceVerificationRequiredText(c.hostname)
+		return daemoncaps.DeviceVerificationRequiredText(c.name())
 	}
 	access, classified := daemoncaps.OrchestratorCommandAccess(cmd)
 	if mode == pb.CloudControl_CLOUD_CONTROL_PRIVATE && classified && access == daemoncaps.AccessObserve && daemoncaps.OrchestratorCommandCarriesContent(cmd) {
-		return daemoncaps.CloudControlPrivateText(c.hostname)
+		return daemoncaps.CloudControlPrivateText(c.name())
 	}
 	return c.cloudControlRefusal()
 }
 
 func (c *StreamClient) cloudControlRefusal() string {
-	return daemoncaps.CloudControlDisabledText(c.hostname)
+	return daemoncaps.CloudControlDisabledText(c.name())
 }
 
 // UnscopedMode protects cross-repository content even for a restrictive grant

@@ -23677,6 +23677,12 @@ components:
           type: boolean
           title: is_xcode_needed
           description: Its work includes files that only Xcode builds.
+        isQuickChat:
+          type: boolean
+          title: is_quick_chat
+          description: |-
+            It has no branch and works in the repository's own folder, so only its
+             chats move. branch_name is empty.
       title: MoveCandidate
       additionalProperties: false
       description: |-
@@ -23692,6 +23698,10 @@ components:
           type: string
           title: refusal
           description: Empty when it can take the session.
+        isQuickChatKnown:
+          type: boolean
+          title: is_quick_chat_known
+          description: It knows what a quick chat is. An older version would look for its branch.
       title: MoveCandidateAnswer
       additionalProperties: false
     bossanova.v1.MoveCheck:
@@ -32274,6 +32284,13 @@ components:
              Additive output only: older clients ignore it and token/registration semantics
              stay unchanged, so no transform or version gate is needed. See
              docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+        computerName:
+          type: string
+          title: computer_name
+          description: |-
+            What the cloud calls this computer: the hostname it sent, with a number when
+             another one of the person's has that name, such as "studio 2". Additive like
+             user_id. An older daemon ignores it and uses its own name in what it says.
       title: RegisterDaemonResponse
       additionalProperties: false
     bossanova.v1.RegisterPushDeviceRequest:

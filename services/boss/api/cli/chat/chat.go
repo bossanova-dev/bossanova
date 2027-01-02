@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -173,9 +174,9 @@ func chatSend(ctx context.Context, c chatSendClient, cmd *cobra.Command, chatID,
 	resp, err := c.SendChatMessage(ctx, &pb.SendChatMessageRequest{
 		// Names the agent chat this runs in, so its message is not taken for a
 		// person's reply. A script can outlive that chat's environment, and then
-		// says at least that no person is at a terminal here.
+		// says at least that no person wrote this.
 		RequesterAgentSessionId: requester,
-		IsScript:                requester == "" && !term.IsTerminal(int(os.Stdin.Fd())), // #nosec G115 -- a file descriptor fits an int
+		IsScript:                requester == "" && (isAgentCommand() || !term.IsTerminal(int(os.Stdin.Fd()))), // #nosec G115 -- a file descriptor fits an int
 		AgentSessionId:          target.AgentSessionID,
 		Message:                 message,
 		WakeIfAsleep:            wake,
@@ -194,6 +195,15 @@ func chatSend(ctx context.Context, c chatSendClient, cmd *cobra.Command, chatID,
 	}
 	reportChatSendOutcome(cmd.OutOrStdout(), resp)
 	return nil
+}
+
+// isAgentCommand reports whether an agent that Bossanova did not start runs
+// this. agy and Codex give their commands a terminal, so a terminal alone does
+// not mean a person.
+func isAgentCommand() bool {
+	return slices.ContainsFunc([]string{"ANTIGRAVITY_AGENT", "CLAUDECODE", "CODEX_THREAD_ID"}, func(name string) bool {
+		return os.Getenv(name) != ""
+	})
 }
 
 // chatSendJSON is the `boss chat send --json` envelope. The exit status is 0

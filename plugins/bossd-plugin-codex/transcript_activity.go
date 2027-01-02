@@ -138,7 +138,7 @@ func userMessages(text, at string) []*bossanovav1.ChatMessage {
 	case userturn.Message:
 		return []*bossanovav1.ChatMessage{{Role: "user", Kind: "text", Text: turn.Text, Timestamp: at, Sender: agentturns.SenderOf(turn)}}
 	case userturn.Command:
-		return []*bossanovav1.ChatMessage{{Role: "user", Kind: "command", Text: turn.Text, Timestamp: at}}
+		return []*bossanovav1.ChatMessage{{Role: "user", Kind: "command", Text: turn.Text, Timestamp: at, Sender: agentturns.SenderOf(turn)}}
 	case userturn.Event:
 		return []*bossanovav1.ChatMessage{eventMessage(turn.Event, at)}
 	case userturn.Harness:

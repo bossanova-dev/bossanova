@@ -70,6 +70,10 @@ type Metadata struct {
 	// DisplayName is the name this running daemon presents upstream, resolved at
 	// startup rather than re-derived from settings by local diagnostics.
 	DisplayName string `json:"display_name,omitempty"`
+	// CloudName is DisplayName as the cloud last gave it, with a number when
+	// another of the person's computers has that name. Empty before the first
+	// registration.
+	CloudName string `json:"cloud_name,omitempty"`
 	// DisplayNameOverride records whether DisplayName came from daemon_name
 	// instead of the machine hostname.
 	DisplayNameOverride bool `json:"display_name_override,omitempty"`

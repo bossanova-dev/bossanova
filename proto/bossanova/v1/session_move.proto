@@ -93,12 +93,17 @@ message MoveCandidate {
   repeated string agent_names = 4;
   // Its work includes files that only Xcode builds.
   bool is_xcode_needed = 5;
+  // It has no branch and works in the repository's own folder, so only its
+  // chats move. branch_name is empty.
+  bool is_quick_chat = 6;
 }
 
 message MoveCandidateAnswer {
   string session_id = 1;
   // Empty when it can take the session.
   string refusal = 2;
+  // It knows what a quick chat is. An older version would look for its branch.
+  bool is_quick_chat_known = 3;
 }
 
 message MovePiece {

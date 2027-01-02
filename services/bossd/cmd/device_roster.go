@@ -4,10 +4,12 @@ import (
 	"context"
 	"crypto/ecdh"
 	"crypto/ed25519"
+	"os"
 	"strings"
 	"sync/atomic"
 
 	"connectrpc.com/connect"
+	"github.com/recurser/bossalib/daemonstate"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 
 	"github.com/recurser/bossalib/gen/bossanova/v1/bossanovav1connect"
@@ -91,6 +93,8 @@ func (w *daemonWiring) terminalSealingConfig(daemonID string, identityKey ed2551
 type rosterRegistrationOwner struct {
 	identity       atomic.Pointer[deviceroster.Scope]
 	onRegistration func(bool)
+	// onName gets what the cloud calls this computer.
+	onName func(string)
 }
 
 func (o *rosterRegistrationOwner) Get() deviceroster.Scope {
@@ -107,12 +111,29 @@ func (o *rosterRegistrationOwner) intercept(next connect.UnaryFunc) connect.Unar
 				id := deviceroster.Scope{UserID: registration.UserId, AccountScope: credentialUserNamespace(strings.TrimPrefix(req.Header().Get("Authorization"), "Bearer "))}
 				previous := o.Get()
 				o.identity.Store(&id)
+				if o.onName != nil {
+					o.onName(registration.GetComputerName())
+				}
 				if o.onRegistration != nil {
 					o.onRegistration(previous != id)
 				}
 			}
 		}
 		return response, err
+	}
+}
+
+// learnComputerName keeps what the cloud calls this computer, also for the
+// command line, which matches a project's computers by name.
+func (w *daemonWiring) learnComputerName(name string) {
+	w.computerName.Learn(name)
+	metadata, err := daemonstate.Read(w.appDataDir)
+	if err != nil || metadata.PID != os.Getpid() || metadata.CloudName == w.computerName.String() {
+		return
+	}
+	metadata.CloudName = w.computerName.String()
+	if err := daemonstate.Write(w.appDataDir, metadata); err != nil {
+		log.Warn().Err(err).Msg("keep this computer's name failed")
 	}
 }
 

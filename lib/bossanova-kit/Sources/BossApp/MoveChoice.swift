@@ -6,8 +6,13 @@ import Observation
 /// Which computer a session is to go on at, and whether that one can take it.
 @MainActor @Observable public final class MoveChoice {
   public static let title = "Move to another computer"
-  public static let explanation =
-    "Its agents stop for a moment and go on there, with their chats and uncommitted changes. Programs they started stop."
+
+  /// A session without a branch works in the project's own folder, whose files don't go along.
+  public var explanation: String {
+    session.branchName.isEmpty
+      ? "Its agents stop for a moment and go on there, with their chats. What they changed in the project’s folder and did not push stays here. Programs they started stop."
+      : "Its agents stop for a moment and go on there, with their chats and uncommitted changes. Programs they started stop."
+  }
 
   private enum Answer: Equatable { case canMove, refused(String) }
 

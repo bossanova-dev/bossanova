@@ -52,6 +52,24 @@ import Testing
     #expect(!o.sendDefaultPii && o.maxBreadcrumbs == 0 && o.tracesSampleRate == nil)
   }
 
+  @Test("an app that was only waiting was not frozen @multi-surface-journeys.AC573602") func aPausedAppIsNoFreeze() {
+    func freeze(_ packages: [String], by mechanism: String = "AppHang") -> Event {
+      let fault = Exception(value: "App hanging", type: "App Hang Fully Blocked")
+      fault.mechanism = Mechanism(type: mechanism)
+      fault.stacktrace = SentryStacktrace(
+        frames: packages.map { let frame = Frame(); frame.package = $0; return frame }, registers: [:])
+      let event = Event(level: .error)
+      event.exceptions = [fault]
+      return event
+    }
+    let (kernel, loop) = ("/usr/lib/system/libsystem_kernel.dylib", "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation")
+    let app = ["/private/var/Bossanova.app/Bossanova", "/System/Library/PrivateFrameworks/GraphicsServices.framework/GraphicsServices"]
+    #expect(CrashReports.isIdle(freeze(app + [loop, loop, kernel, kernel])))
+    #expect(!CrashReports.isIdle(freeze(app + [loop, loop, app[0], kernel])), "its own code waits")
+    #expect(!CrashReports.isIdle(freeze(app + [loop, loop])), "the run loop is at work")
+    #expect(!CrashReports.isIdle(freeze(app + [loop, kernel], by: "signal")), "a crash is always told")
+  }
+
   #if os(macOS)
     @Test("an AppKit error the app goes on after is no crash @settings.AC570201") @MainActor func aSurvivedErrorIsNoCrash() throws {
       let method = try #require(class_getInstanceMethod(NSApplication.self, #selector(NSApplication.reportException(_:))))

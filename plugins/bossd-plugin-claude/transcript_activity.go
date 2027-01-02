@@ -236,7 +236,7 @@ func (a *activity) userTurn(text, timestamp string, fromPerson bool) {
 		}
 	case userturn.Command:
 		if fromPerson {
-			a.push(&bossanovav1.ChatMessage{Role: "user", Kind: "command", Text: turn.Text, Timestamp: timestamp})
+			a.push(&bossanovav1.ChatMessage{Role: "user", Kind: "command", Text: turn.Text, Timestamp: timestamp, Sender: agentturns.SenderOf(turn)})
 		}
 	case userturn.Event:
 		a.event(timestamp, turn.Event)

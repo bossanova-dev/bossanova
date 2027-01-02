@@ -183,3 +183,28 @@ import Testing
     }
   }
 }
+
+/// Apart from `KeysTests`, which holds the main actor.
+@Suite struct LeavingReaderTests {
+  /// Leaving a reader and telling it news each lock the reader's task and the router, which once froze
+  /// the app for good. Off Swift's own threads, so that a freeze fails the test and not the whole run.
+  @Test("readers that leave while reads fail freeze nothing @multi-surface-journeys.AC573601") func leavingAsNewsArrives() {
+    let router = BackendRouter(FakeBackend(.preview))
+    let id = ResourceID("test")
+    let isDone = DispatchSemaphore(value: 0)
+    Thread.detachNewThread {
+      for round in 0..<400 {
+        let readers = (0..<16).map { _ in Task.detached { for await _ in router.health(of: id) {} } }
+        DispatchQueue.concurrentPerform(iterations: 32) { n in
+          if n.isMultiple(of: 2) {
+            readers[n / 2].cancel()
+          } else {
+            router.failed(id, BackendError(.offline, "\(round) \(n)"), generation: 0)
+          }
+        }
+      }
+      isDone.signal()
+    }
+    #expect(isDone.wait(timeout: .now() + 30) == .success)
+  }
+}

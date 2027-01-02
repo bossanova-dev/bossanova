@@ -1,6 +1,9 @@
 package userturn
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestClassify(t *testing.T) {
 	cases := []struct {
@@ -94,6 +97,11 @@ func TestClassify(t *testing.T) {
 			want: Turn{Kind: Event, Event: Notice{Source: SourceAgent, Text: "Background command \"make test 2>&1 | tail -5\" completed (exit code 0)"}},
 		},
 		{
+			name: "a background task without a description, named by its whole command",
+			raw:  "<task-notification>\n<status>completed</status>\n<summary>Background command \"sleep 75; m=\"#4464: agy is through\"\nfor i in 1 2 3; do boss chat send 4c580108 \"$m\"; done; echo \"sent\"\" failed with exit code 1</summary>\n</task-notification>",
+			want: Turn{Kind: Event, Event: Notice{Source: SourceAgent, Text: "Background command \"sleep 75; m=\"#4464: agy is through\" for i in 1 2 3; do boss …\" failed with exit code 1"}},
+		},
+		{
 			name: "an interruption",
 			raw:  "[Request interrupted by user for tool use]",
 			want: Turn{Kind: Event, Event: Notice{Source: SourceAgent, Text: "Interrupted"}},
@@ -184,6 +192,19 @@ func TestClassifyAMoveToAnotherComputer_Sessions_AC561304(t *testing.T) {
 		turn := Turn{Kind: Event, Event: Notice{Source: SourceBossanova, Text: want}}
 		if got := Classify(raw); got != turn {
 			t.Errorf("Classify(%q) = %+v, want %+v", raw, got, turn)
+		}
+	}
+}
+
+func TestATaskNoticeStaysShort_Chat_AC573302(t *testing.T) {
+	for summary, want := range map[string]string{
+		`Background command "Run the tests" completed (exit code 0)`:                   `Background command "Run the tests" completed (exit code 0)`,
+		`Background command "` + strings.Repeat("é", 61) + `" failed with exit code 1`: `Background command "` + strings.Repeat("é", 60) + `…" failed with exit code 1`,
+		`Monitor event: "`: `Monitor event: "`,
+		`A task finished`:  `A task finished`,
+	} {
+		if got := shortTask(summary); got != want {
+			t.Errorf("shortTask(%q) = %q, want %q", summary, got, want)
 		}
 	}
 }

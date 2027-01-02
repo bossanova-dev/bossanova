@@ -95,7 +95,20 @@ public enum CrashReports {
     o.maxBreadcrumbs = 0
     // Nothing is sent about a launch that went well.
     o.enableAutoSessionTracking = false
-    o.beforeSend = { trim($0) }
+    o.beforeSend = { isIdle($0) ? nil : trim($0) }
+  }
+
+  /// A freeze in which the app was only waiting for something to do. iOS pauses an app that leaves the
+  /// screen, and the SDK takes the pause for a freeze of as long as it lasted, or for the app's end.
+  nonisolated static func isIdle(_ e: Event) -> Bool {
+    guard let fault = e.exceptions?.first, fault.mechanism?.type == "AppHang", let frames = fault.stacktrace?.frames else { return false }
+    // Newest first: the kernel, called by the run loop itself, called by what runs the app.
+    var libraries = frames.reversed().map { $0.package?.split(separator: "/").last ?? "" }[...]
+    for library in ["libsystem_kernel.dylib", "CoreFoundation"] {
+      guard libraries.first == Substring(library) else { return false }
+      libraries = libraries.drop { $0 == Substring(library) }
+    }
+    return ["GraphicsServices", "HIToolbox"].contains(libraries.first)
   }
 
   nonisolated static func trim(_ e: Event) -> Event {

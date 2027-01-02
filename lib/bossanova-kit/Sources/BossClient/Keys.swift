@@ -135,7 +135,7 @@ public final class BackendRouter: Observable, Sendable {
       s.healthListeners[key] = (id, continuation)
       continuation.yield(s.health[id] ?? ReadHealth())
     }
-    continuation.onTermination = { [weak self] _ in
+    continuation.onLeaving { [weak self] in
       self?.state.withLock { _ = $0.healthListeners.removeValue(forKey: key) }
     }
     return stream
@@ -177,7 +177,7 @@ public final class BackendRouter: Observable, Sendable {
       return (s.backend, s.generation)
     }
     continuation.yield(first)
-    continuation.onTermination = { [weak self] _ in
+    continuation.onLeaving { [weak self] in
       self?.state.withLock { _ = $0.listeners.removeValue(forKey: id) }
     }
     return stream

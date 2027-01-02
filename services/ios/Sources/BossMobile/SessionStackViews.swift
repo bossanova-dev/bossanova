@@ -324,7 +324,7 @@ struct MoveSessionSheet: View {
     SheetFrame(title: MoveChoice.title) {
       ScrollView {
         VStack(alignment: .leading, spacing: Scale.sp14) {
-          Text(MoveChoice.explanation).foregroundStyle(Palette.secondary)
+          Text(choice.explanation).foregroundStyle(Palette.secondary)
           if !computers.isEmpty { CardRows { ForEach(computers) { row($0, isOn: $0.id == target?.id) } }.disabled(choice.isStarting) }
           if let note = choice.note(to: target) { Text(note).foregroundStyle(Palette.body) }
           Button(target.map { "Move to \($0.hostname)" } ?? "Move") {

@@ -35,6 +35,9 @@ const (
 	SourceAgent     = "agent"
 )
 
+// taskNameRunes is how much of a background task's name its notice shows.
+const taskNameRunes = 60
+
 // Notice is an Event turn's content.
 type Notice struct {
 	Source string
@@ -47,7 +50,7 @@ type Turn struct {
 	Kind  Kind
 	Text  string
 	Event Notice
-	// Sender is set on a Message that no person wrote.
+	// Sender is set on a Message or Command that no person sent.
 	Sender *Sender
 }
 
@@ -130,6 +133,9 @@ func Classify(raw string) Turn {
 		if turn, ok := bossdNotice(text); ok {
 			return turn
 		}
+		if turn, ok := ownNotice(text); ok {
+			return turn
+		}
 		if sender, rest := sentBy(text); sender != nil {
 			return Turn{Kind: Message, Text: strings.TrimSpace(rest), Sender: sender}
 		}
@@ -138,9 +144,12 @@ func Classify(raw string) Turn {
 		return Turn{Kind: Harness}
 	}
 	if codexSkillRe.MatchString(text) {
-		return Turn{Kind: Command, Text: text}
+		return Turn{Kind: Command, Text: text, Sender: runOf(text)}
 	}
-	return Turn{Kind: Message, Text: text}
+	if typedAfterPaste(unwrapped) {
+		return Turn{Kind: Message, Text: text}
+	}
+	return Turn{Kind: Message, Text: text, Sender: runOf(text)}
 }
 
 func command(name, text string) Turn {
@@ -150,10 +159,16 @@ func command(name, text string) Turn {
 	}
 	if args := commandArgsRe.FindStringSubmatch(text); args != nil {
 		if a := strings.TrimSpace(args[1]); a != "" {
-			cmd += " " + a
+			// Claude Code drops the empty line between a command without
+			// arguments and the line a schedule put behind it.
+			sep := " "
+			if strings.HasPrefix(a, "(") && runOf(cmd+"\n\n"+a) != nil {
+				sep = "\n\n"
+			}
+			cmd += sep + a
 		}
 	}
-	return Turn{Kind: Command, Text: cmd}
+	return Turn{Kind: Command, Text: cmd, Sender: runOf(cmd)}
 }
 
 func event(source, what, url string) (Turn, bool) {
@@ -168,6 +183,20 @@ func typedAfterPaste(text string) bool {
 		strings.TrimSpace(pastedRe.ReplaceAllString(text, "")) != ""
 }
 
+// shortTask cuts the task's name in a notice about it. Without a description
+// that is the whole command, which the step that ran it already shows.
+func shortTask(summary string) string {
+	start, end := strings.Index(summary, `"`)+1, strings.LastIndex(summary, `"`)
+	if start == 0 || end <= start {
+		return summary
+	}
+	name := []rune(strings.Join(strings.Fields(summary[start:end]), " "))
+	if len(name) > taskNameRunes {
+		name = append(name[:taskNameRunes], '…')
+	}
+	return summary[:start] + string(name) + summary[end:]
+}
+
 // notice recognizes the turns the harness writes about something that happened
 // outside the conversation.
 func notice(text string) (Turn, bool) {
@@ -178,7 +207,7 @@ func notice(text string) (Turn, bool) {
 			// The harness escapes the summary as XML text: `2>&1` arrives as `2&gt;&amp;1`.
 			summary = html.UnescapeString(strings.TrimSpace(m[1]))
 		}
-		return event(SourceAgent, summary, "")
+		return event(SourceAgent, shortTask(summary), "")
 	case strings.HasPrefix(text, "[Request interrupted by user"):
 		return event(SourceAgent, "Interrupted", "")
 	}
